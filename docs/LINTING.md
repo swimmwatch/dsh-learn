@@ -2,7 +2,7 @@
 
 ## Current availability
 
-This workspace has no package manifest, lockfile, source code or quality-tool configuration yet. The commands below define the project convention for implementation; they are not currently executable project scripts. Adding this documentation does not install tools, create hooks or initialize a package.
+The package is pnpm-managed (`packageManager`, `pnpm-lock.yaml`). Every command below exists as a script except `lint:shell` (no Bash scripts yet) and `lint:commit` (not configured); [README](../README.md#commands) lists the current scripts. ESLint (`eslint.config.js`) applies typed TypeScript rules, regular-expression, promise, JSDoc, complexity, import-order, Node and secret-detection checks, and forbids Node, Host and Harness Client imports in `src/client/`. Prettier (`package.json`) formats code and configuration; Markdown and existing documentation are outside its scope.
 
 Before running a command, inspect the current manifest and lockfile. Use npm for an npm-managed package or pnpm for a pnpm-managed package, not both. Lockfile installation requires the corresponding existing lockfile.
 

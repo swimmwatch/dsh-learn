@@ -4,7 +4,7 @@ General working agreements remain in the global AGENTS.md; project rules are def
 
 ## Project context
 
-- The workspace is a Git repository with agent skills and project documentation. There is no application source, package manifest, lockfile or build configuration yet. Do not report package scripts, builds or tests as available until their configuration exists.
+- The workspace is a Git repository with agent skills, project documentation and the DSH Learn plugin skeleton: a pnpm package with a lockfile, build, checks and an isolated test stand. [README](README.md) lists the commands, layout and verified host interfaces.
 - `.gitignore` is an allowlist for `.scratch/`: large generated evidence, browser homes, diagnostics and Stepik captures stay on disk but outside Git. Add a `.scratch` file to Git only by extending the allowlist deliberately.
 - Screenshots and fonts are not in Git. On this laptop they exist only in the main copy at `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn`; other worktrees and clones lack them. Read them by absolute path and never modify, move or delete them:
   - fonts: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/dsh-learn/assets/reference-fonts/`;
