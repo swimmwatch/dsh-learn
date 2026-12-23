@@ -22,4 +22,5 @@
 
 - [ ] Export writes an archive with every prepared module and its customisation.
 - [ ] With unprepared modules the learner sees which are missing and starts their preparation (scenario 16).
-- [ ] The archive holds no private data beyond the course.
+- [ ] Before export the learner sees the included sources and the content that may hold personal examples; the author's profile, diagnostic, conversations, attempts, progress and DSH secrets are not included (PRD §8.5).
+- [ ] The author sets extra onboarding questions, their defaults and hints through the agent; the archive describes them and cannot run installers or ask for DSH secrets.

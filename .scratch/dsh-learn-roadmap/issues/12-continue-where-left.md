@@ -12,9 +12,9 @@
 
 **Designs:** NAV-RESTORE
 
-**Owns:** PRD §8.3, §8.4; scenarios 10; screens NAV-RESTORE
+**Owns:** PRD §8.3; scenarios 10; screens NAV-RESTORE
 
-**Shares:** PRD §8.1
+**Shares:** PRD §8.1, §8.4
 
 **Depends on:** Program of Task 07, progress of Task 11.
 

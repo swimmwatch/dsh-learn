@@ -8,11 +8,11 @@
 
 **Status:** needs-triage
 
-**Sources:** PRD §11 scenarios 13 (line 438); [technical design](../../dsh-learn/technical-design.md) §4.3 (lines 142–168), §4 (lines 86–113)
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.4 (lines 290–295); PRD §11 scenarios 13 (line 438); [technical design](../../dsh-learn/technical-design.md) §4.3 (lines 142–168), §4 (lines 86–113)
 
 **Designs:** none: this Task has no panel screen.
 
-**Owns:** TD §4.3
+**Owns:** PRD §8.4; TD §4.3
 
 **Shares:** TD §4; scenarios 13
 
@@ -25,3 +25,4 @@
 - [ ] The agent lists courses and reads a course's structure through the tools only.
 - [ ] Writes go through the storage of Task 02 and appear in the panel.
 - [ ] The panel gets no creation or onboarding controls (scenario 13).
+- [ ] Deleting a course is a separate confirmed action that first shows what is deleted and what stays; the learner's originals, other courses and, by default, the conversations stay (PRD §8.4).

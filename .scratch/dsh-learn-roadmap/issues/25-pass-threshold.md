@@ -25,3 +25,4 @@
 - [ ] Reaching the threshold gives the pass mark even below 100 % progress, both shown apart (scenario 17).
 - [ ] A threshold change shows its consequences and applies after confirmation (scenario 9).
 - [ ] The rule change keeps history.
+- [ ] The agent proposes the threshold when the course is created, and a course without practice of positive score weight is not accepted (PRD §9.4).
