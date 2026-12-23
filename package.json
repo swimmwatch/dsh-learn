@@ -44,7 +44,8 @@
     "test": "node --test \"tests/tooling/**/*.test.ts\" \"tests/integration/**/*.test.ts\"",
     "test:stand": "node --test \"tests/stand/**/*.test.ts\"",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run build && pnpm run test && pnpm run test:stand",
-    "stand": "node scripts/stand.ts"
+    "stand": "node scripts/stand.ts",
+    "stand:browser": "node scripts/stand-browser.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

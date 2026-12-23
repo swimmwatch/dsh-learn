@@ -22,6 +22,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
 | Test stand | `pnpm run stand start\|stop\|reset\|status` |
+| Panel check in a headless browser | `pnpm run stand:browser <chrome executable>` |
 
 `check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. Commit-message linting is not configured.
 
@@ -34,6 +35,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | `src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | esbuild build; wraps the client into the Web module-loader format |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
+| `scripts/stand-browser.ts` | Panel check of the running stand in a headless Chromium |
 | `cordis.patch.yml`, `locale/`, `icon.svg` | Bundle row, Plugin Manager metadata, icon |
 
 The client bundle requires only `react` and `react/jsx-runtime`, which the Web shell shares with every plugin. It imports no Harness Client package and styles with `--dsw-alias-*` theme tokens.
@@ -73,12 +75,24 @@ Isolation rules:
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
 - `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and a person may also save a provider key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
-For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. Open the URL from `run/launch-url`. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
+For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. It prints the panel text, colors and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
 
 ### Live model check
 
 Not automated and not yet run. A person saves the provider key through the stand's own settings page; it is never copied from the owner's DSH, environment or files. Then send one short message in a new session of the stand and confirm a reply. Remove the key in the stand's settings before `reset --discard-credentials`.
 
+## Development on homelab-worker
+
+Development happens on `homelab-worker` in `~/workspaces/dsh-learn`. Tool paths, the browser and the `sudo` restriction are listed in [AGENTS.md](AGENTS.md#project-context). Example from a DSH Session there:
+
+```bash
+export PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH
+pnpm install --frozen-lockfile && pnpm run check
+pnpm run stand start
+pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
+pnpm run stand stop
+```
+
 ## Continuous integration
 
-`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The stand, the browser panel check and the live model check run only on Linux by hand; they are unverified on macOS and Windows.
+`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.
