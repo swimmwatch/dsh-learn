@@ -1,16 +1,17 @@
 /**
  * Open the running stand in a headless Chromium with its own profile, open the DSH Learn
  * panel, save light and dark screenshots and run axe-core on the panel in both themes:
- * `node scripts/stand-browser.ts <chrome>`. Any accessibility violation fails the run.
+ * `node scripts/stand-browser.ts [--lasting] <chrome>`. Any accessibility violation fails the run.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
-import { standLayout } from './stand/layout.ts'
+import { standInstances, standLayout } from './stand/layout.ts'
 
 interface Reply {
   id?: number
@@ -24,10 +25,12 @@ const axeSource = readFileSync(
   createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
   'utf8',
 )
-const chrome = process.argv[2] ?? process.env.DSH_LEARN_CHROME
+const lasting = process.argv[2] === '--lasting'
+const chrome = process.argv[lasting ? 3 : 2] ?? process.env.DSH_LEARN_CHROME
 if (chrome === undefined)
-  throw new Error('usage: node scripts/stand-browser.ts <chrome executable>')
-const layout = standLayout(join(fileURLToPath(new URL('../', import.meta.url)), '.local', 'stand'))
+  throw new Error('usage: node scripts/stand-browser.ts [--lasting] <chrome executable>')
+const instances = standInstances(fileURLToPath(new URL('../', import.meta.url)), homedir())
+const layout = standLayout((lasting ? instances.lasting : instances.disposable).root)
 const launchUrl = readFileSync(join(layout.run, 'launch-url'), 'utf8').trim()
 mkdirSync(layout.browser, { recursive: true, mode: 0o700 })
 mkdirSync(layout.evidence, { recursive: true })

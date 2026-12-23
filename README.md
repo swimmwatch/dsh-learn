@@ -23,8 +23,9 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Full verification | `pnpm run check` |
 | Build, pack and check the archive, or check a given `.tgz` | `pnpm run check:package [archive]` |
 | Check one commit message from stdin | `pnpm run lint:commit` |
-| Test stand | `pnpm run stand start\|stop\|reset\|status` |
-| Panel and accessibility check in a headless browser | `pnpm run stand:browser <chrome executable>` |
+| Disposable test stand | `pnpm run stand start\|stop\|reset\|status` |
+| Lasting stand of the owner | `pnpm run stand:lasting update [archive]\|start\|stop\|status` |
+| Panel and accessibility check in a headless browser | `pnpm run stand:browser [--lasting] <chrome executable>` |
 
 `check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. `check:package` and commit-message linting are not part of `check`; CI runs them as separate jobs.
 
@@ -58,7 +59,9 @@ Checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.
 
 ## Test stand
 
-`pnpm run stand start` builds and packs the plugin into a fresh archive, installs `dsh-better-sidebar@0.36.0` and the archive into an isolated `web` profile, and starts `dsh --profile web --no-open --port 43180`. `--port N` picks another port. The `dsh` executable comes from `PATH`, or from `DSH_LEARN_DSH`; the version must be 0.3.0-rc.4.
+There are two stands, two instances of the same script (`scripts/stand.ts`) with their own home, data, Workspace and port: the disposable stand for checks and the lasting stand where the owner keeps courses and progress.
+
+`pnpm run stand start` builds and packs the plugin, installs `dsh-better-sidebar@0.36.0` and the archive into an isolated `web` profile, and starts `dsh --profile web --no-open --host 127.0.0.1 --port 43180`. `--port N` picks another port. The archive is named after its content (`dsh-learn-<sha256 prefix>.tgz`): pnpm keeps an installed `file:` archive whose path did not change, so a changed build with an unchanged version would otherwise stay uninstalled. After installation the script compares every installed file with the archive and refuses to start on a difference. The `dsh` executable comes from `PATH`, or from `DSH_LEARN_DSH`; the version must be 0.3.0-rc.4.
 
 Everything lives under `.local/stand/` (ignored by Git):
 
@@ -68,8 +71,8 @@ Everything lives under `.local/stand/` (ignored by Git):
 | `agents-home/` | `DSH_AGENTS_HOME` |
 | `os-home/` | `HOME`, `USERPROFILE` and `XDG_*` directories of stand processes |
 | `workspace/` | Working directory and Workspace of the stand |
-| `packages/` | The packed plugin archive of the last start |
-| `run/` | `state.json`, the private `launch-url` with the login token, `dump-config.yml` |
+| `packages/` | Packed plugin archives, one per distinct build |
+| `run/` | `state.json`, the private `launch-url` with the login token, `current-archive`, `dump-config.yml` |
 | `logs/`, `evidence/` | One log per start; screenshots and other evidence |
 | `browser/` | Profile of the headless test browser |
 
@@ -77,11 +80,31 @@ Isolation rules:
 
 - Stand processes get only an allowlist of the launching environment (`PATH`, locale, terminal and temporary-directory variables). Inherited `DSH_*` values, provider API keys, `NODE_OPTIONS` and `npm_*` settings are dropped.
 - Before installation and start, the script refuses any stand path or home variable inside `~/.dsh` or the inherited `DSH_HOME`. After installation it checks `dsh --dump-config` for those paths and refuses to start if any line mentions them.
-- The port must be free. The login URL is written only to `run/launch-url` (mode 600), never printed.
+- The port must be free and the stand listens on 127.0.0.1 only. The login URL is written only to `run/launch-url` (mode 600), never printed; the script blanks the token in the stand log that DSH writes.
+- A start is healthy when DSH reports readiness, no entry reports `did not activate`, the process is still alive three seconds later and HTTP answers on the port.
+- Each stand refuses the other stand's root; the lasting stand also refuses any path inside the checkout.
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
 - `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and a person may also save a provider key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
 For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. In both themes it runs axe-core on the panel and exits with code 1 on any violation or undecided check, such as contrast it cannot compute. DSH stacks transparent click-through layers over the sidebar, which axe-core counts as overlapping text; the script hides them while axe-core runs. It prints the panel text, colors, accessibility results and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
+
+### Lasting stand
+
+The lasting stand lives in `~/.local/share/dsh-learn-preview/` (mode 700, the same layout as above), outside every checkout, so removing a worktree or resetting the disposable stand never touches it. It listens on `127.0.0.1:43181`; no other address reaches it.
+
+- `pnpm run stand:lasting update` builds and packs the checkout; `update <archive.tgz>` takes a given archive instead. It checks the archive with the package check, stops the stand, installs the archive into the existing profile, starts it and checks its health. If the archive fails the check, the running stand is left as it was. If the new build fails to install or start healthily, the script stops it, reinstalls the previous archive from `run/current-archive`, starts it again and exits with code 1. Sessions, settings, the credentials file and the Workspace are never removed; only the profile's installed plugin changes.
+- `start` restarts the installed build without rebuilding, `stop` stops it, `status` shows the process, installed archive and cgroup. `reset` is refused.
+- The process is detached. Started over SSH it stays in the SSH session's scope and keeps running after the session ends (`KillUserProcesses=no` on homelab-worker); started from a DSH Session it belongs to `dsh-worker.service` and stops when that service restarts, and the script says so. Nothing starts it after a reboot of the Host: run `pnpm run stand:lasting start` again. `systemd --user` is not used: without lingering, which needs the owner's change on the Host, the user manager stops with the last login session.
+- A person enters the model key in the stand's own settings page. The scripts never read or copy `dsh-home/.credentials.yaml`.
+- To update it to `main`: `git -C ~/workspaces/dsh-learn pull --ff-only` and then `pnpm run stand:lasting update` in that checkout.
+
+From the laptop, one command opens an SSH tunnel and prints the login URL in the owner's own terminal; the tunnel stays open until Enter is pressed:
+
+```bash
+ssh -t -L 43181:127.0.0.1:43181 harness@192.168.50.111 'cat ~/.local/share/dsh-learn-preview/run/launch-url; read -r _'
+```
+
+Open the printed URL in the laptop browser. Every start issues a new token and the old URL stops working, but a browser that signed in once stays signed in across restarts.
 
 ### Live model check
 

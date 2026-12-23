@@ -120,4 +120,4 @@ Use a single-context glossary and ADR layout. Before exploring domain concepts o
 
 Before planning, running, changing or diagnosing stand-specific offline, browser or live tests, read [Test stand guide](docs/TEST-STAND.md). A routine aggregate offline check does not require loading operational instructions unless a stage needs stand interaction.
 
-The active Harness at `http://127.0.0.1:3080` is not a disposable test stand. Updating or restarting it requires separate explicit authorization; a Task run does not grant it. Isolate test homes, workspaces, credentials, ports and browser contexts; a passing stand does not prove that the main host was updated.
+The lasting stand on port 43181 is the owner's; its rules are in the test stand guide. The active Harness at `http://127.0.0.1:3080` is not a disposable test stand. Updating or restarting it requires separate explicit authorization; a Task run does not grant it. Isolate test homes, workspaces, credentials, ports and browser contexts; a passing stand does not prove that the main host was updated.
