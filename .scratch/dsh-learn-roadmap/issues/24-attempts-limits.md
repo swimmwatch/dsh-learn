@@ -2,8 +2,6 @@
 
 **Stage:** Stage 3: exercises, scores and attempts
 
-**What to build:** Attempts are counted per exercise, the limit can change without deleting history, and a technical failure spends no attempt.
-
 **Blocked by:** 21
 
 **Status:** needs-triage
@@ -16,12 +14,35 @@
 
 **Shares:** PRD §10
 
-**Depends on:** Exercises of Task 21.
-
-**Out of scope:** Thresholds (Task 25).
-
 **Tickets:** about 3.
 
-- [ ] Changing the limit keeps the history (scenario 8).
-- [ ] A technical failure spends no attempt.
-- [ ] Attempt history is read-only in the panel.
+## Context
+
+A learner can retry an exercise; neither a transport failure nor a settings change should erase or consume their work.
+
+## Goal
+
+Count completed checks per exercise, and let learners intentionally change retry limits without losing history.
+
+## Scope
+
+- Default to unlimited attempts. A configured limit blocks the next submission when exhausted; hints and a full explanation remain available. Retried scores do not add together above the exercise maximum.
+- Count a graded submission, not a draft, malformed input or technical failure. A recorded result remains in history when limits change. The panel only reads history; settings change through the agent, with consequences shown before confirmation ([PRD §9.3–9.4](../../dsh-learn/prd.md#L368-L389)).
+
+## Dependencies
+
+- Blocking: [Answer single and multiple choice exercises](21-choice-exercises.md) — consumes a valid submission and its deterministic result, distinct from local validation and a failed check.
+
+## Acceptance Criteria
+
+- [ ] An exercise starts with unlimited attempts; an exhausted configured limit blocks its next submission without disabling study help.
+- [ ] The learner can confirm a limit change and continue where allowed; all prior attempts remain visible in read-only panel history.
+- [ ] A technical failure spends no attempt; retrying does not combine points across attempts.
+
+## Testing
+
+Use `pnpm run test` for the count/limit boundary, persisted-history reload, settings confirmation and the panel's exhausted/read-only state. Exercise the service with a technical failure separately from a graded wrong answer.
+
+## Out of Scope
+
+Course passage belongs to [Pass a course by its score threshold](25-pass-threshold.md); the effective best/last result and continuation belong to [Count the best or the last result and continue](26-best-or-last.md).

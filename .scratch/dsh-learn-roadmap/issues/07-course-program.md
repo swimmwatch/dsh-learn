@@ -2,8 +2,6 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**What to build:** The learner opens the program of modules, lessons and steps, opens any prepared lesson in any order, and sees program loading and navigation errors.
-
 **Blocked by:** 05
 
 **Status:** needs-triage
@@ -16,12 +14,36 @@
 
 **Shares:** PRD §3
 
-**Depends on:** Library of Task 05.
-
-**Out of scope:** Step content (Tasks 08–10).
-
 **Tickets:** about 4.
 
-- [ ] Any lesson of a prepared module opens without completing earlier ones (scenario 4).
-- [ ] A prepared future module is reachable without the previous module being passed.
-- [ ] Program, loading and navigation error states match their screens.
+## Context
+
+A planned module is not a prepared module. PRD §7.2 makes order advisory: earlier lesson completion is not an access gate for prepared content.
+
+## Goal
+
+Let a learner open any lesson of any prepared module in the program without implicitly completing skipped work or switching DSH chats.
+
+## Scope
+
+- In Better Sidebar show the course → module → lesson → step hierarchy with the C-11 navigation treatments and distinct prepared/unprepared states. Preserve explicit course/step context on navigation. Show program loading, program-load failure and navigation failure as distinct indexed states.
+- Use `NAV-PROGRAM`, `NAV-LOAD` and `NAV-ERROR`; anchors at 480 px: syllabus `6355b972-e08b-8059-8008-f104ef8795ed`, syllabus loading `f66d7d1d-7e5f-802a-8008-f30a345d7c73`, Program 2.1 navigation error `6355b972-e08b-8059-8008-f104ef884d6b`. The shared [1440 px question](../screens.md#screens-without-a-prd-requirement) remains open.
+- Open question: How should a planned module without prepared lessons respond to selection? Its presence in the program is not approval for automatic generation or a creation control.
+
+## Dependencies
+
+Blocking: [See the course library in the panel](05-course-library.md) supplies selected course identity, shared navigation surface and course data access. The About page is an independent sibling, not a prerequisite.
+
+## Acceptance Criteria
+
+- [ ] A learner opens any lesson of a prepared module without finishing earlier lessons (scenario 4).
+- [ ] A prepared future module opens before the previous module is passed, and skipped content does not become complete.
+- [ ] Program, loading, load failure and navigation failure follow the indexed designs.
+
+## Testing
+
+Use component tests through `apply(ctx)` for expand/select, load failure and keyboard navigation. Seed a planned module and two prepared modules, then exercise out-of-order navigation on the disposable worker stand; run `pnpm run check`.
+
+## Out of Scope
+
+Step content in [Read a text step](08-text-step.md) and [Watch a video step and read formulas](10-media-step.md); restored position in [Continue where the learner left off](12-continue-where-left.md).

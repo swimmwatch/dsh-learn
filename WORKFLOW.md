@@ -7,8 +7,8 @@ approvals:
   deployment: owner
 max_active_tasks: 2
 models:
-  ordinary: dt-gateway/gpt-6.2-sol
-  complex: dt-gateway/gpt-6.2-sol
+  ordinary: openai-codex/gpt-6.2-sol
+  complex: openai-codex/gpt-6.2-sol
 check_interval_minutes: 30
 reminder_hours: 24
 stuck:
@@ -47,13 +47,13 @@ The owner approved this workflow and the 44-task roadmap on 2026-12-23. Settings
 
 ## Sessions and models
 
-All through `dt-gateway`. Dot creates each Session with its model; Sessions start subagents with `provider: dt-gateway` and the model named here.
+Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass `provider: openai-codex` and the named model to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
 
 | Work | Who | Model |
 | --- | --- | --- |
 | Claim, `/grill-with-docs`, `/to-spec`, `/to-tickets`, design edits | Session `<id> spec` | `gpt-6.2-sol` |
 | `/implement-spec`, `/implement`, implementer, merger and review subagents, fixes, `/pr`, merge, lasting stand | Session `<id> build` | `gpt-6.2-sol` |
-| Exploration, product check, test runs, audits, the real-model check | Session `<id> check` and subagents | `gpt-6.1-terra` |
+| Exploration, product check coordination, test runs and audits | Session `<id> check` and subagents | `gpt-6.1-terra` |
 | Browser scenarios, screenshots, simple test runs | subagents of `<id> check` | `gpt-6-luna` |
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. Each Task gets its own Sessions; step 5 opens a new Session `<id> build <k>` for each ticket group, and Dot moves any step to a new Session when `get_session_status` reports high context pressure ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
@@ -94,7 +94,7 @@ The Session tests the running product; Dot compares the evidence with the Task a
 2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.
 3. **Scenarios**: every PRD §11 scenario the Task covers, and those of Tasks already merged, on the stand in its chat and panel; each with steps, expected and actual result and evidence under `.local/stand/evidence/`. Focus, disabled and error states included.
 4. **Designs**: for every state the tickets name, a panel screenshot at its width in light and dark against its snapshot and `DESIGN.md`, not live Penpot ([where the designs are](.scratch/dsh-learn-roadmap/screens.md#where-the-designs-are)). Each difference with its state name and board ID.
-5. **Real model**, for Tasks where the agent acts (stage 2 on): the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. The check uses `gpt-6.1-terra` on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
+5. **Real model**, for Tasks where the agent acts (stage 2 on): the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra` on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
 6. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
 7. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 

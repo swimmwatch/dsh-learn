@@ -2,8 +2,6 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**What to build:** The DSH Learn panel shows the profile's course library with the All, In progress and Completed lists, their loading, empty, error and next-page states, and the request-status overlay, from courses stored as Task 02 decided.
-
 **Blocked by:** 01, 02
 
 **Status:** needs-triage
@@ -16,13 +14,39 @@
 
 **Shares:** TD §4, §8
 
-**Depends on:** Panel skeleton, interfaces of Task 01, storage of Task 02.
-
-**Out of scope:** Course page (Task 06); creation by the agent (Task 13 on).
-
 **Tickets:** about 5–6.
 
-- [ ] A course stored in the agreed format appears in the right list on the stand.
-- [ ] Loading, error and next-page states match their screens at 300, 480 and 640 px in light and dark.
-- [ ] The panel has no forms or buttons for creation, onboarding or diagnostics (scenario 13).
-- [ ] axe-core reports no violation.
+## Context
+
+The placeholder Better Sidebar tab does not expose a library. PRD §8.1 puts learning in the right panel and course management in the learner's independently selected DSH chat.
+
+## Goal
+
+Let the learner find courses from the active profile in All, In progress and Completed, regardless of workspace.
+
+## Scope
+
+- Read the profile-scoped course library via the plugin Host. Render list filters, empty and loading states and initial-load errors; represent the request-status-unavailable overlay separately from a course retrieval error. Changing course keeps the current chat; changing chat keeps the selected course. The panel neither embeds chat nor offers create, install, onboarding, initialization, diagnostic, Ask about step or Change course controls. It sends neither teacher questions nor course-change requests. This does not exclude the explicit [Quote to draft action](41-quote-step.md).
+- Reuse the shared Button, overlay, pilot and tabs treatments from C-01, C-02, C-05, C-08 and C-10 for the indexed library states. Anchors: S1 `56dfeee2-bda7-806c-8008-f105dc76d30c`; request status unavailable at viewport480 `bb65c48f-7d07-8089-8008-f32c355de100`.
+- Open questions from [the screen map](../screens.md#screens-without-a-prd-requirement): Does the library page at all, and if so what triggers paging and what stays available on next-page failure? `requested page2` at 480 px is `f66d7d1d-7e5f-802a-8008-f30aa501678a`. What host presentation, if any, uses the 1440 px designs? Do not infer fixed page sizes or breakpoints from fixtures. Which stored course state classifies an entry in In progress or Completed before formal score-based passing is available?
+
+## Dependencies
+
+- Blocking: [Verify the DSH 0.3.0-rc.4 interfaces the plugin builds on](01-dsh-interfaces.md) supplies the public tab and Host/client boundary; [Decide how course content and learning state are stored](02-course-storage-design.md) supplies course identities, state and profile storage.
+- Baseline: the existing Better Sidebar skeleton; real course creation is not required for seeded library fixtures.
+- Related: [Get help from the AI teacher in the chat](20-teacher-help.md) owns the saved main course conversation, not panel selection.
+
+## Acceptance Criteria
+
+- [ ] On the stand a stored course appears in All and in the applicable agreed status list, with no courses from a different profile.
+- [ ] Empty, loading, first-load failure and request-status-unavailable render distinctly; approved next-page states match the indexed designs at 300, 480 and 640 px in both themes.
+- [ ] Switching courses keeps the current chat; switching chats keeps the selected course. The panel neither presents the excluded controls nor sends teacher questions or course-change requests (scenario 13).
+- [ ] axe-core reports no violations in the library check.
+
+## Testing
+
+Use the existing public `apply(ctx)` component seam with fake Client services for filter/error transitions, keyboard focus and the excluded actions. On the disposable worker stand, seed profile data and use two courses and two chats to verify independence in both directions. Run `pnpm run check` and `pnpm run stand:browser <chrome>`; compare indexed states with available Light captures and Dark token evidence, not nonexistent full Dark captures.
+
+## Out of Scope
+
+Course description in [Open a course's About page](06-course-about.md); agent creation and mutations start with [Give the agent tools to read and change courses](13-agent-course-tools.md).

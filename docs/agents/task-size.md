@@ -13,14 +13,14 @@ Rules that keep each model's working set small enough to stay correct. [WORKFLOW
 
 Measured on homelab-worker on 2026-12-23:
 
-- `gpt-6.2-sol` through `dt-gateway` has a context window of 204K tokens: the stand's context indicator showed `~11.9K / 204K` for one short request. The Gateway catalog (`models/catalog`) lists no window for it.
+- The stand reported `~11.9K / 204K` for one short request to `dt-gateway/gpt-6.2-sol`. This is a measurement of that stand and provider, not a confirmed window for Task Sessions on `openai-codex`.
 - Fixed load on the stand: system prompt about 1.7K, tool definitions about 8K tokens. Sessions of the worker's DSH load more plugins; their load is not measured.
 - Text density: 11,302 characters of Russian PRD text (20,385 bytes) took about 2.7K tokens, 12,000 characters of English README text about 3.0K: about 4 characters, or 7.5 bytes of Russian and 4 bytes of English, per token.
 - DSH compacts a Session at `floor(min(0.8 × W, W − O − 65,536))` tokens (`dsh-compaction-basic` README, 0.3.0-rc.4), at most about 138K minus the output cap `O`, which is not verified. Compaction drops detail.
 - Documents: PRD 125 KB (about 17K tokens), technical design 95 KB (13K), DESIGN.md 41 KB (10K), the component catalogue 136 KB (34K), the state index 4 MB. The largest PRD section (§14) is 9.9 KB, §8.1 5.8 KB; the largest technical design section 4.8 KB. 40 KB of inputs is about eight sections, 5–10K tokens.
 - The last merged pull requests changed 288–456 lines in 7–9 files and passed review cleanly.
 
-A ticket within the limits needs about 50K tokens: 10K fixed load, up to 10K of inputs, about 15K of code read, a 300-line change (about 12 KB, 3K tokens) written and re-read three times, and check summaries. That is a quarter of the window and below the compaction point even with a 64K output cap.
+A ticket within the limits is estimated to need about 50K tokens: 10K fixed load, up to 10K of inputs, about 15K of code read, a 300-line change (about 12 KB, 3K tokens) written and re-read three times, and check summaries. Keep the existing size limits. Use the context reported by the selected Session; if it is insufficient, split the ticket instead of relying on the stand measurement.
 
 ## Evidence
 
