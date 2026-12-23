@@ -2,7 +2,7 @@
 
 ## Current availability
 
-The package is pnpm-managed (`packageManager`, `pnpm-lock.yaml`). Every command below exists as a script except `lint:shell` (no Bash scripts yet) and `lint:commit` (not configured); [README](../README.md#commands) lists the current scripts. ESLint (`eslint.config.js`) applies typed TypeScript rules, regular-expression, promise, JSDoc, complexity, import-order, Node and secret-detection checks, and forbids Node, Host and Harness Client imports in `src/client/`. Prettier (`package.json`) formats code and configuration; Markdown and existing documentation are outside its scope.
+The package is pnpm-managed (`packageManager`, `pnpm-lock.yaml`). Every command below exists as a script except `lint:shell` (no Bash scripts yet) and `lint:commit` (not configured); [README](../README.md#commands) lists the current scripts. `typecheck` runs both TypeScript projects and their type-coverage floors. `lint` runs ESLint (`eslint.config.js`), the unused-code check (`knip.json`) and the Markdown structure check (`.markdownlint-cli2.jsonc`). Prettier (`package.json`) formats code and configuration; Markdown is outside its scope.
 
 Before running a command, inspect the current manifest and lockfile. Use npm for an npm-managed package or pnpm for a pnpm-managed package, not both. Lockfile installation requires the corresponding existing lockfile.
 
@@ -45,6 +45,17 @@ These commands do not create commits or change history. Commit linting is not pa
 - For TypeScript code, use single quotes, trailing commas, a 100-column target width and no semicolons. Use UTF-8, LF, two-space indentation, final newlines and no trailing whitespace. Configure Bash formatting when Bash scripts are introduced.
 - Exclude `.local/`, dependency trees, generated output, package archives and installed `.agents/skills/` bundles from formatting and linting. Exclude generated lockfiles from formatting. Preserve third-party examples and templates rather than rewriting them to satisfy local style.
 - Add tooling regressions when introducing exclusions, browser boundaries or runtime compatibility checks. Keep adversarial-secret fixtures and deliberate invalid inputs scoped to tests.
+
+## Project adaptations
+
+- ESLint applies typed TypeScript rules, regular-expression, promise, JSDoc, complexity, import-order, Node and secret-detection checks everywhere. It also bans, in every maintained file: `exec`/`execSync` and a `shell` spawn option, `path.posix`/`path.win32`, the `chmod` family, a `new URL(…, import.meta.url).pathname` file path, signals other than `SIGINT`, `SIGTERM` and `SIGKILL`, path strings built by concatenation (`n/no-path-concat`, Host, scripts and tests), `Math.random`, disabled TLS verification, `eval`, `new Function`, `javascript:` URLs and `dangerouslySetInnerHTML`. Unused `eslint-disable` directives are errors.
+- `src/client/` additionally refuses Node, Host and Harness Client imports, the `process`, `Buffer`, `fetch`, `WebSocket`, `XMLHttpRequest` and `EventSource` globals (also through `window`, `self` and `globalThis`), `randomUUID` (DSH also serves its Web UI over plain HTTP, where browsers withhold this secure-context API; use `crypto.getRandomValues`) and unsanitized HTML sinks (`eslint-plugin-no-unsanitized`). It uses `eslint-plugin-react-hooks` `recommended-latest` with `exhaustive-deps` as an error. A later transport owner gets a narrow `fetch` exception for authenticated same-origin routes.
+- The stand starts the `pnpm` and `dsh` `.cmd` shims on Windows through a shell; those two `spawn` calls in `scripts/stand.ts` disable the shell ban on one line each. `eslint.config.js` itself skips secret detection, because AST selectors look like high-entropy strings.
+- [Lint configuration regressions](../tests/tooling/lint-config.test.ts) lint virtual files and require each ban above to fire, the portable forms to pass and the exclusions to hold. They lint without type information, so they do not depend on the TypeScript projects or on `CI=true`.
+- `type-coverage --strict` floors start at the measured level: 99.58 % for the Host, scripts and tests project and 100 % for the browser project. Raise a floor when coverage grows; never lower it to admit a new `any` or unchecked assertion.
+- knip is pinned to 5.88.1, the last 5.x release. knip 6 parses with the native `oxc-parser` binding, which dies with `SIGILL` on the QEMU CPU of `homelab-worker` (no AVX); knip 5 parses with TypeScript. Its entries are the two plugin halves; `.agents/` and `.scratch/` are not plugin code.
+- markdownlint checks the current documents (`*.md`, `docs/**/*.md`, `.github/**/*.md`) with the default rules except line length, because paragraphs are single lines. Historical research and design records (`docs/research/`, `docs/design-research/`, `docs/design/`) and the generated design package `DESIGN.md` are excluded by name and kept as written.
+- [Package regressions](../tests/tooling/package.test.ts) pin `engines.dsh` to exactly 0.3.0-rc.4 and `engines.node` to its range `^24.22.3 || >=26.13.1`, keep the single CI Node version inside that range, and require every package in the lockfile to support the whole range.
 
 ## Operational boundaries
 

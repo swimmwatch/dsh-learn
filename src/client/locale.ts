@@ -7,7 +7,7 @@ const en = {
   panelBody: 'DSH Learn is installed. Courses will appear here.',
 }
 
-export type MessageKey = keyof typeof en
+type MessageKey = keyof typeof en
 
 const ru: Record<MessageKey, string> = {
   panelTitle: 'DSH Learn',

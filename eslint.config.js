@@ -2,15 +2,88 @@ import js from '@eslint/js'
 import jsdoc from 'eslint-plugin-jsdoc'
 import n from 'eslint-plugin-n'
 import noSecrets from 'eslint-plugin-no-secrets'
+import noUnsanitized from 'eslint-plugin-no-unsanitized'
 import promise from 'eslint-plugin-promise'
+import reactHooks from 'eslint-plugin-react-hooks'
 import regexp from 'eslint-plugin-regexp'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import tseslint from 'typescript-eslint'
+
+// Portability and safety bans for every maintained file (docs/LINTING.md).
+const NO_SHELL = 'Shell syntax differs between sh, cmd and PowerShell; pass an argument list.'
+const NO_PATH_FLAVOUR = 'path.posix and path.win32 pin one platform; use node:path or node:url.'
+const NO_CHMOD = 'Windows ignores POSIX permissions; do not rely on chmod.'
+const NO_TLS_OFF = 'Keep TLS verification on; trust an extra CA with NODE_EXTRA_CA_CERTS.'
+const portableImports = [
+  ...['node:child_process', 'child_process'].map((name) => ({
+    name,
+    importNames: ['exec', 'execSync'],
+    message: NO_SHELL,
+  })),
+  ...['node:path', 'path'].map((name) => ({
+    name,
+    importNames: ['posix', 'win32'],
+    message: NO_PATH_FLAVOUR,
+  })),
+  ...['node:fs', 'fs', 'node:fs/promises', 'fs/promises'].map((name) => ({
+    name,
+    importNames: ['chmod', 'chmodSync', 'fchmod', 'fchmodSync', 'lchmod', 'lchmodSync'],
+    message: NO_CHMOD,
+  })),
+]
+const restrictedProperties = [
+  { object: 'path', property: 'posix', message: NO_PATH_FLAVOUR },
+  { object: 'path', property: 'win32', message: NO_PATH_FLAVOUR },
+  ...['chmod', 'chmodSync', 'fchmod', 'fchmodSync', 'lchmod', 'lchmodSync'].map((property) => ({
+    object: 'fs',
+    property,
+    message: NO_CHMOD,
+  })),
+  {
+    object: 'Math',
+    property: 'random',
+    message: 'Math.random is predictable; use crypto.getRandomValues or node:crypto.',
+  },
+]
+const restrictedSyntax = [
+  {
+    selector: `Property[key.name='shell']:not([value.value=false])`,
+    message: NO_SHELL,
+  },
+  {
+    selector: `MemberExpression[property.name='pathname'][object.type='NewExpression']:has(MetaProperty)`,
+    message: 'A file URL pathname is not a Windows path; use fileURLToPath from node:url.',
+  },
+  {
+    // Windows emulates only SIGINT, SIGTERM and SIGKILL.
+    selector: `Literal[value=/^SIG(?!INT$|TERM$|KILL$)[A-Z0-9]+$/]`,
+    message: 'Windows lacks this signal; use SIGINT, SIGTERM or SIGKILL.',
+  },
+  { selector: `Property[key.name='rejectUnauthorized'][value.value=false]`, message: NO_TLS_OFF },
+  { selector: `Literal[value='NODE_TLS_REJECT_UNAUTHORIZED']`, message: NO_TLS_OFF },
+  {
+    selector: `MemberExpression[property.name='NODE_TLS_REJECT_UNAUTHORIZED']`,
+    message: NO_TLS_OFF,
+  },
+  {
+    selector: `JSXAttribute[name.name='dangerouslySetInnerHTML']`,
+    message: 'Raw HTML bypasses React escaping; render text or host components.',
+  },
+]
+const clientImportPatterns = [
+  { group: ['node:*'], message: 'Browser code must not import Node APIs.' },
+  { group: ['**/host/**'], message: 'Browser code must not import the Host half.' },
+  {
+    group: ['@deepseek-ai/*'],
+    message: 'Do not load Harness Client packages; use services from ctx.',
+  },
+]
 
 export default tseslint.config(
   {
     ignores: ['.local/', '.agents/', '.scratch/', 'docs/', 'lib/', 'node_modules/', '**/*.tgz'],
   },
+  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   regexp.configs['flat/recommended'],
@@ -27,10 +100,16 @@ export default tseslint.config(
     rules: {
       complexity: ['error', 10],
       'no-console': 'error',
+      'no-eval': 'error',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
       'no-secrets/no-secrets': 'error',
       'simple-import-sort/imports': 'error',
       'simple-import-sort/exports': 'error',
       'jsdoc/require-jsdoc': ['error', { publicOnly: true }],
+      'no-restricted-imports': ['error', { paths: portableImports }],
+      'no-restricted-properties': ['error', ...restrictedProperties],
+      'no-restricted-syntax': ['error', ...restrictedSyntax],
     },
   },
   {
@@ -40,21 +119,45 @@ export default tseslint.config(
       ...n.configs['flat/recommended-module'].rules,
       // TypeScript resolves explicit .ts imports; n cannot map them to built output.
       'n/no-missing-import': 'off',
+      'n/no-path-concat': 'error',
     },
   },
   {
     files: ['src/client/**'],
+    // Declared so that window.fetch and self.fetch count as the restricted globals.
+    languageOptions: { globals: { window: 'readonly', self: 'readonly' } },
+    plugins: { 'react-hooks': reactHooks, 'no-unsanitized': noUnsanitized },
     rules: {
+      ...reactHooks.configs.flat['recommended-latest'].rules,
+      'react-hooks/exhaustive-deps': 'error',
+      'no-unsanitized/method': 'error',
+      'no-unsanitized/property': 'error',
+      // Later blocks replace a rule's options, so the shared lists are repeated here.
       'no-restricted-imports': [
         'error',
+        { paths: portableImports, patterns: clientImportPatterns },
+      ],
+      // DSH also serves its Web UI over plain HTTP, where browsers withhold randomUUID.
+      'no-restricted-properties': [
+        'error',
+        ...restrictedProperties,
         {
-          patterns: [
-            { group: ['node:*'], message: 'Browser code must not import Node APIs.' },
-            { group: ['**/host/**'], message: 'Browser code must not import the Host half.' },
-            {
-              group: ['@deepseek-ai/*'],
-              message: 'Do not load Harness Client packages; use services from ctx.',
-            },
+          property: 'randomUUID',
+          message: 'randomUUID needs a secure context; DSH also runs over HTTP.',
+        },
+      ],
+      // Network and Node globals belong to an authenticated transport owner, not to UI code.
+      'no-restricted-globals': [
+        'error',
+        {
+          checkGlobalObject: true,
+          globals: [
+            { name: 'process', message: 'Browser code has no process.' },
+            { name: 'Buffer', message: 'Browser code has no Buffer.' },
+            ...['fetch', 'WebSocket', 'XMLHttpRequest', 'EventSource'].map((name) => ({
+              name,
+              message: 'Reach the Host through a transport owner, not from UI code.',
+            })),
           ],
         },
       ],
@@ -77,5 +180,7 @@ export default tseslint.config(
   {
     files: ['eslint.config.js'],
     extends: [tseslint.configs.disableTypeChecked],
+    // AST selectors and messages look like high-entropy strings.
+    rules: { 'no-secrets/no-secrets': 'off' },
   },
 )

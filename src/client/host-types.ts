@@ -14,7 +14,7 @@ export interface LocaleService {
   subscribe: (listener: () => void) => () => void
 }
 
-export interface TabDescriptor {
+interface TabDescriptor {
   id: string
   title: () => string
   description: () => string
