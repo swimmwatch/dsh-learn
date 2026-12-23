@@ -191,7 +191,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['eslint.config.js'],
+    files: ['eslint.config.js', 'commitlint.config.js'],
     extends: [tseslint.configs.disableTypeChecked],
     // AST selectors and messages look like high-entropy strings.
     rules: { 'no-secrets/no-secrets': 'off' },

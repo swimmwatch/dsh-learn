@@ -2,7 +2,7 @@
 
 ## Current availability
 
-The package is pnpm-managed (`packageManager`, `pnpm-lock.yaml`). Every command below exists as a script except `lint:shell` (no Bash scripts yet) and `lint:commit` (not configured); [README](../README.md#commands) lists the current scripts. `typecheck` runs both TypeScript projects and their type-coverage floors. `lint` runs ESLint (`eslint.config.js`), the unused-code check (`knip.json`) and the Markdown structure check (`.markdownlint-cli2.jsonc`). Prettier (`package.json`) formats code and configuration; Markdown is outside its scope.
+The package is pnpm-managed (`packageManager`, `pnpm-lock.yaml`). Every command below exists as a script except `lint:shell` (no Bash scripts yet); [README](../README.md#commands) lists the current scripts. `typecheck` runs both TypeScript projects and their type-coverage floors. `lint` runs ESLint (`eslint.config.js`), the unused-code check (`knip.json`) and the Markdown structure check (`.markdownlint-cli2.jsonc`). Prettier (`package.json`) formats code and configuration; Markdown is outside its scope.
 
 Before running a command, inspect the current manifest and lockfile. Use npm for an npm-managed package or pnpm for a pnpm-managed package, not both. Lockfile installation requires the corresponding existing lockfile.
 
@@ -23,6 +23,7 @@ Before running a command, inspect the current manifest and lockfile. Use npm for
 | `check` | `npm run check` | `pnpm run check` | Run every applicable required stage, stopping on failure |
 | `lint:commit` | `npm run lint:commit` | `pnpm run lint:commit` | Validate a supplied commit message only |
 | `pack` | `npm pack` | `pnpm pack` | Produce an archive; verify the build requirement before packing |
+| `check:package` | `npm run check:package` | `pnpm run check:package` | Build, pack into a temporary directory and check the archive, or check a given archive |
 
 Full-check sequence: type checking → lint/shell syntax → formatting verification → build → unit/integration tests → offline stand tests. Implement the sequence with the selected package manager when the corresponding tooling is introduced. A missing mandatory stage is a configuration gap, not a passing check. Omit non-applicable stages explicitly rather than creating dummy successes.
 
@@ -34,7 +35,7 @@ printf 'docs: update agent guide\n' | npm run lint:commit
 printf 'docs: update agent guide\n' | pnpm run lint:commit
 ```
 
-These commands do not create commits or change history. Commit linting is not part of the aggregate check because an uncommitted tree has no implicit commit message.
+These commands do not create commits or change history. Commit linting is not part of the aggregate check because an uncommitted tree has no implicit commit message. The CI `commits` job feeds each non-merge commit of a pull request to `lint:commit` on stdin and fails when the range is empty. `check:package` is not part of `check` either, because it packs an archive; the CI `package` job runs it.
 
 ## Tool configuration
 
@@ -52,11 +53,12 @@ These commands do not create commits or change history. Commit linting is not pa
 - `src/client/` additionally refuses Node, Host and Harness Client imports, the `process`, `Buffer`, `fetch`, `WebSocket`, `XMLHttpRequest` and `EventSource` globals (also through `window`, `self` and `globalThis`), `randomUUID` (DSH also serves its Web UI over plain HTTP, where browsers withhold this secure-context API; use `crypto.getRandomValues`) and unsanitized HTML sinks (`eslint-plugin-no-unsanitized`). It uses `eslint-plugin-react-hooks` `recommended-latest` with `exhaustive-deps` as an error. A later transport owner gets a narrow `fetch` exception for authenticated same-origin routes.
 - The stand starts the `pnpm` and `dsh` `.cmd` shims on Windows through a shell; those two `spawn` calls in `scripts/stand.ts` disable the shell ban on one line each. `eslint.config.js` itself skips secret detection, because AST selectors look like high-entropy strings.
 - [Lint configuration regressions](../tests/tooling/lint-config.test.ts) lint virtual files and require each ban above to fire, the portable forms to pass and the exclusions to hold. They lint without type information, so they do not depend on the TypeScript projects or on `CI=true`.
-- `type-coverage --strict` floors start at the measured level: 99.58 % for the Host, scripts and tests project and 100 % for the browser project. Raise a floor when coverage grows; never lower it to admit a new `any` or unchecked assertion.
+- `type-coverage --strict` floors start at the measured level: 99.67 % for the Host, scripts and tests project (raised from the first measurement, 99.58 %) and 100 % for the browser project. Raise a floor when coverage grows; never lower it to admit a new `any` or unchecked assertion.
 - knip is pinned to 5.88.1, the last 5.x release. knip 6 parses with the native `oxc-parser` binding, which dies with `SIGILL` on the QEMU CPU of `homelab-worker` (no AVX); knip 5 parses with TypeScript. Its entries are the two plugin halves; `.agents/` and `.scratch/` are not plugin code.
 - markdownlint checks the current documents (`*.md`, `docs/**/*.md`, `.github/**/*.md`) with the default rules except line length, because paragraphs are single lines. Historical research and design records (`docs/research/`, `docs/design-research/`, `docs/design/`) and the generated design package `DESIGN.md` are excluded by name and kept as written.
 - `tests/` uses a chosen `@vitest/eslint-plugin` subset: `no-focused-tests`, `no-identical-title`, `valid-expect` and `expect-expect`, where `node:assert` calls count as assertions.
 - Vitest coverage floors (`vitest.config.ts`) start at the measured level of `src/`: statements 87.5 %, branches 100 %, functions 70 %, lines 85.71 %. The Host half is checked through the built bundle, outside the measurement. Raise the floors as coverage grows; never lower them.
+- [Archive regressions](../tests/tooling/package-check.test.ts) build small archives in the test and require `check:package` to report an unlisted file, a missing listed file, export target or bundle patch, a client bundle registered under another id and an inlined host module. The archive reader is the pure module `scripts/package-check/archive.ts`; `scripts/package-check.ts` is its CLI.
 - [Package regressions](../tests/tooling/package.test.ts) pin `engines.dsh` to exactly 0.3.0-rc.4 and `engines.node` to its range `^24.22.3 || >=26.13.1`, keep the single CI Node version inside that range, and require every package in the lockfile to support the whole range.
 
 ## Operational boundaries

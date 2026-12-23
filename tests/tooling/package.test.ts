@@ -38,10 +38,8 @@ test('the package targets exactly the verified DSH release and its Node range', 
 
 test('CI runs one exact Node release inside the package range', () => {
   const versions = [...read('.github/workflows/check.yml').matchAll(/node-version: (\S+)/g)]
-  assert.deepEqual(
-    versions.map((match) => match[1]),
-    ['24.22.3'],
-  )
+  assert.ok(versions.length > 0)
+  assert.deepEqual([...new Set(versions.map((match) => match[1]))], ['24.22.3'])
   assert.ok(satisfies('24.22.3', manifest.engines.node))
 })
 

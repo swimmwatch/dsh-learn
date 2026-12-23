@@ -21,10 +21,12 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Unit, integration and component tests with coverage (need a build) | `pnpm run test` |
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
+| Build, pack and check the archive, or check a given `.tgz` | `pnpm run check:package [archive]` |
+| Check one commit message from stdin | `pnpm run lint:commit` |
 | Test stand | `pnpm run stand start\|stop\|reset\|status` |
 | Panel and accessibility check in a headless browser | `pnpm run stand:browser <chrome executable>` |
 
-`check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. Commit-message linting is not configured.
+`check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. `check:package` and commit-message linting are not part of `check`; CI runs them as separate jobs.
 
 ## Tests
 
@@ -99,4 +101,4 @@ pnpm run stand stop
 
 ## Continuous integration
 
-`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The Linux job uploads `coverage/` as the `coverage` artifact. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.
+`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The Linux job uploads `coverage/` as the `coverage` artifact. The `package` job builds, packs and checks the archive with `check:package` on Linux: only the files listed in `files` (plus `package.json` and `README.md`), every `exports` target and the bundle patch, a client bundle registered under the package name, and no inlined React or `@deepseek-ai` module. The `commits` job runs commitlint (`@commitlint/config-conventional`) over every non-merge commit of the pull request and fails on an empty range. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.
