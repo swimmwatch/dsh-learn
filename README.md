@@ -23,7 +23,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Full verification | `pnpm run check` |
 | Build, pack and check the archive, or check a given `.tgz` | `pnpm run check:package [archive]` |
 | Check one commit message from stdin | `pnpm run lint:commit` |
-| Disposable test stand | `pnpm run stand start\|stop\|reset\|status` |
+| Disposable test stand, optionally with model access | `pnpm run stand start [--port N] [--with-model]\|stop\|reset\|status` |
 | Lasting stand of the owner | `pnpm run stand:lasting update [archive]\|start\|stop\|status` |
 | Panel and accessibility check in a headless browser | `pnpm run stand:browser [--lasting] <chrome executable>` |
 
@@ -84,7 +84,7 @@ Isolation rules:
 - A start is healthy when DSH reports readiness, no entry reports `did not activate`, the process is still alive three seconds later and HTTP answers on the port.
 - Each stand refuses the other stand's root; the lasting stand also refuses any path inside the checkout.
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
-- `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and a person may also save a provider key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
+- `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and `--with-model` puts the Gateway key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
 For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. In both themes it runs axe-core on the panel and exits with code 1 on any violation or undecided check, such as contrast it cannot compute. DSH stacks transparent click-through layers over the sidebar, which axe-core counts as overlapping text; the script hides them while axe-core runs. It prints the panel text, colors, accessibility results and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
 
@@ -96,7 +96,7 @@ The lasting stand lives in `~/.local/share/dsh-learn-preview/` (mode 700, the sa
 - `pnpm run stand:lasting update` builds and packs the checkout; `update <archive.tgz>` takes a given archive instead. It checks the archive with the package check, stops the service, writes the unit and the `bin/` copies (keeping the previous ones in `bin.previous/`), installs the archive into the existing profile, starts it and checks its health. If the archive fails the check, the running stand is left as it was. If the new build fails to install or start healthily, the script stops it, restores `bin.previous/`, reinstalls the previous archive from `run/current-archive`, starts it again and exits with code 1. Sessions, settings, the credentials file and the Workspace are never removed; only the profile's installed plugin changes.
 - `start` starts the service with the installed build and checks its health, `stop` stops it until the next boot (`systemctl --user disable dsh-learn-preview` keeps it off), `status` shows the process, the unit's enabled state, the installed archive and the cgroup. `reset` is refused.
 - The service belongs to the user manager (`user@1000.service`), not to the shell or Session that started it, so it outlives SSH sessions and restarts of `dsh-worker.service`. Lingering is on for `harness`, so the user manager, and with it the enabled service, starts at boot; a reboot itself is not yet tried. The scripts set `XDG_RUNTIME_DIR=/run/user/<uid>` when it is missing, as in `dsh-worker.service`, so `update` works from a DSH Session as well as over SSH.
-- A person enters the model key in the stand's own settings page. The scripts never read or copy `dsh-home/.credentials.yaml`.
+- The lasting stand never receives a model key from the scripts; `stand:lasting start --with-model` is refused. A person who wants model access there enters a key in its own settings page. The scripts never read or copy `dsh-home/.credentials.yaml`.
 - To update it to `main`: `git -C ~/workspaces/dsh-learn pull --ff-only` and then `pnpm run stand:lasting update` in that checkout.
 
 From the laptop, one command opens an SSH tunnel and prints the login URL in the owner's own terminal; the tunnel stays open until Enter is pressed:
@@ -109,7 +109,13 @@ Open the printed URL in the laptop browser. Every start issues a new token and t
 
 ### Live model check
 
-Not automated and not yet run. A person saves the provider key through the stand's own settings page; it is never copied from the owner's DSH, environment or files. Then send one short message in a new session of the stand and confirm a reply. Remove the key in the stand's settings before `reset --discard-credentials`.
+`pnpm run stand start --with-model` gives the disposable stand model access, as the owner allowed on 2026-12-23. On a stand without a credentials file (a fresh or reset one) it:
+
+- installs `@doubletapp/dsh-dt-gateway` from the archive the worker's `~/.dsh/profiles/web/package.json` names (`file:…tgz`) and checks that the installed version equals the one in that profile. The archive belongs to the company and stays out of this repository and CI; without it the flag stops with an error;
+- copies only the credential record `dt-gateway/gateway-key` (kind `api-key`, its key) from `~/.dsh/.credentials.yaml` into a new `dsh-home/.credentials.yaml` with mode 600. No other key, OAuth file or setting is copied, `~/.dsh` is only read, and the value never reaches output, process arguments, the environment or logs;
+- turns off the install scripts of the plugin's dependencies (`protobufjs`) in the stand profile, which pnpm otherwise refuses to leave undecided.
+
+The Gateway catalog then offers `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra` and `gpt-6-luna` among its models. `reset --discard-credentials` removes the key with the stand. Without the flag the stand has no model key.
 
 ## Development on homelab-worker
 

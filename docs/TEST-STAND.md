@@ -51,7 +51,7 @@ Run only the selected pair, not both. Offline stand regressions must use tempora
 ## Live acceptance
 
 - Real model calls require explicit authorization, an exact model/catalog ID, request budget and deadline. There is no inherited live-test authorization or historical request allowance.
-- A person enters the test secret in the stand's native UI. Confirm preservation of an existing saved key. Never obtain it from chat, environment variables, the main host or credential files. Check presence only.
+- Model access reaches the disposable stand only through `pnpm run stand start --with-model`: it copies the one Gateway key record from the worker's `~/.dsh` ([README](../README.md#live-model-check)). That command is the only permitted read of `~/.dsh`; nothing is written there, and no key goes to the lasting stand or anywhere else. Never obtain a key from chat or environment variables, and never print one. Check presence only.
 - Pin the actual owned process, canonical workspace, isolated browser origin and current request counter before sending. When process-ownership proofs exist, verify them immediately before every submission. Use a fresh verified session for cross-session identity tests.
 - Preserve captured settings and restore provider/model/effort/options through supported interfaces. Do not modify unrelated endpoints or settings. Test nondefault options only within the explicitly agreed scope.
 - No fallback model, automatic retry, duplicate submission, raised deadline or increased cap is allowed to force a pass. A lost owned process or unsafe browser connection stops dependent submissions.
