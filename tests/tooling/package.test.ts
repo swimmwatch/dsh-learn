@@ -2,19 +2,80 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { satisfies, subset } from 'semver'
+
+import { DSH_VERSION } from '../../scripts/stand/layout.ts'
+
 const root = new URL('../../', import.meta.url)
 const read = (path: string): string => readFileSync(new URL(path, root), 'utf8')
 const manifest = JSON.parse(read('package.json')) as {
   name: string
   packageManager: string
-  engines: Record<string, string>
+  engines: { dsh: string; node: string }
   exports: Record<string, string>
   files: string[]
   dsh: { bundle: { patch: string }; client: { platform: string } }
 }
 
-test('the package targets DSH 0.3.0-rc.4 and later 0.3 releases', () => {
-  assert.equal(manifest.engines.dsh, '^0.3.0-rc.4')
+// Read `engines.node` of each block in the `packages:` section of a pnpm v9 lockfile.
+function lockedNodeRanges(packages: string): Map<string, string> {
+  const ranges = new Map<string, string>()
+  for (const block of packages.split('\n\n')) {
+    const name = /^ {2}'?(\S+?)'?:$/m.exec(block)?.[1]
+    const range = /^ {4}engines: \{node: '?([^',}]+)'?[,}]/m.exec(block)?.[1]
+    if (name !== undefined && range !== undefined) ranges.set(name, range)
+  }
+  return ranges
+}
+
+test('the package targets exactly the verified DSH release and its Node range', () => {
+  // A caret on a prerelease would admit later 0.3 releases nobody has verified.
+  assert.equal(manifest.engines.dsh, '0.3.0-rc.4')
+  assert.equal(manifest.engines.dsh, DSH_VERSION)
+  // engines.node of @deepseek-ai/dsh 0.3.0-rc.4.
+  assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
+})
+
+test('CI runs one exact Node release inside the package range', () => {
+  const versions = [...read('.github/workflows/check.yml').matchAll(/node-version: (\S+)/g)]
+  assert.deepEqual(
+    versions.map((match) => match[1]),
+    ['24.22.3'],
+  )
+  assert.ok(satisfies('24.22.3', manifest.engines.node))
+})
+
+test('every locked package supports the whole Node range of the package', () => {
+  const lock = read('pnpm-lock.yaml')
+  const packages = lock.slice(lock.indexOf('\npackages:'), lock.indexOf('\nsnapshots:'))
+  const ranges = lockedNodeRanges(packages)
+  assert.ok(ranges.size > 100, 'the lockfile declares engines')
+  const narrower = [...ranges].filter(([, range]) => !subset(manifest.engines.node, range))
+  assert.deepEqual(narrower, [])
+})
+
+test('the lockfile engine reader finds node ranges in package blocks', () => {
+  const packages = [
+    '',
+    "  '@scope/a@1.0.0':",
+    '    resolution: {integrity: sha512-a}',
+    "    engines: {node: '>=22'}",
+    '',
+    '  b@2.0.0:',
+    '    resolution: {integrity: sha512-b}',
+    "    engines: {node: ^20.19.0 || >=22.12.0, npm: '>=9'}",
+    '',
+    '  c@3.0.0:',
+    '    resolution: {integrity: sha512-c}',
+    '',
+  ].join('\n')
+  assert.deepEqual(
+    [...lockedNodeRanges(packages)],
+    [
+      ['@scope/a@1.0.0', '>=22'],
+      ['b@2.0.0', '^20.19.0 || >=22.12.0'],
+    ],
+  )
 })
 
 test('the package uses one package manager with a lockfile', () => {

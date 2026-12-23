@@ -4,16 +4,16 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 
 ## Requirements
 
-- DSH `^0.3.0-rc.4` (`engines.dsh`) and the `dsh-better-sidebar` plugin, verified with 0.36.0.
-- For development: Node `>=24.15.0` and pnpm `11.9.0` (`packageManager`). pnpm is the only package manager; `pnpm-lock.yaml` is the lockfile.
+- DSH `0.3.0-rc.4` exactly (`engines.dsh`; later releases are unverified) and the `dsh-better-sidebar` plugin, verified with 0.36.0.
+- For development: Node `^24.22.3 || >=26.13.1`, the range of DSH 0.3.0-rc.4 (CI uses 24.22.3), and pnpm `11.9.0` (`packageManager`). pnpm is the only package manager; `pnpm-lock.yaml` is the lockfile.
 
 ## Commands
 
 | Purpose | Command |
 | --- | --- |
 | Install locked dependencies | `pnpm install --frozen-lockfile` |
-| Type checking (Host/tools and browser projects) | `pnpm run typecheck` |
-| Lint, zero warnings | `pnpm run lint` |
+| Type checking and type coverage (Host/tools and browser projects) | `pnpm run typecheck` |
+| ESLint with zero warnings, unused code (knip), Markdown structure | `pnpm run lint` |
 | Safe lint fixes | `pnpm run lint:fix` |
 | Check formatting | `pnpm run format:check` |
 | Apply formatting | `pnpm run format` |

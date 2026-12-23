@@ -6,7 +6,7 @@ export const BETTER_SIDEBAR_SPEC = 'dsh-better-sidebar@0.36.0'
 export const STAND_PROFILE = 'web'
 export const DEFAULT_PORT = 43180
 
-export type StandLayout = Record<
+type StandLayout = Record<
   | 'root'
   | 'home'
   | 'agentsHome'

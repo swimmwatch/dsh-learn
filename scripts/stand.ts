@@ -61,6 +61,7 @@ function run(command: string, args: string[], options: { cwd: string; stand: boo
     cwd: options.cwd,
     env: options.stand ? env : process.env,
     encoding: 'utf8',
+    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
     shell: isWindows,
   })
   if (result.status !== 0) {
@@ -157,6 +158,7 @@ async function start(port: number): Promise<void> {
     env,
     detached: true,
     stdio: ['ignore', fd, fd],
+    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
     shell: isWindows,
   })
   closeSync(fd)
