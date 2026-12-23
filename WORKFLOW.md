@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 tracker: docs/agents/issue-tracker.md
 approvals:
   specification: automatic
@@ -29,7 +29,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-Draft: the owner approved the route on 2026-12-23 and reviews the split of the roadmap into Tasks. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow and the 44-task roadmap on 2026-12-23. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
