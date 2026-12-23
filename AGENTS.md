@@ -46,13 +46,15 @@ The standard commands, once the corresponding package scripts exist, are:
 | Unit/integration tests | `npm run test` | `pnpm run test` |
 | Offline stand tests | `npm run test:stand` | `pnpm run test:stand` |
 | Full verification | `npm run check` | `pnpm run check` |
+| Check the packed archive | `npm run check:package` | `pnpm run check:package` |
+| Check one commit message from stdin | `npm run lint:commit` | `pnpm run lint:commit` |
 
-- `check` must run the applicable type checks, lint, shell syntax, formatting verification, build, unit/integration tests and offline stand regressions in that order. Do not silently omit a required stage. Stand-specific scripts apply only when a stand is implemented.
+- `check` must run the applicable type checks with type-coverage floors, lint (ESLint with zero warnings, unused code, Markdown structure), shell syntax, formatting verification, build, unit/integration/component tests with coverage floors and offline stand regressions in that order. Do not silently omit a required stage. Stand-specific scripts apply only when a stand is implemented. Floors and exclusions are defined in [Linting and formatting](docs/LINTING.md); floors only rise.
 - Run `git diff --check` before each commit. Documentation-only changes require checking links, whitespace and consistency; they do not justify inventing a build or application tests.
-- Fix the underlying finding rather than suppressing it. Preserve independent expected wire/text values in regression tests. Report failed, blocked and skipped checks accurately, including environment failures.
+- Fix the underlying finding rather than suppressing it. Keep lint and format exclusions in place; never remove one to inspect a stand or to pass a check. Preserve independent expected wire/text values in regression tests. Report failed, blocked and skipped checks accurately, including environment failures.
 - Use fake credentials, stubbed HTTP and temporary services for offline tests. For integration changes, exercise actual host/runtime conversion as well as helpers; cover uploaded images and tool-result images replayed on later turns where supported.
-- A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states.
-- Commit-message linting is a manual stdin check when configured. Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
+- A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states, and keep the axe-core checks of the component tests and `stand:browser` free of violations.
+- Commit messages follow Conventional Commits. `lint:commit` checks one message from stdin and never creates a commit; the CI `commits` job checks every non-merge commit of a pull request. Pull requests follow [the template](.github/pull_request_template.md). Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
 
 ## Code navigation with CodeGraph
 
@@ -85,12 +87,14 @@ codegraph sync .
 ## Code boundaries
 
 - For new TypeScript modules, use strict typing, ESM, explicit `.ts`/`.tsx` relative source imports and no-semicolon style. Configure the build to support these conventions. Keep server and browser build entries separate; generate distribution artifacts through the build, never by hand.
+- The plugin and its developer scripts run unchanged on Windows, Linux and macOS: build paths with `node:path` and file URLs with `node:url`, assume neither case-sensitive names nor POSIX permissions, signals or line endings, start processes with an argument list and no shell, and write new developer scripts in Node. ESLint enforces the statically detectable part ([Linting and formatting](docs/LINTING.md)); path handling still needs tests.
 - Put browser UI under `src/client/` and browser-safe shared contracts under `src/shared/` when those layers are introduced. Shared contracts and client-imported option definitions must not import Node APIs, environment access, credentials implementations or server adapters.
 - Use native Harness settings UI and authenticated routes for Harness extensions. Product strings use the host locale service with English and Russian dictionaries and English fallback. User-facing server/chat messages are Russian; developer-facing text is English.
 - Reuse the public Harness SDK for lifecycle, services, dispatch, tools, settings and transport. Custom code owns only responsibilities not provided by the SDK.
+- Write UI as function components with hooks that render state and forward user intent. Keep validation, save workflows and state transitions in the object or pure function that owns them; a component calls that owner and never re-implements it.
 - Use native UI components and theme tokens. Verify client injection, external dependencies and actual style loading; do not bundle a duplicate host runtime or create a parallel design system.
 - Keep the entry point focused on composition. Separate orchestration, protocol policies, immutable prepared-call capture, pure vendor transforms, model/catalog metadata, cache invalidation, serialized settings workflows, transport and client save state. Add these owners only as the implementation requires them; record actual paths in architecture documentation rather than inventing modules.
-- Mirror source responsibility groups in tests. Keep host/plugin composition tests under integration tests and build/lint contracts under tooling tests.
+- Mirror source responsibility groups in tests. Keep component tests of `src/client/` under `tests/client/`, host/plugin composition tests under integration tests and build/lint/package contracts under tooling tests.
 - Access secrets through the native credential service with a project-owned record identifier. Status/settings responses expose presence, never stored values; only newly typed values may be staged in a write-only UI.
 - Resolve optional attachment and filesystem services per request. Retained images must remain readable on later turns. Use execution-world path mapping with no fallback to unrestricted host paths. Preserve direct streams and prepared calls when both are supported.
 
