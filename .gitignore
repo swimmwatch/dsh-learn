@@ -15,6 +15,7 @@
 !/.scratch/*/issues/
 /.scratch/*/issues/*
 !/.scratch/*/issues/*.md
+!/.scratch/dsh-learn-roadmap/screens.md
 
 # Design evidence cited by DESIGN.md and the design package (Penpot 2066-2083)
 !/.scratch/design-preparation-2026-11-17/accessibility-audit-2066.md

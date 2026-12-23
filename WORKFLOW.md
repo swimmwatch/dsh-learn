@@ -1,0 +1,113 @@
+---
+status: approved
+tracker: docs/agents/issue-tracker.md
+approvals:
+  specification: automatic
+  merge: automatic
+  deployment: owner
+max_active_tasks: 2
+models:
+  ordinary: openai-codex/gpt-6.2-sol
+  complex: openai-codex/gpt-6.2-sol
+check_interval_minutes: 30
+reminder_hours: 24
+stuck:
+  attempts: 3
+  minutes_without_progress: 60
+paid_checks: automatic
+prohibited:
+  - "Do not touch the owner's running DSH (dsh-worker.service, port 3080, ~/.dsh): no restart and no change to its profile, settings, plugins, skills or Sessions. Installing DSH Learn into it is the owner's deployment."
+  - "Do not touch the main copy ~/workspaces/dsh-learn beyond git fetch, adding or removing this Task's own worktrees and branches, and the fast-forward the route names. Read its screenshots and fonts by absolute path only."
+  - "Operate the lasting stand only through pnpm run stand:lasting update, start, stop and status. Never reset, delete or edit its data."
+  - "Never read, copy or print credential files or login URLs of any stand or of ~/.dsh. The one exception is pnpm run stand start --with-model on the disposable stand, which copies the Gateway key record itself; no key goes anywhere else."
+  - "Do not touch other worktrees or branches; work only in this Task's worktrees and branches."
+  - "Do not push to main directly, force-push or rewrite published history."
+  - "No sudo or system changes, no Git hooks, release automation or publishing."
+  - "Keep secrets, tokens, keys, Host or Session references and Dot conversation addresses out of commits, pull requests, the tracker and reports."
+  - "Do not change GitHub settings, other pull requests or issues."
+---
+
+# DSH Learn Project workflow
+
+The owner approved this workflow and the 44-task roadmap on 2026-12-23. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+
+## Tasks and the tracker
+
+- Local Markdown ([issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md)). A Task is `.scratch/<feature>/issues/<NN>-<slug>.md`, identifier `<feature>-<NN>`. Dot lists `.scratch` with `browse_workspace` and reads exact paths with `read_file_lines`.
+- **Roadmap Tasks** are the larger Tasks of `.scratch/dsh-learn-roadmap/issues/` ([map](.scratch/dsh-learn-roadmap/map.md)), grouped in stages 0–6: design decisions, reading with progress, course creation, exercises and scores, code execution, books, export and import. Each is one capability the learner sees, 3–6 tickets and one pull request. Each is raw, `Status: needs-triage` on `origin/main`; it is ready when every Task in `Blocked by:` is `resolved` and no `task-<id>` branch exists. Its spec and tickets go to `.scratch/<feature>-<NN>/`.
+- **Small Tasks** are other Tasks with `Status: ready-for-agent`, resolved blockers, acceptance criteria and test seams. Any other Task, a raw one outside the roadmap included, goes to the owner.
+- With no Task named, Dot takes the lowest-numbered ready roadmap Task, or asks. Blockers order the stages; Tasks without a blocker between them may run side by side, two at most. Inside one Task the tickets of a group run in parallel.
+
+### One source of truth
+
+- While `task-<id>` exists on `origin`, the Task file on that branch is authoritative; otherwise the copy on `origin/main` is. Tracker files change only by commits on the Task branch, pushed at once; the merge carries them to `main`.
+- The claim is the first push of the Task branch. Active Task runs are the `task-*` branches on `origin` whose Task is neither `resolved` on `origin/main` nor `needs-triage` on its branch ([listing](docs/agents/task-runs.md#active-task-runs)). A branch counts from its claim to its deletion after the merge, also while paused or waiting for the owner.
+- Entries go under `## Comments` as `- <UTC date> — <entry>`: Session titles, branches, decisions with reasons, checks, the pull request.
+- **Pause and waiting** keep `Status: claimed`, the branch, the worktree and the place under `max_active_tasks`; the entry says `Paused by the owner`, `Waiting for the owner: <question>`, `Reminder sent` or `Resumed`. **Cancel** commits and pushes the completed work, sets `Status: needs-triage` on the Task branch with the completed steps, and frees the place; branch and worktree stay until the owner decides. `needs-triage` on a Task branch always means cancelled, and the existing branch keeps that Task from being claimed again.
+
+## Sessions and models
+
+Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass `provider: openai-codex` and the named model to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
+
+| Work | Who | Model |
+| --- | --- | --- |
+| Claim, `/grill-with-docs`, `/to-spec`, `/to-tickets`, design edits | Session `<id> spec` | `gpt-6.2-sol` |
+| `/implement-spec`, `/implement`, implementer, merger and review subagents, fixes, `/pr`, merge, lasting stand | Session `<id> build` | `gpt-6.2-sol` |
+| Exploration, product check coordination, test runs and audits | Session `<id> check` and subagents | `gpt-6.1-terra` |
+| Browser scenarios, screenshots, simple test runs | subagents of `<id> check` | `gpt-6-luna` |
+
+Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. Each Task gets its own Sessions; step 5 opens a new Session `<id> build <k>` for each ticket group, and Dot moves any step to a new Session when `get_session_status` reports high context pressure ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
+
+## Size, evidence and designs
+
+- A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, within 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). Too large: split before work; found during work: stop, commit what passes, split.
+- A fact comes with its file and line or command output; DSH and library APIs are checked in the installed version; without a source it is a question. A fresh reviewer checks each report against the ticket's sources.
+- Designs are inputs: the [design package](.scratch/design-remaining-2084/coding-agent-current/README.md) and the Task's [screen groups](.scratch/dsh-learn-roadmap/screens.md). Implementers look at a state's snapshot before writing code and use the tokens and components of `DESIGN.md`. A missing design or a contradiction with the PRD goes to the owner.
+
+## Route: larger Task
+
+1. **Claim** (`<id> spec`, no skill), with [these commands](docs/agents/task-runs.md#claim): fetch; stop if `WORKFLOW.md` or the Task file differs from `origin/main`, if the Task is not ready, if `task-<id>` exists on `origin` or if `max_active_tasks` runs are active. Enter a new worktree `task-<id>` from `origin/main` with DSH `enter_worktree`, `pnpm install --frozen-lockfile`, set `Status: claimed` with the claim entry, commit `chore: claim <id>` and push with `--porcelain`. Done when the push shows `[new branch]` and the recount stays within `max_active_tasks`; otherwise withdraw and stop.
+2. **`/grill-with-docs`** with the Task file, followed verbatim by its [text](docs/agents/larger-task-texts.md#grill-with-docs-step-2): the Task's sources, the design package and its screens first. Dot answers what that evidence, this file or the Task states, quoting it; the rest goes to the owner in one message, each question with its context, the options, how they differ and a recommendation. Done when every question has an answer, the Task file lists under `## Preparation` the `Facts from the project` (path and line), `Decided by Dot` (reason) and `Owner answers` (UTC date), Glossary and ADR edits are committed and pushed, and the Session reports a shared understanding.
+3. **`/to-spec`** with its [text](docs/agents/larger-task-texts.md#to-spec-step-3): Dot agrees seams that reuse the existing ones (component tests through `apply(ctx)`, tooling tests, the stand); a new seam goes to the owner. Done when `.scratch/<feature>-<NN>/spec.md` maps its PRD §11 scenarios and screen groups and is committed `docs: specify <id>` and pushed. With `approvals.specification: automatic` Dot sends the owner a short summary and continues; an owner's refusal is recorded with his reason and the run waits for him.
+4. **`/to-tickets`** with its [text](docs/agents/larger-task-texts.md#to-tickets-step-4): Dot approves vertical slices with correct blockers, seams, screen and state IDs, and the size limits, that together cover the spec. Done when the tickets are committed and pushed.
+5. **`/implement-spec`**, once per ticket group `<k>`, each in a new Session `<id> build <k>` entering the worktree `task-<id>`, with the spec path followed verbatim by the [implementation text](docs/agents/larger-task-texts.md#implement-spec-step-5). Done for a group when its tickets are `resolved`, its review fixes are pushed and `pnpm run check` passes; done for the step when no ticket remains and the final review is clean.
+6. **Product check** (`<id> check`, no skill): the [product check](#product-check). Findings go to `<id> build` as a fix step (no skill: fix, check, commit, push, report), then the check runs again. After `stuck.attempts` rounds Dot reports to the owner.
+7. **`/pr`** (`<id> build`), then [pull request and merge](#pull-request-and-merge).
+8. **Lasting stand** (`<id> build`, no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
+9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
+
+**Document Tasks** (stage 0 and Task 44) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes until the review is clean. The product check does not apply; the lasting stand is not updated.
+
+## Route: small Task
+
+One Session `<id> build` carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps until it is clean; the product check through subagents on `gpt-6.1-terra` and `gpt-6-luna`; then steps 7–9.
+
+## Required checks
+
+From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+
+## Product check
+
+The Session tests the running product; Dot compares the evidence with the Task and asks for specific points to be verified, without testing itself. Commands: [disposable stand](docs/agents/task-runs.md#disposable-stand); the second active Task run adds `--port 43182`.
+
+1. **Fresh stand**: stop, `reset --discard-credentials`, `start`. Expected: `stand ready … HTTP 401`.
+2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.
+3. **Scenarios**: every PRD §11 scenario the Task covers, and those of Tasks already merged, on the stand in its chat and panel; each with steps, expected and actual result and evidence under `.local/stand/evidence/`. Focus, disabled and error states included.
+4. **Designs**: for every state the tickets name, a panel screenshot at its width in light and dark against its snapshot and `DESIGN.md`, not live Penpot ([where the designs are](.scratch/dsh-learn-roadmap/screens.md#where-the-designs-are)). Each difference with its state name and board ID.
+5. **Real model**, for Tasks where the agent acts (stage 2 on): the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra` on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
+6. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
+7. The stand runs on Linux only; CI covers Linux, macOS and Windows.
+
+## Pull request and merge
+
+1. `git fetch origin`, merge `origin/main` into the Task branch. A conflict resolved by keeping both sides unchanged is allowed and named in the outcome entry; one that changes behaviour stops the run for the owner. Then the required checks, product check steps 1–3 for the behaviour the update touched, and push. Note `base`, the `origin/main` commit merged. A fix that would change what another Task merged goes to the owner.
+2. `gh pr create --base main`; its evidence is the actual check output. `gh pr checks <number> --watch --fail-fast`: Linux, macOS, Windows, `package` and `commits` pass.
+3. Record `Status: resolved` with the pull request, checks, product check, review results and decisions; commit `docs: resolve <id>`, push, wait for the checks.
+4. Merge only when checks pass, reviews are clean and the product check passed, with the [merge commands](docs/agents/task-runs.md#merge): the merge runs only if `origin/main` is still `base`, else repeat 1–4. After it, check that `origin/main` has the tree of the Task branch; then delete `task-<id>` on `origin`.
+5. If the merge fails: `Status: claimed` with the reason, push, stop.
+6. Leave the worktree with DSH `exit_worktree`, remove it and the ticket worktrees, delete the local branches, and fast-forward the [main copy](docs/agents/task-runs.md#main-copy) when it is clean and on `main`; otherwise report it.
+7. Report the pull request, `git log -1 origin/main` and the status line from `git show origin/main:<Task file>`.
+
+## Deployment
+
+Installing DSH Learn into the owner's working DSH is the owner's step (`approvals.deployment: owner`). The lasting stand is not a deployment: step 8 updates it after every merged Task that changes the plugin.

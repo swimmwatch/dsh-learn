@@ -1,0 +1,82 @@
+# Task run commands
+
+Commands that the Sessions of a Task run use for the steps of [WORKFLOW.md](../../WORKFLOW.md). Run each block on homelab-worker after `export PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH`, from the directory the step names. A Git command that fails because a `.lock` file is held is repeated after a few seconds, up to three times; lock files are never deleted.
+
+## Active Task runs
+
+The main copy fetches only `main`, so the Task branches are fetched by name. A branch pushed after the fetch has no local copy and counts.
+
+```sh
+git fetch --prune origin '+refs/heads/main:refs/remotes/origin/main' '+refs/heads/task-*:refs/remotes/origin/task-*'
+for b in $(git ls-remote --heads origin 'task-*' | sed 's#.*refs/heads/##'); do
+  t=${b#task-}; f=".scratch/${t%-*}/issues/${t##*-}-*.md"
+  git grep -q '^\*\*Status:\*\* resolved$' origin/main -- "$f" 2>/dev/null ||
+    git grep -q '^\*\*Status:\*\* needs-triage$' "origin/$b" -- "$f" 2>/dev/null || echo "$b"
+done
+```
+
+## Claim
+
+From the Workspace root `~/workspaces/dsh-learn`:
+
+```sh
+git show origin/main:WORKFLOW.md | cmp - WORKFLOW.md
+git show origin/main:<Task file> | cmp - <Task file>
+git ls-remote --exit-code --heads origin task-<id>    # exit 2: free
+```
+
+Then, in the new worktree after the claim commit:
+
+```sh
+git push --porcelain -u origin task-<id>              # the claim holds only on [new branch]
+```
+
+A rejection or `[up to date]` means another run holds the claim. Recount with [Active Task runs](#active-task-runs) afterwards; over `max_active_tasks`, withdraw with `git push origin --delete task-<id>`.
+
+## Disposable stand
+
+From the Task worktree. The second active Task run uses `--port 43182` with every `start`, because its stand has its own `.local/stand/` but the default port is shared.
+
+```sh
+pnpm run stand stop
+pnpm run stand reset --discard-credentials
+pnpm run stand start [--port 43182] [--with-model]
+pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
+pnpm run stand stop
+pnpm run stand reset --discard-credentials
+test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
+```
+
+## Merge
+
+From the Task worktree, with `base` the `origin/main` commit last merged into the Task branch and `head` the pushed Task branch commit:
+
+```sh
+git fetch origin && test "$(git rev-parse origin/main)" = "$base" && gh pr merge <number> --merge --match-head-commit "$head"
+git fetch origin && git diff --quiet "$head" origin/main   # the merge has the tree of head
+git push origin --delete task-<id>
+```
+
+A difference after the merge means another merge landed between the test and the merge: run the required checks on `origin/main` in a detached worktree and record them; a failure goes to the owner and nothing is reverted.
+
+## Main copy
+
+After the merge, from anywhere:
+
+```sh
+test -z "$(git -C ~/workspaces/dsh-learn status --porcelain)" && test "$(git -C ~/workspaces/dsh-learn branch --show-current)" = main && git -C ~/workspaces/dsh-learn merge --ff-only origin/main
+```
+
+## Lasting stand
+
+After the merge, outside the Task worktree:
+
+```sh
+git -C ~/workspaces/dsh-learn fetch origin
+git -C ~/workspaces/dsh-learn worktree add --detach ~/workspaces/dsh-learn-worktrees/lasting-update origin/main
+cd ~/workspaces/dsh-learn-worktrees/lasting-update && pnpm install --frozen-lockfile
+pnpm run stand:lasting update && pnpm run stand:lasting status
+cd ~ && git -C ~/workspaces/dsh-learn worktree remove ~/workspaces/dsh-learn-worktrees/lasting-update
+```
+
+Expected: `updated to …`, `unit dsh-learn-preview.service: enabled` and a cgroup under `user@1000.service`. Exit code 1 means the previous build was restored.
