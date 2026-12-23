@@ -1,8 +1,13 @@
 /**
- * Isolated DSH test stand: `node scripts/stand.ts start|stop|reset|status [--port N]`.
- * Everything lives under .local/stand; the owner's Harness home is never used.
+ * Isolated DSH stands, two instances of one implementation (README "Test stand"):
+ * `node scripts/stand.ts start [--port N] | stop | reset [--discard-credentials] | status` for
+ * the disposable stand under .local/stand, and
+ * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
+ * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
+ * never used.
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
@@ -13,6 +18,7 @@ import {
   realpathSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
@@ -20,23 +26,36 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
+import { packageProblems, readArchive } from './package-check/archive.ts'
 import {
+  archiveFileName,
   assertIsolated,
   BETTER_SIDEBAR_SPEC,
-  DEFAULT_PORT,
   DSH_VERSION,
   findForbiddenReferences,
+  forbiddenRoots,
+  installedMismatches,
   parseLaunchUrl,
+  redactLaunchToken,
   STAND_PROFILE,
   standEnv,
+  standInstances,
   standLayout,
+  startupProblems,
 } from './stand/layout.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
-const layout = standLayout(join(repo, '.local', 'stand'))
+const cli = process.argv.slice(2)
+const lasting = cli[0] === '--lasting'
+const [command, flag, value] = lasting ? cli.slice(1) : cli
+const instances = standInstances(repo, homedir())
+const instance = lasting ? instances.lasting : instances.disposable
+const layout = standLayout(instance.root)
 const env = standEnv(layout, process.env)
 const statePath = join(layout.run, 'state.json')
 const launchUrlPath = join(layout.run, 'launch-url')
+// The archive the running build was installed from; it survives stop for rollback and restart.
+const currentArchivePath = join(layout.run, 'current-archive')
 const dsh = process.env.DSH_LEARN_DSH ?? 'dsh'
 const isWindows = process.platform === 'win32'
 
@@ -46,13 +65,20 @@ interface State {
   log: string
 }
 
+interface Archive {
+  path: string
+  name: string
+  files: Map<string, Buffer>
+}
+
 const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path)
 // The owner's default home and whatever home the launching Harness exported.
+const ownerHomes = [join(homedir(), '.dsh'), process.env.DSH_HOME].filter(
+  (path): path is string => path !== undefined && path !== '',
+)
 const forbidden = [
   ...new Set(
-    [join(homedir(), '.dsh'), process.env.DSH_HOME]
-      .filter((path): path is string => path !== undefined && path !== '')
-      .flatMap((path) => [path, real(path)]),
+    forbiddenRoots(instance, instances, ownerHomes, repo).flatMap((path) => [path, real(path)]),
   ),
 ]
 
@@ -120,18 +146,55 @@ function preflight(): void {
   if (!version.includes(DSH_VERSION)) throw new Error(`dsh ${DSH_VERSION} required, got ${version}`)
 }
 
-function install(): void {
-  run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
-  rmSync(layout.packages, { recursive: true, force: true })
-  mkdirSync(layout.packages, { recursive: true })
-  run('pnpm', ['pack', '--pack-destination', layout.packages], { cwd: repo, stand: false })
-  const archive = readdirSync(layout.packages).find((file) => file.endsWith('.tgz'))
-  if (archive === undefined) throw new Error('pnpm pack produced no archive')
-  const archivePath = join(layout.packages, archive)
-  run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', BETTER_SIDEBAR_SPEC, archivePath], {
+function readCandidate(path: string): Archive {
+  const files = readArchive(readFileSync(path))
+  const problems = packageProblems(files)
+  if (problems.length > 0)
+    throw new Error(`the archive is not installable:\n${problems.join('\n')}`)
+  const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
+    name: string
+  }
+  return { path, name, files }
+}
+
+// Build and pack the checkout, or take a given archive, and keep it under a content name.
+function packCandidate(given?: string): Archive {
+  const incoming = join(layout.packages, 'incoming')
+  rmSync(incoming, { recursive: true, force: true })
+  mkdirSync(incoming, { recursive: true, mode: 0o700 })
+  let source = given
+  if (source === undefined) {
+    run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
+    run('pnpm', ['pack', '--pack-destination', incoming], { cwd: repo, stand: false })
+    const packed = readdirSync(incoming).find((file) => file.endsWith('.tgz'))
+    if (packed === undefined) throw new Error('pnpm pack produced no archive')
+    source = join(incoming, packed)
+  }
+  const bytes = readFileSync(source)
+  const { name } = readCandidate(source)
+  const path = join(
+    layout.packages,
+    archiveFileName(name, createHash('sha256').update(bytes).digest('hex')),
+  )
+  writeFileSync(path, bytes, { mode: 0o600 })
+  rmSync(incoming, { recursive: true, force: true })
+  return readCandidate(path)
+}
+
+function installArchive(archive: Archive): void {
+  run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', BETTER_SIDEBAR_SPEC, archive.path], {
     cwd: layout.workspace,
     stand: true,
   })
+  const installedRoot = join(layout.home, 'profiles', STAND_PROFILE, 'node_modules', archive.name)
+  const installed = new Map(
+    [...archive.files.keys()]
+      .filter((path) => existsSync(join(installedRoot, path)))
+      .map((path) => [path, readFileSync(join(installedRoot, path))]),
+  )
+  const stale = installedMismatches(archive.files, installed)
+  if (stale.length > 0)
+    throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
   const dump = run(dsh, ['--profile', STAND_PROFILE, '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
@@ -140,20 +203,51 @@ function install(): void {
   const hits = findForbiddenReferences(dump, forbidden)
   if (hits.length > 0)
     throw new Error(`composed configuration reaches a forbidden root:\n${hits.join('\n')}`)
+  writeFileSync(currentArchivePath, `${archive.path}\n`, { mode: 0o600 })
 }
 
-async function start(port: number): Promise<void> {
-  const state = readState()
-  if (state && alive(state.pid))
-    throw new Error(`stand already running on port ${String(state.port)}`)
-  for (const dir of Object.values(layout)) mkdirSync(dir, { recursive: true, mode: 0o700 })
-  preflight()
+// Read the token once, keep it only in run/launch-url and blank it in the log.
+function takeLaunchUrl(log: string, text: string): void {
+  const url = parseLaunchUrl(text)
+  if (url === undefined) return
+  writeFileSync(launchUrlPath, `${url.href}\n`, { mode: 0o600 })
+  const fd = openSync(log, 'r+')
+  writeSync(fd, redactLaunchToken(text), 0)
+  closeSync(fd)
+}
+
+async function waitReady(log: string, pid: number): Promise<void> {
+  for (let waited = 0; waited < 180; waited += 1) {
+    const text = readFileSync(log, 'utf8')
+    if (parseLaunchUrl(text) !== undefined) {
+      takeLaunchUrl(log, text)
+      const problems = startupProblems(text)
+      if (problems.length > 0)
+        throw new Error(`unhealthy start: ${problems.join('; ')}; see ${log}`)
+      return
+    }
+    if (!alive(pid)) throw new Error(`dsh exited during startup; see ${log}`)
+    await sleep(1000)
+  }
+  throw new Error(`dsh did not report readiness; see ${log}`)
+}
+
+// Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
+async function launch(port: number): Promise<void> {
   if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
-  install()
   const log = join(layout.logs, `stand-${new Date().toISOString().replaceAll(':', '-')}.log`)
   // 'wx' refuses an existing file, including a planted symlink.
   const fd = openSync(log, 'wx', 0o600)
-  const child = spawn(dsh, ['--profile', STAND_PROFILE, '--no-open', '--port', String(port)], {
+  const args = [
+    '--profile',
+    STAND_PROFILE,
+    '--no-open',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+  ]
+  const child = spawn(dsh, args, {
     cwd: layout.workspace,
     env,
     detached: true,
@@ -165,18 +259,72 @@ async function start(port: number): Promise<void> {
   child.unref()
   if (child.pid === undefined) throw new Error('dsh did not start')
   writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log }), { mode: 0o600 })
-  for (let waited = 0; waited < 180; waited += 1) {
-    const url = parseLaunchUrl(readFileSync(log, 'utf8'))
-    if (url) {
-      writeFileSync(launchUrlPath, `${url.href}\n`, { mode: 0o600 })
-      console.log(`stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(child.pid)})`)
-      console.log(`launch URL with token: ${launchUrlPath}`)
-      return
-    }
-    if (!alive(child.pid)) throw new Error(`dsh exited during startup; see ${log}`)
-    await sleep(1000)
+  await waitReady(log, child.pid)
+  await sleep(3000)
+  if (!alive(child.pid)) throw new Error(`dsh exited after startup; see ${log}`)
+  const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
+    signal: AbortSignal.timeout(10_000),
+  })
+  console.log(
+    `stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(child.pid)}, HTTP ${String(response.status)})`,
+  )
+  console.log(`launch URL with token: ${launchUrlPath}`)
+  warnAboutOwner()
+}
+
+// A stand started inside a system service's cgroup stops when that service restarts.
+function warnAboutOwner(): void {
+  if (process.platform !== 'linux') return
+  const unit = /\/([^/]+\.service)$/m.exec(readFileSync('/proc/self/cgroup', 'utf8'))?.[1]
+  if (unit !== undefined)
+    console.log(`note: the stand belongs to ${unit} and stops when it restarts`)
+}
+
+function prepare(): void {
+  for (const dir of Object.values(layout)) mkdirSync(dir, { recursive: true, mode: 0o700 })
+  preflight()
+}
+
+function ensureStopped(): void {
+  const state = readState()
+  if (state && alive(state.pid))
+    throw new Error(`stand already running on port ${String(state.port)}`)
+}
+
+// The disposable stand installs the build just made; the lasting one restarts what it has.
+async function start(port: number): Promise<void> {
+  ensureStopped()
+  prepare()
+  if (instance.resettable) installArchive(packCandidate())
+  else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
+  await launch(port)
+}
+
+function previousArchive(): Archive | undefined {
+  if (!existsSync(currentArchivePath)) return undefined
+  return readCandidate(readFileSync(currentArchivePath, 'utf8').trim())
+}
+
+// Build or take an archive, check it, switch, check health; on failure restore the previous one.
+async function update(port: number, given?: string): Promise<void> {
+  if (instance.resettable) throw new Error('update is for the lasting stand; use start')
+  prepare()
+  const candidate = packCandidate(given)
+  const previous = previousArchive()
+  await stop()
+  try {
+    installArchive(candidate)
+    await launch(port)
+    console.log(`updated to ${candidate.path}`)
+  } catch (error) {
+    console.error(`stand: update failed: ${error instanceof Error ? error.message : String(error)}`)
+    await stop()
+    if (previous === undefined)
+      throw new Error('no previous build to restore; the stand is stopped', { cause: error })
+    installArchive(previous)
+    await launch(port)
+    throw new Error(`restored the previous build ${previous.path}`, { cause: error })
   }
-  throw new Error(`dsh did not report readiness; see ${log}`)
 }
 
 async function waitGone(pids: () => number[], seconds: number): Promise<boolean> {
@@ -218,6 +366,8 @@ async function stop(): Promise<void> {
 }
 
 function reset(discardCredentials: boolean): void {
+  if (!instance.resettable)
+    throw new Error("the lasting stand holds the owner's data; it is never reset")
   const state = readState()
   if ((state && alive(state.pid)) || standPids().length > 0) throw new Error('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
@@ -241,18 +391,26 @@ function status(): void {
   const running = state !== undefined && alive(state.pid)
   console.log(running ? `running on port ${String(state.port)}` : 'stopped')
   console.log(`stand processes: ${standPids().join(', ') || 'none'}`)
+  if (existsSync(currentArchivePath)) {
+    console.log(`installed archive: ${readFileSync(currentArchivePath, 'utf8').trim()}`)
+  }
+  if (running && process.platform === 'linux') {
+    console.log(`cgroup: ${readFileSync(`/proc/${String(state.pid)}/cgroup`, 'utf8').trim()}`)
+  }
 }
 
-const [command, flag, value] = process.argv.slice(2)
-const port = flag === '--port' && value !== undefined ? Number(value) : DEFAULT_PORT
+// The lasting stand keeps its documented port; only the disposable one may move.
+const port = !lasting && flag === '--port' && value !== undefined ? Number(value) : instance.port
 try {
   if (command === 'start') await start(port)
+  else if (command === 'update') await update(port, flag)
   else if (command === 'stop') await stop()
   else if (command === 'reset') reset(flag === '--discard-credentials')
   else if (command === 'status') status()
   else
     throw new Error(
-      'usage: node scripts/stand.ts start [--port N] | stop | reset [--discard-credentials] | status',
+      'usage: node scripts/stand.ts start [--port N] | stop | reset [--discard-credentials] | status\n' +
+        '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
     )
 } catch (error) {
   console.error(`stand: ${error instanceof Error ? error.message : String(error)}`)

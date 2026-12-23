@@ -4,7 +4,112 @@ import { join, relative, resolve } from 'node:path'
 export const DSH_VERSION = '0.3.0-rc.4'
 export const BETTER_SIDEBAR_SPEC = 'dsh-better-sidebar@0.36.0'
 export const STAND_PROFILE = 'web'
-export const DEFAULT_PORT = 43180
+
+interface StandInstance {
+  name: 'disposable' | 'lasting'
+  root: string
+  port: number
+  /** Only the disposable stand may be reset; the lasting one holds the owner's courses. */
+  resettable: boolean
+}
+
+/**
+ * The two stands: a disposable one for checks inside the checkout, and a lasting one for
+ * the owner outside any checkout, so that removing a worktree never touches its data.
+ * @param repo - checkout root.
+ * @param home - the user's home directory.
+ * @returns both stand instances.
+ */
+export function standInstances(
+  repo: string,
+  home: string,
+): Record<StandInstance['name'], StandInstance> {
+  return {
+    disposable: {
+      name: 'disposable',
+      root: join(repo, '.local', 'stand'),
+      port: 43180,
+      resettable: true,
+    },
+    lasting: {
+      name: 'lasting',
+      root: join(home, '.local', 'share', 'dsh-learn-preview'),
+      port: 43181,
+      resettable: false,
+    },
+  }
+}
+
+/**
+ * Roots a stand must never reach: the owner's Harness homes, the other stand and, for the
+ * lasting stand, the checkout.
+ * @param instance - the stand being operated.
+ * @param instances - both stands.
+ * @param owner - the owner's Harness homes.
+ * @param repo - checkout root.
+ * @returns forbidden roots.
+ */
+export function forbiddenRoots(
+  instance: StandInstance,
+  instances: Record<StandInstance['name'], StandInstance>,
+  owner: readonly string[],
+  repo: string,
+): string[] {
+  const other = instance.name === 'lasting' ? instances.disposable : instances.lasting
+  return [...owner, other.root, ...(instance.name === 'lasting' ? [repo] : [])]
+}
+
+/**
+ * Name a packed archive after its content: pnpm keeps an installed `file:` archive whose
+ * path did not change, so an unchanged name would leave the previous build installed.
+ * @param name - package name.
+ * @param sha256 - hex digest of the archive.
+ * @returns archive file name.
+ */
+export function archiveFileName(name: string, sha256: string): string {
+  return `${name}-${sha256.slice(0, 12)}.tgz`
+}
+
+/**
+ * Compare the installed package with the archive it was installed from.
+ * @param archive - archive files by path.
+ * @param installed - installed files by the same paths.
+ * @returns archive paths whose installed copy is missing or different.
+ */
+export function installedMismatches(
+  archive: ReadonlyMap<string, Buffer>,
+  installed: ReadonlyMap<string, Buffer>,
+): string[] {
+  return [...archive]
+    .filter(([path, body]) => installed.get(path)?.equals(body) !== true)
+    .map(([path]) => path)
+}
+
+const NOT_ACTIVATED = /^dsh: warning: .*did not activate.*$/m
+
+/**
+ * Judge a stand start from its log.
+ * @param log - stand process output.
+ * @returns problems; empty when dsh is ready and every entry activated.
+ */
+export function startupProblems(log: string): string[] {
+  const problems = parseLaunchUrl(log) === undefined ? ['dsh did not report readiness'] : []
+  const inactive = NOT_ACTIVATED.exec(log)?.[0]
+  return inactive === undefined ? problems : [...problems, inactive]
+}
+
+/**
+ * Blank the login token of the startup line, keeping the length so that the log can be
+ * rewritten in place while dsh keeps appending to it.
+ * @param log - stand process output.
+ * @returns the log without the token.
+ */
+export function redactLaunchToken(log: string): string {
+  return log.replace(
+    /^(dsh web: http\S*?[?&]token=)(\S+)$/m,
+    (_, start: string, token: string) => `${start}${'*'.repeat(token.length)}`,
+  )
+}
 
 type StandLayout = Record<
   | 'root'

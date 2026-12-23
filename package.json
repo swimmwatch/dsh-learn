@@ -35,7 +35,7 @@
     }
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && type-coverage -p tsconfig.json --strict --at-least 99.67 && type-coverage -p tsconfig.client.json --strict --at-least 100",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && type-coverage -p tsconfig.json --strict --at-least 99.74 && type-coverage -p tsconfig.client.json --strict --at-least 100",
     "lint": "eslint . --max-warnings 0 && knip && markdownlint-cli2",
     "lint:fix": "eslint . --fix --max-warnings 0",
     "format": "prettier --write .",
@@ -47,7 +47,8 @@
     "stand": "node scripts/stand.ts",
     "stand:browser": "node scripts/stand-browser.ts",
     "check:package": "pnpm run build && node scripts/package-check.ts",
-    "lint:commit": "commitlint"
+    "lint:commit": "commitlint",
+    "stand:lasting": "node scripts/stand.ts --lasting"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",
