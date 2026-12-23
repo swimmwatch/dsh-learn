@@ -1,0 +1,31 @@
+{
+  "status": "approved",
+  "source": "ask_user_question:remaining-f-risk-checkbox-retain-2246",
+  "selected": "Да, сохранить оба (Recommended)",
+  "recordedAt": "2026-11-17T20:57:24.375936+00:00",
+  "nativeRevision": 2246,
+  "findingId": "TG2066-0062",
+  "sourcePreflightSha256": "68f085071bb4ccb73776c143b964a3cf05125054ecd69f33ec1374feeaaacedf",
+  "evidenceBeforeApprovalSha256": "d7775d1965feef407e1bef4e65313d4c213548f5df23ff65eb52e0d1f8b931e6",
+  "scope": [
+    {
+      "id": "e24280e9-9035-8039-8008-eab1006c7bd6",
+      "page": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+      "ownerId": "e24280e9-9035-8039-8008-eab0fee977f2",
+      "property": "marginTop",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab11d972756",
+      "page": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+      "ownerId": "e24280e9-9035-8039-8008-eab11bf830ef",
+      "property": "marginTop",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    }
+  ],
+  "canvasWritesAuthorized": false,
+  "newTokenAuthorized": false,
+  "protectedPageWritesAuthorized": false
+}

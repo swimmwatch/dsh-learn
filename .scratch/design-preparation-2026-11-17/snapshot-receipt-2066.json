@@ -1,0 +1,165 @@
+{
+  "revision": 2066,
+  "pages": [
+    {
+      "id": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+      "name": "02 Components",
+      "kind": "full-style",
+      "roots": 17,
+      "nodes": 2707,
+      "visible": 2590,
+      "textNodes": 1248
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "04 Mobile — 480",
+      "kind": "full-style",
+      "roots": 58,
+      "nodes": 6670,
+      "visible": 5377,
+      "textNodes": 1468
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "05 Panel — 640",
+      "kind": "full-style",
+      "roots": 140,
+      "nodes": 16300,
+      "visible": 13602,
+      "textNodes": 3399
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Desktop — 1440",
+      "kind": "full-style",
+      "roots": 184,
+      "nodes": 40007,
+      "visible": 30274,
+      "textNodes": 7011
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecb971ce1422",
+      "name": "Prototype — Control snapshot",
+      "kind": "bindings-only",
+      "roots": 355,
+      "nodes": 56932,
+      "visible": null,
+      "textNodes": null
+    },
+    {
+      "id": "cb968b8f-2080-8126-8008-ea3dfbbe3600",
+      "name": "01 Foundations",
+      "kind": "full-style",
+      "roots": 1,
+      "nodes": 30,
+      "visible": 30,
+      "textNodes": 19
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "03 Mobile — 300",
+      "kind": "full-style",
+      "roots": 116,
+      "nodes": 12919,
+      "visible": 10681,
+      "textNodes": 2744
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaae532427e",
+      "name": "Archive — superseded plugin layouts",
+      "kind": "bindings-only",
+      "roots": 24,
+      "nodes": 1836,
+      "visible": null,
+      "textNodes": null
+    }
+  ],
+  "files": [
+    {
+      "path": "page-585ce1b5-f426-8075-8008-ea64d1615f4a-chunk-000.json",
+      "bytes": 1669429,
+      "sha256": "773e4471a7a0df5b115a80b834fc0b5e8d3565c5018f1d3f406b129c9b65416a"
+    },
+    {
+      "path": "page-585ce1b5-f426-8075-8008-ea64d1615f4a-chunk-010.json",
+      "bytes": 1517761,
+      "sha256": "a4720b53ddb83182cbddb1183914929a45208c4a56102abfcdb2669c9e761461"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10499b5f8ed-chunk-000.json",
+      "bytes": 6645743,
+      "sha256": "3035b8d8eff3782fe0367bc285d2bf2c89d223d6f2a7c6369e9de1102fab8ff2"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10516204281-chunk-000.json",
+      "bytes": 5125430,
+      "sha256": "2068791650198423d03aa95a6d93707b7df0ed08451e4aeed425f1a80088b55f"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10516204281-chunk-050.json",
+      "bytes": 5912334,
+      "sha256": "b8f84ef680d337021cd0182a1ba65b5501a782836982982247a1a53844e5e131"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10516204281-chunk-100.json",
+      "bytes": 5250707,
+      "sha256": "0a0149e3b1f9a33000f32c249b0186cc9000161ab4f90212761e66930dde8bdd"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10543f0f470-chunk-000.json",
+      "bytes": 7184115,
+      "sha256": "e3039b5744440a4a5fe85640d5c6e2cb276da69776c8ac0d7c19fd3fb649af4b"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10543f0f470-chunk-040.json",
+      "bytes": 10584691,
+      "sha256": "f551d7b06f33ec64a757ab9939e1321490852c128839b0395cebba22d614435b"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10543f0f470-chunk-080.json",
+      "bytes": 10799318,
+      "sha256": "e898c9f9c513b0268bde9ece5a74fccc791fed3e085ab9769c9dd7b1f4c9046c"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10543f0f470-chunk-120.json",
+      "bytes": 8634154,
+      "sha256": "ecb880c37f254571182cf0828cb79957981ee7fd1331c2a844dad9675e4a86d5"
+    },
+    {
+      "path": "page-6355b972-e08b-8059-8008-f10543f0f470-chunk-160.json",
+      "bytes": 2312871,
+      "sha256": "294df348784436fa23f6b2780d8649058afa8e95bc122a14dd8bb506cb8cabc9"
+    },
+    {
+      "path": "page-925637fb-a6f8-8043-8008-ecb971ce1422-chunk-000.json",
+      "bytes": 10936589,
+      "sha256": "732d1eb47e223eab3d11577496d6f2e29e0ed77442978f526dfee21c11fb4f1a"
+    },
+    {
+      "path": "page-cb968b8f-2080-8126-8008-ea3dfbbe3600-chunk-000.json",
+      "bytes": 30980,
+      "sha256": "dd9f25e68bd432351045fc9e477b1a9bca65d770805d89111ddf114d6a3e14ad"
+    },
+    {
+      "path": "page-cce83b1c-a731-8066-8008-f10426df505d-chunk-000.json",
+      "bytes": 3826181,
+      "sha256": "b6905be10d48d803739d695421b8aa1ee9ca5b605f27983d9dfc5e607ff33f4a"
+    },
+    {
+      "path": "page-cce83b1c-a731-8066-8008-f10426df505d-chunk-040.json",
+      "bytes": 4768301,
+      "sha256": "6985f27cadf65337b700032ce2bbe585e11cea83cef5820a93254acab1051964"
+    },
+    {
+      "path": "page-cce83b1c-a731-8066-8008-f10426df505d-chunk-080.json",
+      "bytes": 4408366,
+      "sha256": "14adeb8878f5275f77b16f0643ea08f2717210bc38480c6f6cdfa1b5d5f70f1c"
+    },
+    {
+      "path": "page-e24280e9-9035-8039-8008-eaaae532427e-chunk-000.json",
+      "bytes": 476343,
+      "sha256": "9503e05c1514423ce7a0673e5786c35f01bfaec04a56c92e53ea08261ad7183c"
+    }
+  ],
+  "totalNodes": 137401
+}

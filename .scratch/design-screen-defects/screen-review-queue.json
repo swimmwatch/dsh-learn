@@ -1,0 +1,3994 @@
+{
+  "inventoryRevision": 2066,
+  "inventoryMustBeReconciledLive": false,
+  "inventoryRecheckedRevision": 2295,
+  "inventoryComparison": "count-and-id-fingerprint",
+  "liveFullScreenReviewCount": 0,
+  "productBoardCount": 497,
+  "contours": {
+    "verified": 84
+  },
+  "relatedLibraryPage": "02 Components",
+  "relatedLibraryReview": "pending",
+  "clippingReview": {
+    "lastCompleteScan": {
+      "revision": 2295,
+      "boards": 513,
+      "visibleTextLayers": 12680,
+      "unmeasured": 0,
+      "paginationClips": 0,
+      "otherClips": 0,
+      "horizontalViewportFindings": 50
+    },
+    "paginationVerified": [
+      {
+        "width": 300,
+        "boards": 6,
+        "labels": 24,
+        "revision": 2271
+      },
+      {
+        "width": 480,
+        "boards": 6,
+        "labels": 24,
+        "revision": 2274
+      },
+      {
+        "width": 640,
+        "boards": 6,
+        "labels": 24,
+        "revision": 2278
+      },
+      {
+        "width": 1440,
+        "boards": 6,
+        "labels": 24,
+        "revision": 2282
+      }
+    ],
+    "otherFixesVerified": [
+      {
+        "width": 300,
+        "layerId": "bb65c48f-7d07-8089-8008-f32489ae388e",
+        "revision": 2284
+      },
+      {
+        "width": 480,
+        "layerId": "6355b972-e08b-8059-8008-f104ef883dbd",
+        "revision": 2285
+      },
+      {
+        "page": "02 Components",
+        "layerId": "e24280e9-9035-8039-8008-eab0409f7f34",
+        "revision": 2286
+      }
+    ],
+    "postFixFullScan": "verified-text-bounds"
+  },
+  "darkReview": {
+    "textarea": {
+      "originalBindingsVerified": 3,
+      "originalRevision": 2295,
+      "darkCopyTextLayersVerifiedAfterReflow": 3,
+      "darkCopyRevision": 2264,
+      "contrastRatio": 15.03,
+      "automaticThemeRepaint": "not-verified"
+    },
+    "secondaryText": [
+      {
+        "id": "6694e711-09ae-8097-8008-f1af1fc3ad2f",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "cce83b1c-a731-8066-8008-f1042ed81bcb",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "cce83b1c-a731-8066-8008-f1042ed81beb",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "cce83b1c-a731-8066-8008-f1042ed81cfd",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "cce83b1c-a731-8066-8008-f1042ed81d1d",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f3095dd3828f",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30961994681",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f3098decd2f5",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f309d712ae8b",
+        "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+        "width": 300,
+        "darkCopySvgRevision": 2270,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f104ef88ad7c",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f104ef88ad9c",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f104ef88aeae",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f104ef88aece",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6694e711-09ae-8097-8008-f1abe89ec102",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30a5a1c9850",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30a5cce3284",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30a865a5b08",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30aa59ddf89",
+        "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+        "width": 480,
+        "darkCopySvgRevision": 2268,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2270,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8a110f",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca6ad",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca6af",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca6cd",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca6cf",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca7df",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6355b972-e08b-8059-8008-f1051e8ca7ff",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "6694e711-09ae-8097-8008-f1a994c0e370",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30b2c8a814a",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30b2c8a814c",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30b3260a695",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30b6ade91d0",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      },
+      {
+        "id": "f66d7d1d-7e5f-802a-8008-f30b906210e8",
+        "pageId": "6355b972-e08b-8059-8008-f10516204281",
+        "width": 640,
+        "darkCopySvgRevision": 2265,
+        "status": "confirmed-below-aa",
+        "originalFix": "verified-light-binding",
+        "originalVerificationRevision": 2295,
+        "correctedDarkCopySvgRevision": 2271,
+        "correctedDarkCopyContrastRatio": 12.11
+      }
+    ]
+  },
+  "typographyRecovery": {
+    "revision": 2294,
+    "reopenedRevision": 2295,
+    "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+    "bindingsRemoved": 4,
+    "scopedLayersCompared": 125,
+    "headingStyle": "normal",
+    "headingFrameUnchanged": true,
+    "headingGlyphDeltaPx": {
+      "x": -0.007813,
+      "y": 0,
+      "width": 0,
+      "height": -0.5
+    }
+  },
+  "screens": [
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b2c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Course 300 / About / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81bf4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Courses 300 / All / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1af1fc3ac26",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Courses 300 / All / Full content / course page 2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b95",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Courses 300 / Completed / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7c17f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Courses 300 / InProgress / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1af12b1f288",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Courses 300 / InProgress / Full content / course page 2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 01 library / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 01 library / Full content / course page 2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63cac",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 02 syllabus / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb60",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 03 text / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6cbd4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 04 video / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 12,
+        "contour": "verified",
+        "verifiedRevision": 2253,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2265
+      }
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63d7c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 05 single / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed737c4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 06 multiple / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed73961",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 07 numeric / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75ba7",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 08 matching / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75dbf",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / 09 code / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7969b",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / Program 2.1 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7ffdf",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "01 Normal / Sidebar 300 / Program 2.2 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b6e",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / about / description / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81d05",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / all / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed795e9",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / code / runner-unavailable / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed79537",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / code / runtime / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed793d7",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / code / tests-failed / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75e6a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / code / unknown / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81bd4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / completed / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b0c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / inProgress / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb4b",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / library / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cae",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / matching / incorrect / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed738f6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / multiple / required / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75afb",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / numeric / format / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed75b51",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / numeric / required / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7ffa1",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / program21 / navigation / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7c141",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / program22 / navigation / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed657e6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / single / required / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63d5e",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / syllabus / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63c64",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / text / load / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed73749",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "02 Errors / Error / video / media / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2253,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2265
+      }
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7948c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "03 Recovery / Recovery / code / stdin-3-1-x-retained / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed73a63",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "03 Recovery / Recovery / numeric / number-12x-retained / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7fef0",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "03 Recovery / Recovery / program21 / navigation-restored / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7c090",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "03 Recovery / Recovery / program22 / navigation-restored / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b049",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A01 / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed655f7",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A02 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6cb76",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A03 / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed65780",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A03-A02-file / 300 / A02",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6c88d",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A03-A08-best-file-file / 300 / A08-best-file",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b255",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A03-A08-best-preserved-file / 300 / A08-best-preserved",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed654d1",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A03-A08-file / 300 / A08",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed65599",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A04 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6571a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A04-A02-file / 300 / A02",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b402",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A04-A08-best-file-file / 300 / A08-best-file",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b1e6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A04-A08-best-preserved-file / 300 / A08-best-preserved",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed65466",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A04-A08-file / 300 / A08",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6c9ba",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05 / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed656ba",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-A02-file / 300 / A02",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b399",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-A08-best-file-file / 300 / A08-best-file",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b17d",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-A08-best-preserved-file / 300 / A08-best-preserved",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6001f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-A08-file / 300 / A08",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6cb1a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-best-preserved / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6ca12",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-retry / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6cac2",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-revision / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6ca6a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A05-text / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6553c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A06 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6c8fc",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A07 / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6c95b",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A07-text / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63f52",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A08 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b2c4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A08-best-file / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b0a8",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A08-best-preserved / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63ef6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A09 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed65656",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A09-A02-file / 300 / A02",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b32c",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A09-A08-best-file-file / 300 / A08-best-file",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed6b110",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A09-A08-best-preserved-file / 300 / A08-best-preserved",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63fb6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A09-A08-file / 300 / A08",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63e9e",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A10 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63e44",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A11 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed63de5",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "04 Grading / Agent assignment / A12 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed73829",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained best2 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed7388e",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained partial1 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed739b4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained best2 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed73a0a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained partial1 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eca2",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 300 / inline / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5ebc8",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 300 / text-alternative / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5ec1f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "06 Mermaid / Mermaid / sequence / classic / 300 / inline / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f309d712ae73",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Error / all / requested page2 / 300",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f309d6b27a97",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Error / inProgress / requested page2 / 300",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f309d63d5684",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Error / library / requested page2 / 300",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3095a3fd23a",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / about / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30961994569",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / all / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3098decd1dd",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / all / 300 / page2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3095dd38259",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / completed / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f309319e83b8",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / inProgress / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3098971ddbf",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / inProgress / 300 / page2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f307f7cc23e8",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / library / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30965efc7ac",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / library / 300 / page2",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3092c1dc11d",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / syllabus / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30928bc066f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / text / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f3092f8fda28",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Loading / video / 300 / page1",
+      "pageWidth": 300,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2253,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2264
+      }
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f31d98d4454f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Overlay / Request status unavailable / viewport300",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39422",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / grade-answer / 300 / Sidebar 300 / 08 matching / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322d3396139",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / history-fetch / 300 / Agent assignment / A06 / 300 / responsive sample",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322dd1ed3e6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / history-fetch / 300 / Agent assignment / A07 / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322d3e519ed",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / history-fetch / 300 / Agent assignment / A07-text / 300 / required counterpart",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f3231163418b",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / mark-studied / 300 / Sidebar 300 / 03 text / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32274599970",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / next-fetch / 300 / Next / lesson2.1 step4 / retained best2 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32274ecf5bc",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / next-fetch / 300 / Next / lesson2.1 step4 / retained partial1 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322d214ba99",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / next-fetch / 300 / Next / lesson2.1 step5 / retained best2 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322d2adc76e",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / next-fetch / 300 / Next / lesson2.1 step5 / retained partial1 / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322e5c036f6",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / poll-code / 300 / Error / code / unknown / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32314f63fe5",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / run-code / 300 / Recovery / code / stdin-3-1-x-retained / 300 / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322e1eb5206",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / run-code / 300 / Sidebar 300 / 09 code / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f320a0701cac",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / submit-program / 300 / Sidebar 300 / 09 code / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f322731206b4",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / task-fetch / 300 / Sidebar 300 / 05 single / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f321f889e41b",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / task-fetch / 300 / Sidebar 300 / 06 multiple / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32273c6474f",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Pending / task-fetch / 300 / Sidebar 300 / 07 numeric / Full content",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f324890d216d",
+      "pageId": "cce83b1c-a731-8066-8008-f10426df505d",
+      "name": "Saved / material studied / 300",
+      "pageWidth": 300,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef885052",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Course 480 / About / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef88ada5",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Courses 480 / All / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1abe89e8394",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Courses 480 / All / Full content / course page 2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef88ad46",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Courses 480 / Completed / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef884f49",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Courses 480 / InProgress / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1ab77f6a6d7",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Courses 480 / InProgress / Full content / course page 2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 01 library / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 01 library / Full content / course page 2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8795ed",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 02 syllabus / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87953d",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 03 text / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87d8e4",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 04 video / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 12,
+        "contour": "verified",
+        "verifiedRevision": 2256,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2263
+      }
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8796bd",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 05 single / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87da20",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 06 multiple / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87daf0",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 07 numeric / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87db99",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 08 matching / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef883e89",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / 09 code / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef883fe0",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / Program 2.1 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef884da9",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "01 Normal / Sidebar 480 / Program 2.2 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef885094",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / about / description / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef88aeb6",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / all / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef883f31",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / code / runner-unavailable / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef88ad85",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / completed / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef885032",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / inProgress / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef879528",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / library / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef883d78",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / matching / incorrect / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87da85",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / multiple / required / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87db43",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / numeric / required / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef884d6b",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / program21 / navigation / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef884f0b",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / program22 / navigation / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef879726",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / single / required / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87969f",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / syllabus / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8795a5",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / text / load / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef87d9a5",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "02 Errors / Error / video / media / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2256,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2263
+      }
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef880091",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "03 Recovery / Recovery / program21 / navigation-restored / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef884e5a",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "03 Recovery / Recovery / program22 / navigation-restored / 480 / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30aa59ddf71",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Error / all / requested page2 / 480",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30aa55302b6",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Error / inProgress / requested page2 / 480",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30aa501678a",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Error / library / requested page2 / 480",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5755283b",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / about / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5cce316c",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / all / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a865a59f0",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / all / 480 / page2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5a1c981a",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / completed / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a54399102",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / inProgress / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a82be8dfe",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / inProgress / 480 / page2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a2e9ecafc",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / library / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a7f6bd0de",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / library / 480 / page2",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a345d7c73",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / syllabus / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a31ab2cbc",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / text / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30a37097cee",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Loading / video / 480 / page1",
+      "pageWidth": 480,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2256,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2263
+      }
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c355de100",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Overlay / Request status unavailable / viewport480",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c406808bc",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / grade-answer / 480 / Sidebar 480 / 08 matching / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c51229812",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / mark-studied / 480 / Sidebar 480 / 03 text / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c4cbd58b6",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / run-code / 480 / Sidebar 480 / 09 code / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c4ee8bd07",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / submit-program / 480 / Sidebar 480 / 09 code / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c3f968406",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / task-fetch / 480 / Sidebar 480 / 05 single / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c3f33d582",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / task-fetch / 480 / Sidebar 480 / 06 multiple / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c3ff9bf7e",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Pending / task-fetch / 480 / Sidebar 480 / 07 numeric / Full content",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32c6f9309db",
+      "pageId": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "name": "Saved / material studied / 480",
+      "pageWidth": 480,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c6755",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Course 640 / About / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ca6d6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Courses 640 / All / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a994c094d2",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Courses 640 / All / Full content / course page 2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c67be",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Courses 640 / Completed / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c664c",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Courses 640 / InProgress / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a97744a6a6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Courses 640 / InProgress / Full content / course page 2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 01 library / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 01 library / Full content / course page 2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895c2c",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 02 syllabus / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fbad",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 03 text / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa788",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 04 video / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 12,
+        "contour": "verified",
+        "verifiedRevision": 2258,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2262
+      }
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895cfc",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 05 single / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa8c4",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 06 multiple / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac1e6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 07 numeric / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b21ae",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 08 matching / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b5ff5",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / 09 code / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c06a6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / Program 2.1 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c0846",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "01 Normal / Sidebar 640 / Program 2.2 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c6797",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / about / description / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ca7e7",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / all / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b95c2",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / attempt-limit / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b9674",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / check-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c05f7",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / runner-unavailable / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8bc2f1",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / runtime / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8bc197",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / tests-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8bc0e8",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / timeout / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b9510",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / code / unknown / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ca6b6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / completed / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c6735",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / inProgress / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb98",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / library / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b5dd3",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / matching / check-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b5ee4",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / matching / incorrect / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac014",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / multiple / check-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac100",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / multiple / incorrect / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac17b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / multiple / required / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b204b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / numeric / check-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b1ff5",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / numeric / format / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b20fb",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / numeric / incorrect / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b2158",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / numeric / required / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c0808",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / program21 / navigation / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c660e",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / program22 / navigation / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a558b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / single / check-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa6a5",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / single / incorrect / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa719",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / single / required / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895cde",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / syllabus / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895be4",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / text / load / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895b72",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / text / mark-failed / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa849",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "02 Errors / Error / video / media / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2258,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2262
+      }
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b9726",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / code / slow-code-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8bc249",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / code / stdin-3-1-x-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac08f",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / multiple / selection-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b1fa2",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / numeric / number-12x-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b20a8",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / numeric / number-8-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c0757",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / program21 / navigation-restored / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8c655d",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / program22 / navigation-restored / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aa63b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "03 Recovery / Recovery / single / selection-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895d65",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A01 / 640 / before-answer",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a539c",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A02 / 640 / text-draft",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a533e",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A03 / 640 / attachment-loading",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a5525",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A03-A02-file / 640 / A02",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a1081",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A03-best-file-revision / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c906",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A03-best-text-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a97e",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A03-revision-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a52e0",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A04 / 640 / file-only-ready",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a54bf",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A04-A02-file / 640 / A02",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a1012",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A04-best-file-revision / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c7c1",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A04-best-text-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a913",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A04-revision-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a120b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05 / 640 / checking-accepted",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a545f",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-A02-file / 640 / A02",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89ca4a",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-best-file-revision / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a5284",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-best-preserved / 640 / required counterpart",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c830",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-best-text-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a12bb",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-retry / 640 / required counterpart",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a1313",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-revision / 640 / checking-revised-text",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a8ae",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-revision-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a1263",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A05-text / 640 / checking-text",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a11ae",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A06 / 640 / partial-and-fail-feedback",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a10f0",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A07 / 640 / passed-file-rubric",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a114f",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A07-text / 640 / passed-text",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a7e1",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A08 / 640 / new-revision-retains-history",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c975",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A08-best-file / 640 / required counterpart",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a9e9",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A08-best-preserved / 640 / revision-after-success",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a785",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A09 / 640 / attachment-technical-error",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8a53fb",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A09-A02-file / 640 / A02",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c9dd",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A09-best-file-revision / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89c899",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A09-best-text-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a845",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A09-revision-file / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a72d",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A10 / 640 / checking-technical-failure",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e89a6d3",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A11 / 640 / submission-outcome-unknown",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895dc4",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "04 Grading / Agent assignment / A12 / 640 / manual-chat-review-history",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8aff47",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained best2 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8affac",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained partial1 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8ac239",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained best2 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8b1f49",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained partial1 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e892633",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / class / classic / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fc6c",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 640 / error / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e895adb",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fc15",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 640 / text-alternative / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fcc2",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / flowchart / handDrawn / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e892516",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / flowchart / neo / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8925ad",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / mindmap / classic / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e892755",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / sequence / classic / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e8926c1",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "06 Mermaid / Mermaid / state / classic / 640 / inline / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b906210d0",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Error / all / requested page2 / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b8fc58ed7",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Error / inProgress / requested page2 / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b8f196a1d",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Error / library / requested page2 / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b265b4dc2",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / about / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b326058ba",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / all / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b6ade5e0b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / all / 640 / page2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b2c8a8114",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / completed / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b1f341290",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / inProgress / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b641fd880",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / inProgress / 640 / page2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30ae83bb01b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / library / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30b5d31d25b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / library / 640 / page2",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30af4742a3a",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / syllabus / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30aee942922",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / text / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f66d7d1d-7e5f-802a-8008-f30afa822e67",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Loading / video / 640 / page1",
+      "pageWidth": 640,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2251,
+        "timeline": "verified-corrected",
+        "timelineObservedRevision": 2261
+      }
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32f9f2711b8",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Overlay / Request status unavailable / viewport640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f337887a8d64",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / grade-answer / 640 / Recovery / multiple / selection-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3378c1d510b",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / grade-answer / 640 / Recovery / numeric / number-8-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f33760f2f0f7",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / grade-answer / 640 / Recovery / single / selection-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f33726d5f529",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / grade-answer / 640 / Sidebar 640 / 08 matching / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fb7b8a6f9",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / history-fetch / 640 / Agent assignment / A06 / 640 / partial-and-fail-feedback",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3372622f7a6",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / history-fetch / 640 / Agent assignment / A07 / 640 / passed-file-rubric",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3372564fd96",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / history-fetch / 640 / Agent assignment / A07-text / 640 / passed-text",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3375d41d033",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / mark-studied / 640 / Sidebar 640 / 03 text / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fac6bd5f9",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / next-fetch / 640 / Next / lesson2.1 step4 / retained best2 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fb5173250",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / next-fetch / 640 / Next / lesson2.1 step4 / retained partial1 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fb5fb8c9e",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / next-fetch / 640 / Next / lesson2.1 step5 / retained best2 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fb6db117d",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / next-fetch / 640 / Next / lesson2.1 step5 / retained partial1 / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3375996e701",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / poll-code / 640 / Error / code / unknown / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3378f97b825",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / run-code / 640 / Recovery / code / slow-code-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f337939bcb07",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / run-code / 640 / Recovery / code / stdin-3-1-x-retained / 640 / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f3372aa6ad43",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / run-code / 640 / Sidebar 640 / 09 code / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f33755adc798",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / submit-program / 640 / Sidebar 640 / 09 code / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32faaa62303",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / task-fetch / 640 / Sidebar 640 / 05 single / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fa9bf3e0e",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / task-fetch / 640 / Sidebar 640 / 06 multiple / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f32fab846493",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Pending / task-fetch / 640 / Sidebar 640 / 07 numeric / Full content",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f0c9a63a-0f71-80d0-8008-f33852957f42",
+      "pageId": "6355b972-e08b-8059-8008-f10516204281",
+      "name": "Saved / material studied / 640",
+      "pageWidth": 640,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efcbe",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Course 1440 / About / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efdee",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Courses 1440 / All / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b359addf02",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Courses 1440 / All / Full content / course page 2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efd4f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Courses 1440 / Completed / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efb7d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Courses 1440 / InProgress / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b342e4be99",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / Courses 1440 / InProgress / Full content / course page 2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S1 — Моё обучение / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097208",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S1 — Моё обучение / Full content / course page 2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc774f0a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S2 — Программа курса / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d4eb",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S3 — Текстовый шаг / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc7728ee",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf201",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S4 — Видеошаг / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2260,
+        "timeline": "verified-existing",
+        "timelineObservedRevision": 2261
+      }
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c21ef",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S4 — Видеошаг — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending",
+      "videoIntervals": {
+        "count": 6,
+        "contour": "verified",
+        "verifiedRevision": 2260,
+        "timeline": "verified-existing",
+        "timelineObservedRevision": 2261
+      }
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc775076",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S5 — Один вариант / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf111",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S5 — Один вариант — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c230a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S6 — Несколько вариантов / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c7307",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S6 — Несколько вариантов — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c9466",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S7 — Числовой ответ / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce4da",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S7 — Числовой ответ — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f220",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S8 — Сопоставление / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e6ab",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S8 — Сопоставление — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e8b3",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S9 — Программирование / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "24b70d19-4f39-800e-8008-f1193ffa2432",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "01 Normal / S9 — Программирование — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efd14",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / about / description / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1eed",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / all / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "24b70d19-4f39-800e-8008-f1193ffa22dc",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / code / runner-unavailable / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3eb400",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / code / runner-unavailable / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efdad",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / completed / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3efc7d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / inProgress / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d4af",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / library / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f3c0",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / matching / incorrect / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e7aa",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / matching / incorrect / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c71ef",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / multiple / required / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c93ef",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / multiple / required / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce3de",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / numeric / required / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f1c5",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / numeric / required / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2baf95",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / single / required / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf186",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / single / required / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc775049",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / syllabus / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc7727fd",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / text / load / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc774eba",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / text / load / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc772764",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / text / navigation-only / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf359",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / video / media / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c22a6",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "02 Errors / Error / video / media / 1440 / program hidden / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651ee15c",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A01 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b3d01",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A01 / 1440 / responsive sample",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bae8a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A02 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e8820",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A02 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651ee052",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e892b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e350f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A02-file / 1440 / A02",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2b49a2",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A02-file / 1440 / A02 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc786b56",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-best-file-file / 1440 / A08-best-file",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc786c71",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-best-file-file / 1440 / A08-best-file / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c3d1e",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-best-preserved-file / 1440 / A08-best-preserved",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c3c03",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-best-preserved-file / 1440 / A08-best-preserved / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f1066520029e",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-file / 1440 / A08",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f10665200187",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A03-A08-file / 1440 / A08 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651f1d02",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651ee267",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e4409",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A02-file / 1440 / A02",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e3621",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A02-file / 1440 / A02 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc786920",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-best-file-file / 1440 / A08-best-file",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc786a3b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-best-file-file / 1440 / A08-best-file / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c4a0f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-best-preserved-file / 1440 / A08-best-preserved",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c48f4",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-best-preserved-file / 1440 / A08-best-preserved / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106652044e2",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-file / 1440 / A08",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106652003b5",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A04-A08-file / 1440 / A08 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651fdfab",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651f1e0c",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e4627",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A02-file / 1440 / A02",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e451b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A02-file / 1440 / A02 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc78356f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-best-file-file / 1440 / A08-best-file",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc783684",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-best-file-file / 1440 / A08-best-file / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153cb066",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-best-preserved-file / 1440 / A08-best-preserved",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c4b2a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-best-preserved-file / 1440 / A08-best-preserved / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f1066520470a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-file / 1440 / A08",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106652045f9",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-A08-file / 1440 / A08 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b85a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-best-preserved / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b962",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-best-preserved / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b3bfd",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-retry / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b3af9",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-retry / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aee21",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-revision / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aed1d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-revision / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b54cb",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-text / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b55cf",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A05-text / 1440 / responsive sample",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651fe1b8",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A06 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651fe0af",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A06 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b56d3",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A07 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b74f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A07 / 1440 / responsive sample",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153c3af8",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A07-text / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153b57de",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A07-text / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153a4bfd",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f10665209272",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77f911",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08-best-file / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77fa25",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08-best-file / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc789925",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08-best-preserved / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153ce47a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A08-best-preserved / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aa181",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153a4d0d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e8710",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A02-file / 1440 / A02",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106651e8600",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A02-file / 1440 / A02 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77fb39",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-best-file-file / 1440 / A08-best-file",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc783456",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-best-file-file / 1440 / A08-best-file / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153cb294",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-best-preserved-file / 1440 / A08-best-preserved",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153cb17b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-best-preserved-file / 1440 / A08-best-preserved / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f1066520915d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-file / 1440 / A08",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f1066520481b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A09-A08-file / 1440 / A08 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aa38d",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A10 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aa289",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A10 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aec17",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A11 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f106153aeb11",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A11 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b644",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A12 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc77518c",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "04 Grading / Agent assignment / A12 / 1440 / responsive sample",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c241c",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained best2 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c937e",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained best2 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c6fc5",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained partial1 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c9296",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step4 / retained partial1 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c955f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained best2 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce532",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained best2 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce1e0",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained partial1 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "63ca5a18-7cb5-806c-8008-f117be898909",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next / lesson2.1 step5 / retained partial1 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c930a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next continuation / ungraded4of6 / 4 / 1440 / hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c70da",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next continuation / ungraded4of6 / 4 / 1440 / open",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f167",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next continuation / ungraded4of6 / 5 / 1440 / hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce2df",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "05 Continuations / Next continuation / ungraded4of6 / 5 / 1440 / open",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1feb",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / class / classic / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1f62",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / flowchart / classic / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f209f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / flowchart / handDrawn / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f205f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / flowchart / neo / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f2024",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / mindmap / classic / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1f2e",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / sequence / classic / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1fa2",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "06 Mermaid / Mermaid / state / classic / 1440 / focused / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30f34ad2552",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Error / all / requested page2 / 1440",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30f3375a731",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Error / inProgress / requested page2 / 1440",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30f322b0966",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Error / library / requested page2 / 1440",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e7f45a928",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / about / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30ebdee1c22",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / all / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30ee2817cc7",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / all / 1440 / page2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30eb311d0e7",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / completed / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e74737b69",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / inProgress / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30ed5dc0c77",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / inProgress / 1440 / page2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e0abfd841",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / library / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30ec93b74d1",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / library / 1440 / page2",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e2987e6ec",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / syllabus / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e14cb564a",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / text / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e1f6038e7",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / text / 1440 / page1 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e676d7d2f",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / video / 1440 / page1",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f30e6e951111",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Loading / video / 1440 / page1 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "bb65c48f-7d07-8089-8008-f31816d8b112",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Overlay / Request status unavailable / viewport1440",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3482904b3a3",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / grade-answer / 1440 / S8 — Сопоставление / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348316aadde",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / grade-answer / 1440 / S8 — Сопоставление — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34803962203",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A06 / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348065282fb",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A06 / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347dcbb89ad",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A07 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347db191803",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A07 / 1440 / responsive sample",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34801f79308",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A07-text / 1440 / required counterpart",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348051c993b",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / history-fetch / 1440 / Agent assignment / A07-text / 1440 / required counterpart / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348a4d9b147",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / mark-studied / 1440 / S3 — Текстовый шаг / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348adec9ccc",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / mark-studied / 1440 / S3 — Текстовый шаг — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34760669a97",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step4 / retained best2 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34761d1feb1",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step4 / retained best2 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34784fe3637",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step4 / retained partial1 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3478972bade",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step4 / retained partial1 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347ada107a2",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step5 / retained best2 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347da290bf4",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step5 / retained best2 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347af2e12b1",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step5 / retained partial1 / 1440 / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347b2001056",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next / lesson2.1 step5 / retained partial1 / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34786c0b768",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next continuation / ungraded4of6 / 4 / 1440 / hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34787ed1020",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next continuation / ungraded4of6 / 4 / 1440 / open",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347d9142260",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next continuation / ungraded4of6 / 5 / 1440 / hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347b096b247",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / next-fetch / 1440 / Next continuation / ungraded4of6 / 5 / 1440 / open",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f348397d1bac",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / run-code / 1440 / S9 — Программирование / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34894604ba8",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / run-code / 1440 / S9 — Программирование — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34841f5a2f9",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / submit-program / 1440 / S9 — Программирование / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3489c764414",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / submit-program / 1440 / S9 — Программирование — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34737c9fbe3",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S5 — Один вариант / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34739555629",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S5 — Один вариант — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f347352f1985",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S6 — Несколько вариантов / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34736c24aad",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S6 — Несколько вариантов — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3475e07a0ab",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S7 — Числовой ответ / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3475f81ac68",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Pending / task-fetch / 1440 / S7 — Числовой ответ — Программа скрыта / Full content",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f3491be22561",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Saved / material studied / 1440",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    },
+    {
+      "id": "78092807-2bb1-80e8-8008-f34926394805",
+      "pageId": "6355b972-e08b-8059-8008-f10543f0f470",
+      "name": "Saved / material studied / 1440 / program hidden",
+      "pageWidth": 1440,
+      "fullScreenReview": "pending"
+    }
+  ]
+}

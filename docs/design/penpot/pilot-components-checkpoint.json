@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "runId": "dsh-learn-2026-11-08-a",
+  "checkedOn": "2026-11-09",
+  "status": "independent-audits-completed-with-findings",
+  "auditReports": ["../../../.scratch/dsh-learn/pilot-blocks-token-audit.md", "../../../.scratch/dsh-learn/pilot-blocks-a11y-audit.md"],
+  "auditFollowup": {
+    "disclosureGlyph": "Three imported16px viewports replaced with pre-scaled14px SVG inside token-bound14px Board wrappers. Lead checked all3 in Base Light; dark delta recheck still pending while parallel builders hold the mode.",
+    "disclosureDefaultContrast": "Source13px tertiary on white remains3.71:1 below4.5. Library reference is preserved; user explicitly approved native text.primary owner titles on application screens.",
+    "sourceConstraints": "StateDot owner semantics and runtime focus/keyboard remain unverified; no whole-library WCAG claim.",
+    "screenOrder": "Screen construction paused by latest direct user request until the full component library is built and checked."
+  },
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "pageId": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+  "frameId": "e24280e9-9035-8039-8008-ea90718418f7",
+  "frameName": "SDK — Pilot blocks",
+  "frameBounds": {"x": 1320, "y": 0, "width": 720, "height": 920},
+  "sourceVersion": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+  "ordinaryComponentTotalAtCapture": 55,
+  "newComponents": 15,
+  "nativeVariantComponents": 0,
+  "tokenTotalAtCapture": 181,
+  "tokenSetsAtCapture": {"primitives": 79, "semantic": 48, "modes/light": 27, "modes/dark": 27},
+  "presentationOnlyTokens": 10,
+  "stateDot": [
+    {"state": "done", "componentId": "e24280e9-9035-8039-8008-ea90a3bc1e33", "mainId": "e24280e9-9035-8039-8008-ea9089cfb983", "coreId": "e24280e9-9035-8039-8008-ea9089d708f8"},
+    {"state": "warning", "componentId": "e24280e9-9035-8039-8008-ea90b1d529ab", "mainId": "e24280e9-9035-8039-8008-ea90a4465127", "coreId": "e24280e9-9035-8039-8008-ea90a44d7af9"},
+    {"state": "error", "componentId": "e24280e9-9035-8039-8008-ea90bee0013f", "mainId": "e24280e9-9035-8039-8008-ea90b257d3b6", "coreId": "e24280e9-9035-8039-8008-ea90b25ec0f6"},
+    {"state": "idle", "componentId": "e24280e9-9035-8039-8008-ea90c9870826", "mainId": "e24280e9-9035-8039-8008-ea90bf650c38", "coreId": "e24280e9-9035-8039-8008-ea90bf6bc89a"},
+    {"state": "ongoing", "componentId": "e24280e9-9035-8039-8008-ea95e3154a3f", "mainId": "e24280e9-9035-8039-8008-ea93bb376dac", "trackId": "e24280e9-9035-8039-8008-ea957753921f", "arcId": "e24280e9-9035-8039-8008-ea957753e409"}
+  ],
+  "disclosureRow": [
+    {"open": "Closed", "state": "Default", "componentId": "e24280e9-9035-8039-8008-ea918f3ace61", "mainId": "e24280e9-9035-8039-8008-ea915aea2b36", "titleId": "e24280e9-9035-8039-8008-ea915b00c348"},
+    {"open": "Closed", "state": "Hover", "componentId": "e24280e9-9035-8039-8008-ea92fbb2f5a5", "mainId": "e24280e9-9035-8039-8008-ea919041ce19", "titleId": "e24280e9-9035-8039-8008-ea91906a2d43"},
+    {"open": "Open", "state": "Default", "componentId": "e24280e9-9035-8039-8008-ea931512f485", "mainId": "e24280e9-9035-8039-8008-ea92fcad283f", "titleId": "e24280e9-9035-8039-8008-ea92fccc5339"},
+    {"open": "Open", "state": "Hover", "componentId": "e24280e9-9035-8039-8008-ea932ca95596", "mainId": "e24280e9-9035-8039-8008-ea931638fa72", "titleId": "e24280e9-9035-8039-8008-ea93164ed794"}
+  ],
+  "menu": [
+    {"cell": "MenuSurface/Standard", "componentId": "e24280e9-9035-8039-8008-ea964c575f0e", "mainId": "e24280e9-9035-8039-8008-ea962a3d70cb"},
+    {"cell": "Menu/Quote", "componentId": "e24280e9-9035-8039-8008-ea9690be6d0c", "mainId": "e24280e9-9035-8039-8008-ea964e55d0a4", "labelId": "e24280e9-9035-8039-8008-ea9846462a4c", "rowInstanceId": "e24280e9-9035-8039-8008-ea9846462a4b", "rowComponentId": "e24280e9-9035-8039-8008-ea97071c0dd4"},
+    {"cell": "MenuItem/Quote/Default", "componentId": "e24280e9-9035-8039-8008-ea97071c0dd4", "mainId": "e24280e9-9035-8039-8008-ea9692216a9a", "labelId": "e24280e9-9035-8039-8008-ea96922b489a"},
+    {"cell": "MenuItem/Quote/Hover", "componentId": "e24280e9-9035-8039-8008-ea97141bac8f", "mainId": "e24280e9-9035-8039-8008-ea9708a10f93", "labelId": "e24280e9-9035-8039-8008-ea9708ab3ae0"},
+    {"cell": "MenuItem/Quote/FocusKeyboard", "componentId": "e24280e9-9035-8039-8008-ea9722937dc4", "mainId": "e24280e9-9035-8039-8008-ea9715713ad3", "labelId": "e24280e9-9035-8039-8008-ea97158318da"},
+    {"cell": "MenuItem/Quote/Disabled", "componentId": "e24280e9-9035-8039-8008-ea972d657d44", "mainId": "e24280e9-9035-8039-8008-ea9723d4a201", "labelId": "e24280e9-9035-8039-8008-ea9723de55cf"}
+  ],
+  "representation": {
+    "stateDotSolid": "Source10px slot,6px centered core; owner supplies readable meaning; not interactive targets",
+    "stateDotOngoing": "Static reduced-motion pose: source viewBox24 pre-scaled14, radius9.5, source stroke2 scaled14/24, track.25, explicit arc equivalent to dash18/150 offset-3; centered native strokes, rounded arc caps; no runtime animation",
+    "disclosure": "Header-only24px at font delta0, leading16, source chevron14, gap6, font13/line24; owner content/accessories not fabricated; ClosedDefault uses linked done StateDot for technical readiness",
+    "menu": "Source13/20, padding8/6, gap6, min-height34, listpad4, min-width144/max360; contextual row width136; native backgroundBlur40 and mode-aware three-shadow token menu.surface.elevation",
+    "menuMinimumMirror": "Penpot auto flex collapsed standalone item32 despite layoutItemMinH34. Short-label preview also binds source minimum to height and fixes vertical sizing; metadata explicitly states source is min-height, not fixed CSS height",
+    "menuMaterialScope": "Controlled L1 sample; source dark data-menu-material L3 override is not claimed verified",
+    "menuShadowAlpha": "Actual native token read-back .04/.04/.05light; dark first shadow white.06. Exact CSS alpha precision remains a known API limitation"
+  },
+  "checks": {
+    "pending": [],
+    "nativeFileErrors": [],
+    "baseLightLeadGeometryPaint": true,
+    "baseDarkActualCellsChecked": 15,
+    "baseDarkMismatches": [],
+    "leadVisualReview": ["base-light", "base-dark"],
+    "visibleClippingOrOverlap": false,
+    "lightRestored": true,
+    "operationalJsSyntax": true,
+    "focusedRegressions": ["disclosure-row-svg.test.cjs", "state-dot-svg.test.js", "menu-alpha.test.cjs"],
+    "runtimeVerified": false,
+    "claudeVerified": false
+  },
+  "previews": [
+    {"mode": "base-light", "attachmentId": "sha256:0796aed372021ace92e7fdea79f45e17221ae547ff55e63705e5064b93346f38", "width": 720, "height": 920, "bytes": 74899},
+    {"mode": "base-dark", "attachmentId": "sha256:6378b6765b3f885735886d3ac3f9302309ad9c017b34d8842ab3ac4b954b7919", "width": 720, "height": 920, "bytes": 74918}
+  ],
+  "limits": [
+    "Static editable representations do not prove native interaction, keyboard, ARIA, integration or all-theme compatibility.",
+    "Menu saturation150% and Darwin backing are not represented; scoped material inheritance still needs qualification.",
+    "StateDot step appearance and arbitrary size variants are outside this15-cell slice; no fabricated Active state.",
+    "DisclosureRow is not a universal Tree; source tertiary default foreground can constrain contrast.",
+    "Line heights are source-token ratio mirrors, not native standalone line-height bindings.",
+    "Direct MCP images were inspected; local PNG files are not claimed."
+  ],
+  "executionNotes": [
+    "Three component-type builder branches ran concurrently; the lead applied bounded native operations serially to avoid shared-canvas races.",
+    "Disclosure imported SVG background was mistakenly targeted before the actual path. Caught before registration; shared builder fixed, red offline regression reproduced it and then passed; native dark paths checked.",
+    "Ongoing import lost dash attributes and initially created24px SVG in14px slot. Unregistered prototype was repaired with pre-scaled explicit source arc; native14px, center strokes/caps and dark color then checked before registration.",
+    "Composite Menu reuses default MenuItem instance; old unregistered internal row replaced after ownership checks. An immediate stale layout read failed; subsequent resolved geometry and component link passed."
+  ]
+}

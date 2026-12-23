@@ -1,0 +1,71 @@
+{
+  "status": "offline source mapping; not applied or visually verified",
+  "sourcePackage": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+  "skinPackage": "dsh-claude-style@0.19.9",
+  "aliasValues": ".scratch/dsh-learn/claude-static-aliases.json",
+  "preconditions": ["Restore responsive Penpot execution channel", "Complete full token and accessibility audits", "Verify each mapped role exists and is used in the documented CSS context", "Clone source Base mode without replacing global sets", "Override by semantic CSS identity, never by equal HEX values"],
+  "globalMappings": {
+    "dsh.color.bg.base": "--dsw-alias-bg-base",
+    "dsh.color.bg.layer.1": "--dsw-alias-bg-layer-1",
+    "dsh.color.bg.layer.2": "--dsw-alias-bg-layer-2",
+    "dsh.color.text.primary": "--dsw-alias-label-primary",
+    "dsh.color.text.secondary": "--dsw-alias-label-secondary",
+    "dsh.color.text.tertiary": "--dsw-alias-label-tertiary",
+    "dsh.color.border.layer.2": "--dsw-alias-border-l2",
+    "dsh.color.border.layer.3": "--dsw-alias-border-l3",
+    "dsh.color.interaction.hover": "--dsw-alias-interactive-bg-hover",
+    "dsh.color.interaction.active": "--dsw-alias-interactive-bg-active",
+    "dsh.color.action.primary": "--dsw-alias-state-business-primary",
+    "dsh.color.button.primary.fill": "--dsw-alias-button-primary-fill",
+    "dsh.color.button.primary.hover": "--dsw-alias-button-primary-hover",
+    "dsh.color.focus.ring": "--dsw-focus-ring-color",
+    "menu.surface.border.l1": "--dsw-alias-border-l1",
+    "learn.progress.tag.outline.fg": "--dsw-alias-label-tertiary",
+    "learn.progress.tag.solid.fg": "--dsw-alias-bg-layer-3",
+    "learn.progress.tag.neutral.fg": "--dsw-alias-label-secondary",
+    "learn.progress.tag.quiet.fg": "--dsw-alias-label-tertiary",
+    "learn.progress.tag.info.fg": "--dsw-alias-state-business-primary",
+    "learn.progress.tag.solid.bg": "--dsw-alias-label-primary",
+    "learn.progress.pill.fg.inactive": "--dsw-alias-label-secondary",
+    "learn.progress.pill.fg.active": "--dsw-alias-label-primary",
+    "learn.progress.pill.bg.inactive": "--dsw-alias-bg-layer-2",
+    "learn.progress.pill.bg.hover": "--dsw-alias-interactive-bg-hover",
+    "learn.tabs.indicator.fill": "--dsw-alias-bg-layer-3"
+  },
+  "computedMappings": [
+    {"role": "learn.progress.tag.info.bg", "sourceAlias": "--dsw-alias-state-business-primary", "alpha": 0.1, "source": "Tag.module.css data-tone=info"}
+  ],
+  "contextualMappings": [
+    {"role": "learn.code-block.surface", "sourceAlias": "--dsw-alias-markdown-code-block", "condition": "source CodeBlock material scope"},
+    {"role": "learn.code-block.banner", "sourceAlias": "--dsw-alias-markdown-code-block-banner", "condition": "source CodeBlock banner scope"},
+    {"role": "learn.code-block.inline.surface", "sourceAlias": "--dsh-claude-inline-code-bg", "condition": "controlled Markdown inline-code scope; verify bare snippets separately"},
+    {"role": "learn.reference.activation.link", "sourceAlias": "--dsw-alias-state-business-primary", "condition": "controlled outside-Markdown UserTextRun fileMention fixture; do not replace with generic UI or Markdown link alias"}
+  ],
+  "preserveBaseUnlessFurtherSourceProvesOverride": [
+    {"role": "dsh.color.button.primary.text", "reason": "default card leaves label-primary-foreground to host; brand-text is a different role"},
+    {"role": "dsh.color.document.selection", "reason": "bg-document-selection differs from contextual browser ::selection"},
+    {"role": "dsh.color.button.toolbar.fill", "reason": "button-tool-bar-fill source inheritance contract"},
+    {"role": "dsh.color.button.toolbar.hover", "reason": "button-tool-bar-hover source inheritance contract"},
+    {"role": "learn.tabs.track.fill", "reason": "SegmentedTabs uses bg-module-platform, unlike SegmentedControl's interactive-bg-hover"},
+    {"role": "learn.input.placeholder", "reason": "label-dimmed is not label-caption or label-tertiary"},
+    {"role": "learn.input.border", "reason": "source border-l4 is not border-l1/l2/l3"},
+    {"role": "learn.progress.tag.neutral.bg", "reason": "source bg-module-platform"},
+    {"role": "learn.progress.tag.outline.border", "reason": "source border-l4"},
+    {"role": "learn.progress.pill.bg.active", "reason": "source button-ghost-active-fill, not generic interactive-bg-active"},
+    {"role": "learn.progress.pill.active.border", "reason": "source button-ghost-active-border"},
+    {"role": "learn.overlays.tooltip.bg", "reason": "source tooltip-bg, not bg-overlay"},
+    {"role": "learn.overlays.tooltip.key.bg", "reason": "white18percent mix over source tooltip-bg"},
+    {"role": "learn.overlays.toast.bg", "reason": "source Toast material context"},
+    {"role": "learn.overlays.modal.mask", "reason": "mask24/50percent is not overlay surface"}
+  ],
+  "sources": [
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Tag.module.css",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Pill.module.css",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/SegmentedControl.module.css",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/SegmentedTabs.module.css",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Tooltip.module.css",
+    "docs/design/penpot/research/claude-button-contract.md",
+    "docs/design/penpot/research/claude-pilot-contract.md"
+  ],
+  "limits": ["Role inventory was read before the execution channel failed; live existence and usage must be rechecked", "Not a complete inherited-role inventory", "Contextual CSS selectors and final application cascade are not proven", "No themes activated, no palette silently changed, no WCAG or dark visual pass claimed"]
+}

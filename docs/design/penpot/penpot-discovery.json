@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "snapshotKind": "initial-read-only-baseline; see primitives-checkpoint.json for the later phase",
+  "observedOn": "2026-11-08",
+  "status": "connected-read-only",
+  "file": {
+    "id": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+    "name": "DSH Learn",
+    "revision": 0
+  },
+  "page": {
+    "id": "cb968b8f-2080-8126-8008-ea3dfbbe3600",
+    "name": "Page 1",
+    "topLevelShapeCount": 0
+  },
+  "localLibrary": {
+    "components": 0,
+    "colors": 0,
+    "typographies": 0,
+    "tokenOverview": {}
+  },
+  "fontQueries": {
+    "noMatches": ["Arial", "Helvetica", "Liberation Sans", "Segoe UI", "SF Mono", "Consolas", "Liberation Mono", "Menlo"],
+    "exactMatches": [
+      {"name": "Inter", "fontId": "gfont-inter", "fontFamily": "Inter", "defaultWeight": "400", "variantCount": 18},
+      {"name": "JetBrains Mono", "fontId": "gfont-jetbrains-mono", "fontFamily": "JetBrains Mono", "defaultWeight": "400", "variantCount": 16},
+      {"name": "Fira Code", "fontId": "gfont-fira-code", "fontFamily": "Fira Code", "defaultWeight": "400", "variantCount": 5}
+    ],
+    "limitation": "findAllByName may return substring matches; recorded exact matches were filtered by equality. Availability is not proof of the font actually rendered in DSH."
+  },
+  "mutations": {
+    "canvas": false,
+    "library": false,
+    "filePluginData": false,
+    "sessionStorageDiscoveryCache": true
+  },
+  "pending": [
+    "Approval of the DSH baseline token mapping before creating tokens",
+    "Preview font representation remains unapproved; user requested the DSH system/theme inheritance policy and language-aware fallback, not a fixed Inter family",
+    "Verification of SDK primitive component variants before component library construction"
+  ]
+}

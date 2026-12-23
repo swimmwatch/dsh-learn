@@ -1,0 +1,270 @@
+{
+  "fileId": "7c5f8a55-04a0-80e6-8008-f626496ce337",
+  "revision": 2255,
+  "mode": "modes/dark",
+  "method": "penpot.generateMarkup(svg)",
+  "boards": 18,
+  "sourceReceipt": "dark-svg-batch-6.json",
+  "sourceSha256": "338cd09339f4891d21f2b693d4b0299ae8f0cf3e7823dadec7926a2c75bc7c85",
+  "svgConfirmed": 25,
+  "minContrast": 4.77477,
+  "screenAcceptance": false,
+  "results": [
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cb08790d",
+      "name": "course",
+      "board": "644554f3-9c28-803f-8008-eb1e89170a82",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cb9e53f9",
+      "name": "module",
+      "board": "644554f3-9c28-803f-8008-eb1e89170a82",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cc6e8b7d",
+      "name": "lesson",
+      "board": "644554f3-9c28-803f-8008-eb1e89170a82",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb113420a0d9",
+      "name": "preview-heading",
+      "board": "644554f3-9c28-803f-8008-eb1588fdf31d",
+      "foreground": "#7AAAFF",
+      "boardFill": "#1B1B1C",
+      "ancestorOverlays": [],
+      "compositedBackground": "#1B1B1C",
+      "contrast": 7.393724
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb14ccf666c6",
+      "name": "item-label",
+      "board": "644554f3-9c28-803f-8008-eb14c0317474",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb157595dd57",
+      "name": "label",
+      "board": "644554f3-9c28-803f-8008-eb14e2659aca",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb191bb8f1dd",
+      "name": "item-label",
+      "board": "644554f3-9c28-803f-8008-eb190c6efa0c",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1933ad15b0",
+      "name": "item-label",
+      "board": "644554f3-9c28-803f-8008-eb193224c83e",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1979d2835e",
+      "name": "breadcrumb-long-wrapped",
+      "board": "644554f3-9c28-803f-8008-eb197824c97d",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1df2af40e0",
+      "name": "validation-message",
+      "board": "e24280e9-9035-8039-8008-eab0900c7002",
+      "foreground": "#F25A5A",
+      "boardFill": "#232324",
+      "ancestorOverlays": [],
+      "compositedBackground": "#232324",
+      "contrast": 4.77477
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e98c47340",
+      "name": "Course link / default",
+      "board": "644554f3-9c28-803f-8008-eb197824c97d",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e98e397f1",
+      "name": "Module link / hover",
+      "board": "644554f3-9c28-803f-8008-eb197824c97d",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [
+        {
+          "id": "644554f3-9c28-803f-8008-eb2ce85b298e",
+          "color": "#FFFFFF",
+          "opacity": 0.0784313725490196
+        }
+      ],
+      "compositedBackground": "#272729",
+      "contrast": 6.405002
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e9900544b",
+      "name": "Lesson link / focus",
+      "board": "644554f3-9c28-803f-8008-eb197824c97d",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb221519860e",
+      "name": "a / default",
+      "board": "644554f3-9c28-803f-8008-eb2229cec66c",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52ad84bb11",
+      "name": "validation-message",
+      "board": "644554f3-9c28-803f-8008-eb52ad239ff9",
+      "foreground": "#F25A5A",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 5.545303
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad7f68c241",
+      "name": "label",
+      "board": "644554f3-9c28-803f-8008-eb104cf9efa7",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaada5b1b3b8",
+      "name": "label",
+      "board": "644554f3-9c28-803f-8008-eb104d92e687",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadd879ce40",
+      "name": "label",
+      "board": "644554f3-9c28-803f-8008-eb104e8a362e",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadf95d342c",
+      "name": "label",
+      "board": "644554f3-9c28-803f-8008-eb104f57bd16",
+      "foreground": "#7AAAFF",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 7.834315
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0b939a692",
+      "name": "validation-message",
+      "board": "e24280e9-9035-8039-8008-eab0900c7002",
+      "foreground": "#F25A5A",
+      "boardFill": "#232324",
+      "ancestorOverlays": [],
+      "compositedBackground": "#232324",
+      "contrast": 4.77477
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0c25b1c9f",
+      "name": "keyword",
+      "board": "e24280e9-9035-8039-8008-eab0c1fbe864",
+      "foreground": "#FAA2C1",
+      "boardFill": "#1B1B1C",
+      "ancestorOverlays": [],
+      "compositedBackground": "#1B1B1C",
+      "contrast": 9.017776
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0c2e3ef12",
+      "name": "string",
+      "board": "e24280e9-9035-8039-8008-eab0c1fbe864",
+      "foreground": "#69DB7C",
+      "boardFill": "#1B1B1C",
+      "ancestorOverlays": [],
+      "compositedBackground": "#1B1B1C",
+      "contrast": 9.854829
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab16e6d6b57",
+      "name": "validation-message — owner",
+      "board": "e24280e9-9035-8039-8008-eab138b41918",
+      "foreground": "#F25A5A",
+      "boardFill": "#232324",
+      "ancestorOverlays": [],
+      "compositedBackground": "#232324",
+      "contrast": 4.77477
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab20d445b5a",
+      "name": "validation-message",
+      "board": "e24280e9-9035-8039-8008-eab20cce4fe2",
+      "foreground": "#F25A5A",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 5.545303
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab33f3de14f",
+      "name": "error",
+      "board": "e24280e9-9035-8039-8008-eab33aac9d67",
+      "foreground": "#F25A5A",
+      "boardFill": "#151517",
+      "ancestorOverlays": [],
+      "compositedBackground": "#151517",
+      "contrast": 5.545303
+    }
+  ]
+}

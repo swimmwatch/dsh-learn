@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Two Fer — практика</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar"><div class="topbar-inner"><span class="brand">Практика<span class="brand-dot">.</span></span><span class="topbar-note">Упражнение 01</span></div></header>
+    <main class="page">
+      <div class="intro"><p class="eyebrow">ПРАКТИКА ПРОГРАММИРОВАНИЯ <span> / </span> ОСНОВЫ</p><h1>Two Fer</h1><p class="lead">Одно тебе, одно мне. Напишите функцию, которая делится с другом.</p></div>
+      <div class="workspace">
+        <section class="card instructions" aria-labelledby="task-title">
+          <div class="section-heading"><div><p class="eyebrow">ЗАДАНИЕ</p><h2 id="task-title">Давайте поделимся</h2></div><span class="step">01</span></div>
+          <p>Создайте функцию, которая возвращает строку <code>One for X, one for me.</code>, где <code>X</code> — переданное имя.</p>
+          <p>Если имя не указано, используйте <code>you</code>. В Go для этого передайте пустую строку.</p>
+          <div class="examples"><h3>Примеры</h3><div class="example"><span>Имя</span><strong>Alice</strong><span>Результат</span><code>One for Alice, one for me.</code></div><div class="example"><span>Без имени</span><strong>—</strong><span>Результат</span><code>One for you, one for me.</code></div></div>
+          <p class="hint">Измените код справа и запустите проверку, чтобы увидеть результаты тестов.</p>
+        </section>
+        <section class="card editor-card" aria-labelledby="editor-title">
+          <div class="editor-heading"><div><p class="eyebrow">ВАШЕ РЕШЕНИЕ</p><h2 id="editor-title">Редактор кода</h2></div><label class="language-label" for="language">Язык <select id="language"><option value="python">Python</option><option value="go">Go</option><option value="typescript">TypeScript</option></select></label></div>
+          <div class="editor-shell"><div class="editor-toolbar"><span id="file-name">two_fer.py</span><span>КОД</span></div><div id="editor"></div></div>
+          <div class="actions"><button id="reset" class="secondary" type="button">Сбросить код</button><button id="check" class="primary" type="button">Проверить решение <span aria-hidden="true">→</span></button></div>
+          <section class="results" aria-labelledby="results-title"><div class="results-heading"><h3 id="results-title">Результаты проверки</h3><span id="status" class="status">Ожидание</span></div><div id="result-content" role="status" aria-live="polite"><p class="empty">Здесь появятся результаты тестов после проверки.</p></div></section>
+        </section>
+      </div>
+      <footer>Одна задача за раз. <span>Продолжайте практиковаться.</span></footer>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

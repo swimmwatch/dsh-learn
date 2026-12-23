@@ -1,0 +1,49 @@
+{
+  "status": "accepted",
+  "scope": "Written design handoff only; no application implementation or additional canvas edits.",
+  "handoffFormat": {
+    "source": "ask_user_question:handoff-document-only-brief",
+    "selected": "Да, письменный handoff (Recommended)",
+    "annotationKit": "not-created-by-user-choice",
+    "canvasAnnotationGates": "not-run-not-pass",
+    "documentationSections": 9
+  },
+  "courseOutlineVisibility": {
+    "status": "accepted",
+    "source": "ask_user_question:course-outline-visibility-scope",
+    "selected": "Для всех курсов одинаково (Recommended)",
+    "meaning": "Visibility of the existing side outline listing modules, lessons and steps; not the generated learning plan or the whole host sidebar.",
+    "persistenceScope": "DSH profile-wide, shared across courses and retained across application restarts",
+    "doesNotChange": ["selected course", "selected step", "answers", "scores", "progress"],
+    "doesNotSpecify": ["persistence of individually expanded outline nodes"],
+    "initialQuestion": "programme-visibility-scope was not accepted: the user requested an explanation before choosing."
+  },
+  "attachmentRestartRecovery": {
+    "status": "accepted",
+    "source": "ask_user_question:attachment-restart-recovery",
+    "selected": "Да, такой recovery подходит (Recommended)",
+    "rule": [
+      "Recover the actual status of the prior operation before proposing another upload.",
+      "Preserve the separate text draft and the known filename.",
+      "Reuse the managed uploaded copy when it is available.",
+      "Request explicit file reselection only after the file is confirmed unavailable.",
+      "Do not blindly repeat an upload or label an unavailable attachment ready."
+    ],
+    "notDecidedHere": ["file formats", "file size limits", "OCR", "external recipients", "storage implementation details"]
+  },
+  "responsiveIntermediateWidths": {
+    "status": "accepted",
+    "source": "ask_user_question:responsive-intermediate-widths",
+    "selected": "Да, ограничения контейнера (Recommended)",
+    "rule": [
+      "Use the available product-container width, not the physical monitor width.",
+      "Preserve the observed300/480/640/1440reference layouts.",
+      "Preserve course and step context, input, focus and the outline-visibility preference when resizing.",
+      "When space is insufficient, use the already represented narrow compositions rather than a new UX mode.",
+      "Choose exact CSS thresholds during implementation against these constraints; board widths are not automatically breakpoints."
+    ]
+  },
+  "applicationImplementationAuthorized": false,
+  "newTokensAuthorized": false,
+  "newSharedComponentsAuthorized": false
+}

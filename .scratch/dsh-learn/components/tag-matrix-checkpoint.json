@@ -1,0 +1,39 @@
+{
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "pageId": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+  "frameId": "e24280e9-9035-8039-8008-eaad05c12691",
+  "galleryId": "644554f3-9c28-803f-8008-eb3cf0ac8b84",
+  "sourcePackage": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+  "status": "eight-tones-built-light-visual-pass-dark-paint-pass-dark-export-failed",
+  "source": {"css": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Tag.module.css", "types": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/Tag.d.ts", "themeCommit": "687f282e8625c6b8d11ff58211a90524be2e4317"},
+  "geometry": {"fontSize": 11, "lineHeight": 17, "weight": 500, "paddingBlock": 1, "paddingInline": 8, "radius": 999, "outlineOnlyBorder": 0.5, "nonOutlineHeight": 19, "outlineHeight": 20},
+  "cells": [
+    {"tone": "outline", "componentId": "644554f3-9c28-803f-8008-eb3e1714eb3c", "mainId": "644554f3-9c28-803f-8008-eb3dadd3fac5"},
+    {"tone": "solid", "componentId": "644554f3-9c28-803f-8008-eb3e2286c394", "mainId": "644554f3-9c28-803f-8008-eb3db0207ecb"},
+    {"tone": "neutral", "componentId": "644554f3-9c28-803f-8008-eb3e2ee0cb67", "mainId": "644554f3-9c28-803f-8008-eb3dba3eca5b"},
+    {"tone": "quiet", "reusedComponentId": "644554f3-9c28-803f-8008-eb35136f62c4", "mainId": "644554f3-9c28-803f-8008-eb297a75466e", "copyId": "644554f3-9c28-803f-8008-eb3dbc2c1119"},
+    {"tone": "success", "componentId": "644554f3-9c28-803f-8008-eb3e3c0e5145", "mainId": "644554f3-9c28-803f-8008-eb3dc54497a0"},
+    {"tone": "info", "componentId": "644554f3-9c28-803f-8008-eb3e4970d340", "mainId": "644554f3-9c28-803f-8008-eb3dc748b3bb"},
+    {"tone": "warning", "componentId": "644554f3-9c28-803f-8008-eb3e6a04e40a", "mainId": "644554f3-9c28-803f-8008-eb3dd17349ae"},
+    {"tone": "danger", "componentId": "644554f3-9c28-803f-8008-eb3e770d4dc5", "mainId": "644554f3-9c28-803f-8008-eb3dd3841d94"}
+  ],
+  "tokenPrefix": "learn.progress.tag.*",
+  "lightPreview": {"attachmentId": "sha256:27db57dcee6b5518adb7da80a502f5db3a650d182f2dc989564c1a289053cab1", "width": 1100, "height": 270, "bytes": 27493},
+  "darkPaintActual": {"outline": {"fg": "#ADB2B8", "border": "white20%"}, "solid": {"bg": "#F9FAFB", "fg": "#353638"}, "neutral": {"bg": "#353638", "fg": "#CFD3D6"}, "quiet": {"fg": "#ADB2B8"}, "success": {"fg": "#22C55E", "bgAlpha": 0.10}, "info": {"fg": "#7AAAFF", "bgAlpha": 0.10}, "warning": {"fg": "#F59E0B", "bgAlpha": 0.12}, "danger": {"fg": "#F25A5A", "bgAlpha": 0.10}},
+  "darkExportFailures": [
+    {"target": "full1100x270gallery", "taskId": "e1ca027f-1693-4637-a545-749e2eb1cac6", "result": "30secondtimeout"},
+    {"target": "single250pxinfowell", "taskId": "f24bf1f3-bb35-4ecd-9c7c-0f5650127a51", "result": "30secondtimeout"}
+  ],
+  "controlExportFailures": [
+    {"mode": "restoredBaseLight", "format": "png", "target": "single250pxinfowell", "taskId": "6ebabc6d-bd23-49cd-ab74-0475390a2e1d", "result": "30secondtimeout"},
+    {"mode": "restoredBaseLight", "format": "svg", "target": "single250pxinfowell", "taskId": "185227f9-f3ca-4c09-a6d9-3d7b470edc83", "result": "30secondtimeout"}
+  ],
+  "exportDiagnosis": "Not proven dark-only: narrowed Light PNG and SVG failed too. Browser extension disconnected; CloakBrowser session not found. No host/editor restart or permission change.",
+  "darkVisualVerified": false,
+  "baseLightRestored": true,
+  "nativeFileErrors": [],
+  "observedTotalAssets": 226,
+  "sourceConstraints": ["Readonly Tag has no interactive states in its public props.", "Native source weak contrast is preserved; no WCAG conformance is claimed.", "Inter is host-font preview; runtime inheritance is not implemented here."],
+  "operationalCorrection": {"failedCall": "Spacing token properties pLeft/pRight/pTop/pBottom rejected with Field1 set-of-strings validation error.", "cause": "Wrong TokenSpacingProps names, not a font-family impossibility.", "fixedProperties": ["paddingLeft", "paddingRight", "paddingTop", "paddingBottom"], "proof": "Fresh Tag readback exposes all four bindings; default font-family and weight bindings also succeeded."},
+  "nextOwner": "lead: diagnose dark export separately, independently review Tag, complete Pill and remaining library findings; no screens yet"
+}

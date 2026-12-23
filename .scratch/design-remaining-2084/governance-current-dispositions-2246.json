@@ -1,0 +1,126 @@
+{
+  "nativeRevision": 2246,
+  "kind": "current-no-write-disposition-overlay",
+  "inputsSha256": {
+    "coding-agent-checkpoint-2246/governance-dispositions.json": "572b6bc5ea179fd5133f59b489e6c5f2948b959e00949581b21ec1bc4a3fd662",
+    "governance-next-live-preflight-2153.json": "68f085071bb4ccb73776c143b964a3cf05125054ecd69f33ec1374feeaaacedf",
+    "governance-f-retention-approval-2246.json": "95875071b9e7c338b280d7934979d403c9da824e4085f8842aee7a4ba0c3d9b0",
+    "governance-b1-media-binding-retention-approval-2246.json": "612302e8b53f3f953e0db1d4ac40292867aa240c5c083308617d568b7fcdee27",
+    "governance-b1-library-preflight-2246.json": "b4dd4a9f4caa804072b0192ec17448a6c827191f1a2c1be0f7764d03277b77ce",
+    "governance-c-cross-axis-retention-approval-2246.json": "d6e6ac16f078cb805ff627b154147b838c0fb7c899d3d3c5b5da0c7d58cd93da",
+    "governance-c-layout-axis-preflight-2246.json": "fd856bddfa5b37b108faade9c669f535daf3d550387df496573a91f105e24a22"
+  },
+  "totalSlots": 15541,
+  "sourceGroups": 224,
+  "fullyResolvedGroups": 55,
+  "unresolvedSlots": 9466,
+  "statusCounts": {
+    "approved-retain-binding": 135,
+    "approved-retain-literal": 249,
+    "approved-retain-unused-cross-axis": 276,
+    "approved-typography-not-submitted": 1141,
+    "hold-mixed-typography": 50,
+    "pending-exact-local-needs-policy-review": 1792,
+    "pending-exact-local-proposal": 192,
+    "pending-hold-mismatch": 82,
+    "pending-hold-owner-definition": 4442,
+    "pending-hold-shared-owner": 1763,
+    "pilot-present-failed-strict-check": 4,
+    "verified-b0": 1658,
+    "verified-b1-spacing": 3757
+  },
+  "changedGroupStatuses": [
+    {
+      "findingId": "TG2066-0041",
+      "from": "pending-hold-mismatch",
+      "to": "approved-retain-binding",
+      "slots": 27
+    },
+    {
+      "findingId": "TG2066-0042",
+      "from": "pending-hold-mismatch",
+      "to": "approved-retain-binding",
+      "slots": 27
+    },
+    {
+      "findingId": "TG2066-0043",
+      "from": "pending-hold-mismatch",
+      "to": "approved-retain-binding",
+      "slots": 27
+    },
+    {
+      "findingId": "TG2066-0044",
+      "from": "pending-hold-mismatch",
+      "to": "approved-retain-binding",
+      "slots": 27
+    },
+    {
+      "findingId": "TG2066-0045",
+      "from": "pending-hold-mismatch",
+      "to": "approved-retain-binding",
+      "slots": 27
+    },
+    {
+      "findingId": "TG2066-0062",
+      "from": "pending-hold-evidence-gap",
+      "to": "approved-retain-literal",
+      "slots": 2
+    },
+    {
+      "findingId": "TG2066-0095",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 15
+    },
+    {
+      "findingId": "TG2066-0102",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 4
+    },
+    {
+      "findingId": "TG2066-0115",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 22
+    },
+    {
+      "findingId": "TG2066-0202",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 15
+    },
+    {
+      "findingId": "TG2066-0209",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 4
+    },
+    {
+      "findingId": "TG2066-0360",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 149
+    },
+    {
+      "findingId": "TG2066-0408",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 15
+    },
+    {
+      "findingId": "TG2066-0528",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 4
+    },
+    {
+      "findingId": "TG2066-0539",
+      "from": "pending-exact-local-needs-policy-review",
+      "to": "approved-retain-unused-cross-axis",
+      "slots": 48
+    }
+  ],
+  "canvasWrites": 0,
+  "fullGovernanceAcceptance": false
+}

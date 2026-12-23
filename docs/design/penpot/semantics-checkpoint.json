@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "runId": "dsh-learn-2026-11-08-a",
+  "checkedOn": "2026-11-08",
+  "phase": "foundation-semantics-review",
+  "status": "base-approved-with-documented-limitations",
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "page": {"id": "cb968b8f-2080-8126-8008-ea3dfbbe3600", "name": "01 Foundations"},
+  "board": {"id": "585ce1b5-f426-8075-8008-ea4b82bd5a00", "name": "DSH Foundations — Base", "width": 840, "height": 820},
+  "sets": [
+    {"name": "primitives", "count": 28, "active": true},
+    {"name": "semantic", "count": 11, "active": true},
+    {"name": "modes/light", "count": 10, "active": true},
+    {"name": "modes/dark", "count": 10, "active": false}
+  ],
+  "checks": {
+    "tokenCount": 59,
+    "semanticAliasesUsingPrimitiveReferences": 31,
+    "semanticAliasesTotal": 31,
+    "shapeBindingChecks": 122,
+    "bindingMismatches": [],
+    "textFontChecksPassed": 19,
+    "textFontChecksTotal": 19,
+    "previewCaptionContrast": {
+      "lightPrimaryOnBase": 18.9,
+      "lightSecondaryOnBase": 5.8,
+      "darkPrimaryOnBase": 17.45,
+      "darkSecondaryOnBase": 12.11,
+      "scope": "Actual primary/secondary caption roles only; not certification of every palette role, theme or application state"
+    },
+    "darkAppliedToActualShapes": true,
+    "lightRestored": true,
+    "fileErrors": [],
+    "rootShapeCount": 1,
+    "visualReview": {
+      "baseLightViewed": true,
+      "baseDarkViewed": true,
+      "visibleClippingOrOverlap": false,
+      "missingGlyphBoxesObservedInSamples": false,
+      "samples": ["Latin", "Cyrillic", "Unicode mathematical symbols", "monospaced code"],
+      "scope": "Representative static preview only, not universal language coverage, KaTeX verification or runtime accessibility certification"
+    }
+  },
+  "previews": [
+    {"mode": "base-light", "attachmentId": "sha256:2814bf500ea89287e652fb50286b85df164e4da4d795a9406ab5bcc24a411555", "width": 840, "height": 820, "bytes": 77279},
+    {"mode": "base-dark", "attachmentId": "sha256:561d8286c0366336d0a78e93198283c2d34477908648ee50595a71ce3f15d121", "width": 840, "height": 820, "bytes": 79423}
+  ],
+  "nativeApiFindings": [
+    "Explicit fontFamilies property selection failed on this instance although the declarations list it. Default applyToken(token) succeeded; actual binding key is fontFamily.",
+    "All font-family roles retain their original primitive references. The temporary direct-value workaround was rejected and reverted after identifying the selector issue.",
+    "Inactive mode token getters reflect active-name resolution; dark values were verified by activating modes/dark and inspecting actual shape fills, then restoring modes/light.",
+    "A stroke requires an explicit valid paint despite optional interface fields; the partially created swatch was recovered without duplication and is now semantically bound.",
+    "The MCP export tool reported saving a PNG on its server filesystem, but the workspace file reader could not access it. Direct MCP image exports were successfully viewed; no local PNG file is claimed."
+  ],
+  "limitations": [
+    "Alpha application has the previously documented two-decimal normalization; source RGBA values remain unchanged",
+    "Inter and JetBrains Mono are approved preview faces only; application typography inherits the host/theme",
+    "Token sets were tested by activation; named Penpot Theme objects are not claimed",
+    "Claude theme variants are not created or visually verified yet",
+    "Component variants and course screens remain pending"
+  ],
+  "reviewDecision": "User approved the base semantic sheet and proceeding to components",
+  "nextCheckpoint": "Approve the Button axis matrix and source-derived token additions before base component creation"
+}

@@ -1,0 +1,6834 @@
+{
+  "runId": "dsh-learn-approved-fixes-2026-11-17",
+  "sourceRevision": 2066,
+  "afterRevision": 2074,
+  "scope": "59 approved text contrast cases in10 affected roots; not a full replacement audit",
+  "method": "Reuse exact audited pure ancestor/sibling RGBA solver functions via AST allowlist; no top-level report generator executed. Current native after fills/tokens/positions/textBounds overlay immutable2066 metadata.",
+  "pureSolverSourceSha256": "6c72b0c99056535ac58f011dfadd286001ccf2dffa745c3c6f303892070835ff",
+  "checks": [
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aa9ebc923b",
+      "targetId": "6694e711-09ae-8097-8008-f1aa9e66c0e7",
+      "case": "restore-outline",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 18.896452054380127,
+      "foregroundRGBA": [
+        0.058823529411764705,
+        0.06666666666666667,
+        0.08235294117647059,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#0f1115",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1367,
+        3922.5,
+        5.6953125,
+        17
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aa9e66c0e7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aa9e66c0e1",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aa9e66c0dd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aa9e66c0dc",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1abc26bc929",
+      "targetId": "6694e711-09ae-8097-8008-f1abc26bc928",
+      "case": "restore-outline",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 18.896452054380127,
+      "foregroundRGBA": [
+        0.058823529411764705,
+        0.06666666666666667,
+        0.08235294117647059,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#0f1115",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        87,
+        4035.5,
+        5.6953125,
+        17
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1abc26bc928",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abc26bc922",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abc26bc91e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abc26bc91d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ab77f6a6d9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ab77f6a6d8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ab77f6a6d7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1ac35bbff15",
+      "targetId": "6694e711-09ae-8097-8008-f1ac35bbff14",
+      "case": "restore-outline",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 18.896452054380127,
+      "foregroundRGBA": [
+        0.058823529411764705,
+        0.06666666666666667,
+        0.08235294117647059,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#0f1115",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1367,
+        2160.5,
+        5.6953125,
+        17
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1ac35bbff14",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ac35bbff0e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ac35bbff0a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1ac35bbff09",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abe89e8396",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abe89e8395",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1abe89e8394",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b318097228",
+      "targetId": "53b4c305-be1e-8076-8008-f1b318097228",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        2052.2890625,
+        4010.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097224",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097220",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809721e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097212",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b318097237",
+      "targetId": "53b4c305-be1e-8076-8008-f1b318097237",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        2052.2890625,
+        3946.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097233",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809722f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809722d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097213",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b318097246",
+      "targetId": "53b4c305-be1e-8076-8008-f1b318097246",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        2052.2890625,
+        3882.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097242",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809723e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809723c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097214",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b318097255",
+      "targetId": "53b4c305-be1e-8076-8008-f1b318097255",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        2052.2890625,
+        3818.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097251",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809724d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809724b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097215",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b318097264",
+      "targetId": "53b4c305-be1e-8076-8008-f1b318097264",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        2052.2890625,
+        3754.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097260",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809725c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809725a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097216",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d377",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d377",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        452.2890625,
+        3461.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d373",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d36f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d36d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d31b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d312",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d386",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d386",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        452.2890625,
+        3397.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d382",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d37e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d37c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d31c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d312",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d395",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d395",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        452.2890625,
+        3333.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d391",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d38d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d38b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d31d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d312",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d3a4",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d3a4",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        452.2890625,
+        3269.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3a0",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d39c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d39a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d31e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d312",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d3b3",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d3b3",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        452.2890625,
+        3205.543746948242,
+        82.93333435058594,
+        16.5
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3af",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3ab",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3a9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d31f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d312",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef8794c2",
+      "targetId": "6355b972-e08b-8059-8008-f104ef8794c2",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        716.5,
+        3746.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794be",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794bb",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794b8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876ba7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef8794d1",
+      "targetId": "6355b972-e08b-8059-8008-f104ef8794d1",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        716.5,
+        3588.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794cd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794ca",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794c7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876ba8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef8794e0",
+      "targetId": "6355b972-e08b-8059-8008-f104ef8794e0",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        716.5,
+        3430.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794dc",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794d9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794d6",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876ba9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef8794ef",
+      "targetId": "6355b972-e08b-8059-8008-f104ef8794ef",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        716.5,
+        3272.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794eb",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794e8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794e5",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876baa",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef8794fe",
+      "targetId": "6355b972-e08b-8059-8008-f104ef8794fe",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        716.5,
+        3137.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794fa",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794f7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef8794f4",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876bab",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb32",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb32",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        876.5,
+        3677.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb2e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb2b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb28",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fad7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88face",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb41",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb41",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        876.5,
+        3542.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb3d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb3a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb37",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fad8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88face",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb50",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb50",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        876.5,
+        3407.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb4c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb49",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb46",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fad9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88face",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb5f",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb5f",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        876.5,
+        3272.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb5b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb58",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb55",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fada",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88face",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb6e",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb6e",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        876.5,
+        3137.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb6a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb67",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb64",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fadb",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88face",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c574",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c574",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1676.5,
+        3677.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c570",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c56d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c56a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c583",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c583",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1676.5,
+        3542.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c57f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c57c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c579",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c560",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c592",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c592",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1676.5,
+        3407.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c58e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c58b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c588",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c561",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c5a1",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c5a1",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1676.5,
+        3272.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c59d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c59a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c597",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c562",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c5b0",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c5b0",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1676.5,
+        3137.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c5ac",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c5a9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c5a6",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c563",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2ed59",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2ed59",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1356.5,
+        3792.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed55",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed52",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed4f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed44",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2ed68",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2ed68",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1356.5,
+        3634.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed64",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed61",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed5e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed45",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2ed77",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2ed77",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1356.5,
+        3476.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed73",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed70",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed6d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed46",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2ed86",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2ed86",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1356.5,
+        3318.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed82",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed7f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed7c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed47",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2ed95",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2ed95",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        1356.5,
+        3160.300003051758,
+        94.73333740234375,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed91",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed8e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed8b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed48",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed40",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a17b",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a17b",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        996.5,
+        34115.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a177",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a174",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a171",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a166",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a162",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a18a",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a18a",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        996.5,
+        33935.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a186",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a183",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a180",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a167",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a162",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a199",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a199",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        996.5,
+        33755.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a195",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a192",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a18f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a168",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a162",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a1a8",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a1a8",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        996.5,
+        33597.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a1a4",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a1a1",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a19e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a169",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a162",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a1b7",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a1b7",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        996.5,
+        33417.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a1b3",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a1b0",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a1ad",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a16a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a162",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eae5",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eae5",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        536.5,
+        34170.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eae1",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eade",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eadb",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea8a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea81",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eaf4",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eaf4",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        536.5,
+        33990.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eaf0",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eaed",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eaea",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea8b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea81",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eb03",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eb03",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        536.5,
+        33810.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eaff",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eafc",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eaf9",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea8c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea81",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eb12",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eb12",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        536.5,
+        33630.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb0e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb0b",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb08",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea8d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea81",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eb21",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eb21",
+      "case": "link-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1
+      ],
+      "backgroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "foregroundRGB": "#295cc8",
+      "backgroundRGB": "#ffffff",
+      "region": [
+        536.5,
+        33472.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb1d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb1a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb17",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea8e",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea81",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b3180972ba",
+      "targetId": "53b4c305-be1e-8076-8008-f1b3180972b9",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        2536.359375,
+        3598.09375,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972b9",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972b6",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972b4",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "53b4c305-be1e-8076-8008-f1b3180972c8",
+      "targetId": "53b4c305-be1e-8076-8008-f1b3180972c7",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        2055.359375,
+        3598.09375,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972c7",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972c4",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b3180972b5",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b31809720c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "53b4c305-be1e-8076-8008-f1b318097208",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d3be",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d3bd",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        936.359375,
+        3049.09375,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3bd",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3ba",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3b8",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d313",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "56dfeee2-bda7-806c-8008-f105dc76d3cc",
+      "targetId": "56dfeee2-bda7-806c-8008-f105dc76d3cb",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        455.359375,
+        3049.09375,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3cb",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3c8",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d3b9",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d313",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d310",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "56dfeee2-bda7-806c-8008-f105dc76d30c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef879509",
+      "targetId": "6355b972-e08b-8059-8008-f104ef879508",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        832.5,
+        2943,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879508",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879505",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879503",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f104ef879517",
+      "targetId": "6355b972-e08b-8059-8008-f104ef879516",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        832.5,
+        2692,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879516",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879513",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef879504",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9d",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f104ef876b9c",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb79",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb78",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1072.5,
+        2943,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb78",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb75",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb73",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facf",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6355b972-e08b-8059-8008-f1051e88fb87",
+      "targetId": "6355b972-e08b-8059-8008-f1051e88fb86",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1072.5,
+        2692,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb86",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb83",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88fb74",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facf",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88facd",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6355b972-e08b-8059-8008-f1051e88aca7",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c606",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c605",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1872.5,
+        2943,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c605",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c602",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c600",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a7cbc2c614",
+      "targetId": "6694e711-09ae-8097-8008-f1a7cbc2c613",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1872.5,
+        2692,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c613",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c610",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c601",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55c",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc2c55a",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a7cbc29649",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2edeb",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2edea",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1472.5,
+        2943,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2edea",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ede7",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ede5",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed41",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1a9e3a2edf9",
+      "targetId": "6694e711-09ae-8097-8008-f1a9e3a2edf8",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1472.5,
+        2692,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2edf8",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2edf5",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ede6",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed41",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3f",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1a9e3a2ed3e",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a20d",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a20c",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1022.5,
+        33178.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a20c",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a209",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a207",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a163",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "6694e711-09ae-8097-8008-f1aeeeb5a21b",
+      "targetId": "6694e711-09ae-8097-8008-f1aeeeb5a21a",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        1022.5,
+        32864.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a21a",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a217",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a208",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a163",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a161",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "6694e711-09ae-8097-8008-f1aeeeb5a160",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eb2c",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eb2b",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        562.5,
+        33278.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb2b",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb28",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb26",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea82",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    },
+    {
+      "textId": "cce83b1c-a731-8066-8008-f1042ed5eb3a",
+      "targetId": "cce83b1c-a731-8066-8008-f1042ed5eb39",
+      "case": "button-accent",
+      "pass": true,
+      "required": 4.5,
+      "ratio": 6.070824003558185,
+      "foregroundRGBA": [
+        1.0,
+        1.0,
+        1.0,
+        1
+      ],
+      "backgroundRGBA": [
+        0.1607843137254902,
+        0.3607843137254902,
+        0.7843137254901961,
+        1.0
+      ],
+      "foregroundRGB": "#ffffff",
+      "backgroundRGB": "#295cc8",
+      "region": [
+        562.5,
+        32964.375075874275,
+        94.7421875,
+        19
+      ],
+      "paintLayers": [
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb39",
+          "paintRGBA": [
+            0.1607843137254902,
+            0.3607843137254902,
+            0.7843137254901961,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb36",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5eb27",
+          "paintRGBA": [
+            0.9333333333333333,
+            0.9490196078431372,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea82",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea80",
+          "paintRGBA": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        },
+        {
+          "id": "cce83b1c-a731-8066-8008-f1042ed5ea7f",
+          "paintRGBA": [
+            1.0,
+            1.0,
+            1.0,
+            1
+          ],
+          "groupOpacity": 1,
+          "siblingUnderlayIds": [],
+          "laterOverlapIds": []
+        }
+      ],
+      "unknownEvidence": [],
+      "reason": null
+    }
+  ],
+  "passCount": 59,
+  "failOrIndeterminateCount": 0,
+  "remainingLibraryFailures": 62,
+  "visualPass": false
+}

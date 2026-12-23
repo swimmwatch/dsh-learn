@@ -1,0 +1,458 @@
+{
+  "status": "PASS",
+  "dataRevision": 2083,
+  "approvalPlanSha256": "d5647ca711b4529075ce5de24e9a2f8352f5790dbf3060b6f26da21068154116",
+  "sameLogicalApprovedTargets": 59,
+  "additionalTargets": 0,
+  "textPaintRefreshCount": 10,
+  "unrefreshedTextAlreadyCorrect": 30,
+  "projectionNodesChecked": 2718,
+  "onlyAdditionalProjectionDifferences": "ten computed textBounds; authored frames/fonts/text/tokens/interactions unchanged",
+  "all40TextRangeAuthoredStyleAndTokenChecks": true,
+  "mastersUnchanged": 270,
+  "tokenDefinitionsUnchanged": 382,
+  "controlRootIdsUnchanged": 355,
+  "rectangularClipChecks": 220,
+  "allClipChecksBeforeAndAfterFull": true,
+  "newlyClipped": 0,
+  "glyphMetricChangesSince2066": 40,
+  "maxGlyphDelta": {
+    "x": 0,
+    "y": 0.4499969482421875,
+    "width": 0.0270843505859375,
+    "height": 0
+  },
+  "strictGlyphMetricIdentity": false,
+  "visibleTargetsChecked": 59,
+  "finalImagesActuallyViewedByLead": 7,
+  "renderedNewAccent": 56,
+  "transparentOutlines": 3,
+  "contrastPassCount": 59,
+  "contrastCases": [
+    {
+      "id": "6694e711-09ae-8097-8008-f1aa9e66c0e7",
+      "foreground": "#0f1115",
+      "background": "#ffffff",
+      "ratio": 18.896452054380127,
+      "visibleVerdict": "transparent-outline-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1abc26bc928",
+      "foreground": "#0f1115",
+      "background": "#ffffff",
+      "ratio": 18.896452054380127,
+      "visibleVerdict": "transparent-outline-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1ac35bbff14",
+      "foreground": "#0f1115",
+      "background": "#ffffff",
+      "ratio": 18.896452054380127,
+      "visibleVerdict": "transparent-outline-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097228",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097237",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097246",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097255",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b318097264",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d377",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d386",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d395",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d3a4",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d3b3",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8794c2",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8794d1",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8794e0",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8794ef",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef8794fe",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb32",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb41",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb50",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb5f",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb6e",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c574",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c583",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c592",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c5a1",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c5b0",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed59",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed68",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed77",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed86",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ed95",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a17b",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a18a",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a199",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a1a8",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a1b7",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eae5",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eaf4",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb03",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb12",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb21",
+      "foreground": "#295cc8",
+      "background": "#ffffff",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b3180972b9",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "53b4c305-be1e-8076-8008-f1b3180972c7",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d3bd",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "56dfeee2-bda7-806c-8008-f105dc76d3cb",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef879508",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f104ef879516",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb78",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6355b972-e08b-8059-8008-f1051e88fb86",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c605",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c613",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2edea",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2edf8",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a20c",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a21a",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb2b",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    },
+    {
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb39",
+      "foreground": "#ffffff",
+      "background": "#295cc8",
+      "ratio": 6.070824003558185,
+      "visibleVerdict": "new-accent-observed"
+    }
+  ],
+  "imageHashes": {
+    "visual-2076/mobile-300-final.png": "42fcff62e77b3b85d11d33fa94850a4c9f2cb42d8fd3246029d0eb7ffe577922",
+    "visual-2076/mobile-480-before.png": "c9bae330f8f659367bc8f4189d179c81b7bf1f232665329bcb89a8ff68d9a1cd",
+    "visual-2076/pager-480-inprogress.png": "f6aa730245f5b580ad2d060ccdbd03392633b09b752dcd63ae89459172a72a0b",
+    "visual-2076/pager-480-all.png": "5a79f93a9a01d1c05c9bcbf2de284d1552d5ee468302b878ad380d0955134ffb",
+    "visual-2076/panel-640-both-pages.png": "4e0e93ea7c3aa98a24a173660c16841587127c26b8dea9f521c3d630a1c307a3",
+    "visual-2076/desktop-1440-page1.png": "4d800185f734496782305566f1fc8fcf95af163d9183e956b23985905b045383",
+    "visual-2076/desktop-1440-page2.png": "bccce24107b8adff9fd987b2c31119f5ca8d5545b3a250a33b37beb53a402fc3"
+  },
+  "applicationImplemented": false,
+  "fullAAConformanceClaimed": false,
+  "sourceEvidence": "effective-paint-evidence-2083.json"
+}

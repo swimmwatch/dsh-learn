@@ -1,0 +1,39 @@
+{
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "pageId": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+  "frameId": "e24280e9-9035-8039-8008-eaad05c12691",
+  "galleryId": "644554f3-9c28-803f-8008-eb442ffdcf98",
+  "sourcePackage": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+  "sourceCSS": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Pill.module.css",
+  "sourceTypes": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/Pill.d.ts",
+  "status": "independent-light-batch-accepted-dark-and-full-gates-open",
+  "independentLightReview": {"report": ".scratch/dsh-learn/reviews/pill-inline-visual-review.md", "verdict": "ACCEPT Light batch only", "preview": "sha256:7ac69a025bdc457285191cd01bab67d2dd93dc2cd0f063f59b63cfbd3a25514e", "localPNGCreated": false},
+  "renderRegression": {"redPreview": "sha256:2a4f88dd868bf5a5fe25b3d49464cebe7fc8c8831c78fd104c81c699ed201a7d", "greenPreview": "sha256:7ac69a025bdc457285191cd01bab67d2dd93dc2cd0f063f59b63cfbd3a25514e", "dimensions": {"width": 1100, "height": 252}, "symptom": "Native inset shadow on translucent ActiveHover rendered gray body and illegible label despite correct properties.", "representation": "For ActiveHover only, original CSS zero-blur1px inset decoration is mirrored by native1px inner stroke, same mode-bound border color, no layout contribution; source6%hoverRGBA preserved.", "bindingLimit": "Shape.tokens is readonly and applyToken is not an unapply API. Matching apply re-bound asynchronously; initial clear did not persist.", "resetRole": "learn.progress.pill.preview.shadow.none=[]", "originalCssShadowRolePreserved": "learn.progress.pill.active.elevation", "oldFilePathReview": "Export success to server filePath did not yield a locally readable image; inline export is required.", "fullLibraryOrDarkPass": false},
+  "geometry": {"height": 24, "fontSize": 12, "lineHeight": 18, "inlinePadding": 8, "gap": 4, "radius": 999, "activeInsetShadow": {"x": 0, "y": 0, "blur": 0, "spread": 1}},
+  "assets": [
+    {"appearance": "inactive-default", "componentId": "644554f3-9c28-803f-8008-eb296579a9e1", "mainId": "644554f3-9c28-803f-8008-eb290aa51166", "reused": true},
+    {"appearance": "active-default", "componentId": "644554f3-9c28-803f-8008-eb4653591c41", "mainId": "644554f3-9c28-803f-8008-eb44637aeb4b", "width": 69, "height": 24},
+    {"appearance": "inactive-hover", "componentId": "644554f3-9c28-803f-8008-eb46610fe90b", "mainId": "644554f3-9c28-803f-8008-eb446f600eb7", "width": 60, "height": 24},
+    {"appearance": "active-hover", "componentId": "644554f3-9c28-803f-8008-eb466ad41034", "mainId": "644554f3-9c28-803f-8008-eb44786afbdb", "width": 69, "height": 24}
+  ],
+  "cells": [
+    {"key": "Static / Inactive", "shapeId": "644554f3-9c28-803f-8008-eb446227289c", "componentId": "644554f3-9c28-803f-8008-eb296579a9e1"},
+    {"key": "Static / Active", "shapeId": "644554f3-9c28-803f-8008-eb44637aeb4b", "componentId": "644554f3-9c28-803f-8008-eb4653591c41"},
+    {"key": "Interactive / Default", "shapeId": "644554f3-9c28-803f-8008-eb446d98f71b", "componentId": "644554f3-9c28-803f-8008-eb296579a9e1"},
+    {"key": "Interactive / Hover", "shapeId": "644554f3-9c28-803f-8008-eb446f600eb7", "componentId": "644554f3-9c28-803f-8008-eb46610fe90b"},
+    {"key": "Interactive / ActiveHover", "shapeId": "644554f3-9c28-803f-8008-eb44786afbdb", "componentId": "644554f3-9c28-803f-8008-eb466ad41034"},
+    {"key": "Interactive / ActiveDefault", "shapeId": "644554f3-9c28-803f-8008-eb4678ffceac", "componentId": "644554f3-9c28-803f-8008-eb4653591c41"}
+  ],
+  "cssSpecificity": "interactive:hover overrides active fill; active foreground and inset shadow remain",
+  "notPressedState": "active is the selected prop, not CSS :active pressed",
+  "sourceNoExplicitFocusCSS": true,
+  "sourceDisabledAppearance": "native button attribute rendering; no Pill-specific disabled CSS supplied",
+  "fontMetrics": {"active": {"inkWidth": 52.2734375, "labelBoxWidth": 53, "inkHeight": 14.5}, "hover": {"inkWidth": 43.53125, "labelBoxWidth": 44, "inkHeight": 14.5}, "activeHover": {"inkWidth": 52.2734375, "labelBoxWidth": 53, "inkHeight": 14.5}},
+  "metricRegression": {"red": "Native assertion found non-finite ink in all three fresh labels.", "interventions": ["Exact Inter regular applyToText on one case did not immediately resolve metrics.", "Own fontSizes token normalized12px to12; source pixel meaning unchanged.", "Later native reads and the same assertion passed for all three labels.", "Container widths reconciled after delayed label width changes, source label width plus16px; native auto sizing retained."], "causalLimit": "Other primitive fontSizes px values resolve numerically and render. A platform-wide unit-parsing cause is not proven; asynchronous layout remains relevant."},
+  "nativeShadowReadback": {"style": "inner-shadow", "offsetX": 0, "offsetY": 0, "blur": 0, "spread": 1, "lightColor": "#979DA6"},
+  "darkActualPaintVerified": false,
+  "hostFontsPreviewOnly": true,
+  "nativeFileErrors": [],
+  "observedTotalAssets": 229,
+  "nextOwner": "independent serial reviewer validates visible matrix; lead keeps full-library, token/accessibility/theme gates open"
+}

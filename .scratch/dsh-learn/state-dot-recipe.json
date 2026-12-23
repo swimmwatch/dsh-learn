@@ -1,0 +1,56 @@
+{
+  "source": {
+    "package": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+    "css": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/StateDot.module.css",
+    "types": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/StateDot.d.ts",
+    "bundle": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/index.js",
+    "theme": "https://unpkg.com/@deepseek-ai/dsh-client-ui-theme@0.2.1-rc.2/lib/client.js",
+    "spec": "../../docs/design/penpot/research/pilot-component-specs.md"
+  },
+  "guard": { "file": "cb968b8f-2080-8126-8008-ea3dfbbe35ff", "page": "585ce1b5-f426-8075-8008-ea64d1615f4a" },
+  "supportedCells": [
+    { "appearance": "dot", "state": "done", "colorRole": "stateDot.color.success" },
+    { "appearance": "dot", "state": "warning", "colorRole": "stateDot.color.warning" },
+    { "appearance": "dot", "state": "error", "colorRole": "stateDot.color.error" },
+    { "appearance": "dot", "state": "idle", "colorRole": "stateDot.color.idle" },
+    { "appearance": "dot", "state": "ongoing", "colorRole": "dsh.color.text.tertiary", "pose": "reduced-motion static reference" }
+  ],
+  "anatomy": {
+    "dot": "Transparent 10x10 slot, centered 6x6 circular core; CSS inset 20% per side; no text inside primitive.",
+    "ongoing": "Source: viewBox 0 0 24 24, circles centered at 12,12 with radius 9.5 and stroke 2; reduced-motion dash 18 150, offset -3. Import: coordinates and stroke scaled by 14/24 into a 14x14 viewBox, with a circular track and explicit clockwise arc; tertiary stroke, track opacity 0.25, round caps requested.",
+    "step": "Circle with 1.5px border; done/error filled with respective state color, warning colored border, default border tertiary, foreground primary-foreground. Exact internal glyphs are not built."
+  },
+  "requiredNewRoles": {
+    "note": "Candidate names, not created tokens. Lead must reconcile against the full 108-token catalog; equal values do not establish semantic equivalence. Resolver supplies active-theme token objects with resolvedValue; geometry tokens must bind width and height.",
+    "stateDot.color.success": { "type": "color", "css": "--dsw-alias-state-success-primary", "light": "#22C55E", "dark": "#22C55E" },
+    "stateDot.color.warning": { "type": "color", "css": "--dsw-alias-state-warn-primary", "light": "#F59E0B", "dark": "#F59E0B" },
+    "stateDot.color.error": { "type": "color", "css": "--dsw-alias-state-error-primary", "light": "#EC1313", "dark": "#F25A5A" },
+    "stateDot.color.idle": { "type": "color", "css": "--dsw-alias-state-idle-primary", "light": "#D4D4D4", "dark": "#545557" },
+    "stateDot.size.dot.slot": { "type": "sizing", "light": 10, "dark": 10, "formula": "size prop, default 10px for solid dot" },
+    "stateDot.size.dot.core": { "type": "sizing", "light": 6, "dark": 6, "formula": "0.6 * slot; CSS inset 20% on each side" },
+    "stateDot.size.ongoing.slot": { "type": "sizing", "light": 14, "dark": 14, "formula": "size prop, default 14px for ongoing" },
+    "stateDot.stroke.ongoing": { "light": 2, "dark": 2, "formula": "2 SVG viewBox units; effective pixels depend on rendered size and source viewBox; not used by builder" },
+    "stateDot.opacity.ongoing.track": { "light": 0.25, "dark": 0.25, "formula": "track opacity; not used by builder" },
+    "stateDot.stroke.step": { "light": 1.5, "dark": 1.5, "formula": "CSS border width in px; not used by builder" }
+  },
+  "sourceMotion": {
+    "normal": "The complete glyph rotates 360 degrees every 1.5s linear infinitely; arc dash 12 150 offset 0 at 0% and 100%, 24 150 offset -6 at 50%, 1.5s ease-in-out infinitely.",
+    "reducedMotion": "Both animations disabled; arc dash 18 150 offset -3.",
+    "reference": "Static reduced-motion pose only; no rotation, breathing, timing synchronization, or runtime preference response is implemented. Explicit arc replaces the lost SVG dash attributes; native import requires visual verification."
+  },
+  "existingSemanticReferences": { "ongoingAndStepBorder": "--dsw-alias-label-tertiary / dsh.color.text.tertiary", "stepForeground": "--dsw-alias-label-primary-foreground; distinct step role not established" },
+  "contract": {
+    "install": "Evaluate JS once to define storage.stateDotBuilder; evaluation makes no canvas changes.",
+    "create": "storage.stateDotBuilder({stage:'create',cell:{appearance:'dot',state:'done'},parent,resolveToken}) returns {board,core,cell,sourceGeometry}; parent is a lead-owned board on guarded page; resolveToken(role) returns active source token or null. Replace state explicitly each call.",
+    "ongoingCreate": "Use cell {appearance:'dot',state:'ongoing'}; returns board, svg, track, arc, cell, sourceGeometry. Resolver must supply stateDot.size.ongoing.slot and dsh.color.text.tertiary with a resolved six-digit hex color. Imported path/ellipse shapes, not the SVG background rectangle, receive the stroke token.",
+    "inspect": "In a later call inspect 14x14 imported group, token bindings, scaled stroke, arc geometry, track opacity, rounded caps, and visual output before registration; revised SVG import fidelity is unverified. No text is created.",
+    "register": "storage.stateDotBuilder({stage:'register',cell:{appearance:'dot',state:'done'},board}) registers exactly that newly created board as one ordinary component. Pass the returned board object and the identical cell. Registration requires the same installed function session.",
+    "meaning": "SDK StateDot is aria-hidden; owner independently supplies an accessible readable status label and decides the mapping to domain meaning. Ongoing means technical running, not learning progress. Active is not an SDK state."
+  },
+  "limits": [
+    "Only default-size solid dots and the default-size ongoing static reference are built; arbitrary sizing and step appearance are not built.",
+    "The ongoing SVG uses an explicit reduced-motion arc because live import lost dash and offset. Revised import, caps, scaled stroke and opacity require inspection before registration. Rotation, breathing and runtime reduced-motion response are not represented; this does not block solid cells.",
+    "No canvas invocation, runtime render, dark mode, accessibility, token binding or geometry verification has been performed.",
+    "No native variants, page or token changes, existing component edits, proprietary artwork or owner status label is created."
+  ]
+}

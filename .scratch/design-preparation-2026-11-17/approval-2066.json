@@ -1,0 +1,21 @@
+{
+  "status": "approved",
+  "source": "ask_user_question:approve-design-fixes-2066",
+  "selected": "59 точечных правок (Recommended)",
+  "recordedAt": "2026-11-17T12:11:44.504109+00:00",
+  "planSha256": "d5647ca711b4529075ce5de24e9a2f8352f5790dbf3060b6f26da21068154116",
+  "operations": 59,
+  "scope": {
+    "outlineCopyFills": 3,
+    "blueTextFills": 40,
+    "blueButtonCopyFills": 16,
+    "operations": 59,
+    "newTokens": 0,
+    "sharedMasterChanges": 0,
+    "controlChanges": 0,
+    "archiveChanges": 0,
+    "geometryChanges": 0,
+    "interactionChanges": 0
+  },
+  "disposition": "Apply exact59 proposal operations only; retain other findings as explicit limitations, not AA PASS. Affected checks and named native version included; no application implementation."
+}

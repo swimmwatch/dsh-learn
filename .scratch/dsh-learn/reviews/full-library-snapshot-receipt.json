@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "complete": true,
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "pageId": "585ce1b5-f426-8075-8008-ea64d1615f4a",
+  "mode": "BaseLight, live verified: only modes/light active",
+  "storageKey": "completeLibraryAuditSnapshot",
+  "tree": {"complete": true, "total": 2707, "visible": 2590, "hidden": 117, "pending": 0, "repeated": 0, "errors": [], "familyLabels": 17, "ownerFamilies": 13, "note": "17 root labels include shared galleries and a heading, not17ownerfamilies."},
+  "extras": {"complete": true, "cursor": 2707, "completed": 2707, "total": 2707, "errors": [], "resumeFunction": "storage.readLibraryAuditExtras(limit)", "atomicLimit": 15, "boundedCallLimit": 1200, "elapsedBudgetMs": 2000, "measuredCallsMs": [11, 118, 553, 325], "note": "After measuring15nodes at11ms, grouped atomic reads used at most1200nodes/2s per call; final two calls processed1200 and934nodes without errors. No native parent-chain walk."},
+  "tokens": {"storageProperty": "tokenSets", "sets": 13, "entries": 363, "errors": [], "freshlyRecaptured": true, "schema": "Array of {name,active,tokens:Array<{name,type,value,resolved,description}>}; raw values retain source alpha. Resolved is active API value, not independent inactive-mode rendering proof."},
+  "libraryComponents": {"storageProperty": "libraryComponents", "count": 240, "schema": "Array of {id,name,path}; board row.component contains instance/main/copy/root/head/id facts."},
+  "rowSchema": {
+    "base": ["id", "parentId", "family", "name", "type", "hidden", "visible", "opacity", "ancestorOpacity", "x", "y", "width", "height", "fills", "strokes", "tokens", "radii", "children"],
+    "text": ["characters", "fontFamily", "fontSize", "fontWeight", "lineHeight", "textBounds"],
+    "board": ["clipContent", "flex"],
+    "extras": ["shadows", "layoutChild", "component (boards only: instance,main,copy,root,head,id)"],
+    "layoutChildFields": ["absolute", "zIndex", "horizontalSizing", "verticalSizing", "alignSelf", "horizontalMargin", "verticalMargin", "topMargin", "rightMargin", "bottomMargin", "leftMargin", "maxWidth", "maxHeight", "minWidth", "minHeight"],
+    "radiiOrder": ["topLeft", "topRight", "bottomLeft", "bottomRight"]
+  },
+  "nativeFileErrors": [],
+  "limits": [
+    "Complete source data capture is not completed token or accessibility assessment.",
+    "Full raw data lives in Penpot plugin storage; this file is a validated receipt, not the data itself.",
+    "Previous timeout cause remains unproven. The channel responded in goal5 without a host restart.",
+    "No design, token, mode, page, profile, application, server, credential changes or exports were made."
+  ]
+}

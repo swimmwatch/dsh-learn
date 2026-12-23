@@ -1,0 +1,183 @@
+{
+  "kind": "design-only-checkpoint",
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "nativeCheckpoint": 2246,
+  "sourceGraphRevision": 2066,
+  "historicAcceptedRevision": 2084,
+  "designPreparationComplete": false,
+  "fullVisualAcceptance": false,
+  "fullAAConformance": false,
+  "applicationImplementationAuthorized": false,
+  "workspaceInputs": [
+    {
+      "path": ".scratch/design-preparation-2026-11-17/coding-agent-package/verification-checklist.md",
+      "sha256": "87ed5e787b2c2d802eb8d02abf21a05ffb04a5506d6ff7e0db9d41375e8b4a5b",
+      "bytes": 11638
+    },
+    {
+      "path": ".scratch/design-preparation-2026-11-17/effective-paint-final-receipt.json",
+      "sha256": "b5cba95ce4c9f9d9bb7005f6e7957751d396621421c18bff9f0f513204765599",
+      "bytes": 3690
+    },
+    {
+      "path": ".scratch/design-preparation-2026-11-17/handoff-clarifications.json",
+      "sha256": "71de4a57fcd71a4275168b27debad81a547540d91de5e5439e764801c2641716",
+      "bytes": 2777
+    },
+    {
+      "path": ".scratch/design-preparation-2026-11-17/handoff-state-index.json",
+      "sha256": "8151df77969a947726f539fd2016e4929a684fbc0566311f973ab9b3f6fd0602",
+      "bytes": 4086062
+    },
+    {
+      "path": ".scratch/design-preparation-2026-11-17/handoff-transition-index.json",
+      "sha256": "ba6b9d48e72a2578059fef58b8507dd01b1b514fb67401feb83e6918373e6313",
+      "bytes": 3860506
+    },
+    {
+      "path": ".scratch/design-remaining-2084/build_checkpoint.py",
+      "sha256": "53f41844e7bb254d085f9a8f3f63ac7271a5f1419c0ffe4c72bef59cba40cac9",
+      "bytes": 9759
+    },
+    {
+      "path": ".scratch/design-remaining-2084/coding-agent-checkpoint-2246/DESIGN.md",
+      "sha256": "844338e14b12d6d7402d4a989d371aba6f85b98f2fe0d5d70edf7d52455c4fa4",
+      "bytes": 5762
+    },
+    {
+      "path": ".scratch/design-remaining-2084/coding-agent-checkpoint-2246/README.md",
+      "sha256": "e00a70628605f91b7b7fbc81925ebf3aba9a2c672101849d9b1dc0d1f248f56e",
+      "bytes": 2198
+    },
+    {
+      "path": ".scratch/design-remaining-2084/coding-agent-checkpoint-2246/catalogue.json",
+      "sha256": "0f3af6222525437fa555727a75b15230be22ff31f3288ef12d779a76529bd426",
+      "bytes": 135592
+    },
+    {
+      "path": ".scratch/design-remaining-2084/coding-agent-checkpoint-2246/governance-dispositions.json",
+      "sha256": "572b6bc5ea179fd5133f59b489e6c5f2948b959e00949581b21ec1bc4a3fd662",
+      "bytes": 66440
+    },
+    {
+      "path": ".scratch/design-remaining-2084/coding-agent-checkpoint-2246/handoff.md",
+      "sha256": "9ac301bec2269e1769f4629109936a403c91e6868fd4329c2dbb8f6f1affdbdc",
+      "bytes": 6685
+    },
+    {
+      "path": ".scratch/design-remaining-2084/contrast-after-paints.json",
+      "sha256": "c2518090b2ac10e1e93999dadfbfdb4ffda10b47a1932ee903c859ba3e3e5f62",
+      "bytes": 8807689
+    },
+    {
+      "path": ".scratch/design-remaining-2084/contrast-dark-placeholder-applied-2126.json",
+      "sha256": "30cb6421eb1c63df864c25ac181e666da3f53d914ac9be48b8452afb32b20b12",
+      "bytes": 12646
+    },
+    {
+      "path": ".scratch/design-remaining-2084/contrast-data-review.md",
+      "sha256": "f9c770e65a3554bfff4cd8547e5a9fd597af7102ff633bf728d74bb0963b00c8",
+      "bytes": 56766
+    },
+    {
+      "path": ".scratch/design-remaining-2084/design-color-delta-2124.md",
+      "sha256": "84550e57d600cc79526a22bc53044c3233a7d66ee03f51b2854e3a03d44b61d5",
+      "bytes": 6922
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-alpha-retention-approval.json",
+      "sha256": "ca1e1b8e765a25aa3e25b5b4b40323f680ab89b26f786cc3992d1bd78c509ba5",
+      "bytes": 605
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-b0-product-readback.json",
+      "sha256": "8a723c50bd9a0b179da7374e06b90586a25e75a6c8ccd45f07d4521f282c58e7",
+      "bytes": 290622
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-b1-product-readback.json",
+      "sha256": "0da83cb14d9ae16d1ad3cb17594a8683cedfddd8bc9f4656eaf16104cecd7582",
+      "bytes": 627202
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-b1-product-result.md",
+      "sha256": "a8d4ec7b64f6799a03492e96bc68dc69ce579cce97f0622f077913c42729fb0b",
+      "bytes": 3347
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-b1-product-spacing-proposal-2153.json",
+      "sha256": "35f3ae07b49e6616a40385ec3b5409b3df6a8618d3bc355615318cbaf3103fb7",
+      "bytes": 1859558
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-next-live-preflight-2153.json",
+      "sha256": "68f085071bb4ccb73776c143b964a3cf05125054ecd69f33ec1374feeaaacedf",
+      "bytes": 8085428
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-next-plan.json",
+      "sha256": "00e75d0e7028f9f588c3c8ff73001129f8c7b27ee6e1cf030f51b29529c0a83f",
+      "bytes": 1449658
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-product-typography-approval.json",
+      "sha256": "379e5247a25981d6f438db3dd9550e13f3be00f3e26394374497aa73d51b39c5",
+      "bytes": 637
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-typography-pilot-stop-2246.md",
+      "sha256": "b31b24ce14842d93ead6d0ef2fd345b47feb88c3f53889324b43dfadab02705c",
+      "bytes": 3163
+    },
+    {
+      "path": ".scratch/design-remaining-2084/governance-typography-preflight-2245.json",
+      "sha256": "e7ba99522bac99f77f2d5d278737a41db61025763037ba8472a4393a90366718",
+      "bytes": 839041
+    },
+    {
+      "path": ".scratch/design-remaining-2084/renderer-input-reproduction-2153.md",
+      "sha256": "15e8196708afbd0cb80f9bf725f299005c66f4b331871ff71d4e33bfb64d3ab3",
+      "bytes": 2904
+    },
+    {
+      "path": ".scratch/design-remaining-2084/visual-detail-reconciliation.json",
+      "sha256": "4d483e4075fcf72388832fad66b035683848182939bf6696f8c0a081f839a170",
+      "bytes": 6724
+    },
+    {
+      "path": ".scratch/design-remaining-2084/visual-light-review.md",
+      "sha256": "5837fc0a9ddfc22a6ddde0d2a69e6ded372bcd188da356ebaf1829f59ca125ad",
+      "bytes": 38704
+    },
+    {
+      "path": ".scratch/design-workflow-2026-11-12/final-handoff.md",
+      "sha256": "0771e9a5bea5402915d3182b14603cb145f8ecb81f6d88150078cb3c2cf9d0de",
+      "bytes": 69248
+    },
+    {
+      "path": ".scratch/dsh-learn/prd.md",
+      "sha256": "230773725b57cf0c04890252293db246a88a86d280addd98e7881aaabca4013b",
+      "bytes": 125090
+    },
+    {
+      "path": ".scratch/dsh-learn/technical-design.md",
+      "sha256": "721301cfda2aa95a809046ea5b54ec6337637b82337ce1697f11fa5679e55038",
+      "bytes": 94642
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "287b590c9696c205124a88629a5cd7fd85377a9921a21f7e12249dca666989ce",
+      "bytes": 10527
+    },
+    {
+      "path": "DESIGN.md",
+      "sha256": "d753de06b2caf3ea33c8aab4d33d8609aa74d09ee024144aa9af3e771cb1a98d",
+      "bytes": 40700
+    },
+    {
+      "path": "GLOSSARY.md",
+      "sha256": "f903c602446b4facdd5a34ed8b5f9d779104c5157ab0ae6ce8bb422b7863b68d",
+      "bytes": 12354
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+# Test Stand Agent Guide
+
+Read this guide for stand-specific work, not as general startup context. This workspace does not yet contain a test stand, stand scripts, a package manifest or browser drivers. Commands in this guide are prerequisites and conventions, not claims that those tools exist. Do not create, reset or launch a stand merely to validate documentation.
+
+## Isolation and prerequisites
+
+Before any operation, establish:
+
+1. The exact owned process, working directory, runtime, ports, isolated home/workspace and installed artifact.
+2. Whether a stand already exists, is running or contains saved credentials, settings or evidence. Existing configured state is user-owned.
+3. The authorized test scope: offline helper tests, deterministic fixture acceptance or real-model live acceptance. Authorization for one is not authorization for another.
+4. Which existing documented script implements the requested operation. Verify its actual flags and refusal conditions before invocation.
+
+Keep a future stand under a canonical ignored `.local/` root, with separate home, workspace, fixture files, metadata logs and exclusive per-run result directories. Do not share the main `~/.dsh` home or credentials. Reserve distinct verified ports for the stand and any local protocol fixture; check listeners before launching.
+
+The active main Harness on `http://127.0.0.1:3080` is outside stand acceptance. Do not update, restart or operate its page as a substitute for an isolated test. If the browser connector cannot reach the authorized isolated stand safely, stop before interaction.
+
+## Offline verification
+
+When the package scripts are implemented, use the selected package manager:
+
+```bash
+npm run check
+npm run test:stand
+# For a pnpm-managed package instead:
+pnpm run check
+pnpm run test:stand
+```
+
+Run only the selected pair, not both. Offline stand regressions must use temporary fixtures, fake transports and stubbed CLIs/probes. They must not start a browser or Harness, read saved credentials, connect to a running stand or call a real model. Include analyzer self-tests and syntax checks for maintained CLI/browser modules when those modules exist. Offline success does not replace browser or live acceptance.
+
+## Initialization, installation and lifecycle
+
+- Initialize only an authorized fresh disposable environment with absent or empty home/workspace and no saved key, settings or evidence. A refusal due to existing state is a safety boundary; never delete state to bypass it.
+- Check clean-state prerequisites before installing. For configured environments, preserve the home, workspace, credentials and evidence; coordinate only the owned stand process. Reinstall/reset flags are not a default update procedure.
+- Build and pack into a fresh archive directory, install into the isolated profile, then verify the built, packed, installed and actually loaded artifacts. Identical package versions or a successful source build do not prove deployment.
+- Use a foreground terminal or a managed background job and retain its ID. Stop only that verified process/job; never use broad process-kill commands or start a second server on an occupied port.
+- Before redirecting logs, verify canonical stand-local regular-file targets and reject symlink/hardlink redirection. Append evidence rather than truncating it. Keep token-bearing launch URLs private.
+- Refresh the existing stand page after a verified update. A passing stand does not prove that the main host loaded the candidate.
+
+## Deterministic browser acceptance
+
+- Use a local protocol fixture with fake credentials and deterministic catalog, request and streaming responses. The real Harness, not the fixture, executes native tools.
+- Require the driver's expected clean state. A saved real key blocks a clean-fixture run; preserve it and resolve a safe arrangement with the user rather than clearing it or pointing a real credential at the fixture.
+- Use an already installed browser automation module and sandboxed browser. Do not install another browser package or disable sandboxing merely to bypass a failure.
+- Check native settings, actual style loading, light/dark themes, focus, disabled/error states, authentication failures, model/effort selection, text, supported image history and native tools.
+- Restore only settings changed by the run. Remove its fake secret before restoring a real endpoint; close owned browser/fixture processes. Cleanup/restoration failures are test failures, not successful completion.
+
+## Live acceptance
+
+- Real model calls require explicit authorization, an exact model/catalog ID, request budget and deadline. There is no inherited live-test authorization or historical request allowance.
+- A person enters the test secret in the stand's native UI. Confirm preservation of an existing saved key. Never obtain it from chat, environment variables, the main host or credential files. Check presence only.
+- Pin the actual owned process, canonical workspace, isolated browser origin and current request counter before sending. When process-ownership proofs exist, verify them immediately before every submission. Use a fresh verified session for cross-session identity tests.
+- Preserve captured settings and restore provider/model/effort/options through supported interfaces. Do not modify unrelated endpoints or settings. Test nondefault options only within the explicitly agreed scope.
+- No fallback model, automatic retry, duplicate submission, raised deadline or increased cap is allowed to force a pass. A lost owned process or unsafe browser connection stops dependent submissions.
+- Check only the authorized capabilities: text, supported efforts, cancellation/errors, native tools, uploaded/tool-result image replay and session separation as applicable. A text reply alone proves neither transport correctness, price, context capacity nor other capabilities.
+- Disabled or unsafe drivers remain disabled. Helper-unit tests do not qualify a driver whose pre-send ownership and budget guards are missing.
+
+## Evidence and results
+
+- Use exclusive per-run paths and analyze the metadata belonging to that run, not unrelated historical logs. Keep the first failed attempt recorded as failed even if a later authorized rerun succeeds.
+- Inspect stage results and cleanup/restoration fields. Distinguish pass, fail, incomplete and inconclusive. Report exact coverage and known limitations without turning partial coverage into a pass for the full gate.
+- Check stable conversation IDs, distinct cross-conversation IDs, unique request IDs, no hidden retries and no credential leakage. Analyze metadata without recovering or requesting secret values.
+- Keep logs, screenshots and artifacts private under canonical stand paths. Capture only necessary UI regions; avoid full-page screenshots or dumps of chats/sidebars. Preserve path/symlink/hardlink checks and failed evidence.
+- Never overwrite foreign settings or read/copy/print credential stores. Keep `.local/`, secrets, private sessions, generated bundles and archives out of Git. Publication and releases require a separate request.

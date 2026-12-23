@@ -1,0 +1,22 @@
+{
+  "goalId": "goal-cff74f6c-5186-4c33-898d-29f510e30709",
+  "goalRevision": 5,
+  "status": "completed-with-documented-native-png-export-limitation",
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "pageId": "925637fb-a6f8-8043-8008-ecb971ce1422",
+  "pageName": "03 Plugin — Stepik layout",
+  "archivePageId": "e24280e9-9035-8039-8008-eaaae532427e",
+  "constraint": "Exact observed Stepik geometry, density, typography and control shapes. Only palette may differ. Existing component instances with source-derived overrides, not a new UI-kit project.",
+  "chatOnly": ["course creation", "course installation", "plugin and profile initialization", "all short diagnostics", "course management prompts"],
+  "excludedFromPlugin": ["host chat", "DSH host header", "Stepik global account/catalog header", "cookies", "social/aggregate statistics", "privacy redaction masks"],
+  "references": {"library": "desktop-library", "syllabus": "desktop-syllabus", "text": "desktop-navigation", "video": "desktop-video-controls", "single": "desktop-single", "multiple": "desktop-multiple", "numeric": "desktop-numeric", "matching": "desktop-matching", "code": "desktop-code"},
+  "measuredAnchors": {"libraryContentX": 406.5, "libraryHeroYAfterHeaderCrop": 113.59375, "libraryHeroSize": [455, 246], "lessonSidebarWidth": 240, "lessonStepStripHeight": 50, "lessonTitleHeaderHeight": 60, "lessonContentX": 321.5, "lessonContentY": 150, "lessonContentWidth": 1022},
+  "icons": {"package": "Font Awesome Free", "version": "6.7.2", "licenseSvg": "CC BY 4.0", "localSource": ".scratch/dsh-learn/assets/fontawesome-6.7.2", "source": "https://github.com/FortAwesome/Font-Awesome/tree/6.7.2/svgs", "importedComponents": 24, "metadataMap": "storage.stepikRebuild.iconComponents", "assetBoardId": "925637fb-a6f8-8043-8008-ecbde09bf733"},
+  "runtimeHelpers": "storage.stepikUI",
+  "apiRecovery": "Use await penpot.openPage(UUID_STRING) and assert currentPage.id before each mutation; Page-object overload did not activate the intended page in this runtime. The owned stray S1 draft was removed from Foundations; original library work preserved.",
+  "review": "Nine source/PNG pairs reviewed; four material groups corrected. Seven updated learning-frame SVG/Chromium pairs rechecked: typography, position indicators, chevrons, surfaces and latest user progress elements visually resolved. Source numeric JPEG/DOM horizontal ambiguity documented; no whole-site pixel-identical claim.",
+  "latestUserCorrections": {"stepStripSideArrows": false, "courseHeader": ["title", "pin", "weighted material progress label", "horizontal progress track"], "moduleVerticalProgressRails": true, "lessonHeader": ["lesson title", "completed steps", "earned points"], "allLearningFramesUpdated": 7},
+  "previewMethod": "Native editable Penpot SVG exports rendered at full size in isolated Chromium with project-local official Roboto and JetBrains Mono TTFs. Native Penpot PNG export still substitutes serif fonts; no Penpot/DSH upgrade or runtime change. All nine corrected previews available in reviews/source-previews-v1.",
+  "sourceLimitations": ["Privacy-masked material is not UI and cannot be reconstructed as measured visible content", "Video thumbnail URL import timed out; poster fixture may differ while player geometry is matched"],
+  "noApplicationImplementation": true
+}

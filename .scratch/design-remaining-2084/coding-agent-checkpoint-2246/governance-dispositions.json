@@ -1,0 +1,2856 @@
+{
+  "sourceGraphRevision": 2066,
+  "nativeCheckpoint": 2246,
+  "lastVerifiedProductBindingsRevision": 2245,
+  "verifiedExactBindings": 5415,
+  "approvedLiteralRetention": 247,
+  "unresolvedSlots": 9879,
+  "sourceGroupCount": 224,
+  "sourcePropertySlots": 15541,
+  "statusCounts": {
+    "approved-retain-literal": 247,
+    "approved-typography-not-submitted": 1141,
+    "hold-mixed-typography": 50,
+    "pending-exact-local-needs-policy-review": 2068,
+    "pending-exact-local-proposal": 192,
+    "pending-hold-evidence-gap": 2,
+    "pending-hold-mismatch": 217,
+    "pending-hold-owner-definition": 4442,
+    "pending-hold-shared-owner": 1763,
+    "pilot-present-failed-strict-check": 4,
+    "verified-b0": 1658,
+    "verified-b1-spacing": 3757
+  },
+  "findings": [
+    {
+      "sourceFindingId": "TG2066-0001",
+      "executionGroupIds": [
+        "GN2120-0001",
+        "GN2120-0002",
+        "GN2120-0003"
+      ],
+      "count": 119,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 14,
+        "pending-exact-local-proposal": 79,
+        "pending-hold-shared-owner": 26
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0002",
+      "executionGroupIds": [
+        "GN2120-0004",
+        "GN2120-0005",
+        "GN2120-0006"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-exact-local-proposal": 5,
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0003",
+      "executionGroupIds": [
+        "GN2120-0007",
+        "GN2120-0008",
+        "GN2120-0009"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-exact-local-proposal": 5,
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0004",
+      "executionGroupIds": [
+        "GN2120-0010",
+        "GN2120-0011",
+        "GN2120-0012"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-exact-local-proposal": 5,
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0005",
+      "executionGroupIds": [
+        "GN2120-0013",
+        "GN2120-0014",
+        "GN2120-0015"
+      ],
+      "count": 21,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 15,
+        "pending-exact-local-proposal": 5,
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0007",
+      "executionGroupIds": [
+        "GN2120-0016",
+        "GN2120-0017",
+        "GN2120-0018"
+      ],
+      "count": 14,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 2,
+        "pending-exact-local-proposal": 9,
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0008",
+      "executionGroupIds": [
+        "GN2120-0019"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0009",
+      "executionGroupIds": [
+        "GN2120-0020",
+        "GN2120-0021",
+        "GN2120-0022"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0012",
+      "executionGroupIds": [
+        "GN2120-0023",
+        "GN2120-0024",
+        "GN2120-0025",
+        "GN2120-0026"
+      ],
+      "count": 66,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-exact-local-proposal": 13,
+        "pending-hold-shared-owner": 40
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0013",
+      "executionGroupIds": [
+        "GN2120-0027",
+        "GN2120-0028",
+        "GN2120-0029",
+        "GN2120-0030"
+      ],
+      "count": 65,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 14,
+        "pending-exact-local-proposal": 13,
+        "pending-hold-shared-owner": 38
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0014",
+      "executionGroupIds": [
+        "GN2120-0031",
+        "GN2120-0032",
+        "GN2120-0033",
+        "GN2120-0034"
+      ],
+      "count": 66,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-exact-local-proposal": 13,
+        "pending-hold-shared-owner": 40
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0015",
+      "executionGroupIds": [
+        "GN2120-0035",
+        "GN2120-0036",
+        "GN2120-0037",
+        "GN2120-0038"
+      ],
+      "count": 65,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 14,
+        "pending-exact-local-proposal": 13,
+        "pending-hold-shared-owner": 38
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0021",
+      "executionGroupIds": [
+        "GN2120-0039",
+        "GN2120-0040"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-hold-shared-owner": 19
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0022",
+      "executionGroupIds": [
+        "GN2120-0041",
+        "GN2120-0042",
+        "GN2120-0043"
+      ],
+      "count": 36,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 4,
+        "pending-hold-shared-owner": 32
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0023",
+      "executionGroupIds": [
+        "GN2120-0044",
+        "GN2120-0045"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 12
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0024",
+      "executionGroupIds": [
+        "GN2120-0046",
+        "GN2120-0047"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 12
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0025",
+      "executionGroupIds": [
+        "GN2120-0048",
+        "GN2120-0049"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 12
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0026",
+      "executionGroupIds": [
+        "GN2120-0050",
+        "GN2120-0051"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 12
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0027",
+      "executionGroupIds": [
+        "GN2120-0052",
+        "GN2120-0053"
+      ],
+      "count": 2,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-exact-local-proposal": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0028",
+      "executionGroupIds": [
+        "GN2120-0054",
+        "GN2120-0055",
+        "GN2120-0056"
+      ],
+      "count": 18,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "pending-exact-local-proposal": 6,
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0029",
+      "executionGroupIds": [
+        "GN2120-0057",
+        "GN2120-0058",
+        "GN2120-0059"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 10,
+        "pending-exact-local-proposal": 6,
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0030",
+      "executionGroupIds": [
+        "GN2120-0060",
+        "GN2120-0061",
+        "GN2120-0062",
+        "GN2120-0063"
+      ],
+      "count": 23,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "pending-exact-local-proposal": 6,
+        "pending-hold-shared-owner": 9
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0031",
+      "executionGroupIds": [
+        "GN2120-0064",
+        "GN2120-0065",
+        "GN2120-0066"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 10,
+        "pending-exact-local-proposal": 6,
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0032",
+      "executionGroupIds": [
+        "GN2120-0067"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0033",
+      "executionGroupIds": [
+        "GN2120-0068"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0034",
+      "executionGroupIds": [
+        "GN2120-0069"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0035",
+      "executionGroupIds": [
+        "GN2120-0070"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0038",
+      "executionGroupIds": [
+        "GN2120-0071"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-mismatch": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0041",
+      "executionGroupIds": [
+        "GN2120-0072",
+        "GN2120-0073",
+        "GN2120-0074",
+        "GN2120-0075"
+      ],
+      "count": 36,
+      "dispositions": {
+        "pending-hold-mismatch": 36
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0042",
+      "executionGroupIds": [
+        "GN2120-0076",
+        "GN2120-0077"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-hold-mismatch": 28
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0043",
+      "executionGroupIds": [
+        "GN2120-0078",
+        "GN2120-0079"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-hold-mismatch": 28
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0044",
+      "executionGroupIds": [
+        "GN2120-0080",
+        "GN2120-0081"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-hold-mismatch": 28
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0045",
+      "executionGroupIds": [
+        "GN2120-0082",
+        "GN2120-0083"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-hold-mismatch": 28
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0046",
+      "executionGroupIds": [
+        "GN2120-0084"
+      ],
+      "count": 5,
+      "dispositions": {
+        "pending-hold-mismatch": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0047",
+      "executionGroupIds": [
+        "GN2120-0085",
+        "GN2120-0086"
+      ],
+      "count": 36,
+      "dispositions": {
+        "pending-hold-shared-owner": 36
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0048",
+      "executionGroupIds": [
+        "GN2120-0087",
+        "GN2120-0088"
+      ],
+      "count": 40,
+      "dispositions": {
+        "pending-hold-shared-owner": 40
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0049",
+      "executionGroupIds": [
+        "GN2120-0089",
+        "GN2120-0090"
+      ],
+      "count": 34,
+      "dispositions": {
+        "pending-hold-shared-owner": 34
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0050",
+      "executionGroupIds": [
+        "GN2120-0091",
+        "GN2120-0092"
+      ],
+      "count": 40,
+      "dispositions": {
+        "pending-hold-shared-owner": 40
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0055",
+      "executionGroupIds": [
+        "GN2120-0093",
+        "GN2120-0094"
+      ],
+      "count": 44,
+      "dispositions": {
+        "pending-hold-mismatch": 44
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0061",
+      "executionGroupIds": [
+        "GN2120-0095"
+      ],
+      "count": 7,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 7
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0062",
+      "executionGroupIds": [
+        "GN2120-0096"
+      ],
+      "count": 2,
+      "dispositions": {
+        "pending-hold-evidence-gap": 2
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0063",
+      "executionGroupIds": [
+        "GN2120-0097"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0064",
+      "executionGroupIds": [
+        "GN2120-0098"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0065",
+      "executionGroupIds": [
+        "GN2120-0099"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0066",
+      "executionGroupIds": [
+        "GN2120-0100"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0067",
+      "executionGroupIds": [
+        "GN2120-0101"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0068",
+      "executionGroupIds": [
+        "GN2120-0102"
+      ],
+      "count": 5,
+      "dispositions": {
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0069",
+      "executionGroupIds": [
+        "GN2120-0103"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0070",
+      "executionGroupIds": [
+        "GN2120-0104"
+      ],
+      "count": 4,
+      "dispositions": {
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0076",
+      "executionGroupIds": [
+        "GN2120-0105"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0077",
+      "executionGroupIds": [
+        "GN2120-0106"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0078",
+      "executionGroupIds": [
+        "GN2120-0107"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0079",
+      "executionGroupIds": [
+        "GN2120-0108"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0080",
+      "executionGroupIds": [
+        "GN2120-0109",
+        "GN2120-0110",
+        "GN2120-0111"
+      ],
+      "count": 8,
+      "dispositions": {
+        "pending-exact-local-proposal": 3,
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0083",
+      "executionGroupIds": [
+        "GN2120-0112"
+      ],
+      "count": 4,
+      "dispositions": {
+        "pending-exact-local-proposal": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0092",
+      "executionGroupIds": [
+        "GN2120-0113"
+      ],
+      "count": 27,
+      "dispositions": {
+        "verified-b0": 27
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0093",
+      "executionGroupIds": [
+        "GN2120-0114",
+        "GN2120-0115"
+      ],
+      "count": 80,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "verified-b1-spacing": 72
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0094",
+      "executionGroupIds": [
+        "GN2120-0116",
+        "GN2120-0117"
+      ],
+      "count": 53,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "verified-b1-spacing": 45
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0095",
+      "executionGroupIds": [
+        "GN2120-0118",
+        "GN2120-0119"
+      ],
+      "count": 76,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 18,
+        "verified-b1-spacing": 58
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0096",
+      "executionGroupIds": [
+        "GN2120-0120"
+      ],
+      "count": 24,
+      "dispositions": {
+        "verified-b0": 24
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0098",
+      "executionGroupIds": [
+        "GN2120-0121",
+        "GN2120-0122"
+      ],
+      "count": 120,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 45,
+        "verified-b1-spacing": 75
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0099",
+      "executionGroupIds": [
+        "GN2120-0123",
+        "GN2120-0124"
+      ],
+      "count": 55,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "verified-b1-spacing": 54
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0102",
+      "executionGroupIds": [
+        "GN2120-0125",
+        "GN2120-0126",
+        "GN2120-0127"
+      ],
+      "count": 169,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 33,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 135
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0104",
+      "executionGroupIds": [
+        "GN2120-0128"
+      ],
+      "count": 23,
+      "dispositions": {
+        "pending-hold-owner-definition": 23
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0106",
+      "executionGroupIds": [
+        "GN2120-0129"
+      ],
+      "count": 23,
+      "dispositions": {
+        "pending-hold-owner-definition": 23
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0107",
+      "executionGroupIds": [
+        "GN2120-0130",
+        "GN2120-0131"
+      ],
+      "count": 33,
+      "dispositions": {
+        "pending-hold-owner-definition": 23,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0108",
+      "executionGroupIds": [
+        "GN2120-0132",
+        "GN2120-0133"
+      ],
+      "count": 33,
+      "dispositions": {
+        "pending-hold-owner-definition": 23,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0111",
+      "executionGroupIds": [
+        "GN2120-0134",
+        "GN2120-0135",
+        "GN2120-0136"
+      ],
+      "count": 84,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 24,
+        "pending-hold-owner-definition": 4,
+        "verified-b1-spacing": 56
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0112",
+      "executionGroupIds": [
+        "GN2120-0137"
+      ],
+      "count": 3,
+      "dispositions": {
+        "verified-b0": 3
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0115",
+      "executionGroupIds": [
+        "GN2120-0138",
+        "GN2120-0139"
+      ],
+      "count": 123,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 48,
+        "verified-b1-spacing": 75
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0116",
+      "executionGroupIds": [
+        "GN2120-0140",
+        "GN2120-0141"
+      ],
+      "count": 417,
+      "dispositions": {
+        "approved-typography-not-submitted": 207,
+        "hold-mixed-typography": 10,
+        "pending-hold-shared-owner": 197,
+        "pilot-present-failed-strict-check": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0119",
+      "executionGroupIds": [
+        "GN2120-0142"
+      ],
+      "count": 17,
+      "dispositions": {
+        "pending-hold-shared-owner": 17
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0120",
+      "executionGroupIds": [
+        "GN2120-0143"
+      ],
+      "count": 24,
+      "dispositions": {
+        "approved-retain-literal": 24
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0121",
+      "executionGroupIds": [
+        "GN2120-0144",
+        "GN2120-0145"
+      ],
+      "count": 34,
+      "dispositions": {
+        "pending-hold-owner-definition": 34
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0122",
+      "executionGroupIds": [
+        "GN2120-0146"
+      ],
+      "count": 30,
+      "dispositions": {
+        "pending-hold-owner-definition": 30
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0124",
+      "executionGroupIds": [
+        "GN2120-0147",
+        "GN2120-0148",
+        "GN2120-0149",
+        "GN2120-0150",
+        "GN2120-0151"
+      ],
+      "count": 126,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 84,
+        "pending-hold-owner-definition": 9,
+        "pending-hold-shared-owner": 5,
+        "verified-b1-spacing": 28
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0125",
+      "executionGroupIds": [
+        "GN2120-0152",
+        "GN2120-0153",
+        "GN2120-0154",
+        "GN2120-0155",
+        "GN2120-0156"
+      ],
+      "count": 132,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 84,
+        "pending-hold-owner-definition": 9,
+        "pending-hold-shared-owner": 5,
+        "verified-b1-spacing": 34
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0127",
+      "executionGroupIds": [
+        "GN2120-0157",
+        "GN2120-0158"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 27
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0128",
+      "executionGroupIds": [
+        "GN2120-0159",
+        "GN2120-0160"
+      ],
+      "count": 36,
+      "dispositions": {
+        "approved-typography-not-submitted": 31,
+        "pending-hold-shared-owner": 4,
+        "pilot-present-failed-strict-check": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0131",
+      "executionGroupIds": [
+        "GN2120-0161"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-mismatch": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0132",
+      "executionGroupIds": [
+        "GN2120-0162"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-shared-owner": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0135",
+      "executionGroupIds": [
+        "GN2120-0163"
+      ],
+      "count": 11,
+      "dispositions": {
+        "verified-b0": 11
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0136",
+      "executionGroupIds": [
+        "GN2120-0164"
+      ],
+      "count": 11,
+      "dispositions": {
+        "verified-b0": 11
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0137",
+      "executionGroupIds": [
+        "GN2120-0165"
+      ],
+      "count": 11,
+      "dispositions": {
+        "verified-b0": 11
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0138",
+      "executionGroupIds": [
+        "GN2120-0166"
+      ],
+      "count": 11,
+      "dispositions": {
+        "verified-b0": 11
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0143",
+      "executionGroupIds": [
+        "GN2120-0167",
+        "GN2120-0168",
+        "GN2120-0169",
+        "GN2120-0170",
+        "GN2120-0171"
+      ],
+      "count": 19,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 13,
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0144",
+      "executionGroupIds": [
+        "GN2120-0172",
+        "GN2120-0173",
+        "GN2120-0174",
+        "GN2120-0175",
+        "GN2120-0176"
+      ],
+      "count": 16,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 10,
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0152",
+      "executionGroupIds": [
+        "GN2120-0177",
+        "GN2120-0178",
+        "GN2120-0179"
+      ],
+      "count": 20,
+      "dispositions": {
+        "pending-hold-owner-definition": 4,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 15
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0178",
+      "executionGroupIds": [
+        "GN2120-0180"
+      ],
+      "count": 4,
+      "dispositions": {
+        "pending-hold-owner-definition": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0191",
+      "executionGroupIds": [
+        "GN2120-0181"
+      ],
+      "count": 41,
+      "dispositions": {
+        "verified-b0": 41
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0192",
+      "executionGroupIds": [
+        "GN2120-0182"
+      ],
+      "count": 41,
+      "dispositions": {
+        "verified-b0": 41
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0194",
+      "executionGroupIds": [
+        "GN2120-0183"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0195",
+      "executionGroupIds": [
+        "GN2120-0184"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0196",
+      "executionGroupIds": [
+        "GN2120-0185"
+      ],
+      "count": 9,
+      "dispositions": {
+        "verified-b0": 9
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0197",
+      "executionGroupIds": [
+        "GN2120-0186"
+      ],
+      "count": 9,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 9
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0199",
+      "executionGroupIds": [
+        "GN2120-0187"
+      ],
+      "count": 36,
+      "dispositions": {
+        "verified-b0": 36
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0200",
+      "executionGroupIds": [
+        "GN2120-0188",
+        "GN2120-0189",
+        "GN2120-0190"
+      ],
+      "count": 189,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 33,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 154
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0201",
+      "executionGroupIds": [
+        "GN2120-0191",
+        "GN2120-0192",
+        "GN2120-0193"
+      ],
+      "count": 80,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 33,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 45
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0202",
+      "executionGroupIds": [
+        "GN2120-0194",
+        "GN2120-0195",
+        "GN2120-0196"
+      ],
+      "count": 139,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 24,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 113
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0203",
+      "executionGroupIds": [
+        "GN2120-0197"
+      ],
+      "count": 31,
+      "dispositions": {
+        "verified-b0": 31
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0205",
+      "executionGroupIds": [
+        "GN2120-0198",
+        "GN2120-0199"
+      ],
+      "count": 140,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 62,
+        "verified-b1-spacing": 78
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0206",
+      "executionGroupIds": [
+        "GN2120-0200",
+        "GN2120-0201"
+      ],
+      "count": 81,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "verified-b1-spacing": 73
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0209",
+      "executionGroupIds": [
+        "GN2120-0202",
+        "GN2120-0203",
+        "GN2120-0204"
+      ],
+      "count": 317,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 43,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 272
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0211",
+      "executionGroupIds": [
+        "GN2120-0205",
+        "GN2120-0206"
+      ],
+      "count": 101,
+      "dispositions": {
+        "pending-hold-owner-definition": 100,
+        "verified-b1-spacing": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0213",
+      "executionGroupIds": [
+        "GN2120-0207",
+        "GN2120-0208"
+      ],
+      "count": 101,
+      "dispositions": {
+        "pending-hold-owner-definition": 100,
+        "verified-b1-spacing": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0214",
+      "executionGroupIds": [
+        "GN2120-0209",
+        "GN2120-0210"
+      ],
+      "count": 114,
+      "dispositions": {
+        "pending-hold-owner-definition": 104,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0215",
+      "executionGroupIds": [
+        "GN2120-0211",
+        "GN2120-0212"
+      ],
+      "count": 114,
+      "dispositions": {
+        "pending-hold-owner-definition": 104,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0217",
+      "executionGroupIds": [
+        "GN2120-0213"
+      ],
+      "count": 2,
+      "dispositions": {
+        "verified-b0": 2
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0219",
+      "executionGroupIds": [
+        "GN2120-0214",
+        "GN2120-0215",
+        "GN2120-0216"
+      ],
+      "count": 209,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 106,
+        "pending-hold-owner-definition": 15,
+        "verified-b1-spacing": 88
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0220",
+      "executionGroupIds": [
+        "GN2120-0217",
+        "GN2120-0218"
+      ],
+      "count": 147,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 59,
+        "verified-b1-spacing": 88
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0221",
+      "executionGroupIds": [
+        "GN2120-0219",
+        "GN2120-0220"
+      ],
+      "count": 566,
+      "dispositions": {
+        "approved-typography-not-submitted": 274,
+        "hold-mixed-typography": 12,
+        "pending-hold-shared-owner": 280
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0224",
+      "executionGroupIds": [
+        "GN2120-0221"
+      ],
+      "count": 67,
+      "dispositions": {
+        "pending-hold-shared-owner": 67
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0225",
+      "executionGroupIds": [
+        "GN2120-0222"
+      ],
+      "count": 106,
+      "dispositions": {
+        "approved-retain-literal": 106
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0226",
+      "executionGroupIds": [
+        "GN2120-0223",
+        "GN2120-0224"
+      ],
+      "count": 127,
+      "dispositions": {
+        "pending-hold-owner-definition": 127
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0227",
+      "executionGroupIds": [
+        "GN2120-0225"
+      ],
+      "count": 112,
+      "dispositions": {
+        "pending-hold-owner-definition": 112
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0229",
+      "executionGroupIds": [
+        "GN2120-0226",
+        "GN2120-0227",
+        "GN2120-0228",
+        "GN2120-0229"
+      ],
+      "count": 242,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 106,
+        "pending-hold-owner-definition": 11,
+        "pending-hold-shared-owner": 4,
+        "verified-b1-spacing": 121
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0230",
+      "executionGroupIds": [
+        "GN2120-0230",
+        "GN2120-0231",
+        "GN2120-0232",
+        "GN2120-0233"
+      ],
+      "count": 248,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 106,
+        "pending-hold-owner-definition": 11,
+        "pending-hold-shared-owner": 4,
+        "verified-b1-spacing": 127
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0232",
+      "executionGroupIds": [
+        "GN2120-0234",
+        "GN2120-0235"
+      ],
+      "count": 111,
+      "dispositions": {
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 110
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0233",
+      "executionGroupIds": [
+        "GN2120-0236",
+        "GN2120-0237"
+      ],
+      "count": 71,
+      "dispositions": {
+        "approved-typography-not-submitted": 56,
+        "pending-hold-shared-owner": 15
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0236",
+      "executionGroupIds": [
+        "GN2120-0238"
+      ],
+      "count": 4,
+      "dispositions": {
+        "pending-hold-mismatch": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0237",
+      "executionGroupIds": [
+        "GN2120-0239"
+      ],
+      "count": 6,
+      "dispositions": {
+        "pending-hold-shared-owner": 6
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0239",
+      "executionGroupIds": [
+        "GN2120-0240"
+      ],
+      "count": 62,
+      "dispositions": {
+        "verified-b0": 62
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0240",
+      "executionGroupIds": [
+        "GN2120-0241"
+      ],
+      "count": 62,
+      "dispositions": {
+        "verified-b0": 62
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0241",
+      "executionGroupIds": [
+        "GN2120-0242"
+      ],
+      "count": 62,
+      "dispositions": {
+        "verified-b0": 62
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0242",
+      "executionGroupIds": [
+        "GN2120-0243"
+      ],
+      "count": 62,
+      "dispositions": {
+        "verified-b0": 62
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0245",
+      "executionGroupIds": [
+        "GN2120-0244",
+        "GN2120-0245",
+        "GN2120-0246"
+      ],
+      "count": 32,
+      "dispositions": {
+        "pending-hold-owner-definition": 15,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 16
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0247",
+      "executionGroupIds": [
+        "GN2120-0247",
+        "GN2120-0248",
+        "GN2120-0249"
+      ],
+      "count": 54,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 10,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 42
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0248",
+      "executionGroupIds": [
+        "GN2120-0250",
+        "GN2120-0251",
+        "GN2120-0252"
+      ],
+      "count": 54,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 10,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 42
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0287",
+      "executionGroupIds": [
+        "GN2120-0253",
+        "GN2120-0254",
+        "GN2120-0255",
+        "GN2120-0256"
+      ],
+      "count": 51,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 46,
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0288",
+      "executionGroupIds": [
+        "GN2120-0257",
+        "GN2120-0258",
+        "GN2120-0259",
+        "GN2120-0260"
+      ],
+      "count": 40,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 35,
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0290",
+      "executionGroupIds": [
+        "GN2120-0261",
+        "GN2120-0262"
+      ],
+      "count": 14,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0325",
+      "executionGroupIds": [
+        "GN2120-0263"
+      ],
+      "count": 15,
+      "dispositions": {
+        "pending-hold-owner-definition": 15
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0339",
+      "executionGroupIds": [
+        "GN2120-0264"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0340",
+      "executionGroupIds": [
+        "GN2120-0265"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0341",
+      "executionGroupIds": [
+        "GN2120-0266"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0342",
+      "executionGroupIds": [
+        "GN2120-0267"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0346",
+      "executionGroupIds": [
+        "GN2120-0268"
+      ],
+      "count": 6,
+      "dispositions": {
+        "verified-b0": 6
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0351",
+      "executionGroupIds": [
+        "GN2120-0269",
+        "GN2120-0270",
+        "GN2120-0271"
+      ],
+      "count": 158,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 7,
+        "pending-hold-owner-definition": 144,
+        "verified-b1-spacing": 7
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0353",
+      "executionGroupIds": [
+        "GN2120-0272",
+        "GN2120-0273",
+        "GN2120-0274"
+      ],
+      "count": 158,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 7,
+        "pending-hold-owner-definition": 144,
+        "verified-b1-spacing": 7
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0355",
+      "executionGroupIds": [
+        "GN2120-0275",
+        "GN2120-0276"
+      ],
+      "count": 64,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 47,
+        "verified-b1-spacing": 17
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0356",
+      "executionGroupIds": [
+        "GN2120-0277",
+        "GN2120-0278",
+        "GN2120-0279"
+      ],
+      "count": 174,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 16,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 156
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0358",
+      "executionGroupIds": [
+        "GN2120-0280",
+        "GN2120-0281",
+        "GN2120-0282"
+      ],
+      "count": 244,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 149,
+        "pending-hold-owner-definition": 8,
+        "verified-b1-spacing": 87
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0360",
+      "executionGroupIds": [
+        "GN2120-0283",
+        "GN2120-0284"
+      ],
+      "count": 200,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 150,
+        "verified-b1-spacing": 50
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0361",
+      "executionGroupIds": [
+        "GN2120-0285",
+        "GN2120-0286"
+      ],
+      "count": 470,
+      "dispositions": {
+        "approved-typography-not-submitted": 226,
+        "hold-mixed-typography": 18,
+        "pending-hold-shared-owner": 226
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0365",
+      "executionGroupIds": [
+        "GN2120-0287"
+      ],
+      "count": 32,
+      "dispositions": {
+        "pending-hold-shared-owner": 32
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0366",
+      "executionGroupIds": [
+        "GN2120-0288"
+      ],
+      "count": 185,
+      "dispositions": {
+        "verified-b0": 185
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0367",
+      "executionGroupIds": [
+        "GN2120-0289"
+      ],
+      "count": 185,
+      "dispositions": {
+        "verified-b0": 185
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0368",
+      "executionGroupIds": [
+        "GN2120-0290",
+        "GN2120-0291",
+        "GN2120-0292"
+      ],
+      "count": 158,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 157
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0369",
+      "executionGroupIds": [
+        "GN2120-0293",
+        "GN2120-0294"
+      ],
+      "count": 150,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 149
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0374",
+      "executionGroupIds": [
+        "GN2120-0295",
+        "GN2120-0296"
+      ],
+      "count": 65,
+      "dispositions": {
+        "approved-typography-not-submitted": 57,
+        "pending-hold-shared-owner": 8
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0380",
+      "executionGroupIds": [
+        "GN2120-0297"
+      ],
+      "count": 7,
+      "dispositions": {
+        "pending-hold-mismatch": 7
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0381",
+      "executionGroupIds": [
+        "GN2120-0298"
+      ],
+      "count": 39,
+      "dispositions": {
+        "verified-b0": 39
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0382",
+      "executionGroupIds": [
+        "GN2120-0299"
+      ],
+      "count": 7,
+      "dispositions": {
+        "pending-hold-shared-owner": 7
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0384",
+      "executionGroupIds": [
+        "GN2120-0300",
+        "GN2120-0301"
+      ],
+      "count": 141,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 140
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0385",
+      "executionGroupIds": [
+        "GN2120-0302",
+        "GN2120-0303"
+      ],
+      "count": 141,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 140
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0386",
+      "executionGroupIds": [
+        "GN2120-0304"
+      ],
+      "count": 98,
+      "dispositions": {
+        "verified-b0": 98
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0387",
+      "executionGroupIds": [
+        "GN2120-0305"
+      ],
+      "count": 98,
+      "dispositions": {
+        "verified-b0": 98
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0388",
+      "executionGroupIds": [
+        "GN2120-0306"
+      ],
+      "count": 98,
+      "dispositions": {
+        "verified-b0": 98
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0389",
+      "executionGroupIds": [
+        "GN2120-0307"
+      ],
+      "count": 98,
+      "dispositions": {
+        "verified-b0": 98
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0391",
+      "executionGroupIds": [
+        "GN2120-0308"
+      ],
+      "count": 25,
+      "dispositions": {
+        "verified-b0": 25
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0392",
+      "executionGroupIds": [
+        "GN2120-0309"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-shared-owner": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0394",
+      "executionGroupIds": [
+        "GN2120-0310"
+      ],
+      "count": 36,
+      "dispositions": {
+        "approved-retain-literal": 36
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0408",
+      "executionGroupIds": [
+        "GN2120-0311",
+        "GN2120-0312"
+      ],
+      "count": 125,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 27,
+        "verified-b1-spacing": 98
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0409",
+      "executionGroupIds": [
+        "GN2120-0313",
+        "GN2120-0314"
+      ],
+      "count": 10,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 8,
+        "pending-hold-shared-owner": 2
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0410",
+      "executionGroupIds": [
+        "GN2120-0315",
+        "GN2120-0316"
+      ],
+      "count": 67,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 4,
+        "verified-b1-spacing": 63
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0415",
+      "executionGroupIds": [
+        "GN2120-0317"
+      ],
+      "count": 2,
+      "dispositions": {
+        "pending-hold-mismatch": 2
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0425",
+      "executionGroupIds": [
+        "GN2120-0318",
+        "GN2120-0319",
+        "GN2120-0320"
+      ],
+      "count": 35,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 25,
+        "pending-hold-owner-definition": 8,
+        "pending-hold-shared-owner": 2
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0454",
+      "executionGroupIds": [
+        "GN2120-0321"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0455",
+      "executionGroupIds": [
+        "GN2120-0322"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0456",
+      "executionGroupIds": [
+        "GN2120-0323"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0457",
+      "executionGroupIds": [
+        "GN2120-0324"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0458",
+      "executionGroupIds": [
+        "GN2120-0325"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0466",
+      "executionGroupIds": [
+        "GN2120-0326",
+        "GN2120-0327"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 4,
+        "verified-b1-spacing": 8
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0467",
+      "executionGroupIds": [
+        "GN2120-0328",
+        "GN2120-0329"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-shared-owner": 4,
+        "verified-b1-spacing": 8
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0469",
+      "executionGroupIds": [
+        "GN2120-0330"
+      ],
+      "count": 8,
+      "dispositions": {
+        "pending-hold-owner-definition": 8
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0480",
+      "executionGroupIds": [
+        "GN2120-0331",
+        "GN2120-0332",
+        "GN2120-0333"
+      ],
+      "count": 18,
+      "dispositions": {
+        "pending-hold-owner-definition": 14,
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0481",
+      "executionGroupIds": [
+        "GN2120-0334",
+        "GN2120-0335"
+      ],
+      "count": 12,
+      "dispositions": {
+        "pending-hold-owner-definition": 8,
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0485",
+      "executionGroupIds": [
+        "GN2120-0336"
+      ],
+      "count": 1,
+      "dispositions": {
+        "pending-hold-owner-definition": 1
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0486",
+      "executionGroupIds": [
+        "GN2120-0337"
+      ],
+      "count": 21,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 21
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0487",
+      "executionGroupIds": [
+        "GN2120-0338"
+      ],
+      "count": 18,
+      "dispositions": {
+        "verified-b0": 18
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0490",
+      "executionGroupIds": [
+        "GN2120-0339"
+      ],
+      "count": 18,
+      "dispositions": {
+        "verified-b0": 18
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0491",
+      "executionGroupIds": [
+        "GN2120-0340"
+      ],
+      "count": 10,
+      "dispositions": {
+        "verified-b0": 10
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0518",
+      "executionGroupIds": [
+        "GN2120-0341"
+      ],
+      "count": 30,
+      "dispositions": {
+        "verified-b0": 30
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0519",
+      "executionGroupIds": [
+        "GN2120-0342",
+        "GN2120-0343",
+        "GN2120-0344"
+      ],
+      "count": 144,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 130
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0520",
+      "executionGroupIds": [
+        "GN2120-0345",
+        "GN2120-0346",
+        "GN2120-0347"
+      ],
+      "count": 60,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 13,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 46
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0521",
+      "executionGroupIds": [
+        "GN2120-0348",
+        "GN2120-0349",
+        "GN2120-0350"
+      ],
+      "count": 133,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 23,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 109
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0522",
+      "executionGroupIds": [
+        "GN2120-0351"
+      ],
+      "count": 26,
+      "dispositions": {
+        "verified-b0": 26
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0524",
+      "executionGroupIds": [
+        "GN2120-0352",
+        "GN2120-0353"
+      ],
+      "count": 120,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 45,
+        "verified-b1-spacing": 75
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0525",
+      "executionGroupIds": [
+        "GN2120-0354",
+        "GN2120-0355"
+      ],
+      "count": 60,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 3,
+        "verified-b1-spacing": 57
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0528",
+      "executionGroupIds": [
+        "GN2120-0356",
+        "GN2120-0357",
+        "GN2120-0358"
+      ],
+      "count": 252,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 35,
+        "pending-hold-shared-owner": 2,
+        "verified-b1-spacing": 215
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0530",
+      "executionGroupIds": [
+        "GN2120-0359"
+      ],
+      "count": 71,
+      "dispositions": {
+        "pending-hold-owner-definition": 71
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0532",
+      "executionGroupIds": [
+        "GN2120-0360"
+      ],
+      "count": 71,
+      "dispositions": {
+        "pending-hold-owner-definition": 71
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0533",
+      "executionGroupIds": [
+        "GN2120-0361",
+        "GN2120-0362",
+        "GN2120-0363"
+      ],
+      "count": 570,
+      "dispositions": {
+        "pending-hold-owner-definition": 560,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0534",
+      "executionGroupIds": [
+        "GN2120-0364",
+        "GN2120-0365",
+        "GN2120-0366"
+      ],
+      "count": 570,
+      "dispositions": {
+        "pending-hold-owner-definition": 560,
+        "verified-b1-spacing": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0537",
+      "executionGroupIds": [
+        "GN2120-0367",
+        "GN2120-0368",
+        "GN2120-0369"
+      ],
+      "count": 161,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 81,
+        "pending-hold-owner-definition": 10,
+        "verified-b1-spacing": 70
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0539",
+      "executionGroupIds": [
+        "GN2120-0370",
+        "GN2120-0371"
+      ],
+      "count": 126,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 48,
+        "verified-b1-spacing": 78
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0540",
+      "executionGroupIds": [
+        "GN2120-0372",
+        "GN2120-0373"
+      ],
+      "count": 490,
+      "dispositions": {
+        "approved-typography-not-submitted": 250,
+        "hold-mixed-typography": 10,
+        "pending-hold-shared-owner": 230
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0543",
+      "executionGroupIds": [
+        "GN2120-0374",
+        "GN2120-0375"
+      ],
+      "count": 32,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 2,
+        "pending-hold-shared-owner": 30
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0544",
+      "executionGroupIds": [
+        "GN2120-0376"
+      ],
+      "count": 81,
+      "dispositions": {
+        "approved-retain-literal": 81
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0545",
+      "executionGroupIds": [
+        "GN2120-0377",
+        "GN2120-0378",
+        "GN2120-0379"
+      ],
+      "count": 583,
+      "dispositions": {
+        "pending-hold-owner-definition": 583
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0546",
+      "executionGroupIds": [
+        "GN2120-0380",
+        "GN2120-0381"
+      ],
+      "count": 573,
+      "dispositions": {
+        "pending-hold-owner-definition": 573
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0548",
+      "executionGroupIds": [
+        "GN2120-0382",
+        "GN2120-0383",
+        "GN2120-0384",
+        "GN2120-0385",
+        "GN2120-0386"
+      ],
+      "count": 189,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 84,
+        "pending-hold-owner-definition": 9,
+        "pending-hold-shared-owner": 5,
+        "verified-b1-spacing": 91
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0549",
+      "executionGroupIds": [
+        "GN2120-0387",
+        "GN2120-0388",
+        "GN2120-0389",
+        "GN2120-0390",
+        "GN2120-0391"
+      ],
+      "count": 195,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 84,
+        "pending-hold-owner-definition": 9,
+        "pending-hold-shared-owner": 5,
+        "verified-b1-spacing": 97
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0551",
+      "executionGroupIds": [
+        "GN2120-0392",
+        "GN2120-0393"
+      ],
+      "count": 85,
+      "dispositions": {
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 84
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0552",
+      "executionGroupIds": [
+        "GN2120-0394",
+        "GN2120-0395"
+      ],
+      "count": 50,
+      "dispositions": {
+        "approved-typography-not-submitted": 40,
+        "pending-hold-shared-owner": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0555",
+      "executionGroupIds": [
+        "GN2120-0396"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-hold-mismatch": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0556",
+      "executionGroupIds": [
+        "GN2120-0397"
+      ],
+      "count": 4,
+      "dispositions": {
+        "pending-hold-shared-owner": 4
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0557",
+      "executionGroupIds": [
+        "GN2120-0398"
+      ],
+      "count": 3,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 3
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0559",
+      "executionGroupIds": [
+        "GN2120-0399"
+      ],
+      "count": 49,
+      "dispositions": {
+        "verified-b0": 49
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0560",
+      "executionGroupIds": [
+        "GN2120-0400"
+      ],
+      "count": 49,
+      "dispositions": {
+        "verified-b0": 49
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0561",
+      "executionGroupIds": [
+        "GN2120-0401"
+      ],
+      "count": 49,
+      "dispositions": {
+        "verified-b0": 49
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0562",
+      "executionGroupIds": [
+        "GN2120-0402"
+      ],
+      "count": 49,
+      "dispositions": {
+        "verified-b0": 49
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0566",
+      "executionGroupIds": [
+        "GN2120-0403",
+        "GN2120-0404",
+        "GN2120-0405"
+      ],
+      "count": 45,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 2,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 42
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0567",
+      "executionGroupIds": [
+        "GN2120-0406",
+        "GN2120-0407",
+        "GN2120-0408"
+      ],
+      "count": 45,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 2,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 42
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0589",
+      "executionGroupIds": [
+        "GN2120-0409",
+        "GN2120-0410",
+        "GN2120-0411",
+        "GN2120-0412",
+        "GN2120-0413"
+      ],
+      "count": 35,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 29,
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0590",
+      "executionGroupIds": [
+        "GN2120-0414",
+        "GN2120-0415",
+        "GN2120-0416",
+        "GN2120-0417",
+        "GN2120-0418"
+      ],
+      "count": 28,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 1,
+        "pending-hold-owner-definition": 22,
+        "pending-hold-shared-owner": 5
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0598",
+      "executionGroupIds": [
+        "GN2120-0419",
+        "GN2120-0420",
+        "GN2120-0421"
+      ],
+      "count": 26,
+      "dispositions": {
+        "pending-hold-owner-definition": 10,
+        "pending-hold-shared-owner": 1,
+        "verified-b1-spacing": 15
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0620",
+      "executionGroupIds": [
+        "GN2120-0422"
+      ],
+      "count": 10,
+      "dispositions": {
+        "pending-hold-owner-definition": 10
+      },
+      "allVerifiedOrRetained": false
+    },
+    {
+      "sourceFindingId": "TG2066-0634",
+      "executionGroupIds": [
+        "GN2120-0423"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0635",
+      "executionGroupIds": [
+        "GN2120-0424"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0636",
+      "executionGroupIds": [
+        "GN2120-0425"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0637",
+      "executionGroupIds": [
+        "GN2120-0426"
+      ],
+      "count": 1,
+      "dispositions": {
+        "verified-b0": 1
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0640",
+      "executionGroupIds": [
+        "GN2120-0427"
+      ],
+      "count": 9,
+      "dispositions": {
+        "verified-b0": 9
+      },
+      "allVerifiedOrRetained": true
+    },
+    {
+      "sourceFindingId": "TG2066-0641",
+      "executionGroupIds": [
+        "GN2120-0428"
+      ],
+      "count": 9,
+      "dispositions": {
+        "pending-exact-local-needs-policy-review": 9
+      },
+      "allVerifiedOrRetained": false
+    }
+  ],
+  "fullGovernanceAcceptance": false
+}

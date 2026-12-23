@@ -1,0 +1,54 @@
+{
+  "version": "0.2.1-rc.2",
+  "scope": "Static ordinary components, not application implementation or native variants.",
+  "cells": [
+    {"id": "MenuSurface/Standard", "anatomy": ["translucent material fill"], "size": "1px placeholder until parent supplies source-measured geometry"},
+    {"id": "Menu/Quote", "anatomy": ["standard surface and list", "list inset", "ordinary quote item", "label"], "itemState": "Default"},
+    {"id": "MenuItem/Quote/Default", "anatomy": ["transparent row", "label"]},
+    {"id": "MenuItem/Quote/Hover", "anatomy": ["hover fill", "label"]},
+    {"id": "MenuItem/Quote/FocusKeyboard", "anatomy": ["hover fill as focus-visible indicator", "label"], "outline": "none"},
+    {"id": "MenuItem/Quote/Disabled", "anatomy": ["transparent row", "label", "whole-row opacity 0.4"]}
+  ],
+  "existing_roles": ["dsh.radius.md", "dsh.radius.lg", "dsh.font.text.family", "dsh.color.text.primary", "dsh.color.interaction.hover"],
+  "new_source_roles": {
+    "menu.surface.fill": {"source": "--dsw-menu-surface-fill", "light": "rgba(248,249,250,0.58)", "dark": "rgba(67,69,74,0.45)", "qualification": "light is release-source CSS; published light bundle not independently verified"},
+    "menu.item.font.size": {"light": 13, "dark": 13, "unit": "px"},
+    "menu.item.line.height": {"light": 20, "dark": 20, "unit": "px", "binding": "ratio mirror, not native line-height token binding"},
+    "menu.item.padding.inline": {"light": 8, "dark": 8, "unit": "px"},
+    "menu.item.padding.block": {"light": 6, "dark": 6, "unit": "px"},
+    "menu.item.gap": {"light": 6, "dark": 6, "unit": "px"},
+    "menu.item.min.height": {"light": 34, "dark": 34, "unit": "px"},
+    "menu.item.opacity.disabled": {"light": 0.4, "dark": 0.4},
+    "menu.list.padding": {"light": 4, "dark": 4, "unit": "px"},
+    "menu.list.min.width": {"light": 144, "dark": 144, "unit": "px"},
+    "menu.list.max.width": {"light": 360, "dark": 360, "unit": "px"},
+    "menu.surface.backdrop.filter": {"light": "blur(40px) saturate(150%)", "dark": "blur(40px) saturate(150%)", "representation": "native backgroundBlur 40; saturation 150% unsupported"},
+    "menu.surface.elevation": {"light": "0 0 0 .5px var(--dsw-alias-border-l1), 0 3px 8px 0 #0000000a, 0 0 20px 0 #0000000d", "dark": "same formula; scoped stroke and dark material override require cascade verification", "representation": "three native drop shadows; L1 color resolved snapshot, not token-bound; scoped L3 requires verification"},
+    "menu.surface.border.l1": {"light": "rgba(0,0,0,0.04)", "dark": "rgba(255,255,255,0.06)", "qualification": "release-source CSS; dark data-menu-material may use L3"}
+  },
+  "contract": {
+    "load": "Evaluate JS to define storage.dshLearnMenu only; no canvas writes on evaluation.",
+    "create": "storage.dshLearnMenu({stage:'create', cell, parent, resolve}) creates one fresh board under the lead-owned parent Board. resolve(role) must return active source-derived Penpot tokens of compatible types with resolvedValue; for L1 color it must also resolve every {role} reference to a token with its original string value including alpha. Cyclic or missing references fail. Spacing roles need spacing tokens and min/max roles need sizing tokens. No tokens are created.",
+    "register": "In a separate invocation, pass {stage:'register', cell, board} with the inspected fresh board for that exact cell; one ordinary createComponent per call. The builder checks fresh-board object provenance and prevents duplicate registration within this loaded builder; retain the original board object. Reloading the builder resets this guard.",
+    "inspection": "Measure auto-width text in a later invocation after asynchronous token and text layout settlement; check natural width, min/max, reflow and placement before registration. Every root starts with provisional 1px geometry. Padding, gap and min/max are native token bindings; verify layout constraints and reflow after token resolution and theme changes, especially when the parent has no layout. Native font-family binding uses the default application path; read-back key fontFamily. Position is owned by parent.",
+    "labels": "Quote label is pilot Russian text; owner supplies actual localization and onSelect; no action or closing behavior is implemented. No icon, shortcut, check, selection, danger, submenu or separator is invented."
+  },
+  "limits": [
+    "Native background blur and shadows approximate the source; saturation 150% and Darwin CSS-anchor backing are unsupported. L1 shadow is a resolved color snapshot and scoped L3 requires cascade verification. Transparent content is not replaced by opaque white.",
+    "No claim of live cascade, runtime keyboard behavior, visual accuracy, contrast, accessibility, current theme overrides, or selection-to-draft integration.",
+    "Only standard menu and ordinary quote row are in scope; compact, dense, selected and danger variants are not built.",
+    "StateDot ongoing denotes a technical running operation, not learning progress; SDK has no Active. DisclosureRow is not a universal SDK Tree.",
+    "Inter is preview only; actual SDK inherits host typography. Text clipping and ellipsis require review for constrained widths."
+  ],
+  "sources": {
+    "menu_css": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/Menu.module.css",
+    "menu_types": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/Menu.d.ts",
+    "surface_css": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/MenuSurface.module.css",
+    "surface_types": "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/MenuSurface.d.ts",
+    "theme": "https://unpkg.com/@deepseek-ai/dsh-client-ui-theme@0.2.1-rc.2/lib/client.js",
+    "release_theme_source": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/687f282e8625c6b8d11ff58211a90524be2e4317/packages/client/ui-theme/src/styles/design-platform.css",
+    "local_specs": "../../docs/design/penpot/research/pilot-component-specs.md",
+    "local_plan": "../../docs/design/penpot/component-plan.md",
+    "local_brief": "../../docs/design/penpot/pilot-screen-brief.md"
+  }
+}

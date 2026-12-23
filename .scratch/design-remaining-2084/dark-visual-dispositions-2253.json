@@ -1,0 +1,1295 @@
+{
+  "fileId": "7c5f8a55-04a0-80e6-8008-f626496ce337",
+  "theme": "modes/dark",
+  "evidenceRevisions": [
+    2250,
+    2253
+  ],
+  "foregroundDataCount": 65,
+  "visibleCount": 64,
+  "locallyConfirmed": 39,
+  "inconclusive": 25,
+  "fullVisualAcceptance": false,
+  "cases": [
+    {
+      "id": "644554f3-9c28-803f-8008-eb104617a043",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-03-chrome2253.png",
+      "imageSha256": "b9f70c670f174bd2840ecf3d7e401f952ede40360ea200696f2f49f07a820ccc",
+      "sampleRect": [
+        49,
+        49,
+        133,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 254
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cb08790d",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-13-chrome2253.png",
+      "imageSha256": "2d8abdcde07903815b3c2ccdb37cfc75028689692e81fd8d225cc84290b47279",
+      "sampleRect": [
+        49,
+        49,
+        223,
+        95
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cb9e53f9",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-13-chrome2253.png",
+      "imageSha256": "2d8abdcde07903815b3c2ccdb37cfc75028689692e81fd8d225cc84290b47279",
+      "sampleRect": [
+        281,
+        49,
+        455,
+        95
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10cc6e8b7d",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-13-chrome2253.png",
+      "imageSha256": "2d8abdcde07903815b3c2ccdb37cfc75028689692e81fd8d225cc84290b47279",
+      "sampleRect": [
+        513,
+        49,
+        687,
+        95
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb112487f3d1",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-17-chrome2253.png",
+      "imageSha256": "e75804f3995e939ebfde0bef7c30c507376444cf266be0d5f847e6b54f9d77ec",
+      "sampleRect": [
+        1265,
+        49,
+        1461,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 577
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb113420a0d9",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-20-chrome2253.png",
+      "imageSha256": "379fae6075474ea3b554d1a5006403b6ec2378b8f87fcaac5822a15d2532c832",
+      "sampleRect": [
+        49,
+        50,
+        1847,
+        82
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb11504578f7",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-17-chrome2253.png",
+      "imageSha256": "e75804f3995e939ebfde0bef7c30c507376444cf266be0d5f847e6b54f9d77ec",
+      "sampleRect": [
+        49,
+        865,
+        245,
+        907
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 576
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1151f9e7b1",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-17-chrome2253.png",
+      "imageSha256": "e75804f3995e939ebfde0bef7c30c507376444cf266be0d5f847e6b54f9d77ec",
+      "sampleRect": [
+        1121,
+        871,
+        1317,
+        913
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 577
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb14ccf666c6",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-13-chrome2253.png",
+      "imageSha256": "2d8abdcde07903815b3c2ccdb37cfc75028689692e81fd8d225cc84290b47279",
+      "sampleRect": [
+        93,
+        313,
+        1691,
+        359
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb157595dd57",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-12-chrome2253.png",
+      "imageSha256": "33d5ce4489ad3c3c1ad97ffd56f210b87b77dfaadde21c6f4a4ba7d0665c5ccf",
+      "sampleRect": [
+        49,
+        49,
+        225,
+        91
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb191bb8f1dd",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-14-chrome2253.png",
+      "imageSha256": "06e6900280cc5663a047df67a210368abdef7aeb4274c796a5efff0029ae3dc5",
+      "sampleRect": [
+        189,
+        49,
+        1663,
+        95
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1933ad15b0",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-14-chrome2253.png",
+      "imageSha256": "06e6900280cc5663a047df67a210368abdef7aeb4274c796a5efff0029ae3dc5",
+      "sampleRect": [
+        49,
+        521,
+        567,
+        621
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1979d2835e",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-15-chrome2253.png",
+      "imageSha256": "40bfc9da37650fe6c75efce7ccce9efbccbeabe76e95d7b6b06cc5da5c7e1c9f",
+      "sampleRect": [
+        49,
+        49,
+        687,
+        149
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1ddd7721f2",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-02-chrome2253.png",
+      "imageSha256": "2bbdc4298007a13473f5b7d09f2d5f6595e8ac5d159cdf3a161bef9ac13eaffb",
+      "sampleRect": [
+        65,
+        49,
+        219,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 368
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1de37ea7cb",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-10-chrome2253.png",
+      "imageSha256": "c8f55f3f332ce288ddff409712d43efc7b09dd38c63cf16fc425bcaf6c785c58",
+      "sampleRect": [
+        49,
+        49,
+        227,
+        95
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 71
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1de4bcf383",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-02-chrome2253.png",
+      "imageSha256": "2bbdc4298007a13473f5b7d09f2d5f6595e8ac5d159cdf3a161bef9ac13eaffb",
+      "sampleRect": [
+        65,
+        257,
+        219,
+        299
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 368
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1df2af40e0",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-02-chrome2253.png",
+      "imageSha256": "2bbdc4298007a13473f5b7d09f2d5f6595e8ac5d159cdf3a161bef9ac13eaffb",
+      "sampleRect": [
+        49,
+        943,
+        435,
+        985
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1df32b1e12",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-10-chrome2253.png",
+      "imageSha256": "c8f55f3f332ce288ddff409712d43efc7b09dd38c63cf16fc425bcaf6c785c58",
+      "sampleRect": [
+        1201,
+        49,
+        1379,
+        95
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 80
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e98c47340",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-15-chrome2253.png",
+      "imageSha256": "40bfc9da37650fe6c75efce7ccce9efbccbeabe76e95d7b6b06cc5da5c7e1c9f",
+      "sampleRect": [
+        49,
+        247,
+        547,
+        293
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e98e397f1",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-15-chrome2253.png",
+      "imageSha256": "40bfc9da37650fe6c75efce7ccce9efbccbeabe76e95d7b6b06cc5da5c7e1c9f",
+      "sampleRect": [
+        85,
+        331,
+        583,
+        377
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#272729",
+      "dominantBackgroundRgb": [
+        39,
+        39,
+        41
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e9900544b",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-15-chrome2253.png",
+      "imageSha256": "40bfc9da37650fe6c75efce7ccce9efbccbeabe76e95d7b6b06cc5da5c7e1c9f",
+      "sampleRect": [
+        85,
+        423,
+        583,
+        523
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1ebf5a2a5b",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-05-chrome2253.png",
+      "imageSha256": "46615166f90e89a4de4e0e56d28a77a2c205f430bd161f41ab9fa2edf54f6e60",
+      "sampleRect": [
+        49,
+        49,
+        245,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 577
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1f4263a115",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-18-chrome2253.png",
+      "imageSha256": "2ca59a18c5a12ac0b90d288def1202ef6b5c946c97b4eab9d3773c57c76a406c",
+      "sampleRect": [
+        1121,
+        49,
+        1317,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 577
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1f5746f80f",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-18-chrome2253.png",
+      "imageSha256": "2ca59a18c5a12ac0b90d288def1202ef6b5c946c97b4eab9d3773c57c76a406c",
+      "sampleRect": [
+        49,
+        817,
+        245,
+        859
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 578
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb221519860e",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-08-chrome2253.png",
+      "imageSha256": "f04876a37945889639e4300ebd5c9beeb30fac0a105c7c55a109311022b27696",
+      "sampleRect": [
+        49,
+        50,
+        427,
+        96
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb22bc4d1552",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        85,
+        189,
+        1047,
+        227
+      ],
+      "expectedForeground": "#F9FAFB",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 503
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb297a8d594b",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        243,
+        139,
+        349,
+        171
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 266
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2b4a5d3de0",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-18-chrome2253.png",
+      "imageSha256": "2ca59a18c5a12ac0b90d288def1202ef6b5c946c97b4eab9d3773c57c76a406c",
+      "sampleRect": [
+        1121,
+        833,
+        1317,
+        875
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 578
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2bd22e26c8",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        49,
+        145,
+        83,
+        183
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 35
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2bd2ac0070",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        49,
+        189,
+        83,
+        227
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 36
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dadfd06fc",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        84,
+        403,
+        152,
+        435
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 153
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dbc2c111a",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        1679,
+        401,
+        1785,
+        433
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 266
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dc560ea94",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        83,
+        595,
+        151,
+        627
+      ],
+      "expectedForeground": "#22C55E",
+      "expectedBackground": "#16271E",
+      "dominantBackgroundRgb": [
+        21,
+        38,
+        30
+      ],
+      "matchingGlyphPixels": 174
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dc7845690",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        615,
+        595,
+        683,
+        627
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#1F242E",
+      "dominantBackgroundRgb": [
+        30,
+        35,
+        46
+      ],
+      "matchingGlyphPixels": 180
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dd1bb3e70",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        1147,
+        595,
+        1215,
+        627
+      ],
+      "expectedForeground": "#F59E0B",
+      "expectedBackground": "#302516",
+      "dominantBackgroundRgb": [
+        48,
+        37,
+        21
+      ],
+      "matchingGlyphPixels": 180
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3dd3a76847",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-progress-dark2250.png",
+      "imageSha256": "6635fe7157882cd3d4d8646859fc19e7c0af3705b239e35e1f449617231b10c3",
+      "sampleRect": [
+        1679,
+        595,
+        1747,
+        627
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#2B1C1E",
+      "dominantBackgroundRgb": [
+        43,
+        27,
+        29
+      ],
+      "matchingGlyphPixels": 180
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52ad84bb11",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-19-chrome2253.png",
+      "imageSha256": "ecf8f72be73376f276d51faee19bb31723640f37dd011188f4ad35da32ef3a7c",
+      "sampleRect": [
+        49,
+        49,
+        251,
+        91
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea915b00c348",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-states-dark2250.png",
+      "imageSha256": "1c624bbbad28f9719197a6fb37200b7601ef2f9b5ef5e8b41dd63bbc4c069210",
+      "sampleRect": [
+        151,
+        97,
+        347,
+        143
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 325
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea92fccc5339",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-states-dark2250.png",
+      "imageSha256": "1c624bbbad28f9719197a6fb37200b7601ef2f9b5ef5e8b41dd63bbc4c069210",
+      "sampleRect": [
+        151,
+        177,
+        327,
+        223
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 335
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad7f68c241",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-11-chrome2253.png",
+      "imageSha256": "b7340d62a38f02ac6c633c1ff0c0c659b38806f7de52603eb9f1010e413745ea",
+      "sampleRect": [
+        49,
+        49,
+        215,
+        91
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad84d4c491",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        49,
+        49,
+        1047,
+        87
+      ],
+      "expectedForeground": "#F9FAFB",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 1307
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad85259579",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        49,
+        97,
+        1047,
+        135
+      ],
+      "expectedForeground": "#F9FAFB",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 1384
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad85795381",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-07-chrome2253.png",
+      "imageSha256": "da05ab0c55bc0a048261c6e4dc0b8d4c1a0962cccb9400f1c2208dbed1b184f4",
+      "sampleRect": [
+        85,
+        145,
+        1047,
+        183
+      ],
+      "expectedForeground": "#F9FAFB",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 473
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaada5b1b3b8",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-11-chrome2253.png",
+      "imageSha256": "b7340d62a38f02ac6c633c1ff0c0c659b38806f7de52603eb9f1010e413745ea",
+      "sampleRect": [
+        533,
+        49,
+        709,
+        91
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadb70c33d4",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        50,
+        57,
+        246,
+        99
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 559
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadd879ce40",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-11-chrome2253.png",
+      "imageSha256": "b7340d62a38f02ac6c633c1ff0c0c659b38806f7de52603eb9f1010e413745ea",
+      "sampleRect": [
+        945,
+        49,
+        1027,
+        91
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaade83b48f0",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        50,
+        389,
+        246,
+        431
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 559
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadf95d342c",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-11-chrome2253.png",
+      "imageSha256": "b7340d62a38f02ac6c633c1ff0c0c659b38806f7de52603eb9f1010e413745ea",
+      "sampleRect": [
+        1429,
+        49,
+        1675,
+        91
+      ],
+      "expectedForeground": "#7AAAFF",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae02f667a6",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        50,
+        641,
+        242,
+        683
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 550
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae9e7f2cec",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-16-chrome2253.png",
+      "imageSha256": "0915a126c24740fe8998529d7ed422c08b46aba9f68d1d4698a63abb8cb61987",
+      "sampleRect": [
+        49,
+        49,
+        245,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 577
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0112c75f7",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        842,
+        49,
+        1038,
+        91
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 559
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab028db42c4",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        842,
+        881,
+        1038,
+        923
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 559
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab05848bdaf",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-09-chrome2253.png",
+      "imageSha256": "6579657ca1a92cd561770e228eaea2286133e95d5fb047964bc1b6710caaa6eb",
+      "sampleRect": [
+        1203,
+        49,
+        1233,
+        199
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 30
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab095d3a738",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        50,
+        1273,
+        204,
+        1315
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 368
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0a7a47f95",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        722,
+        1273,
+        924,
+        1315
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 553
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0b939a692",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-02-chrome2253.png",
+      "imageSha256": "2bbdc4298007a13473f5b7d09f2d5f6595e8ac5d159cdf3a161bef9ac13eaffb",
+      "sampleRect": [
+        721,
+        943,
+        1107,
+        985
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0c25b1c9f",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-09-chrome2253.png",
+      "imageSha256": "6579657ca1a92cd561770e228eaea2286133e95d5fb047964bc1b6710caaa6eb",
+      "sampleRect": [
+        51,
+        449,
+        141,
+        485
+      ],
+      "expectedForeground": "#FAA2C1",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0c2e3ef12",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-09-chrome2253.png",
+      "imageSha256": "6579657ca1a92cd561770e228eaea2286133e95d5fb047964bc1b6710caaa6eb",
+      "sampleRect": [
+        143,
+        449,
+        339,
+        485
+      ],
+      "expectedForeground": "#69DB7C",
+      "expectedBackground": "#1B1B1C",
+      "dominantBackgroundRgb": [
+        27,
+        27,
+        28
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1282d210c",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-combobox-dark2250.png",
+      "imageSha256": "06f9d6548e45bbbe71f5d31a10125f05e8b7390403bce457efb2cdf44a473316",
+      "sampleRect": [
+        87,
+        149,
+        283,
+        191
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 628
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab14aa71673",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-01-chrome2253.png",
+      "imageSha256": "8f4e005b415eba3dc8ab4ff334f127607dbd4fa148e25aacfab65c7db219c6a4",
+      "sampleRect": [
+        1490,
+        1287,
+        1686,
+        1329
+      ],
+      "expectedForeground": "#ADB2B8",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 559
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab14c362e24",
+      "result": "confirmed-local-color",
+      "image": "visual-light/copy-dark-pending-09-chrome2253.png",
+      "imageSha256": "6579657ca1a92cd561770e228eaea2286133e95d5fb047964bc1b6710caaa6eb",
+      "sampleRect": [
+        49,
+        1397,
+        247,
+        1435
+      ],
+      "expectedForeground": "#CFD3D6",
+      "expectedBackground": "#292929",
+      "dominantBackgroundRgb": [
+        41,
+        41,
+        41
+      ],
+      "matchingGlyphPixels": 276
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab16e6d6b57",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-02-chrome2253.png",
+      "imageSha256": "2bbdc4298007a13473f5b7d09f2d5f6595e8ac5d159cdf3a161bef9ac13eaffb",
+      "sampleRect": [
+        1489,
+        963,
+        1719,
+        1005
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#232324",
+      "dominantBackgroundRgb": [
+        35,
+        35,
+        36
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab20d445b5a",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-04-chrome2253.png",
+      "imageSha256": "743e9ce453b2cea51fcd185cdca7a1d6891103e58d4973dd63458539f6d76734",
+      "sampleRect": [
+        49,
+        49,
+        527,
+        87
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab33f3de14f",
+      "result": "inconclusive",
+      "image": "visual-light/copy-dark-pending-06-chrome2253.png",
+      "imageSha256": "00c40e767307e2d4e9ad5bfb2e5f6148045304a8e1bb908bf817147b12baecec",
+      "sampleRect": [
+        49,
+        49,
+        643,
+        87
+      ],
+      "expectedForeground": "#F25A5A",
+      "expectedBackground": "#151517",
+      "dominantBackgroundRgb": [
+        21,
+        21,
+        23
+      ],
+      "matchingGlyphPixels": 0
+    }
+  ]
+}

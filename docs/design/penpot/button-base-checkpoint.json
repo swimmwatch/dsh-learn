@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "runId": "dsh-learn-2026-11-08-a",
+  "checkedOn": "2026-11-08",
+  "phase": "component-base-review",
+  "status": "approved-by-user",
+  "reviewDecision": "User approved the base and the remaining 39 cells in penpot-button-base-review",
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "page": {"id": "585ce1b5-f426-8075-8008-ea64d1615f4a", "name": "02 Components"},
+  "frame": {"id": "585ce1b5-f426-8075-8008-ea6578962a9c", "name": "Button — Base"},
+  "component": {
+    "id": "585ce1b5-f426-8075-8008-ea664555064d",
+    "path": "Button",
+    "name": "Variant=Ghost, Size=Md, State=Default",
+    "mainInstanceId": "585ce1b5-f426-8075-8008-ea65a9d73eab",
+    "labelId": "585ce1b5-f426-8075-8008-ea65a9e9d3af",
+    "linkedInstanceId": "585ce1b5-f426-8075-8008-ea66b0ce638e",
+    "nativeVariantContainer": false,
+    "ordinaryComponent": true
+  },
+  "matrix": {"approvedCells": 40, "createdCells": 1, "remainingCells": 39},
+  "tokens": {"primitives": 48, "semantic": 24, "light": 18, "dark": 18, "total": 108, "unresolved": []},
+  "checks": {
+    "height36": true,
+    "autoWidthNoInventedMinimum": true,
+    "inlinePadding14": true,
+    "blockPadding0": true,
+    "gap4": true,
+    "radius12": true,
+    "ghostTransparent": true,
+    "noGhostBorder": true,
+    "fontInter14Preview": true,
+    "lineHeight22": true,
+    "labelBoxHeight22": true,
+    "linkedCopyReferencesComponent": true,
+    "mainAndCopyReactToDarkTokens": true,
+    "bindingChecks": 38,
+    "bindingMismatches": [],
+    "fileErrors": [],
+    "lightRestored": true,
+    "visuallyReviewed": ["base-light", "base-dark"],
+    "visibleClippingOrOverlap": false
+  },
+  "measuredPreview": {
+    "body": {"x": 24, "y": 112, "width": 78, "height": 36},
+    "label": {"x": 38, "y": 119, "width": 50, "height": 22},
+    "note": "Width 78 is measured for the preview label, not a fixed SDK minimum width."
+  },
+  "lineHeightMapping": {
+    "token": "dsh.button.md.line.height",
+    "cssPixels": 22,
+    "penpotRatio": 1.5714285714285714,
+    "fontSize": 14,
+    "nativeTokenBinding": false,
+    "mirroredFromSourceToken": true,
+    "annotationLocation": "label shared plugin data penpot-ai/source-line-height",
+    "reason": "The exposed TokenProperty has no standalone lineHeight property. The source-pixel value is mirrored as a Penpot ratio and checked against rendered height."
+  },
+  "apiFindings": [
+    "Live TokenType exposes sizing although the older kit tokens-schema omits it. Height tokens use the verified sizing type.",
+    "Spacing bindings work on this instance: left/right 14, top/bottom 0 and gaps 4 were checked both by token name and rendered layout.",
+    "Creating one ordinary component preserved the source Board as its main instance; no opaque wrapper was introduced.",
+    "The normal component name was parsed into path Button and the axis label. No native variant mutation or detach was performed."
+  ],
+  "previews": [
+    {"mode": "base-light", "attachmentId": "sha256:1006fe4377bffa153f7e5bd9d441c1375bd4fc40c7f617b809ef6a1b7996c98e", "width": 680, "height": 280, "bytes": 26727},
+    {"mode": "base-dark", "attachmentId": "sha256:172be0e3460dd55b948f4d65e95d97e805c239ee1a6a4571503f6e455917096f", "width": 680, "height": 280, "bytes": 28079}
+  ],
+  "limitations": [
+    "These are editable Penpot representations of the SDK component, not an executing React control",
+    "Preview font faces do not become application font-family requirements",
+    "Only Ghost/Md/Default is created; other states, Claude modes and the course screen remain pending",
+    "Keyboard behavior and runtime theme compatibility are not proven by these images",
+    "The documented conditional Claude light primary contrast risk remains open"
+  ],
+  "nextCheckpoint": "The base was approved and the remaining 39 cells are now documented in button-matrix-checkpoint.json; review the complete matrix"
+}

@@ -1,0 +1,58 @@
+{
+  "component": "DisclosureRow",
+  "sourceVersion": "@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2",
+  "guard": { "file": "cb968b8f-2080-8126-8008-ea3dfbbe35ff", "page": "585ce1b5-f426-8075-8008-ea64d1615f4a" },
+  "cells": [
+    { "open": "Closed", "state": "Default", "leading": "owner icon slot" },
+    { "open": "Closed", "state": "Hover", "leading": "SDK down chevron" },
+    { "open": "Open", "state": "Default", "leading": "SDK up chevron" },
+    { "open": "Open", "state": "Hover", "leading": "SDK up chevron" }
+  ],
+  "scope": "Static headers with expandable=true, previewChevron=true and running=false. Open content is owner-supplied, not invented. Hover is the CSS row hover, not a separate SDK prop.",
+  "anatomy": [
+    { "name": "root", "role": "transparent header row; height 24px + content-font-delta, flex center; width provisional until text is measured" },
+    { "name": "leading", "role": "transparent square 16px + delta, margin-right 6px; Closed/Default reserves the owner icon, not a fabricated icon" },
+    { "name": "chevron", "role": "SDK regular up when open or down on closed hover; 14px + delta square; inherited text color" },
+    { "name": "title", "role": "owner text, secondary font size 13px fallback, line height 24px + delta; tertiary default, secondary hover" },
+    { "name": "children", "role": "optional owner content below header only when open; not represented by this header-only builder" },
+    { "name": "headerAccessory", "role": "optional owner action outside disclosure target and shimmer; not represented by this builder; source header gap 8px" }
+  ],
+  "resolverRoles": {
+    "rowHeight": { "tokenType": "sizing", "formula": "calc(24px + var(--dsh-content-font-delta, 0px))", "baseLight": "24px at delta 0", "baseDark": "24px at delta 0", "status": "new source-derived role if not already present" },
+    "leadingSize": { "tokenType": "sizing", "formula": "calc(16px + var(--dsh-content-font-delta, 0px))", "baseLight": "16px at delta 0", "baseDark": "16px at delta 0", "status": "new source-derived role if not already present" },
+    "glyphSize": { "tokenType": "sizing", "formula": "calc(14px + var(--dsh-content-font-delta, 0px))", "baseLight": "14px at delta 0", "baseDark": "14px at delta 0", "status": "new source-derived role if not already present" },
+    "leadingGap": { "tokenType": "spacing", "formula": "6px", "baseLight": "6px", "baseDark": "6px", "status": "new source-derived role if not already present" },
+    "fontSize": { "tokenType": "fontSizes", "formula": "var(--dsh-content-font-size-secondary, 13px); non-default preference resolution depends on host", "baseLight": "13px fallback", "baseDark": "13px fallback", "status": "new source-derived role if not already present" },
+    "lineHeight": { "tokenType": "dimension", "formula": "calc(24px + var(--dsh-content-font-delta, 0px))", "baseLight": "24px at delta 0", "baseDark": "24px at delta 0", "status": "new source-derived role if not already present; metadata mirror, not native binding" },
+    "fontFamily": { "tokenType": "fontFamilies", "formula": "Inter preview only; SDK inherits host family", "baseLight": "Inter preview", "baseDark": "Inter preview", "status": "existing preview role; resolver supplies actual token" },
+    "textTertiary": { "tokenType": "color", "source": "--dsw-alias-label-tertiary", "baseLight": "#81858C", "baseDark": "#ADB2B8", "status": "existing documented dsh.color.text.tertiary" },
+    "textSecondary": { "tokenType": "color", "source": "--dsw-alias-label-secondary", "baseLight": "#61666B", "baseDark": "#CFD3D6", "status": "existing documented dsh.color.text.secondary" }
+  },
+  "invocation": {
+    "install": "Evaluate builder source in plugin context to define storage.disclosureRow; evaluation performs no canvas writes.",
+    "create": "storage.disclosureRow({stage:'create', cell:{open:'Closed',state:'Default'}, parent:ownedFrame, resolveToken, title:'Title'}) returns board, leading, title and name. resolveToken(role) synchronously returns the already-existing active source-role token. No tokens are created or modes changed.",
+    "register": "In a separate call after inspecting resolved tokens and geometry: storage.disclosureRow({stage:'register', cell:{open:'Closed',state:'Default'}, board:createdBoard}). One ordinary createComponent per invocation; caller must not register the same board twice.",
+    "measurement": "Text auto-width and token application settle asynchronously. In a later separate call inspect title textBounds, resolved geometry, ordering, and adjust/reflow the provisional 1px width where needed before registration; no timer or automatic registration is used.",
+    "slot": "Closed/Default reserves a transparent leading box: the owner must supply a fresh, source-appropriate icon before registration. The builder never guesses owner artwork. The 14px sizing applies to non-StateDot SVG; StateDot keeps its own dimensions."
+  },
+  "limitations": [
+    "A header-only illustration is not a universal SDK Tree and implements no interaction, accessibility, or runtime behavior.",
+    "No source-specific disabled, selected, pressed, or focus appearance is established; none is invented. Hover changes inherited foreground; reduced motion removes the row color transition.",
+    "Owner content, accessory, running shimmer, collapsedContent, keepContentWhenOpen and expandOnRowClick are not drawn. Accessory has its own 8px header gap, not the 6px leading gap.",
+    "The CSS row is overflow:hidden and root is width:100%; this natural-width Penpot preview uses clipContent=false, and does not reproduce constrained-width truncation or flex shrink.",
+    "Line height is a ratio in Penpot with source px recorded as metadata; it is not a native line-height token binding and must be recalculated when size settings change.",
+    "Published source values are static base-theme evidence, not current overrides; check active token names against the full 108-token catalog. New roles are proposals only; no literals replace semantic color aliases.",
+    "SVG import, token binding, font read-back, rendering, measurement, accessibility, and light/dark results are unverified."
+  ],
+  "sources": [
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/DisclosureRow.module.css",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/types/DisclosureRow.d.ts",
+    "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/687f282e8625c6b8d11ff58211a90524be2e4317/packages/client/ui-primitives/src/DisclosureRow.tsx",
+    "https://unpkg.com/@deepseek-ai/dsh-client-ui-primitives@0.2.1-rc.2/lib/index.js",
+    "../../docs/design/penpot/research/pilot-component-specs.md",
+    "../../docs/design/penpot/research/sdk-public-primitives.md",
+    "../../docs/design/penpot/research/component-matrix.md",
+    "../../docs/design/penpot/component-plan.md",
+    "../../docs/design/penpot/pilot-screen-brief.md"
+  ]
+}

@@ -1,0 +1,114 @@
+# DSH Learn Agent Guide
+
+General working agreements remain in the global AGENTS.md; project rules are defined here.
+
+## Project context
+
+- The workspace is a Git repository with agent skills and project documentation. There is no application source, package manifest, lockfile or build configuration yet. Do not report package scripts, builds or tests as available until their configuration exists.
+- `.gitignore` is an allowlist for `.scratch/`: large generated evidence, browser homes, diagnostics and Stepik captures stay on disk but outside Git. Add a `.scratch` file to Git only by extending the allowlist deliberately.
+- Screenshots and fonts are not in Git. On this laptop they exist only in the main copy at `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn`; other worktrees and clones lack them. Read them by absolute path and never modify, move or delete them:
+  - fonts: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/dsh-learn/assets/reference-fonts/`;
+  - Light screenshots of design revision 2295: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295/`;
+  - other design screenshots and review captures: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/design-*/` and `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/dsh-learn/reviews/`;
+  - Stepik screenshots: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/docs/design-research/stepik/screenshots/`.
+- Before implementation, establish the requested artifact, its runtime and public interfaces. Keep supported settings and user commands in `README.md` when application code is introduced. Document architectural owners and verified host interfaces alongside their implementation; distinguish current contracts from historical proposals.
+- Use public package contracts rather than absolute imports from a workstation's Harness installation. Resolve dependency versions from the project's manifest and lockfile; an installed host version is not automatically the project's compatibility target.
+- Node `24.20.0`, npm `11.19.0` and pnpm `11.9.0` were available at setup. Verify the actual runtime before using it. Choose the package manager from `packageManager` and the lockfile once present; maintain one package-manager convention and avoid competing lockfiles.
+
+## Permission to change the project
+
+- A Task run started by the owner is permission for the work that `WORKFLOW.md` describes for that Task: implementation, branches, commits, pull requests and the checks they need. It does not lift any prohibition in this file or in `WORKFLOW.md`.
+- Outside a Task run, implementation, commits, branches and pull requests require a direct request from the owner.
+- A Task run does not cover Git hooks, release automation, publishing, installing DSH Learn into the owner's DSH, or updating or restarting the owner's running DSH at `http://127.0.0.1:3080`. Each needs separate explicit authorization.
+- Earlier documents that say implementation is not approved or that no Git repository exists are historical records. They do not override this section.
+
+## Commands and verification
+
+Read [Linting and formatting](docs/LINTING.md) before adding quality tools, changing their scope or running write-mode fixes. It defines the npm/pnpm command pairs, required check pipeline and exclusions.
+
+The standard commands, once the corresponding package scripts exist, are:
+
+| Purpose | npm | pnpm |
+| --- | --- | --- |
+| Install locked dependencies | `npm ci` | `pnpm install --frozen-lockfile` |
+| Type checking | `npm run typecheck` | `pnpm run typecheck` |
+| Lint, zero warnings | `npm run lint` | `pnpm run lint` |
+| Safe lint fixes | `npm run lint:fix` | `pnpm run lint:fix` |
+| Shell syntax | `npm run lint:shell` | `pnpm run lint:shell` |
+| Check formatting | `npm run format:check` | `pnpm run format:check` |
+| Apply formatting | `npm run format` | `pnpm run format` |
+| Build | `npm run build` | `pnpm run build` |
+| Unit/integration tests | `npm run test` | `pnpm run test` |
+| Offline stand tests | `npm run test:stand` | `pnpm run test:stand` |
+| Full verification | `npm run check` | `pnpm run check` |
+
+- `check` must run the applicable type checks, lint, shell syntax, formatting verification, build, unit/integration tests and offline stand regressions in that order. Do not silently omit a required stage. Stand-specific scripts apply only when a stand is implemented.
+- Run `git diff --check` before each commit. Documentation-only changes require checking links, whitespace and consistency; they do not justify inventing a build or application tests.
+- Fix the underlying finding rather than suppressing it. Preserve independent expected wire/text values in regression tests. Report failed, blocked and skipped checks accurately, including environment failures.
+- Use fake credentials, stubbed HTTP and temporary services for offline tests. For integration changes, exercise actual host/runtime conversion as well as helpers; cover uploaded images and tool-result images replayed on later turns where supported.
+- A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states.
+- Commit-message linting is a manual stdin check when configured. Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
+
+## Code navigation with CodeGraph
+
+Use an existing local index for cross-file flows, callers and change impact before editing. Start with `codegraph_explore` naming the relevant symbols; returned source counts as read. Use `codegraph_node` with `file` for current source and dependents, and `codegraph_callers` for targeted caller lookup. Use native text search for literals and graph gaps; inferred edges do not replace tests.
+
+- Pass the absolute project root as `projectPath` in every CodeGraph MCP call. Never substitute the Harness installation path or assume the server's working directory is this project.
+- After bulk edits or renames, synchronize an existing index if results are stale. Use status for diagnosis and reserve full reindexing for a demonstrated need.
+- Treat `.codegraph/` as machine-local cache. Preserve exclusions for dependencies, generated output, installed skills and private stand data. Inspect its error log on failure; do not restore or stage deleted files merely to silence index warnings.
+- If no index exists, use local search. Initialization and Git sync hooks require an explicit request; prefer manual synchronization when indexing is authorized.
+
+CLI fallback from the project root, with actual symbol names substituted:
+
+```bash
+codegraph explore "<symbol or flow>" --path . --max-files 2
+codegraph callers "<symbol>"
+codegraph status .
+codegraph sync .
+```
+
+## Architecture and programming style
+
+- Follow DRY and YAGNI. Keep each rule in one owner, with low coupling and high cohesion. Introduce abstractions only for demonstrated variation, lifecycle or responsibility.
+- Keep semantic constants such as identities, routes, defaults, limits, wire tokens and UI mappings in their narrowest owner. Reuse them in production and operational helpers; derive finite union types from canonical values. Equal values with different meanings remain separate. Regression assertions retain independent expected wire/text literals.
+- Use named HTTP status codes in production, fixtures and assertions; for TypeScript HTTP code, prefer `StatusCodes` from `http-status-codes` when that dependency is part of the implementation. Keep protocol range boundaries named and shared. Diagnostic text and deliberately invalid status inputs may retain literals. Documentation work alone does not authorize adding a dependency.
+- Use cohesive objects for business workflows, state, policies and lifecycle. Depend on narrow typed interfaces and compose collaborators rather than coupling concrete implementations or adding speculative inheritance.
+- Use small pure functions for MapReduce, filtering and data transformation, with explicit inputs/outputs and immutable results. Keep I/O and mutable business state outside them; a pure transformation needs no class without a business responsibility.
+- Keep vendor identity, wire protocol, authentication, capabilities and billing/access mode separate. Subscription versus API billing does not determine protocol; use explicit metadata and verified contracts rather than model-name heuristics.
+- Reuse host facilities at the smallest integration boundary. Preserve existing behavior, native tools and history. Document and test extension points without promising unimplemented APIs, login flows or hosted tools.
+
+## Code boundaries
+
+- For new TypeScript modules, use strict typing, ESM, explicit `.ts`/`.tsx` relative source imports and no-semicolon style. Configure the build to support these conventions. Keep server and browser build entries separate; generate distribution artifacts through the build, never by hand.
+- Put browser UI under `src/client/` and browser-safe shared contracts under `src/shared/` when those layers are introduced. Shared contracts and client-imported option definitions must not import Node APIs, environment access, credentials implementations or server adapters.
+- Use native Harness settings UI and authenticated routes for Harness extensions. Product strings use the host locale service with English and Russian dictionaries and English fallback. User-facing server/chat messages are Russian; developer-facing text is English.
+- Reuse the public Harness SDK for lifecycle, services, dispatch, tools, settings and transport. Custom code owns only responsibilities not provided by the SDK.
+- Use native UI components and theme tokens. Verify client injection, external dependencies and actual style loading; do not bundle a duplicate host runtime or create a parallel design system.
+- Keep the entry point focused on composition. Separate orchestration, protocol policies, immutable prepared-call capture, pure vendor transforms, model/catalog metadata, cache invalidation, serialized settings workflows, transport and client save state. Add these owners only as the implementation requires them; record actual paths in architecture documentation rather than inventing modules.
+- Mirror source responsibility groups in tests. Keep host/plugin composition tests under integration tests and build/lint contracts under tooling tests.
+- Access secrets through the native credential service with a project-owned record identifier. Status/settings responses expose presence, never stored values; only newly typed values may be staged in a write-only UI.
+- Resolve optional attachment and filesystem services per request. Retained images must remain readable on later turns. Use execution-world path mapping with no fallback to unrestricted host paths. Preserve direct streams and prepared calls when both are supported.
+
+## Model and protocol integrations
+
+Before implementing or changing providers, request construction, model catalogs, conversation replay or credentials, read [Integration contracts](docs/INTEGRATIONS.md). It defines request/session identity, capability validation, cache invalidation, host ownership and diagnostic boundaries.
+
+## Agent skills
+
+### Issue tracker
+
+Tasks and specs use local Markdown in `.scratch/<feature>/`. Before creating, reading or updating tasks, read [Issue tracker](docs/agents/issue-tracker.md).
+
+### Triage labels
+
+Use the standard five triage roles. Before triaging tasks, read [Triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Use a single-context glossary and ADR layout. Before exploring domain concepts or architectural decisions, read [Domain docs](docs/agents/domain.md).
+
+## Test stand and running host
+
+Before planning, running, changing or diagnosing stand-specific offline, browser or live tests, read [Test stand guide](docs/TEST-STAND.md). A routine aggregate offline check does not require loading operational instructions unless a stage needs stand interaction.
+
+The active Harness at `http://127.0.0.1:3080` is not a disposable test stand. Updating or restarting it requires separate explicit authorization; a Task run does not grant it. Isolate test homes, workspaces, credentials, ports and browser contexts; a passing stand does not prove that the main host was updated.

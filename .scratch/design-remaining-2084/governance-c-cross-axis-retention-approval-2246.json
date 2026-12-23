@@ -1,0 +1,2776 @@
+{
+  "status": "approved",
+  "source": "ask_user_question:remaining-c-no-wrap-cross-axis-retain-2246",
+  "selected": "Да, оставить без привязки (Recommended)",
+  "recordedAt": "2026-11-17T21:38:43.831917+00:00",
+  "nativeRevision": 2246,
+  "preflightSha256": "fd856bddfa5b37b108faade9c669f535daf3d550387df496573a91f105e24a22",
+  "scope": [
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef884f4c",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5439c309",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6694e711-09ae-8097-8008-f1ab77f6a6da",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30a82be8e01",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef885035",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30aa55302b9",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef88ad49",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5a1c981d",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef88ad88",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef88ada8",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30a5cce316f",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6694e711-09ae-8097-8008-f1abe89e8397",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30a865a59f3",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef88aeb9",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "f66d7d1d-7e5f-802a-8008-f30aa59ddf74",
+      "property": "rowGap",
+      "findingId": "TG2066-0095",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef879513",
+      "property": "rowGap",
+      "findingId": "TG2066-0102",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef879505",
+      "property": "rowGap",
+      "findingId": "TG2066-0102",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2edf5",
+      "property": "rowGap",
+      "findingId": "TG2066-0102",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6694e711-09ae-8097-8008-f1a9e3a2ede7",
+      "property": "rowGap",
+      "findingId": "TG2066-0102",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbc1",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbc0",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbbf",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbbe",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbbd",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbbc",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbbb",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbba",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbb9",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbb8",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "6355b972-e08b-8059-8008-f104ef87dbb7",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808e4",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808e3",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808e2",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808e1",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808e0",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808df",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808de",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808dd",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808dc",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808db",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10499b5f8ed",
+      "id": "bb65c48f-7d07-8089-8008-f32c406808da",
+      "property": "columnGap",
+      "findingId": "TG2066-0115",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8c664f",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b1f341293",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6694e711-09ae-8097-8008-f1a97744a6a9",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b641fd883",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8c6738",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b8fc58eda",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8c67c1",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b2c8a8117",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8ca6b9",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8ca6d9",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b326058bd",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6694e711-09ae-8097-8008-f1a994c094d5",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b6ade5e0e",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e8ca7ea",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "f66d7d1d-7e5f-802a-8008-f30b906210d3",
+      "property": "rowGap",
+      "findingId": "TG2066-0202",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e88fb83",
+      "property": "rowGap",
+      "findingId": "TG2066-0209",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6355b972-e08b-8059-8008-f1051e88fb75",
+      "property": "rowGap",
+      "findingId": "TG2066-0209",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c610",
+      "property": "rowGap",
+      "findingId": "TG2066-0209",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10516204281",
+      "id": "6694e711-09ae-8097-8008-f1a7cbc2c602",
+      "property": "rowGap",
+      "findingId": "TG2066-0209",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77268a",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f348a4d9b178",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30e14cb567b",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3480396222b",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34801f79330",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347db1968ab",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347b096b26f",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347af2e12d9",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347ada107ca",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34787ed1048",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34784fe365f",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34760669abf",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3475e07a0d3",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34737c9fc0b",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347352f19ad",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc772795",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc772814",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77291e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f348adec9cfc",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30e1f6077ee",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3480652e11d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f348051c9962",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347dcbb89d4",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347da290c1b",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347d9142287",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f347b200107d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3478972bb05",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34786c0b78f",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34761d1fed8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3475f81eb2d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34739555650",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34736c24ad4",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc774ed0",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc7750b3",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc7751ba",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b672",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b77d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b885",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77b98d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77f948",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77fa5c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc77fb75",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc783492",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc7835a7",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc7836bc",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc78695e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc786a79",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc786b94",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc789848",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f105dc78995c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153a4c34",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153a4d3c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aa1b0",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aa2b4",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aa3b8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aeb3e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aec44",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aed48",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153aee4c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b3b24",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b3c28",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b3d33",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b54f6",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b55fa",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153b5701",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153ba4dc",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c3b26",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c3c41",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c3d5c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c4932",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c4a4d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153c4b62",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153cb09e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153cb1b7",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153cb2d0",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106153ce4b1",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e3548",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e365a",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e4442",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e454e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e465a",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e8637",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e8747",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651e8852",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651edf79",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651ee083",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651ee18e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651ee298",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651f1d33",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651f1e37",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651fdfd6",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651fe0df",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106651fe1e8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106652001c5",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106652002dc",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106652003f3",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f10665204520",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f10665204631",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f10665204742",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f10665209084",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f10665209199",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "56dfeee2-bda7-806c-8008-f106652092a9",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2badb1",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2baebc",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bafd8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf14d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf1c8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2bf27f",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30e676dab8e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c2115",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c226c",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30e6e95118e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c22d0",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c2343",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c2455",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c6ffe",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c7113",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c722e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c733f",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c92ce",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c9342",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c93b6",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c942d",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c9485",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2c957e",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce1ff",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce2fe",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce400",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce4f8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "e6d4be74-d47e-8001-8008-f1071c2ce550",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "63ca5a18-7cb5-806c-8008-f117be898927",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f185",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f1e6",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "63ca5a18-7cb5-806c-8008-f117be89f2e6",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3482904d8a8",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "63ca5a18-7cb5-806c-8008-f117be8a2774",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e770",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f348316aaea3",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e879",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "24b70d19-4f39-800e-8008-f1193ff9e925",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34841f5a36b",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f348397d4492",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "24b70d19-4f39-800e-8008-f1193ffa2355",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "24b70d19-4f39-800e-8008-f1193ffa24a3",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3489c764485",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f34894604c19",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efb40",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3491be22592",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "78092807-2bb1-80e8-8008-f3492639aaca",
+      "property": "rowGap",
+      "findingId": "TG2066-0360",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 16,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efb84",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30e74737b70",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "53b4c305-be1e-8076-8008-f1b342e4bea0",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30ed5dc0c7e",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efc84",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30f3375a738",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efd56",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30eb311d0ee",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efdb4",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3efdf5",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30ebdee1c29",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "53b4c305-be1e-8076-8008-f1b359addf09",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30ee2817cce",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "f8154918-27cf-80ee-8008-f1980f3f1ef4",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "6355b972-e08b-8059-8008-f10543f0f470",
+      "id": "bb65c48f-7d07-8089-8008-f30f34ad2559",
+      "property": "rowGap",
+      "findingId": "TG2066-0408",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb36",
+      "property": "rowGap",
+      "findingId": "TG2066-0528",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed5eb28",
+      "property": "rowGap",
+      "findingId": "TG2066-0528",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a217",
+      "property": "rowGap",
+      "findingId": "TG2066-0528",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "6694e711-09ae-8097-8008-f1aeeeb5a209",
+      "property": "rowGap",
+      "findingId": "TG2066-0528",
+      "layoutDirection": "row",
+      "wrap": "nowrap",
+      "retainLiteralPx": 8,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bcf",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bce",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bcd",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bcc",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bcb",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bca",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bc9",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bc8",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bc7",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bc6",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75bc5",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc3944a",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39449",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39448",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39447",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39446",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39445",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39444",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39443",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39442",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39441",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "bb65c48f-7d07-8089-8008-f322ddc39440",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75ce0",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cdf",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cde",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cdd",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cdc",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cdb",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cda",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cd9",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cd8",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cd7",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed75cd6",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed7c182",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f309319e83bb",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "6694e711-09ae-8097-8008-f1af12b1f28b",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f3098971ddc2",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b0f",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f309d6b27a9a",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed81b98",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f3095dd3825c",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed81bd7",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed81bf7",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f3096199456c",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "6694e711-09ae-8097-8008-f1af1fc3ac29",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f3098decd1e0",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "cce83b1c-a731-8066-8008-f1042ed81d08",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    },
+    {
+      "page": "cce83b1c-a731-8066-8008-f10426df505d",
+      "id": "f66d7d1d-7e5f-802a-8008-f309d712ae76",
+      "property": "columnGap",
+      "findingId": "TG2066-0539",
+      "layoutDirection": "column",
+      "wrap": "nowrap",
+      "retainLiteralPx": 12,
+      "expectedBinding": null
+    }
+  ],
+  "reviewOn": [
+    "direction-change",
+    "wrap-change"
+  ],
+  "canvasWritesAuthorized": false,
+  "newTokenAuthorized": false
+}

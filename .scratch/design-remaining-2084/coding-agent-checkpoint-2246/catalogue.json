@@ -1,0 +1,4341 @@
+{
+  "definitionEvidenceRevision": 2245,
+  "componentIdentityEvidenceRevision": 2120,
+  "definitionCount": 391,
+  "setCount": 15,
+  "componentCount": 270,
+  "exampleResolvedSourceLiterals": {
+    "light": {
+      "learn.input.placeholder": "#61666B",
+      "dsh.color.text.accent": "#295CC8",
+      "dsh.color.text.error": "#C01010"
+    },
+    "dark": {
+      "learn.input.placeholder": "#ADB2B8",
+      "dsh.color.text.accent": "#7AAAFF",
+      "dsh.color.text.error": "#F25A5A"
+    }
+  },
+  "scope": "source definitions and component identities; no fresh shape tree or rendered Dark",
+  "sets": [
+    {
+      "name": "primitives",
+      "active": true,
+      "tokens": [
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b2cb591",
+          "name": "dsh.raw.color.cffffff",
+          "type": "color",
+          "value": "#FFFFFF"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b2f958d",
+          "name": "dsh.raw.color.c151517",
+          "type": "color",
+          "value": "#151517"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b320982",
+          "name": "dsh.raw.color.c232324",
+          "type": "color",
+          "value": "#232324"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b347e60",
+          "name": "dsh.raw.color.c2c2c2e",
+          "type": "color",
+          "value": "#2C2C2E"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b36a44e",
+          "name": "dsh.raw.color.c0f1115",
+          "type": "color",
+          "value": "#0F1115"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b396346",
+          "name": "dsh.raw.color.cf9fafb",
+          "type": "color",
+          "value": "#F9FAFB"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b3c4220",
+          "name": "dsh.raw.color.c61666b",
+          "type": "color",
+          "value": "#61666B"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b41bacc",
+          "name": "dsh.raw.color.ccfd3d6",
+          "type": "color",
+          "value": "#CFD3D6"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b4739d9",
+          "name": "dsh.raw.color.c81858c",
+          "type": "color",
+          "value": "#81858C"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b4bafc6",
+          "name": "dsh.raw.color.cadb2b8",
+          "type": "color",
+          "value": "#ADB2B8"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b505777",
+          "name": "dsh.raw.color.c4176e6",
+          "type": "color",
+          "value": "#4176E6"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea469b55a0c9",
+          "name": "dsh.raw.color.c7aaaff",
+          "type": "color",
+          "value": "#7AAAFF"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46ab73c335",
+          "name": "dsh.raw.color.c0000001a",
+          "type": "color",
+          "value": "#0000001A"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46ab7742a7",
+          "name": "dsh.raw.color.cffffff1f",
+          "type": "color",
+          "value": "#FFFFFF1F"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46ab7b63c4",
+          "name": "dsh.raw.color.c2631480f",
+          "type": "color",
+          "value": "#2631480F"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46ab7fa2ba",
+          "name": "dsh.raw.color.cffffff14",
+          "type": "color",
+          "value": "#FFFFFF14"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46ab83ead6",
+          "name": "dsh.raw.color.c3b82f666",
+          "type": "color",
+          "value": "#3B82F666"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bef9f69c",
+          "name": "dsh.raw.radius.px4",
+          "type": "borderRadius",
+          "value": "4px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf03ea6a",
+          "name": "dsh.raw.radius.px8",
+          "type": "borderRadius",
+          "value": "8px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf09748f",
+          "name": "dsh.raw.radius.px12",
+          "type": "borderRadius",
+          "value": "12px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf10c469",
+          "name": "dsh.raw.radius.px16",
+          "type": "borderRadius",
+          "value": "16px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf195910",
+          "name": "dsh.raw.radius.px20",
+          "type": "borderRadius",
+          "value": "20px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf2324b5",
+          "name": "dsh.raw.radius.px28",
+          "type": "borderRadius",
+          "value": "28px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf300916",
+          "name": "dsh.raw.font.preview.ui",
+          "type": "fontFamilies",
+          "value": [
+            "Inter"
+          ]
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf38be76",
+          "name": "dsh.raw.font.preview.code",
+          "type": "fontFamilies",
+          "value": [
+            "\"JetBrains Mono\""
+          ]
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf41147e",
+          "name": "dsh.raw.font.size.ui",
+          "type": "fontSizes",
+          "value": "14px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf498757",
+          "name": "dsh.raw.font.size.code",
+          "type": "fontSizes",
+          "value": "11px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea46bf52b1bf",
+          "name": "dsh.raw.focus.width",
+          "type": "borderWidth",
+          "value": "2px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64856022f7",
+          "name": "dsh.raw.color.c43454a",
+          "type": "color",
+          "value": "#43454A"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64856953ed",
+          "name": "dsh.raw.color.cebeef2",
+          "type": "color",
+          "value": "#EBEEF2"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6485718c62",
+          "name": "dsh.raw.color.c54555780",
+          "type": "color",
+          "value": "#54555780"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6485789eeb",
+          "name": "dsh.raw.color.c54555799",
+          "type": "color",
+          "value": "#54555799"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6485853473",
+          "name": "dsh.raw.color.c2631481a",
+          "type": "color",
+          "value": "#2631481A"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64859270f4",
+          "name": "dsh.raw.color.cffffff24",
+          "type": "color",
+          "value": "#FFFFFF24"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6485a0a3ea",
+          "name": "dsh.raw.color.c0000001f",
+          "type": "color",
+          "value": "#0000001F"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6485ad21b5",
+          "name": "dsh.raw.color.cffffff29",
+          "type": "color",
+          "value": "#FFFFFF29"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493bcced2",
+          "name": "dsh.raw.size.px36",
+          "type": "sizing",
+          "value": "36px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493c5f3d0",
+          "name": "dsh.raw.size.px28",
+          "type": "sizing",
+          "value": "28px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493ccd9dc",
+          "name": "dsh.raw.spacing.px0",
+          "type": "spacing",
+          "value": "0px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493d53e2c",
+          "name": "dsh.raw.spacing.px4",
+          "type": "spacing",
+          "value": "4px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493dca816",
+          "name": "dsh.raw.spacing.px10",
+          "type": "spacing",
+          "value": "10px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493ea72d8",
+          "name": "dsh.raw.spacing.px14",
+          "type": "spacing",
+          "value": "14px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea6493f96f65",
+          "name": "dsh.raw.border.width.half",
+          "type": "borderWidth",
+          "value": "0.5px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64940df8a1",
+          "name": "dsh.raw.opacity.p100",
+          "type": "opacity",
+          "value": "1"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64941c7d3d",
+          "name": "dsh.raw.opacity.p40",
+          "type": "opacity",
+          "value": "0.4"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64942a204d",
+          "name": "dsh.raw.font.size.px12",
+          "type": "fontSizes",
+          "value": "12px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64943853a9",
+          "name": "dsh.raw.line.height.px22",
+          "type": "dimension",
+          "value": "22px"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea649446efe8",
+          "name": "dsh.raw.line.height.px18",
+          "type": "dimension",
+          "value": "18px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7462ddb",
+          "name": "presentation.raw.color.ccbd2dc",
+          "type": "color",
+          "value": "#CBD2DC"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf75d1e9d",
+          "name": "presentation.raw.color.c333840",
+          "type": "color",
+          "value": "#333840"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7700267",
+          "name": "presentation.raw.border.width.one",
+          "type": "borderWidth",
+          "value": "1px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea904671a8ef",
+          "name": "dsh.raw.color.c22c55e",
+          "type": "color",
+          "value": "#22C55E"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea90467cc37e",
+          "name": "dsh.raw.color.cf59e0b",
+          "type": "color",
+          "value": "#F59E0B"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea904684aa6b",
+          "name": "dsh.raw.color.cec1313",
+          "type": "color",
+          "value": "#EC1313"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea90468c5cb1",
+          "name": "dsh.raw.color.cf25a5a",
+          "type": "color",
+          "value": "#F25A5A"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea904695b823",
+          "name": "dsh.raw.color.cd4d4d4",
+          "type": "color",
+          "value": "#D4D4D4"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046a2d3c2",
+          "name": "dsh.raw.color.c545557",
+          "type": "color",
+          "value": "#545557"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046aa2be7",
+          "name": "dsh.raw.size.px10",
+          "type": "sizing",
+          "value": "10px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046b152c2",
+          "name": "dsh.raw.size.px6",
+          "type": "sizing",
+          "value": "6px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea91194e2e4e",
+          "name": "dsh.raw.size.px24",
+          "type": "sizing",
+          "value": "24px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea91195f36ec",
+          "name": "dsh.raw.size.px16",
+          "type": "sizing",
+          "value": "16px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea911974d382",
+          "name": "dsh.raw.size.px14",
+          "type": "sizing",
+          "value": "14px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea911988eacc",
+          "name": "dsh.raw.spacing.px6",
+          "type": "spacing",
+          "value": "6px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119a17614",
+          "name": "dsh.raw.font.size.px13",
+          "type": "fontSizes",
+          "value": "13px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119b40a32",
+          "name": "dsh.raw.line.height.px24",
+          "type": "dimension",
+          "value": "24px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b14a17aa",
+          "name": "dsh.raw.spacing.px8",
+          "type": "spacing",
+          "value": "8px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b15a8714",
+          "name": "dsh.raw.size.px34",
+          "type": "sizing",
+          "value": "34px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b173c8d9",
+          "name": "dsh.raw.size.px144",
+          "type": "sizing",
+          "value": "144px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b18d3699",
+          "name": "dsh.raw.size.px360",
+          "type": "sizing",
+          "value": "360px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b1a376c6",
+          "name": "dsh.raw.line.height.px20",
+          "type": "dimension",
+          "value": "20px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b1d94b2f",
+          "name": "dsh.raw.color.menu-material-light",
+          "type": "color",
+          "value": "rgba(248,249,250,0.58)"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b1e78ce1",
+          "name": "dsh.raw.color.menu-material-dark",
+          "type": "color",
+          "value": "rgba(67,69,74,0.45)"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b1f3e374",
+          "name": "dsh.raw.color.menu-border-l1-light",
+          "type": "color",
+          "value": "rgba(0,0,0,0.04)"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b1ff5643",
+          "name": "dsh.raw.color.menu-border-l1-dark",
+          "type": "color",
+          "value": "rgba(255,255,255,0.06)"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b20c24c1",
+          "name": "dsh.raw.color.menu-shadow-soft",
+          "type": "color",
+          "value": "#0000000A"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b21801a1",
+          "name": "dsh.raw.color.menu-shadow-wide",
+          "type": "color",
+          "value": "#0000000D"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2294b7d",
+          "name": "dsh.raw.shadow.menu-light",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0px",
+              "offsetY": "0px",
+              "blur": "0px",
+              "spread": "0.5px",
+              "color": "{dsh.raw.color.menu-border-l1-light}",
+              "inset": false
+            },
+            {
+              "offsetX": "0px",
+              "offsetY": "3px",
+              "blur": "8px",
+              "spread": "0px",
+              "color": "{dsh.raw.color.menu-shadow-soft}",
+              "inset": false
+            },
+            {
+              "offsetX": "0px",
+              "offsetY": "0px",
+              "blur": "20px",
+              "spread": "0px",
+              "color": "{dsh.raw.color.menu-shadow-wide}",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2619197",
+          "name": "dsh.raw.shadow.menu-dark",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0px",
+              "offsetY": "0px",
+              "blur": "0px",
+              "spread": "0.5px",
+              "color": "{dsh.raw.color.menu-border-l1-dark}",
+              "inset": false
+            },
+            {
+              "offsetX": "0px",
+              "offsetY": "3px",
+              "blur": "8px",
+              "spread": "0px",
+              "color": "{dsh.raw.color.menu-shadow-soft}",
+              "inset": false
+            },
+            {
+              "offsetX": "0px",
+              "offsetY": "0px",
+              "blur": "20px",
+              "spread": "0px",
+              "color": "{dsh.raw.color.menu-shadow-wide}",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9558638e08",
+          "name": "dsh.raw.dimension.px40",
+          "type": "dimension",
+          "value": "40px"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e1e3b62ba1",
+          "name": "dsh.raw.color.c295cc8",
+          "type": "color",
+          "value": "#295CC8"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e1e3c06725",
+          "name": "dsh.raw.color.cc01010",
+          "type": "color",
+          "value": "#C01010"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e1e3ca3e0c",
+          "name": "dsh.raw.color.c197a38",
+          "type": "color",
+          "value": "#197A38"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e1e3d497fc",
+          "name": "dsh.raw.color.c956000",
+          "type": "color",
+          "value": "#956000"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e1e3dcb3af",
+          "name": "dsh.raw.color.cbe245b",
+          "type": "color",
+          "value": "#BE245B"
+        }
+      ]
+    },
+    {
+      "name": "semantic",
+      "active": true,
+      "tokens": [
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf0b7531",
+          "name": "dsh.radius.xs",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px4}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf137bd8",
+          "name": "dsh.radius.sm",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px8}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf1724f9",
+          "name": "dsh.radius.md",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px12}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf1acd5b",
+          "name": "dsh.radius.lg",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px16}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf1ead84",
+          "name": "dsh.radius.xl",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px20}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf22c91e",
+          "name": "dsh.radius.panel",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px28}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf26d229",
+          "name": "dsh.font.text.family",
+          "type": "fontFamilies",
+          "value": [
+            "{dsh.raw.font.preview.ui}"
+          ]
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf2b05ea",
+          "name": "dsh.font.code.family",
+          "type": "fontFamilies",
+          "value": [
+            "{dsh.raw.font.preview.code}"
+          ]
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf2fbb66",
+          "name": "dsh.font.text.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.ui}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf35a9c2",
+          "name": "dsh.font.code.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.code}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4adf3a2ac3",
+          "name": "dsh.focus.width",
+          "type": "borderWidth",
+          "value": "{dsh.raw.focus.width}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a88323c6",
+          "name": "dsh.button.md.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px36}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a888ab4b",
+          "name": "dsh.button.sm.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px28}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a88c9944",
+          "name": "dsh.button.md.padding.inline",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px14}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a890a774",
+          "name": "dsh.button.sm.padding.inline",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px10}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a894bcfc",
+          "name": "dsh.button.padding.block",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px0}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a89943fd",
+          "name": "dsh.button.gap",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px4}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a89e9738",
+          "name": "dsh.button.outline.width",
+          "type": "borderWidth",
+          "value": "{dsh.raw.border.width.half}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8a258d0",
+          "name": "dsh.button.opacity.default",
+          "type": "opacity",
+          "value": "{dsh.raw.opacity.p100}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8a7c80e",
+          "name": "dsh.button.opacity.disabled",
+          "type": "opacity",
+          "value": "{dsh.raw.opacity.p40}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8aca522",
+          "name": "dsh.font.button.md.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.ui}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8b3fc28",
+          "name": "dsh.font.button.sm.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.px12}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8bcaf60",
+          "name": "dsh.button.md.line.height",
+          "type": "dimension",
+          "value": "{dsh.raw.line.height.px22}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64a8c77bae",
+          "name": "dsh.button.sm.line.height",
+          "type": "dimension",
+          "value": "{dsh.raw.line.height.px18}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf77a5c51",
+          "name": "presentation.border.width",
+          "type": "borderWidth",
+          "value": "{presentation.raw.border.width.one}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7845694",
+          "name": "presentation.radius.sample",
+          "type": "borderRadius",
+          "value": "{dsh.raw.radius.px8}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf78ebbc7",
+          "name": "presentation.guide.offset",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px4}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046b65c93",
+          "name": "stateDot.size.dot.slot",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px10}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046b9bf26",
+          "name": "stateDot.size.dot.core",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119bddcd9",
+          "name": "disclosure.row.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px24}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119d5146b",
+          "name": "disclosure.leading.size",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px16}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119db669a",
+          "name": "disclosure.glyph.size",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px14}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119e17ca1",
+          "name": "disclosure.leading.gap",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119e76038",
+          "name": "disclosure.font.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.px13}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9119eeb5da",
+          "name": "disclosure.line.height",
+          "type": "dimension",
+          "value": "{dsh.raw.line.height.px24}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea93ba660c24",
+          "name": "stateDot.size.ongoing.slot",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px14}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b28a8774",
+          "name": "menu.item.font.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.px13}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b296ae39",
+          "name": "menu.item.line.height",
+          "type": "dimension",
+          "value": "{dsh.raw.line.height.px20}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2a374a7",
+          "name": "menu.item.padding.inline",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px8}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2bde8b9",
+          "name": "menu.item.padding.block",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2c59bf2",
+          "name": "menu.item.gap",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2ce08de",
+          "name": "menu.item.min.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px34}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2d4fb84",
+          "name": "menu.item.opacity.disabled",
+          "type": "opacity",
+          "value": "{dsh.raw.opacity.p40}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2dd6436",
+          "name": "menu.list.padding",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px4}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2e40c1b",
+          "name": "menu.list.min.width",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px144}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2ebc827",
+          "name": "menu.list.max.width",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px360}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2f272d8",
+          "name": "menu.surface.backdrop.blur",
+          "type": "dimension",
+          "value": "{dsh.raw.dimension.px40}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea96fd290dbe",
+          "name": "menu.item.opacity.default",
+          "type": "opacity",
+          "value": "{dsh.raw.opacity.p100}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaadfcf6fbf",
+          "name": "dsh.layout.spacing.compact",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px8}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaadfdd577b",
+          "name": "dsh.layout.spacing.related",
+          "type": "spacing",
+          "value": "12px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaadfe8505b",
+          "name": "dsh.layout.spacing.panel",
+          "type": "spacing",
+          "value": "16px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaadffc1031",
+          "name": "dsh.layout.spacing.section",
+          "type": "spacing",
+          "value": "24px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaae00dfed2",
+          "name": "dsh.layout.spacing.chat",
+          "type": "spacing",
+          "value": "32px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaae025c7bd",
+          "name": "dsh.font.weight.heading",
+          "type": "fontWeights",
+          "value": "600"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaaae036a424",
+          "name": "dsh.font.weight.body",
+          "type": "fontWeights",
+          "value": "400"
+        }
+      ]
+    },
+    {
+      "name": "modes/light",
+      "active": true,
+      "tokens": [
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af33b25e6",
+          "name": "dsh.color.bg.base",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af33c8e99",
+          "name": "dsh.color.bg.layer.1",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af33e98c5",
+          "name": "dsh.color.bg.layer.2",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af340cedb",
+          "name": "dsh.color.text.primary",
+          "type": "color",
+          "value": "{dsh.raw.color.c0f1115}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af34384c4",
+          "name": "dsh.color.text.secondary",
+          "type": "color",
+          "value": "{dsh.raw.color.c61666b}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af345e162",
+          "name": "dsh.color.text.tertiary",
+          "type": "color",
+          "value": "{dsh.raw.color.c81858c}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af3492a83",
+          "name": "dsh.color.border.layer.2",
+          "type": "color",
+          "value": "{dsh.raw.color.c0000001a}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af34b5db4",
+          "name": "dsh.color.interaction.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.c2631480f}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af34e5b11",
+          "name": "dsh.color.action.primary",
+          "type": "color",
+          "value": "{dsh.raw.color.c4176e6}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af3513c8b",
+          "name": "dsh.color.document.selection",
+          "type": "color",
+          "value": "{dsh.raw.color.c3b82f666}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b6f088ca",
+          "name": "dsh.color.button.primary.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.c0f1115}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b6f3ee05",
+          "name": "dsh.color.button.primary.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.c43454a}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b6f7be7e",
+          "name": "dsh.color.button.primary.text",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b6fb0467",
+          "name": "dsh.color.button.toolbar.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.c54555780}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b6ff7470",
+          "name": "dsh.color.button.toolbar.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.c54555799}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b702c2bb",
+          "name": "dsh.color.interaction.active",
+          "type": "color",
+          "value": "{dsh.raw.color.c2631481a}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b7063644",
+          "name": "dsh.color.border.layer.3",
+          "type": "color",
+          "value": "{dsh.raw.color.c0000001f}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b70ab2d9",
+          "name": "dsh.color.focus.ring",
+          "type": "color",
+          "value": "{dsh.raw.color.c4176e6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7966089",
+          "name": "presentation.color.canvas",
+          "type": "color",
+          "value": "{presentation.raw.color.ccbd2dc}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7b731f3",
+          "name": "presentation.color.guide",
+          "type": "color",
+          "value": "{dsh.raw.color.c61666b}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046bd7110",
+          "name": "stateDot.color.success",
+          "type": "color",
+          "value": "{dsh.raw.color.c22c55e}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046c2d7a5",
+          "name": "stateDot.color.warning",
+          "type": "color",
+          "value": "{dsh.raw.color.cf59e0b}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046c9525c",
+          "name": "stateDot.color.error",
+          "type": "color",
+          "value": "{dsh.raw.color.cec1313}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046d001f3",
+          "name": "stateDot.color.idle",
+          "type": "color",
+          "value": "{dsh.raw.color.cd4d4d4}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b233992c",
+          "name": "menu.surface.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.menu-material-light}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b23ddd90",
+          "name": "menu.surface.border.l1",
+          "type": "color",
+          "value": "{dsh.raw.color.menu-border-l1-light}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b2485934",
+          "name": "menu.surface.elevation",
+          "type": "shadow",
+          "value": "{dsh.raw.shadow.menu-light}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada847eb0a",
+          "name": "learn.input.border",
+          "type": "color",
+          "value": "#00000029"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada84ac9b1",
+          "name": "learn.input.placeholder",
+          "type": "color",
+          "value": "{dsh.raw.color.c61666b}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd8b3d57",
+          "name": "learn.choice.color.switch.thumb.off",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfbee695",
+          "name": "learn.code-block.surface",
+          "type": "color",
+          "value": "#F9FAFB"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfc3b290",
+          "name": "learn.code-block.banner",
+          "type": "color",
+          "value": "#F9FAFB"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfc7f83c",
+          "name": "learn.code-block.inline.surface",
+          "type": "color",
+          "value": "#FAFAFA"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadfea8151f",
+          "name": "learn.code-block.inline.border",
+          "type": "color",
+          "value": "#0000000A"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0598731bc",
+          "name": "learn.tabs.track.fill",
+          "type": "color",
+          "value": "#F5F6F7"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab059958170",
+          "name": "learn.tabs.indicator.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b237f13d",
+          "name": "learn.code-block.syntax.keyword",
+          "type": "color",
+          "value": "{dsh.raw.color.cbe245b}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b242ffad",
+          "name": "learn.code-block.syntax.string",
+          "type": "color",
+          "value": "{dsh.raw.color.c197a38}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b24b7b0c",
+          "name": "learn.code-block.syntax.function",
+          "type": "color",
+          "value": "#6741D9"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb22724e417f",
+          "name": "learn.tabs.control.elevation.stroke",
+          "type": "color",
+          "value": "#00000029"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb28ee5f1643",
+          "name": "learn.tabs.control.elevation.complete",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#00000029",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "4",
+              "blur": "16",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "24",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb28f3608405",
+          "name": "learn.reference.activation.link",
+          "type": "color",
+          "value": "{dsh.raw.color.c295cc8}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb29ef6985df",
+          "name": "learn.lesson-text.quote.border",
+          "type": "color",
+          "value": "{dsh.raw.color.cadb2b8}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2ad8c0faab",
+          "name": "learn.overlays.tooltip.bg",
+          "type": "color",
+          "value": "{dsh.raw.color.c2c2c2e}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2ad8c71591",
+          "name": "learn.overlays.tooltip.key.bg",
+          "type": "color",
+          "value": "#525254"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2bace6a211",
+          "name": "learn.choice.radio.border.color",
+          "type": "color",
+          "value": "{dsh.color.text.secondary}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4d7c3820",
+          "name": "learn.overlays.toast.bg",
+          "type": "color",
+          "value": "#353638"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4d87aaba",
+          "name": "learn.overlays.toast.label",
+          "type": "color",
+          "value": "#FFFFFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4d916005",
+          "name": "learn.overlays.toast.action",
+          "type": "color",
+          "value": "#7AAAFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb34d06f17c8",
+          "name": "learn.overlays.elevation.prominent",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#00000029",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "3",
+              "blur": "8",
+              "spread": "0",
+              "color": "#0000000A",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "20",
+              "spread": "0",
+              "color": "#0000000D",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb35087188bc",
+          "name": "learn.overlays.modal.mask",
+          "type": "color",
+          "value": "#0000003D"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb35a5d14262",
+          "name": "learn.overlays.elevation.panel",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#00000029",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "3",
+              "blur": "8",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "16",
+              "spread": "0",
+              "color": "#00000005",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf7857e3",
+          "name": "learn.progress.tag.outline.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.c61666b}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf807e9a",
+          "name": "learn.progress.tag.solid.fg",
+          "type": "color",
+          "value": "#FFFFFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf878f19",
+          "name": "learn.progress.tag.neutral.fg",
+          "type": "color",
+          "value": "#61666B"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf8fdd6f",
+          "name": "learn.progress.tag.quiet.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.c61666b}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf9724ff",
+          "name": "learn.progress.tag.success.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.c197a38}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf9f13ac",
+          "name": "learn.progress.tag.info.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.c295cc8}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfaa0ae8",
+          "name": "learn.progress.tag.warning.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.c956000}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfb55e77",
+          "name": "learn.progress.tag.danger.fg",
+          "type": "color",
+          "value": "{dsh.raw.color.cc01010}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfbe6e54",
+          "name": "learn.progress.tag.solid.bg",
+          "type": "color",
+          "value": "#0F1115"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfc5f2d7",
+          "name": "learn.progress.tag.neutral.bg",
+          "type": "color",
+          "value": "#F5F6F7"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfcd08d9",
+          "name": "learn.progress.tag.success.bg",
+          "type": "color",
+          "value": "rgba(34,197,94,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfd402da",
+          "name": "learn.progress.tag.info.bg",
+          "type": "color",
+          "value": "rgba(65,118,230,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfdacf4c",
+          "name": "learn.progress.tag.warning.bg",
+          "type": "color",
+          "value": "rgba(245,158,11,0.12)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfe27bbc",
+          "name": "learn.progress.tag.danger.bg",
+          "type": "color",
+          "value": "rgba(236,19,19,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfe998ca",
+          "name": "learn.progress.tag.outline.border",
+          "type": "color",
+          "value": "#00000029"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e8abe6a",
+          "name": "learn.progress.pill.fg.inactive",
+          "type": "color",
+          "value": "#61666B"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e90827b",
+          "name": "learn.progress.pill.fg.active",
+          "type": "color",
+          "value": "#0F1115"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e96646d",
+          "name": "learn.progress.pill.bg.inactive",
+          "type": "color",
+          "value": "#FFFFFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e9ba227",
+          "name": "learn.progress.pill.bg.active",
+          "type": "color",
+          "value": "#EBEEF2"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440ea0d1bc",
+          "name": "learn.progress.pill.bg.hover",
+          "type": "color",
+          "value": "rgba(38,49,72,0.06)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440ea5dc27",
+          "name": "learn.progress.pill.active.border",
+          "type": "color",
+          "value": "#979DA6"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e27ff70460",
+          "name": "dsh.color.text.accent",
+          "type": "color",
+          "value": "{dsh.raw.color.c295cc8}"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e28009122e",
+          "name": "dsh.color.text.error",
+          "type": "color",
+          "value": "{dsh.raw.color.cc01010}"
+        }
+      ]
+    },
+    {
+      "name": "modes/dark",
+      "active": false,
+      "tokens": [
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af352de7f",
+          "name": "dsh.color.bg.base",
+          "type": "color",
+          "value": "{dsh.raw.color.c151517}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af353c64e",
+          "name": "dsh.color.bg.layer.1",
+          "type": "color",
+          "value": "{dsh.raw.color.c232324}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af3568d41",
+          "name": "dsh.color.bg.layer.2",
+          "type": "color",
+          "value": "{dsh.raw.color.c2c2c2e}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af357a9d5",
+          "name": "dsh.color.text.primary",
+          "type": "color",
+          "value": "{dsh.raw.color.cf9fafb}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af35912c0",
+          "name": "dsh.color.text.secondary",
+          "type": "color",
+          "value": "{dsh.raw.color.ccfd3d6}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af35aa5e3",
+          "name": "dsh.color.text.tertiary",
+          "type": "color",
+          "value": "{dsh.raw.color.cadb2b8}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af35cead8",
+          "name": "dsh.color.border.layer.2",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff1f}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af35e9bd1",
+          "name": "dsh.color.interaction.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff14}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af360e250",
+          "name": "dsh.color.action.primary",
+          "type": "color",
+          "value": "{dsh.raw.color.c7aaaff}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea4af3639857",
+          "name": "dsh.color.document.selection",
+          "type": "color",
+          "value": "{dsh.raw.color.c3b82f666}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b70d0317",
+          "name": "dsh.color.button.primary.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.cf9fafb}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b710ce79",
+          "name": "dsh.color.button.primary.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.cebeef2}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b7137ba6",
+          "name": "dsh.color.button.primary.text",
+          "type": "color",
+          "value": "{dsh.raw.color.c0f1115}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b716dd19",
+          "name": "dsh.color.button.toolbar.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.c54555780}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b71d0b97",
+          "name": "dsh.color.button.toolbar.hover",
+          "type": "color",
+          "value": "{dsh.raw.color.c54555799}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b724a2fa",
+          "name": "dsh.color.interaction.active",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff24}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b72c8e5f",
+          "name": "dsh.color.border.layer.3",
+          "type": "color",
+          "value": "{dsh.raw.color.cffffff29}"
+        },
+        {
+          "id": "585ce1b5-f426-8075-8008-ea64b734a3be",
+          "name": "dsh.color.focus.ring",
+          "type": "color",
+          "value": "{dsh.raw.color.c7aaaff}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf79e7e20",
+          "name": "presentation.color.canvas",
+          "type": "color",
+          "value": "{presentation.raw.color.c333840}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea8cf7bcb8e6",
+          "name": "presentation.color.guide",
+          "type": "color",
+          "value": "{dsh.raw.color.cadb2b8}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046c0330e",
+          "name": "stateDot.color.success",
+          "type": "color",
+          "value": "{dsh.raw.color.c22c55e}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046c645f6",
+          "name": "stateDot.color.warning",
+          "type": "color",
+          "value": "{dsh.raw.color.cf59e0b}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046cced60",
+          "name": "stateDot.color.error",
+          "type": "color",
+          "value": "{dsh.raw.color.cf25a5a}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea9046d30011",
+          "name": "stateDot.color.idle",
+          "type": "color",
+          "value": "{dsh.raw.color.c545557}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b26ad24e",
+          "name": "menu.surface.fill",
+          "type": "color",
+          "value": "{dsh.raw.color.menu-material-dark}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b274e665",
+          "name": "menu.surface.border.l1",
+          "type": "color",
+          "value": "{dsh.raw.color.menu-border-l1-dark}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-ea94b27f0d55",
+          "name": "menu.surface.elevation",
+          "type": "shadow",
+          "value": "{dsh.raw.shadow.menu-dark}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada84caab1",
+          "name": "learn.input.border",
+          "type": "color",
+          "value": "#FFFFFF33"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada84e1a32",
+          "name": "learn.input.placeholder",
+          "type": "color",
+          "value": "{dsh.color.text.tertiary}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd8f433b",
+          "name": "learn.choice.color.switch.thumb.off",
+          "type": "color",
+          "value": "{dsh.raw.color.cadb2b8}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfc17f16",
+          "name": "learn.code-block.surface",
+          "type": "color",
+          "value": "#1B1B1C"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfc5e2b3",
+          "name": "learn.code-block.banner",
+          "type": "color",
+          "value": "#2C2C2E"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfc9ef13",
+          "name": "learn.code-block.inline.surface",
+          "type": "color",
+          "value": "#292929"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadfeab65d1",
+          "name": "learn.code-block.inline.border",
+          "type": "color",
+          "value": "#FFFFFF0F"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0598d0356",
+          "name": "learn.tabs.track.fill",
+          "type": "color",
+          "value": "#353536"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0599cf01a",
+          "name": "learn.tabs.indicator.fill",
+          "type": "color",
+          "value": "#353536"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b253479d",
+          "name": "learn.code-block.syntax.keyword",
+          "type": "color",
+          "value": "#FAA2C1"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b259e81e",
+          "name": "learn.code-block.syntax.string",
+          "type": "color",
+          "value": "#69DB7C"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0b26231b2",
+          "name": "learn.code-block.syntax.function",
+          "type": "color",
+          "value": "#B197FC"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb227254058b",
+          "name": "learn.tabs.control.elevation.stroke",
+          "type": "color",
+          "value": "#ffffff33"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb28f364c7dd",
+          "name": "learn.reference.activation.link",
+          "type": "color",
+          "value": "{dsh.raw.color.c7aaaff}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb28f6412d7a",
+          "name": "learn.tabs.control.elevation.complete",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#FFFFFF33",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "4",
+              "blur": "16",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "24",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb29ef717d89",
+          "name": "learn.lesson-text.quote.border",
+          "type": "color",
+          "value": "{dsh.raw.color.c81858c}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2ad8cf1ec5",
+          "name": "learn.overlays.tooltip.bg",
+          "type": "color",
+          "value": "{dsh.raw.color.c43454a}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2ad8d22e50",
+          "name": "learn.overlays.tooltip.key.bg",
+          "type": "color",
+          "value": "#65666B"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2baceb1a54",
+          "name": "learn.choice.radio.border.color",
+          "type": "color",
+          "value": "{dsh.color.text.secondary}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4d9c30e0",
+          "name": "learn.overlays.toast.bg",
+          "type": "color",
+          "value": "#43454A"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4da5529c",
+          "name": "learn.overlays.toast.label",
+          "type": "color",
+          "value": "#FFFFFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb2c4daf0b6f",
+          "name": "learn.overlays.toast.action",
+          "type": "color",
+          "value": "#7AAAFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb34dc3363a8",
+          "name": "learn.overlays.elevation.prominent",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#FFFFFF33",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "3",
+              "blur": "8",
+              "spread": "0",
+              "color": "#0000000A",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "20",
+              "spread": "0",
+              "color": "#0000000D",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3513af2a02",
+          "name": "learn.overlays.modal.mask",
+          "type": "color",
+          "value": "#00000080"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb35abd9c1ca",
+          "name": "learn.overlays.elevation.panel",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "0",
+              "spread": "0.5",
+              "color": "#FFFFFF33",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "3",
+              "blur": "8",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "16",
+              "spread": "0",
+              "color": "#00000005",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf7cb493",
+          "name": "learn.progress.tag.outline.fg",
+          "type": "color",
+          "value": "#ADB2B8"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf841dc3",
+          "name": "learn.progress.tag.solid.fg",
+          "type": "color",
+          "value": "#353638"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf8ba104",
+          "name": "learn.progress.tag.neutral.fg",
+          "type": "color",
+          "value": "#CFD3D6"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf93bd16",
+          "name": "learn.progress.tag.quiet.fg",
+          "type": "color",
+          "value": "#ADB2B8"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf9b8bb7",
+          "name": "learn.progress.tag.success.fg",
+          "type": "color",
+          "value": "#22C55E"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfa29fe0",
+          "name": "learn.progress.tag.info.fg",
+          "type": "color",
+          "value": "#7AAAFF"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfaf62b9",
+          "name": "learn.progress.tag.warning.fg",
+          "type": "color",
+          "value": "#F59E0B"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfba8de2",
+          "name": "learn.progress.tag.danger.fg",
+          "type": "color",
+          "value": "#F25A5A"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfc2338a",
+          "name": "learn.progress.tag.solid.bg",
+          "type": "color",
+          "value": "#F9FAFB"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfc9a14f",
+          "name": "learn.progress.tag.neutral.bg",
+          "type": "color",
+          "value": "#353638"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfd09a82",
+          "name": "learn.progress.tag.success.bg",
+          "type": "color",
+          "value": "rgba(34,197,94,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfd7190b",
+          "name": "learn.progress.tag.info.bg",
+          "type": "color",
+          "value": "rgba(122,170,255,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfde86b5",
+          "name": "learn.progress.tag.warning.bg",
+          "type": "color",
+          "value": "rgba(245,158,11,0.12)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfe62853",
+          "name": "learn.progress.tag.danger.bg",
+          "type": "color",
+          "value": "rgba(242,90,90,0.10)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbfed05da",
+          "name": "learn.progress.tag.outline.border",
+          "type": "color",
+          "value": "#FFFFFF33"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e8da51e",
+          "name": "learn.progress.pill.fg.inactive",
+          "type": "color",
+          "value": "#CFD3D6"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e936bd3",
+          "name": "learn.progress.pill.fg.active",
+          "type": "color",
+          "value": "#F9FAFB"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e991807",
+          "name": "learn.progress.pill.bg.inactive",
+          "type": "color",
+          "value": "#2C2C2E"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e9e3e5f",
+          "name": "learn.progress.pill.bg.active",
+          "type": "color",
+          "value": "#43454A"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440ea36e7a",
+          "name": "learn.progress.pill.bg.hover",
+          "type": "color",
+          "value": "rgba(255,255,255,0.08)"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440ea86cc3",
+          "name": "learn.progress.pill.active.border",
+          "type": "color",
+          "value": "#81858C"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e280025a48",
+          "name": "dsh.color.text.accent",
+          "type": "color",
+          "value": "{dsh.raw.color.c7aaaff}"
+        },
+        {
+          "id": "87194412-274e-8058-8008-f5e280104cc2",
+          "name": "dsh.color.text.error",
+          "type": "color",
+          "value": "{dsh.raw.color.cf25a5a}"
+        }
+      ]
+    },
+    {
+      "name": "blocks/reference",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eaad74ed3fe6",
+          "name": "learn.reference.weight",
+          "type": "fontWeights",
+          "value": "500"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaad74f16c84",
+          "name": "learn.reference.preview.icon.size",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px14}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaad74f57217",
+          "name": "learn.reference.icon.gap",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px4}"
+        }
+      ]
+    },
+    {
+      "name": "blocks/input",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eaada83d4b05",
+          "name": "learn.input.height",
+          "type": "sizing",
+          "value": "32px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada842da00",
+          "name": "learn.input.padding.inline",
+          "type": "spacing",
+          "value": "8px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada8449a03",
+          "name": "learn.input.icon.gap",
+          "type": "spacing",
+          "value": "6px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaada8460142",
+          "name": "learn.input.border.width",
+          "type": "borderWidth",
+          "value": "0.5px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab13fac138a",
+          "name": "learn.input.textarea.height",
+          "type": "sizing",
+          "value": "96"
+        }
+      ]
+    },
+    {
+      "name": "blocks/choice",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd72afd0",
+          "name": "learn.choice.size.track.width",
+          "type": "sizing",
+          "value": "36"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd764f43",
+          "name": "learn.choice.size.track.height",
+          "type": "sizing",
+          "value": "20"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd780b99",
+          "name": "learn.choice.size.thumb",
+          "type": "sizing",
+          "value": "16"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd7a42e5",
+          "name": "learn.choice.radius.track",
+          "type": "borderRadius",
+          "value": "999"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd7d3bc6",
+          "name": "learn.choice.radius.thumb",
+          "type": "borderRadius",
+          "value": "999"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd805103",
+          "name": "learn.choice.inset.track",
+          "type": "spacing",
+          "value": "2"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbd82df4c",
+          "name": "learn.choice.opacity.disabled",
+          "type": "opacity",
+          "value": "0.5"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab01f35de4c",
+          "name": "learn.choice.size.checkbox",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px16}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab01f3890a7",
+          "name": "learn.choice.gap.checkbox",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px6}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab3ae8eac2b",
+          "name": "learn.choice.size.focus.width",
+          "type": "sizing",
+          "value": "44"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab3ae934bce",
+          "name": "learn.choice.size.focus.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px28}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb1e01b66ced",
+          "name": "learn.choice.radio.border.width",
+          "type": "borderWidth",
+          "value": "{presentation.raw.border.width.one}"
+        }
+      ]
+    },
+    {
+      "name": "blocks/code-block",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfb0e0e3",
+          "name": "learn.code-block.banner.font.size",
+          "type": "fontSizes",
+          "value": "11"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfb4b37a",
+          "name": "learn.code-block.banner.padding.block",
+          "type": "spacing",
+          "value": "9"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfb72084",
+          "name": "learn.code-block.banner.gap",
+          "type": "spacing",
+          "value": "12"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfb90af8",
+          "name": "learn.code-block.content.padding",
+          "type": "spacing",
+          "value": "16"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaadbfbb2e7b",
+          "name": "learn.code-block.inline.padding",
+          "type": "spacing",
+          "value": "5"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaae02637e9f",
+          "name": "learn.code-block.inline.body.font.size",
+          "type": "fontSizes",
+          "value": "12.25"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0125c990b",
+          "name": "learn.code-block.banner.padding.inline",
+          "type": "spacing",
+          "value": "{dsh.raw.spacing.px14}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0429322f3",
+          "name": "learn.code-block.gutter.gap",
+          "type": "spacing",
+          "value": "12"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab13fea8af0",
+          "name": "learn.code-block.inline.compact.padding",
+          "type": "spacing",
+          "value": "3"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab14013b53b",
+          "name": "learn.code-block.inline.compact.font.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.px13}"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb4be4d9ac9a",
+          "name": "learn.code-block.icon.copy.radius",
+          "type": "borderRadius",
+          "value": "1.75px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb4c0f90b47a",
+          "name": "learn.code-block.icon.copy.stroke.width",
+          "type": "borderWidth",
+          "value": "0.875px"
+        }
+      ]
+    },
+    {
+      "name": "blocks/tabs",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eaade7366f00",
+          "name": "learn.tabs.control.font.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.px13}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eaae19509145",
+          "name": "learn.tabs.control.disabled.opacity",
+          "type": "opacity",
+          "value": "{dsh.raw.opacity.p40}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0599ecde3",
+          "name": "learn.tabs.font.size",
+          "type": "fontSizes",
+          "value": "{dsh.raw.font.size.ui}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab059a270d6",
+          "name": "learn.tabs.item.height",
+          "type": "sizing",
+          "value": "{dsh.raw.size.px34}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab059a49067",
+          "name": "learn.tabs.border.width",
+          "type": "borderWidth",
+          "value": "{dsh.raw.border.width.half}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab12ddb7518",
+          "name": "learn.tabs.padding.inline",
+          "type": "spacing",
+          "value": "12px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab1a8079c9a",
+          "name": "learn.tabs.control.elevation.soft",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "4",
+              "blur": "16",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "24",
+              "spread": "0",
+              "color": "#00000008",
+              "inset": false
+            }
+          ]
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab2a706fd4e",
+          "name": "learn.tabs.control.gap",
+          "type": "spacing",
+          "value": "2"
+        }
+      ]
+    },
+    {
+      "name": "blocks/overlays",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a7397cf",
+          "name": "learn.overlays.modal.gap",
+          "type": "spacing",
+          "value": "20px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a7ad9f6",
+          "name": "learn.overlays.modal.inset",
+          "type": "spacing",
+          "value": "24px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a7d26b6",
+          "name": "learn.overlays.modal.header.top",
+          "type": "spacing",
+          "value": "22px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a7f9dcf",
+          "name": "learn.overlays.modal.header.end",
+          "type": "spacing",
+          "value": "14px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a842b8f",
+          "name": "learn.overlays.modal.header.bottom",
+          "type": "spacing",
+          "value": "12px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a86a80c",
+          "name": "learn.overlays.modal.title.size",
+          "type": "fontSizes",
+          "value": "16px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a895d03",
+          "name": "learn.overlays.modal.title.weight",
+          "type": "fontWeights",
+          "value": "500"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a8c8c79",
+          "name": "learn.overlays.modal.width",
+          "type": "sizing",
+          "value": "380px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a8f2873",
+          "name": "learn.overlays.tooltip.padding.block",
+          "type": "spacing",
+          "value": "3px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a928337",
+          "name": "learn.overlays.tooltip.padding.inline",
+          "type": "spacing",
+          "value": "7px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab02a950bb8",
+          "name": "learn.overlays.tooltip.size",
+          "type": "fontSizes",
+          "value": "13px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0efa08f5d",
+          "name": "learn.overlays.risk.width",
+          "type": "sizing",
+          "value": "440px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0efa8f514",
+          "name": "learn.overlays.risk.gap",
+          "type": "spacing",
+          "value": "10px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0eface084",
+          "name": "learn.overlays.risk.ack.top",
+          "type": "spacing",
+          "value": "20px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0efb25d38",
+          "name": "learn.overlays.toast.padding.block",
+          "type": "spacing",
+          "value": "12px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0efb6a52e",
+          "name": "learn.overlays.toast.padding.inline",
+          "type": "spacing",
+          "value": "16px"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab19641735f",
+          "name": "learn.overlays.hovercard.width",
+          "type": "sizing",
+          "value": "244"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb352cabf5bd",
+          "name": "learn.overlays.elevation.toast",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "1",
+              "spread": "0",
+              "color": "#00000033",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "0",
+              "blur": "4",
+              "spread": "0",
+              "color": "#00000005",
+              "inset": false
+            },
+            {
+              "offsetX": "0",
+              "offsetY": "12",
+              "blur": "32",
+              "spread": "0",
+              "color": "#00000014",
+              "inset": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "blocks/lesson-text",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eab044813562",
+          "name": "learn.lesson-text.h1.size",
+          "type": "fontSizes",
+          "value": "21"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab04483c1e6",
+          "name": "learn.lesson-text.h2.size",
+          "type": "fontSizes",
+          "value": "19"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab04488f696",
+          "name": "learn.lesson-text.h3.size",
+          "type": "fontSizes",
+          "value": "18"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0448b030a",
+          "name": "learn.lesson-text.heading.large.weight",
+          "type": "fontWeights",
+          "value": "700"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab0448d0231",
+          "name": "learn.lesson-text.block.margin",
+          "type": "spacing",
+          "value": "16"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab044905b5a",
+          "name": "learn.lesson-text.heading.large.margin",
+          "type": "spacing",
+          "value": "32"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab15e712e27",
+          "name": "learn.lesson-text.list.indent",
+          "type": "spacing",
+          "value": "18"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab15e77c7b0",
+          "name": "learn.lesson-text.link.weight",
+          "type": "fontWeights",
+          "value": "500"
+        }
+      ]
+    },
+    {
+      "name": "blocks/media",
+      "active": true,
+      "tokens": [
+        {
+          "id": "e24280e9-9035-8039-8008-eab2126c839e",
+          "name": "learn.media.padding",
+          "type": "spacing",
+          "value": "{dsh.layout.spacing.panel}"
+        },
+        {
+          "id": "e24280e9-9035-8039-8008-eab2127028e1",
+          "name": "learn.media.gap",
+          "type": "spacing",
+          "value": "{dsh.layout.spacing.related}"
+        }
+      ]
+    },
+    {
+      "name": "blocks/progress",
+      "active": true,
+      "tokens": [
+        {
+          "id": "644554f3-9c28-803f-8008-eb296f3c35f9",
+          "name": "learn.progress.tag.font.size",
+          "type": "fontSizes",
+          "value": "11"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf626425",
+          "name": "learn.progress.tag.radius",
+          "type": "borderRadius",
+          "value": "999px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf67be9a",
+          "name": "learn.progress.tag.padding.inline",
+          "type": "spacing",
+          "value": "8px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf6bec27",
+          "name": "learn.progress.tag.padding.block",
+          "type": "spacing",
+          "value": "1px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf6fb872",
+          "name": "learn.progress.tag.border.width",
+          "type": "borderWidth",
+          "value": "0.5px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb3cbf7340e5",
+          "name": "learn.progress.tag.font.weight",
+          "type": "fontWeights",
+          "value": "500"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e71b45d",
+          "name": "learn.progress.pill.height",
+          "type": "sizing",
+          "value": "24px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e773030",
+          "name": "learn.progress.pill.padding.inline",
+          "type": "spacing",
+          "value": "8px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e7aacd2",
+          "name": "learn.progress.pill.gap",
+          "type": "spacing",
+          "value": "4px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e82961e",
+          "name": "learn.progress.pill.font.size",
+          "type": "fontSizes",
+          "value": "12"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e85631f",
+          "name": "learn.progress.pill.font.weight",
+          "type": "fontWeights",
+          "value": "400"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440e88160e",
+          "name": "learn.progress.pill.radius",
+          "type": "borderRadius",
+          "value": "999px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb440eaafcec",
+          "name": "learn.progress.pill.active.elevation",
+          "type": "shadow",
+          "value": [
+            {
+              "offsetX": "0px",
+              "offsetY": "0px",
+              "blur": "0px",
+              "spread": "1px",
+              "color": "{learn.progress.pill.active.border}",
+              "inset": true
+            }
+          ]
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb4955eaff6b",
+          "name": "learn.progress.pill.active.border.width",
+          "type": "borderWidth",
+          "value": "1px"
+        },
+        {
+          "id": "644554f3-9c28-803f-8008-eb4a46544318",
+          "name": "learn.progress.pill.preview.shadow.none",
+          "type": "shadow",
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "ready-kit/antd-typography",
+      "active": true,
+      "tokens": [
+        {
+          "id": "925637fb-a6f8-8043-8008-ec9bf75c65f4",
+          "name": "font.size.sm",
+          "type": "fontSizes",
+          "value": "12"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ec9bf7614d41",
+          "name": "font.size.lg",
+          "type": "fontSizes",
+          "value": "16"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ec9bf765aaf9",
+          "name": "font.size.heading.4",
+          "type": "fontSizes",
+          "value": "20"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ec9bf769fc04",
+          "name": "font.size.heading.3",
+          "type": "fontSizes",
+          "value": "24"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ec9bf76f2721",
+          "name": "font.size.heading.2",
+          "type": "fontSizes",
+          "value": "30"
+        }
+      ]
+    },
+    {
+      "name": "reference/stepik-exact",
+      "active": true,
+      "tokens": [
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbd188118d8",
+          "name": "reference.stepik.font.family",
+          "type": "fontFamilies",
+          "value": [
+            "Roboto"
+          ]
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbd1882fa23",
+          "name": "reference.stepik.heading.size",
+          "type": "fontSizes",
+          "value": "32"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbd18849432",
+          "name": "reference.stepik.font.weight.strong",
+          "type": "fontWeights",
+          "value": "700"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbd1886e838",
+          "name": "reference.stepik.code.size",
+          "type": "fontSizes",
+          "value": "14.4"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbd1888feb8",
+          "name": "reference.stepik.pin.radius",
+          "type": "borderRadius",
+          "value": "2"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbeaa1978bc",
+          "name": "reference.stepik.color.featured",
+          "type": "color",
+          "value": "#EEF2FF"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbeaa1d8a13",
+          "name": "reference.stepik.color.navigation.light",
+          "type": "color",
+          "value": "#FAFAFC"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbfe727271f",
+          "name": "reference.stepik.radius.zero",
+          "type": "borderRadius",
+          "value": "0"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecbfe72b20d4",
+          "name": "reference.stepik.color.divider",
+          "type": "color",
+          "value": "#DDDDDD"
+        },
+        {
+          "id": "925637fb-a6f8-8043-8008-ecc0598915ac",
+          "name": "reference.stepik.color.accent",
+          "type": "color",
+          "value": "#295CC8"
+        },
+        {
+          "id": "12e6feeb-b396-80f8-8008-f1b941eff720",
+          "name": "reference.stepik.task.error.frame",
+          "type": "color",
+          "value": "#FFF1EE"
+        },
+        {
+          "id": "12e6feeb-b396-80f8-8008-f1b9420885a5",
+          "name": "reference.stepik.task.error.banner",
+          "type": "color",
+          "value": "#FDF0ED"
+        },
+        {
+          "id": "12e6feeb-b396-80f8-8008-f1b9422189c5",
+          "name": "reference.stepik.task.error.icon",
+          "type": "color",
+          "value": "#B53227"
+        },
+        {
+          "id": "12e6feeb-b396-80f8-8008-f1b942398624",
+          "name": "reference.stepik.task.action.green",
+          "type": "color",
+          "value": "#6DA65F"
+        }
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0e6ff630",
+      "name": "regular-circle",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0e6ff62d"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52e8b80bd9",
+      "name": "Programming=Editor",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb10ceac08f0"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe061df1cf",
+      "name": "solid-thumbtack",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe061df1cc"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab09efeab89",
+      "name": "Original",
+      "path": "Learn / LessonDiagram / Learn / LessonDiagram",
+      "mainId": "e24280e9-9035-8039-8008-eab08472ee67"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea84a1178cc2",
+      "name": "Variant=Outline, Size=Md, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea8419640e8c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea820cbefc73",
+      "name": "Variant=Primary, Size=Sm, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea81c0f10bfb"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab14ba38b19",
+      "name": "Loaded",
+      "path": "Learn / LessonSlides / Learn / LessonSlides",
+      "mainId": "e24280e9-9035-8039-8008-eab124580247"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea84f1e586d4",
+      "name": "Variant=Outline, Size=Md, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea84d44ab224"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1645ebf89",
+      "name": "InlineCode=Compact",
+      "path": "SDK / MarkdownText / SDK / MarkdownText",
+      "mainId": "e24280e9-9035-8039-8008-eab14be24639"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb113f1de081",
+      "name": "Type=Gaps, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb11239cf792"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2d50a004c0",
+      "name": "State=Checking",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb2cf788ac20"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab31c1b5c1e",
+      "name": "Checked=False",
+      "path": "Learn / SwitchSetting",
+      "mainId": "e24280e9-9035-8039-8008-eab30b555769"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab037b98ebd",
+      "name": "Header=Hidden, Lines=Plain",
+      "path": "SDK / CodeBlock",
+      "mainId": "e24280e9-9035-8039-8008-eab02ceb1314"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab07f8e17f5",
+      "name": "Header=Visible, Lines=Numbered",
+      "path": "SDK / CodeBlock",
+      "mainId": "e24280e9-9035-8039-8008-eab0568605b2"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadb79dbe41",
+      "name": "State=FocusKeyboard, Value=Unselected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eaada681a431"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1922c95f12",
+      "name": "Quote draft",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "644554f3-9c28-803f-8008-eb1905966ea7"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea829bc05f2e",
+      "name": "Variant=Primary, Size=Sm, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea823749762b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab22e2f5b7f",
+      "name": "Checked=False, State=Focus",
+      "path": "Learn / Radio",
+      "mainId": "e24280e9-9035-8039-8008-eab20f3e533d"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadf2e6bc5d",
+      "name": "Selected=Theory",
+      "path": "SegmentedControl / SDK / SegmentedControl",
+      "mainId": "e24280e9-9035-8039-8008-eaadc13ad6c1"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb23133d810b",
+      "name": "State=LimitChanged",
+      "path": "Learn / AttemptPolicy",
+      "mainId": "644554f3-9c28-803f-8008-eb230369d259"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea972d657d44",
+      "name": "Content=Quote, State=Disabled",
+      "path": "MenuItem / MenuItem",
+      "mainId": "e24280e9-9035-8039-8008-ea9723d4a201"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1f479e1342",
+      "name": "Type=TextProblem, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb1f3943901c"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0e688c5c",
+      "name": "regular-file-lines",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0e688c59"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea84d434d67c",
+      "name": "Variant=Outline, Size=Md, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea84c2e92610"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1dd782f3c8",
+      "name": "Long",
+      "path": "Learn / MediaTranscript",
+      "mainId": "644554f3-9c28-803f-8008-eb1dd7459ada"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1535031610",
+      "name": "State=Preparing",
+      "path": "Learn / ModuleReadiness",
+      "mainId": "644554f3-9c28-803f-8008-eb14ea6e794a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83fffbfa40",
+      "name": "Variant=Ghost, Size=Sm, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea83dd97d280"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2238cabb2a",
+      "name": "State=Hover",
+      "path": "MarkdownText / Link",
+      "mainId": "644554f3-9c28-803f-8008-eb2238a59db0"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad82b75bc4",
+      "name": "State=Closed, Value=Unselected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eaad78f7a386"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0615eedd",
+      "name": "solid-gear",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0615eeda"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52a5d0f87e",
+      "name": "Data=Answer",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb1126a64e93"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0e6143ba",
+      "name": "solid-check",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0e6143b7"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1a507d8d1",
+      "name": "CompactCopied",
+      "path": "SDK / HoverCard",
+      "mainId": "e24280e9-9035-8039-8008-eab196b7b21a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea82372e7d25",
+      "name": "Variant=Primary, Size=Sm, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea820cf0ccfd"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10bcdb4105",
+      "name": "Collapsed",
+      "path": "Learn / CourseModule",
+      "mainId": "644554f3-9c28-803f-8008-eb108e3edbd6"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb229baf1f95",
+      "name": "Sample=Attribution",
+      "path": "LessonText",
+      "mainId": "644554f3-9c28-803f-8008-eb229b82688b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea858bf8d394",
+      "name": "Variant=Toolbar, Size=Md, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea857116d48e"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1058fb89c2",
+      "name": "Checked=True, State=Disabled",
+      "path": "SDK / Checkbox",
+      "mainId": "644554f3-9c28-803f-8008-eb10404b6d61"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea95e3154a3f",
+      "name": "Appearance=Dot, State=ongoing",
+      "path": "StateDot / StateDot",
+      "mainId": "e24280e9-9035-8039-8008-ea93bb376dac"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea90b1d529ab",
+      "name": "Appearance=Dot, State=warning",
+      "path": "StateDot / StateDot",
+      "mainId": "e24280e9-9035-8039-8008-ea90a4465127"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea8532486e04",
+      "name": "Variant=Outline, Size=Sm, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea851ed78e41"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb153dfd606f",
+      "name": "State=PreparationFailed",
+      "path": "Learn / ModuleReadiness",
+      "mainId": "644554f3-9c28-803f-8008-eb14f8fe34ce"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadbccd35c2",
+      "name": "Unavailable",
+      "path": "Learn / LessonEmbed",
+      "mainId": "e24280e9-9035-8039-8008-eaad9aaf225e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab27c0180b8",
+      "name": "Checked=True, State=Disabled",
+      "path": "Learn / Radio",
+      "mainId": "e24280e9-9035-8039-8008-eab2702f6f2f"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadb416932d",
+      "name": "Unavailable",
+      "path": "Learn / LessonSlides",
+      "mainId": "e24280e9-9035-8039-8008-eaad999a3ff2"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe060a9336",
+      "name": "solid-expand",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe060a602c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea84194d2457",
+      "name": "Variant=Ghost, Size=Sm, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea84003563d1"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52aa0b060c",
+      "name": "SQL=Query",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb10f301a88a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1654034e7",
+      "name": "State=Filtered",
+      "path": "Learn / Combobox",
+      "mainId": "e24280e9-9035-8039-8008-eab11fd6e3e4"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10c0fd5079",
+      "name": "State=NotStarted",
+      "path": "Learn / MaterialProgress",
+      "mainId": "644554f3-9c28-803f-8008-eb10b4b36593"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab17ae4e9d6",
+      "name": "State=NoResult",
+      "path": "Learn / Combobox",
+      "mainId": "e24280e9-9035-8039-8008-eab14e49b18b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad833bb61e",
+      "name": "Default",
+      "path": "Learn / LessonFormula",
+      "mainId": "e24280e9-9035-8039-8008-eaad75549c04"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab06edb9228",
+      "name": "Checked=True, State=Default",
+      "path": "SDK / Checkbox",
+      "mainId": "e24280e9-9035-8039-8008-eab0325c4b15"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb190f3329a1",
+      "name": "State=ZeroPointPracticePassed",
+      "path": "Learn / AssessmentResult",
+      "mainId": "644554f3-9c28-803f-8008-eb18d7ba1dad"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e6a04e40a",
+      "name": "Tone=warning",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dd17349ae"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1215557b6",
+      "name": "Excerpt",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "e24280e9-9035-8039-8008-eab0f93aa4b6"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2279aeee6b",
+      "name": "Sample=InlineCode",
+      "path": "MarkdownText",
+      "mainId": "644554f3-9c28-803f-8008-eb227958a46f"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc899dcfb67",
+      "name": "solid-chevron-up",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc899dc0fee"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab07d808e22",
+      "name": "State=Open, Value=Selected",
+      "path": "Learn / Select / Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eab0346f62f6"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1e4a53a45",
+      "name": "WithDescriptions",
+      "path": "Learn / MultipleChoiceGroup",
+      "mainId": "e24280e9-9035-8039-8008-eab1be48cb8b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea932ca95596",
+      "name": "Open=Open, State=Hover",
+      "path": "DisclosureRow / DisclosureRow",
+      "mainId": "e24280e9-9035-8039-8008-ea931638fa72"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab306d457d3",
+      "name": "Checked=True, State=Disabled",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eab3001e8e2f"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea86135d15b0",
+      "name": "Variant=Toolbar, Size=Sm, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea8601a455da"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0cad1e193",
+      "name": "Syntax=Highlighted",
+      "path": "SDK / CodeBlock",
+      "mainId": "e24280e9-9035-8039-8008-eab0c1fbe864"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab117556283",
+      "name": "Loaded",
+      "path": "Learn / LessonVideo / Learn / LessonVideo",
+      "mainId": "e24280e9-9035-8039-8008-eab0fc522a5e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadc2990a5c",
+      "name": "State=Default",
+      "path": "Input",
+      "mainId": "e24280e9-9035-8039-8008-eaadb62652c8"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb116486c1ea",
+      "name": "Type=FreeResponse, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb1150dbd734"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaed63c57b9",
+      "name": "Display=Draft",
+      "path": "Learn / PracticeCode",
+      "mainId": "e24280e9-9035-8039-8008-eaaea4f32661"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea90a3bc1e33",
+      "name": "Appearance=Dot, State=done",
+      "path": "StateDot / StateDot",
+      "mainId": "e24280e9-9035-8039-8008-ea9089cfb983"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2cb05174e2",
+      "name": "State=Success",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb117379c14c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb22b5c4d22c",
+      "name": "SuccessAction",
+      "path": "SDK / Toast",
+      "mainId": "644554f3-9c28-803f-8008-eb22b50c121c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadf3b4de1e",
+      "name": "Checked=False, State=Default",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eaadea50f7f5"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbde65790a2",
+      "name": "solid-chevron-down",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbde6576f91"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2b1b55154d",
+      "name": "Checked=True, State=Focus",
+      "path": "SDK / Checkbox",
+      "mainId": "644554f3-9c28-803f-8008-eb2a879759ca"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc12922c81c",
+      "name": "solid-arrow-up",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc129225fda"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb22908f5ff6",
+      "name": "Sample=TableOverflow",
+      "path": "MarkdownText",
+      "mainId": "644554f3-9c28-803f-8008-eb22530038ac"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1111137f56",
+      "name": "State=Ready",
+      "path": "Learn / ModuleReadiness",
+      "mainId": "644554f3-9c28-803f-8008-eb110647f394"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaeab08b8ed",
+      "name": "State=InProgress",
+      "path": "Learn / MaterialProgress",
+      "mainId": "e24280e9-9035-8039-8008-eaaea2d67c8d"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc4c19867ed",
+      "name": "solid-circle-exclamation",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc4c197a617"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb0ffb9f4fdb",
+      "name": "Sample=UnorderedList",
+      "path": "Lesson list / MarkdownText",
+      "mainId": "e24280e9-9035-8039-8008-eab16a0ac85c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1535a97983",
+      "name": "Sample=OrderedList",
+      "path": "MarkdownText / MarkdownText",
+      "mainId": "644554f3-9c28-803f-8008-eb1008b59071"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbdfef55a89",
+      "name": "solid-arrow-right",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbdfef55a86"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab200bf4ba4",
+      "name": "Output=Success",
+      "path": "Learn / CodeOutput / Learn / CodeOutput",
+      "mainId": "e24280e9-9035-8039-8008-eab1f7a72934"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2d0bf5f335",
+      "name": "NoneSelected",
+      "path": "Learn / SingleChoiceGroup",
+      "mainId": "644554f3-9c28-803f-8008-eb2c70706fa4"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaddd29931c",
+      "name": "State=FocusWithin",
+      "path": "Input",
+      "mainId": "e24280e9-9035-8039-8008-eaadcf297437"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb22421aebb8",
+      "name": "Side=Top",
+      "path": "SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb2241fed909"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea9722937dc4",
+      "name": "Content=Quote, State=FocusKeyboard",
+      "path": "MenuItem / MenuItem",
+      "mainId": "e24280e9-9035-8039-8008-ea9715713ad3"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab24273dd61",
+      "name": "Loading",
+      "path": "Learn / MediaStatus / Learn / MediaStatus",
+      "mainId": "e24280e9-9035-8039-8008-eab21de25a27"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e1714eb3c",
+      "name": "Tone=outline",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dadd3fac5"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2bf0eb20dd",
+      "name": "Type=NoPoints, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb2b2d41ff66"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0600eb1d",
+      "name": "solid-volume-high",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0600eb1a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea9690be6d0c",
+      "name": "Content=Quote",
+      "path": "Menu / Menu",
+      "mainId": "e24280e9-9035-8039-8008-ea964e55d0a4"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaada43e7aee",
+      "name": "TechnicalFailure",
+      "path": "Learn / RecoveryState",
+      "mainId": "e24280e9-9035-8039-8008-eaad88e17da6"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadadfef424",
+      "name": "Unavailable",
+      "path": "Learn / LessonVideo",
+      "mainId": "e24280e9-9035-8039-8008-eaad8f423eae"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83b2e19f8e",
+      "name": "Variant=Ghost, Size=Sm, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea83a2629467"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab10ca80390",
+      "name": "Acknowledged=False",
+      "path": "SDK / RiskConfirmation",
+      "mainId": "e24280e9-9035-8039-8008-eab0fee977f2"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaedbfc8ecd",
+      "name": "Type=Number, State=Draft",
+      "path": "Learn / PracticeBasic",
+      "mainId": "e24280e9-9035-8039-8008-eaae9e25b6aa"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea97141bac8f",
+      "name": "Content=Quote, State=Hover",
+      "path": "MenuItem / MenuItem",
+      "mainId": "e24280e9-9035-8039-8008-ea9708a10f93"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea82cef08cb3",
+      "name": "Variant=Primary, Size=Sm, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea829bdc34ec"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea855e32c92c",
+      "name": "Variant=Outline, Size=Sm, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85441fc5d8"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab2489c7de9",
+      "name": "Inline",
+      "path": "Learn / LessonFormula / Learn / LessonFormula",
+      "mainId": "e24280e9-9035-8039-8008-eab2299a326c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2269527d08",
+      "name": "Shortcut",
+      "path": "SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb2268ce2734"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1fc6d4140",
+      "name": "NoLessons",
+      "path": "Learn / EmptyState",
+      "mainId": "e24280e9-9035-8039-8008-eab1d64d461d"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea7d9a0e728c",
+      "name": "Variant=Primary, Size=Md, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea7d012b3704"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2cc2c25736",
+      "name": "State=TechnicalErrorNoAttempt",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb117dfa3d05"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea85eeb7a942",
+      "name": "Variant=Toolbar, Size=Sm, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85dc44b3df"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab2fc693109",
+      "name": "Checked=False, State=Disabled",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eab2f5796407"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae1a9e5879",
+      "name": "InlineCode=Body",
+      "path": "SDK / MarkdownText",
+      "mainId": "e24280e9-9035-8039-8008-eaae0bd4a120"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea8642163e50",
+      "name": "Variant=Toolbar, Size=Sm, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea862fa5ae1c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e14c48104",
+      "name": "Sample=Blockquote",
+      "path": "MarkdownText",
+      "mainId": "644554f3-9c28-803f-8008-eb1de6893f4c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1531122a02",
+      "name": "State=LastAfterPartial",
+      "path": "Learn / AttemptPolicy",
+      "mainId": "644554f3-9c28-803f-8008-eb14dabc65c2"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e770d4dc5",
+      "name": "Tone=danger",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dd3841d94"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae22c5dd57",
+      "name": "Appearance=Session, Mode=Display",
+      "path": "SDK / ReferenceChip",
+      "mainId": "e24280e9-9035-8039-8008-eaae157ec612"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea851ec13409",
+      "name": "Variant=Outline, Size=Sm, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea8505c99db4"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc899f6b16e",
+      "name": "solid-chevron-right",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc899f6111e"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1148b5c6cf",
+      "name": "State=ZeroPointDiagnostic",
+      "path": "Learn / AssessmentResult",
+      "mainId": "644554f3-9c28-803f-8008-eb113be25736"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb22448552a4",
+      "name": "State=FocusVisible",
+      "path": "MarkdownText / Link",
+      "mainId": "644554f3-9c28-803f-8008-eb22443fdbcc"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab076f72710",
+      "name": "Checked=False, State=Disabled",
+      "path": "SDK / Checkbox",
+      "mainId": "e24280e9-9035-8039-8008-eab03b4b18fe"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ed243d8c4f23",
+      "name": "solid-bars",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "3315b691-ce12-808a-8008-ed243d8633d5"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb224ae7c6a1",
+      "name": "Side=Bottom",
+      "path": "SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb224ab6cd2a"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2215758069",
+      "name": "State=Default",
+      "path": "MarkdownText / Link",
+      "mainId": "644554f3-9c28-803f-8008-eb2214fae86e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadbf0668a1",
+      "name": "State=Disabled, Value=Unselected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eaada686b159"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb4653591c41",
+      "name": "Active=True,State=Default",
+      "path": "SDK / Pill",
+      "mainId": "644554f3-9c28-803f-8008-eb44637aeb4b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1f95e4faf",
+      "name": "State=Closed, Value=LongLabel",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eab1f94e4a92"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab06ab5c326",
+      "name": "Checked=False, State=Default",
+      "path": "SDK / Checkbox",
+      "mainId": "e24280e9-9035-8039-8008-eab02ecdf4f2"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb5674a9c16f",
+      "name": "Side=Top, Align=End",
+      "path": "Tooltip / Side=Top / SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb566e0d7236"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab12abdd2c0",
+      "name": "Acknowledged=True",
+      "path": "SDK / RiskConfirmation",
+      "mainId": "e24280e9-9035-8039-8008-eab11bf830ef"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad94943494",
+      "name": "State=Open, Value=Unselected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eaad8d745d58"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab165aa23fc",
+      "name": "Checked=True, State=Default",
+      "path": "Learn / Radio",
+      "mainId": "e24280e9-9035-8039-8008-eab147c46217"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadb890011d",
+      "name": "Appearance=File, Mode=Display",
+      "path": "SDK / ReferenceChip",
+      "mainId": "e24280e9-9035-8039-8008-eaada4c22266"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1137782e76",
+      "name": "State=BeforeSubmit",
+      "path": "Learn / AssessmentCriteria",
+      "mainId": "644554f3-9c28-803f-8008-eb112a0a3127"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1b1fa4f91",
+      "name": "WithDescriptions",
+      "path": "Learn / SingleChoiceGroup",
+      "mainId": "e24280e9-9035-8039-8008-eab17464883c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0774f85a9",
+      "name": "Loaded",
+      "path": "Learn / LessonImage / Learn / LessonImage",
+      "mainId": "e24280e9-9035-8039-8008-eab027f2b029"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb18edcbf152",
+      "name": "Prepared",
+      "path": "Learn / NavigationItem / Learn / NavigationItem",
+      "mainId": "644554f3-9c28-803f-8008-eb14e084dd0c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0dac27d5f",
+      "name": "Selected=Theory",
+      "path": "SegmentedTabs / SDK / SegmentedTabs",
+      "mainId": "e24280e9-9035-8039-8008-eab068f4b15d"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e4970d340",
+      "name": "Tone=info",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dc748b3bb"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb466ad41034",
+      "name": "Active=True,State=Hover",
+      "path": "SDK / Pill",
+      "mainId": "644554f3-9c28-803f-8008-eb44786afbdb"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab24cfa2f7f",
+      "name": "Block",
+      "path": "Learn / LessonFormula / Learn / LessonFormula",
+      "mainId": "e24280e9-9035-8039-8008-eab22b38b901"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab15b68fbfd",
+      "name": "State=Empty",
+      "path": "Learn / Textarea / Learn / Textarea",
+      "mainId": "e24280e9-9035-8039-8008-eab149a8b34c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1176b1f2a6",
+      "name": "State=LimitReached",
+      "path": "Learn / AttemptSummary",
+      "mainId": "644554f3-9c28-803f-8008-eb1168d48125"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea82f3595d54",
+      "name": "Variant=Ghost, Size=Md, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea82e0b78005"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2d4b42bf1b",
+      "name": "State=FilledFocus",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb2cd51539e1"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad90a52761",
+      "name": "Appearance=Skill, Mode=Display",
+      "path": "SDK / ReferenceChip",
+      "mainId": "e24280e9-9035-8039-8008-eaad7f60fabd"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ed033d4e70f9",
+      "name": "solid-code",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "3315b691-ce12-808a-8008-ed033d0c197b"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb111a739110",
+      "name": "Type=Matching, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb10f7246fff"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab13c04d265",
+      "name": "Checked=False, State=Default",
+      "path": "Learn / Radio",
+      "mainId": "e24280e9-9035-8039-8008-eab0e308b780"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab2e7449536",
+      "name": "Checked=False, State=Focus",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eab2ddb25fd8"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb296579a9e1",
+      "name": "Active=False,State=Default",
+      "path": "SDK / Pill",
+      "mainId": "644554f3-9c28-803f-8008-eb290aa51166"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10eca5b490",
+      "name": "Default",
+      "path": "Learn / Breadcrumbs",
+      "mainId": "644554f3-9c28-803f-8008-eb10cafae63e"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1f5c8b466c",
+      "name": "Attribute=RandomCondition, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb1f5028837e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83143b69f6",
+      "name": "Variant=Ghost, Size=Md, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea82f3723b60"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb100bad76a0",
+      "name": "Preview",
+      "path": "SDK / HoverCard",
+      "mainId": "644554f3-9c28-803f-8008-eb0ffad5b96d"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e302b9f94",
+      "name": "Text",
+      "path": "SDK / Toast",
+      "mainId": "644554f3-9c28-803f-8008-eb1e2fe657d5"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1136e7df9f",
+      "name": "Type=Table, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb1121d9d464"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0a74ecbe0",
+      "name": "Variant=Body",
+      "path": "MarkdownText / MarkdownText",
+      "mainId": "e24280e9-9035-8039-8008-eab051a57946"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ed0485ede457",
+      "name": "circle-alert",
+      "path": "Icons / Lucide0.468.0",
+      "mainId": "3315b691-ce12-808a-8008-ed04858b59f1"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb15277272b5",
+      "name": "State=LastBeforeSubmit",
+      "path": "Learn / AttemptPolicy",
+      "mainId": "644554f3-9c28-803f-8008-eb14ceb0c10c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab07273b3d7",
+      "name": "Checked=False, State=Focus",
+      "path": "SDK / Checkbox",
+      "mainId": "e24280e9-9035-8039-8008-eab0369193da"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc12930c9a2",
+      "name": "solid-arrow-down",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc12930c99f"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae027c12f6",
+      "name": "Appearance=Folder, Mode=Display",
+      "path": "SDK / ReferenceChip",
+      "mainId": "e24280e9-9035-8039-8008-eaadf8ce170d"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea92fbb2f5a5",
+      "name": "Open=Closed, State=Hover",
+      "path": "DisclosureRow / DisclosureRow",
+      "mainId": "e24280e9-9035-8039-8008-ea919041ce19"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb18d385c2d6",
+      "name": "Selected",
+      "path": "Learn / NavigationItem / Learn / NavigationItem",
+      "mainId": "644554f3-9c28-803f-8008-eb14ccd4464e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea7eeeab8b22",
+      "name": "Variant=Primary, Size=Md, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea7d9a2960ee"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2cba5bbf1f",
+      "name": "State=Fail",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb117c2a3d61"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab1c203706b",
+      "name": "Long plain text",
+      "path": "SDK / UserTextRun / SDK / UserTextRun",
+      "mainId": "e24280e9-9035-8039-8008-eab180ee9c2f"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2d186b626f",
+      "name": "NoneSelected",
+      "path": "Learn / MultipleChoiceGroup",
+      "mainId": "644554f3-9c28-803f-8008-eb2c8b5a828c"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb35136f62c4",
+      "name": "Tone=quiet",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb297a75466e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab16972bd7c",
+      "name": "State=Empty",
+      "path": "Learn / Combobox",
+      "mainId": "e24280e9-9035-8039-8008-eab1280fc96f"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb18e0734e40",
+      "name": "Completed",
+      "path": "Learn / NavigationItem / Learn / NavigationItem",
+      "mainId": "644554f3-9c28-803f-8008-eb14cd93acd0"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb154268a562",
+      "name": "State=ZeroPointIncomplete",
+      "path": "Learn / AssessmentResult",
+      "mainId": "644554f3-9c28-803f-8008-eb1505afff91"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0e239eb54",
+      "name": "Version",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "e24280e9-9035-8039-8008-eab09ba42e7d"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadb234ee9e",
+      "name": "State=Closed, Value=Selected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eaada6795258"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea8570fdb3a2",
+      "name": "Variant=Outline, Size=Sm, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea855e493c5e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab22280a637",
+      "name": "CheckingAnswer",
+      "path": "Learn / LoadingState",
+      "mainId": "e24280e9-9035-8039-8008-eab20654ffff"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea90c9870826",
+      "name": "Appearance=Dot, State=idle",
+      "path": "StateDot / StateDot",
+      "mainId": "e24280e9-9035-8039-8008-ea90bf650c38"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea804c9b8679",
+      "name": "Variant=Primary, Size=Md, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea7f2a78d744"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb565cb975b3",
+      "name": "ShortcutOnly",
+      "path": "SDK / Tooltip / SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb56579670c7"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab16de4160a",
+      "name": "Loaded",
+      "path": "Learn / LessonEmbed / Learn / LessonEmbed",
+      "mainId": "e24280e9-9035-8039-8008-eab13c840fac"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea931512f485",
+      "name": "Open=Open, State=Default",
+      "path": "DisclosureRow / DisclosureRow",
+      "mainId": "e24280e9-9035-8039-8008-ea92fcad283f"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10e69cea49",
+      "name": "Type=Choice, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb10c871c7c3"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb191c88e532",
+      "name": "State=BestResult",
+      "path": "Learn / AttemptPolicy",
+      "mainId": "644554f3-9c28-803f-8008-eb18efc07b44"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e2ee0cb67",
+      "name": "Tone=neutral",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dba3eca5b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab07642601d",
+      "name": "CancelConfirm",
+      "path": "Learn / ModalConfirmation",
+      "mainId": "e24280e9-9035-8039-8008-eab04040ef22"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbde65ecce6",
+      "name": "regular-circle-question",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbde65ecce3"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ecff5ea960b2",
+      "name": "solid-question",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "3315b691-ce12-808a-8008-ecff5e675318"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83c1db9bec",
+      "name": "Variant=Ghost, Size=Sm, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea83b307644f"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbdfefe4322",
+      "name": "solid-arrow-left",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbdfefe431f"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaebab7848b",
+      "name": "State=BelowThreshold",
+      "path": "Learn / ScoreSummary",
+      "mainId": "e24280e9-9035-8039-8008-eaaeb2da3ead"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb46610fe90b",
+      "name": "Active=False,State=Hover",
+      "path": "SDK / Pill",
+      "mainId": "644554f3-9c28-803f-8008-eb446f600eb7"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea82e09e0a28",
+      "name": "Variant=Ghost, Size=Md, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea82cf08defb"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb29346fb3e6",
+      "name": "CodeEditor=Focus",
+      "path": "Learn / PracticeCode / Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb156f3000d2"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0de2f6a32",
+      "name": "Source",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "e24280e9-9035-8039-8008-eab0963adf01"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e3c0e5145",
+      "name": "Tone=success",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3dc54497a0"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc89a161d37",
+      "name": "solid-chevron-left",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc89a15699e"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb151b17441b",
+      "name": "State=FormalPassed",
+      "path": "Learn / CoursePass",
+      "mainId": "644554f3-9c28-803f-8008-eb14c6859ac4"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae553c8919",
+      "name": "Output=Error",
+      "path": "Learn / CodeOutput",
+      "mainId": "e24280e9-9035-8039-8008-eaae2b1058db"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbe0e77ae3a",
+      "name": "regular-square",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbe0e77ae37"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1126109edb",
+      "name": "State=HistoryAndLimit",
+      "path": "Learn / AttemptSummary",
+      "mainId": "644554f3-9c28-803f-8008-eb1116374d61"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaad94aad041",
+      "name": "Variant=Compact",
+      "path": "MarkdownText",
+      "mainId": "e24280e9-9035-8039-8008-eaad84c1e718"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83dd80dd37",
+      "name": "Variant=Ghost, Size=Sm, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea83c1f2d3c6"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0ece7a046",
+      "name": "Attachment",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "e24280e9-9035-8039-8008-eab0a4e56ae1"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb110099fd13",
+      "name": "State=AboveThreshold",
+      "path": "Learn / ScoreSummary",
+      "mainId": "644554f3-9c28-803f-8008-eb10efde170b"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb3e2286c394",
+      "name": "Tone=solid",
+      "path": "SDK / Tag",
+      "mainId": "644554f3-9c28-803f-8008-eb3db0207ecb"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10ea7fa1a6",
+      "name": "State=AtThreshold",
+      "path": "Learn / ScoreSummary",
+      "mainId": "644554f3-9c28-803f-8008-eb10d7c99fea"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb110e937651",
+      "name": "Type=Sort, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb10f5f4083e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaed9aac2c7",
+      "name": "State=Partial",
+      "path": "Learn / AttemptSummary",
+      "mainId": "e24280e9-9035-8039-8008-eaaec397849b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab24576d3be",
+      "name": "Error",
+      "path": "Learn / MediaStatus / Learn / MediaStatus",
+      "mainId": "e24280e9-9035-8039-8008-eab21f7b617b"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e07645051",
+      "name": "Wrap=Off · static",
+      "path": "SDK / CodeCard",
+      "mainId": "644554f3-9c28-803f-8008-eb1df2f2e25a"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52c5fde71d",
+      "name": "CompactContent",
+      "path": "SDK / HoverCard",
+      "mainId": "644554f3-9c28-803f-8008-eb52c419fa51"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea862f7f4094",
+      "name": "Variant=Toolbar, Size=Sm, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea86137384a8"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaade2e0bcbe",
+      "name": "Appearance=Command, Mode=Display",
+      "path": "SDK / ReferenceChip",
+      "mainId": "e24280e9-9035-8039-8008-eaadd874a514"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb223cadbea7",
+      "name": "State=Open, Value=Multiple",
+      "path": "Learn / Select",
+      "mainId": "644554f3-9c28-803f-8008-eb222e0e5424"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea85440a1d8a",
+      "name": "Variant=Outline, Size=Sm, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85325df191"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52ae4e659f",
+      "name": "HTMLCSS=Overview",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb11321124d9"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea7f2a43a7b8",
+      "name": "Variant=Primary, Size=Md, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea7eeee277e4"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2d40129bf8",
+      "name": "MultipleSelected",
+      "path": "Learn / MultipleChoiceGroup",
+      "mainId": "644554f3-9c28-803f-8008-eb2d230aaf85"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ed033d7a805b",
+      "name": "solid-broom",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "3315b691-ce12-808a-8008-ed033d51b838"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbde64eae6d",
+      "name": "solid-book-open",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbde64eae6a"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2c4b6e42f7",
+      "name": "Collapsed",
+      "path": "Navigation / Learn / CourseHierarchy",
+      "mainId": "644554f3-9c28-803f-8008-eb2b9424f977"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadfa611c97",
+      "name": "Header=Visible, Lines=Plain",
+      "path": "SDK / CodeBlock",
+      "mainId": "e24280e9-9035-8039-8008-eaadda3a953d"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52b63a3c76",
+      "name": "InlineMedia",
+      "path": "SDK / HoverCard",
+      "mainId": "644554f3-9c28-803f-8008-eb52a753e7a4"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea964c575f0e",
+      "name": "Size=Standard",
+      "path": "MenuSurface / MenuSurface",
+      "mainId": "e24280e9-9035-8039-8008-ea962a3d70cb"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea84c2bed967",
+      "name": "Variant=Outline, Size=Md, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea84a13e2e59"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1184a0b122",
+      "name": "State=Passed",
+      "path": "Learn / AssessmentResult",
+      "mainId": "644554f3-9c28-803f-8008-eb117a975af8"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea918f3ace61",
+      "name": "Open=Closed, State=Default",
+      "path": "DisclosureRow / DisclosureRow",
+      "mainId": "e24280e9-9035-8039-8008-ea915aea2b36"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52a1f6f4fd",
+      "name": "Common=Feedback",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb503e751d7e"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2bfaa4eb23",
+      "name": "Type=NoPoints, State=Success",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb2b85c8be21"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea97071c0dd4",
+      "name": "Content=Quote, State=Default",
+      "path": "MenuItem / MenuItem",
+      "mainId": "e24280e9-9035-8039-8008-ea9692216a9a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea85af413fda",
+      "name": "Variant=Toolbar, Size=Md, State=PressedPointer",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea859d6fd30c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea85dc2d3c5f",
+      "name": "Variant=Toolbar, Size=Md, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85ca594d03"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab201dfe782",
+      "name": "State=Hover, Value=Selected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eab201d36bc8"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb2ca8c34ea7",
+      "name": "State=PartialCriterionNotMet",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb11725129bb"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb10d408fcdf",
+      "name": "State=Completed",
+      "path": "Learn / MaterialProgress",
+      "mainId": "644554f3-9c28-803f-8008-eb10c5a81d5f"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1916621c05",
+      "name": "State=ConfirmLimitChange",
+      "path": "Learn / AttemptPolicy",
+      "mainId": "644554f3-9c28-803f-8008-eb18e299e4cd"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc355bc8552",
+      "name": "regular-clone",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc355bc135d"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbde643add9",
+      "name": "solid-house",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbde6430eb8"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea86018dec74",
+      "name": "Variant=Toolbar, Size=Sm, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85eecfaa69"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb18f2f9fba9",
+      "name": "Unprepared",
+      "path": "Learn / NavigationItem / Learn / NavigationItem",
+      "mainId": "644554f3-9c28-803f-8008-eb14e128128e"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea83a24be875",
+      "name": "Variant=Ghost, Size=Md, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea831456cbd9"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbdff06be26",
+      "name": "solid-play",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbdff067aef"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab2f254b580",
+      "name": "Checked=True, State=Focus",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eab2e9b57840"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea8134edf0db",
+      "name": "Variant=Primary, Size=Md, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea8088887ce0"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb195a18f98c",
+      "name": "Type=MultipleChoice, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb1938ec6418"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1dff71603d",
+      "name": "Side=Right",
+      "path": "SDK / Tooltip",
+      "mainId": "644554f3-9c28-803f-8008-eb1de0f8430e"
+    },
+    {
+      "id": "3315b691-ce12-808a-8008-ecff5f25e83f",
+      "name": "square-terminal",
+      "path": "Icons / Lucide0.468.0",
+      "mainId": "3315b691-ce12-808a-8008-ecff5eae3fd8"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab0e6c909ed",
+      "name": "Unavailable",
+      "path": "Learn / Reference / Learn / Reference",
+      "mainId": "e24280e9-9035-8039-8008-eab0a04686e1"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaadf1a56053",
+      "name": "Text",
+      "path": "Learn / Field",
+      "mainId": "e24280e9-9035-8039-8008-eaade802da97"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb115efce93a",
+      "name": "Type=Formula, State=Draft",
+      "path": "Learn / PracticeBasic / Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb114f353efa"
+    },
+    {
+      "id": "585ce1b5-f426-8075-8008-ea664555064d",
+      "name": "Variant=Ghost, Size=Md, State=Default",
+      "path": "Button",
+      "mainId": "585ce1b5-f426-8075-8008-ea65a9d73eab"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab20d8ad276",
+      "name": "State=Error, Value=Unselected",
+      "path": "Learn / Select",
+      "mainId": "e24280e9-9035-8039-8008-eab20d056fcd"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaaeb51aecd9",
+      "name": "Expanded",
+      "path": "Learn / CourseModule",
+      "mainId": "e24280e9-9035-8039-8008-eaae9fb52082"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab26846202f",
+      "name": "Checked=False, State=Disabled",
+      "path": "Learn / Radio",
+      "mainId": "e24280e9-9035-8039-8008-eab25e33c79c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea859d5b142a",
+      "name": "Variant=Toolbar, Size=Md, State=Hover",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea858c2b123c"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecc355a92af8",
+      "name": "solid-download",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecc355a8a547"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea8505b396e0",
+      "name": "Variant=Outline, Size=Md, State=Disabled",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea84f1fb777b"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea85ca3203df",
+      "name": "Variant=Toolbar, Size=Md, State=FocusKeyboard",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea85af5a64fb"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab34c571709",
+      "name": "Checked=False, WithErrorAndDescription",
+      "path": "Learn / SwitchSetting",
+      "mainId": "e24280e9-9035-8039-8008-eab33b1be942"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaada7d3eff3",
+      "name": "Unavailable",
+      "path": "Learn / LessonImage",
+      "mainId": "e24280e9-9035-8039-8008-eaad8e86f577"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaade04660bb",
+      "name": "Checked=True, State=Default",
+      "path": "SDK / Switch",
+      "mainId": "e24280e9-9035-8039-8008-eaadc81a19d6"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea81c0be4df4",
+      "name": "Variant=Primary, Size=Sm, State=Default",
+      "path": "Button",
+      "mainId": "e24280e9-9035-8039-8008-ea8135217a1f"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52bee66049",
+      "name": "Type=Number, State=ValidationError",
+      "path": "Learn / PracticeBasic",
+      "mainId": "644554f3-9c28-803f-8008-eb52ad239ff9"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab25f418b93",
+      "name": "Recovery",
+      "path": "Learn / MediaStatus / Learn / MediaStatus",
+      "mainId": "e24280e9-9035-8039-8008-eab2568b15d3"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e19d75326",
+      "name": "Checked=True, State=Focus",
+      "path": "Learn / Radio",
+      "mainId": "644554f3-9c28-803f-8008-eb1075f9e294"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae0d3341ef",
+      "name": "NumberError",
+      "path": "Learn / Field",
+      "mainId": "e24280e9-9035-8039-8008-eaae02b015a3"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eaae074322aa",
+      "name": "Checked=True",
+      "path": "Learn / SwitchSetting",
+      "mainId": "e24280e9-9035-8039-8008-eaadfc79c91a"
+    },
+    {
+      "id": "925637fb-a6f8-8043-8008-ecbdff0f745c",
+      "name": "solid-pause",
+      "path": "Icons / Font Awesome6.7.2",
+      "mainId": "925637fb-a6f8-8043-8008-ecbdff0f2e1a"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-ea90bee0013f",
+      "name": "Appearance=Dot, State=error",
+      "path": "StateDot / StateDot",
+      "mainId": "e24280e9-9035-8039-8008-ea90b257d3b6"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb52b3fdfb4d",
+      "name": "Parsons=Ordering",
+      "path": "Learn / PracticeCode",
+      "mainId": "644554f3-9c28-803f-8008-eb113fc96b7c"
+    },
+    {
+      "id": "e24280e9-9035-8039-8008-eab337d7670a",
+      "name": "Checked=False, WithDescription",
+      "path": "Learn / SwitchSetting",
+      "mainId": "e24280e9-9035-8039-8008-eab31efefbe6"
+    },
+    {
+      "id": "644554f3-9c28-803f-8008-eb1e024df1e2",
+      "name": "Wrap=On · static",
+      "path": "SDK / CodeCard",
+      "mainId": "644554f3-9c28-803f-8008-eb1dd108601f"
+    }
+  ]
+}

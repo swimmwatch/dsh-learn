@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "runId": "dsh-learn-2026-11-08-a",
+  "fileId": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+  "checkedOn": "2026-11-08",
+  "phase": "foundation-primitives-review",
+  "status": "ready-for-review-with-limitations",
+  "set": "primitives",
+  "active": true,
+  "counts": {
+    "color": 17,
+    "borderRadius": 6,
+    "fontFamilies": 2,
+    "fontSizes": 2,
+    "borderWidth": 1,
+    "total": 28
+  },
+  "validation": {
+    "uniqueNames": true,
+    "unresolvedCount": 0,
+    "fileErrors": [],
+    "codeFontSingleFamily": true,
+    "alphaProbesPassObservedRepresentation": true,
+    "alphaIsBitExact": false,
+    "maxObservedAlphaDifference": 0.0019607843137254832,
+    "temporaryProbeCleanup": true,
+    "remainingCanvasShapes": 0
+  },
+  "fontRegression": {
+    "before": {
+      "input": "JetBrains Mono",
+      "resolved": [["JetBrains", "Mono"]],
+      "passed": false
+    },
+    "after": {
+      "input": "\"JetBrains Mono\"",
+      "resolved": ["JetBrains Mono"],
+      "passed": true
+    },
+    "note": "Quoting the multi-word family fixed the actual token resolver. These are approved preview faces, not a fixed runtime font policy."
+  },
+  "alphaProbes": [
+    {"token": "dsh.raw.color.c0000001a", "sourceAlpha": 0.10196078431372549, "observedFillOpacity": 0.1},
+    {"token": "dsh.raw.color.cffffff1f", "sourceAlpha": 0.12156862745098039, "observedFillOpacity": 0.12},
+    {"token": "dsh.raw.color.c2631480f", "sourceAlpha": 0.058823529411764705, "observedFillOpacity": 0.06},
+    {"token": "dsh.raw.color.cffffff14", "sourceAlpha": 0.0784313725490196, "observedFillOpacity": 0.08},
+    {"token": "dsh.raw.color.c3b82f666", "sourceAlpha": 0.4, "observedFillOpacity": 0.4}
+  ],
+  "alphaLimitation": "The API resolved color string omits alpha, but actual token application preserves it with observed two-decimal normalization. Raw source RGBA values remain unchanged. This is not bit-exact preview reproduction and does not change the future plugin's theme inheritance.",
+  "bindingCheck": "One missing probe binding was reapplied and all five actual shape bindings were verified before cleanup. Apply only missing or differing bindings, then verify in a later tool call.",
+  "metadata": "The authoritative created token IDs and resumable ledger are stored inside the target Penpot file under namespace penpot-ai and key dsh-learn-2026-11-08-a.ledger.",
+  "pending": [
+    "User checkpoint before semantic aliases and theme sets",
+    "Visual and glyph verification after semantic bindings and preview surfaces exist",
+    "Component variants and full course screens are not created"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "preflightSha256": "e7ba99522bac99f77f2d5d278737a41db61025763037ba8472a4393a90366718",
+  "file": {
+    "id": "cb968b8f-2080-8126-8008-ea3dfbbe35ff",
+    "revision": 2245,
+    "name": "DSH Learn"
+  },
+  "recordedAt": "2026-11-17T20:29:02.698445+00:00",
+  "status": "approved",
+  "source": "ask_user_question:remaining-alpha-retain-exact-2245",
+  "selected": "Да, сохранить 0,5 (Recommended)",
+  "approvedScopePointer": "/alphaRetainProposal",
+  "properties": 247,
+  "retainExactRGBA": [
+    84,
+    85,
+    87,
+    0.5
+  ],
+  "canvasWritesAuthorized": false,
+  "newTokenAuthorized": false
+}
