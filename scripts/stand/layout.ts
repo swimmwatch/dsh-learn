@@ -255,3 +255,32 @@ export function parseLaunchUrl(log: string): URL | undefined {
   const match = /^dsh web: (http\S+)$/m.exec(log)
   return match?.[1] === undefined ? undefined : new URL(match[1])
 }
+
+/**
+ * The systemd user unit of the lasting stand. It runs the copy of `serve.ts` kept in the
+ * stand root, so removing a checkout leaves the stand working; `default.target` starts it
+ * with the user manager, which lingering keeps running after a reboot.
+ * @param root - lasting stand root.
+ * @param port - listen port.
+ * @param dsh - dsh executable, a path or a name looked up in the unit's PATH.
+ * @returns unit file text.
+ */
+export function lastingUnit(root: string, port: number, dsh: string): string {
+  const listen = `--profile ${STAND_PROFILE} --no-open --host 127.0.0.1 --port ${String(port)}`
+  return [
+    '[Unit]',
+    `Description=DSH Learn lasting stand on 127.0.0.1:${String(port)}`,
+    '',
+    '[Service]',
+    'Type=simple',
+    `EnvironmentFile=${root}/run/unit.env`,
+    `ExecStart=/usr/bin/env node "${root}/bin/serve.ts" "${root}" -- "${dsh}" ${listen}`,
+    'UMask=0077',
+    'Restart=on-failure',
+    'RestartSec=10',
+    '',
+    '[Install]',
+    'WantedBy=default.target',
+    '',
+  ].join('\n')
+}

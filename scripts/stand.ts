@@ -9,20 +9,18 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
-  closeSync,
+  cpSync,
   existsSync,
   mkdirSync,
-  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
-  writeSync,
 } from 'node:fs'
 import { createServer } from 'node:net'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -35,8 +33,8 @@ import {
   findForbiddenReferences,
   forbiddenRoots,
   installedMismatches,
+  lastingUnit,
   parseLaunchUrl,
-  redactLaunchToken,
   STAND_PROFILE,
   standEnv,
   standInstances,
@@ -206,70 +204,127 @@ function installArchive(archive: Archive): void {
   writeFileSync(currentArchivePath, `${archive.path}\n`, { mode: 0o600 })
 }
 
-// Read the token once, keep it only in run/launch-url and blank it in the log.
-function takeLaunchUrl(log: string, text: string): void {
-  const url = parseLaunchUrl(text)
-  if (url === undefined) return
-  writeFileSync(launchUrlPath, `${url.href}\n`, { mode: 0o600 })
-  const fd = openSync(log, 'r+')
-  writeSync(fd, redactLaunchToken(text), 0)
-  closeSync(fd)
+const servePath = fileURLToPath(new URL('stand/serve.ts', import.meta.url))
+const unitName = 'dsh-learn-preview.service'
+const unitPath = join(homedir(), '.config', 'systemd', 'user', unitName)
+const currentLogPath = join(layout.run, 'current-log')
+const dshArgs = (port: number): string[] => [
+  '--profile',
+  STAND_PROFILE,
+  '--no-open',
+  '--host',
+  '127.0.0.1',
+  '--port',
+  String(port),
+]
+
+// A DSH Session or a service lacks XDG_RUNTIME_DIR, which systemctl --user needs.
+const systemdEnv = {
+  ...process.env,
+  XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? `/run/user/${String(process.getuid?.())}`,
 }
 
-async function waitReady(log: string, pid: number): Promise<void> {
+function systemctl(...args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', env: systemdEnv })
+  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() }
+}
+
+function systemctlOrThrow(...args: string[]): void {
+  const result = systemctl(...args)
+  if (result.status !== 0) {
+    throw new Error(`systemctl --user ${args.join(' ')} failed: ${result.stderr}`)
+  }
+}
+
+// The unit runs copies of serve.ts and layout.ts kept in the stand root, outside any checkout.
+function installService(port: number): void {
+  const bin = join(layout.root, 'bin')
+  rmSync(`${bin}.previous`, { recursive: true, force: true })
+  if (existsSync(bin)) cpSync(bin, `${bin}.previous`, { recursive: true })
+  mkdirSync(bin, { recursive: true, mode: 0o700 })
+  for (const file of ['serve.ts', 'layout.ts']) {
+    cpSync(fileURLToPath(new URL(`stand/${file}`, import.meta.url)), join(bin, file))
+  }
+  // Without the checkout's own node_modules/.bin, which disappears with a worktree.
+  const path = (process.env.PATH ?? '')
+    .split(delimiter)
+    .filter((entry) => entry !== '' && !resolve(entry).startsWith(resolve(repo)))
+  writeFileSync(join(layout.run, 'unit.env'), `PATH=${path.join(delimiter)}\n`, { mode: 0o600 })
+  mkdirSync(join(homedir(), '.config', 'systemd', 'user'), { recursive: true })
+  writeFileSync(unitPath, lastingUnit(layout.root, port, dsh))
+  systemctlOrThrow('daemon-reload')
+  systemctlOrThrow('enable', unitName)
+}
+
+function restoreServeCopy(): void {
+  const bin = join(layout.root, 'bin')
+  if (!existsSync(`${bin}.previous`)) return
+  rmSync(bin, { recursive: true, force: true })
+  cpSync(`${bin}.previous`, bin, { recursive: true })
+}
+
+function running(): boolean {
+  if (lasting) return systemctl('is-active', '--quiet', unitName).status === 0
+  const state = readState()
+  return state !== undefined && alive(state.pid)
+}
+
+function runningPid(): number | undefined {
+  if (lasting)
+    return Number(systemctl('show', '-p', 'MainPID', '--value', unitName).stdout) || undefined
+  const state = readState()
+  return state !== undefined && alive(state.pid) ? state.pid : undefined
+}
+
+// serve.ts names its new log in run/current-log; the old pointer is removed before a start.
+function startProcess(port: number): void {
+  rmSync(currentLogPath, { force: true })
+  if (lasting) {
+    systemctlOrThrow('start', unitName)
+    return
+  }
+  const child = spawn(process.execPath, [servePath, layout.root, '--', dsh, ...dshArgs(port)], {
+    cwd: layout.workspace,
+    env,
+    detached: true,
+    stdio: 'ignore',
+  })
+  child.unref()
+  if (child.pid === undefined) throw new Error('the stand did not start')
+  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '' }), { mode: 0o600 })
+}
+
+async function waitReady(): Promise<string> {
   for (let waited = 0; waited < 180; waited += 1) {
-    const text = readFileSync(log, 'utf8')
+    const log = existsSync(currentLogPath) ? readFileSync(currentLogPath, 'utf8').trim() : ''
+    const text = log === '' ? '' : readFileSync(log, 'utf8')
     if (parseLaunchUrl(text) !== undefined) {
-      takeLaunchUrl(log, text)
       const problems = startupProblems(text)
       if (problems.length > 0)
         throw new Error(`unhealthy start: ${problems.join('; ')}; see ${log}`)
-      return
+      return log
     }
-    if (!alive(pid)) throw new Error(`dsh exited during startup; see ${log}`)
+    if (!running()) throw new Error(`dsh exited during startup; see ${log || layout.logs}`)
     await sleep(1000)
   }
-  throw new Error(`dsh did not report readiness; see ${log}`)
+  throw new Error(`dsh did not report readiness; see ${layout.logs}`)
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
 async function launch(port: number): Promise<void> {
   if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
-  const log = join(layout.logs, `stand-${new Date().toISOString().replaceAll(':', '-')}.log`)
-  // 'wx' refuses an existing file, including a planted symlink.
-  const fd = openSync(log, 'wx', 0o600)
-  const args = [
-    '--profile',
-    STAND_PROFILE,
-    '--no-open',
-    '--host',
-    '127.0.0.1',
-    '--port',
-    String(port),
-  ]
-  const child = spawn(dsh, args, {
-    cwd: layout.workspace,
-    env,
-    detached: true,
-    stdio: ['ignore', fd, fd],
-    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
-    shell: isWindows,
-  })
-  closeSync(fd)
-  child.unref()
-  if (child.pid === undefined) throw new Error('dsh did not start')
-  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log }), { mode: 0o600 })
-  await waitReady(log, child.pid)
+  startProcess(port)
+  const log = await waitReady()
   await sleep(3000)
-  if (!alive(child.pid)) throw new Error(`dsh exited after startup; see ${log}`)
+  if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
   const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
     signal: AbortSignal.timeout(10_000),
   })
   console.log(
-    `stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(child.pid)}, HTTP ${String(response.status)})`,
+    `stand ready: http://127.0.0.1:${String(port)}/ (pid ${String(runningPid())}, HTTP ${String(response.status)})`,
   )
   console.log(`launch URL with token: ${launchUrlPath}`)
-  warnAboutOwner()
+  if (!lasting) warnAboutOwner()
 }
 
 // A stand started inside a system service's cgroup stops when that service restarts.
@@ -286,9 +341,7 @@ function prepare(): void {
 }
 
 function ensureStopped(): void {
-  const state = readState()
-  if (state && alive(state.pid))
-    throw new Error(`stand already running on port ${String(state.port)}`)
+  if (running()) throw new Error(`stand already running on port ${String(instance.port)}`)
 }
 
 // The disposable stand installs the build just made; the lasting one restarts what it has.
@@ -313,6 +366,7 @@ async function update(port: number, given?: string): Promise<void> {
   const previous = previousArchive()
   await stop()
   try {
+    installService(port)
     installArchive(candidate)
     await launch(port)
     console.log(`updated to ${candidate.path}`)
@@ -321,6 +375,7 @@ async function update(port: number, given?: string): Promise<void> {
     await stop()
     if (previous === undefined)
       throw new Error('no previous build to restore; the stand is stopped', { cause: error })
+    restoreServeCopy()
     installArchive(previous)
     await launch(port)
     throw new Error(`restored the previous build ${previous.path}`, { cause: error })
@@ -355,11 +410,13 @@ async function stopLeftovers(): Promise<void> {
 }
 
 async function stop(): Promise<void> {
+  // A unit that is not installed yet has nothing to stop.
+  if (lasting) systemctl('stop', unitName)
   const state = readState()
   if (state) await stopRecorded(state)
   await stopLeftovers()
-  if (state && !(await portFree(state.port)))
-    throw new Error(`port ${String(state.port)} still in use`)
+  if (!(await portFree(state?.port ?? instance.port)))
+    throw new Error(`port ${String(state?.port ?? instance.port)} still in use`)
   rmSync(statePath, { force: true })
   rmSync(launchUrlPath, { force: true })
   console.log('stand stopped; no stand processes remain')
@@ -368,8 +425,7 @@ async function stop(): Promise<void> {
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
     throw new Error("the lasting stand holds the owner's data; it is never reset")
-  const state = readState()
-  if ((state && alive(state.pid)) || standPids().length > 0) throw new Error('stop the stand first')
+  if (running() || standPids().length > 0) throw new Error('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
   // a provider key. The file is never read, so only an explicit flag may discard it.
   if (existsSync(join(layout.home, '.credentials.yaml')) && !discardCredentials) {
@@ -387,15 +443,19 @@ function reset(discardCredentials: boolean): void {
 }
 
 function status(): void {
-  const state = readState()
-  const running = state !== undefined && alive(state.pid)
-  console.log(running ? `running on port ${String(state.port)}` : 'stopped')
+  const pid = runningPid()
+  console.log(
+    pid === undefined ? 'stopped' : `running on port ${String(instance.port)} (pid ${String(pid)})`,
+  )
+  if (lasting) {
+    console.log(`unit ${unitName}: ${systemctl('is-enabled', unitName).stdout || 'not installed'}`)
+  }
   console.log(`stand processes: ${standPids().join(', ') || 'none'}`)
   if (existsSync(currentArchivePath)) {
     console.log(`installed archive: ${readFileSync(currentArchivePath, 'utf8').trim()}`)
   }
-  if (running && process.platform === 'linux') {
-    console.log(`cgroup: ${readFileSync(`/proc/${String(state.pid)}/cgroup`, 'utf8').trim()}`)
+  if (pid !== undefined && process.platform === 'linux') {
+    console.log(`cgroup: ${readFileSync(`/proc/${String(pid)}/cgroup`, 'utf8').trim()}`)
   }
 }
 

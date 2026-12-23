@@ -8,6 +8,7 @@ import {
   assertIsolated,
   forbiddenRoots,
   installedMismatches,
+  lastingUnit,
   redactLaunchToken,
   standEnv,
   standInstances,
@@ -107,4 +108,27 @@ test('the login token is blanked in the log without changing its length', () => 
   assert.ok(!redacted.includes('fake-secret-token'))
   assert.ok(redacted.includes('?token=*****************\n'))
   assert.equal(redactLaunchToken('booting\n'), 'booting\n')
+})
+
+test('the lasting stand runs as a user service that starts with the user manager', () => {
+  const root = '/home/owner/.local/share/dsh-learn-preview'
+  assert.equal(
+    lastingUnit(root, 43181, 'dsh'),
+    [
+      '[Unit]',
+      'Description=DSH Learn lasting stand on 127.0.0.1:43181',
+      '',
+      '[Service]',
+      'Type=simple',
+      `EnvironmentFile=${root}/run/unit.env`,
+      `ExecStart=/usr/bin/env node "${root}/bin/serve.ts" "${root}" -- "dsh" --profile web --no-open --host 127.0.0.1 --port 43181`,
+      'UMask=0077',
+      'Restart=on-failure',
+      'RestartSec=10',
+      '',
+      '[Install]',
+      'WantedBy=default.target',
+      '',
+    ].join('\n'),
+  )
 })

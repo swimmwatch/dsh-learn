@@ -13,7 +13,7 @@ Before any operation, establish:
 
 Keep the stand under the canonical ignored `.local/stand/` root, with separate home, workspace, fixture files, metadata logs and exclusive per-run result directories. Do not share the main `~/.dsh` home or credentials. Reserve distinct verified ports for the stand and any local protocol fixture; check listeners before launching.
 
-The lasting stand (`pnpm run stand:lasting`, `~/.local/share/dsh-learn-preview/`, port 43181) belongs to the owner and holds his courses, progress and model key. It is not a test stand: run acceptance only on the disposable stand. Agents may run its `update`, `start`, `stop` and `status` when a task asks for it, never delete or edit its data, and never read its credentials file. Run `update` over SSH, not from a DSH Session, so that a restart of `dsh-worker.service` does not stop it ([README](../README.md#lasting-stand)).
+The lasting stand (`pnpm run stand:lasting`, `~/.local/share/dsh-learn-preview/`, port 43181) belongs to the owner and holds his courses, progress and model key. It is not a test stand: run acceptance only on the disposable stand. Agents may run its `update`, `start`, `stop` and `status` when a task asks for it, never delete or edit its data, and never read its credentials file. It runs as a systemd user service, so `update` may run from a DSH Session or over SSH ([README](../README.md#lasting-stand)).
 
 The active main Harness on `http://127.0.0.1:3080` is outside stand acceptance. Do not update, restart or operate its page as a substitute for an isolated test. If the browser connector cannot reach the authorized isolated stand safely, stop before interaction.
 
