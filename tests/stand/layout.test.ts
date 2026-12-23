@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
+import { after, test } from 'node:test'
+
+import {
+  assertIsolated,
+  findForbiddenReferences,
+  parseLaunchUrl,
+  standEnv,
+  standLayout,
+} from '../../scripts/stand/layout.ts'
+
+const temp = mkdtempSync(join(tmpdir(), 'dsh-learn-stand-test-'))
+after(() => {
+  rmSync(temp, { recursive: true, force: true })
+})
+
+const ownerHome = join(temp, 'owner')
+const ownerDsh = join(ownerHome, '.dsh')
+const inherited = {
+  PATH: '/usr/bin',
+  LANG: 'en_US.UTF-8',
+  HOME: ownerHome,
+  DSH_HOME: ownerDsh,
+  DSH_PROFILE_DIR: join(ownerDsh, 'profiles', 'web'),
+  DSH_WEB_URL: 'http://127.0.0.1:3080',
+  DSH_SESSION_ID: 'owner-session',
+  OPENAI_API_KEY: 'fake-owner-key',
+  DEEPSEEK_API_KEY: 'fake-owner-key',
+  NODE_OPTIONS: '--report-directory=/owner',
+  npm_config_registry: 'https://owner.example/',
+}
+
+const inside = (parent: string, child: string): boolean => {
+  const path = relative(parent, child)
+  return path !== '' && !path.startsWith('..') && !path.includes(':')
+}
+
+test('every stand path lies under the stand root', () => {
+  const root = join(temp, 'stand')
+  const layout = standLayout(root)
+  for (const [key, path] of Object.entries(layout)) {
+    if (key !== 'root') assert.ok(inside(root, path), `${key}: ${path}`)
+  }
+})
+
+test('the stand environment replaces owner homes and drops inherited Harness and provider values', () => {
+  const layout = standLayout(join(temp, 'stand'))
+  const env = standEnv(layout, inherited)
+  assert.equal(env.DSH_HOME, layout.home)
+  assert.equal(env.DSH_AGENTS_HOME, layout.agentsHome)
+  assert.equal(env.HOME, layout.osHome)
+  assert.equal(env.USERPROFILE, layout.osHome)
+  assert.equal(env.XDG_CONFIG_HOME, join(layout.osHome, '.config'))
+  assert.equal(env.PATH, '/usr/bin')
+  assert.equal(env.LANG, 'en_US.UTF-8')
+  for (const key of [
+    'DSH_PROFILE_DIR',
+    'DSH_WEB_URL',
+    'DSH_SESSION_ID',
+    'OPENAI_API_KEY',
+    'DEEPSEEK_API_KEY',
+    'NODE_OPTIONS',
+    'npm_config_registry',
+  ]) {
+    assert.equal(env[key], undefined, key)
+  }
+  assert.ok(!Object.values(env).some((value) => value.includes(ownerDsh)))
+})
+
+test('the isolation guard accepts a separate stand root', () => {
+  const layout = standLayout(join(temp, 'stand'))
+  assert.doesNotThrow(() => {
+    assertIsolated(layout, standEnv(layout, inherited), [ownerDsh])
+  })
+})
+
+test('the isolation guard refuses a stand root inside the owner Harness home', () => {
+  const layout = standLayout(join(ownerDsh, 'stand'))
+  assert.throws(
+    () => {
+      assertIsolated(layout, standEnv(layout, inherited), [ownerDsh])
+    },
+    { message: /resolves into a forbidden root/ },
+  )
+})
+
+test('the isolation guard refuses an environment that points at the owner home', () => {
+  const layout = standLayout(join(temp, 'stand'))
+  const env = { ...standEnv(layout, inherited), DSH_HOME: ownerDsh }
+  assert.throws(
+    () => {
+      assertIsolated(layout, env, [ownerDsh])
+    },
+    { message: /DSH_HOME/ },
+  )
+})
+
+test('composed configuration is scanned for forbidden paths', () => {
+  const dump = `- id: credentials\n  config:\n    path: ${ownerDsh}/.credentials.yaml\n- id: ok\n`
+  assert.deepEqual(findForbiddenReferences(dump, [ownerDsh]), [
+    `    path: ${ownerDsh}/.credentials.yaml`,
+  ])
+  assert.deepEqual(findForbiddenReferences('- id: ok\n', [ownerDsh]), [])
+})
+
+test('the launch URL is read from the dsh web startup line', () => {
+  const log = 'booting\ndsh web: http://127.0.0.1:43180/?token=fake-token\nready\n'
+  assert.equal(parseLaunchUrl(log)?.href, 'http://127.0.0.1:43180/?token=fake-token')
+  assert.equal(parseLaunchUrl('booting\n'), undefined)
+})

@@ -147,6 +147,9 @@
 
 # Machine-local data, caches, build output and secrets. Kept last so no allowlist entry re-includes them.
 node_modules/
+.local/
+/lib/
+*.tgz
 .pnpm-store/
 dist/
 coverage/

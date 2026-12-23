@@ -1,0 +1,9 @@
+.local/
+.agents/
+.scratch/
+docs/
+lib/
+node_modules/
+pnpm-lock.yaml
+*.md
+*.tgz

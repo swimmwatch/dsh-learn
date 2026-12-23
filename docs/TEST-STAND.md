@@ -1,6 +1,6 @@
 # Test Stand Agent Guide
 
-Read this guide for stand-specific work, not as general startup context. This workspace does not yet contain a test stand, stand scripts, a package manifest or browser drivers. Commands in this guide are prerequisites and conventions, not claims that those tools exist. Do not create, reset or launch a stand merely to validate documentation.
+Read this guide for stand-specific work, not as general startup context. The stand script (`pnpm run stand start|stop|reset|status`) and its layout under `.local/stand/` are described in [README](../README.md#test-stand). There is no deterministic protocol fixture or browser driver yet; browser checks use a separate headless browser profile by hand. Do not create, reset or launch a stand merely to validate documentation.
 
 ## Isolation and prerequisites
 
@@ -11,7 +11,7 @@ Before any operation, establish:
 3. The authorized test scope: offline helper tests, deterministic fixture acceptance or real-model live acceptance. Authorization for one is not authorization for another.
 4. Which existing documented script implements the requested operation. Verify its actual flags and refusal conditions before invocation.
 
-Keep a future stand under a canonical ignored `.local/` root, with separate home, workspace, fixture files, metadata logs and exclusive per-run result directories. Do not share the main `~/.dsh` home or credentials. Reserve distinct verified ports for the stand and any local protocol fixture; check listeners before launching.
+Keep the stand under the canonical ignored `.local/stand/` root, with separate home, workspace, fixture files, metadata logs and exclusive per-run result directories. Do not share the main `~/.dsh` home or credentials. Reserve distinct verified ports for the stand and any local protocol fixture; check listeners before launching.
 
 The active main Harness on `http://127.0.0.1:3080` is outside stand acceptance. Do not update, restart or operate its page as a substitute for an isolated test. If the browser connector cannot reach the authorized isolated stand safely, stop before interaction.
 
