@@ -6,14 +6,19 @@ General working agreements remain in the global AGENTS.md; project rules are def
 
 - The workspace is a Git repository with agent skills, project documentation and the DSH Learn plugin skeleton: a pnpm package with a lockfile, build, checks and an isolated test stand. [README](README.md) lists the commands, layout and verified host interfaces.
 - `.gitignore` is an allowlist for `.scratch/`: large generated evidence, browser homes, diagnostics and Stepik captures stay on disk but outside Git. Add a `.scratch` file to Git only by extending the allowlist deliberately.
-- Screenshots and fonts are not in Git. On this laptop they exist only in the main copy at `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn`; other worktrees and clones lack them. Read them by absolute path and never modify, move or delete them:
-  - fonts: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/dsh-learn/assets/reference-fonts/`;
-  - Light screenshots of design revision 2295: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295/`;
-  - other design screenshots and review captures: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/design-*/` and `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/.scratch/dsh-learn/reviews/`;
-  - Stepik screenshots: `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/docs/design-research/stepik/screenshots/`.
+- Development happens on the Host `homelab-worker` (`dsh-worker`, user `harness`) in `~/workspaces/dsh-learn`. The laptop copy at `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn` is an archive only.
+- Screenshots and fonts are not in Git. On the worker they exist only in the main copy `~/workspaces/dsh-learn` (`/home/harness/workspaces/dsh-learn`); other worktrees and clones lack them. Read them by absolute path and never modify, move or delete them:
+  - fonts: `/home/harness/workspaces/dsh-learn/.scratch/dsh-learn/assets/reference-fonts/`;
+  - Light screenshots of design revision 2295: `/home/harness/workspaces/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295/`;
+  - other design screenshots and review captures: `/home/harness/workspaces/dsh-learn/.scratch/design-*/` and `/home/harness/workspaces/dsh-learn/.scratch/dsh-learn/reviews/`;
+  - Stepik screenshots: `/home/harness/workspaces/dsh-learn/docs/design-research/stepik/screenshots/`.
+- Research, design and `.scratch` documents cite laptop paths as historical sources. A link under `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn/` maps to the same relative path under `/home/harness/workspaces/dsh-learn/`. Links into the laptop's `~/.dsh`, `~/.npm` or other laptop directories record what was read there and have no copy on the worker.
+- Tools on the worker: Node `24.22.3` and npm in `/opt/dsh-worker/current/node/bin` (on the `PATH` of DSH Sessions); pnpm `11.9.0` and `gh` in `/home/harness/.local/bin`, and `dsh` 0.3.0-rc.4 in `/opt/dsh-worker/current/app/node_modules/.bin`, neither on that `PATH`. Prefix commands, for example `PATH=/home/harness/.local/bin:/opt/dsh-worker/current/app/node_modules/.bin:$PATH pnpm run check`; the stand needs both directories because it calls `pnpm` and `dsh`. Docker 29.1.3 is installed. `gh` is signed in with the owner's GitHub account.
+- `sudo` is not available to DSH Sessions on the worker (`no new privileges`). System changes go to the owner.
+- The test browser on the worker is Chromium 146 at `/home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome`; `pnpm run stand:browser <chrome>` runs it headless with its own profile under `.local/stand/browser/`. Over SSH it starts with its sandbox enabled; from DSH Sessions this is unverified. Never disable the sandbox.
 - Before implementation, establish the requested artifact, its runtime and public interfaces. Keep supported settings and user commands in `README.md` when application code is introduced. Document architectural owners and verified host interfaces alongside their implementation; distinguish current contracts from historical proposals.
 - Use public package contracts rather than absolute imports from a workstation's Harness installation. Resolve dependency versions from the project's manifest and lockfile; an installed host version is not automatically the project's compatibility target.
-- Node `24.20.0`, npm `11.19.0` and pnpm `11.9.0` were available at setup. Verify the actual runtime before using it. Choose the package manager from `packageManager` and the lockfile once present; maintain one package-manager convention and avoid competing lockfiles.
+- Verify the actual runtime before using it. Choose the package manager from `packageManager` and the lockfile once present; maintain one package-manager convention and avoid competing lockfiles.
 
 ## Permission to change the project
 
