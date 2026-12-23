@@ -1,10 +1,11 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
- * `node scripts/stand.ts start [--port N] | stop | reset [--discard-credentials] | status` for
- * the disposable stand under .local/stand, and
+ * `node scripts/stand.ts start [--port N] [--with-model] | stop | reset [--discard-credentials] |
+ * status` for the disposable stand under .local/stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
- * never used.
+ * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
+ * from it (scripts/stand/model.ts).
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -41,11 +42,18 @@ import {
   standLayout,
   startupProblems,
 } from './stand/layout.ts'
+import {
+  copyGatewayKey,
+  denyBuilds,
+  GATEWAY_BUILDS,
+  GATEWAY_PACKAGE,
+  gatewayArchive,
+} from './stand/model.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const cli = process.argv.slice(2)
 const lasting = cli[0] === '--lasting'
-const [command, flag, value] = lasting ? cli.slice(1) : cli
+const [command, flag] = lasting ? cli.slice(1) : cli
 const instances = standInstances(repo, homedir())
 const instance = lasting ? instances.lasting : instances.disposable
 const layout = standLayout(instance.root)
@@ -179,7 +187,7 @@ function packCandidate(given?: string): Archive {
   return readCandidate(path)
 }
 
-function installArchive(archive: Archive): void {
+function installArchive(archive: Archive, gateway?: string): void {
   run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', BETTER_SIDEBAR_SPEC, archive.path], {
     cwd: layout.workspace,
     stand: true,
@@ -193,6 +201,7 @@ function installArchive(archive: Archive): void {
   const stale = installedMismatches(archive.files, installed)
   if (stale.length > 0)
     throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
+  if (gateway !== undefined) installGateway(gateway)
   const dump = run(dsh, ['--profile', STAND_PROFILE, '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
@@ -344,12 +353,48 @@ function ensureStopped(): void {
   if (running()) throw new Error(`stand already running on port ${String(instance.port)}`)
 }
 
+const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
+const installedVersion = (profile: string): string =>
+  (
+    JSON.parse(
+      readFileSync(join(profile, 'node_modules', GATEWAY_PACKAGE, 'package.json'), 'utf8'),
+    ) as { version: string }
+  ).version
+
+// The owner allowed only this: the Gateway plugin and its key, onto the disposable stand.
+function prepareModel(): string {
+  const archive = gatewayArchive(readFileSync(join(ownerProfile, 'package.json'), 'utf8'))
+  if (!existsSync(archive)) throw new Error(`the Gateway plugin archive ${archive} is missing`)
+  copyGatewayKey(
+    join(homedir(), '.dsh', '.credentials.yaml'),
+    join(layout.home, '.credentials.yaml'),
+  )
+  return archive
+}
+
+function installGateway(archive: string): void {
+  const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
+  const workspace = join(standProfile, 'pnpm-workspace.yaml')
+  writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
+    cwd: layout.workspace,
+    stand: true,
+  })
+  if (installedVersion(standProfile) !== installedVersion(ownerProfile)) {
+    throw new Error(`${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`)
+  }
+}
+
 // The disposable stand installs the build just made; the lasting one restarts what it has.
-async function start(port: number): Promise<void> {
+async function start(port: number, withModel: boolean): Promise<void> {
+  if (withModel && !instance.resettable) {
+    throw new Error('--with-model is for the disposable stand only; the key never goes elsewhere')
+  }
   ensureStopped()
   prepare()
-  if (instance.resettable) installArchive(packCandidate())
-  else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
+  if (instance.resettable) {
+    installArchive(packCandidate(), withModel ? prepareModel() : undefined)
+  } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
   await launch(port)
 }
 
@@ -459,17 +504,20 @@ function status(): void {
   }
 }
 
+const options = lasting ? cli.slice(2) : cli.slice(1)
+const portIndex = options.indexOf('--port')
 // The lasting stand keeps its documented port; only the disposable one may move.
-const port = !lasting && flag === '--port' && value !== undefined ? Number(value) : instance.port
+const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
 try {
-  if (command === 'start') await start(port)
+  if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
+  if (command === 'start') await start(port, options.includes('--with-model'))
   else if (command === 'update') await update(port, flag)
   else if (command === 'stop') await stop()
   else if (command === 'reset') reset(flag === '--discard-credentials')
   else if (command === 'status') status()
   else
     throw new Error(
-      'usage: node scripts/stand.ts start [--port N] | stop | reset [--discard-credentials] | status\n' +
+      'usage: node scripts/stand.ts start [--port N] [--with-model] | stop | reset [--discard-credentials] | status\n' +
         '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
     )
 } catch (error) {
