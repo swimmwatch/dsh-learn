@@ -1,6 +1,6 @@
 # Test Stand Agent Guide
 
-Read this guide for stand-specific work, not as general startup context. The stand script (`pnpm run stand start|stop|reset|status`) and its layout under `.local/stand/` are described in [README](../README.md#test-stand). There is no deterministic protocol fixture or browser driver yet; browser checks use a separate headless browser profile by hand. Do not create, reset or launch a stand merely to validate documentation.
+Read this guide for stand-specific work, not as general startup context. The stand script (`pnpm run stand start|stop|reset|status`) and its layout under `.local/stand/` are described in [README](../README.md#test-stand). There is no deterministic protocol fixture yet. `pnpm run stand:browser <chrome>` drives a separate headless browser profile through the panel in light and dark themes and fails on any axe-core violation or undecided check; record its first result even when a rerun passes. Do not create, reset or launch a stand merely to validate documentation.
 
 ## Isolation and prerequisites
 

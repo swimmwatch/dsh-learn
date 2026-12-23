@@ -6,5 +6,6 @@
     "lib": ["es2024"],
     "types": ["node"]
   },
-  "include": ["src/host", "scripts", "tests"]
+  "include": ["src/host", "scripts", "tests", "vitest.config.ts"],
+  "exclude": ["tests/client"]
 }

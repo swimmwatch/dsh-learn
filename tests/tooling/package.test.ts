@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { test } from 'node:test'
 
 import { satisfies, subset } from 'semver'
+import { test } from 'vitest'
 
 import { DSH_VERSION } from '../../scripts/stand/layout.ts'
 

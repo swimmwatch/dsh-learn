@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import vitest from '@vitest/eslint-plugin'
 import jsdoc from 'eslint-plugin-jsdoc'
 import n from 'eslint-plugin-n'
 import noSecrets from 'eslint-plugin-no-secrets'
@@ -81,7 +82,16 @@ const clientImportPatterns = [
 
 export default tseslint.config(
   {
-    ignores: ['.local/', '.agents/', '.scratch/', 'docs/', 'lib/', 'node_modules/', '**/*.tgz'],
+    ignores: [
+      '.local/',
+      '.agents/',
+      '.scratch/',
+      'coverage/',
+      'docs/',
+      'lib/',
+      'node_modules/',
+      '**/*.tgz',
+    ],
   },
   { linterOptions: { reportUnusedDisableDirectives: 'error' } },
   js.configs.recommended,
@@ -165,11 +175,14 @@ export default tseslint.config(
   },
   {
     files: ['tests/**'],
+    plugins: { vitest },
+    // A chosen subset: the rest of the recommended set mostly restates the style of this suite.
     rules: {
-      '@typescript-eslint/no-floating-promises': [
-        'error',
-        { allowForKnownSafeCalls: [{ from: 'package', name: 'test', package: 'node:test' }] },
-      ],
+      'vitest/no-focused-tests': 'error',
+      'vitest/no-identical-title': 'error',
+      'vitest/valid-expect': 'error',
+      // node:assert counts as an assertion too.
+      'vitest/expect-expect': ['error', { assertFunctionNames: ['expect', 'assert', 'assert.*'] }],
     },
   },
   {

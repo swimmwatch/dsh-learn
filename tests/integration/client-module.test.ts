@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
+
+import { test } from 'vitest'
 
 type Dict = Record<string, string>
 interface Element {

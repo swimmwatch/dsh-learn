@@ -1,6 +1,7 @@
 .local/
 .agents/
 .scratch/
+coverage/
 docs/
 lib/
 node_modules/

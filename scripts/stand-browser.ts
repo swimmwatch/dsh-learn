@@ -1,9 +1,11 @@
 /**
  * Open the running stand in a headless Chromium with its own profile, open the DSH Learn
- * panel and save light and dark screenshots: `node scripts/stand-browser.ts <chrome>`.
+ * panel, save light and dark screenshots and run axe-core on the panel in both themes:
+ * `node scripts/stand-browser.ts <chrome>`. Any accessibility violation fails the run.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +20,10 @@ interface Reply {
   params?: { exceptionDetails?: { text: string }; type?: string }
 }
 
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+  'utf8',
+)
 const chrome = process.argv[2] ?? process.env.DSH_LEARN_CHROME
 if (chrome === undefined)
   throw new Error('usage: node scripts/stand-browser.ts <chrome executable>')
@@ -82,7 +88,11 @@ async function send(method: string, params: object = {}): Promise<Record<string,
 }
 
 async function evaluate(expression: string): Promise<unknown> {
-  const result = await send('Runtime.evaluate', { expression, returnByValue: true })
+  const result = await send('Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  })
   return (result.result as { value?: unknown }).value
 }
 
@@ -146,12 +156,33 @@ try {
     await sleep(1000)
     await click('Open')
   }
+  // The "Get started" dialog of a stand without a provider masks the whole page.
+  await clickIfShown('Close')
   await clickIfShown('Open right sidebar')
   await click('DSH Learn')
   await waitFor(`!!document.querySelector('[data-dsh-learn-panel]')`, 'the DSH Learn panel')
   const report: Record<string, unknown> = { debugPort: port }
+  await evaluate(axeSource)
+  let violated = false
   for (const scheme of ['light', 'dark'] as const) {
     await colorScheme(scheme)
+    // DSH stacks transparent, click-through layers over the sidebar. axe-core counts them as
+    // overlapping text and leaves contrast undecided, so they are hidden while it runs.
+    // An undecided check still fails, like a violation.
+    const accessibility = await evaluate(
+      `(() => { const panel = document.querySelector('[data-dsh-learn-panel]'); ` +
+        `const layers = [...document.querySelectorAll('body *')].filter((e) => { ` +
+        `const c = getComputedStyle(e); return ['fixed', 'absolute'].includes(c.position) && ` +
+        `c.pointerEvents === 'none' && c.backgroundColor === 'rgba(0, 0, 0, 0)' && ` +
+        `!e.contains(panel) && !panel.contains(e) }); ` +
+        `for (const e of layers) e.style.setProperty('visibility', 'hidden', 'important'); ` +
+        `return axe.run(panel).finally(() => { for (const e of layers) e.style.removeProperty('visibility') })` +
+        `.then((r) => [['violation', r.violations], ['undecided', r.incomplete]].flatMap(([kind, list]) => ` +
+        `list.map((v) => ({ kind, id: v.id, nodes: v.nodes.map((n) => ` +
+        `[n.target.join(' '), n.any[0]?.data?.messageKey ?? n.failureSummary]) })))) })()`,
+    )
+    violated ||= JSON.stringify(accessibility) !== '[]'
+    report[`${scheme}Accessibility`] = accessibility
     report[scheme] = await evaluate(
       `(() => { const p = document.querySelector('[data-dsh-learn-panel]'); return ` +
         `{ text: p.textContent, background: getComputedStyle(p).backgroundColor, ` +
@@ -162,6 +193,10 @@ try {
   }
   report.pageErrors = pageErrors
   console.log(JSON.stringify(report, undefined, 2))
+  if (violated) {
+    console.error('stand:browser: axe-core reported violations or undecided checks in the panel')
+    process.exitCode = 1
+  }
 } finally {
   // Close through CDP; kill the process if the protocol is gone.
   const exited = new Promise((resolve) => {

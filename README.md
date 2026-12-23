@@ -18,13 +18,17 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Check formatting | `pnpm run format:check` |
 | Apply formatting | `pnpm run format` |
 | Build `lib/index.js` and `lib/client.js` | `pnpm run build` |
-| Unit and integration tests (need a build) | `pnpm run test` |
+| Unit, integration and component tests with coverage (need a build) | `pnpm run test` |
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
 | Test stand | `pnpm run stand start\|stop\|reset\|status` |
-| Panel check in a headless browser | `pnpm run stand:browser <chrome executable>` |
+| Panel and accessibility check in a headless browser | `pnpm run stand:browser <chrome executable>` |
 
 `check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. Commit-message linting is not configured.
+
+## Tests
+
+Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
 
 ## Layout
 
@@ -75,7 +79,7 @@ Isolation rules:
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
 - `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and a person may also save a provider key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
-For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. It prints the panel text, colors and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
+For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. In both themes it runs axe-core on the panel and exits with code 1 on any violation or undecided check, such as contrast it cannot compute. DSH stacks transparent click-through layers over the sidebar, which axe-core counts as overlapping text; the script hides them while axe-core runs. It prints the panel text, colors, accessibility results and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
 
 ### Live model check
 
@@ -95,4 +99,4 @@ pnpm run stand stop
 
 ## Continuous integration
 
-`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.
+`.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The Linux job uploads `coverage/` as the `coverage` artifact. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.

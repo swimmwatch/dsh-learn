@@ -43,7 +43,7 @@ These commands do not create commits or change history. Commit linting is not pa
 - Check operational JavaScript modules and shell syntax as well as application source. Preserve executable entry-point/hashbang behavior; scope intentional console output to CLI entry points.
 - Validate the full supported Node range against installed and transitive tool engines. Pin compatible versions where necessary; do not silently narrow runtime support to accommodate a tool update.
 - For TypeScript code, use single quotes, trailing commas, a 100-column target width and no semicolons. Use UTF-8, LF, two-space indentation, final newlines and no trailing whitespace. Configure Bash formatting when Bash scripts are introduced.
-- Exclude `.local/`, dependency trees, generated output, package archives and installed `.agents/skills/` bundles from formatting and linting. Exclude generated lockfiles from formatting. Preserve third-party examples and templates rather than rewriting them to satisfy local style.
+- Exclude `.local/`, dependency trees, generated output, coverage reports, package archives and installed `.agents/skills/` bundles from formatting and linting. Exclude generated lockfiles from formatting. Preserve third-party examples and templates rather than rewriting them to satisfy local style.
 - Add tooling regressions when introducing exclusions, browser boundaries or runtime compatibility checks. Keep adversarial-secret fixtures and deliberate invalid inputs scoped to tests.
 
 ## Project adaptations
@@ -55,6 +55,8 @@ These commands do not create commits or change history. Commit linting is not pa
 - `type-coverage --strict` floors start at the measured level: 99.58 % for the Host, scripts and tests project and 100 % for the browser project. Raise a floor when coverage grows; never lower it to admit a new `any` or unchecked assertion.
 - knip is pinned to 5.88.1, the last 5.x release. knip 6 parses with the native `oxc-parser` binding, which dies with `SIGILL` on the QEMU CPU of `homelab-worker` (no AVX); knip 5 parses with TypeScript. Its entries are the two plugin halves; `.agents/` and `.scratch/` are not plugin code.
 - markdownlint checks the current documents (`*.md`, `docs/**/*.md`, `.github/**/*.md`) with the default rules except line length, because paragraphs are single lines. Historical research and design records (`docs/research/`, `docs/design-research/`, `docs/design/`) and the generated design package `DESIGN.md` are excluded by name and kept as written.
+- `tests/` uses a chosen `@vitest/eslint-plugin` subset: `no-focused-tests`, `no-identical-title`, `valid-expect` and `expect-expect`, where `node:assert` calls count as assertions.
+- Vitest coverage floors (`vitest.config.ts`) start at the measured level of `src/`: statements 87.5 %, branches 100 %, functions 70 %, lines 85.71 %. The Host half is checked through the built bundle, outside the measurement. Raise the floors as coverage grows; never lower them.
 - [Package regressions](../tests/tooling/package.test.ts) pin `engines.dsh` to exactly 0.3.0-rc.4 and `engines.node` to its range `^24.22.3 || >=26.13.1`, keep the single CI Node version inside that range, and require every package in the lockfile to support the whole range.
 
 ## Operational boundaries
