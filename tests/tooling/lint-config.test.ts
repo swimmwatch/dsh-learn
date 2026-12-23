@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
+import { test } from 'vitest'
 
 // Virtual files are outside both TypeScript projects, so lint them without type information;
 // every ban below is syntactic.
@@ -19,6 +19,18 @@ async function rulesFor(filePath: string, code: string): Promise<(string | null)
 }
 
 const bans: [string, string, string, string][] = [
+  [
+    'a focused test',
+    'tests/a.test.ts',
+    `import { test } from 'vitest'\ntest.only('a', () => undefined)\n`,
+    'vitest/no-focused-tests',
+  ],
+  [
+    'a test without assertions',
+    'tests/a.test.ts',
+    `import { test } from 'vitest'\ntest('a', () => undefined)\n`,
+    'vitest/expect-expect',
+  ],
   [
     'exec',
     'scripts/a.ts',
@@ -192,7 +204,13 @@ test('an unused disable directive is an error', async () => {
 })
 
 test('private state, generated output and installed skills are not linted', async () => {
-  for (const path of ['.local/a.ts', 'lib/client.js', '.agents/skills/a.ts', '.scratch/a.ts']) {
+  for (const path of [
+    '.local/a.ts',
+    'lib/client.js',
+    'coverage/a.js',
+    '.agents/skills/a.ts',
+    '.scratch/a.ts',
+  ]) {
     assert.ok(await eslint.isPathIgnored(path), path)
   }
   assert.equal(await eslint.isPathIgnored('scripts/a.ts'), false)

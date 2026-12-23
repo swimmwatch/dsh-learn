@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
-import { after, test } from 'node:test'
+
+import { afterAll, test } from 'vitest'
 
 import {
   assertIsolated,
@@ -13,7 +14,7 @@ import {
 } from '../../scripts/stand/layout.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'dsh-learn-stand-test-'))
-after(() => {
+afterAll(() => {
   rmSync(temp, { recursive: true, force: true })
 })
 
