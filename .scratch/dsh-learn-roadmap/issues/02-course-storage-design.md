@@ -10,7 +10,7 @@
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8.3.1 (lines 280–289), §8.4 (lines 290–295); [technical design](../../dsh-learn/technical-design.md) §8 (lines 310–317), §8.1 (lines 318–327), §8.2 (lines 328–353); [course structure](../../../docs/business-logic/course-structure.md): COURSE; [progress](../../../docs/business-logic/attempts-scores-progress.md): PROG-14; [materials](../../../docs/business-logic/materials.md): MAT-71–MAT-84, MAT-115–MAT-117; [course sharing](../../../docs/business-logic/course-sharing.md): RCPT-15; contracts: [storage conditions](../../../docs/contracts/conventions.md#хранилище), [records](../../../docs/contracts/entities.md#записи-хранилища), [persistence](../../../docs/contracts/entities/persistence.md), [`StoredText`](../../../docs/contracts/entities/common.md#storedtext), [`CourseFileRecord`](../../../docs/contracts/entities/course.md#coursefilerecord); [trial of the storage](../../../docs/research/storage-and-lock.md)
+**Sources:** [PRD §8.3.1](../../dsh-learn/prd.md#831-локальное-хранение-курса-и-состояния), [§8.4](../../dsh-learn/prd.md#84-удаление); [technical design §§8–8.2](../../dsh-learn/technical-design.md#8-связь-с-курсами-и-хранением); [course structure](../../../docs/business-logic/course-structure.md): COURSE; [progress](../../../docs/business-logic/attempts-scores-progress.md): PROG-14; [materials](../../../docs/business-logic/materials.md): MAT-71–MAT-84, MAT-115–MAT-117; [course sharing](../../../docs/business-logic/course-sharing.md): RCPT-15; contracts: [storage conditions](../../../docs/contracts/conventions.md#хранилище), [records](../../../docs/contracts/entities.md#записи-хранилища), [persistence](../../../docs/contracts/entities/persistence.md), [`StoredText`](../../../docs/contracts/entities/common.md#storedtext), [`CourseFileRecord`](../../../docs/contracts/entities/course.md#coursefilerecord); [trial of the storage](../../../docs/research/storage-and-lock.md)
 
 **Designs:** none: this Task has no panel screen.
 
@@ -26,7 +26,7 @@ The owner decided on 2026-11-15 that state lives in SQLite through the storage o
 
 ## Goal
 
-The owner approves where every kind of course data lives, and the implementers get one checked storage design: a course stays readable, with its progress and history, after a change of the workspace, a deleted chat, a restart, an interrupted write or an update of the plugin.
+The implementers get one storage design with an authoritative location for each kind of data and explicit verification limits: a course stays readable, with its progress and history, after a change of the workspace, a deleted chat, a restart, an interrupted write or an update of the plugin.
 
 ## Scope
 
@@ -34,20 +34,18 @@ The owner approves where every kind of course data lives, and the implementers g
 - **Settled, not to be asked again:** images, audio, video and other files lie in the folder of the course, state in SQLite; each kind of data has one source of truth; progress and points are calculated; whether the lessons of an installed course are open follows from the finished diagnostic of the recipient and is not stored (RCPT-15); the search data of materials lies in Qdrant behind [one port](../../../docs/contracts/entities/server-only.md#materialsearchport), never in this domain, and can be rebuilt (MAT-117).
 - **Prove how the domain reaches SQLite in a DSH that already has its own storage settings.** The [contract](../../../docs/contracts/conventions.md#как-направить-домен-на-sqlite) keeps one candidate: the plugin's own pair of storage and domain, closed by `isolate`. It touches nobody else's row.
   - **Tried on 2026-12-24** with the real loader of DSH `0.3.0-rc.4` on Linux in a temporary home. The composition had a shared storage row with SQLite as default and a route to JSON, a foreign SQLite backend, and an isolated group with a lock row, `storage`, the own SQLite row that waits for the lock through `inject`, `storage-domain` and a service. `isolate` held for `storage`, `storageDomain` and `storage.backend.sqlite`; the service got its own pair, both databases existed, and services outside the group were reachable. Without the lock the own database file was not created, the foreign pair worked, and DSH started with a warning about a pending row. At the end the domain closed first and the lock was released last. This is a hint, not the evidence of this Task.
-  - **Not tried:** a form of the lock, a killed process, two real DSH processes, macOS and Windows, and installation, update and removal by the plugin manager.
+  - **Not tried in that historical run:** a form of the lock, a killed process, two real DSH processes, macOS and Windows, and installation, update and removal by the plugin manager. See [the results of this Task](#design-evidence) for the actual coverage.
   - **The trial that decides** repeats the first list on the disposable stand and adds the second: the foreign domains keep their routes and data after a restart, with the plugin switched off and after its removal.
   - **A route in the shared row is out,** whoever adds it: that row starts only when every named backend is there. With the plugin off or removed, or in a second DSH process that did not get the lock, none of the storage domains of that process would start. If the trial of the own pair fails, this Task stops and brings the owner the choice: the lock elsewhere, another store, or what a second process may do.
 - **Choose the place on disk.** The database and the folder of files lie inside `DSH_HOME`, outside the package and the workspace, and both paths contain the name of the DSH profile (COURSE-87). `ctx.profileContext` gives the name by the code, and by the documentation of DSH a configuration row may read it with `!!js`; prove both in the isolated group on the stand, and decide what applies in a DSH started without a profile, where the service is absent.
 - **One process per database.** The domain does not notice writes of another process, and the backend does not lock the file: with DSH started twice on one profile an older copy would overwrite a newer course record. Decide how the second process is kept out. Proposal of the [contract](../../../docs/contracts/conventions.md#хранилище): the server holds a lock beside the database; a process that does not get it leaves the database closed and answers `dsh-learn/storage-unavailable` with `not-open`. The backend opens the file as soon as its row is mounted, so the lock comes first: a small service takes it, and the row of the backend waits for that service through `inject`. The trial proves that the second process does not open the file at all, and covers a lock left by a killed process on Linux, macOS and Windows.
 - **Records that cannot be read.** Try the proposed [envelope](../../../docs/contracts/entities/persistence.md#оболочка-и-проверка-записей) with real schemas: the domain accepts any JSON value, the plugin checks the kind `v` and the form, and one damaged or newer record closes only its own item (COURSE-101–COURSE-104). Older kinds are translated in memory; the version of the domain stays 1. Try also a table that the older plugin does not know: its cleaning must not remove the files that this table names. Proposal: the database holds a [generation number](../../../docs/contracts/entities/persistence.md#storestaterecord), and a plugin that finds a higher one cleans nothing by its own judgement. The number also grows when a version keeps something that the former one would take for a leftover. Task 54 writes the number and gives the answer, Task 60 builds the cleaning that obeys it.
 - **Measure** the time to open the domain and the memory on the real schemas for the ordinary and the worst course of the [calculation](../../../docs/contracts/entities/persistence.md#память), 26 MB and 471 MB of JSON. The rules set no limit; if the ordinary library of several courses makes the start of DSH noticeably slow, bring the numbers and options to the owner.
-- Open questions, with the recommendation that applies until the answer:
-  - [question 59](../../../docs/business-logic/owner-questions.md#вопрос-59): connected text in Markdown files, data sets and test files as files of the course, everything else as records. The contract today keeps a text of up to 2,000 characters in its record and a longer one in a file; put this threshold into the question. It must be closed before Task 54 fixes the schemas;
-  - [question 58](../../../docs/business-logic/owner-questions.md#вопрос-58): keep every version of the content until the course is deleted.
+- [Question 59](../../../docs/business-logic/owner-questions.md#вопрос-59) and [question 58](../../../docs/business-logic/owner-questions.md#вопрос-58) were presented to the owner; see [Decided by Dot](#decided-by-dot) for placement by threshold and retention of published history. Task 54 uses these design decisions when implementing the schemas.
 
 ## Business logic
 
-**Actors.** The server of the plugin writes everything. The agent, the panel and the learner cause a write, none of them touches the store. The owner decides the open questions.
+**Actors.** The server of the plugin writes everything. The agent, the panel and the learner cause a write, none of them touches the store. Product decisions are handled by the [workflow](../../../WORKFLOW.md#decisions).
 
 This Task owns the group COURSE as the design that all courses follow. It builds nothing; the right column says which Task implements the rule.
 
@@ -65,13 +63,13 @@ This Task owns the group COURSE as the design that all courses follow. It builds
 | COURSE-25, COURSE-45 | Published content is not edited in place; a damaged file is a read error, not a new version | 17, 60, [08](08-text-step.md) |
 | COURSE-26, COURSE-27, COURSE-31, COURSE-32, COURSE-74, COURSE-75, COURSE-80, COURSE-84, COURSE-85, COURSE-99, COURSE-100 | What a new version, a move and an assembled replacement keep and change | 19 |
 | COURSE-28, COURSE-79, COURSE-83 | A studied mark survives a changed theory; a new mark needs the current version | [11](11-mark-studied-progress.md) |
-| COURSE-29, COURSE-30 | An attempt keeps the version of the step, the presentation and the check; earlier versions stay | [21](21-choice-exercises.md), 19 |
+| COURSE-29, COURSE-30 | An attempt keeps the version of the step, the presentation and the check; published history and its files stay | [21](21-choice-exercises.md), 19; [54](54-safe-storage.md) and [60](60-write-and-recover.md) enforce retention |
 | COURSE-33 | The origin and the changes of an exercise are stored | 17, 19 |
 | COURSE-34 | Additions of the model are told apart from sources | 17, 08 |
 | COURSE-35, COURSE-36 | The description comes with the plan and holds no changing numbers | 16, [06](06-course-about.md) |
 | COURSE-37, COURSE-39, COURSE-41 | SQLite for state, outside the package and the workspace | 54 |
 | COURSE-38, COURSE-46 | Folder of the course for files; only its own files are read and removed | [60](60-write-and-recover.md); a browser gets files by 08 |
-| COURSE-40, COURSE-42, COURSE-43, COURSE-86, COURSE-88 | One source of truth for each kind; the course record says what is in force; caches and calculated values are never the only copy | this design, then every Task that writes |
+| COURSE-40, COURSE-42, COURSE-43, COURSE-86, COURSE-88 | One source of truth for each kind; the course record says what is in force; caches and calculated values are never the only copy | [54](54-safe-storage.md) owns records and placement, [60](60-write-and-recover.md) files and publication, [05](05-course-library.md) and [11](11-mark-studied-progress.md) calculate course views |
 | COURSE-47–COURSE-49 | Only the agent changes a course, after the consequences are shown | 13, 19 |
 | COURSE-50, COURSE-51, COURSE-53 | A proposal remembers its basis; a repeated confirmation returns the first result; the server checks it | 16, 19 |
 | COURSE-52 | The panel reads the stored truth again | 05 |
@@ -81,12 +79,12 @@ This Task owns the group COURSE as the design that all courses follow. It builds
 | COURSE-89–COURSE-94 | One last record puts a change into force; unfinished parts do not count and are removed; answers and marks are separate records | 60 builds the mechanism; 13, 16, 17 and 19 use it |
 | COURSE-101 | An unreadable record closes only its own item and is named, not repaired or erased | 54; 05 shows the course, 08 the step |
 | COURSE-102 | An unreadable attempt counts neither for points nor for the limit | 21, [24](24-attempts-limits.md) |
-| COURSE-103 | A course changed by a newer version of the plugin is read-only | 54, 60; every Task that writes |
-| COURSE-104 | A damaged course is deleted only on request, after a question that says it cannot be read | 13 |
+| COURSE-103 | A course changed by a newer version of the plugin is read-only; no cleanup or deletion if the affected data or owner is unknown | 54, 60; every Task that writes |
+| COURSE-104 | A damaged course with known scope and ownership is deleted only on request and after explicit confirmation | 13, 54, 60 |
 
 Used from other groups: PROG-14 (a stored summary can always be rebuilt), MAT-71–MAT-84 (kept copies and versions of sources), MAT-115, MAT-116.
 
-The rule texts carry their status. Approved in this group are COURSE-01, COURSE-03–COURSE-07, COURSE-17, COURSE-18, COURSE-20, COURSE-22, COURSE-26–COURSE-28, COURSE-32–COURSE-34, COURSE-37–COURSE-42, COURSE-47, COURSE-48, COURSE-52, COURSE-53, COURSE-59–COURSE-63, COURSE-77 and COURSE-86. All others are proposals; COURSE-88–COURSE-94, the core of the write order, is what this Task puts before the owner.
+The rule texts carry their status. Approved in this group are COURSE-01, COURSE-03–COURSE-07, COURSE-17, COURSE-18, COURSE-20, COURSE-22, COURSE-26–COURSE-28, COURSE-32–COURSE-34, COURSE-37–COURSE-42, COURSE-47, COURSE-48, COURSE-52, COURSE-53, COURSE-59–COURSE-63, COURSE-72, COURSE-77 and COURSE-86. Dot adopted the write-order proposals for this design without changing their status.
 
 **States of a course.**
 
@@ -128,7 +126,7 @@ This Task owns no operation: it fixes the storage contract under all of them. Th
 - **One record is written whole or not at all.** Several records: files, then the records nobody refers to yet, then the deciding record, then cleaning ([tables](../../../docs/contracts/entities/persistence.md#порядок-записи)).
 - **Changes of one course run one after another;** basis, numbers and [invariants](../../../docs/contracts/entities/persistence.md#инварианты) are checked in the same queue directly before the write.
 - **At the start** the server follows the [six steps](../../../docs/contracts/entities/persistence.md#порядок-при-старте); steps 1–5 finish before the first answer.
-- **Failures seen by a caller:** `dsh-learn/storage-unavailable` with the reason `route-missing` when the domain does not lead to SQLite, and never a second store in JSON; `dsh-learn/write-failed` when a write was not confirmed; `dsh-learn/content-unavailable` when a file is missing or its checksum differs, or when a record is damaged or newer.
+- **Failures seen by a caller:** `dsh-learn/storage-unavailable` / `route-missing` when the SQLite route cannot be mounted, or `not-open` when profile identity, lock or opening the store fails. Never create a second store in JSON. Use `dsh-learn/write-failed` when a write did not commit, and `dsh-learn/content-unavailable` when a file is missing or its checksum differs, or a required record is damaged or newer.
 
 ## Dependencies
 
@@ -139,10 +137,10 @@ None. The storage requirements and the public declarations of DSH `0.3.0-rc.4` a
 
 ## Acceptance Criteria
 
-- [ ] TD §8.2 names one source of truth for every kind of data of PRD §8.3.1 and §8.4, question 59 is answered by the owner or stands before him with options and consequences, and no rule of COURSE lacks an implementing Task.
+- [x] TD §8.2 names one source of truth for every kind of data of PRD §8.3.1 and §8.4, question 59 is answered by the owner or stands before him with options and consequences, and no rule of COURSE lacks an implementing Task.
 - [ ] The trial of Scope is recorded with steps and results, with every point that was not tried before: the foreign routes, default backend and data stay readable and unchanged while the plugin is on, off and removed, and `dsh_learn` lies in SQLite. When the way cannot be applied, no foreign row or data changes, the plugin stays installed without a store, its operations answer `dsh-learn/storage-unavailable` with `route-missing`, and the diagnostics of DSH name the reason.
 - [ ] Two DSH profiles with one `DSH_HOME` do not see each other's courses, two processes on one profile never write to one database, one damaged and one newer record leave the rest of the store usable, an older plugin keeps the files that only a newer table names, and the course survives a change of the workspace, a deleted chat, an update of the package and a restart (COURSE-03–COURSE-06, COURSE-41, COURSE-87, COURSE-101, COURSE-103).
-- [ ] A walkthrough of an interruption before, at and after the deciding record is written down for the first publication, a change of the plan, a submission and a deletion; none leaves a Ready step without its content, a lost answer or a half-changed course (COURSE-44, COURSE-89–COURSE-94, COURSE-73).
+- [x] A walkthrough of an interruption before, at and after the deciding record is written down for the first publication, a change of the plan, a submission and a deletion; none leaves a Ready step without its content, a lost answer or a half-changed course (COURSE-44, COURSE-89–COURSE-94, COURSE-73).
 - [ ] The time to open the domain and its memory are recorded for the ordinary and the worst course, with the machine and the version of Node.
 
 ## Testing
@@ -187,7 +185,84 @@ All decisions below were recorded on 2026-12-24 at 19:31 UTC under [the workflow
 
 - 2026-12-24 — The owner had already approved SQLite/files and the DSH-profile boundary; neither was reopened. At 19:31 UTC the owner clarified that recommended noncritical planning points are to be resolved independently and recorded under `Decided by Dot`, not as direct owner approvals. That clarification applies here, including the presented question 59. No direct answer approving all seven options is recorded; no preparation question is left waiting for the owner.
 
+## Design evidence
+
+### Native routing, profiles and the lock
+
+Linux x64, DSH CLI/loader and native storage packages `0.3.0-rc.4`, Node `24.22.3`. The distribution did not include `dsh-storage-sqlite`; the fixture used the exact pinned package from the existing experiment lock, verified against its integrity value. The bundle was linked only into fresh synthetic homes and started real headless DSH processes without listeners, models or credentials. The first run failed on fixture domain names with hyphens; the corrected runs used names with underscores. Safe output: `.local/stand/task02-native/evidence.jsonl`.
+
+Native `!!js` expressions and `ctx.profileContext.name` independently resolved the same fixture root, `DSH_HOME/task02-data/<profile>`; `state.sqlite` and the course files lived below it. The fixture held Linux `flock` on the open `state.lock` descriptor; the native loader did not activate its SQLite row before the injected lock service existed. The descriptor, not the presence of the file, conferred ownership.
+
+| Trial and expected outcome | Observed |
+| --- | --- |
+| Add, restart, disable, re-enable and remove the fixture through native `pluginManager`; private routing and foreign defaults unchanged | `installBundle`, `setBundleEnabled` and `removeBundle` returned `applied`. The foreign SQLite default retained `unchanged-sqlite`, the explicit JSON route `unchanged-json`, through restarts, disabled/re-enabled/removed and contender. Both records were inspected on their actual media. `dsh_learn` was on the separate private SQLite backend; no shared-row edit or JSON fallback |
+| Two profiles share one `DSH_HOME`, use independent databases and file roots; switching workspace keeps course data | Both independently wrote and read the same test key with different values, from different SQLite inodes and directories; the original profile kept its records and files after a workspace change |
+| Second real process on the same profile should never open the private database | Native loader left the private backend/domain pending on the lock; fixture reported `not-open`. `strace -f` saw the contender open its lock and foreign SQLite, but no open of private SQLite or a sidecar; foreign reads worked |
+| Crash of the owner and subsequent start must not require deleting the lock path | `SIGKILL` of the owned process ran no disposer, the lock-file inode stayed, and a fresh DSH got the lock and read the original record. Graceful close closed the domain before releasing the lock |
+| Bare native boot without `profileContext` must not select a default | Real `dsh-app-boot.boot` had no profile service; the private domain/backend stayed pending, no course root was created, the fixture returned `dsh-learn/storage-unavailable` / `not-open` |
+| Disable only the private SQLite row with the lock held and bundle still installed | The fixture reported `route-missing`; `strace` saw no private DB open and both foreign routes worked. The loader emitted no warning for this explicit disable, unlike the pending `inject` diagnostic for lock/no-profile; the plugin must report this reason using DSH diagnostics rather than relying on a loader warning |
+
+Linux evidence does not establish a Windows or macOS lock implementation. No direct mutation of a conversation store was used to simulate chat deletion; real chat lifecycle remains for Tasks 05/13. The data-path separation and restart cases do not alone prove a packaged update. The probe's status adapter and lock are not shipped code.
+
+### Record validation and downgrade
+
+The probe used the native Hub, domain and SQLite packages `0.3.0-rc.4`, Node `24.22.3`, SQLite `3.54.1`, Linux x64; it did not use product RPC or a user profile. The native domain accepts valid JSON in the fixture, while strict fixture schemas validate `RecordEnvelope` and its data at the plugin boundary. Safe output: `.local/stand/task02-recovery/evidence-attempt-03.jsonl`. The first two successful runs used narrower fixtures; the third includes the retry handler and deletion cleanup.
+
+| Trial and expected outcome | Observed |
+| --- | --- |
+| Open domain version 1 with one current and one older supported row, bad envelope/body and unknown record version; only the affected item fails | Valid and translated older values were readable; malformed envelope/body and newer value were classified individually. All five raw records were unchanged |
+| Strict schema, incompatible domain version and a non-JSON stored row are distinct platform failures | `invalid-record`, `version-mismatch`, `malformed-medium`, respectively |
+| Open a newer store with the old fixture definition; the future table is not exposed and no programmatic cleanup or deletion starts | Higher, unreadable and missing-on-existing-store generation cases all blocked startup/runtime cleanup and deletion before confirmation; zero mutator calls; SQL rows and file bytes unchanged. This proves the guard in the fixture, not in the future product |
+
+### Interruption and files
+
+For each deciding write, a separate process was killed before the write, from an `AFTER UPDATE` or `AFTER INSERT` trigger while the native SQLite statement was uncommitted, or just after native acknowledgement; a fourth run was not killed. Each restart reopened the same fixture store. The checkpoint inside SQLite was observed, not inferred from a timer. All 20 stores returned `integrity_check: ok`. This tests interruption by process death, not loss of power or the full product scheduler.
+
+| Operation | Before the deciding record and at rollback inside it | After acknowledgement and recovery |
+| --- | --- | --- |
+| First module publication | No active composition; staged file survives; operation reads stopped, not Ready | File and references already exist; composition is active, and the fixture persisted technical completion of the operation from the deciding record |
+| Plan change | Previous plan and pointers remain authoritative; the fixture reported `fresh-confirmation-required` and made zero writes | Fixture handler returned plan version 2 and change number 2 on both calls. Initial call wrote four records, retry zero; SQLite bytes unchanged on retry |
+| Submission acceptance | Submission absent; staged answer intact, same submission ID can be retried | Answer file and accepted submission exist. Reopened fixture handler returned the same acceptance with zero writes and unchanged SQLite bytes |
+| Submission result | Saved answer remains; pending submission has no charged attempt when result write rolls back | Answer and result are present and attempt number is `1`; no additional attempt appears on reopen |
+| Course deletion | Course is still active; consent alone does not remove it | Course is `deleting`, hidden from live reads. Two further fixture kills during destructive cleanup demonstrated resume: absent children were skipped, remaining owned files and rows removed, course row removed last, then a repeat made no writes. Unrelated course and file unchanged |
+
+Failure checks: writing a staged file through `/dev/full` gave real `ENOSPC` without filling a disk; neither the final filename nor metadata was published. A per-connection cap of 27 pages returned `ERR_SQLITE_ERROR` / SQLite code `13` (`SQLITE_FULL`) on the deciding write; in-memory and reopened state kept the old course, with the staged file intact. Missing content and a same-size payload with the wrong checksum both returned the fixture's read failure; the sibling step, metadata, marks and submissions were unchanged across two reopens. A later loss or corruption of an already-published file is a read error, not proof of an incomplete publication.
+
+The [write-order tables](../../../docs/contracts/entities/persistence.md#порядок-записи) also cover profile and material preparation, diagnostics, export/import and environment operations. These rows were checked as design dependencies, not run as scenarios: state/data/settings changes use their own deciding record and post-write markers; source processing and indexing retain the separate paid-work recovery protocol; archive and environment side effects remain with their owning Tasks. No fresh constraint was added to those operations. For an old attempt the [recorded step version, presentation revision and check version](../../../docs/business-logic/course-structure.md#версии-шага) still resolve to their own retained content, not the current composition.
+
+### Native open measurements
+
+Linux `7.0.0-48` x86_64 QEMU, 8 vCPU, ext4, Node `24.22.3`, SQLite `3.54.1`, pinned DSH domain and backend `0.3.0-rc.4`, WAL. Before seeding: 16,763,109,376 B RAM, 14,504,099,840 B available, no swap, 150,446,800,896 B disk free; no cgroup caps visible, AS/RSS ulimits unlimited. The serial fixture had V8 old heap capped at 1,536 MiB, file size at 768,000,000 B, and bounded timeouts. These are probe safety bounds, not product limits.
+
+Three fresh processes per database; OS filesystem cache was not cleared. Open includes backend construction, native `storageDomain.open` and JSON loading into its maps. Checks measure fixture envelope and selected record fields and invariants separately without cloning every value. Each run verified row count, byte count and SQLite `quick_check`. Peak RSS is for the process through validation, not retained heap, not a whole DSH boot. Safe output: `.local/stand/task02-measure/final/summary.jsonl`.
+
+| Data set | JSON bytes / SQLite bytes / rows | Native opening, ms | Fixture validation, ms | Peak RSS, KiB |
+| --- | --- | --- | --- | --- |
+| Empty | 0 / 131,072 / 0 | 2.662 / 3.234 / 2.833 | 0.259 / 0.266 / 0.238 | 69,940 / 69,468 / 69,444 |
+| One ordinary course | 26,100,311 / 30,621,696 / 15,264 | 261.443 / 266.771 / 267.188 | 35.001 / 34.313 / 37.657 | 195,208 / 195,064 / 195,364 |
+| One worst-case course | 471,118,261 / 487,182,336 / 22,782 | 3,129.283 / 3,059.847 / 3,104.687 | 36.891 / 35.711 / 38.857 | 918,536 / 1,007,028 / 1,006,648 |
+| Five ordinary courses | 130,501,095 / 152,666,112 / 76,316 | 1,201.117 / 1,209.325 / 1,169.331 | 114.014 / 104.443 / 102.869 | 506,480 / 507,640 / 504,644 |
+
+All 12 final opens passed. An early empty seed exited 1 in report formatting after native close; corrected and rerun. Oversized calibration databases were excluded. The initial hypothesis about startup cost now has a measured decomposition: five ordinary courses took about 1.31 s at the measured stage even without controlled cold I/O; one worst case took about 3.14 s and peaked at almost 1 GiB RSS. The worst-case data was dominated by submissions and autosave drafts. This is worth reporting, but it does not measure end-to-end startup or establish a limit. Keep the agreed native design; Task 54 repeats with final runtime schemas (not yet implemented), and then either keeps native opening as measured or identifies where validation/copies can be reduced without changing retention. Any change to when courses become available needs an owner decision if actually required. The fixture did not materialize referenced course-file payloads.
+
+### Acceptance and cleanup
+
+1. **Design complete:** TD §8–8.2 names each owner without restating schemas. Question 59 was presented with alternatives and recorded as a Dot decision. All 104 COURSE rules map to implementing Tasks and retain their statuses.
+2. **Native routing passed on Linux:** shared default and foreign routes/data survived the tested lifecycle. The missing-route control passed with a fixture/service diagnostic, not a loader warning. Packaged update and other OSes are not covered.
+3. **Boundary and stored data partially verified:** same-home profiles, workspace change, restart, two native processes, killed-holder recovery, record isolation and downgrade protection passed. A real deleted chat, native packaged update and macOS/Windows remain unverified.
+4. **Interruption walkthrough complete:** 20 native deciding-record checkpoints and two synthetic cleanup interruptions, actual zero-write retries and bounded write/read failures passed. This is not a product workflow or a power-loss test.
+5. **Measurement partial against final schemas:** ordinary and worst volumes opened using native SQLite and representative fixture validation; final Task 54 schemas and end-to-end startup were unavailable. Results include several ordinary courses and no new cap.
+
+All synthetic homes, runtime caches, databases, sidecars and generated course files were discarded; ignored fixture sources and safe reports remain. Native fixture processes exited; the selected disposable ports had no listeners. No fixture, package change, model, UI/product check or lasting stand is part of this document Task.
+
+### Downstream verification
+
+- [54](54-safe-storage.md): implement native integration, portable lock semantics and an explicit diagnostic for unavailable routing. Repeat uncontended/contended/crash cases on macOS and Windows, and validate the final runtime schemas, real packaged update and representative open/load. A missing generation in an existing database is not initialization of a fresh store.
+- [60](60-write-and-recover.md): implement bounded writes and restart recovery on the actual records and verify platform rename/cleanup. Its earlier partial-deletion and automatic phase-2 cleanup sketch for unknown generations is superseded by the [storage contract](../../../docs/contracts/entities/persistence.md#удаление-по-просьбе-в-более-новой-базе). Keep published history and no timer/refusal-only removal of intentional work.
+- [05](05-course-library.md), [08](08-text-step.md), [13](13-agent-course-tools.md) and [24](24-attempts-limits.md): test the real library, errors on missing/unreadable content, archived or removed conversation independence where the host supports it, the safe refusal of deletion when the affected inventory is unknown, and unreadable attempts without fabricated results. Task 13's earlier partial/future deletion promise is superseded by the same contract; COURSE-104 remains distinct.
+
 ## Comments
 
 - 2026-12-24 — Claim: Session title `dsh-learn-roadmap-02 spec`, branch `task-dsh-learn-roadmap-02`, base `9974fba6a5c3442ee0a68e1955274b3a3f288ac4`.
 - 2026-12-24 — Question 59 on the 2,000-sign threshold was awaiting the owner. At 19:31 UTC the owner clarified that Dot should decide recommended noncritical points and record the reasons, not treat the choices as direct owner approvals. Recorded all seven presented decisions in Preparation; the claim is unchanged.
+- 2026-12-24 — Merged main base `78ba0afb97dec54e3092f1bc3d0af9a50d5c29e9`; preserved PR 79, the module-generation decision and current review rules. Updated TD §8–8.2 and storage contracts to match the eight Preparation decisions. [Evidence, verification limits and cleanup](#design-evidence): native Linux routing and contention passed, 20 deciding checkpoints plus two cleanup interruptions passed, and 12 native opens measured representative volumes. Packaged update, chat deletion, macOS/Windows and final runtime-schema timing are not claimed. A check rerun initially rejected a reference to a retired rule in this note; the reference was removed without changing that rule's retirement. Package and live product checks do not apply to a document-only update. Status remains `claimed`.
