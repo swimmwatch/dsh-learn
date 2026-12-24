@@ -29,6 +29,7 @@ Then, in the new worktree after the claim commit:
 
 ```sh
 git push --porcelain -u origin task-<id>              # the claim holds only on [new branch]
+codegraph init . </dev/null                           # own code index of this worktree
 ```
 
 A rejection or `[up to date]` means another run holds the claim. Recount with [Active Task runs](#active-task-runs) afterwards; over `max_active_tasks`, withdraw with `git push origin --delete task-<id>`.
