@@ -145,7 +145,7 @@ Fixture classification помечена name/ancestor heuristic и evidence IDs;
 
 Все root IDs ниже находятся на05 Panel640, если прямо не указано иное; exact sourceChunk/name/размеры и остальные ширины доступны в [state index](<../design-preparation-2026-11-17/handoff-state-index.json>).
 Принятый source стиль: продукт Roboto, SDK-образцы Inter, код JetBrains Mono; существующие нейтральные task actions не становятся повсеместно синими. Размеры отдельных fixtures не новые responsive breakpoints.
-Принятые technical choices не переоткрываются: Docker Engine+Exercism runners, CodeMirror6, Python/Go/TypeScript, REST/HTTP+штатные RPC/streams, SQLite+diskfiles ([TD §1](<../dsh-learn/technical-design.md#L8-L18>), [§4.1](<../dsh-learn/technical-design.md#L114-L140>), [§8.1](<../dsh-learn/technical-design.md#L318-L326>)); интеграция NOT RUN, SDK compatibility target не закреплён поTD133/140/382.
+Принятые technical choices не переоткрываются: Docker Engine+Exercism runners, CodeMirror6, Python/Go/TypeScript, REST/HTTP+штатные RPC/streams, SQLite+diskfiles ([TD §1](<../dsh-learn/technical-design.md#L8-L18>), [§4.1](<../dsh-learn/technical-design.md#41-принято-resthttp-и-rpc-по-назначению>), [§8.1](<../dsh-learn/technical-design.md#L368-L376>)); интеграция NOT RUN, SDK compatibility target не закреплён поTD133/140/382.
 
 <a id="handoff-note-1"></a>
 ### Note1 — библиотека, query/filter, pagination
@@ -217,7 +217,7 @@ Empty/invalid — local validation, no attempt, no fake grade. Format, неве�
 ### Note6 — code Run отдельно от Submit
 
 References: code `6355b972-e08b-8059-8008-f1051e8b5ff5`, Run pending `f0c9a63a-0f71-80d0-8008-f3372aa6ad43`, Submit pending `f0c9a63a-0f71-80d0-8008-f33755adc798`; unknown `6355b972-e08b-8059-8008-f1051e8b9510`, same-result poll `f0c9a63a-0f71-80d0-8008-f3375996e701`.
-Evidence: [request matrix](<external-request-matrix.md#L18-L21>), [TD verification/result ownership](<../dsh-learn/technical-design.md#L262-L285>), [accepted overlay2065](<overlay-runtime-final-2065.md#L3-L39>).
+Evidence: [request matrix](<external-request-matrix.md#L18-L21>), [TD verification/result ownership](<../dsh-learn/technical-design.md#L312-L335>), [accepted overlay2065](<overlay-runtime-final-2065.md#L3-L39>).
 Действие: редактирование → autosaved draft; Run → свой busy → execution output/error, не formal Submit. Только явный valid Submit создаёт снимок работы для проверки и соответствующий pending.
 Сохраняются код, stdin, выбранный совместимый язык/profile, task/tests version, maximum/best и идентичность операции. Результат Run не завершает шаг и не начисляет формальные баллы сам по себе.
 Accepted submission использует стабильный payload/version, отдельный от editableDraft. Позднее редактирование не переписывает отправленную работу; ответ сервера относится к захваченному снимку, не текущему тексту редактора.
