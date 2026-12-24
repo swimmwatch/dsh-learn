@@ -19,7 +19,7 @@ prohibited:
   - "Do not touch the owner's running DSH (dsh-worker.service, port 3080, ~/.dsh): no restart and no change to its profile, settings, plugins, skills or Sessions. Installing DSH Learn into it is the owner's deployment."
   - "Do not touch the main copy ~/workspaces/dsh-learn beyond git fetch, adding or removing this Task's own worktrees and branches, and the fast-forward the route names. Read its screenshots and fonts by absolute path only."
   - "Operate the lasting stand only through pnpm run stand:lasting update, start, stop and status. Never reset, delete or edit its data."
-  - "Never read, copy or print credential files or login URLs of any stand or of ~/.dsh. The one exception is pnpm run stand start --with-model on the disposable stand, which copies the Gateway key record itself; no key goes anywhere else."
+  - "Never read, copy or print credential files or login URLs of any stand or of ~/.dsh. Two exceptions, both on this Task's disposable stand: pnpm run stand start --with-model copies the Gateway key record itself, and a check script reads run/launch-url itself to sign in, as pnpm run stand:browser does. The URL is never printed, copied, recorded or shown to a model; no key goes anywhere else."
   - "Do not touch other worktrees or branches; work only in this Task's worktrees and branches."
   - "Do not push to main directly, force-push or rewrite published history."
   - "No sudo or system changes, no Git hooks, release automation or publishing."
@@ -59,6 +59,14 @@ Task Sessions and subagents use `openai-codex`. Dot selects the provider and mod
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. Each Task gets its own Sessions; step 5 opens a new Session `<id> build <k>` for each ticket group, and Dot moves any step to a new Session when `get_session_status` reports high context pressure ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
 
+## Decisions
+
+Approved by the owner on 2026-12-24:
+
+- Dot itself accepts a rule with the status `предложение` and an [open question](docs/business-logic/owner-questions.md) that has a recommendation. It records each under `Decided by Dot` with the reason and lists them in the report. The status in the documents stays, so the owner can still decide otherwise.
+- To the owner go only decisions that may lose or disclose data, touch security, visibly change the product, or contradict something he approved.
+- A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
+
 ## Size, evidence and designs
 
 - A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, within 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). Too large: split before work; found during work: stop, commit what passes, split.
@@ -68,7 +76,7 @@ Each step is one message. A step with a skill starts with exactly that skill com
 ## Route: larger Task
 
 1. **Claim** (`<id> spec`, no skill), with [these commands](docs/agents/task-runs.md#claim): fetch; stop if `WORKFLOW.md` or the Task file differs from `origin/main`, if the Task is not ready, if `task-<id>` exists on `origin` or if `max_active_tasks` runs are active. Enter a new worktree `task-<id>` from `origin/main` with DSH `enter_worktree`, `pnpm install --frozen-lockfile`, set `Status: claimed` with the claim entry, commit `chore: claim <id>` and push with `--porcelain`, then move the card to `В работе`. Done when the push shows `[new branch]` and the recount stays within `max_active_tasks`; otherwise withdraw and stop.
-2. **`/grill-with-docs`** with the Task file, followed verbatim by its [text](docs/agents/larger-task-texts.md#grill-with-docs-step-2): the Task's sources, the design package and its screens first. Dot answers what that evidence, this file or the Task states, quoting it; the rest goes to the owner in one message, each question with its context, the options, how they differ and a recommendation. Done when every question has an answer, the Task file lists under `## Preparation` the `Facts from the project` (path and line), `Decided by Dot` (reason) and `Owner answers` (UTC date), Glossary and ADR edits are committed and pushed, and the Session reports a shared understanding.
+2. **`/grill-with-docs`** with the Task file, followed verbatim by its [text](docs/agents/larger-task-texts.md#grill-with-docs-step-2): the Task's sources, the design package and its screens first. Dot answers what that evidence, this file or the Task states, quoting it, and accepts what carries a recommendation as [Decisions](#decisions) allows; the rest goes to the owner in one message, each question with its context, the options, how they differ and a recommendation. Done when every question has an answer, the Task file lists under `## Preparation` the `Facts from the project` (path and line), `Decided by Dot` (reason) and `Owner answers` (UTC date), Glossary and ADR edits are committed and pushed, and the Session reports a shared understanding.
 3. **`/to-spec`** with its [text](docs/agents/larger-task-texts.md#to-spec-step-3): Dot agrees seams that reuse the existing ones (component tests through `apply(ctx)`, tooling tests, the stand); a new seam goes to the owner. Done when `.scratch/<feature>-<NN>/spec.md` maps its PRD §11 scenarios and screen groups and is committed `docs: specify <id>` and pushed. With `approvals.specification: automatic` Dot sends the owner a short summary and continues; an owner's refusal is recorded with his reason and the run waits for him.
 4. **`/to-tickets`** with its [text](docs/agents/larger-task-texts.md#to-tickets-step-4): Dot approves vertical slices with correct blockers, seams, screen and state IDs, and the size limits, that together cover the spec. Done when the tickets are committed and pushed.
 5. **`/implement-spec`**, once per ticket group `<k>`, each in a new Session `<id> build <k>` entering the worktree `task-<id>`, with the spec path followed verbatim by the [implementation text](docs/agents/larger-task-texts.md#implement-spec-step-5). Done for a group when its tickets are `resolved`, its review fixes are pushed and `pnpm run check` passes; done for the step when no ticket remains and the final review is clean.
