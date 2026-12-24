@@ -1,0 +1,48 @@
+# Native RPC build
+
+## From a clean checkout
+
+Run `pnpm install --frozen-lockfile`, then `pnpm run check:package`. This builds, packs and validates one `dsh-learn` archive in a temporary directory. To retain an archive, run `pnpm run build`, then `pnpm --dir packages/learn pack`. `pnpm run check:package [archive]` also accepts an explicit archive.
+
+1. [Preparation](../scripts/prepare-rpc-protocol.ts) copies the installed protocol `package.json` and `lib/types` to `packages/protocol-build-only/` and writes a `tsconfig.json` whose `files` names `lib/types/index.d.ts`. The copy must be under `packages/`, not `vendor/`. It is neither a pnpm workspace member nor an archive input. Never edit or commit the copy or any generated files.
+2. The [root Host config](../tsconfig.host.json) registers the plugin and the copied project. Both that config and the [package Host config](../packages/learn/tsconfig.host.json) alias the protocol import to the copied entry. The generator uses the root compiler options; declaration emit uses the package config.
+3. [The shared build](../scripts/build.ts) clears the package's old `lib/` once, runs `new WorkspaceTypertGenerator(root).generateContributors(['host'])`, and passes the result to `writeWorkspaceArtifacts(root, artifacts)`. It then emits declarations with `tsc -p tsconfig.host.json` from the package directory.
+4. esbuild bundles the Host and the separate public types entry with packages external, then bundles the Web client and wraps it for the DSH loader. Nothing clears `lib/` after generation.
+
+## Grow the fixture, not the product archive
+
+In a temporary fixture workspace, add a method to the [fixture Host](../tests/fixtures/rpc/packages/rpc-fixture/src/host/index.ts) and export its request and result interfaces from `src/host/types.ts`, the source of `./types`. Use one request object, `@Remote` for unary methods and `@Remote({ mode: 'stream' })` for streams. Invoke the same `buildPlugin(root, pkg)` once. The [growth regression](../tests/tooling/rpc-generator.test.ts) checks the generated Host and Remote descriptors, then compiles the changed Client against the real generated declaration (including rejection of malformed input). The [fixture Client](../tests/fixtures/rpc/packages/rpc-fixture/src/client/index.ts) awaits `ctx.remote.$mount()` with the generated contribution, consumes `remote.rpc-fixture` via Cordis injection and returns the disposer. Its manifest injects API Gateway alongside Better Sidebar.
+
+The [product manifest](../packages/learn/package.json) exports declarations and JavaScript at `.` and `./types`, has a string `./client` export, and ships its bundle patch, locales and icon. It has no `./typert`, `./remote` or dummy product operation. The [separate fixture manifest](../tests/fixtures/rpc/packages/rpc-fixture/package.json) also declares `./typert` and `./remote` with `types` and `default` targets. List `lib/typert.host.js`, `lib/typert.host.d.ts` and `lib/typert.remote-client.{js,d.ts,d.ts.map}` individually in `files`; include the declaration map's referenced sources. The [archive test](../tests/tooling/rpc-fixture-package.test.ts) checks the fixture map sources and excludes fixture output from the product.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `cannot find workspace root above …` | Root discovery needs both `tsconfig.host.json` and `packages/`. Pass the prepared workspace root to the shared build. |
+| `Could not resolve ../../lib/typert.remote-client.js` | The generator can omit methods if the protocol project is not registered or the root alias is missing. Check both Host configs and the generated copy before debugging the Client. |
+| `Remote boundary type … must be exported from a public non-root type subpath` | Export the type from `./types`, not just `.`. |
+| `publishes Remote artifacts but has no Remote methods` | Do not declare Remote artifacts for a contribution without `@Remote` methods. |
+| `Expected 1-2 arguments, but got 0` | Write `@Remote`, not `@Remote()`. |
+| `artifacts is not iterable` | Call `writeWorkspaceArtifacts(root, artifacts)`; do not omit `root`. |
+| Missing generated output or `package files must include …` | Rebuild before checking Client types or packing. Check both the `files` list and export targets; a stale JS file cannot replace its generated declaration or map. |
+
+## Dependencies and licences
+
+Versions and SPDX licence identifiers from the installed package manifests:
+
+| Package | Version | Licence | Role |
+| --- | --- | --- | --- |
+| `@deepseek-ai/dsh-typert-generator` | `0.3.0-rc.4` | MIT | Workspace build dependency |
+| `@deepseek-ai/dsh-typert-protocol` | `0.3.0-rc.4` | MIT | Build-only declaration source and Host runtime peer supplied by DSH |
+| `@deepseek-ai/dsh-api-gateway` | `0.3.0-rc.4` | MIT | Fixture Client types and DSH-provided runtime service |
+| `zod` | `4.6.6` | MIT | Fixture runtime dependency of generated Host code; also bundled into the fixture Client where used |
+| `esbuild` / `typescript` | `0.28.2` / `6.0.3` | MIT / Apache-2.0 | Existing build tools |
+
+## Evidence and limits
+
+On this branch the frozen install was checked before and after the protocol copy existed. Offline regressions exercise a path with spaces and Cyrillic, a second build over existing output and broken inputs or artifacts. Local `pnpm run check` and `pnpm run check:package` use the existing floors and packaging rules. The [Linux, macOS and Windows CI matrix](../.github/workflows/check.yml) is unchanged; local results are not results on all three runners.
+
+The [earlier generator trial](research/typed-rpc-and-streams.md#limits) used npm and did not verify pnpm or cross-platform execution. The [fixture runtime scenarios](../tests/fixtures/rpc/stand-scenarios.md) are separate; no stand, browser or model was used for this branch.
+
+This verifies the native RPC build boundary in [Technical Design §4.1](../.scratch/dsh-learn/technical-design.md#41-принято-resthttp-и-rpc-по-назначению), not the product scenarios in [PRD §11](../.scratch/dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части) or [the onboarding flow](../.scratch/dsh-learn/onboarding.md#ход-онбординга). The [Glossary's Language section](../GLOSSARY.md#language) defines the product terms; the fixture has no course data.

@@ -53,15 +53,7 @@ The client bundle requires only `react` and `react/jsx-runtime`, which the Web s
 
 ## Native package build
 
-The recipe uses DSH, `@deepseek-ai/dsh-typert-generator` and `@deepseek-ai/dsh-typert-protocol` at `0.3.0-rc.4`, TypeScript `6.0.3` and esbuild `0.28.2`. The build copies the installed protocol declarations to `packages/protocol-build-only/`, which is neither a pnpm workspace member nor an archive input. DSH supplies the runtime protocol peer.
-
-1. `buildHost(workspaceRoot, packageRoot)` clears the package's `lib/` before generating. The root `tsconfig.host.json` registers the plugin and the copied protocol project; both Host configurations point the protocol alias at that copy.
-2. Generate with `WorkspaceTypertGenerator.generateContributors(['host'])`, then call `writeWorkspaceArtifacts(workspaceRoot, artifacts)`. The product has no Remote methods and declares neither `./typert` nor `./remote`.
-3. Emit declarations from the package's `tsconfig.host.json`. Bundle the Host and separate `./types` entry with dependencies external, without removing generated artifacts or declarations. A fixture with its own prepared workspace can reuse this Host stage without a Web entry.
-4. `buildPlugin(workspaceRoot, packageRoot)` runs that Host stage and bundles and wraps the Web client for the DSH loader. `./client` remains a string export.
-5. `pnpm run check:package` builds and verifies the single `dsh-learn` archive. The root and `./types` export both declarations and JavaScript. The archive also contains the Web client and bundle metadata, not the fixture or protocol copy.
-
-In the [pinned generator trial](docs/research/typed-rpc-and-streams.md#what-did-not-work-first), a flat workspace failed root discovery and an unregistered protocol project or missing alias silently omitted methods. Export Remote boundary types from a public non-root subpath such as `./types`; the generator rejects root exports for those types. It also rejects `./remote` in a package with no Remote methods. Use `@Remote`, not `@Remote()`, for a unary method, and pass the workspace root as the writer's first argument. Do not edit or commit generated output.
+See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixture growth, archive contents, dependencies and troubleshooting. `pnpm run check:package` builds and verifies the single product archive.
 
 ## Verified host interfaces
 
