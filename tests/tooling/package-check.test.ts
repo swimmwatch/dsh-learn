@@ -120,6 +120,21 @@ test('an archive must contain both conditional export targets', () => {
   ])
 })
 
+test('conditional client targets are checked for presence, not Web registration', () => {
+  const files = {
+    ...goodPackage(),
+    'package/package.json': JSON.stringify({
+      ...manifest,
+      exports: {
+        ...manifest.exports,
+        './client': { types: './lib/client.d.ts', default: './lib/client.js' },
+      },
+    }),
+    'package/lib/client.js': 'export {}\n',
+  }
+  assert.deepEqual(problems(files), ['missing export ./client (types): ./lib/client.d.ts'])
+})
+
 test('a client bundle registered under another id is reported', () => {
   const files = { ...goodPackage(), 'package/lib/client.js': client.replace('"dsh-learn"', '"x"') }
   assert.deepEqual(problems(files), ['lib/client.js does not register the client id dsh-learn'])

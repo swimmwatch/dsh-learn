@@ -123,8 +123,8 @@ function bundleProblems(files: Map<string, Buffer>, manifest: Manifest): string[
 
 function registrationProblems(files: Map<string, Buffer>, manifest: Manifest): string[] {
   const client = manifest.exports?.['./client']
-  const target = typeof client === 'string' ? client : client?.default
-  const clientPath = target?.replace(/^\.\//, '') ?? ''
+  if (typeof client !== 'string') return []
+  const clientPath = client.replace(/^\.\//, '')
   const clientCode = files.get(clientPath)?.toString('utf8')
   // scripts/build.ts writes this registration of the Web module loader.
   const registration = `window.__ModuleLoader__.load({\n  id: ${JSON.stringify(manifest.name)},`
