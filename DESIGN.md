@@ -190,7 +190,7 @@ DSH Learn — учебная панель с курсами, материала�
 **Key Characteristics:**
 - Три самостоятельные роли {colors.canvas}, {colors.surface-1}, {colors.surface-2} совпадают только значением Light.
 - Нейтральные действия {colors.action-neutral} отделены от {colors.accent} и {colors.sdk-link}.
-- Roboto продукта, Inter SDK и JetBrains Mono кода сохраняют разные контексты.
+- Roboto продукта, Inter SDK и JetBrains Mono кода на досках различают контексты. Семейства досок — образец: в плагине семейство берётся у DSH (решение владельца от 24.12.2026).
 - 13 функциональных семейств представлены 14 curated entries; ещё один entry — общий Button baseline.
 - 270 assets — ordinary components; названия `Property=Value` описывают образцы, не native variants.
 - 382 определения в 15 sets не превращены в 382 правила реализации; полный каталог остаётся первичным.
@@ -240,7 +240,7 @@ Canvas, layer1 и layer2 остаются отдельными ролями да
 
 ### Font Family
 
-Roboto — продуктовая Stepik-derived оболочка; Inter — общие SDK/owner specimens; JetBrains Mono — код. Typography assets: 0. Font availability в целевом приложении и fallback не установлены; замена семейства не согласована.
+Roboto — продуктовая Stepik-derived оболочка; Inter — общие SDK/owner specimens; JetBrains Mono — код. Typography assets: 0. По решению владельца от 24.12.2026 семейство шрифта в плагине берётся у DSH и темы, а размеры, начертания и иерархия — с досок; см. LIB-59 в [правилах панели](docs/business-logic/library-and-navigation.md).
 
 ### Hierarchy
 
@@ -363,7 +363,7 @@ Roboto — продуктовая Stepik-derived оболочка; Inter — о�
 
 ### Do
 - Выбирать source по gallery + component ID + main ID: short names повторяются.
-- Сохранять разные surface roles и Roboto/Inter/Mono контексты: это подтверждено каталогом и shape metrics.
+- Сохранять разные surface roles и роли текста (оболочка, SDK, код): это подтверждено каталогом и shape metrics. Семейства этих ролей в плагине даёт DSH, на досках остаются Roboto, Inter и JetBrains Mono.
 - Брать alpha из source values, оставлять реальные off-grid и border-box исключения.
 - Для изменённых copies использовать проекцию2083 и receipt2084; [текущий handoff](<.scratch/design-workflow-2026-11-12/final-handoff.md#handoff-2084>) читать с его revision-границами.
 
