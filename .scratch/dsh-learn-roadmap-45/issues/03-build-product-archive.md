@@ -2,7 +2,7 @@
 
 **What to build:** From a clean checkout, build and check one `dsh-learn` archive with native TypeScript generation wired in and with public type targets, but no Remote product operation or test material.
 
-**Blocked by:** 02 — Pin and reproduce the build-only protocol inputs.
+**Blocked by:** 02 — Pin and reproduce the build-only protocol inputs; 08 — Keep checks green with the generated protocol copy.
 
 **Group:** 3
 
