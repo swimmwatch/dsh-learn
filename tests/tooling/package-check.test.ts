@@ -89,6 +89,37 @@ test('a missing listed file, export target or bundle patch is reported', () => {
   ])
 })
 
+test('an archive must contain both conditional export targets', () => {
+  const files: Record<string, string> = {
+    ...goodPackage(),
+    'package/package.json': JSON.stringify({
+      ...manifest,
+      exports: {
+        ...manifest.exports,
+        './types': { types: './lib/types.d.ts', default: './lib/types.js' },
+      },
+      files: [...manifest.files, 'lib/types.d.ts', 'lib/types.js'],
+    }),
+    'package/lib/types.js': 'export {}\n',
+    'package/lib/types.d.ts': 'export {}\n',
+  }
+  assert.deepEqual(problems(files), [])
+
+  const withoutDeclaration = { ...files }
+  delete withoutDeclaration['package/lib/types.d.ts']
+  assert.deepEqual(problems(withoutDeclaration), [
+    'missing lib/types.d.ts',
+    'missing export ./types (types): ./lib/types.d.ts',
+  ])
+
+  const withoutRuntime = { ...files }
+  delete withoutRuntime['package/lib/types.js']
+  assert.deepEqual(problems(withoutRuntime), [
+    'missing lib/types.js',
+    'missing export ./types (default): ./lib/types.js',
+  ])
+})
+
 test('a client bundle registered under another id is reported', () => {
   const files = { ...goodPackage(), 'package/lib/client.js': client.replace('"dsh-learn"', '"x"') }
   assert.deepEqual(problems(files), ['lib/client.js does not register the client id dsh-learn'])

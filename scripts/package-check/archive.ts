@@ -11,7 +11,7 @@ const HOST_MODULE = /\/\/ (?:\S*\/)?node_modules\/(react-dom|react|@deepseek-ai\
 interface Manifest {
   name?: string
   files?: string[]
-  exports?: Record<string, string>
+  exports?: Record<string, string | Record<string, string>>
   dsh?: { bundle?: { patch?: string } }
 }
 
@@ -73,6 +73,20 @@ const pattern = (glob: string): RegExp =>
 const matches = (paths: string[], glob: string): boolean =>
   paths.some((path) => pattern(glob).test(path))
 
+function exportProblems(paths: string[], exports: Manifest['exports']): string[] {
+  return Object.entries(exports ?? {}).flatMap(([key, target]) => {
+    const targets =
+      typeof target === 'string'
+        ? [[key, target] as const]
+        : Object.entries(target).map(
+            ([condition, file]) => [`${key} (${condition})`, file] as const,
+          )
+    return targets
+      .filter(([, file]) => !matches(paths, file))
+      .map(([label, file]) => `missing export ${label}: ${file}`)
+  })
+}
+
 /**
  * List what is wrong with the files of a packed plugin.
  * @param files - archive contents from {@link readArchive}.
@@ -91,9 +105,7 @@ export function packageProblems(files: Map<string, Buffer>): string[] {
       )
       .map((path) => `unexpected file ${path}`),
     ...listed.filter((glob) => !matches(paths, glob)).map((glob) => `missing ${glob}`),
-    ...Object.entries(manifest.exports ?? {})
-      .filter(([, target]) => !matches(paths, target))
-      .map(([key, target]) => `missing export ${key}: ${target}`),
+    ...exportProblems(paths, manifest.exports),
   ]
   const patch = manifest.dsh?.bundle?.patch
   if (patch !== undefined && !matches(paths, patch)) problems.push(`missing bundle patch ${patch}`)
@@ -110,7 +122,9 @@ function bundleProblems(files: Map<string, Buffer>, manifest: Manifest): string[
 }
 
 function registrationProblems(files: Map<string, Buffer>, manifest: Manifest): string[] {
-  const clientPath = manifest.exports?.['./client']?.replace(/^\.\//, '') ?? ''
+  const client = manifest.exports?.['./client']
+  const target = typeof client === 'string' ? client : client?.default
+  const clientPath = target?.replace(/^\.\//, '') ?? ''
   const clientCode = files.get(clientPath)?.toString('utf8')
   // scripts/build.ts writes this registration of the Web module loader.
   const registration = `window.__ModuleLoader__.load({\n  id: ${JSON.stringify(manifest.name)},`
