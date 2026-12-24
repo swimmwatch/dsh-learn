@@ -14,7 +14,7 @@
 
 **Designs:** none: this Task has no panel screen.
 
-**Owns:** PRD §13
+**Owns:** PRD §13; TD §12, §12 › Чтение и распознавание, §12 › Согласие и хранение, §12 › Поиск по материалам, §12 › Установка по системам, §12 › Лицензии частей и весов, §12 › Что ещё проверяется
 
 **Shares:** rules MAT, OP, MENV, KB
 
@@ -52,7 +52,7 @@ The authors of the material Tasks find in one section of the technical design wh
 
   | Open | What is known | What this Task settles |
   | --- | --- | --- |
-  | The bounds of the 4B model (MAT-142, MENV-22) | The official Q4_K_M file has 2.497 GB, Apache-2.0. The right passage was among the first five for 98.4% of the Russian and 99.3% of the English questions, and for 96.8% of Russian questions to an English text; 8B gave 98.9%, 99.2% and 97.2%. On the processor 4B peaked at 5.3 GB and needed 0.4–1.1 s for a question; a book of 300 pages takes 40–80 minutes, computed from samples. 8B was measured once under foreign load: 30 tokens a second against 110, 8.4 GB | Records the choice with these numbers and their limits. The minimum is a computer sold with 16 GB, the exact number comes from [Task 46](46-processing-environment.md). Not measured: a whole book on the processor, a computer with 4–8 cores, a textbook with tables and formulas |
+  | The bounds of the 4B model (MAT-142, MENV-22) | The official Q4_K_M file has 2.497 GB, Apache-2.0. On the recorded search corpus 4B hit@5 was 98.4% RU→RU, 99.3% EN→EN and 96.8% RU→EN; 8B gave 98.9%, 99.2% and 97.2%. On the processor 4B peaked at 5.3 GB and needed 0.38–1.0 s for a question; 37–80 minutes for 300 pages is computed from samples. The single 8B CPU run was under different load: 30 tokens per second, 8.4 GB | Records the choice with these numbers and their limits. A computer sold with 16 GB is the proposed baseline, not a measured minimum; the exact number comes from [Task 46](46-processing-environment.md). Not measured: a whole book on the processor, a computer with 4–8 cores, a textbook with tables and formulas |
   | The engine of the model on each system | `llama-server` of llama.cpp was tried on Linux x64, on the processor and on a graphics card, where it embedded 14.8 passages a second. The search port calls it [directly](../../../docs/contracts/creation-materials.md#процесс-модели-поиска). There is no official build for a Mac with an Intel processor since December 2026 | What such a Mac gets. Whether a build with support for a graphics card is installed when a suitable card is present, with the processor as the fallback |
   | How each part is installed (MENV-20, MENV-24) | The [contract](../../../docs/contracts/creation-materials.md#learn_environment_changeinstall-processing) follows the owner: ordinary programs for Qdrant and the model, which open no file of the learner; containers for MinerU and faster-whisper where Docker is present, ordinary programs with a fixed minimum of protection where it is not. Only Linux x64 was tried. Qdrant 1.21.0 has no program for Windows on ARM; the official MinerU container is made for NVIDIA (MAT-146) | A table part × system × way with the spare way, or that there is none. For MinerU and faster-whisper without Docker the limits that are named before the consent |
   | Licences (MAT-148) | The code of MinerU 4.5.0 is Apache 2.0 with additional terms, unchanged since 4.2.2. The GGUF file of the vision weights that MinerU loads by default lies in the repository of a third person without a licence; [Task 49](49-local-documents.md) settles it first | For MinerU, each set of weights, FFmpeg, faster-whisper, Qwen and Qdrant: licence, attribution, may it be shipped or only downloaded by the learner. Weights without a clear licence are not shipped |
@@ -153,7 +153,45 @@ Code. The environment is built in [Install the local material processing environ
 
 - **2026-12-24 20:27:19 UTC — Question 12:** keep the full recording in the course when it can be saved, even when only transcript and frames are used. No special mode to omit it or remove it automatically to save space. Leave the external original untouched. If the learner wants to remove the course copy, use the existing explicit deletion mechanism; no new action or policy for what that deletion erases. See [MAT-71](../../../docs/business-logic/materials.md#версии-источников).
 
+## Design evidence
+
+Raw evidence is in this worktree under `.local/task04-evidence/`. All new probes used Linux x64 and Node 24.22.3, synthetic inputs only. The releases review read public metadata; no new model, GPU, stand or product runtime was run.
+
+| Fixture and command | Expected and observed | Limit |
+| --- | --- | --- |
+| PDF: `bash .local/task04-evidence/pdf/reproduce.sh`; `pdf/raw.log` | `unpdf` 3.1.0 / PDF.js 6.5.438: 8 pages; exact texts `Native text only`, empty, `Native text with diagram`, `Hidden OCR text`, then four empty. Expected and actual image fractions `[0,1,.25,1,0,.6,.1,1]`, raster pixels per placement `[[],[12],[12],[12],[],[12,12],[4],[12]]`. Text on 3/8, images on 6/8, both on 2/8. Repeated placement: 20 image ops and .20 coverage as expected. | Stock bounds overestimated clipping (.10 → 1) and rotation (.08 → .16); do not use as exact area. |
+| Protected and damaged PDF: same command | No password supplied: `PasswordException` code 1. Truncation: `InvalidPDFException`. Missing XObject: text extraction `UnknownErrorException`, operator list resolved. Wrong `startxref` recovered to 8 pages. | Reject as unread on parsing failure; do not claim every damaged file is detected. No unlocking. |
+| DOCX/PPTX: `node .local/task04-evidence/office/reproduce.mjs`; `office/{expected,actual,run}.json` | `fflate` 0.8.3 + `saxes` 6.0.0: expected/actual byte-identical. DOCX `pageCount: null`, heading levels 1/2 `Оптика & Light` / `Экран`. PPTX 2 slides ordered `slide2.xml`, `slide1.xml`, first slide notes `Заметка 1.` and `Note 2.`, second no notes. Both mark one formula and table as `no-recognition`, one image as `image-not-analysed`. | No Strict OOXML, layout, complete feature corpus or production memory limit demonstrated. |
+| Web/encoding: `node .local/task04-evidence/web/probe.mjs <isolated-package-dir>`; `web/raw.log` and `package-lock.json` | `linkedom` 0.18.12 / Readability 0.6.0: `main`, `article` and fallback kept `const sum = 2 + 3;` and `console.log(sum);`, excluded menu/ad/comment. First run disproved the fallback heading expectation; rerun asserts the heading is absent but title is `Local fixture`. JS-only, sign-in form and 401 all `no-access`. Windows-1251 bytes `cee1f3f7e5ede8e520e820eaf3f0f1` failed strict UTF-8 and decoded to `Обучение и курс`. Seven groups passed. | Only own loopback fixture; no production redirect/DNS transport or encoding detection accuracy tested. |
+
+### Document matrix
+
+| Case | Expected design outcome | Rule and evidence |
+| --- | --- | --- |
+| Readable extract | Ready text, original location where known; PDF text without OCR or cloud. | MAT-25, MAT-49; PDF and Office probes. |
+| Scan without the environment | No recognition; unread pages shown, no alternative engine or upload. | MAT-28, MAT-37, MAT-139; mixed PDF probe and [page rules](../../../docs/contracts/creation-materials.md#проверка-страниц). |
+| Unsupported format | `format-unsupported`; ask for readable input, do not report the title as a source. | MAT-169 and [ready-text formats](../../../docs/contracts/creation-materials.md#чтение-готового-текста); design walkthrough. |
+| Changed source | Offer new version; previous remains until decision. No change to prepared modules from the offer. | MAT-74–MAT-80 and [storage contract](../../dsh-learn/technical-design.md#82-источники-истины-и-восстановление); design walkthrough. |
+| Consent refused | No send; affected parts remain unread. No implicit switching; local choices unchanged by refusal. | MAT-37, MAT-95–MAT-100; [consent](../../dsh-learn/technical-design.md#согласие-и-хранение); design walkthrough, not a transfer test. |
+
+### Acceptance mapping
+
+| Criterion | Evidence to review |
+| --- | --- |
+| 1 — settled tools and PRD trace | [Technical design §12](../../dsh-learn/technical-design.md#12-обработка-учебных-материалов), [PRD §13](../../dsh-learn/prd.md#13-отложено-в-technical-design). |
+| 2 — measured search and fallback | [Search results and limits](../../dsh-learn/technical-design.md#поиск-по-материалам); 16 GB remains a proposal. |
+| 3 — platform installation and rights | [Platform matrix](../../dsh-learn/technical-design.md#установка-по-системам) and [release evidence](../../../docs/research/task-04-processing-releases.md); availability is not a compatibility test. |
+| 4 — no external send without named consent | [Consent and retention](../../dsh-learn/technical-design.md#согласие-и-хранение), Q2/Q5 and owner Q12; checked against draft contracts, no runtime transfer. |
+| 5 — text parsers, link limits and follow-up | Fixture results above, [URL bounds](../../../docs/contracts/creation-materials.md#страница-по-ссылке), [remaining measurements](../../dsh-learn/technical-design.md#что-ещё-проверяется). |
+
+### Design decisions by Dot
+
+- Pick the measured ready-text readers above. Reuse the two Office parsers for DOCX/PPTX; no dependency for Windows-1251 decoding. Use unknown coverage instead of treating approximate PDF bounds as exact; Task 48 owns the adapter, Task 49 the scan thresholds.
+- Bound a link to 32 MiB for a file, 4 MiB for HTML, 30 seconds total and five redirects; keep static extraction and reject unavailable content. These are conservative design limits, not performance or local-file size measurements. Revalidate each hop and connect only to checked addresses under the existing DSH policy, no new private-address policy.
+- Prefer verified native CPU artefacts for the two search servers and a compatible Docker path for document and speech processing where installed. CPU remains the fallback for an optional verified GPU backend, not an engine change. Keep platform gaps explicit and do not supply artefacts with unverified distribution terms.
+
 ## Comments
 
 - 2026-12-24T20:21:01Z — Claimed in `dsh-learn-roadmap-04 spec`, branch `task-dsh-learn-roadmap-04`, base `d344cc807ff3c5d407d8591ec4fca179b874ee58`.
 - 2026-12-24 — Recorded Preparation, including the owner's answer on full recordings. No runtime probes or implementation.
+- 2026-12-24 — Reconciled the design and contracts and recorded synthetic fixture evidence. Independent review is next; no product check for this document Task.
