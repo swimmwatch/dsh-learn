@@ -6,7 +6,7 @@
 
 **Group:** 6 (final integration; 04 is already integrated in group 4).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshot paths: N/A.
 
@@ -25,7 +25,13 @@
 
 ## Acceptance criteria
 
-- [ ] One build after adding a fixture method and its boundary types produces descriptors, passes type checks and exposes the new method to the Client, without a build-script change.
-- [ ] Offline cases cover the Task's recorded generator failures and a missing generated file, including root-exported boundary types. Cases requiring assertions on missing Remote output fail with a diagnostic instead of accepting an empty contribution.
-- [ ] A repeated build over prior output and a path with spaces and Cyrillic work. `pnpm run check` and `pnpm run check:package` pass locally with unchanged floors. Do not claim cross-platform runner results or start a stand in this ticket.
-- [ ] Linked recipe covers the build-only copy, generation order, export and archive differences, troubleshooting and the added dependencies and licences. It distinguishes prior evidence from checks done on this branch.
+- [x] One build after adding a fixture method and its boundary types produces descriptors, passes type checks and exposes the new method to the Client, without a build-script change.
+- [x] Offline cases cover the Task's recorded generator failures and a missing generated file, including root-exported boundary types. Cases requiring assertions on missing Remote output fail with a diagnostic instead of accepting an empty contribution.
+- [x] A repeated build over prior output and a path with spaces and Cyrillic work. `pnpm run check` and `pnpm run check:package` pass locally with unchanged floors. Do not claim cross-platform runner results or start a stand in this ticket.
+- [x] Linked recipe covers the build-only copy, generation order, export and archive differences, troubleshooting and the added dependencies and licences. It distinguishes prior evidence from checks done on this branch.
+
+## Comments
+
+- 2026-12-24 — Integrated `f9aefef` and `4d17080`: three implementation files within the 300-line limit. The temporary fixture proves growth in one build, rebuild and Unicode paths. Missing generated Remote JS fails the shared build; deleting the declaration after a build separately fails the strict Client check. The production pipeline and package contents are unchanged.
+- 2026-12-24 — Standards and Spec reviewed `5e5b104...f9aefef`; both reviewers checked only their findings in `f9aefef..4d17080`. No open critical or major findings. Fixed evidence wording, strengthened the response type assertion and covered both workspace-root prerequisites. Decided by Dot: retain the minor fixture setup duplication; pack and generator tests use different copying and path requirements.
+- 2026-12-24 — Frozen installation passed before and after the protocol copy. Task verification passed `pnpm run check` (149 regular and 26 offline stand tests), `pnpm run check:package` (complete product archive), whitespace and commit lint. No live stand, browser or model ran, and macOS and Windows runners were not checked locally.
