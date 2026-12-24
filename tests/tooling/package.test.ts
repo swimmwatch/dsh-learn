@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import { satisfies, subset } from 'semver'
 import { test } from 'vitest'
 
-import { DSH_VERSION } from '../../scripts/stand/layout.ts'
+import { BETTER_SIDEBAR_SPEC, DSH_VERSION } from '../../scripts/stand/layout.ts'
 
 const root = new URL('../../', import.meta.url)
 const plugin = new URL('packages/learn/', root)
@@ -34,6 +36,59 @@ test('the package targets exactly the verified DSH release and its Node range', 
   assert.equal(manifest.engines.dsh, DSH_VERSION)
   // engines.node of @deepseek-ai/dsh 0.3.0-rc.4.
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
+})
+
+test('the published protocol inputs match the verified platform and the build-only copy', ({
+  onTestFinished,
+}) => {
+  const copy = new URL('packages/protocol-build-only/', root)
+  if (!existsSync(copy)) {
+    onTestFinished(() => {
+      rmSync(copy, { recursive: true, force: true })
+    })
+  }
+  execFileSync(process.execPath, [fileURLToPath(new URL('scripts/prepare-rpc-protocol.ts', root))])
+
+  const { devDependencies } = JSON.parse(read('package.json')) as {
+    devDependencies: Record<string, string>
+  }
+  const protocol = '@deepseek-ai/dsh-typert-protocol'
+  const { peerDependencies } = JSON.parse(read('package.json', plugin)) as {
+    peerDependencies: Record<string, string>
+  }
+  assert.equal(peerDependencies[protocol], DSH_VERSION)
+  assert.equal(BETTER_SIDEBAR_SPEC, 'dsh-better-sidebar@0.36.0')
+
+  for (const [name, url] of [
+    [protocol, import.meta.resolve('@deepseek-ai/dsh-typert-protocol/package.json')],
+    [
+      '@deepseek-ai/dsh-typert-generator',
+      import.meta.resolve('@deepseek-ai/dsh-typert-generator/package.json'),
+    ],
+    [
+      '@deepseek-ai/dsh-api-gateway',
+      import.meta.resolve('@deepseek-ai/dsh-api-gateway/package.json'),
+    ],
+  ] as const) {
+    const installed = new URL(url)
+    const { version } = JSON.parse(readFileSync(installed, 'utf8')) as { version: string }
+    assert.equal(version, DSH_VERSION, name)
+    assert.equal(devDependencies[name], DSH_VERSION, name)
+  }
+
+  const source = new URL('.', import.meta.resolve('@deepseek-ai/dsh-typert-protocol/package.json'))
+  const installedProtocol = read('package.json', source)
+  const { dependencies } = JSON.parse(installedProtocol) as { dependencies: Record<string, string> }
+  assert.equal(dependencies.zod, '4.6.6')
+  assert.equal(read('package.json', copy), installedProtocol)
+  const project: unknown = JSON.parse(read('tsconfig.json', copy))
+  assert.deepEqual(project, { files: ['lib/types/index.d.ts'] })
+  const entries = (base: URL) =>
+    readdirSync(new URL('lib/types/', base), { encoding: 'utf8', recursive: true }).sort()
+  assert.deepEqual(entries(copy), entries(source))
+  for (const path of entries(source).filter((entry) => /\.(?:ts|map|js)$/.test(entry))) {
+    assert.equal(read(`lib/types/${path}`, copy), read(`lib/types/${path}`, source), path)
+  }
 })
 
 test('CI runs one exact Node release inside the package range', () => {

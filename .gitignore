@@ -160,6 +160,7 @@ node_modules/
 .local/
 /lib/
 /packages/learn/lib/
+/packages/protocol-build-only/
 *.tgz
 .pnpm-store/
 dist/
