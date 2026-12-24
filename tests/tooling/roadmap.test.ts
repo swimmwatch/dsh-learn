@@ -4,6 +4,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'vitest'
 
 import {
+  codeNames,
+  contractProblems,
+  parseOperations,
+  parseRules,
+} from '../../scripts/roadmap/contracts.ts'
+import {
   coverageProblems,
   headingKeys,
   parseScreenGroups,
@@ -26,7 +32,7 @@ test('a Task file gives its blockers, owned and shared items and criteria', () =
     '# 07: Read a text step',
     '',
     '**Blocked by:** 05, 06',
-    '**Owns:** PRD §9.2, §7.2; TD —; scenarios 4, 5; screens TEXT-STEP, C-14',
+    '**Owns:** PRD §9.2, §7.2; TD —; scenarios 4, 5; screens TEXT-STEP, C-14; rules STEP; operations `getStep`, `learn_step_read:step`',
     '**Shares:** PRD §3; scenarios 13',
     '',
     '- [ ] a',
@@ -35,7 +41,10 @@ test('a Task file gives its blockers, owned and shared items and criteria', () =
   assert.deepEqual(parseTask('07-read-text-step.md', text), {
     id: '07',
     blockedBy: ['05', '06'],
-    owns: ['PRD §9.2', 'PRD §7.2', 'S4', 'S5', 'TEXT-STEP', 'C-14'],
+    owns: [
+      ...['PRD §9.2', 'PRD §7.2', 'S4', 'S5', 'TEXT-STEP', 'C-14'],
+      ...['rules STEP', 'operation getStep', 'operation learn_step_read:step'],
+    ],
     shares: ['PRD §3', 'S13'],
     criteria: 2,
   })
@@ -54,6 +63,8 @@ const universe = {
   components: ['C-01'],
   groups: [{ group: 'LIB', rule: '^Courses / ' }],
   states: ['Courses / All'],
+  rules: [],
+  operations: [],
 }
 
 test('complete, single ownership has no problems', () => {
@@ -78,6 +89,20 @@ test('a missing owner, a second owner, an unknown key and a state outside every 
   ])
 })
 
+test('every rule group and every operation has exactly one owner', () => {
+  const owns = '**Owns:** PRD §1; TD §2; scenarios 1, 2; screens LIB, C-01'
+  const tasks = [
+    parseTask('01-a.md', task('01', `${owns}; rules LIB; operations \`listCourses\``)),
+    parseTask('02-b.md', task('02', '**Owns:** operations `listCourses`, `getCourse`')),
+  ]
+  const known = { rules: ['LIB', 'NAV'], operations: ['listCourses'] }
+  assert.deepEqual(coverageProblems(tasks, { ...universe, ...known }), [
+    'rules NAV has no owner',
+    'operation listCourses is owned by 01, 02',
+    '02 names unknown operation getCourse',
+  ])
+})
+
 test('blockers must exist and form no cycle, and a Task has at most five criteria', () => {
   const six = '\n- [ ] 1\n- [ ] 2\n- [ ] 3\n- [ ] 4\n- [ ] 5\n- [ ] 6'
   const tasks = [
@@ -97,24 +122,162 @@ test('blockers must exist and form no cycle, and a Task has at most five criteri
   ])
 })
 
-test('the roadmap covers the PRD, the technical design, the scenarios and every design state', () => {
-  const dir = '.scratch/dsh-learn-roadmap/issues/'
-  const tasks = readdirSync(new URL(dir, root))
+test('operation owners come from every catalogue table with a Task column', () => {
+  const text = [
+    '| Операция | Механизм | Задача | Правила |',
+    '| --- | --- | --- | --- |',
+    '| `getStep` | RPC `a\\|b` | 08 | STEP |',
+    '',
+    '| Операция | Параметры |',
+    '| --- | --- |',
+    '| `getStep` | `stepId` |',
+    '',
+    '| Операция | Назначение | Задача |',
+    '| --- | --- | --- |',
+    '| `learn_step_read:step` | Прочитать | 13 |',
+  ].join('\n')
+  assert.deepEqual(
+    [...parseOperations(text)],
+    [
+      ['getStep', '08'],
+      ['learn_step_read:step', '13'],
+    ],
+  )
+})
+
+test('rules are the table rows that start with a rule ID', () => {
+  const text = '| LIB-01 | One |\n| C-13 | Sheet |\n| Text | LIB-02 |\nLIB-03\n| NAV-10 | Two |\n'
+  assert.deepEqual(parseRules(text), ['LIB-01', 'NAV-10'])
+})
+
+const catalogue = {
+  operations: new Set(['listCourses', 'getCourse']),
+  rules: new Set(['LIB-01', 'LIB-02', 'NAV-01']),
+  names: new Set(['listCourses', 'getCourse', 'learn_step_read:step', 'dsh-learn/invalid-input']),
+}
+const owner = { id: '05', owns: ['PRD §1', 'rules LIB', 'operation listCourses'] }
+const NO_PANEL = '**Designs:** none: this Task has no panel screen.'
+const described = (changes: Record<string, string> = {}): string =>
+  `${NO_PANEL}\n\n` +
+  Object.entries<string>({
+    Context: 'Now.',
+    Goal: 'One.',
+    Scope: 'Uses `learn_step_read:step`.',
+    'Business logic': 'LIB-01–LIB-02: the list. UTF-16 is not a rule.',
+    Data: 'None: nothing is stored.',
+    Contract: '| Operation | Output |\n| --- | --- |\n| `listCourses` | page |\n| `limit` | 5 |',
+    Dependencies: 'None. It starts first.',
+    'Acceptance Criteria': '- [ ] One.',
+    Testing: 'Reports `dsh-learn/invalid-input`.',
+    'Out of Scope': '`getCourse`.',
+    ...changes,
+  })
+    .map(([title, body]) => `## ${title}\n\n${body}\n\n`)
+    .join('')
+
+test('a Task with its rules, data and owned operations has no contract problems', () => {
+  assert.deepEqual(contractProblems(owner, described(), catalogue), [])
+})
+
+test('missing, misplaced and empty sections are reported', () => {
+  const text = described({ Data: 'None.', Goal: '' })
+  assert.deepEqual(contractProblems(owner, text, catalogue), [
+    '05 leaves "Goal" empty or gives no reason for "None"',
+    '05 leaves "Data" empty or gives no reason for "None"',
+  ])
+  assert.deepEqual(contractProblems(owner, text.replace('## Data', '## Entities'), catalogue), [
+    '05 has no section "Data"',
+  ])
+  assert.deepEqual(contractProblems(owner, `## Testing\n\nOne.\n\n${described()}`, catalogue), [
+    '05 has its sections in another order',
+  ])
+})
+
+test('only the exact line about no panel screen frees a Task from the panel line', () => {
+  const line =
+    '**Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).'
+  const missing = ['05 has no "Panel" line in Scope']
+  for (const designs of [
+    'LIB-LIST, C-01',
+    'none of its own: one line on a board.',
+    'none: later.',
+  ]) {
+    const text = described().replace(NO_PANEL, `**Designs:** ${designs}`)
+    assert.deepEqual(contractProblems(owner, text, catalogue), missing, designs)
+    const scope = described({ Scope: `- ${line} Uses \`visible\`.` })
+    assert.deepEqual(contractProblems(owner, scope.replace(NO_PANEL, designs), catalogue), [])
+  }
+  assert.deepEqual(contractProblems(owner, described().replace(NO_PANEL, ''), catalogue), missing)
+})
+
+test('operations, names and rules that are missing, foreign or unknown are reported', () => {
+  const text = described({
+    Scope: '`listCourse`, `learn_step_read:lesson`, `dsh-learn/wrong`, `limit` and NAV-99.',
+    'Business logic': 'NAV-01.',
+    Contract: '| Operation |\n| --- |\n| `getCourse` |',
+  })
+  assert.deepEqual(contractProblems(owner, text, catalogue), [
+    '05 does not describe its operation listCourses in the Contract table',
+    '05 describes getCourse, which it does not own',
+    '05 cites no rule of its group LIB in "Business logic"',
+    '05 names unknown listCourse',
+    '05 names unknown learn_step_read:lesson',
+    '05 names unknown dsh-learn/wrong',
+    '05 cites unknown rule NAV-99',
+  ])
+})
+
+const markdownIn = (dir: string): string[] =>
+  readdirSync(new URL(dir, root), { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.md'))
-    .map((file) => parseTask(file, read(`${dir}${file}`)))
+    .map((file) => read(`${dir}${file.replaceAll('\\', '/')}`))
+
+const issues = '.scratch/dsh-learn-roadmap/issues/'
+const files = readdirSync(new URL(issues, root))
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => ({ text: read(`${issues}${file}`), file }))
+const roadmap = files.map(({ file, text }) => parseTask(file, text))
+const owners = parseOperations(read('docs/contracts/operations.md'))
+const documents = {
+  operations: new Set(owners.keys()),
+  rules: new Set(markdownIn('docs/business-logic/').flatMap(parseRules)),
+  names: new Set(markdownIn('docs/contracts/').flatMap(codeNames)),
+}
+
+test('the roadmap covers the PRD, the technical design, the scenarios, every design state, rule group and operation', () => {
   const index = JSON.parse(
     read('.scratch/design-preparation-2026-11-17/handoff-state-index.json'),
   ) as {
     states: { name: string }[]
   }
   assert.equal(index.states.length, 497)
-  const problems = coverageProblems(tasks, {
+  assert.ok(documents.operations.size > 100 && documents.rules.size > 1500)
+  const problems = coverageProblems(roadmap, {
     prd: headingKeys(read('.scratch/dsh-learn/prd.md')),
     td: headingKeys(read('.scratch/dsh-learn/technical-design.md')),
     scenarios: 30,
     components: Array.from({ length: 16 }, (_, i) => `C-${String(i + 1).padStart(2, '0')}`),
     groups: parseScreenGroups(read('.scratch/dsh-learn-roadmap/screens.md')),
     states: index.states.map((state) => state.name),
+    rules: [...new Set([...documents.rules].map((rule) => rule.slice(0, rule.indexOf('-'))))],
+    operations: [...documents.operations],
   })
+  assert.deepEqual(problems, [])
+})
+
+for (const [index, { file, text }] of files.entries()) {
+  const parsed = roadmap[index]
+  assert.ok(parsed)
+  test(`Task ${parsed.id} describes its business logic, data and contract`, () => {
+    assert.deepEqual(contractProblems(parsed, text, documents), [], file)
+  })
+}
+
+test('operations.md names the same owners as the roadmap', () => {
+  const ownerInRoadmap = (name: string): string | undefined =>
+    roadmap.find((entry) => entry.owns.includes(`operation ${name}`))?.id
+  const problems = [...owners]
+    .filter(([name, id]) => ownerInRoadmap(name) !== id)
+    .map(([name, id]) => `${name}: ${id} in operations.md, ${ownerInRoadmap(name) ?? 'none'} here`)
   assert.deepEqual(problems, [])
 })

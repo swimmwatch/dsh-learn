@@ -1,6 +1,7 @@
 /**
  * Coverage of the DSH Learn roadmap: every PRD and technical design section, acceptance
- * scenario, design component and design state has exactly one owning Task.
+ * scenario, design component, design state, group of business rules and operation has exactly
+ * one owning Task.
  */
 
 interface Task {
@@ -23,9 +24,19 @@ interface Universe {
   components: string[]
   groups: ScreenGroup[]
   states: string[]
+  rules: string[]
+  operations: string[]
 }
 
 const MAX_CRITERIA = 5
+
+const KEY_PREFIX: Partial<Record<string, string>> = {
+  PRD: 'PRD ',
+  TD: 'TD ',
+  scenarios: 'S',
+  rules: 'rules ',
+  operations: 'operation ',
+}
 
 /**
  * Keys of the numbered headings of a document; an unnumbered heading is named after the
@@ -46,18 +57,19 @@ export function headingKeys(markdown: string): string[] {
   return keys
 }
 
-// "PRD §1, §2; TD —; scenarios 4, 5; screens A, C-01" → PRD §1, PRD §2, S4, S5, A, C-01.
+// "PRD §1, §2; TD —; scenarios 4, 5; screens A, C-01; rules LIB; operations `getStep`" →
+// PRD §1, PRD §2, S4, S5, A, C-01, rules LIB, operation getStep.
 function items(line: string | undefined): string[] {
   if (line === undefined) return []
   return line.split(';').flatMap((part) => {
-    const [, kind = '', list = ''] = /^\s*(PRD|TD|scenarios|screens) (.*)$/.exec(part) ?? []
+    const [, kind = '', list = ''] =
+      /^\s*(PRD|TD|scenarios|screens|rules|operations) (.*)$/.exec(part) ?? []
     const values = list
       .split(',')
-      .map((value) => value.trim())
+      .map((value) => value.trim().replaceAll('`', ''))
       .filter((value) => value !== '' && value !== '—')
-    if (kind === 'PRD' || kind === 'TD') return values.map((value) => `${kind} ${value}`)
-    if (kind === 'scenarios') return values.map((value) => `S${value}`)
-    return values
+    const prefix = KEY_PREFIX[kind] ?? ''
+    return values.map((value) => prefix + value)
   })
 }
 
@@ -166,6 +178,8 @@ export function coverageProblems(tasks: Task[], universe: Universe): string[] {
     ...universe.td.map((key) => `TD ${key}`),
     ...universe.components,
     ...universe.groups.map(({ group }) => group),
+    ...universe.rules.map((group) => `rules ${group}`),
+    ...universe.operations.map((name) => `operation ${name}`),
   ]
   return [
     ...ownershipProblems(tasks, keys),
