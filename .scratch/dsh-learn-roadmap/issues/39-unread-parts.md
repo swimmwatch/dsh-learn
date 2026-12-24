@@ -4,6 +4,8 @@
 
 **Blocked by:** 38, 53
 
+**Issue:** #62
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5.4 (lines 141–151); PRD §11 scenarios 11 (line 436); [unread parts](../../../docs/business-logic/materials.md#непрочитанные-части): MAT-58–MAT-69, MAT-120, MAT-121; MAT-48, MAT-160–MAT-162, MAT-166 in the [processing rules](../../../docs/business-logic/materials.md#правила-обработки); [plan](../../../docs/business-logic/plan-and-modules.md): PLAN-23, PLAN-32; [search](../../../docs/business-logic/materials.md#правила-поиска): KB-04, KB-12, KB-14; contracts [`learn_material_decide:gaps`](../../../docs/contracts/creation-materials.md#learn_material_decidegaps), [`learn_material_read:list`](../../../docs/contracts/creation-materials.md#learn_material_readlist), [page check](../../../docs/contracts/creation-materials.md#проверка-страниц), [check of speech](../../../docs/contracts/creation-materials.md#проверка-речи)

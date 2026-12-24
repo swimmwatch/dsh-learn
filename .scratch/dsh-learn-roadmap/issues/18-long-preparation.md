@@ -4,6 +4,8 @@
 
 **Blocked by:** 17
 
+**Issue:** #32
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §7.4 (lines 221–232); [long operations](../../../docs/business-logic/plan-and-modules.md#долгие-операции): OP, with the [transitions](../../../docs/business-logic/plan-and-modules.md#переходы-операции); [queue](../../../docs/business-logic/plan-and-modules.md#очередь-подготовки) and [captions](../../../docs/business-logic/plan-and-modules.md#готовность-и-подпись-модуля) of a module, MOD-41, MOD-44; contracts [`learn_stop:queued-module`](../../../docs/contracts/creation-course.md#learn_stopqueued-module), [`learn_work_start:restart-preparation`](../../../docs/contracts/creation-course.md#learn_work_startrestart-preparation), [`learn_discard:preparation`](../../../docs/contracts/creation-course.md#learn_discardpreparation), [confirmations](../../../docs/contracts/conventions.md#подтверждения), [start of the plugin](../../../docs/contracts/entities/persistence.md#порядок-при-старте); [screens](../screens.md#requirements-with-an-interface-and-no-screen)

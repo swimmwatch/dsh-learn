@@ -6,6 +6,8 @@
 
 **Starts when:** the full boards of its exercise kinds exist in Penpot (owner, 2026-12-24).
 
+**Issue:** #42
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334); PRD §11 scenarios 7 (line 432); exercises: [SORT](../../../docs/business-logic/exercises.md#сортировка), [TABLE](../../../docs/business-logic/exercises.md#таблица), [GAP](../../../docs/business-logic/exercises.md#пропуски), [TEXT](../../../docs/business-logic/exercises.md#текстовая-задача), [PARS](../../../docs/business-logic/exercises.md#задача-парсона), [EX](../../../docs/business-logic/exercises.md#общие-правила-заданий); contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

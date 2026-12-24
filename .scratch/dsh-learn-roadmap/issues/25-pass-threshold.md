@@ -4,6 +4,8 @@
 
 **Blocked by:** 06, 16, 24
 
+**Issue:** #39
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.4 (lines 378–389), §10 (lines 405–421); PRD §11 scenarios 9 (line 434), 17 (line 442); [threshold and passing](../../../docs/business-logic/attempts-scores-progress.md#порог-и-формальное-прохождение): PASS; [points](../../../docs/business-logic/attempts-scores-progress.md#баллы): SCORE-14, SCORE-15, SCORE-18; [change of the rules](../../../docs/business-logic/attempts-scores-progress.md#изменение-правил-во-время-обучения): RULE-01–RULE-08; [library](../../../docs/business-logic/library-and-navigation.md#12-правила): LIB-15, LIB-47–LIB-49, LIB-51–LIB-54, ABOUT-08–ABOUT-11, ABOUT-15; PLAN-11, PLAN-12, ADAPT-14; contracts [`learn_rules_propose`](../../../docs/contracts/exercises.md#learn_rules_propose), [CourseMetrics](../../../docs/contracts/entities/common.md#coursemetrics); [screens](../screens.md#requirements-with-an-interface-and-no-screen)

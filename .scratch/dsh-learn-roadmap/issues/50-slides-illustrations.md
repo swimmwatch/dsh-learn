@@ -4,6 +4,8 @@
 
 **Blocked by:** 10, 17
 
+**Issue:** #65
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8 (lines 233–238), §9.2 (lines 353–367); [technical design](../../dsh-learn/technical-design.md) §7 (line 298); [slides and interactive illustrations](../../../docs/business-logic/lesson-steps.md#17-слайды-и-интерактивные-иллюстрации): MEDIA; [text step](../../../docs/business-logic/lesson-steps.md#12-правила): STEP-12–STEP-21, STEP-26, STEP-27; contracts [`getStep`](../../../docs/contracts/reading.md#getstep), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile), [sending files](../../../docs/contracts/conventions.md#отдача-файлов), [SlidesBlock and IllustrationBlock](../../../docs/contracts/entities/course.md#slidesblock), [isolation of an illustration](../../../docs/contracts/conventions.md#изоляция-иллюстрации), [files of slides and illustrations](../../../docs/contracts/creation-course.md#файлы-слайдов-и-иллюстраций); [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

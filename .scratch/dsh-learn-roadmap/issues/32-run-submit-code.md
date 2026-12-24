@@ -4,6 +4,8 @@
 
 **Blocked by:** 24, 26, 31
 
+**Issue:** #52
+
 **Status:** needs-triage
 
 **Sources:** [technical design](../../dsh-learn/technical-design.md) §1 (lines 8–16), §6 (lines 262–286); [code practice](../../../docs/business-logic/code-practice.md#запуск-и-отправка-кода): CODE, [what never reaches the browser](../../../docs/business-logic/code-practice.md#что-не-передаётся-в-браузер), [outcomes of a submission](../../../docs/business-logic/code-practice.md#исходы-отправки); [attempts](../../../docs/business-logic/attempts-scores-progress.md#попытки): ATT-17, ATT-30; [exercises](../../../docs/business-logic/exercises.md#общие-правила-заданий): EX-29–EX-37; contracts [`learn_stop:code-check`](../../../docs/contracts/exercises.md#learn_stopcode-check), [execution server](../../../docs/contracts/exercises.md#сервер-выполнения); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)

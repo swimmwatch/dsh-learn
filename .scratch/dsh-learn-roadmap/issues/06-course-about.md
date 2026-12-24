@@ -4,6 +4,8 @@
 
 **Blocked by:** 05
 
+**Issue:** #34
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.1 (lines 239–265); [rules of the page](../../../docs/business-logic/library-and-navigation.md#2-страница-о-курсе): ABOUT; [library rules](../../../docs/business-logic/library-and-navigation.md#12-правила): LIB-20, LIB-43, LIB-48, LIB-54–LIB-56; [course structure](../../../docs/business-logic/course-structure.md): COURSE-35, COURSE-36; [captions of a module](../../../docs/business-logic/plan-and-modules.md#готовность-и-подпись-модуля); contract [`getCourse`](../../../docs/contracts/reading.md#getcourse); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

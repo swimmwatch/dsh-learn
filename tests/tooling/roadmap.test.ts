@@ -273,6 +273,15 @@ for (const [index, { file, text }] of files.entries()) {
   })
 }
 
+test('every Task names its own card on the board', () => {
+  const cards = files.map(({ text }) => /^\*\*Issue:\*\* #(\d+)$/m.exec(text)?.[1])
+  assert.deepEqual(
+    files.filter((_, index) => cards[index] === undefined).map(({ file }) => file),
+    [],
+  )
+  assert.equal(new Set(cards).size, files.length)
+})
+
 test('operations.md names the same owners as the roadmap', () => {
   const ownerInRoadmap = (name: string): string | undefined =>
     roadmap.find((entry) => entry.owns.includes(`operation ${name}`))?.id

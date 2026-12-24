@@ -4,6 +4,8 @@
 
 **Blocked by:** 32
 
+**Issue:** #53
+
 **Status:** needs-triage
 
 **Sources:** [technical design](../../dsh-learn/technical-design.md) §6; [code practice](../../../docs/business-logic/code-practice.md#запуск-и-отправка-кода): CODE-01–CODE-03, CODE-12, CODE-18, CODE-21, CODE-24, CODE-27, CODE-36, CODE-39; [states of a run](../../../docs/business-logic/code-practice.md#состояния-запуска); ATT-13; contracts [`startTrialRun`](../../../docs/contracts/exercises.md#starttrialrun), [`getTrialRun`](../../../docs/contracts/exercises.md#gettrialrun); [screens](../screens.md) of the group below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)

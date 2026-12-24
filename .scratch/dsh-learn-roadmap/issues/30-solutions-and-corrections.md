@@ -4,6 +4,8 @@
 
 **Blocked by:** 19, 20, 26, 27
 
+**Issue:** #48
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §7.3 (lines 205–219), §8.2 (lines 266–273), §9.1 (lines 318–334); PRD §11 scenarios 6 (line 431), 21 (line 446); [full solution](../../../docs/business-logic/open-work.md#полный-разбор): SOL; [review of a wrong check](../../../docs/business-logic/open-work.md#пересмотр-ошибочной-проверки): REGR; [versions of an exercise](../../../docs/business-logic/open-work.md#версии-задания): VER; [help of the teacher](../../../docs/business-logic/teacher-help.md): TEACH-14–TEACH-23, TEACH-62–TEACH-64; [plan and modules](../../../docs/business-logic/plan-and-modules.md): ADAPT-21–ADAPT-23; contracts [`learn_solution_read:full-solution`](../../../docs/contracts/exercises.md#learn_solution_readfull-solution), [`learn_solution_read:dispute`](../../../docs/contracts/exercises.md#learn_solution_readdispute), [`learn_regrade_propose:attempt`](../../../docs/contracts/exercises.md#learn_regrade_proposeattempt), [`learn_regrade_propose:check`](../../../docs/contracts/exercises.md#learn_regrade_proposecheck), [what the chat shows](../../../docs/contracts/conventions.md#что-видно-в-чате)

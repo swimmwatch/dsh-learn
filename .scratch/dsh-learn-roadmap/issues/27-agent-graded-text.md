@@ -4,6 +4,8 @@
 
 **Blocked by:** 17, 24
 
+**Issue:** #41
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334), §9.3 (lines 368–376); PRD §11 scenarios 7 (line 432); [open work](../../../docs/business-logic/open-work.md#открытый-ответ-текстом): OPEN, with the [states of a check](../../../docs/business-logic/open-work.md#состояния-проверки-открытой-работы); [exercises](../../../docs/business-logic/exercises.md#общие-правила-заданий): EX-28–EX-37; [attempts](../../../docs/business-logic/attempts-scores-progress.md#попытки): ATT-17, ATT-18, ATT-22–ATT-25, HIST; contracts [`retrySubmissionCheck`](../../../docs/contracts/exercises.md#retrysubmissioncheck), [`grantReviewConsent`](../../../docs/contracts/exercises.md#grantreviewconsent) and [what happens after acceptance](../../../docs/contracts/exercises.md#что-происходит-после-приёма); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md), [handoff Note 7](../../design-workflow-2026-11-12/final-handoff.md#handoff-note-7)

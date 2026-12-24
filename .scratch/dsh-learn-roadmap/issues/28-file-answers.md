@@ -4,6 +4,8 @@
 
 **Blocked by:** 27
 
+**Issue:** #46
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334); [open work](../../../docs/business-logic/open-work.md#ответ-файлом): FILE, OPEN-32–OPEN-35, with the [limit cases](../../../docs/business-logic/open-work.md#крайние-случаи); owner's request for text or file, [design brief](../../design-workflow-2026-11-12/spec.md) (lines 19, 26); owner's decision on recovery after a restart, `.scratch/design-preparation-2026-11-17/handoff-clarifications.json` (lines 21–33); contracts [`uploadAttachment`](../../../docs/contracts/exercises.md#uploadattachment), [`getAttachment`](../../../docs/contracts/exercises.md#getattachment), [acceptance of an answer file](../../../docs/contracts/conventions.md#приём-файла-ответа), [route checks](../../../docs/contracts/conventions.md#проверки-маршрута); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md), [handoff Note 7](../../design-workflow-2026-11-12/final-handoff.md#handoff-note-7)

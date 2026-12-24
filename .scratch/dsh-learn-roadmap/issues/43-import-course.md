@@ -4,6 +4,8 @@
 
 **Blocked by:** 15, 31, 33, 42
 
+**Issue:** #68
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §4.3 (line 100), §8.5 (lines 296–315), §9.1.1 (line 349); PRD §11 scenarios 15 (line 440), 29 (line 454); [technical design](../../dsh-learn/technical-design.md) §8, §8.2 (lines 310–316, 349–350); [installation](../../../docs/business-logic/course-sharing.md#2-установка-пакета): IMP; [onboarding of the recipient](../../../docs/business-logic/course-sharing.md#3-онбординг-получателя): RCPT-05, RCPT-12, RCPT-15, RCPT-20, RCPT-21; [diagnostic of an installed course](../../../docs/business-logic/onboarding-and-diagnostic.md#диагностика-вне-нового-курса): DIAG; [library and navigation](../../../docs/business-logic/library-and-navigation.md): LIB-55, LIB-56, NAV-47–NAV-49; [materials](../../../docs/business-logic/materials.md#согласие-хранение-и-установленный-курс): KB-19, KB-20; contracts [installation](../../../docs/contracts/reading.md#агент-установка-пакета), [access](../../../docs/contracts/conventions.md#доступ), [write order](../../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда), [limits](../../../docs/contracts/conventions.md#технические-пределы)

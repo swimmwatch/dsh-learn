@@ -4,6 +4,8 @@
 
 **Blocked by:** 15, 47
 
+**Issue:** #29
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5 (lines 117–118), §5.1 (lines 119–124), §5.2 (lines 125–132), §5.3 (lines 133–140), §6 (lines 152–169), §7.1 (lines 189–198); PRD §11 scenarios 1 (line 426), 22 (line 447), 2 (line 427); [plan](../../../docs/business-logic/plan-and-modules.md#план-курса): PLAN, [what is shown](../../../docs/business-logic/plan-and-modules.md#что-показано-перед-утверждением), [what the server checks](../../../docs/business-logic/plan-and-modules.md#что-проверяет-серверная-часть-при-утверждении), AGENT-11–AGENT-14, AGENT-23–AGENT-31; [materials](../../../docs/business-logic/materials.md): MAT-06–MAT-10, MAT-19, MAT-21, MAT-58–MAT-62, MAT-88, MAT-89, MAT-155, KB-09, KB-11–KB-15, KB-22; [threshold](../../../docs/business-logic/attempts-scores-progress.md): PASS-02, PASS-07; [onboarding](../../../docs/business-logic/onboarding-and-diagnostic.md): ONB-38, ONB-46–ONB-49, ONB-52; contracts: [confirmations](../../../docs/contracts/conventions.md#подтверждения)
