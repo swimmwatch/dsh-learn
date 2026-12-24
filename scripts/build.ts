@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -13,15 +13,13 @@ import { build } from 'esbuild'
 const SHARED_MODULES = ['react', 'react/jsx-runtime']
 
 /**
- * Build a plugin in a workspace with its Host projects and protocol declarations prepared.
+ * Build the Host and its public types without requiring a Client entry.
+ * The workspace must already contain its Host projects and protocol declarations.
  * @param workspaceRoot - Absolute root of the Typert workspace.
  * @param packageRoot - Absolute root of the plugin package in that workspace.
  */
-export async function buildPlugin(workspaceRoot: string, packageRoot: string): Promise<void> {
+export async function buildHost(workspaceRoot: string, packageRoot: string): Promise<void> {
   const lib = join(packageRoot, 'lib')
-  const { name } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
-    name: string
-  }
   rmSync(lib, { recursive: true, force: true })
 
   const artifacts = new WorkspaceTypertGenerator(workspaceRoot).generateContributors(['host'])
@@ -33,7 +31,7 @@ export async function buildPlugin(workspaceRoot: string, packageRoot: string): P
     stdio: 'inherit',
   })
   if (declarations.error) throw declarations.error
-  if (declarations.status !== 0) throw new Error(`Declaration emit failed for ${name}`)
+  if (declarations.status !== 0) throw new Error(`Declaration emit failed for ${packageRoot}`)
 
   await build({
     entryPoints: {
@@ -48,7 +46,18 @@ export async function buildPlugin(workspaceRoot: string, packageRoot: string): P
     target: 'node24',
     logLevel: 'warning',
   })
+}
 
+/**
+ * Build the Host and Web Client of a plugin in a prepared workspace.
+ * @param workspaceRoot - Absolute root of the Typert workspace.
+ * @param packageRoot - Absolute root of the plugin package in that workspace.
+ */
+export async function buildPlugin(workspaceRoot: string, packageRoot: string): Promise<void> {
+  const { name } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
+    name: string
+  }
+  await buildHost(workspaceRoot, packageRoot)
   const client = await build({
     entryPoints: [join(packageRoot, 'src', 'client', 'index.ts')],
     bundle: true,
@@ -74,15 +83,19 @@ ${output.text}
   },
 })
 `
-  writeFileSync(join(lib, 'client.js'), wrapped)
-  console.log(`built Host, types and Web client for ${name}`)
+  writeFileSync(join(packageRoot, 'lib', 'client.js'), wrapped)
 }
 
 const entry = process.argv[1]
-if (entry !== undefined && pathToFileURL(entry).href === import.meta.url) {
+if (
+  entry !== undefined &&
+  existsSync(entry) &&
+  pathToFileURL(realpathSync(entry)).href === import.meta.url
+) {
   await import('./prepare-rpc-protocol.ts')
   await buildPlugin(
     fileURLToPath(new URL('../', import.meta.url)),
     fileURLToPath(new URL('../packages/learn/', import.meta.url)),
   )
+  console.log('built Host, types and Web client')
 }
