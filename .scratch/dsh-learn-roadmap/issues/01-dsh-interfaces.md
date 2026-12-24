@@ -6,7 +6,7 @@
 
 **Issue:** #11
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -114,7 +114,7 @@ None. The skeleton and its stand evidence are the baseline.
 - [ ] Every claim about an interface in TD §2 and §4–§4.3 names DSH `0.3.0-rc.4` or Better Sidebar `0.36.0` and carries one of the three marks; no claim rests on version 0.2 alone, and the three corrections of Scope are made.
 - [ ] Each of the five probes has its versions, steps, expected and actual result in the technical design, or the reason why it could not run and the Tasks it blocks; the list in the contracts README shows the same state.
 - [ ] The question probe distinguishes consent, refusal, no answer and an impossible question as the contract does (AGENT-25–AGENT-29, AGENT-31), and a question with many parts can be read whole or its limit is named. The turn probe accepts the owner in the browser and refuses every program, schedule, subagent and late answer (MOD-45).
-- [ ] TD §11, second bullet, records a sourced decision or names each open part with its Task: compatibility, process rights (31), transport and authentication of the execution server (03, 32).
+- [ ] TD §11, second bullet, records a sourced decision or names each open part with its Task: compatibility, process rights (31), transport and authentication of the execution server (03, 56). Task 32 consumes the typed client in the panel.
 - [ ] Every contract that a probe contradicts is corrected in the same pull request, with the affected Tasks listed.
 
 ## Testing
@@ -126,3 +126,8 @@ None. The skeleton and its stand evidence are the baseline.
 ## Out of Scope
 
 Product code. [Build the package and the typed RPC foundation](45-package-rpc-storage.md) builds the package layout and the typed RPC by its own recipe, [Store courses safely](54-safe-storage.md) the store. [Decide how course content and learning state are stored](02-course-storage-design.md) owns storage, [Close the open questions of the execution server](03-execution-server-design.md) the policy of the runner. Installing the plugin into the owner's DSH is the owner's step.
+
+## Comments
+
+- 2026-12-24 16:02 UTC — Owner confirmed Tasks 03 and 56: Task 03 designs transport and authentication, Task 56 implements the execution server and typed client, and Task 32 uses that client in the panel.
+- 2026-12-24 16:04 UTC — Claimed by dsh-learn-roadmap-01 spec on branch `task-dsh-learn-roadmap-01`.
