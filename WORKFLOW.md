@@ -85,15 +85,24 @@ Approved by the owner on 2026-12-24:
 8. **Lasting stand** (`<id> build`, no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
 9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
 
-**Document Tasks** (stage 0 and Task 44) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes until the review is clean. The product check does not apply; the lasting stand is not updated.
+**Document Tasks** (stage 0 and Task 44) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
 ## Route: small Task
 
-One Session `<id> build` carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps until it is clean; the product check through subagents on `gpt-6.1-terra` and `gpt-6-luna`; then steps 7–9.
+One Session `<id> build` carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps as [Review](#review) says; the product check through subagents on `gpt-6.1-terra` and `gpt-6-luna`; then steps 7–9.
 
 ## Required checks
 
-From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, because a pushed message cannot be corrected: `pnpm exec commitlint --from origin/main --to HEAD`, which also limits the lines of body and footer to 100 characters. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+
+## Review
+
+Approved by the owner on 2026-12-24, for every route. "Clean" in this file means this section.
+
+1. One full review. It names the severity of each finding: critical, major or minor.
+2. One check of the corrections by the same reviewers: their findings and the changed lines, no new full review.
+3. Only an open critical or major finding stops the merge. If the check finds one, it is corrected and checked alone; after `stuck.attempts` rounds Dot reports to the owner.
+4. Minor findings are corrected without another round, or listed in the outcome entry when the Task works without them.
 
 ## Product check
 
