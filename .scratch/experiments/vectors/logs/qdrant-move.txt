@@ -1,0 +1,1 @@
+moved 1305 in 7511 ms incl. start; same top-5 for 30 questions: true

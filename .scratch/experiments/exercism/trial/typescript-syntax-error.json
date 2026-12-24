@@ -1,0 +1,9 @@
+{
+  "image": "exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4",
+  "seconds": 2.5,
+  "outcome": "compile",
+  "containerExitCode": 91,
+  "oomKilled": false,
+  "stdout": "",
+  "stderr": "solution/solution.ts(5,1): error TS1005: ')' expected.\n"
+}

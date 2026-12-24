@@ -1,0 +1,10 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "seconds": 0.4,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 81,
+  "oomKilled": false,
+  "outcome": "setup-failed",
+  "table": [],
+  "stderr": "Parse error near line 1: near \";\": syntax error\n  CREATE TABLE sales(city TEXT;\n                error here ---^\n"
+}

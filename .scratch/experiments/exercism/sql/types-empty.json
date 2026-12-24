@@ -1,0 +1,11 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "SELECT n AS id, count(*) AS total, n AS id FROM t WHERE n = 99 GROUP BY n -- nothing found",
+  "seconds": 0.4,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "prepared": "[{\"columns\":\"[\\\"id\\\",\\\"total\\\",\\\"id:1\\\"]\",\"statement\":\"CREATE VIEW dsh_result AS SELECT n AS id, count(*) AS total, n AS id FROM t WHERE n = 99 GROUP BY n -- nothing found\"}]\n",
+  "rows": [],
+  "stderr": ""
+}

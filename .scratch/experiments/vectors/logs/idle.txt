@@ -1,0 +1,6 @@
+cpu no key 401 | first 200 210 ms | second 200 192 ms | VmRSS 4506, RssAnon 2330
+cpu asleep VmRSS 78, RssAnon 61
+cpu wake 200 2344 ms | next 200 213 ms | VmRSS 4682, RssAnon 2330
+vk no key 401 | first 200 74 ms | second 200 30 ms | VmRSS 757, RssAnon 255
+vk asleep VmRSS 337, RssAnon 139
+vk wake 200 1019 ms | next 200 35 ms | VmRSS 755, RssAnon 256

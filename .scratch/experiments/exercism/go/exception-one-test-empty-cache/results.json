@@ -1,0 +1,18 @@
+{
+	"status": "fail",
+	"version": 3,
+	"tests": [
+		{
+			"name": "TestDescribe/ open zero",
+			"status": "pass",
+			"test_code": "func TestDescribe(t *testing.T) {\n\tt.Run(\"open zero\", func(t *testing.T) { check(t, 0, \"zero\") })\n}",
+			"message": "\n=== RUN   TestDescribe/open_zero\n\n--- PASS: TestDescribe/open_zero (0.00s)\n"
+		},
+		{
+			"name": "TestDescribeHidden/ hidden negative",
+			"status": "fail",
+			"test_code": "func TestDescribeHidden(t *testing.T) {\n\tfor _, tc := range []struct {\n\t\tname\tstring\n\t\tinput\tint\n\t\twant\tstring\n\t}{\n\t\t{\"hidden negative\", -7, \"negative\"},\n\t\t{\"hidden large\", 1000001, \"positive\"},\n\t} {\n\t\tt.Run(tc.name, func(t *testing.T) { check(t, tc.input, tc.want) })\n\t}\n}",
+			"message": "\n=== RUN   TestDescribeHidden/hidden_negative\n\n--- FAIL: TestDescribeHidden/hidden_negative (0.00s)\n\npanic: runtime error: index out of range [5] with length 0 [recovered, repanicked]\n\n\n\ngoroutine 10 [running]:\n\ntesting.tRunner.func1.2({0x6caca8, 0x37fa4268c078})\n\n\t/usr/local/go/src/testing/testing.go:2125 +0x232\n\ntesting.tRunner.func1()\n\n\t/usr/local/go/src/testing/testing.go:2128 +0x329\n\npanic({0x6caca8?, 0x37fa4268c078?})\n\n\t/usr/local/go/src/runtime/panic.go:859 +0x125\n\nprobe.Describe(...)\n\n\t/solution/probe.go:5\n\nprobe.check(0x37fa42710908, 0xfffffffffffffff9, {0x555c19, 0x8})\n\n\t/solution/probe_test.go:7 +0x145\n\nprobe.TestDescribeHidden.func1(0x37fa42710908?)\n\n\t/solution/probe_test.go:25 +0x1f\n\ntesting.tRunner(0x37fa42710908, 0x37fa426e8750)\n\n\t/usr/local/go/src/testing/testing.go:2195 +0xea\n\ncreated by testing.(*T).Run in goroutine 9\n\n\t/usr/local/go/src/testing/testing.go:2260 +0x4d4\n"
+		}
+	]
+}

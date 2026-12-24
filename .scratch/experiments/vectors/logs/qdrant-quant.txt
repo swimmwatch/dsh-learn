@@ -1,0 +1,4 @@
+{"label":"int8 threshold 0","points":13050,"indexed":0,"segments":1,"buildMs":14544,"p50":8.5,"hit5":30,"mem":{"rss":389,"anon":106,"peak":389},"disk":135,"files":""}
+{"label":"none built","points":13050,"indexed":13050,"segments":3,"buildMs":19276,"p50":3.1,"hit5":30,"mem":{"rss":253,"anon":121,"peak":3873},"disk":135,"files":""}
+{"label":"int8 built","points":13050,"indexed":13050,"segments":3,"buildMs":19261,"p50":2.8,"hit5":30,"mem":{"rss":225,"anon":162,"peak":2787},"disk":167,"files":"quantized.data 8644 KB; quantized.data 24044 KB; "}
+{"label":"binary built","points":13050,"indexed":13050,"segments":3,"buildMs":14926,"p50":2.4,"hit5":30,"mem":{"rss":165,"anon":121,"peak":1155},"disk":139,"files":"quantized.data 3752 KB; quantized.data 332 KB; "}

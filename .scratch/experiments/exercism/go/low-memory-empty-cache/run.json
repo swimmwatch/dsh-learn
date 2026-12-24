@@ -1,0 +1,12 @@
+{
+  "image": "exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565",
+  "user": "65534:65534",
+  "env": {},
+  "seconds": 15.2,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": true,
+  "memoryLimitMiB": 256,
+  "runner": "PROBE exit=0 peak=268435456 low 0 high 0 max 169 oom 2 oom_kill 2 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=7644 tmp_files=845",
+  "resultsJson": true
+}

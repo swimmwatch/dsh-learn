@@ -1,0 +1,12 @@
+- insert:
+    - id: learn-spike-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('learn-spike.sqlite')
+    - id: dsh-learn
+      name: dsh-learn
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      learn_spike: sqlite

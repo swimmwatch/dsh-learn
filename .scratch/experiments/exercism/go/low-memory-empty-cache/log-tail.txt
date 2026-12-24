@@ -1,0 +1,2 @@
+2026/12/24 13:06:58 warning: config.json could not be read: open /solution/.meta/config.json: no such file or directory
+PROBE exit=0 peak=268435456 low 0 high 0 max 169 oom 2 oom_kill 2 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=7644 tmp_files=845

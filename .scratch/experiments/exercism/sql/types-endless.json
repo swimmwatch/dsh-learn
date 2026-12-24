@@ -1,0 +1,15 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT x FROM n LIMIT 1",
+  "seconds": 0.4,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "prepared": "[{\"columns\":\"[\\\"x\\\"]\",\"statement\":\"CREATE VIEW dsh_result AS WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT x FROM n LIMIT 1\"}]\n",
+  "rows": [
+    [
+      "1"
+    ]
+  ],
+  "stderr": ""
+}

@@ -1,0 +1,170 @@
+# 46: Install the local material processing environment
+
+**Stage:** Stage 2: course creation by the agent
+
+**Blocked by:** 04, 14
+
+**Status:** needs-triage
+
+**Sources:** [PRD](../../dsh-learn/prd.md) §13 (lines 469–482); [processing environment](../../../docs/business-logic/materials.md#среда-обработки-материалов): rules MENV, its [states](../../../docs/business-logic/materials.md#состояния-среды-обработки) and [local processing](../../../docs/business-logic/materials.md#локальная-среда-обработки); contracts [`learn_profile_read:processors`](../../../docs/contracts/creation-materials.md#learn_profile_readprocessors), [environment changes](../../../docs/contracts/creation-materials.md#изменения-среды-обработки), [`learn_stop:processing-environment`](../../../docs/contracts/creation-materials.md#learn_stopprocessing-environment), [worker](../../../docs/contracts/creation-materials.md#рабочий-процесс-обработки) and [knowledge base store](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний); [records of the environment](../../../docs/contracts/entities/materials.md#среда-обработки-материалов); [document ingestion](../../../docs/research/document-ingestion-design.md) (lines 11–37); [trial of the search](../../../docs/research/knowledge-base-search.md)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:** rules MENV; operations `learn_profile_read:processors`, `learn_environment_change:install-processing`, `learn_environment_change:restore-processing`, `learn_environment_change:update-processing`, `learn_environment_change:remove-processing`, `learn_stop:processing-environment`
+
+**Shares:** PRD §13; rules MAT, ENV
+
+**Tickets:** about 5–6.
+
+## Context
+
+The owner chose local processing by default with MinerU for documents, faster-whisper with FFmpeg for speech, the Qwen3-Embedding 4B model for search and a separate Qdrant server (2026-12-24). They form one environment with its own consent, apart from the code practice environment. No Task installed it. All four parts at once exceed the size of one Task, and the first plan needs only two of them: Qdrant and the Qwen model. Nor does anything make the agent offer them: without the offer the first course would be planned with search by words.
+
+## Goal
+
+After one consent DSH Learn installs, starts, checks, updates, repairs and removes the processing environment on the learner's computer. This Task delivers the whole life cycle with the two parts that the knowledge base needs, Qdrant and the Qwen search model; Tasks 49 and 53 add MinerU and faster-whisper with FFmpeg as parts of the same environment.
+
+## Scope
+
+- **The offer.** The onboarding skill of [Task 14](14-onboarding-profile.md) gets this step: in a new course, before the materials, the agent reads `learn_profile_read:processors`. With `choice: 'undecided'` it explains what the environment gives and offers the installation; with `declined` it does not raise it again by itself; on a computer that does not fit it says so once and offers nothing ([order of creation](../../../docs/contracts/creation-course.md), step 5).
+- **The life cycle for any part:** consent, DSH permission, download by pinned address and checksum, installation, a real check, measured speed, start on demand, sleep when idle, repair, update, removal, and stopping a change that runs.
+- **Two parts, installed only together:** `vector-store` is Qdrant, `search-model` is `llama-server` of llama.cpp with Qwen3-Embedding 4B. Both are ordinary programs first and containers as the spare way (MENV-18, MENV-20). DSH Learn never installs Docker; the learner installs neither Python nor Qdrant.
+- **Parts that this version does not deliver.** `documents` and `speech` stay `not-supplied` until Tasks 49 and 53; the question says that they come later. The environment can be `ready` without them. After an update of DSH Learn such a part becomes `missing`, the environment `partially-ready`, and the agent offers to add it.
+- **What this Task measures and records:** the minimum of memory for the 4B model. The proposal is 16 GB of the whole computer; the exact limit must let a computer sold with 16 GB pass, although its system reports a little less. The processor instructions that the pinned builds of Qdrant and `llama-server` need, such as AVX2, are found by a start on a processor or an emulator without AVX, AVX2, FMA and F16C, not from the name of a build; where a build starts without them, its speed there. Also threads, size of the context and time until sleep of the model; the speed `search-text` on eight texts of 700 characters; the disk limit of Qdrant; both ways of installation on macOS and Windows. Known so far, from one fast Linux x64 computer: the model file takes 2.5 GB, 5.3 GB of memory at its peak on the processor and 0.4–1.1 s for a question; Qdrant 1.21.0 takes 36 MB to download and about 115 MB of memory when idle. There is no Qdrant program for Windows on ARM and no official llama.cpp build for a Mac with an Intel processor.
+
+## Business logic
+
+**Actors.** The learner agrees with a button and can stop. The agent explains, asks and reports. The plugin server chooses versions and ways of installation, installs and checks; the agent passes none of them. DSH gives its own permission for the action. No panel screen takes part.
+
+| Rules | What this Task does |
+| --- | --- |
+| MENV-01, MAT-128 | One environment of four parts. DSH Learn itself installs, starts, checks, updates, repairs and removes it, Qdrant included, even if the learner already runs a Qdrant of their own |
+| MENV-02, MAT-53 | Its consent, readiness, repair, update and removal are apart from the code practice environment. Refusing one refuses nothing in the other, in both directions |
+| MENV-03, MENV-04, DIAG-36 | The agent offers it while the first course from materials is created, before they are added; the first set-up does not ask. Nothing is downloaded without consent |
+| MENV-05, MENV-24 | Before the consent the learner sees each part, its purpose, way of installation, version, download, disk, memory, needed processor instructions, the changes on the computer and what remains without the environment. An unknown value is called unknown. |
+| MENV-06, MAT-51 | The consent is a button of a DSH question and holds for the DSH profile. No answer installs nothing and is not a refusal: the agent asks again when the environment is needed. After a refusal it does not return to it by itself |
+| MENV-07 | A part is ready only after real work: the model returned a vector of the expected length, Qdrant stored, found and erased a trial point. The base needs both |
+| MENV-22, MENV-23, MAT-151 | When the model or Qdrant does not fit this computer, neither is offered nor installed. The agent names the reason once: memory, disk, system or missing processor instructions, which the owner of a virtual machine may have hidden. The course is created with search by words. No repair, no cloud service and no smaller model, 0.6B included, is offered in their place |
+| MENV-08, MAT-52, MAT-57 | Without the environment the plugin works and a course can be created: ready text and search by words. The agent says what stays unread, that the search is worse and what installing would change. |
+| MENV-18 | Local by default; Docker is one way of installation, not a condition |
+| MENV-19, MAT-37 | A missing or broken environment leads to an offer to install or repair it, never to a cloud service |
+| MENV-09, KB-16 | The choice can be changed in any chat. As soon as both parts are ready the server builds the bases of drafts, and of courses that did not wait for one, by itself ([Task 47](47-course-knowledge-base.md)). For other active courses and unread parts the agent only offers it |
+| MENV-10 | On a failure the agent names the part and the reason and offers the repair, which starts only after consent |
+| MENV-11 | An update runs on request after the changes were shown. The earlier version works until the new one was checked. The points of Qdrant are carried into a new folder while the old server answers, which needs twice the space for that time |
+| MENV-12 | Removal is confirmed with a button after the list of courses that lose their base and the space that is freed. Programs, models and bases go; materials, results, lessons and the code environment stay |
+| MENV-14, MAT-54 | Both parts start on demand and may stop when idle. Only the plugin server on this computer reaches them; both receive text and vectors and open no file of the learner |
+| MENV-16 | The panel has no button for any of this |
+| MENV-21, MAT-145 | A part gets only the settings of DSH Learn; nothing of the learner's environment is inherited, telemetry is off, models are read from the disk |
+| MAT-142, MAT-46 | Qwen3-Embedding 4B works on a processor; a graphics card is optional. Speed is measured here, not promised |
+| MAT-148 | Only parts and weights whose licence Task 04 cleared are offered |
+| MAT-27, MAT-29, MAT-130, MAT-131 | `learn_profile_read:processors` shows for each kind the choice that applies: local unless the learner changed it. It is kept for the profile. Changing it belongs to [Task 55](55-cloud-processing.md) |
+
+Proposals in this section, not confirmed by the owner: KB-16, MAT-57, MAT-131, MAT-145, MAT-148, MENV-04–MENV-07, MENV-09–MENV-12, MENV-14, MENV-16, MENV-21–MENV-24. The other rules are approved.
+
+**Rules of the group in other Tasks.** MENV-13 (a deleted course takes only its base, a leftover goes at the next start of the server), MENV-15 (a lost base is built again) and MENV-17 (what a running operation does during an update or a removal) need bases and operations and come with [Task 47](47-course-knowledge-base.md); for documents and speech MENV-17 is completed by Tasks 49 and 53. MAT-55 and MAT-56 (closed jobs, a result checked before it is published) belong to Task 49.
+
+**States of the environment.** The choice of the learner (`undecided`, `accepted`, `declined`) is a field apart from the state.
+
+| State | Event | New state | What works |
+| --- | --- | --- | --- |
+| `not-installed` | Consent and DSH permission | `installing` | Ready text, search by words |
+| `not-installed` | Refusal, no answer or no permission | `not-installed` | The same |
+| `installing` | Every part that this version delivers passed its check | `ready` | Everything delivered |
+| `installing` | Some parts passed, others failed | `partially-ready`, with the reason of each | What the ready parts allow; Qdrant or the model alone gives no base |
+| `installing` | Stop, restart of DSH or the computer | `stopped` | Checked parts |
+| `partially-ready`, `stopped` | Installation asked again | `installing`, only the remaining parts | Checked parts |
+| `ready`, `partially-ready` | Qdrant, the model or Docker, if used, does not answer | `unavailable`, part and reason named | The other parts; without Qdrant search by words |
+| `unavailable` | Repair confirmed and checked | `ready` or `partially-ready` | By the ready parts |
+| `unavailable` | The part answers again and passes its check | `ready` or `partially-ready`, without a consent: nothing was repaired | By the ready parts |
+| `unavailable`, `partially-ready` | Repair stopped, failed or interrupted | The state before; repaired parts stay | As before |
+| `ready`, `partially-ready` | Update confirmed | `updating` | The earlier version |
+| `updating` | New version checked | `ready` or `partially-ready` | By the ready parts |
+| `updating` | Stop, error or restart | The state and version before | As before |
+| Any installed | Removal confirmed | `removing` | Ready text, search by words |
+| `removing` | All erased | `not-installed` | The same |
+| `removing` | Error or restart | `removing`; asking again goes on without a second question | The same |
+
+**Edge cases.**
+
+- A foreign program holds the port, perhaps the learner's own Qdrant: `/readyz` and `/health` answer without a key and prove nothing. Ready means that our process lives, refuses a request without the key and answers one with it. Otherwise another port is taken and nothing is written.
+- A program that DSH Learn started can outlive a killed DSH. The server keeps its PID, port and path, for a container the name, and ends it before a new start. Two Qdrant servers never open one data folder.
+- The learner has `QDRANT__…`, `LLAMA_ARG_…`, `HF_ENDPOINT` or a proxy set: none of it reaches a part.
+- A complete download with another checksum is erased, the part fails, and nothing of it is started. An incomplete one is kept after a stop and continued.
+- Two chats ask for a change: the first consent wins, the other gets `environment-busy`.
+- The end of the agent's turn does not stop a change; only the learner's request does.
+- Something changed between question and answer: the agent asks again.
+- Enough memory in total and too little free at a start: the parts stay installed, the search goes by words, and the reason asks to close other programs.
+- The processor instructions cannot be read before the download: the question says so. A program that the system ends for an illegal instruction gives the reason "the processor lacks instructions" and no offer of a repair.
+- A damaged collection keeps Qdrant from starting: the repair puts the data folder aside, and the bases count as lost.
+
+**Different from Stepik.** Stepik runs in the cloud and installs nothing; here the materials stay on the learner's computer, so the tools come to it (MENV-18).
+
+## Data
+
+| Name | Fields that matter here | Stored or derived |
+| --- | --- | --- |
+| [ProcessingEnvironmentRecord](../../../docs/contracts/entities/materials.md#processingenvironmentrecord) | `state`, `choice`, `parts`, `pendingChange`, `checkedAt` | Stored, one per DSH profile |
+| [ProcessingEnvironmentPart](../../../docs/contracts/entities/materials.md#processingenvironmentpart) | `part`, `installation`: `native`, `container` or `null` when there is no way for this system; `state` with `not-supplied`; `version`; `modelName`; `sizeBytes`; `downloadedBytes`; `speed` with `search-text`; `missingRequirements`, the same reason at both parts; `reason` | Stored; each part is written on its own |
+| [ProcessingEnvironmentView](../../../docs/contracts/entities/materials.md#processingenvironmentview) | `freeableBytes`, `affectedCourses`, `updateAvailable` | Derived. `affectedCourses` stays empty until Task 47 writes bases |
+| [ProcessorsView](../../../docs/contracts/entities/materials.md#processorsview) | `available`, `selections`, `environment`, `consents` | Derived. No row in `selections` means that the local processor of this kind applies |
+| Keys and ports of Qdrant and of the model | — | The key of Qdrant lies among the secrets of DSH; ports are chosen at each start. None of them is in a course, a log, an answer or the arguments of a program |
+| Data folder of Qdrant, programs, models, images | — | Files outside the folders of the courses, inside the place of this DSH profile. In a container the data lie in its volume |
+
+A change takes effect with **`processing_environment`** and its `pendingChange`, after `confirmations`; then the parts change one by one, and `pendingChange` becomes `null` last. After a restart an installation is `stopped`, an update falls back to the earlier version and data, a repair keeps its state and a removal stays `removing`. Everything here can be installed again; no text of a material lies in this environment.
+
+## Contract
+
+All six are variants of agent tools; the panel has none.
+
+| Operation | Called by | Input: limits and defaults | Output | Errors | Side effects and repeat |
+| --- | --- | --- | --- | --- | --- |
+| `learn_profile_read:processors` | Agent | Only `view: 'processors'`; no course | [ProcessorsView](../../../docs/contracts/entities/materials.md#processorsview). A processor that cannot work is listed with `ready: false` and the reason; keys and addresses never | None of its own; a missing environment is the answer `not-installed` | None. Safe to repeat |
+| `learn_environment_change:install-processing` | Agent, at the request of the learner; always asks | Only `kind`. Parts, versions and ways are chosen by the server | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome) with `processingEnvironment`: `applied` means started, not finished; `already-applied`; `declined`; `no-answer`; `consequences-changed` | Common errors below. `environment-not-ready` when the model or Qdrant does not fit: neither is installed, and `missingRequirements` names the reason | Records the choice, then installs part by part. An interrupted installation goes on without a second question and with the files it already has; ready parts are not installed again |
+| `learn_environment_change:restore-processing` | The same | Only `kind` | The same; all delivered parts ready is `already-applied` | Common errors below. `environment-not-ready` when nothing is installed | Starts or installs only the parts that are not ready, checks the data of Qdrant in place first. A repeat goes on with the part that is not ready |
+| `learn_environment_change:update-processing` | The same | Only `kind` | The same; no newer pinned version is `already-applied` | Common errors below. `environment-not-ready` when nothing is installed | Installs the new version beside the old one, checks, then removes the old one. For Qdrant: start the new server on an empty folder, carry over all points with their vectors while the old one answers, compare their number and a trial search, then erase the old folder. No vector is calculated again |
+| `learn_environment_change:remove-processing` | The same | Only `kind` | The same; nothing installed is `already-applied` | Common errors below | Erases the data of Qdrant, programs, models and images of this environment. Docker, foreign images and programs and the code environment stay. Cloud choices and consents stay. A repeat goes on without a second question |
+| `learn_stop:processing-environment` | Agent, at the request of the learner; no question, because nothing ready is erased | Only `kind: 'processing-environment'`: a profile has one environment and one change at a time | [ProcessorsView](../../../docs/contracts/entities/materials.md#processorsview) with the state after the stop | None of its own. A running removal goes on, and the answer keeps `removing`; when nothing runs, nothing changes | Ends downloads and programs, erases the new Qdrant folder of an update, keeps incomplete downloads, then writes `pendingChange: null` with the state of the table above. A part that passed its check in time stays ready. A repeat returns the current state |
+
+**Common errors of the four changes.** `dsh-learn/precondition-failed` with `environment-not-ready`: act by its `detail`. `dsh-learn/environment-busy` with `pendingChange`: wait for its end, read `learn_profile_read:processors`. `dsh-learn/permission-denied` with `action`: name the setting of DSH, do not go around it. `dsh-learn/confirmation-unavailable`: go on in a chat open in the browser.
+
+**Two answers for one change.** First the learner's consent in a DSH question about `processing-environment-change`, then the permission of DSH through `ctx.approval.request`. Neither replaces the other. Conditions and consequences are checked again after both ([order](../../../docs/contracts/creation-materials.md#изменения-среды-обработки)).
+
+**Downloads.** Programs, models and images come only from addresses that this version of DSH Learn pins together with the version and a SHA-256 checksum, images by their digest. This Task collects the list for its two parts.
+
+**Internal contract: the model server** ([section](../../../docs/contracts/creation-materials.md#процесс-модели-поиска)). `llama-server` with the pinned 4B file (`Q4_K_M`, vectors of 2,560 numbers), `--pooling last`, `--offline`, `127.0.0.1`, a free port and a key file that only the owner of the account can read. There is no program of ours around it: the search port of Task 47 calls `POST /v1/embeddings` itself. This Task calls it for the check and the measured speed.
+
+**Internal contract: the Qdrant server** ([section](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний)). Own server, own free port, `host: 127.0.0.1`, API key in its settings file, no gRPC, no CORS, telemetry off, a disk limit. This Task writes only its trial collection; the collections of courses and the search port belong to Task 47.
+
+**For Tasks 49 and 53** the same start serves their [worker processes](../../../docs/contracts/creation-materials.md#рабочий-процесс-обработки): an empty environment, a key file, a chosen port, the check for our own process and the end of one without an owner.
+
+**Lists and streams:** none. The order of `available` is the kind of processing, then the identifier; `consents` go from new to old. The end of a change is read with `learn_profile_read:processors`.
+
+## Dependencies
+
+- Blocking: [Decide how books and large materials are processed](04-material-processing-design.md) supplies the way each part is installed on each system and the licence conditions.
+- Blocking: [Onboard a new course in the chat](14-onboarding-profile.md) supplies the onboarding skill, which this Task extends with the offer.
+- Inherited: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the agent tools and the DSH question that asks for consent.
+- Related: [Task 31](31-execution-build-consent.md) installs the code practice environment.
+- Consumed by Task [47](47-course-knowledge-base.md), extended by Tasks [49](49-local-documents.md) and [53](53-local-recordings.md).
+
+## Acceptance Criteria
+
+- [ ] A learner asks only for a course and does not mention the environment: before the materials the agent offers it with both parts, size, memory and changes, and the learner answers with a button. A refusal, silence, own text and a denied DSH permission leave the computer unchanged; on a computer below the minimum or without the needed processor instructions nothing is offered or downloaded and the reason is named. The course goes on in every case (MENV-03–MENV-08, MENV-22, MENV-23).
+- [ ] After consent Qdrant and the Qwen model become ready only when a vector was calculated on the processor and a point was stored and found. A failed part names its reason, and a repair installs only what is missing (MENV-07, MENV-10).
+- [ ] A stop, a restart in the middle and a repeat keep the checked parts and continue with the rest and with the files already loaded, without a second question; an update leaves the earlier version with its data, and a removal goes on to its end (MENV-11, MENV-12, `learn_stop:processing-environment`).
+- [ ] With trap addresses in the learner's own settings, variables and proxy no part opens a connection out; Qdrant and the model refuse a request without the key and are not reachable from another computer (MENV-14, MENV-21, MAT-145).
+- [ ] Removal shows the space that is freed, erases only what this environment brought and leaves materials, Docker and the code environment. A broken environment leads to an offer to repair it, never to a cloud service (MENV-02, MENV-12, MENV-19).
+
+## Testing
+
+- Table-driven tests of the states with fake parts: every row of the table, each change interrupted before and after every write, two chats, a changed condition between question and answer, no permission.
+- Tests of the start with a foreign Qdrant on the port, a living process of a killed DSH, a wrong checksum, a broken download, a full disk; memory just below and at the minimum, a computer whose system fits only one part, a processor without the needed instructions, and a program ended by an illegal instruction.
+- With the real parts on homelab-worker: both ways of installation, an update of Qdrant with a collection that keeps its points, a removal; record the numbers with processor, memory and versions. It has 8 cores, 16 GB and, since 2026-12-24, AVX2; start and speed there are not measured yet. If a part does not run there, ask the owner for his laptop. A check that cannot run is reported as blocked.
+- Start both pinned builds once under an emulated processor without AVX, AVX2, FMA and F16C.
+- The trap test of the [closed environment](../../../docs/contracts/creation-materials.md#закрытая-среда-процесса) for both parts and both ways.
+- macOS and Windows separately, with Docker Desktop and without Docker; a killed process on Windows, where that is the normal end. An untested system is not named as supported.
+- On the disposable stand with a real model, in new chats whose first message only asks for a course: the offer appears before the materials, and it does not appear with the step taken out of the skill. Then refuse, install, stop, continue and remove. Run `pnpm run check`.
+
+## Out of Scope
+
+Building and searching a base belong to [Build the course knowledge base and search it](47-course-knowledge-base.md), MinerU to [Read documents and scans on this computer](49-local-documents.md), faster-whisper with FFmpeg to [Read audio and video on this computer](53-local-recordings.md). Choosing a cloud processor and its consent belong to [Process materials in a cloud service on request](55-cloud-processing.md), the environment that runs code to [Choose and install the optional execution build](31-execution-build-consent.md).

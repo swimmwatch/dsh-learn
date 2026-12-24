@@ -1,0 +1,21 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "SELECT 7 / 2 AS a, 7 / 2.0 AS b, avg(r) AS c, '7' AS d, CAST('7' AS INTEGER) AS e, 9223372036854775807 AS f, 0.1 + 0.2 AS g FROM t",
+  "seconds": 0.5,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "prepared": "[{\"columns\":\"[\\\"a\\\",\\\"b\\\",\\\"c\\\",\\\"d\\\",\\\"e\\\",\\\"f\\\",\\\"g\\\"]\",\"statement\":\"CREATE VIEW dsh_result AS SELECT 7 / 2 AS a, 7 / 2.0 AS b, avg(r) AS c, '7' AS d, CAST('7' AS INTEGER) AS e, 9223372036854775807 AS f, 0.1 + 0.2 AS g FROM t\"}]\n",
+  "rows": [
+    [
+      "3",
+      "3.5",
+      "3.3333333333333335e+299",
+      "'7'",
+      "7",
+      "9223372036854775807",
+      "0.30000000000000004"
+    ]
+  ],
+  "stderr": ""
+}

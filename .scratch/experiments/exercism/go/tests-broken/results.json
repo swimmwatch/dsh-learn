@@ -1,0 +1,6 @@
+{
+	"status": "error",
+	"version": 3,
+	"message": "# probe [probe.test]\n\n./probe_test.go:8:5: t.Fatalz undefined (type *testing.T has no field or method Fatalz)\n\nFAIL\tprobe [build failed]\n'/usr/local/go/bin/go test --short --json .' returned exit code 1: exit status 1",
+	"tests": null
+}

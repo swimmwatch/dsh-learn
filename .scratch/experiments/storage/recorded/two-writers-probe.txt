@@ -1,0 +1,4 @@
+file exists after the constructor alone: true
+second sees: undefined
+first still sees: first
+on disk: second

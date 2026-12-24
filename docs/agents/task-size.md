@@ -5,8 +5,10 @@ Rules that keep each model's working set small enough to stay correct. [WORKFLOW
 ## Size
 
 - **Task:** one capability the learner can see, about 3–6 tickets, one pull request, its own Sessions. The [roadmap](../../.scratch/dsh-learn-roadmap/map.md) is split this way.
+- **Task description:** complete in its rules, data and contract, and still readable in one pass: 10–20 KB as the aim, at most 32 KB. It states a rule in one line and an operation in one table row, and links the document for the full text. A description that does not fit covers more than one capability: propose a split instead of leaving a contract out. Existing Task numbers stay; a new Task takes the next free number.
 - **Ticket:** one behaviour or one screen state group. It names its inputs as sections and files with line ranges, not whole documents; its screen and state IDs; the files it expects to change; at most 5 acceptance criteria.
-- **Limits per ticket:** inputs at most 40 KB of documents and 10 code files read in full; a change of at most 300 lines in at most 6 files, tests included.
+- **Limits per ticket:** inputs at most 40 KB of documents and 10 code files read in full; a change of at most 300 lines in at most 6 files, tests included; a mechanical move without a change of behaviour is exempt.
+- A ticket cites the rules and operations of its Task that it implements and reads their descriptions in `docs/`, not the whole documents: a contract area is up to 220 KB, one operation is 3–12 KB.
 - A ticket over a limit is split before work starts. When work shows it is larger, the implementer stops, commits what passes, and reports; the Session splits the rest into new tickets before going on.
 
 ## Why these numbers

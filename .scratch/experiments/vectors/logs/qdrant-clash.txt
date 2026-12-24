@@ -1,0 +1,20 @@
+same port: child exit [ 1, null ] | own key accepted Unauthorized | 2026-12-24T11:43:34.393133Z ERROR qdrant: Error while starting REST server: Address in use (os error 98) Error: Address in use (os error 98)
+file://<work>/qd.mjs:25
+    if (q.exit) throw new Error('qdrant exited ' + q.exit + q.log.slice(-800))
+                      ^
+
+Error: qdrant exited 101,ntime::runtime::Runtime>::block_on::<<storage::content_manager::toc::TableOfContent>::new::{closure#7}>
+  10: common::ambient::handoff::unmeasured::<core::result::Result<storage::content_manager::toc::TableOfContent, storage::content_manager::errors::StorageError>, qdrant::main::{closure#2}>
+  11: qdrant::main
+  12: std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> core::result::Result<(), anyhow::Error>, core::result::Result<(), anyhow::Error>>
+  13: main
+
+2026-12-24T11:43:36.416295Z ERROR qdrant::startup: Panic occurred in file lib/collection/src/shards/replica_set/mod.rs at line 328: Failed to load local shard "<work>/run/c/storage/collections/g/0": Service internal error: Wal error: Can't init WAL: Kind(WouldBlock)
+
+    at start (file://<work>/qd.mjs:25:23)
+    at async file://<work>/clash.mjs:8:11
+
+Node.js v24.22.3
+second on same data: Wal error: Can't init WAL: Kind(WouldBlock)
+first still writes, count 300
+after reopen 300

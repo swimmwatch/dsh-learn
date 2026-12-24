@@ -1,0 +1,3 @@
+2026/12/24 13:05:37 warning: config.json could not be read: open /solution/.meta/config.json: no such file or directory
+2026/12/24 13:05:37 error: test file not found in input_dir '/solution/'
+PROBE exit=0 peak=15863808 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=28 tmp_files=11

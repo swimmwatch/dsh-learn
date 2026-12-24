@@ -1,0 +1,5 @@
+{
+  "version": 3,
+  "status": "error",
+  "message": "Parse error near line 1 of ./probe.sql: near \"SELEC\": syntax error\n  CREATE TABLE answer AS SELEC city FROM sales;\n                         ^--- error here"
+}

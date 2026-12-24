@@ -1,0 +1,9 @@
+{
+  "image": "exercism/python-test-runner@sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5",
+  "seconds": 0.7,
+  "outcome": "run error",
+  "containerExitCode": 1,
+  "oomKilled": false,
+  "stdout": "4\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/solution/solution.py\", line 3, in <module>\n    print([][n])\n          ~~^^^\nIndexError: list index out of range\n"
+}

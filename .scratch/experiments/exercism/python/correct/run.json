@@ -1,0 +1,12 @@
+{
+  "image": "exercism/python-test-runner@sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5",
+  "user": "65534:65534",
+  "env": {},
+  "seconds": 2.3,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "memoryLimitMiB": 512,
+  "runner": "PROBE exit=0 peak=39149568 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=0 tmp_files=1",
+  "resultsJson": true
+}

@@ -1,0 +1,30 @@
+{
+  "version": 3,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "Probe > open zero",
+      "status": "pass",
+      "test_code": "self.assertEqual(describe(0), \"zero\")",
+      "task_id": 0
+    },
+    {
+      "name": "Probe > hidden negative",
+      "status": "pass",
+      "test_code": "self.assertEqual(describe(-7), \"negative\")",
+      "task_id": 0
+    },
+    {
+      "name": "Probe > hidden large",
+      "status": "pass",
+      "test_code": "self.assertEqual(describe(1000001), \"positive\")",
+      "task_id": 0
+    },
+    {
+      "name": "Probe > open positive",
+      "status": "pass",
+      "test_code": "self.assertEqual(describe(5), \"positive\")",
+      "task_id": 0
+    }
+  ]
+}

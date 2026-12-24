@@ -1,0 +1,6 @@
+{
+	"status": "error",
+	"version": 3,
+	"message": "# probe [probe.test]\n\n./probe.go:4:9: cannot use number (variable of type int) as string value in return statement\n\n./probe_test.go:7:12: undefined: Describe\n\nFAIL\tprobe [build failed]\n'/usr/local/go/bin/go test --short --json .' returned exit code 1: exit status 1",
+	"tests": null
+}

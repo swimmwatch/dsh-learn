@@ -1,0 +1,12 @@
+{
+	"status": "fail",
+	"version": 3,
+	"tests": [
+		{
+			"name": "TestDescribe/ open zero",
+			"status": "fail",
+			"test_code": "func TestDescribe(t *testing.T) {\n\tt.Run(\"open zero\", func(t *testing.T) { check(t, 0, \"zero\") })\n}",
+			"message": "\n=== RUN   TestDescribe/open_zero\n\n--- FAIL: TestDescribe/open_zero (0.00s)\n\npanic: not ready [recovered, repanicked]\n\n\n\ngoroutine 20 [running]:\n\ntesting.tRunner.func1.2({0x6b5830, 0x5645e0})\n\n\t/usr/local/go/src/testing/testing.go:2125 +0x232\n\ntesting.tRunner.func1()\n\n\t/usr/local/go/src/testing/testing.go:2128 +0x329\n\npanic({0x6b5830?, 0x5645e0?})\n\n\t/usr/local/go/src/runtime/panic.go:859 +0x125\n\nprobe.Describe(...)\n\n\t/solution/probe.go:4\n\nprobe.check(0x237b4a7a9750?, 0x237b4a7a9760?, {0x4ed993?, 0x4a2473?})\n\n\t/solution/probe_test.go:7 +0x29\n\nprobe.TestDescribe.func1(0x237b4a848488?)\n\n\t/solution/probe_test.go:13 +0x25\n\ntesting.tRunner(0x237b4a848488, 0x6d62b8)\n\n\t/usr/local/go/src/testing/testing.go:2195 +0xea\n\ncreated by testing.(*T).Run in goroutine 19\n\n\t/usr/local/go/src/testing/testing.go:2260 +0x4d4\n"
+		}
+	]
+}

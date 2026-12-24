@@ -1,0 +1,1 @@
+{"gguf":"4b-q4.gguf","be":"cpu","threads":16,"np":"4","chunk":[0,272],"sec":796.9,"tok":56248,"tokPerSec":71,"peakRssMB":5209,"anonMB":3026,"load1":19.15}

@@ -1,0 +1,9 @@
+strict, two good records opened 2
+strict, one bad record REFUSED invalid-record - domain 'probe': stored record 'b' in table 'courses' does not match its schema {"table":"courses","key":"b"}
+z.unknown, one bad record opened [["a",{"title":"A"}],["b",{"title":7}]]
+z.unknown, a new table, same version opened 0
+older plugin without the new table opened 2
+newer domain version writes opened undefined
+older plugin after that REFUSED version-mismatch - kv unit 'probe' is stamped version 2 on the medium, incompatible with descriptor version 1 
+version 2 again opened 
+z.unknown, unparsable JSON in one row REFUSED malformed-medium - kv unit 'probe' holds unparsable JSON at table 'courses' key 'b' 

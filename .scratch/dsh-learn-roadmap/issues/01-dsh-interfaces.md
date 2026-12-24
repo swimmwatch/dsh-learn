@@ -8,45 +8,119 @@
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §13 (lines 469–482); [technical design](../../dsh-learn/technical-design.md) §1 (lines 8–19), §2 (lines 20–42), §4 (lines 86–113), §4.1 (lines 114–130), §4.2 (lines 131–141), §4.3 (lines 142–168), §11 (lines 379–387); `README.md` "Verified host interfaces"; `src/client/host-types.ts`; installed packages under `/opt/dsh-worker/current/app/node_modules/@deepseek-ai/`
+**Sources:** [PRD](../../dsh-learn/prd.md) §13 (lines 469–482); [technical design](../../dsh-learn/technical-design.md) §1 (lines 8–19), §2 (lines 20–42), §4 (lines 86–113), §4.1 (lines 114–130), §4.2 (lines 131–141), §4.3 (lines 142–168), §11 (lines 379–387); rules of the agent: [AGENT-01–AGENT-09, AGENT-22–AGENT-31, MOD-45](../../../docs/business-logic/plan-and-modules.md); [COURSE-52, COURSE-53, COURSE-72](../../../docs/business-logic/course-structure.md); [QUOTE](../../../docs/business-logic/lesson-steps.md); [ENV](../../../docs/business-logic/code-practice.md); contracts: [what to check on a running DSH](../../../docs/contracts/README.md#что-проверить-на-работающем-dsh), [platform conditions](../../../docs/contracts/conventions.md#платформенные-условия), [DSH question](../../../docs/contracts/conventions.md#вопрос-dsh), [human turn](../../../docs/contracts/conventions.md#ход-человека), [streams](../../../docs/contracts/conventions.md#потоки), [HTTP routes](../../../docs/contracts/conventions.md#http-маршруты), [visibility of tools](../../../docs/contracts/tools.md#размер-и-видимость), [paths from the agent](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); [README](../../../README.md#verified-host-interfaces) "Verified host interfaces"; `src/client/host-types.ts`; the installed packages of DSH `0.3.0-rc.4` and Better Sidebar `0.36.0`; [trial of typed RPC](../../../docs/research/typed-rpc-and-streams.md)
 
 **Designs:** none: this Task has no panel screen.
 
-**Owns:** PRD —; TD §1, §2, §4, §4.1, §4.2
+**Owns:** TD §1, §2, §4, §4.1, §4.2
 
-**Shares:** PRD §13; TD §4.3, §11
+**Shares:** PRD §13; TD §4.3, §11; rules AGENT, MOD, COURSE, QUOTE, ENV
 
 **Tickets:** about 3.
 
 ## Context
 
-The existing plugin is a placeholder tab, not a course implementation. [The README](../../../README.md#verified-host-interfaces) records what the skeleton proved on the stand; TD §4.2–§4.3 cite older Harness versions and are not evidence for the target pair.
+The plugin is a placeholder tab. [The README](../../../README.md#verified-host-interfaces) records what that skeleton proved on the stand: the client bundle, the locale service and the Better Sidebar tab. TD §4.2 and §4.3 cite DSH `0.2.1-rc.5` and `0.2.2-rc.3`; the product targets `0.3.0-rc.4`, and at least one of their claims no longer holds there. The contracts were written from the declarations, the code and the documentation of `0.3.0-rc.4`. A throwaway plugin proved a part of them on an isolated DSH; the rest is a conclusion from code and is listed in [what to check on a running DSH](../../../docs/contracts/README.md#что-проверить-на-работающем-dsh). Six entries of that list name this Task; they make five probes.
 
 ## Goal
 
-Give panel, agent-tool and quote implementers a versioned technical-design reference that distinguishes verified public interfaces from gaps.
+The authors of every later Task know, for DSH `0.3.0-rc.4` and Better Sidebar `0.36.0`, which platform interface they may build on, which one was seen working, and which one is missing together with the Task it blocks.
 
 ## Scope
 
-- Use installed public declarations and implementation for DSH `0.3.0-rc.4` and Better Sidebar `0.36.0`. Record the supported client registration, injection, session scope, preferences and disposal; keep Host and browser responsibilities distinct. Distinguish the execution mini-MVP from proof of the plugin contract.
-- Trace authenticated resource HTTP, purpose-specific REST, native RPC and streams to their public registration, authorization and reconnect boundaries. A course ID does not substitute for authorization; chat and panel course selection are independent. Identify the supported agent tool, bundled skill and instruction registration paths, and what the current chat can discover under its configured scope.
-- Verify how the plugin can edit the current chat **draft** without sending or switching chats. Map each unverified contract to the Task and integration it blocks: tab, Host/client transport and reconnect for [Task 05](05-course-library.md); agent registration, discovery and invocation for [Task 13](13-agent-course-tools.md); current-chat draft editing for [Task 41](41-quote-step.md). A documented gap does not authorize the affected integration or its stand acceptance.
-- Open questions: Which registrations and transport contracts in the older TD evidence still apply to this pair? What remains to verify for process rights and transport/authentication of the separate runner (TD §11 bullet 2), and which later Task needs that evidence?
+- Correct TD §2 and §4–§4.3 to the target pair. Every claim about an interface gets one of three marks: **seen on a running DSH**, **read in the code** with package, file and line, or **unverified** with the Task it blocks. A package README is documentation, not proof of behaviour.
+- Keep the accepted technology of TD §1 unchanged and by name: Docker Engine with the ready-made Exercism Test Runners, a new container for every check, CodeMirror 6 as the editor, Python, Go and TypeScript as the first languages, on macOS, Linux and Windows. This is software on the learner's computer, not the exercism.org service. The mini-MVP of TD §2 proves the runners, not the plugin.
+- Run the five probes of the Contract on the disposable stand with a throwaway plugin that is not merged. Record the DSH and Better Sidebar versions, the steps, the expected and the actual result in TD §4.2 or §4.3. The other entries stay with their Tasks: [02](02-course-storage-design.md) and [54](54-safe-storage.md) the SQLite domain, two DSH processes and the name of the profile; [05](05-course-library.md) the stream; [08](08-text-step.md), [10](10-media-step.md) and [50](50-slides-illustrations.md) the routes, 50 also the isolation of an illustration; [13](13-agent-course-tools.md) the size of an answer; [17](17-prepare-module.md) and [30](30-solutions-and-corrections.md) the card that hides the key; [28](28-file-answers.md) the upload; [03](03-execution-server-design.md) and [37](37-platforms-updates.md) the container; [41](41-quote-step.md) the quote; [42](42-export-course.md) the link to a package. Of the five probes, 17 and [18](18-long-preparation.md) repeat the end of the executor, [48](48-add-materials.md) the files and 42 the long question on the real tools.
+- When a probe contradicts a contract, correct the contract in the same pull request and name the Tasks that use it. When a probe cannot run, the entry stays unverified; it does not become a "works".
+- Correct these statements of TD §4.1–§4.3 that the documents or the installed code already contradict:
+  - a route of `ctx.webServer.register` is authenticated by default in `0.3.0-rc.4`; TD §4.2 still asks for a manual `ctx.connection.admit`. The check of the owner, the course and the file stays the duty of the plugin;
+  - TD §4.1 names the upload of materials as an HTTP use. Materials come only through the agent (COURSE-47), and a file reaches the chat by the attachments of DSH itself, so the plugin has no such route ([differences](../../../docs/contracts/operations.md#расхождения-и-пробелы));
+  - TD §4.1 says that names and schemas of the calls are not defined. They are, in the [contracts](../../../docs/contracts/README.md).
+- Answer TD §11, second bullet: SDK version and compatibility here; process rights for [Task 31](31-execution-build-consent.md); transport and authentication between the plugin and the execution server for [Task 56](56-closed-container.md), decided in [Task 03](03-execution-server-design.md).
+- Open question, with the recommendation that applies until the answer: DSH `0.3.0-rc.4` was found to archive a conversation, not to delete it ([question 36](../../../docs/business-logic/owner-questions.md#вопрос-36), offer archiving under its real name). This Task confirms or refutes the finding.
+
+## Business logic
+
+**Actors.** The implementers read the result. The owner of DSH, a guest of a shared conversation, a program that writes as the user, a schedule and a subagent are the sources of a turn that the probe tells apart.
+
+This Task implements no rule. It proves that the platform can carry these:
+
+| Rules | What the platform must allow |
+| --- | --- |
+| AGENT-01–AGENT-03 | Bundled skills, tools and a short instruction register from the package and work in the current chat, without a profile, a preset or a change of the user's instruction files |
+| AGENT-04, AGENT-22 | The plugin can tell that a chat hides a tool, and its registrations disappear when it is switched off |
+| AGENT-05–AGENT-09 | A tool knows its conversation and calls the same server code as the panel; the course is always named |
+| AGENT-23–AGENT-31 | A plugin tool asks a DSH question with buttons and receives the answer itself. A refusal, a skip, own text, a closed card and a stopped turn are told apart, and an impossible question is an error |
+| MOD-45 | The server tells a turn opened by a message of the DSH owner from one opened by a program, a schedule or a guest |
+| COURSE-52, COURSE-53 | The panel reads the truth again after a lost event; the server, not an instruction, checks a confirmation |
+| COURSE-72 | Whether a plugin can delete or only archive a conversation |
+| QUOTE-02–QUOTE-07, QUOTE-19 | Text enters the draft of the current chat without sending, switching the chat or losing the draft and its attachments |
+| ENV-08, ENV-18 | A tool can request a DSH permission besides the consent of the learner; the panel needs no form for it |
+
+Proposals among them, not confirmed by the owner: AGENT-07, AGENT-22, AGENT-30, AGENT-31, MOD-45, COURSE-72 (question 36).
+
+**Edge cases for the probes.** An option whose label ends in «(Recommended)» is preselected; two options with the same label cannot be told apart. An option chosen together with own text is not consent (AGENT-31). The plugin is loaded in the middle of a turn. A late answer to a question opens a turn without saying who answered. After a restart of DSH a chat in program mode shows only `run_code` in its saved request header.
+
+**Different from Stepik.** Nothing: the platform is DSH.
+
+## Data
+
+None: the Task decides on interfaces and stores nothing. The probe plugin uses its own domain and is removed with the stand. Storage is decided in [Task 02](02-course-storage-design.md).
+
+## Contract
+
+This Task owns no operation: it checks the conditions on which all of them stand ([catalogue](../../../docs/contracts/operations.md#операции-по-задачам)).
+
+**Known before the Task starts.** The Task moves these facts, with file and line, into TD §4.2 and §4.3.
+
+| Interface | State for DSH `0.3.0-rc.4` | Used by |
+| --- | --- | --- |
+| Tab of Better Sidebar `0.36.0` | Seen: `registerTab` also offers the tab in the DSH right sidebar. Read: the component receives `scope`, its conversation, and `visible`; Task 05 looks at both on the stand | 05 and every panel Task |
+| Typed RPC (`TypertRemoteService`, `@Remote`, `ctx.remote.$mount`) | Seen, with generated `./typert` and `./remote`, a refused malformed input (`gateway/input-invalid`) and a typed own error. It needs the layout under `packages/` | [45](45-package-rpc-storage.md) builds it and holds the recipe |
+| RPC stream | Seen: events continue from a cursor after the socket broke and was opened again. Not seen: recovery by `$stream()` in a browser | 05 |
+| `ctx.connection.fetch` | Read: exact paths, `GET`, `HEAD` and `POST`, owner only. Not used by the product: files need prefixes and `PUT` | — |
+| `ctx.webServer.register` | Read: exact path or prefix, any method, authentication required by default. The plugin itself must do ranges, limits and the check of the resource | 08, 10, 28, 42, 50 |
+| `ctx.storageDomain` with SQLite | Seen: a record survives a stop and a start; one record that fails the schema closes the whole domain. No SQL, index or transaction over records | 02, 54 |
+| Answer of the gateway while a service is missing | Read: `gateway/service-unavailable`, `gateway/definition-unavailable`, `gateway/method-unavailable` | 45, 54 |
+| `defineTool`, `ctx.tools.register` | Read: input and output schema, `render`, the calling agent may be absent | 13 |
+| `AgentToolRegistry.set` | Read; in a separate trial two agents got different sets. Not seen in a conversation | 13 |
+| `ctx.userQuestions.ask` | Read: needs a live agent, refuses a subagent, answers with labels, sets no maximum of questions | every action that needs a confirmation, from 13 on |
+| `ctx.approval.request` | Read: a DSH permission, refused when nobody can answer | 31, 35, 46 |
+| `ctx.skills.registerProvider`, `ctx.systemPrompt.section` | Read. The loader of skills may be absent in a chat | 13, 14 |
+| Draft of a chat (`insertQuote`, `requestDraftInitialization`) | Read: client only, inserts without sending. Not seen from a Better Sidebar tab | 41 |
+
+**Probes of this Task.** Each answers with "as the contract says" or with the observed difference.
+
+| Probe | Cases | Contract it proves |
+| --- | --- | --- |
+| Question from a plugin tool | Consent, refusal, skip, own text, option with own text, closed card (`ASK_CANCELLED`), stopped turn and restart (`ASK_ABORTED`), call from a subagent (`DELEGATED_CALLER`), DSH without an open window; many questions in one card, a question with ten options, several answers allowed (conversations of a deleted course) and a long `detail`: how much can be read and answered at 300 px of width | [DSH question](../../../docs/contracts/conventions.md#вопрос-dsh) |
+| Source of a turn | Message of the owner in the browser (`user` or `retry` with `rpcId`, without `principal`), schedule, goal, late answer, subagent, plugin loaded during a turn; messages that DSH or a plugin writes as `user` without `rpcId`: `/goal` and `/plan` with a text or an attachment, the continuation of a task tree, a headless run, an ACP client. This group is refused unless the probe shows how to tell a person from a program. A guest (`principal`) if the stand can have one, otherwise unverified. The event is `agent/inbox/claimed` | [Human turn](../../../docs/contracts/conventions.md#ход-человека) |
+| Tools by stage | One tool in a new chat, more after its first call, the same set after a restart, and in program mode | [Visibility](../../../docs/contracts/tools.md#размер-и-видимость) |
+| End of the executor | End of a turn (`session/event` with the type `turn/end`) with its `reason.kind` for a finished, stopped and failed turn; closed agent (`agent/disposed`); archived conversation, and whether archiving ends the agent. A subagent is recognised as a child of the conversation | [Executor](../../../docs/contracts/tools.md#кто-выполняет-подготовку) |
+| Files from the agent | A relative path, a path that the policy of the conversation refuses, an attachment of the conversation, a file changed while it is read | [Paths](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента) |
+
+If tools by stage do not work, all twenty are visible at once; no operation changes. If the source of a turn cannot be read, the start of paid work has no server guarantee, and the owner decides (MOD-45). If a question cannot be asked from a tool, every confirmed action is blocked: report it to the owner at once, because AGENT-23 is his decision.
 
 ## Dependencies
 
-None. The placeholder and its existing stand evidence are the baseline.
+None. The skeleton and its stand evidence are the baseline.
+
+- Related, not blocking: [Decide how course content and learning state are stored](02-course-storage-design.md) runs beside this Task and owns the storage route.
 
 ## Acceptance Criteria
 
-- [ ] Every interface claim in TD §2 and §4–§4.3 cites an installed file and line for the relevant version, or is marked unverified.
-- [ ] TD §11 bullet 2 records a sourced decision or maps each unresolved item to the consuming Task and blocked integration, including process control for [Task 31](31-execution-build-consent.md) and Host-to-runner transport/authentication for [Task 32](32-run-submit-code.md).
-- [ ] The library tab, agent capabilities and quote-to-draft consumers each have a sourced contract or an explicit gap naming the integration that remains blocked.
+- [ ] Every claim about an interface in TD §2 and §4–§4.3 names DSH `0.3.0-rc.4` or Better Sidebar `0.36.0` and carries one of the three marks; no claim rests on version 0.2 alone, and the three corrections of Scope are made.
+- [ ] Each of the five probes has its versions, steps, expected and actual result in the technical design, or the reason why it could not run and the Tasks it blocks; the list in the contracts README shows the same state.
+- [ ] The question probe distinguishes consent, refusal, no answer and an impossible question as the contract does (AGENT-25–AGENT-29, AGENT-31), and a question with many parts can be read whole or its limit is named. The turn probe accepts the owner in the browser and refuses every program, schedule, subagent and late answer (MOD-45).
+- [ ] TD §11, second bullet, records a sourced decision or names each open part with its Task: compatibility, process rights (31), transport and authentication of the execution server (03, 32).
+- [ ] Every contract that a probe contradicts is corrected in the same pull request, with the affected Tasks listed.
 
 ## Testing
 
-Cross-check the design against installed public exports, the README's verified interfaces and the narrow client types; compare design claims with existing stand evidence. This document Task does not require active-host, application or stand tests.
+- Compare every cited file and line with the installed packages of the target versions, not with the main branch of their repositories.
+- Run the probes on the [disposable stand](../../../docs/TEST-STAND.md) with `--with-model`, because a tool call needs a real turn; afterwards stop it, discard its credentials and remove the probe plugin. This is evidence for a document, not the product check of WORKFLOW.md, which does not apply to a document Task.
+- Check the links and `pnpm run check` after the edits.
 
 ## Out of Scope
 
-Code changes are excluded. [Decide how course content and learning state are stored](02-course-storage-design.md) owns storage design; [Close the open questions of the execution server](03-execution-server-design.md) owns runner policy.
+Product code. [Build the package and the typed RPC foundation](45-package-rpc-storage.md) builds the package layout and the typed RPC by its own recipe, [Store courses safely](54-safe-storage.md) the store. [Decide how course content and learning state are stored](02-course-storage-design.md) owns storage, [Close the open questions of the execution server](03-execution-server-design.md) the policy of the runner. Installing the plugin into the owner's DSH is the owner's step.

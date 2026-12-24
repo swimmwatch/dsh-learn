@@ -1,0 +1,16 @@
+write: owned Host, http://127.0.0.1:43967
+record HTTP 401: "unauthorized"
+GET /connect: 302; isolated API Cookie acquired (not logged)
+record HTTP 200: {"type":"server-response","rpcId":"spike-record","result":{"ok":true,"value":{"key":"proof","value":"persisted-1798120336209"}}}
+record HTTP 200: {"type":"server-response","rpcId":"spike-record","result":{"ok":false,"error":{"code":"learn-spike/not-found","message":"Record not found","details":{"key":"absent"}}}}
+record HTTP 200: {"type":"server-response","rpcId":"spike-record","result":{"ok":false,"error":{"code":"gateway/input-invalid","message":"typert gateway: learn-spike/record: wire field \"request\" failed boundary validation","details":{"endpoint":"learn-spike/record","field":"request"}}}}
+stream after=0: [1,2]; physical socket disconnected
+GET /connect: 302; isolated API Cookie acquired (not logged)
+stream after=2: [3,4]; end frame
+write: PID gone; no listener on 43967
+read: owned Host, http://127.0.0.1:43967
+GET /connect: 302; isolated API Cookie acquired (not logged)
+record HTTP 200: {"type":"server-response","rpcId":"spike-record","result":{"ok":true,"value":{"key":"proof","value":"persisted-1798120336209"}}}
+Installed browser artifact + native Node Client SDK with UI adapter stubs: {"saved":{"ok":true,"value":{"key":"panel","value":"sample"}},"error":{"code":"learn-spike/not-found","details":{"key":"absent"}},"events":[1,2,3,4]}
+read: PID gone; no listener on 43967
+SQLite: stand/dsh/learn-spike.sqlite, mode 600, u_learn_spike_records {"key":"proof","value":"persisted-1798120336209"}

@@ -1,0 +1,27 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "SELECT n, r, s FROM t",
+  "seconds": 0.4,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "prepared": "[{\"columns\":\"[\\\"n\\\",\\\"r\\\",\\\"s\\\"]\",\"statement\":\"CREATE VIEW dsh_result AS SELECT n, r, s FROM t\"}]\n",
+  "rows": [
+    [
+      "14",
+      "14.0",
+      "'14.0'"
+    ],
+    [
+      "NULL",
+      "1.0e+300",
+      "'it''s'"
+    ],
+    [
+      "x'00ff'",
+      "-0.5",
+      "unistr('a\\u000ab,c')"
+    ]
+  ],
+  "stderr": ""
+}

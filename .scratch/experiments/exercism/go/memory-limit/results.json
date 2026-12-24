@@ -1,0 +1,18 @@
+{
+	"status": "fail",
+	"version": 3,
+	"tests": [
+		{
+			"name": "TestDescribe/ open zero",
+			"status": "pass",
+			"test_code": "func TestDescribe(t *testing.T) {\n\tt.Run(\"open zero\", func(t *testing.T) { check(t, 0, \"zero\") })\n}",
+			"message": "\n=== RUN   TestDescribe/open_zero\n\n--- PASS: TestDescribe/open_zero (0.00s)\n"
+		},
+		{
+			"name": "TestDescribeHidden/ hidden negative",
+			"status": "error",
+			"test_code": "func TestDescribeHidden(t *testing.T) {\n\tfor _, tc := range []struct {\n\t\tname\tstring\n\t\tinput\tint\n\t\twant\tstring\n\t}{\n\t\t{\"hidden negative\", -7, \"negative\"},\n\t\t{\"hidden large\", 1000001, \"positive\"},\n\t} {\n\t\tt.Run(tc.name, func(t *testing.T) { check(t, tc.input, tc.want) })\n\t}\n}",
+			"message": "\n=== RUN   TestDescribeHidden/hidden_negative\n\nsignal: killed\n"
+		}
+	]
+}

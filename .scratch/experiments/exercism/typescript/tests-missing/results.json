@@ -1,0 +1,1 @@
+{ "version": 1, "status": "error", "message": "The submitted code cannot be ran by the test-runner. There is no configuration file inside the .meta (or .exercism) directory, and the fallback test file 'probe.test.ts' does not exist. Please fix these issues and resubmit." }

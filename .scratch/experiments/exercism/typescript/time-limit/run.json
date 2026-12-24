@@ -1,0 +1,14 @@
+{
+  "image": "exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4",
+  "user": "65534:65534",
+  "env": {
+    "NODE_OPTIONS": "--max-old-space-size=4096"
+  },
+  "seconds": 40.2,
+  "stoppedByTimeLimit": true,
+  "containerExitCode": 137,
+  "oomKilled": false,
+  "memoryLimitMiB": 1024,
+  "runner": null,
+  "resultsJson": false
+}

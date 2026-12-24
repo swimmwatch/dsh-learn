@@ -1,0 +1,194 @@
+{
+  "metadata": {
+    "file_suffix": "pdf",
+    "producer": {
+      "name": "mineru",
+      "version": "4.5.0"
+    },
+    "document": {
+      "producer_application": "pypdf",
+      "page_count": 3,
+      "page_count_kind": "physical"
+    }
+  },
+  "extensions": {
+    "mineru": {
+      "tier": "flash",
+      "parse_mode": "ocr"
+    },
+    "docvortex_layout": {
+      "version": 1,
+      "pages": [
+        {
+          "page_idx": 0,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 1,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 2,
+          "width_pt": 595,
+          "height_pt": 842
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.097,
+            0.103,
+            0.9,
+            0.192
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".     ,.        ,;    ,   ,,  ,  ,   ,,       ,"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [
+            0.098,
+            0.199,
+            0.899,
+            0.253
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",   ,  ,, ,     ,      .."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "bbox": [
+            0.098,
+            0.26,
+            0.898,
+            0.314
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",  ,   ,   .,  :      .  !,       ,    ."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 3,
+          "bbox": [
+            0.097,
+            0.321,
+            0.9,
+            0.446
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",     ,   , —   , -       ., - ,   ,  , ,  , , ,.   , ,    ,    : ,,  !      .   , ,  !."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 4,
+          "bbox": [
+            0.097,
+            0.453,
+            0.903,
+            0.775
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",   ,       !;   .      ,   ,,  ,  ,   .  !  ,  ,,   ,       .:   ,       ,,        ,,  ,   .,  ,  ,,.    , , ,    ,,   ,      .,  ,     , ,   ,,          .,   ,    ?  , .,            .    ,,    ,,    ,      .    ,,"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 1
+    },
+    {
+      "page_idx": 2,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.101,
+            0.102,
+            0.866,
+            0.12
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".     ."
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "index": 2,
+          "bbox": [
+            0.102,
+            0.153,
+            0.897,
+            0.383
+          ],
+          "content": [
+            {
+              "type": "table_caption",
+              "index": 1,
+              "bbox": [
+                0.12,
+                0.128,
+                0.56,
+                0.145
+              ],
+              "content": [
+                {
+                  "type": "text",
+                  "content": "."
+                }
+              ]
+            },
+            {
+              "type": "table_body",
+              "index": 2,
+              "bbox": [
+                0.102,
+                0.153,
+                0.897,
+                0.383
+              ],
+              "image_path": "images/page_2_table_2.webp",
+              "content": "BO       , /³          ,                            ,\n                                                     (KΓ·°℃)\n             2700              660                    920\n             7800              1539                   460\n             8900              1085                   400\n             11300             327                    140\n Cepeo       10500             962                    250\n              900               0                     2100\n              900               54                    2900"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

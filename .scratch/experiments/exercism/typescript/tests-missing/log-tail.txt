@@ -1,0 +1,59 @@
+
+╔═════════════════════════════════════════════════════════════╗
+  🔧 Process input arguments for run                            
+╚═════════════════════════════════════════════════════════════╝
+
+✔️  Using reporter : /opt/test-runner/dist/reporter.js
+✔️  Using test-root: /solution/
+✔️  Using base-root: /opt/test-runner
+✔️  Using setup-env: /opt/test-runner/dist/jest/setup.js
+
+╔═════════════════════════════════════════════════════════════╗
+  🔧 Preparing run                                              
+╚═════════════════════════════════════════════════════════════╝
+
+Input does not match output directory.
+👁️  /output/
+✔️  Copying /solution/ to output.
+
+If the solution contains babel.config.js, package.json,        
+or tsconfig.json at the root, these configuration files will   
+be used during the test-runner process which we do not want.   
+The test-runner will therefore temporarily rename these files.
+
+
+The output directory is likely not placed inside the test    
+runner root. This means the CLI tools need configuration     
+files as given and understood by the test-runner for running 
+the tests. Will now turn the output directory into a         
+standalone package.
+
+✔️  .yarn cache from root to output
+✔️  .yarnrc.yml from root to output
+✔️  .yarn.lock from root to output
+✔️  .pnp.cjs from root to output
+✔️  .pnp.loader.mjs from root to output
+✔️  babel.config.js from root to output
+✔️  package.json from root to output
+✔️  tsconfig.json from root to output
+
+The results of this run will be written to 'results.json'.
+👁️  /output/results.json
+
+╔═════════════════════════════════════════════════════════════╗
+  🔧 Preparing test suite file(s)                               
+╚═════════════════════════════════════════════════════════════╝
+
+⚠️  No configuration file found. The test-runner will now   
+   guess which test file(s) to prep based on the input.
+
+👁️  /output/probe.test.ts
+
+
+If the solution previously contained configuration files,    
+they were disabled and now need to be restored.
+
+❌ could not run the test suite(s). A valid output exists:
+The submitted code cannot be ran by the test-runner. There is no configuration file inside the .meta (or .exercism) directory, and the fallback test file 'probe.test.ts' does not exist. Please fix these issues and resubmit.
+---------------------------------------------------------------
+PROBE exit=0 peak=75423744 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=61080 out_files=4540 tmp_kib=0 tmp_files=1

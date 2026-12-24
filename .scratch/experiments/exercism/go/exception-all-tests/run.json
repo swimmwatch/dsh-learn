@@ -1,0 +1,15 @@
+{
+  "image": "exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565",
+  "user": "1000:1000",
+  "env": {
+    "GOCACHE": "/home/appuser/.cache/go-build",
+    "GODEBUG": "goindex=0"
+  },
+  "seconds": 5.3,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "memoryLimitMiB": 1024,
+  "runner": "PROBE exit=0 peak=126709760 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=44 tmp_files=13",
+  "resultsJson": true
+}
