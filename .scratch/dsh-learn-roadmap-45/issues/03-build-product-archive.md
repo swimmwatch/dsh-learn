@@ -27,4 +27,10 @@
 
 - [ ] `pnpm run check:package` from clean build output generates, emits declarations, bundles and verifies the single product archive and its export targets. The Host, Client and `./types` targets and metadata are included; the fixture and protocol copy are not.
 - [ ] The product has no dummy operation and declares neither `./typert` nor `./remote`. Fixture generation can use the same pipeline with its own workspace configuration and generate both exports when a Remote method exists.
-- [ ] The existing archive seam detects a missing declared file or target. The moved checks and placeholder still pass offline; no stand is started.
+- [x] The existing archive seam detects a missing declared file or target. The moved checks and placeholder still pass offline; no stand is started.
+
+## Comments
+
+- 2026-12-24 — Decided by Dot: split the remaining native build into [09](09-build-native-product-archive.md#acceptance-criteria). The existing archive validator required a seventh file beyond the six originally expected: it handled string export targets but could not read separate declaration and JavaScript targets. Retain the checked prerequisite in `fa8f5d0` and keep 03 open until 09 meets the remaining criteria. Group 4 stays blocked by 03.
+- 2026-12-24 — Standards and Spec reviewed `2c0825d...fa8f5d0` independently. Both reported one minor finding about unused conditional Web registration. `0755748` keeps registration checks for the agreed string `./client` and checks conditional targets for presence. Both original reviewers cleared the finding in their one targeted check. No critical or major findings remain.
+- 2026-12-24 — On the Task branch, `pnpm run check` passed with 136 regular and 26 offline stand tests. `pnpm run check:package` passed for the existing archive; it does not prove the deferred native build. No stand or product runtime check ran.
