@@ -1,6 +1,6 @@
 # DSH Learn roadmap
 
-The roadmap delivers everything the [PRD](../dsh-learn/prd.md) and the [technical design](../dsh-learn/technical-design.md) describe, as small Tasks grouped in seven stages. Each Task is one capability the learner can see, about 3–6 tickets and one pull request, taken by the larger-Task route of [WORKFLOW.md](../../WORKFLOW.md); stage 0 and Task 44 are document Tasks, and Tasks 45, 54 and 60 lay the foundation that all others build on. A Task is ready when every Task in its `Blocked by:` line is resolved, so independent Tasks of different stages may run side by side.
+The roadmap delivers everything the [PRD](../dsh-learn/prd.md) and the [technical design](../dsh-learn/technical-design.md) describe, as small Tasks grouped in seven stages. Each Task is one capability the learner can see, about 3–6 tickets and one pull request, taken by the larger-Task route of [WORKFLOW.md](../../WORKFLOW.md); stage 0 and Tasks 44 and 61 are document Tasks, and Tasks 45, 54 and 60 lay the foundation that all others build on, in the code structure that Task 61 decides. A Task is ready when every Task in its `Blocked by:` line is resolved, so independent Tasks of different stages may run side by side.
 
 Each Task has one file under `issues/`, written with the [task description template](../../docs/agents/task-description-template.md). How the product behaves is set by the [business logic](../../docs/business-logic/README.md), and how the panel and the agent call it by the [contracts](../../docs/contracts/README.md); a Task names its rules and operations and does not contradict them. The tracker header names exact sources, [screen groups](screens.md) and coverage ownership.
 
@@ -10,11 +10,11 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–60 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–61 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 | Step | What the owner can do then | Tasks in order |
 | --- | --- | --- |
-| 1 | Open a sample course on a test stand and read it in the panel | 01, 02, 45, 54, 60, 05, 07, 08 |
+| 1 | Open a sample course on a test stand and read it in the panel | 01, 02, 45, 61, 54, 60, 05, 07, 08 |
 | 2 | Mark theory as studied, answer choice exercises, come back to the same place after a restart | 11, 12, 21 |
 | 3 | Create an own course in the chat from links, files with text and pasted text, prepare a module and study it | 13, 14, 04, 48, 46, 47, 15, 16, 17 |
 | 4 | Use PDF files and scans, follow a long preparation, ask the teacher, watch video, read formulas and diagrams | 49, 18, 20, 06, 10, 09 |
@@ -60,7 +60,8 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 03 | 0 | Close the open questions of the execution server | — | — | 4 |
 | 04 | 0 | Decide how books and large materials are processed | — | — | 3 |
 | 45 | 1 | Build the package and the typed RPC foundation | 01 | — | 3–4 |
-| 54 | 1 | Store courses safely | 02, 45 | — | 4 |
+| 61 | 1 | Decide the code structure | 45 | — | 3 |
+| 54 | 1 | Store courses safely | 02, 45, 61 | — | 4 |
 | 60 | 1 | Write a course and recover after a failure | 54 | — | 3 |
 | 05 | 1 | See the course library in the panel | 01, 02, 45, 60 | LIB-LIST, LIB-LOAD, LIB-ERROR, C-01, C-02, C-05, C-08, C-10 | 5–6 |
 | 06 | 1 | Open a course's About page | 05 | LIB-ABOUT | 3 |
@@ -95,7 +96,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 28 | 3 | Answer open work with files | 27 | GRADE-FILE | 3–4 |
 | 29 | 3 | Revise open work and keep the best result | 26, 28 | GRADE-REVISION | 5–6 |
 | 30 | 3 | Ask for the full solution and correct a wrong check | 19, 20, 26, 27 | — | 4 |
-| 56 | 4 | Check code in a closed container | 03 | — | 5 |
+| 56 | 4 | Check code in a closed container | 03, 61 | — | 5 |
 | 31 | 4 | Choose and install the optional execution build | 14, 56 | — | 5 |
 | 32 | 4 | Run and submit code in the panel | 24, 26, 31 | CODE, C-12 | 6 |
 | 57 | 4 | Try code with an own input | 32 | CODE-RUN, C-12 | 3–4 |
@@ -114,7 +115,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 42 | 6 | Export a prepared course | 17 | — | 5–6 |
 | 43 | 6 | Import a course | 15, 31, 33, 42 | — | 5 |
 | 59 | 6 | Onboard the recipient of a course | 24, 43 | — | 3–4 |
-| 44 | 6 | Review the coverage of the PRD and the technical design | 05–43, 45–60 | — | 3 |
+| 44 | 6 | Review the coverage of the PRD and the technical design | 05–43, 45–61 | — | 3 |
 
 ## Boundaries between Tasks
 
@@ -132,6 +133,7 @@ Where two Tasks touch the same behaviour, this is the split.
 | Unknown outcome of an action | 11 builds the shared overlay. 21 and 32 use it. A failed read shows its own error with a retry |
 | Studied mark on a video step | 11 owns the mark, 10 shows it on the video step |
 | Data, SQL, HTML/CSS | 36 data without the environment, 51 SQL as a language profile, 52 HTML/CSS without the environment, in this order |
+| Code structure | 61 decides the folders, layers, import boundaries, rules for code, commits, pull requests and the changelog, and the checks that hold them; 45 keeps the build recipe and the package layout it created. Every later Task that writes code follows `docs/ARCHITECTURE.md` and changes it only in the same pull request, with the reason |
 | Foundation | 45 owns the package layout, typed RPC, the build recipe and the first error codes. 54 owns the own store: its lock, the unchanged storage of others, the record envelope, the generation number, unreadable records and the tables for reading a course. 60 owns the files of a course, the queue and the record of a change, the recovery at the start and the stand plugin with the sample course. A Task that first returns another error code adds it with its `details` |
 | Content kinds | 17 supplies the writing of steps and refuses a kind that no Task has opened. The Task that shows a kind also opens it for writing, with the check on the server, the instruction for the skill and samples, and its name in the list of the planning skill of 16: 09 diagrams (MERM-02, MERM-15, MERM-17), 10 video, 50 slides and illustrations, 22, 23, 27, 28, 36, 51, 52 and 58 their kinds of exercises, 34 code. Opening a kind also adds its strict form to every table that stores it (`step_contents`, `step_drafts`, `exercise_checks`, `drafts`, `submissions`, `condition_variants` as they apply) and raises their `v`; the Task that first writes such a table names the kind itself |
 | Recovery of a preparation | At the start of DSH 17 marks the interrupted operation as stopped, clears the queue in the same step and keeps the finished parts. 18 explains this to the learner and owns what he asks for: stop, continue, retry and the queue after a stop |

@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 03
+**Blocked by:** 03, 61
 
 **Issue:** #50
 
@@ -118,6 +118,7 @@ This Task owns no operation: neither the panel nor the agent calls the execution
 
 ## Dependencies
 
+- Blocking: [Decide the code structure](61-code-structure.md) supplies the folders, layers, import boundaries and rules for code this server follows.
 - Blocking: [Close the open questions of the execution server](03-execution-server-design.md) supplies the server with its access, the numbers and digests of the three profiles, the recorded runs as fixtures and the treatment of `/dev/shm`.
 - Consumers: [Choose and install the optional execution build](31-execution-build-consent.md) installs the server and the languages through `putChange`; [Run and submit code in the panel](32-run-submit-code.md) adds the runs of submissions; [Add and remove languages through the agent](35-languages-add-remove.md) adds, updates and removes languages through the same change.
 - Not in this Task: [Handle an unavailable runner and resource limits](33-runner-unavailable-limits.md) proves every restriction against hostile code in all three profiles and opens running and submitting. Until then only fixtures and control solutions run here.
