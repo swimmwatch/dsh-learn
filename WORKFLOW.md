@@ -93,7 +93,7 @@ One Session `<id> build` carries every step: the claim of step 1; **`/implement`
 
 ## Required checks
 
-From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, because a pushed message cannot be corrected: `pnpm exec commitlint --from origin/main --to HEAD`, which also limits the lines of body and footer to 100 characters. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
 
 ## Review
 
