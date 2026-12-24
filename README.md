@@ -17,7 +17,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Safe lint fixes | `pnpm run lint:fix` |
 | Check formatting | `pnpm run format:check` |
 | Apply formatting | `pnpm run format` |
-| Build `lib/index.js` and `lib/client.js` | `pnpm run build` |
+| Build `packages/learn/lib/index.js` and `packages/learn/lib/client.js` | `pnpm run build` |
 | Unit, integration and component tests with coverage (need a build) | `pnpm run test` |
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
@@ -31,7 +31,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 
 ## Tests
 
-Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
+Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `packages/learn/src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
 
 ## Layout
 
