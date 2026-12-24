@@ -64,6 +64,7 @@ Each step is one message. A step with a skill starts with exactly that skill com
 Approved by the owner on 2026-12-24:
 
 - Dot itself accepts a rule with the status `предложение` and an [open question](docs/business-logic/owner-questions.md) that has a recommendation. It records each under `Decided by Dot` with the reason and lists them in the report. The status in the documents stays, so the owner can still decide otherwise.
+- This section wins over a mark in a Task file, such as "the owner decides" or an open question with a recommendation: Dot decides it.
 - To the owner go only decisions that may lose or disclose data, touch security, visibly change the product, or contradict something he approved.
 - A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
 
@@ -96,6 +97,10 @@ One Session `<id> build` carries every step: the claim of step 1; **`/implement`
 ## Required checks
 
 From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, because a pushed message cannot be corrected: `pnpm exec commitlint --from origin/main --to HEAD`, which also limits the lines of body and footer to 100 characters. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+
+## What Dot reads
+
+Dot approves a spec or a ticket plan only after it has read the file itself. If the file does not open, Dot takes the exact path in the worktree from the Session and reads it again; a summary by the Session does not replace it (owner, 2026-12-25).
 
 ## Review
 
