@@ -37,7 +37,7 @@ interface ProposalRecord {
 | --- | --- | --- | --- | --- | --- | --- |
 | `proposalId` | `ProposalId` | да | хранится | неизменно | агент | Идентификатор |
 | `courseId` | `CourseId` | да | хранится | неизменно | агент | Курс |
-| `parts` | `ProposalPart[]` | да | хранится | неизменно | агент | Предметы, не меньше одного и не больше одной части каждого вида. На каждую часть ученик отвечает отдельно, ADAPT-37 |
+| `parts` | `ProposalPart[]` | да | хранится | неизменно | агент | Предметы, не меньше одного и не больше одной части каждого вида. План и содержание ученик подтверждает одним ответом, ADAPT-37. Отдельные ответы только у `check` и `regrade`, REGR-17 |
 | `reason` | `string` | да | хранится | неизменно | агент | Почему предложено |
 | `comparison` | `StoredText` | да | хранится | неизменно | агент | Что меняется, Markdown |
 | `consequences` | `Consequences \| null` | да или `null` | хранится | неизменно | агент | Последствия. `null` у первого плана |
@@ -184,7 +184,7 @@ type ConfirmationAnswer =
   | { kind: 'sessions'; sessionIds: SessionId[] } // Беседы, которые ученик выбрал удалить, COURSE-70
 ```
 
-- На каждую часть предложения — ровно один ответ `decision`, на `gap-decision` — один `gap-choice`, на остальные предметы — один `decision` с `part: 'main'`.
+- На каждую часть предложения — ровно одна запись `decision`. У `plan` и `content` вместе ученик отвечает один раз, и `approved` в обеих записях одинаков, ADAPT-37. На `gap-decision` — один `gap-choice`, на остальные предметы — один `decision` с `part: 'main'`.
 - `sessions` есть только у `delete-course` рядом с `decision`. Выбранные беседы — подмножество предложенных, пустой список значит «оставить все».
 
 ### CourseChangeRecord
@@ -270,7 +270,7 @@ interface OperationRecord {
   lessons: LessonPart[]
   processingCounts: PartCounts | null
   repairs: RepairCount[]
-  actualCost: CostEstimate
+  actualCost: CostEstimate | null
   outcome: OperationOutcome | null
   closure: OperationClosure | null
   createdAt: Timestamp
@@ -294,7 +294,7 @@ interface OperationRecord {
 | `processingCounts` | `PartCounts \| null` | да или `null` | хранится | меняется | агент | Счёт частей обработки или построения базы знаний, у перепроверки — попыток. Сами части — в [ProcessingPartRecord](materials.md#processingpartrecord), при запуске счёт вычисляется по ним заново. `null` у остальных видов |
 | `outcome` | `OperationOutcome \| null` | да или `null` | хранится | пишется один раз | агент | Что получилось. Появляется вместе с `done` |
 | `repairs` | `RepairCount[]` | да | хранится | меняется | агент | Циклы исправления заданий, MOD-29 |
-| `actualCost` | `CostEstimate` | да | хранится | меняется | агент | Фактические затраты или «неизвестны». У обработки и базы знаний — сумма по частям, при запуске вычисляется заново вместе со счётом |
+| `actualCost` | `CostEstimate \| null` | да или `null` | хранится | меняется | агент | Расходы обработки и базы знаний или «неизвестны». `null` у остальных видов. Это сумма по частям, при запуске вычисляется заново вместе со счётом |
 | `closure` | `OperationClosure \| null` | да или `null` | хранится | пишется один раз | агент | Закрыта, OP-29 |
 | `createdAt` | `Timestamp` | да | хранится | неизменно | агент | Начало |
 | `updatedAt` | `Timestamp` | да | хранится | меняется | агент | Последнее изменение |
@@ -325,7 +325,7 @@ type OperationSubject =
 
 `basisChecksum` — сумма номера изменения, решений о передаче всех источников и вопросов получателю. Другая сумма значит, что экспорт строится заново, EXP-26.
 
-`attempt-recheck` — прежние попытки с кодом или SQL запущены на исправленной проверке. Выполняет сервер по вызову [`learn_regrade_propose:check`](../exercises.md#learn_regrade_proposecheck). `draftId` — черновик с исправленной проверкой. Показа и просьбы подготовить нет: в `starts` пусты `previewId`, `planVersion` и `shown`, оценка — ноль, работа местная. Название операции — урок и номер шага, счёт частей — попытки. Прямо перед записью предложения сервер снова проверяет условия: действующий шаг прежний, собранная замена модуля не ждёт решения, черновик цел. Условие не выполнено — операция получает `failed` с причиной `conditions-changed`, предложения нет.
+`attempt-recheck` — прежние попытки с кодом или SQL запущены на исправленной проверке. Выполняет сервер по вызову [`learn_regrade_propose:check`](../exercises.md#learn_regrade_proposecheck). `draftId` — черновик с исправленной проверкой. Показа и просьбы подготовить нет: в `starts` пусты `previewId`, `planVersion`, `shown` и `estimate`. Название операции — урок и номер шага, счёт частей — попытки. Прямо перед записью предложения сервер снова проверяет условия: действующий шаг прежний, собранная замена модуля не ждёт решения, черновик цел. Условие не выполнено — операция получает `failed` с причиной `conditions-changed`, предложения нет.
 
 ### OperationOutcome
 
@@ -363,7 +363,7 @@ interface OperationRequest {
   previewId: PreviewId | null // Показ, с которым операция запущена. По нему повтор запуска узнаётся и после перезапуска
   planVersion: number | null // У подготовки — версия плана, по которой она идёт с этого запуска. У остальных видов null
   shown: string // Показанный объём, составил сервер
-  estimate: CostEstimate // Показанная оценка
+  estimate: CostEstimate | null // Показанная оценка обработки или базы знаний. null у остальных видов
 }
 ```
 
@@ -397,12 +397,11 @@ interface OperationClosure {
 ```ts
 interface RepairCount {
   stepId: StepId // Шаг
-  cycles: number // Сколько циклов сделано, не больше allowed
-  allowed: number // Сколько разрешено всего: 2 в начале, MOD-27
+  cycles: number // Сколько циклов сделано в этом запуске, от 0 до 2, MOD-27
 }
 ```
 
-Каждое продолжение по просьбе ученика ставит `allowed = cycles + 2`, MOD-29. Остановка и перезапуск не меняют ни одного поля, «Начать заново» создаёт новую операцию с нулевым счётом. Следующее исправление разрешено, только пока `cycles < allowed`.
+Счёт относится к одному запуску: каждое продолжение по просьбе ученика начинает его с нуля, MOD-29. Следующее исправление разрешено, пока `cycles` меньше 2, MOD-27.
 
 ### LessonPart
 
@@ -453,7 +452,6 @@ interface StepDraftRecord {
   origin: ContentOriginNote
   checksum: Checksum
   replaces: StepDraftId | null
-  editRepair: EditRepair | null
   createdAt: Timestamp
 }
 ```
@@ -475,7 +473,6 @@ interface StepDraftRecord {
 | `origin` | `ContentOriginNote` | да | хранится | неизменно | агент | Происхождение |
 | `checksum` | `Checksum` | да | хранится | неизменно | только сервер | Сумма содержания. По ней отчёт проверки относится к этому черновику |
 | `replaces` | `StepDraftId \| null` | да или `null` | хранится | неизменно | только сервер | Какой черновик исправлен |
-| `editRepair` | `EditRepair \| null` | да или `null` | хранится | неизменно | только сервер | Счёт исправлений у правки без операции. `null` у подготовки: её счёт хранит операция |
 | `createdAt` | `Timestamp` | да | хранится | неизменно | агент | Когда записан |
 
 ### StepBase
@@ -491,19 +488,6 @@ interface StepBase {
 ```
 
 Черновик применим, только пока все три номера действуют, COURSE-100. Иначе шаг за это время исправили в другом месте, и новый состав молча отменил бы исправление: публикация, `edit` и `learn_regrade_propose:check` отвечают условием `step-changed`. Агент читает действующий шаг и записывает новый черновик с тем же `stepId`. Прежний до этого цел.
-
-### EditRepair
-
-Счёт автоматических исправлений задания при небольшой правке, MOD-27.
-
-```ts
-interface EditRepair {
-  cycles: number // Сколько исправлений после непройденной проверки уже сделано, от 0 до 2
-  requestMessageId: string // Сообщение владельца, открывшее ход, в котором записан черновик
-}
-```
-
-Черновик, который исправляет непрошедший проверку, получает `cycles` прежнего плюс 1. Третье исправление в том же ходе не принимается. Новое сообщение ученика — это просьба продолжить, MOD-29: счёт снова 0.
 
 ### PreparationQueueRecord
 
@@ -633,7 +617,7 @@ interface ProposalView {
 }
 ```
 
-**Собранный состав переживает другие изменения**, COURSE-84, COURSE-85. Предложение с частью `content` или `check` закрывается, как только вырос номер изменения курса, но состав, на который потрачены время и деньги, не пропадает. `canShowAgain` равно `true`, если верно всё:
+**Собранный состав переживает другие изменения**, COURSE-84, COURSE-85. Предложение с частью `content` или `check` закрывается, как только вырос номер изменения курса, но состав, на который потрачена работа, не пропадает. `canShowAgain` равно `true`, если верно всё:
 
 - предложение закрыто только с причиной `outdated`, ученик от него не отказывался, более нового предложения о том же нет. После отказа состав предлагают через `edit`, [собранная замена](#собранная-замена);
 - после его основания не менялись ни действующий состав этих модулей, ни их рамки в плане, MOD-43, ни проверки исправленных заданий;
@@ -755,7 +739,7 @@ interface OperationView {
   partCounts: PartCounts // = Факт вида «готово 2 из 4», OP-07
   parts: OperationPart[] // = Уроки и черновики подготовки или незаконченные части обработки и базы знаний
   executor: OperationExecutor // = Кто выполняет
-  actualCost: CostEstimate // Фактические затраты
+  actualCost: CostEstimate | null // Расходы обработки или базы знаний. null у остальных видов
   outcome: OperationOutcome | null // Что получилось
   exportedPackage: ExportedPackageView | null // = Готовый пакет, если это законченный экспорт и файл не удалён
   allowedActions: OperationAction[] // = Что можно сделать сейчас
@@ -847,7 +831,6 @@ interface QueueItemView {
 interface PreparationStartResult {
   operation: OperationView | null // = Начатая или уже идущая операция
   queue: QueueView // = Очередь после просьбы
-  changedSources: MaterialVersionRef[] // = Новые версии источников этого модуля, которые нашла проверка перед началом, MAT-76. Решения о них ещё нет
 }
 ```
 
@@ -911,7 +894,7 @@ interface CheckReportView {
   stepId: StepId | null // Шаг. null — проверен модуль целиком
   draftId: StepDraftId | null // Проверенный черновик шага
   items: CheckItem[] // Проверки
-  repairCycles: number // Сколько автоматических исправлений сделано, MOD-27
+  repairCycles: number // Сколько автоматических исправлений сделано в этом запуске, MOD-27. У правки без операции 0: их не считают
   createdAt: Timestamp // Когда
 }
 ```
@@ -927,7 +910,6 @@ interface PublishResult {
   proposal: ProposalView | null // = Предложение замены
   nextOperation: OperationView | null // = Подготовка следующего модуля очереди, если она началась
   queue: QueueView // = Очередь после публикации
-  changedSources: MaterialVersionRef[] // = То же для источников следующего модуля. Пусто, если он не начался
 }
 ```
 
@@ -942,7 +924,6 @@ interface PreparationPreview {
   previewId: PreviewId // С ним запускается подготовка
   courseId: CourseId // Курс
   items: PreparationPreviewItem[] // = Модули по порядку
-  estimate: CostEstimate // = Оценка затрат
   shown: string // = Текст для ученика
   failedChecks: FailedCheck[] // = Почему запуск невозможен
 }
@@ -977,7 +958,7 @@ interface DeletionPreview {
   removed: string[] // = Что исчезнет
   kept: string[] // = Что останется
   conversations: ConversationView[] // = Беседы на выбор, без текущей
-  conversationRemoval: 'delete' | 'archive' | 'unsupported' // = Что DSH позволяет плагину, COURSE-72, вопрос 36
+  conversationRemoval: 'delete' | 'archive' | 'unsupported' // = Что DSH позволяет плагину, COURSE-72
   operations: OperationSummary[] // = Активные операции, COURSE-69
   shown: string // = Текст для ученика
 }

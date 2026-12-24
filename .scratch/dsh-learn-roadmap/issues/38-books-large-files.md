@@ -46,9 +46,9 @@ A learner builds a personal course from a book or another large file together wi
 | MAT-114 | A stopped or failed processing can end without the rest. What was read becomes a source, the ready pages of an unfinished part included; what waited becomes unread, `processing-stopped` |
 | MAT-155 | The learner may begin with the parts already read. A new operation reads the rest; it does not hold the plan, closes no shown plan and changes no approved one |
 | MAT-58, MAT-59, MAT-62, MAT-63 | Before the plan the unread places are named and decided. For a book one answer covers all of them; a new gap needs a new one |
-| MAT-108, MAT-171 | This Task sets the size limit after its tests. Until then the volume and the time are shown, and the agent asks once for the whole set in the chat. Free local processing needs no button, but the server refuses a start before the learner wrote after the preview |
+| MAT-108, MAT-171 | This Task sets the size limit after its tests. Until then the volume and the time are shown, and the agent asks once for the whole set in the chat. Free local processing needs no button; asking is an instruction of the skill, not a check of the server |
 | MAT-113, OP-20 | A failed part is recorded and the others go on. The operation ends in «Готово» with a list of unread places |
-| MAT-109, MAT-158, OP-19 | Only the shown places are processed. A place that waits in an unfinished operation enters no new start |
+| MAT-109, MAT-158, OP-19 | When the volume of the local work grows, the agent names the new volume and goes on without a new question. A place that waits in an unfinished operation enters no new start |
 | MAT-45, MAT-46 | A book in any language may be processed; for a language without measurements the warning of Task 49 applies. A processor is enough, only the time is longer |
 | MAT-154, OP-06 | The expected time comes from the speed of this computer. The agent says that a book takes hours, and may offer to begin with its first parts |
 | MAT-04, MAT-05, MAT-22 | The plan follows the content that was read and the learner's goal, not titles and not the order of the book |
@@ -57,14 +57,14 @@ A learner builds a personal course from a book or another large file together wi
 | KB-04, KB-06, KB-10 | Every published result feeds the same base of [Task 47](47-course-knowledge-base.md); only what changed is indexed again. In a draft, in a course that has a base and in one whose plan was approved without waiting for it this needs no request. After a stop, an error or a restart of the building, and in any other running course, the agent offers it |
 | PLAN-32, PLAN-50 | The plan does not wait for the rest of a book, nor for the additions to the base that come from it, once the learner chose to continue without them |
 
-Proposals in this section, not confirmed by the owner: MAT-62, MAT-63, MAT-87, MAT-108, MAT-109, MAT-113, MAT-114, MAT-154, MAT-155, MAT-158, MAT-173, OP-20, KB-04, KB-06, KB-10, PLAN-32, PLAN-50. The other rules are approved.
+Proposals in this section, not confirmed by the owner: MAT-62, MAT-63, MAT-87, MAT-108, MAT-113, MAT-114, MAT-154, MAT-155, MAT-158, MAT-173, OP-20, KB-04, KB-06, KB-10, PLAN-32, PLAN-50. The other rules are approved.
 
 **Begin with what is read.** There is no operation of its own for it. The order is a proposal of the [contract](../../../docs/contracts/creation-materials.md#learn_work_startprocessing):
 
 1. The learner asks to begin. The agent stops the operation, `learn_stop:operation`.
 2. It ends the operation without the rest, `learn_stop:processing-rest`. The result is published and enters the knowledge base.
 3. It asks about the gaps, `learn_material_decide:gaps`, for a book by `materialIds`. Only «Продолжить с прочитанным» leaves the plan free; after «Заменить материал» or «Отложить» no plan follows.
-4. It shows the remaining places, asks whether to process them and ends its turn; it starts after the answer (else `preview-unanswered`), `learn_preview:processing` and `learn_work_start:processing`. The ready pages of the interrupted part are already a source; only the page in work is read again.
+4. It shows the remaining places, asks whether to process them and ends its turn; it starts after the answer, `learn_preview:processing` and `learn_work_start:processing`. The ready pages of the interrupted part are already a source; only the page in work is read again.
 5. The plan is built from what was read, and can be approved, while the rest is processed. When that ends, the agent names what was read and offers a change of the plan, `learn_plan_propose:change`.
 
 **States.** This Task adds to the tables of Task 49:

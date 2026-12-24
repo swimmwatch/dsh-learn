@@ -29,7 +29,7 @@ At any time and from any conversation of the course the learner knows what happe
 ## Scope
 
 - **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
-- The four states of a preparation with reason, finished lessons, known cost and possible actions, told in the chat; the caption of the module in the program of the panel.
+- The four states of a preparation with reason, finished lessons and possible actions, told in the chat; the caption of the module in the program of the panel.
 - The learner's stop, the removal of a module from the queue, the start from the beginning and the removal of unfinished work.
 - Telling the learner what the server did by itself: a failure of model, network, disk or environment, a restart of DSH, a disabled plugin, a lost executor, a dissolved queue. Task 17 records these ends, except the disabled plugin, which this Task adds; this Task explains all of them and offers the next step.
 - This Task owns the preparation of modules. The shared operation record, its reading and its stop come from [Task 47](47-course-knowledge-base.md); Tasks [49](49-local-documents.md), [38](38-books-large-files.md) and [55](55-cloud-processing.md) own the processing of materials.
@@ -43,24 +43,24 @@ At any time and from any conversation of the course the learner knows what happe
 | Rules | What this Task does |
 | --- | --- |
 | OP-02, OP-03, OP-15 | The learner studies prepared modules while another one is prepared, stopped or failed; no conversation has to stay open for that |
-| OP-04, OP-05, OP-06, OP-07 | Tells «В работе», «Остановлено», «Ошибка» and «Готово» apart, with the known cost and the possible action. An unknown cost is called unknown, not zero. There is no percentage; «подготовлено 2 из 4 уроков» only when the number is known |
+| OP-04, OP-05, OP-06, OP-07 | Tells «В работе», «Остановлено», «Ошибка» and «Готово» apart, with the possible action. There is no percentage; «подготовлено 2 из 4 уроков» only when the number is known |
 | OP-08, OP-31, MOD-41 | Stops at any moment on a request, without a question, because nothing is deleted. The learner can return to it |
 | OP-09, OP-26 | Keeps all finished lessons and all stored drafts, also those outside a lesson, after a stop, an error and a restart. They go only when the learner starts again, drops the preparation or removes the module from the plan |
-| OP-10 | Says that a stop does not return the money spent. A request already sent may end; its result publishes nothing |
+| OP-10 | A request already sent may end after a stop; its result publishes nothing |
 | OP-11, OP-12 | After a restart the learner hears «Остановлено» with «DSH перезапущен», never «В работе». The agent offers to continue; nothing continues by itself |
-| OP-13, OP-30 | On an error names cause and unfinished part. A request to continue or repeat is enough; the rest and the estimate are shown first, and only the rest is done |
+| OP-13, OP-30 | On an error names cause and unfinished part. A request to continue or repeat is enough; the rest is shown first, and only the rest is done |
 | OP-14, OP-16 | A stop, a continuation and a repeat never make a second module or a second open operation |
 | OP-21 | Stop, continue and repeat exist only in the chat |
 | OP-22 | Tells the state in any conversation with access to the course |
 | OP-23, OP-29 | Starting again and dropping ask with buttons and name what is lost. The operation is closed with a reason; a closed one cannot continue. After dropping the module is «Не подготовлен», without a trace of the interruption |
-| OP-24 | Before a continuation compares the frame of the module, the materials and the practice choice. Only the parts that changed are prepared or checked again; a new plan number alone costs nothing |
+| OP-24 | Before a continuation compares the frame of the module, the materials and the practice choice. Only the parts that changed are prepared or checked again; a new plan number alone repeats no check |
 | OP-27, OP-28 | One queue per course. A stop, an error, a restart or an unmet condition dissolves it; the agent names the modules that did not start and the reason. A removed module shifts the others |
 | OP-32 | A stop and a publication at the same time: the one stored first counts, the other is refused |
 | OP-33, OP-34 | Another conversation takes the preparation over: stop it if it runs, continue there; the earlier conversation cannot write any more |
 | MOD-44 | No operation stays «В работе» without somebody who can end it |
 | AGENT-23–AGENT-29, AGENT-30 | The action itself asks the DSH question and gets the answer; words in the chat do not count. A refusal changes nothing |
 
-Proposals in this section, not confirmed by the owner: MOD-44, OP-09, OP-10, OP-11, OP-16, OP-17, OP-20, OP-22, OP-23, OP-24, OP-25, OP-26, OP-27, OP-28, OP-29, OP-31, OP-32, OP-33, OP-34, AGENT-30. The other rules are approved or come from the design.
+Proposals in this section, not confirmed by the owner: MOD-44, OP-09, OP-10, OP-11, OP-16, OP-17, OP-20, OP-22, OP-23, OP-24, OP-25, OP-26, OP-27, OP-28, OP-29, OP-31, OP-32, OP-33, OP-34. The other rules are approved or come from the design.
 
 Rules of the group in other Tasks: OP-01 and OP-25 (what processing and preparation have in common) are kept by the shared record of [Task 47](47-course-knowledge-base.md); OP-17 (several modules in one request) and the start of the next module in [Task 17](17-prepare-module.md); OP-18, OP-20 and the shown volume of OP-19 in [Task 49](49-local-documents.md); the paid request with an unknown outcome of OP-19 in [Task 55](55-cloud-processing.md); the closing by a module removed from the plan and the stop by a changed frame in [Task 19](19-plan-changes.md).
 
@@ -95,10 +95,10 @@ Rules of the group in other Tasks: OP-01 and OP-25 (what processing and preparat
 
 | Name | Fields that matter here | Stored or derived |
 | --- | --- | --- |
-| [OperationRecord](../../../docs/contracts/entities/changes.md#operationrecord) | `state`, `stopReason`, `failure`, `closure`, `executorSessionId`, `lessons`, `repairs`, `actualCost`, `starts` | Stored. `closure` is a mark with a reason, not a fifth state. A new start from the beginning is a new record with corrections counted from zero |
+| [OperationRecord](../../../docs/contracts/entities/changes.md#operationrecord) | `state`, `stopReason`, `failure`, `closure`, `executorSessionId`, `lessons`, `repairs`, `starts` | Stored. `closure` is a mark with a reason, not a fifth state. A new start from the beginning is a new record with corrections counted from zero |
 | [PreparationQueueRecord](../../../docs/contracts/entities/changes.md#preparationqueuerecord) | `items`, `removed` with [reason](../../../docs/contracts/entities/common.md#queueremovalreason) | Stored. `removed` holds the last removal until a module is queued again |
 | [ConfirmationRecord](../../../docs/contracts/entities/changes.md#confirmationrecord) | the shown losses, the answer | Stored for an answer of the learner; it changes nothing by itself |
-| [StepDraftRecord](../../../docs/contracts/entities/changes.md#stepdraftrecord), [CheckReportRecord](../../../docs/contracts/entities/changes.md#checkreportrecord) | drafts and paid checks | Stored by Task 17. This Task removes them only after the operation is closed |
+| [StepDraftRecord](../../../docs/contracts/entities/changes.md#stepdraftrecord), [CheckReportRecord](../../../docs/contracts/entities/changes.md#checkreportrecord) | drafts and finished checks | Stored by Task 17. This Task removes them only after the operation is closed |
 | [OperationView](../../../docs/contracts/entities/changes.md#operationview) | `partCounts`, `parts`, `executor`, `allowedActions` | Derived. `allowedActions`: `stop` while running; `resume`, `restart`, `discard` when stopped or failed; none when done or closed |
 | [ModuleView](../../../docs/contracts/entities/course.md#moduleview) | `caption` of the type [ModuleCaption](../../../docs/contracts/entities/common.md#modulecaption) | Derived |
 
@@ -109,12 +109,12 @@ Rules of the group in other Tasks: OP-01 and OP-25 (what processing and preparat
 | Operation | Called by | Input: limits and defaults | Output | Errors | Side effects and repeat |
 | --- | --- | --- | --- | --- | --- |
 | `learn_stop:queued-module` | Agent, any conversation | `courseId`; `moduleId`: a module of the active plan. Both required | [QueueView](../../../docs/contracts/entities/changes.md#queueview): the module in `removed` with `learner`, the others moved up | `dsh-learn/operation-state-conflict`: its preparation already runs; offer the stop. `dsh-learn/entity-not-found`: no such module; take one from the queue | One write of `preparation_queues`. No question, no event. A module that does not wait: the queue as it is |
-| `learn_work_start:restart-preparation` | Agent, in a turn of the owner; asks the learner | `courseId`, `previewId`, both required: a preview of this conversation with exactly one module and the action `restart` | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome). `applied`: the new operation, or `null` with a place in `queue`. `declined`, `no-answer`: all as before. `consequences-changed`: new preview. `already-applied`: the operation this preview started | Before the question: `dsh-learn/invalid-input`: another action or several modules. `dsh-learn/human-request-required`, `dsh-learn/preview-outdated`, `dsh-learn/precondition-failed`: as for a start. `dsh-learn/operation-state-conflict`: still running, stop first. `dsh-learn/confirmation-unavailable` with `reason` | Writes `confirmations`, closes the old operation, writes the new one or the queue, then removes the drafts. Money spent is not returned. Key: `previewId` |
+| `learn_work_start:restart-preparation` | Agent, on request; asks the learner | `courseId`, `previewId`, both required: a preview of this conversation with exactly one module and the action `restart` | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome). `applied`: the new operation, or `null` with a place in `queue`. `declined`, `no-answer`: all as before. `consequences-changed`: new preview. `already-applied`: the operation this preview started | Before the question: `dsh-learn/invalid-input`: another action or several modules. `dsh-learn/preview-outdated`, `dsh-learn/precondition-failed`: as for a start. `dsh-learn/operation-state-conflict`: still running, stop first. `dsh-learn/confirmation-unavailable` with `reason` | Writes `confirmations`, closes the old operation, writes the new one or the queue, then removes the drafts. Key: `previewId` |
 | `learn_discard:preparation` | Agent, any conversation; asks the learner | `courseId`; `operationId`: a stopped or failed preparation. Both required. From Task 19 also a built replacement | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome). `applied`: the operation closed with `discarded`. `declined`, `no-answer`: nothing is lost. `consequences-changed`: it was continued meanwhile | `dsh-learn/operation-state-conflict`: running, published, restarted or of another kind. `dsh-learn/confirmation-unavailable` with `reason` | Writes `confirmations`, closes the operation, frees its place in the queue, then removes drafts and files. A repeat returns `already-applied` without a question |
 
 Full descriptions, the source of truth: [`learn_stop:queued-module`](../../../docs/contracts/creation-course.md#learn_stopqueued-module), [`learn_work_start:restart-preparation`](../../../docs/contracts/creation-course.md#learn_work_startrestart-preparation), [`learn_discard:preparation`](../../../docs/contracts/creation-course.md#learn_discardpreparation).
 
-**Questions.** Start again: names the lessons that will be lost, the scope and the estimate of the new preparation; choices «Начать заново» and «Оставить как есть». Drop: names the lessons that will be lost and that the cost is not returned; choices «Убрать» and «Оставить». The server writes both texts from stored data. An own text, a skipped or a closed question is no consent.
+**Questions.** Start again: names the lessons that will be lost and what will be prepared again; choices «Начать заново» and «Оставить как есть». Drop: names the lessons that will be lost; choices «Убрать» and «Оставить». The server writes both texts from stored data. An own text, a skipped or a closed question is no consent.
 
 **Lists.** None of its own. The operations of a course are listed by `learn_course_read:operations`: unfinished ones first, then newest first.
 
@@ -123,7 +123,7 @@ Full descriptions, the source of truth: [`learn_stop:queued-module`](../../../do
 **Used and extended operations.**
 
 - `learn_stop:operation` (Task 47): this Task adds the preparation of a module. It answers with the operation and `queue.removed`, clears the executor and is refused after a publication.
-- `learn_course_read:operations` (Task 47): state, reasons, cost, lessons and drafts by which another conversation continues; also the outcome of a lost start.
+- `learn_course_read:operations` (Task 47): state, reasons, lessons and drafts by which another conversation continues; also the outcome of a lost start.
 - `learn_preview:preparation` (Task 17): this Task opens the action `restart`, which names in `unfinished` what is lost; `resume` names the rest. `learn_work_start:preparation` refuses such a preview with `dsh-learn/invalid-input`: only the operation of this Task starts it.
 - `learn_module_write:fail` (Task 17): the queue it dissolves is named to the learner.
 - `getProgram` (Task 07), and `getCourse` if Task 06 is there, with `watchChanges` (Task 05): this Task fills `caption` with the stopped and the failed state, in the program and in the topics of «О курсе»; otherwise Task 06 shows them by the same function.
@@ -137,8 +137,8 @@ Full descriptions, the source of truth: [`learn_stop:queued-module`](../../../do
 
 ## Acceptance Criteria
 
-- [ ] In any conversation of the course the agent names state, reason, finished lessons, known or unknown cost and possible actions; no answer has a percentage or a promised time (OP-04–OP-07, OP-13, OP-22).
-- [ ] After a stop, an error, a closed chat and a restart of DSH every saved lesson, draft and paid check is there, nothing runs by itself, and a request continues only the rest, also in another conversation, without a second module (OP-08–OP-16, OP-24, OP-30, OP-33, OP-34).
+- [ ] In any conversation of the course the agent names state, reason, finished lessons and possible actions; no answer has a percentage or a promised time (OP-04–OP-07, OP-13, OP-22).
+- [ ] After a stop, an error, a closed chat and a restart of DSH every saved lesson, draft and finished check is there, nothing runs by itself, and a request continues only the rest, also in another conversation, without a second module (OP-08–OP-16, OP-24, OP-30, OP-33, OP-34).
 - [ ] Starting again and dropping happen only after the button that names the losses; a refusal, a skipped question, an own text and a restart during the question change nothing (OP-23, OP-29, AGENT-23–AGENT-29).
 - [ ] A stop, an error and a restart dissolve the queue and the agent names the modules that did not start; a module taken out by the learner moves the others up (OP-27, OP-28).
 - [ ] The program shows the four captions, and so does «О курсе» if [Task 06](06-course-about.md) is there, without a button and without an invented state; captions wrap and are not cut at 300, 480 and 640 px, density follows the board, one loading indicator per request, at least 3:1 contrast of borders, state and focus, in base Light and Dark and in `dsh-claude-style` Light and Dark; prepared modules stay open meanwhile (OP-03, OP-15, OP-21, NAV-46).

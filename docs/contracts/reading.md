@@ -1427,7 +1427,7 @@ Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src '
 
 **Механизм.** Вариант `export` инструмента `learn_preview`. Класс: читает.
 
-**Кто вызывает.** Агент по просьбе автора. Ход владельца не нужен: показ ничего не начинает.
+**Кто вызывает.** Агент по просьбе автора.
 
 **Вход.** [LearnPreviewExportRequest](tools.md#чтение).
 
@@ -1558,7 +1558,7 @@ Error: dsh-learn/entity-not-found: the finding is no longer in the course. Next:
 
 **Механизм.** Вариант `recipient-questions` инструмента `learn_course_write`. Класс: пишет.
 
-**Кто вызывает.** Агент по просьбе автора. Ход владельца сервер не проверяет.
+**Кто вызывает.** Агент по просьбе автора.
 
 **Вход.** [LearnCourseWriteRecipientQuestionsRequest](tools.md#запись), внутри — [RecipientQuestion](entities/sharing.md#recipientquestion).
 
@@ -1647,11 +1647,11 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 
 ### learn_work_start:export
 
-**Назначение.** После вопроса о составе и о каждом месте, похожем на секрет, собрать пакет. EXP-01, EXP-02, EXP-07–EXP-09, EXP-15–EXP-18, EXP-21–EXP-24, EXP-26–EXP-28, EXP-33, EXP-36–EXP-46, AGENT-30, MOD-45, OP-02. Владелец — [Задача 42](../../.scratch/dsh-learn-roadmap/issues/42-export-course.md).
+**Назначение.** После вопроса о составе и о каждом месте, похожем на секрет, собрать пакет. EXP-01, EXP-02, EXP-07–EXP-09, EXP-15–EXP-18, EXP-21–EXP-24, EXP-26–EXP-28, EXP-33, EXP-36–EXP-46, AGENT-30, OP-02. Владелец — [Задача 42](../../.scratch/dsh-learn-roadmap/issues/42-export-course.md).
 
 **Механизм.** Вариант `export` инструмента `learn_work_start`. Класс: запускает.
 
-**Кто вызывает.** Агент, только в [ходе владельца](conventions.md#ход-человека) и в беседе, где сделан показ.
+**Кто вызывает.** Агент по просьбе автора, в беседе, где сделан показ.
 
 **Вход.** [LearnWorkStartPreviewedRequest](tools.md#запуск-работы).
 
@@ -1687,7 +1687,6 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 | --- | --- | --- | --- |
 | `dsh-learn/invalid-input` | Показ другого вида или другого курса | `issues` | Исправить вход |
 | `dsh-learn/course-not-found`, `dsh-learn/course-deleting` | Курса нет или он удаляется | `courseId` | Найти курс |
-| `dsh-learn/human-request-required` | Ход открыл не владелец | `reason` | Попросить автора написать просьбу обычным сообщением |
 | `dsh-learn/preview-outdated` | Показа нет, он из другой беседы или изменилось [основание](entities/sharing.md#exportpreview): номер изменения, решение по источнику, вопросы получателю, копия или результат обработки включённого источника | `previewId`, `reason` | Новый показ |
 | `dsh-learn/precondition-failed` | У показа есть `failedChecks` | `failedChecks` | Подготовить модули или убрать секрет |
 | `dsh-learn/confirmation-unavailable` | Вопрос задать нельзя | `reason` | По причине, [ошибки инструмента](tools.md#ошибка-инструмента) |
@@ -1747,7 +1746,7 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
     "partCounts": { "ready": 0, "unfinished": 0, "outcomeUnknown": 0, "total": null },
     "parts": [],
     "executor": "server",
-    "actualCost": { "known": true, "amount": "0", "currency": null, "note": "Runs locally" },
+    "actualCost": null,
     "outcome": null,
     "exportedPackage": null,
     "allowedActions": ["stop"],
@@ -1852,7 +1851,7 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 
 **Механизм.** Вариант `package` инструмента `learn_discard`. Класс: спрашивает.
 
-**Кто вызывает.** Агент по просьбе ученика. Ход владельца не проверяется: решает ответ на вопрос.
+**Кто вызывает.** Агент по просьбе ученика. Решает ответ на вопрос.
 
 **Вход.** [LearnDiscardPackageRequest](tools.md#вопросы-ученику).
 
@@ -1924,7 +1923,7 @@ Error: dsh-learn/entity-not-found: the package does not exist. Next: list packag
 
 **Механизм.** Вариант `install` инструмента `learn_preview`. Класс: читает.
 
-**Кто вызывает.** Агент по просьбе получателя, который назвал файл. Ход владельца не нужен.
+**Кто вызывает.** Агент по просьбе получателя, который назвал файл.
 
 **Вход.** [LearnPreviewInstallRequest](tools.md#чтение).
 
@@ -2016,11 +2015,11 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 
 ### learn_work_start:install
 
-**Назначение.** После вопроса установить пакет или продолжить прерванную установку. IMP-01–IMP-06, IMP-12–IMP-17, IMP-19–IMP-22, IMP-24–IMP-30, IMP-32–IMP-37, KB-19, KB-20, RCPT-15, RCPT-17, RCPT-21, TEACH-68, TEACH-69, MOD-45. Владелец — [Задача 43](../../.scratch/dsh-learn-roadmap/issues/43-import-course.md).
+**Назначение.** После вопроса установить пакет или продолжить прерванную установку. IMP-01–IMP-06, IMP-12–IMP-17, IMP-19–IMP-22, IMP-24–IMP-30, IMP-32–IMP-37, KB-19, KB-20, RCPT-15, RCPT-17, RCPT-21, TEACH-68, TEACH-69. Владелец — [Задача 43](../../.scratch/dsh-learn-roadmap/issues/43-import-course.md).
 
 **Механизм.** Вариант `install` инструмента `learn_work_start`. Класс: запускает.
 
-**Кто вызывает.** Агент, только в [ходе владельца](conventions.md#ход-человека) и в беседе, где сделан показ.
+**Кто вызывает.** Агент по просьбе получателя, в беседе, где сделан показ.
 
 **Вход.** [LearnWorkStartInstallRequest](tools.md#запуск-работы). Поля `courseId` нет: курса ещё нет.
 
@@ -2053,7 +2052,6 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 | Код | Когда | `details` | Что дальше |
 | --- | --- | --- | --- |
 | `dsh-learn/invalid-input` | Показ другого вида | `issues` | Исправить вход |
-| `dsh-learn/human-request-required` | Ход открыл не владелец | `reason` | Попросить написать просьбу обычным сообщением |
 | `dsh-learn/preview-outdated` | Показа нет, он из другой беседы, файл пропал или изменился, список имеющихся курсов стал другим | `previewId`, `reason` | Новый показ |
 | `dsh-learn/precondition-failed` | Пакет в показе непригоден: `package-invalid`, причина в `detail` | `failedChecks` | Нужен другой файл |
 | `dsh-learn/operation-state-conflict` | Идёт установка любого пакета того же исходного курса, в том числе этого же, а начал её другой показ, IMP-26 | `operationId`, `state`, `executor`, `allowedActions` | Назвать идущую установку. Сама вторая установка не начнётся и очереди нет. Дождаться конца первой и сделать новый показ: он спросит по IMP-24 или IMP-25 |
@@ -2086,7 +2084,7 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 2. если `needsOwnConversation` в `learn_course_read:course` равно `true`, предлагает новый чат для занятий и называет причину, TEACH-69. Диагностику можно пройти и здесь;
 3. если в курсе есть программные задания, а выбора практики нет, спрашивает о нём, IMP-22;
 4. задаёт вопросы автора, а после них проводит диагностику, RCPT-17, DIAG-39;
-5. после диагностики один раз предлагает построить базу знаний, если в пакете есть источники, и строит её по просьбе: `learn_preview:knowledge-base`, `learn_work_start:knowledge-base`, KB-19. Сама установка построение не начинает. Без среды обработки агент говорит, что поиск идёт по словам, а базу предлагает после её установки, MENV-09. Источников в пакете нет — не предлагает, KB-20.
+5. если среды обработки нет, а в пакете есть источники, один раз говорит, что поиск идёт по словам. Иначе о базе знаний говорить не нужно: сервер строит её сам, KB-19.
 
 Файл пакета после установки можно удалить, IMP-30. База знаний курса уроков и диагностики не задерживает, IMP-37.
 
@@ -2127,7 +2125,7 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
     "partCounts": { "ready": 0, "unfinished": 0, "outcomeUnknown": 0, "total": null },
     "parts": [],
     "executor": "server",
-    "actualCost": { "known": true, "amount": "0", "currency": null, "note": "Runs locally" },
+    "actualCost": null,
     "outcome": null,
     "exportedPackage": null,
     "allowedActions": ["stop"],
@@ -2146,7 +2144,7 @@ Error: dsh-learn/material-unavailable: the file does not exist. Next: ask for an
 Ошибка:
 
 ```text
-Error: dsh-learn/human-request-required: this turn was not opened by a message of the owner. Next: ask the learner to write the request as a normal message. Details: {"reason":"scheduled-turn"}
+Error: dsh-learn/preview-outdated: the package file changed after the preview. Next: preview the installation again in this conversation and show it. Details: {"previewId":"fc6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f","reason":"basis-changed"}
 ```
 
 **Статус.** Личный экземпляр, готовые модули без изменений и установка без среды утверждены. Вопрос, очередь и продолжение — предложения IMP-24–IMP-28.
@@ -2157,7 +2155,7 @@ Error: dsh-learn/human-request-required: this turn was not opened by a message o
 
 **Механизм.** Вариант `installation` инструмента `learn_discard`. Класс: спрашивает.
 
-**Кто вызывает.** Агент по просьбе получателя. Ход владельца не проверяется: решает ответ на вопрос.
+**Кто вызывает.** Агент по просьбе получателя. Решает ответ на вопрос.
 
 **Вход.** [LearnDiscardInstallationRequest](tools.md#вопросы-ученику). Поля `courseId` нет: курса ещё нет.
 
@@ -2233,7 +2231,7 @@ Error: dsh-learn/operation-state-conflict: the installation is still running. Ne
 
 **Механизм.** Вариант `provide-source` инструмента `learn_material_write`. Класс: пишет.
 
-**Кто вызывает.** Агент, когда получатель назвал файл. Ход владельца сервер не проверяет.
+**Кто вызывает.** Агент, когда получатель назвал файл.
 
 **Вход.** [LearnMaterialWriteProvideSourceRequest](tools.md#запись).
 
@@ -2267,7 +2265,7 @@ Error: dsh-learn/operation-state-conflict: the installation is still running. Ne
 | `dsh-learn/material-unavailable` | Файл не получен: нет, доступ запрещён, велик, менялся при чтении | `address`, `reason` | Другой путь или повтор |
 | `dsh-learn/write-failed` | Копия или запись не сохранена | `reason` | `learn_material_read:list`, затем повторить |
 
-**Влияние на данные.** [Порядок](entities/persistence.md#материалы-пакеты-и-среда): файл копии, `course_files`, **`material_versions`**, затем результат чтения в `processing_results`, затем `materials.packagedState`. База знаний, если она уже построена или строится, пополняется сама. Если базы нет, её не начинают: она строится по просьбе, KB-19. Номер изменения курса не растёт. Файл получателя не меняется и не удаляется.
+**Влияние на данные.** [Порядок](entities/persistence.md#материалы-пакеты-и-среда): файл копии, `course_files`, **`material_versions`**, затем результат чтения в `processing_results`, затем `materials.packagedState`. База знаний, если она уже построена или строится, пополняется сама. Если её ещё не строили, построение начинается, как только среда готова, KB-19. Номер изменения курса не растёт. Файл получателя не меняется и не удаляется.
 
 **Повтор и одновременность.** Ключ повтора — контрольная сумма внутри материала. Тот же файл второй копии и второй версии не создаёт, а незаконченное дописывает: состояние источника или чтение. Две беседы идут через очередь курса. После перезапуска повторяют тот же вызов.
 
@@ -2335,7 +2333,7 @@ Error: dsh-learn/material-unavailable: DSH does not allow reading this file. Nex
 
 **Механизм.** Вариант `recipient-answers` инструмента `learn_course_write`. Класс: пишет.
 
-**Кто вызывает.** Агент со слов получателя. Ход владельца сервер не проверяет.
+**Кто вызывает.** Агент со слов получателя.
 
 **Вход.** [LearnCourseWriteRecipientAnswersRequest](tools.md#запись). Нужно хотя бы одно из полей `answers`, `route` и `reminded: true`.
 

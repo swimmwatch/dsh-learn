@@ -15,10 +15,10 @@
 | Класс | Что делает инструмент | Нужен ли человек |
 | --- | --- | --- |
 | **читает** | Ничего не меняет. Показ живёт только в памяти | нет |
-| **пишет** | Черновик, предложение или запись по прямой просьбе. Денег не тратит, готовое без вопроса не заменяет | просьба ученика, где её требуют правила |
+| **пишет** | Черновик, предложение или запись по прямой просьбе. Готовое без вопроса не заменяет | просьба ученика, где её требуют правила |
 | **останавливает** | Прекращает начатое. Готовые части целы | просьба ученика |
 | **спрашивает** | Задаёт вопрос DSH и применяет ответ | ответ на вопрос |
-| **запускает** | Начинает долгую или платную работу | [ход владельца](conventions.md#ход-человека), а если что-то теряется, уходит наружу, стоит денег, экспортируется или ставится — ещё и вопрос |
+| **запускает** | Начинает долгую работу | просьба ученика по указанию скилла. Если что-то теряется, уходит наружу, оплачивается облачному сервису, экспортируется или ставится — ещё и [вопрос](conventions.md#кто-решает-нужен-ли-вопрос) |
 
 ## Перечень
 
@@ -45,7 +45,7 @@
 | `learn_material_decide` | спрашивает | `gaps`, `version`, `processor` | `precondition-failed`, `processor-unavailable`, `confirmation-unavailable` | Get the learner's decision about a source. The plugin asks the question itself. |
 | `learn_environment_change` | спрашивает | `install`, `restore`, `update`, `remove`, `add-language`, `update-language`, `remove-language`, `install-processing`, `restore-processing`, `update-processing`, `remove-processing` | `precondition-failed`, `environment-busy`, `permission-denied`, `confirmation-unavailable` | Change a local environment: the one that runs code or, in the -processing kinds, the one that reads course sources and stores knowledge bases. They are separate. The plugin shows consequences and asks the learner. |
 | `learn_discard` | спрашивает | `course`, `preparation`, `installation`, `material-version`, `package` | `operation-state-conflict`, `confirmation-unavailable` | Irreversibly remove data. The plugin shows what disappears and asks the learner. |
-| `learn_work_start` | запускает | `preparation`, `restart-preparation`, `processing`, `knowledge-base`, `unknown-parts`, `export`, `install` | `human-request-required`, `preview-outdated`, `precondition-failed`, `operation-state-conflict`, `consent-required`, `processor-unavailable`, `confirmation-unavailable` | Start or continue long, possibly paid work. Only when the learner asks, after showing the preview. The plugin asks the learner itself before losing finished parts, sending materials out, paying, exporting or installing. |
+| `learn_work_start` | запускает | `preparation`, `restart-preparation`, `processing`, `knowledge-base`, `unknown-parts`, `export`, `install` | `preview-outdated`, `precondition-failed`, `operation-state-conflict`, `consent-required`, `processor-unavailable`, `confirmation-unavailable` | Start or continue long work. Only when the learner asks, after showing the preview. The plugin asks the learner itself before losing finished parts, sending materials out, paying, exporting or installing. |
 
 - `learn_module_write:publish` — единственный вариант класса «пишет», который меняет курс без вопроса: первую публикацию разрешила просьба о подготовке. Замену готового содержания он только предлагает (MOD-06, ADAPT-26).
 - `learn_course_write:update` меняет сведения о курсе по точной просьбе, COURSE-49.
@@ -60,7 +60,7 @@
 Корень входа — объект с одним полем `request`. Внутри — вариант. Схема DSH допускает `oneOf`, но не как корень и не со ссылками на общие определения (платформа), поэтому повтор больших типов в двух инструментах стоит вдвое дороже. Отсюда два решения:
 
 - Содержание шага принимает один вариант, `learn_module_write:step`. Остальные называют сохранённый черновик по `draftId`.
-- План принимает один инструмент, `learn_plan_propose`. Составное предложение ссылается на показанный план по `planProposalId`, и сервер собирает из них одно предложение с двумя вопросами, ADAPT-37.
+- План принимает один инструмент, `learn_plan_propose`. Составное предложение ссылается на показанный план по `planProposalId`, и сервер собирает из них одно предложение с одним вопросом, ADAPT-37.
 
 ```json
 { "request": { "view": "plan", "courseId": "3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90" } }
@@ -104,7 +104,6 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 | `proposal-closed` | Прочитать `replacedBy` или курс и показать действующее предложение |
 | `preview-outdated` | Сделать новый показ в этой беседе и показать его ученику |
 | `operation-state-conflict` | Выбрать из `allowedActions`. Если работу ведёт другая беседа — сказать об этом |
-| `human-request-required` | Попросить ученика написать просьбу обычным сообщением. При `preview-unanswered` — показать объём и время, спросить, начинать ли, и дождаться ответа |
 | `confirmation-unavailable` | Подчинённому агенту — вернуть решение родителю. Иначе попросить открыть DSH в браузере или продолжить в другом чате |
 | `consent-required`, `processor-unavailable` | `learn_material_decide:processor` или другой обработчик из `learn_profile_read:processors` |
 | `material-unavailable` | По причине: другой путь, файл вместо закрытой ссылки, повтор после изменения файла |
@@ -178,7 +177,7 @@ learn_course_read:list done. Notice: Better Sidebar 0.37.0 is installed, the lea
 - **Признак.** Кандидат найден по коду DSH 0.3.0-rc.4: `ctx.pluginManager.listBundles({ names: ['dsh-better-sidebar'] })` отдаёт `version`, `enabled` и `error`. Better Sidebar нет, если список пуст, `enabled` равно `false` или есть `error`. На работающем DSH его испытывает [Задача 05](../../.scratch/dsh-learn-roadmap/issues/05-course-library.md). Вкладку, которую ученик сам выключил в настройках Better Sidebar, он не показывает.
 - **Прочитать не удалось.** Службы нет, вызов не удался или версия не названа — сервер молчит и пробует снова при следующем `learn_course_read:list`. Ответ от этого не задерживается и не становится ошибкой.
 
-Предел 40 000 знаков считается вместе с этой рамкой. Отметка помогает модели, но не защищает: права, согласия и ход владельца сервер проверяет сам.
+Предел 40 000 знаков считается вместе с этой рамкой. Отметка помогает модели, но не защищает: права и согласия сервер проверяет сам.
 
 ## Файлы и адреса от агента
 
@@ -237,7 +236,7 @@ interface LearnCourseReadDiagnosticRequest {
   view: 'diagnostic'
   courseId: CourseId
 }
-// Long operations: state, reason, cost, allowed actions. Name one operation to get its parts.
+// Long operations: state, reason, allowed actions; cost only for cloud processing. Name one operation to get its parts.
 interface LearnCourseReadOperationsRequest {
   view: 'operations'
   courseId?: CourseId // Omit for package installs that have no course yet
@@ -346,7 +345,7 @@ interface LearnMaterialReadSearchRequest {
 ```
 
 ```ts
-// Scope and cost of preparing modules. Show it before starting. The answer names the real effect of each module.
+// What will be prepared in these modules. Show it before starting. The answer names the real effect of each module.
 interface LearnPreviewPreparationRequest {
   view: 'preparation'
   courseId: CourseId
@@ -730,7 +729,6 @@ interface LearnModuleWritePublishRequest {
   kind: 'publish'
   courseId: CourseId
   operationId: OperationId
-  estimatedHours: number // Your estimate for the finished module. Outside the planned range it is not published
 }
 // End the preparation with an error the learner must decide on.
 interface LearnModuleWriteFailRequest {
@@ -948,7 +946,7 @@ interface WebTask {
 ### Остановка
 
 ```ts
-// Stop any long operation. Finished parts are kept, spent money is not returned.
+// Stop any long operation. Finished parts are kept.
 interface LearnStopOperationRequest {
   kind: 'operation'
   courseId: CourseId
@@ -1125,10 +1123,10 @@ interface OutputTestFileItem {
 | --- | --- | --- |
 | По инструменту на операцию, всё видно всегда. Прежний вариант, до независимой проверки | 55 | 42 249 |
 | Двадцать инструментов, до независимой проверки | 20 | 45 760 |
-| Двадцать инструментов сейчас, всё видно всегда | 20 | 63 504 |
-| Обычная беседа, до первого обращения к DSH Learn | 1 | 2 651 |
-| Беседа о курсе | 19 | 42 345 |
-| Беседа, где готовят или правят модуль | 20 | 63 504 |
+| Двадцать инструментов сейчас, всё видно всегда | 20 | 63 336 |
+| Обычная беседа, до первого обращения к DSH Learn | 1 | 2 677 |
+| Беседа о курсе | 19 | 42 330 |
+| Беседа, где готовят или правят модуль | 20 | 63 336 |
 
 Группировка сама размер не уменьшает: поля вариантов те же. Число инструментов меньше почти втрое, выбирать модели проще. После проверки схемы выросли на 17 %: добавились продолжение ответов, пакеты, правила баллов и успеха, правила HTML и CSS. База знаний, среда обработки, отказ от установки и образцы ответов добавили ещё 6 %, черновики, видео из материалов, остановка установки среды пояснения у схем, повторная проверка попыток и пределы заданий — ещё 10 %. Размер снижает только видимость по стадиям.
 
@@ -1156,23 +1154,23 @@ interface OutputTestFileItem {
 
 | Инструмент | Знаков |
 | --- | --- |
-| `learn_module_write` | 21 159 |
+| `learn_module_write` | 21 006 |
 | `learn_learner_write` | 5 747 |
 | `learn_plan_propose` | 3 933 |
 | `learn_course_write` | 3 528 |
-| `learn_preview` | 3 031 |
+| `learn_preview` | 3 034 |
 | `learn_material_write` | 2 836 |
-| `learn_course_read` | 2 651 |
+| `learn_course_read` | 2 677 |
 | `learn_content_propose` | 2 620 |
 | `learn_regrade_propose` | 2 169 |
-| `learn_stop` | 1 903 |
+| `learn_stop` | 1 874 |
 | `learn_material_read` | 1 856 |
 | `learn_material_decide` | 1 799 |
 | `learn_step_read` | 1 777 |
 | `learn_discard` | 1 681 |
 | `learn_environment_change` | 1 639 |
 | `learn_profile_read` | 1 616 |
-| `learn_work_start` | 1 354 |
+| `learn_work_start` | 1 339 |
 | `learn_solution_read` | 1 174 |
 | `learn_rules_propose` | 591 |
 | `learn_proposal_confirm` | 440 |

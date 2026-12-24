@@ -41,7 +41,7 @@ The learner asks in the chat to process a recording and gets its speech and the 
 
 ## Business logic
 
-**Actors.** The learner asks in the chat and sees the recipients, the length and the expected time. The plugin server splits, checks and publishes; the agent names the gaps. There is no panel screen (MAT-68).
+**Actors.** The learner asks in the chat and sees the length and the expected time. The plugin server splits, checks and publishes; the agent names the gaps. There is no panel screen (MAT-68).
 
 | Rules | What this Task does |
 | --- | --- |
@@ -54,7 +54,7 @@ The learner asks in the chat to process a recording and gets its speech and the 
 | MAT-37, MAT-139, MENV-19 | A failure of either engine sends nothing to a cloud service and starts no other engine. The agent offers to restore the part |
 | MAT-161 | Silence and noise are left out by the voice filter. A segment with a compression ratio above 2.4, a mean log probability below -1 or a no-speech probability above 0.6 is a gap for its time and never a source. The numbers are proposals |
 | MAT-162 | Without MinerU a video is read by its speech; the frames are named unread before the start and can be read later without new speech recognition. If the speech of a stretch could not be read, its frames are unread too |
-| MAT-31, MAT-106–MAT-108, MAT-154, MAT-171 | As in Task 49: the server starts nothing before the learner wrote after the preview. The preview names both recipients, faster-whisper and MinerU, the length, the frames as part of the work, and the expected time from the speed measured here, or that it is unknown |
+| MAT-31, MAT-106–MAT-108, MAT-154, MAT-171 | As in Task 49: the agent asks once in the chat before the start. The preview names the length, the frames as part of the work, and the expected time from the speed measured here, or that it is unknown |
 | MAT-58, MAT-61, MAT-22 | A stretch that was not read is shown with its time, for example 12:30–18:00. A recording is never called used because of its title or link |
 | MAT-49 | A time that is not known is not invented. Times of segments are estimates of the model |
 | MAT-113 | A failed stretch does not stop the others, and failed frames do not discard the speech |
@@ -154,7 +154,7 @@ The time limit of a job is its length multiplied by the measured speed and the m
 ## Acceptance Criteria
 
 - [ ] After consent the part `speech` is ready only when it recognised the control recording on the processor. A refusal or a failure of it changes neither MinerU nor the knowledge base, and with trap addresses in the learner's own settings no connection leaves the computer (MAT-141, MAT-145, MENV-07).
-- [ ] Before the start the learner sees both recipients, the length and the expected time or that it is unknown, and a warning for a language without measurements (MAT-107, MAT-150, MAT-154).
+- [ ] Before the start the learner sees the length and the expected time or that it is unknown, and a warning for a language without measurements (MAT-150, MAT-154).
 - [ ] A video with speech and slides gives speech and frame text as separate fragments with correct times, both marked as recognised, and the search finds each with its time. A text subtitle track inside the file appears in the video step (MAT-40, MAT-41, MAT-149, KB-06, VIDEO-22).
 - [ ] A stretch of silence is read without a gap. A damaged stretch, a stretch with voice and no text, a doubtful segment and a frame without text are shown as unread with their time and reason, and none of them is a source (MAT-44, MAT-58, MAT-61, MAT-118, MAT-161).
 - [ ] A failure of the frames keeps the speech. After a stop or a restart no stretch is recognised twice. A video processed without MinerU gives its speech and names the frames unread before the start; a later start with MinerU reads the stored frames only (MAT-113, MAT-162, OP-08, OP-12).

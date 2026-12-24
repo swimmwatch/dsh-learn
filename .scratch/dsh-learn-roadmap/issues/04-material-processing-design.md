@@ -73,7 +73,7 @@ This Task implements no rule. It checks that the chosen technology can carry the
 | Rules | What the design must show |
 | --- | --- |
 | MAT-26–MAT-30, MAT-37, MAT-38 | A processor is chosen separately for documents, speech and search. A failure moves nothing to a cloud service, nor from one cloud service to another |
-| MAT-31–MAT-36, OP-18, OP-19 | An attached file starts nothing paid. Known volume and price are shown first, an unknown price is not zero, and neither the agreed volume nor a request with an unknown outcome grows the cost silently |
+| MAT-31–MAT-36, OP-18, OP-19 | An attached file starts nothing paid. Known volume and price are shown first, an unknown price is not zero, and neither the agreed volume nor a request with an unknown outcome grows the cost silently. Local processing goes on without a new question when the volume grows |
 | MAT-43, MAT-95–MAT-98, MAT-138, AGENT-23 | Every external recipient has a named consent for its kind of processing and its data, given with a button of a DSH question. Permission to read and search is not such a consent |
 | MAT-51–MAT-57, MENV-14 | Processors run on demand with a folder per job and see neither SQLite, secrets, Docker nor Qdrant. Where an ordinary program cannot be closed off, the learner is told before the consent (MENV-20) |
 | MAT-145, MENV-21 | Local processing sends nothing out: telemetry off, own settings only, models from the disk |

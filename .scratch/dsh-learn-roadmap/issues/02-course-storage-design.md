@@ -76,7 +76,7 @@ This Task owns the group COURSE as the design that all courses follow. It builds
 | COURSE-50, COURSE-51, COURSE-53 | A proposal remembers its basis; a repeated confirmation returns the first result; the server checks it | 16, 19 |
 | COURSE-52 | The panel reads the stored truth again | 05 |
 | COURSE-54, COURSE-56–COURSE-58 | A draft exists before its materials, has no expiry and is not in the panel ([question 37](../../../docs/business-logic/owner-questions.md#вопрос-37)) | 14, 05 |
-| COURSE-59–COURSE-73, COURSE-95–COURSE-98 | Deletion with its boundaries, resumed after a restart, the course record last ([question 36](../../../docs/business-logic/owner-questions.md#вопрос-36) on conversations) | 13 |
+| COURSE-59–COURSE-73, COURSE-95–COURSE-98 | Deletion with its boundaries, resumed after a restart, the course record last | 13 |
 | COURSE-77, COURSE-78 | A corrected check gets its own version and spends no attempt | [30](30-solutions-and-corrections.md) |
 | COURSE-89–COURSE-94 | One last record puts a change into force; unfinished parts do not count and are removed; answers and marks are separate records | 60 builds the mechanism; 13, 16, 17 and 19 use it |
 | COURSE-101 | An unreadable record closes only its own item and is named, not repaired or erased | 54; 05 shows the course, 08 the step |
