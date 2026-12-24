@@ -4,7 +4,7 @@ Rules that keep each model's working set small enough to stay correct. [WORKFLOW
 
 ## Size
 
-- **Task:** one capability the learner can see, about 3–6 tickets, one pull request, its own Sessions. The [roadmap](../../.scratch/dsh-learn-roadmap/map.md) is split this way.
+- **Task:** one capability the learner can see, about 3–6 tickets, one pull request, one Session. The [roadmap](../../.scratch/dsh-learn-roadmap/map.md) is split this way.
 - **Task description:** complete in its rules, data and contract, and still readable in one pass: 10–20 KB as the aim, at most 32 KB. It states a rule in one line and an operation in one table row, and links the document for the full text. A description that does not fit covers more than one capability: propose a split instead of leaving a contract out. Existing Task numbers stay; a new Task takes the next free number.
 - **Ticket:** one behaviour or one screen state group. It names its inputs as sections and files with line ranges, not whole documents; its screen and state IDs; the files it expects to change; at most 5 acceptance criteria.
 - **Limits per ticket:** inputs at most 40 KB of documents and 10 code files read in full; a change of at most 300 lines in at most 6 files, tests included; a mechanical move without a change of behaviour is exempt.
@@ -36,4 +36,5 @@ A ticket within the limits is estimated to need about 50K tokens: 10K fixed load
 - Long output (test runs, logs, listings) goes to files under `.local/task-runs/<id>/`; reports name the file and quote only the relevant lines.
 - Subagents return a summary of at most 15 lines: result, commits, checks with their exit codes, open points.
 - State lives in the tracker and Git, not in a Session: every step ends with its commit and tracker entry.
-- `/implement-spec` runs one ticket group per Session ([WORKFLOW.md](../../WORKFLOW.md#route-larger-task), step 5). Dot also starts the next step in a new Session when `get_session_status` reports high context pressure or the Session was compacted. The skill `conduct-task-run` 0.4.0 runs each step in the Session and with the model the route names, and continues a Task run from the tracker in a new conversation; it has no rule of its own for a full Session.
+- One Session runs all steps of a Task. Every step reads the whole history again, so long reading, implementation, tests and reviews belong in subagents.
+- After a compaction the next prompt names the Task file, the spec and the current ticket, and the Session reads them again before it goes on.
