@@ -64,7 +64,7 @@ Use an existing local index for cross-file flows, callers and change impact befo
 - Pass the absolute project root as `projectPath` in every CodeGraph MCP call. Never substitute the Harness installation path or assume the server's working directory is this project.
 - After bulk edits or renames, synchronize an existing index if results are stale. Use status for diagnosis and reserve full reindexing for a demonstrated need.
 - Treat `.codegraph/` as machine-local cache. Preserve exclusions for dependencies, generated output, installed skills and private stand data. Inspect its error log on failure; do not restore or stage deleted files merely to silence index warnings.
-- If no index exists, use local search. Initialization and Git sync hooks require an explicit request; prefer manual synchronization when indexing is authorized.
+- Every worktree needs its own index: without one, CodeGraph answers from the index of the main copy above it, which holds the code of `main`. If `.codegraph/` is missing at the root of your worktree, run `codegraph init . </dev/null` there; it takes a few seconds and changes no tracked file (owner, 2026-12-25). Git sync hooks still require an explicit request.
 
 CLI fallback from the project root, with actual symbol names substituted:
 
