@@ -4,6 +4,8 @@
 
 **Blocked by:** 01
 
+**Issue:** #13
+
 **Status:** needs-triage
 
 **Sources:** [technical design](../../dsh-learn/technical-design.md) §4.1 (lines 114–130), §4.2 (lines 131–141); contract conventions: [names](../../../docs/contracts/conventions.md#имена), [public types](../../../docs/contracts/conventions.md#публичные-типы), [formats](../../../docs/contracts/conventions.md#форматы-значений), [input checks](../../../docs/contracts/conventions.md#проверка-входа), [access](../../../docs/contracts/conventions.md#доступ), [errors](../../../docs/contracts/conventions.md#ошибки), [details of errors](../../../docs/contracts/conventions.md#подробности-ошибок), [compatibility](../../../docs/contracts/conventions.md#совместимость-и-версии); [README](../../../README.md#layout) "Layout"; `package.json`, `scripts/build.ts`, `tsconfig*.json`, `vitest.config.ts`; published packages `@deepseek-ai/dsh-typert-generator` and `@deepseek-ai/dsh-typert-protocol` `0.3.0-rc.4`; [trial of typed RPC](../../../docs/research/typed-rpc-and-streams.md)

@@ -10,7 +10,7 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–60 were added later, and existing numbers stay. Blockers decide what may start. Among ready Tasks take the first one in this list, so that the owner sees a working part early.
+Numbers are names, not an order: Tasks 45–60 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 | Step | What the owner can do then | Tasks in order |
 | --- | --- | --- |

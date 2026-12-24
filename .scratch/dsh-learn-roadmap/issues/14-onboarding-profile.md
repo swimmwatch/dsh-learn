@@ -4,6 +4,8 @@
 
 **Blocked by:** 13
 
+**Issue:** #23
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §4 (lines 71–72), §4.1 (lines 73–80), §4.2 (lines 81–86), §4.4 (lines 102–116), §10 (lines 405–421); PRD §11 scenarios 13 (line 438); `.scratch/dsh-learn/onboarding.md` (all sections); [onboarding](../../../docs/business-logic/onboarding-and-diagnostic.md): ONB, [data](../../../docs/business-logic/onboarding-and-diagnostic.md#данные), [course settings](../../../docs/business-logic/onboarding-and-diagnostic.md#настройки-курса), DIAG-36; [course states](../../../docs/business-logic/course-structure.md#состояния-курса): COURSE-54–COURSE-58; [agent actions](../../../docs/business-logic/plan-and-modules.md#правила-agent): AGENT-32; [panel](../../../docs/business-logic/library-and-navigation.md): LIB-58; [practice with the engine](../../../docs/business-logic/code-practice.md): ENV-02–ENV-07, ENV-11, ENV-32; contracts: [`learn_course_write:create`](../../../docs/contracts/creation-course.md#learn_course_writecreate), [learner](../../../docs/contracts/creation-course.md#ученик-и-диагностика), [`learn_profile_read:practice`](../../../docs/contracts/exercises.md#learn_profile_readpractice), [`learn_learner_write:practice`](../../../docs/contracts/exercises.md#learn_learner_writepractice), [learner data](../../../docs/contracts/entities/learner.md)

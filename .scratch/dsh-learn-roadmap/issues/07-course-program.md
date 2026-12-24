@@ -4,6 +4,8 @@
 
 **Blocked by:** 05
 
+**Issue:** #17
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §7.2 (lines 199–204), §3 (lines 54–70); PRD §11 scenarios 4 (line 429); [rules of the program](../../../docs/business-logic/library-and-navigation.md#3-программа-курса-и-переходы): NAV; [library rules](../../../docs/business-logic/library-and-navigation.md#12-правила): LIB-20, LIB-28, LIB-43, LIB-56; [readiness and caption of a module](../../../docs/business-logic/plan-and-modules.md#готовность-и-подпись-модуля); [course structure](../../../docs/business-logic/course-structure.md): COURSE-01, COURSE-15; [progress](../../../docs/business-logic/attempts-scores-progress.md): PROG-01, PROG-08, PROG-13; contract [`getProgram`](../../../docs/contracts/reading.md#getprogram); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

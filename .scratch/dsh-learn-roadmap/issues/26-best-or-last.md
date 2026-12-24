@@ -4,6 +4,8 @@
 
 **Blocked by:** 22, 25
 
+**Issue:** #40
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.4 (lines 378–389), §9.5 (lines 390–404); PRD §11 scenarios 18 (line 443), 14 (line 439); [points](../../../docs/business-logic/attempts-scores-progress.md#баллы): SCORE; [going on](../../../docs/business-logic/attempts-scores-progress.md#переход-к-следующему-шагу): CONT; [change of the rules](../../../docs/business-logic/attempts-scores-progress.md#изменение-правил-во-время-обучения): RULE-05, RULE-07, RULE-12, RULE-13; [progress](../../../docs/business-logic/attempts-scores-progress.md#прогресс): PROG-08–PROG-10; LIB-52, EX-03, EX-29, EX-32, EX-45; contracts [`learn_rules_propose`](../../../docs/contracts/exercises.md#learn_rules_propose), [`submitAnswer`](../../../docs/contracts/exercises.md#submitanswer), [EffectiveResult](../../../docs/contracts/entities/practice.md#effectiveresult); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

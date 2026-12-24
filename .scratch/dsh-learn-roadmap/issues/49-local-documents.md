@@ -4,6 +4,8 @@
 
 **Blocked by:** 46, 47
 
+**Issue:** #31
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5.1 (lines 119–124), §7.4 (lines 221–232); [processing rules](../../../docs/business-logic/materials.md#правила-обработки): MAT-25, MAT-31–MAT-37, MAT-45–MAT-50, MAT-106–MAT-109, MAT-113, MAT-115, MAT-139, MAT-140, MAT-144–MAT-148, MAT-152–MAT-160, MAT-166, MAT-169, MAT-171–MAT-174; [local environment](../../../docs/business-logic/materials.md#локальная-среда-обработки): MAT-51–MAT-57; [states of processing](../../../docs/business-logic/materials.md#состояния-обработки); MENV-05, MENV-07, MENV-17, MENV-20, MENV-21, MENV-23–MENV-26; [long operations](../../../docs/business-logic/plan-and-modules.md): OP; contracts [`learn_preview:processing`](../../../docs/contracts/creation-materials.md#learn_previewprocessing), [`learn_work_start:processing`](../../../docs/contracts/creation-materials.md#learn_work_startprocessing), [reading ready text](../../../docs/contracts/creation-materials.md#чтение-готового-текста), [worker](../../../docs/contracts/creation-materials.md#рабочий-процесс-обработки); [order of writes](../../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда); [trial of MinerU](../../../docs/research/mineru-local-processing.md#quality); [licences and platforms of MinerU](../../../docs/research/document-processing-tools.md) (lines 98–124)

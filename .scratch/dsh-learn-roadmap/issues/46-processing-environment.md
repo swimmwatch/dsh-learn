@@ -4,6 +4,8 @@
 
 **Blocked by:** 04, 14
 
+**Issue:** #26
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §13 (lines 469–482); [processing environment](../../../docs/business-logic/materials.md#среда-обработки-материалов): rules MENV, its [states](../../../docs/business-logic/materials.md#состояния-среды-обработки) and [local processing](../../../docs/business-logic/materials.md#локальная-среда-обработки); contracts [`learn_profile_read:processors`](../../../docs/contracts/creation-materials.md#learn_profile_readprocessors), [environment changes](../../../docs/contracts/creation-materials.md#изменения-среды-обработки), [`learn_stop:processing-environment`](../../../docs/contracts/creation-materials.md#learn_stopprocessing-environment), [worker](../../../docs/contracts/creation-materials.md#рабочий-процесс-обработки) and [knowledge base store](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний); [records of the environment](../../../docs/contracts/entities/materials.md#среда-обработки-материалов); [document ingestion](../../../docs/research/document-ingestion-design.md) (lines 11–37); [trial of the search](../../../docs/research/knowledge-base-search.md)

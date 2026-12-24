@@ -4,6 +4,8 @@
 
 **Blocked by:** 34, 35
 
+**Issue:** #57
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334), §9.1.1 (line 344); [technical design](../../dsh-learn/technical-design.md) §5 (line 220); [SQL](../../../docs/business-logic/code-practice.md#sql): SQL, CODE-01–CODE-05, CODE-20, CODE-22, CODE-33, GENX-13, GENX-14; contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`startTrialRun`](../../../docs/contracts/exercises.md#starttrialrun), [`getTrialRun`](../../../docs/contracts/exercises.md#gettrialrun), [`putRun`](../../../docs/contracts/exercises.md#putrun), [outcomes](../../../docs/contracts/exercises.md#исход-запуска-и-результат), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep); types [SqlForm](../../../docs/contracts/entities/practice.md#sqlform), [SqlKey](../../../docs/contracts/entities/server-only.md#sqlkey); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)

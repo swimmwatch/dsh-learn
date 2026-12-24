@@ -4,6 +4,8 @@
 
 **Blocked by:** 07, 11
 
+**Issue:** #20
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.3 (lines 274–279), §8.4 (lines 290–295), §8.1 (lines 239–265); PRD §11 scenarios 10 (line 435); [continuing](../../../docs/business-logic/library-and-navigation.md#4-продолжение-с-последнего-места): POS, with LIB-21, NAV-25, NAV-26, NAV-43, NAV-44; [exercises](../../../docs/business-logic/exercises.md): EX-14, EX-27, EX-40, EX-41; [conversations of a course](../../../docs/business-logic/teacher-help.md#беседы-курса): TEACH-40, TEACH-50, TEACH-52; contracts [place and preferences](../../../docs/contracts/reading.md#панель-место-и-настройки), [`saveDraft`](../../../docs/contracts/exercises.md#savedraft), [simultaneous changes](../../../docs/contracts/conventions.md#одновременные-изменения); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

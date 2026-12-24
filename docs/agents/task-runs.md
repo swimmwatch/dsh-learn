@@ -33,6 +33,24 @@ git push --porcelain -u origin task-<id>              # the claim holds only on 
 
 A rejection or `[up to date]` means another run holds the claim. Recount with [Active Task runs](#active-task-runs) afterwards; over `max_active_tasks`, withdraw with `git push origin --delete task-<id>`.
 
+## Board
+
+The queue in the order of the owner; the first line without an open blocker whose `Starts when` holds is the next Task:
+
+```sh
+gh api graphql -f query='{user(login:"swimmwatch"){projectV2(number:13){items(first:100){nodes{
+  status:fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+  content{... on Issue{number title state body blockedBy(first:100){nodes{state title}}}}}}}}}' --jq '
+  .data.user.projectV2.items.nodes[] | select(.status.name=="Очередь" and .content.state=="OPEN") | .content |
+  "#\(.number) \(.title) | open blockers: \([.blockedBy.nodes[]|select(.state=="OPEN")|.title[0:2]]|join(" ")) | \(.body|capture("(?<s>Starts when:.*)";"").s? // "")"'
+```
+
+Move the card of this Task, with `В работе`, `Ждёт владельца`, `Проверка` or, after a cancel, `Очередь`:
+
+```sh
+gh project item-edit 13 --owner swimmwatch --url https://github.com/swimmwatch/dsh-learn/issues/<issue> --field Status --value "В работе"
+```
+
 ## Disposable stand
 
 From the Task worktree. The second active Task run uses `--port 43182` with every `start`, because its stand has its own `.local/stand/` but the default port is shared.

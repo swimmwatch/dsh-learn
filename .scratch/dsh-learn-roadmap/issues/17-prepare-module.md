@@ -4,6 +4,8 @@
 
 **Blocked by:** 16, 21
 
+**Issue:** #30
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §6.1 (lines 170–186), §7 (lines 187–188), §7.1 (lines 189–198); PRD §11 scenarios 3 (line 428); [preparing and publishing a module](../../../docs/business-logic/plan-and-modules.md#подготовка-и-публикация-модуля): MOD, [long operations](../../../docs/business-logic/plan-and-modules.md#правила-op): OP-14–OP-17, OP-24, OP-27, OP-33; [points](../../../docs/business-logic/attempts-scores-progress.md#баллы): SCORE-16–SCORE-18; [course structure](../../../docs/business-logic/course-structure.md): COURSE-22–COURSE-25, COURSE-44; contracts: [preparing a module](../../../docs/contracts/creation-course.md#подготовка-модуля)

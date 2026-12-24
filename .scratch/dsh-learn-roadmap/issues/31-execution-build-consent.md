@@ -4,6 +4,8 @@
 
 **Blocked by:** 14, 56
 
+**Issue:** #51
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1.1 (lines 335–352); PRD §11 scenarios 23 (line 448), 27 (line 452); [technical design](../../dsh-learn/technical-design.md) §5 (lines 169–188), §5 › Выбор при онбординге и установка сборки (lines 189–198), §5 › Выбор пользователя отдельно от готовности среды (lines 199–214), §5 › Связь с онбордингом нового курса (lines 237–244), §3 (lines 43–58), §9 (lines 354–358), §10 (lines 360–378); [code practice](../../../docs/business-logic/code-practice.md#выбор-практики-и-установка-среды): ENV, [languages](../../../docs/business-logic/code-practice.md#языки) LANG-01, LANG-02, [limits](../../../docs/business-logic/code-practice.md#пределы-и-изоляция) LIMIT-13–LIMIT-16; contracts [`learn_environment_change:install`](../../../docs/contracts/exercises.md#learn_environment_changeinstall), [`learn_environment_change:remove`](../../../docs/contracts/exercises.md#learn_environment_changeremove), [execution server](../../../docs/contracts/exercises.md#сервер-выполнения); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)

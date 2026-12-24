@@ -4,6 +4,8 @@
 
 **Blocked by:** 17, 21
 
+**Issue:** #37
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334); PRD §11 scenarios 7 (line 432); exercises: [NUM](../../../docs/business-logic/exercises.md#числовой-ответ), [MATCH](../../../docs/business-logic/exercises.md#сопоставление), [EX](../../../docs/business-logic/exercises.md#общие-правила-заданий); contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)

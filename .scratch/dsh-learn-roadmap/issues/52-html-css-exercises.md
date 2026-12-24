@@ -4,6 +4,8 @@
 
 **Blocked by:** 23, 30, 32
 
+**Issue:** #58
+
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334), §9.1.1 (line 341); [technical design](../../dsh-learn/technical-design.md) §5 (line 218), §6 (line 285); [HTML and CSS](../../../docs/business-logic/code-practice.md#html-и-css): WEB; [exercises](../../../docs/business-logic/exercises.md#общие-правила-заданий): EX-02, EX-05, EX-08, EX-14, EX-18–EX-20, TEXT-04; contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep), [frames without network](../../../docs/contracts/conventions.md#изоляция-иллюстрации); types [WebForm](../../../docs/contracts/entities/practice.md#webform), [WebKey](../../../docs/contracts/entities/server-only.md#webkey), [WebRule](../../../docs/contracts/entities/server-only.md#webrule); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md); [trial of the selectors](../../../docs/research/formulas-and-selectors.md#selectors-of-html-and-css-exercises)
