@@ -19,7 +19,7 @@ prohibited:
   - "Do not touch the owner's running DSH (dsh-worker.service, port 3080, ~/.dsh): no restart and no change to its profile, settings, plugins, skills or Sessions. Installing DSH Learn into it is the owner's deployment."
   - "Do not touch the main copy ~/workspaces/dsh-learn beyond git fetch, adding or removing this Task's own worktrees and branches, and the fast-forward the route names. Read its screenshots and fonts by absolute path only."
   - "Operate the lasting stand only through pnpm run stand:lasting update, start, stop and status. Never reset, delete or edit its data."
-  - "Never read, copy or print credential files or login URLs of any stand or of ~/.dsh. The one exception is pnpm run stand start --with-model on the disposable stand, which copies the Gateway key record itself; no key goes anywhere else."
+  - "Never read, copy or print credential files or login URLs of any stand or of ~/.dsh. Two exceptions, both on this Task's disposable stand: pnpm run stand start --with-model copies the Gateway key record itself, and a check script reads run/launch-url itself to sign in, as pnpm run stand:browser does. The URL is never printed, copied, recorded or shown to a model; no key goes anywhere else."
   - "Do not touch other worktrees or branches; work only in this Task's worktrees and branches."
   - "Do not push to main directly, force-push or rewrite published history."
   - "No sudo or system changes, no Git hooks, release automation or publishing."
