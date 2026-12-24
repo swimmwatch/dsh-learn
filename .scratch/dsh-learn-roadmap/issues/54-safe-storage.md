@@ -1,0 +1,151 @@
+# 54: Store courses safely
+
+**Stage:** Stage 1: reading a course with saved progress
+
+**Blocked by:** 02, 45
+
+**Status:** needs-triage
+
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.3.1 (lines 280–289); [technical design](../../dsh-learn/technical-design.md) §8.1 (lines 318–327); [course structure](../../../docs/business-logic/course-structure.md#правила-хранение): COURSE-37, COURSE-39–COURSE-43, COURSE-87, COURSE-88, COURSE-101–COURSE-104; [storage](../../../docs/contracts/conventions.md#хранилище) and [the way to SQLite](../../../docs/contracts/conventions.md#как-направить-домен-на-sqlite); [records](../../../docs/contracts/entities.md#записи-хранилища); [persistence](../../../docs/contracts/entities/persistence.md), [generation](../../../docs/contracts/entities/persistence.md#storestaterecord), [one process](../../../docs/contracts/entities/persistence.md#один-процесс-на-базу); errors [`content-unavailable`, `storage-unavailable`, `write-failed`](../../../docs/contracts/conventions.md#подробности-ошибок); [trial of the storage](../../../docs/research/storage-and-lock.md)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Shares:** PRD §8.3.1; TD §8.1; rules COURSE
+
+**Tickets:** about 4.
+
+## Context
+
+[Task 45](45-package-rpc-storage.md) gives the plugin its package layout and typed RPC, but it stores nothing. The storage of DSH `0.3.0-rc.4` sets three traps:
+
+- a Cordis patch replaces the whole `config` of the shared row `storage-domain`, and that row starts only when every backend it names is there. A shipped route could erase the routes of an existing installation, and one left behind would close all its domains;
+- a domain checks every record with its schema when it opens, and one record that does not fit closes the whole domain. This was seen by running the packages of `0.3.0-rc.4`;
+- every process keeps all records in memory and does not notice the writes of another one. Two DSH processes may open one profile, and the backend does not lock the file.
+
+## Goal
+
+A record that is written once is read back after a restart and an update of the plugin. One unreadable record closes only its own item, and the data and routes of other plugins stay as they were.
+
+## Scope
+
+- **Own store.** Lead the domain `dsh_learn` to `@deepseek-ai/dsh-storage-sqlite` `0.3.0-rc.4`, which is shipped with the plugin, in the [way](../../../docs/contracts/conventions.md#как-направить-домен-на-sqlite) that [Task 02](02-course-storage-design.md) chose. The only candidate is an own pair of storage and domain in a group of the plugin's patch; `isolate` closes `storage`, `storageDomain` and `storage.backend.sqlite`. No row of others is touched.
+- **Foreign storage stays.** The storage routes, the default backend and the data of other plugins and of every other profile of the same `DSH_HOME` stay through installation, update, switching off and removal.
+- **Start without a store.** The service waits for `storageDomain` in a nested `ctx.inject`, not in its own `inject`, so that a call gets an error of the product and not `gateway/service-unavailable`. The specification sets how long "Opening" may last before `route-missing` is answered.
+- **One process per database.** A lock lies beside the database, in the form that Task 02 tried. It is taken before the SQLite backend starts, because the backend opens the file as soon as its row is mounted: a small service of the plugin takes the lock and is provided only while it holds it, and the row of the backend names this service in `inject`. A process that does not get the lock opens nothing. The state of the lock (held here, held by another process, failed) can be asked separately and does not depend on that service: `dshLearn` takes the reason `not-open` from it, and a new try goes through it.
+- **Generation of the store.** A plugin does not see the tables that a newer version added, and would take the files named only there for leftovers. The database therefore holds a [generation number](../../../docs/contracts/entities/persistence.md#storestaterecord); a plugin that finds a higher one than it knows cleans nothing. This Task writes the number and answers "may anything be cleaned?"; it removes nothing itself. [Task 60](60-write-and-recover.md) builds the cleaning and asks first.
+- **Records.** The envelope, the strict check by the plugin, the reading of older kinds, and the behaviour of records that cannot be read.
+- **Tables** for reading a course. Files, a change of several records and the recovery at the start follow in Task 60; here a write is one record.
+- The SQLite backend is MIT; record it with the other licences.
+- Open questions, with the recommendation that applies until the answer: the border between files and records for texts ([question 59](../../../docs/business-logic/owner-questions.md#вопрос-59), up to 2,000 characters in the record, longer in a file), and keeping every version until the deletion ([question 58](../../../docs/business-logic/owner-questions.md#вопрос-58), yes).
+
+## Business logic
+
+**Actors.** The server of the plugin is the only writer. The agent, the panel and the learner cause a write in later Tasks. The owner of DSH installs, updates and removes the plugin.
+
+This Task owns no rule group. It builds the mechanism for these rules of the group COURSE, which Task 02 owns:
+
+| Rules | What this Task does |
+| --- | --- |
+| COURSE-03, COURSE-04, COURSE-87 | Puts the name of the DSH profile into the path of the database; two profiles of one `DSH_HOME` do not see each other |
+| COURSE-09, COURSE-11, COURSE-12, COURSE-14 | Issues random UUIDs that say nothing about the title and are not used again; an entity of another course is not found |
+| COURSE-37, COURSE-39 | Keeps state in SQLite through the storage of DSH, never only in the browser or a chat |
+| COURSE-40, COURSE-42 | Has one source of truth for each kind of data; a cache is never the only copy |
+| COURSE-41 | Keeps all data outside the package and the workspace; an update of the plugin removes nothing |
+| COURSE-43, COURSE-88 | Keeps what is in force in the course record; the schemas have no field for a derived value |
+| COURSE-101 | Closes only the item of an unreadable record, names it, and neither corrects nor deletes it |
+| COURSE-103 | Refuses every write into a course that holds a record of a newer kind, and keeps it readable |
+
+Proposals among them, not confirmed by the owner: COURSE-09, COURSE-11, COURSE-12, COURSE-14, COURSE-43, COURSE-87, COURSE-88, COURSE-101, COURSE-103.
+
+Built elsewhere: files and changes (COURSE-38, COURSE-44–COURSE-46, COURSE-86, COURSE-89–COURSE-94) by Task 60, «Курс не читается» in the library by [Task 05](05-course-library.md), the unreadable attempt (COURSE-102) by Task 21 and [Task 24](24-attempts-limits.md), the deletion of a damaged course (COURSE-104) by [Task 13](13-agent-course-tools.md).
+
+**States of the store.**
+
+| State | Event | New state |
+| --- | --- | --- |
+| Opening | Lock taken, domain open, all records checked, own generation written if the stored one is lower or missing; Task 60 adds steps 1–5 of the start here | Ready |
+| Opening | The pair of storage did not start or the domain does not lead to SQLite | Unavailable, `route-missing`. No second store in JSON appears |
+| Opening | Another process holds the lock, the database is unreadable, a row is no JSON (`malformed-medium`), or the version of the domain is foreign | Unavailable, `not-open`; the diagnostic names the reason, for a row also table and key. The database is not changed and no new one is made |
+| Ready | A write fails | Ready with the former values; the caller gets `write-failed` |
+| Unavailable, `route-missing` | The pair of storage starts after the limit | Opening |
+| Unavailable, `not-open` because of the lock | A call at least 5 seconds after the last attempt (proposal) | Opening, if the lock is free now; otherwise unchanged |
+| Ready | A rollback fails (`unknown-state` of the backend) | Unavailable, `read-failed`, until the plugin is loaded again; nothing is retried blindly |
+| Any | The plugin is unloaded | Closed: running writes end first, then the domain and at last the lock are released |
+
+A call during "Opening" waits for its end or for the limit above. The tab and the other plugins of DSH work in every state.
+
+**Edge cases.** A killed process leaves its lock. An unreadable record is neither missing nor a leftover. A damaged step can still be replaced: the new content gets its own key and number, and the damaged record stays.
+
+**An older plugin on newer data.** The stored `generation` is higher than the plugin knows, or its record cannot be read: a table the plugin does not know may name any file or record. Reading and writing follow COURSE-103, `generation` is never lowered, and the store answers that nothing may be cleaned. Since this Task removes nothing, an older plugin loses no data here; Task 60 has to keep that true.
+
+**Without a profile.** DSH runs without one: Task 02 decides the path, and the plugin does not guess it.
+
+**Different from Stepik.** Nothing: the learner sees no change.
+
+## Data
+
+Every record of every table lies in one [envelope](../../../docs/contracts/entities/persistence.md#recordenvelope):
+
+| Name | Fields that matter here | Stored or derived |
+| --- | --- | --- |
+| Domain `dsh_learn` | version 1, `compatibleVersions` empty; its schema accepts any JSON value | Stored in one SQLite database inside `DSH_HOME` with the profile name in the path, with `-wal` and `-shm` beside it while it is open; mode `0600` on Linux and macOS |
+| [RecordEnvelope](../../../docs/contracts/entities/persistence.md#recordenvelope) | `v`: kind of the record in this table, from 1; `owner`: empty, `courseId` or `courseId/stepId`; `data` | Stored |
+| `courses`, `plan_versions`, `compositions`, `step_contents`, `course_files`, `course_changes`, `last_places` | [types and keys](../../../docs/contracts/entities.md#записи-хранилища); parts of a key are joined with `/` | Stored; strict schemas follow the types field by field. `step_contents` accepts here only `kind: 'text'` with the blocks of text and image, `video: null` and `exercise: null` |
+| [`set_aside_records`](../../../docs/contracts/entities/persistence.md#setasiderecord) | `table`, `key`, `raw`, `problem`, `at` | Stored: the former value under which a person wrote a new one |
+| [`store_state`](../../../docs/contracts/entities/persistence.md#storestaterecord), key `profile` | `generation`: integer from 1, raised by every version of the plugin that adds a table or a kind of record, keeps files in a new place, or keeps something that the former version would remove as a leftover; `pluginVersion`: the version of DSH Learn that wrote the number, changed together with it; `updatedAt` | Stored; written at the start before any other write, never lowered. The form of this record never changes, or an older plugin could not read it. A damaged record of the generation is not repaired by an update: cleaning stays off, and the diagnostics of DSH say so. This is an accepted limit |
+| [RecordProblem](../../../docs/contracts/entities/persistence.md#recordproblem) | `damaged` or `newer-version` | Derived when the domain opens |
+| State of the store | — | In memory |
+| [StoredText](../../../docs/contracts/entities/common.md#storedtext) | `inline` up to 2,000 characters, otherwise `file` with `length`, `checksum`, `excerpt` | Stored. Here only the form and the length are checked; Task 60 writes and reads the file |
+
+- Every other table is added by the Task that first writes or reads it, with its schema, its `owner` and its line of the recovery of Task 60: `diagnostics` by Task 05, which shows «Ждёт диагностики», the tables of materials by [Task 08](08-text-step.md). SQLite creates a missing table when the domain opens; the version of the domain stays 1, `generation` grows.
+- A list in the code holds for each generation the tables with their `v`, the places of files and the reasons to keep a leftover; former lines are not edited. A test compares it with the schemas and the rules of cleaning, and fails when one of them changed and `generation` did not grow. The Task that makes such a change names the new generation in its Data.
+- When the envelope itself cannot be read, the record is `damaged` and its owner comes from the key. A key without `courseId` gives no owner: such a record is named among the unreadable records of the profile, and the answer to "may anything be cleaned?" is no for every course.
+- Any change of a form, even a new optional field, raises `v` of its table and adds a translation from the former kind. It runs in memory; on disk a record changes only with its next ordinary write.
+- The Task that opens a kind of step or block for writing adds its schema, raises `v` of `step_contents` and gives a translation that changes nothing.
+- Removing the plugin does not delete the data.
+
+## Contract
+
+This Task owns no operation. It delivers a service inside the server on which every operation stands; the names of its functions are free.
+
+| Part | What it guarantees |
+| --- | --- |
+| Reading | One record, or all records of a course, from memory; filters and pages are made there. The result is a record, "missing" or "unreadable" with its problem; the last two are never mixed up |
+| Check | Envelope, `v`, strict schema and the [conditions](../../../docs/contracts/entities/persistence.md#инварианты) of one record, once when the domain opens and before every write. Nothing is converted silently |
+| Writing | One record, confirmed only after SQLite has it |
+| Cleaning allowed | "No" for every course while the stored `generation` is higher than known or cannot be read, or an unreadable record has no owner; "no" for one course while it holds an unreadable record. Two things are outside this answer: what the learner asked for after a question that named it, in the limits that Task 60 sets, and step 2 of the start |
+| Writing over an unreadable record | Only where a person gives the whole value, and first the old value goes into `set_aside_records`; course records are never overwritten. In a course with a newer record nothing is written |
+| Start | Opens, checks all records and writes the own `generation`; then it is ready. The [order at the start](../../../docs/contracts/entities/persistence.md#порядок-при-старте) with step 2 and the removal of leftovers is built by Task 60, which runs steps 1–5 before "Ready" |
+
+**Errors for the callers,** with the codes of Task 45:
+
+- `dsh-learn/storage-unavailable`: `route-missing`, `not-open` or `read-failed`. A reading operation shows an error with a retry, never an empty list.
+- `dsh-learn/write-failed`: `disk-full` or `backend-error`. The former state is in force; after a changing operation the caller first reads the state.
+- `dsh-learn/content-unavailable` with `entity` and `id`: `record-damaged` or `record-newer` for a record. With `record-newer` the `message` names `pluginVersion`, so that the agent can say which version is needed; when the record of the generation cannot be read, it asks for the newest one. [What each unreadable record closes](../../../docs/contracts/entities/persistence.md#что-видно-если-запись-не-читается).
+
+The diagnostics of DSH get table, key and the violated condition, never the content of a record.
+
+## Dependencies
+
+- Blocking: [Decide how course content and learning state are stored](02-course-storage-design.md) supplies the domain, the owner of each record, the record envelope and the way the domain is led to SQLite.
+- Blocking: [Build the package and the typed RPC foundation](45-package-rpc-storage.md) supplies the package that ships the storage backend, the server service and the error codes.
+- Followed by [Write a course and recover after a failure](60-write-and-recover.md): the files of a course, the queue and the record of a change, the recovery at the start and the sample course of the stand.
+
+## Acceptance Criteria
+
+- [ ] In a `DSH_HOME` with two profiles, foreign storage routes, a default backend other than JSON and stored data, the storage routes of other plugins and of the other profile are byte for byte the same before installation and after installation, update, switching off and removal of the plugin, and the foreign domains open and return their data each time. Where the store cannot start, the plugin stays installed, answers `route-missing`, and no JSON store appears.
+- [ ] The records of a course are read back after a restart, an update of the package and a change of the workspace, and are invisible to a second profile of the same `DSH_HOME` (COURSE-03, COURSE-04, COURSE-37, COURSE-39–COURSE-42, COURSE-87).
+- [ ] With one damaged and one newer record in the database the domain opens, only their items are refused with `record-damaged` and `record-newer`, the latter with the version that is needed, the other courses can be read and changed, and both records are unchanged on disk (COURSE-101, COURSE-103).
+- [ ] An older version of the plugin opens a database to which a newer one added a table: it does not lower `generation`, removes no record, and answers that nothing may be cleaned, also when the record of the generation cannot be read. A table, a kind of record or a reason to keep that is added without a higher `generation` fails `pnpm run check`. That files survive too is proved by Task 60.
+- [ ] A second DSH process on the same profile does not open the database file at all and answers `not-open`, while the first one keeps working; after the first was killed, the next start gets the lock on Linux, macOS and Windows.
+
+## Testing
+
+- Service tests on a temporary SQLite file: every schema accepts a full record and refuses a missing, a foreign and an extra field; a step of a kind that is not opened; a translation from an older kind and a failed one; a row that is no JSON; a full disk; a failed rollback; a storage pair that starts after the limit; writing over an unreadable last place; an unreadable envelope with and without `courseId` in its key; text of 2,000 and 2,001 characters; a path with spaces and Cyrillic.
+- On the disposable stand: installation over the foreign configuration above, restart, two profiles, two processes, unloading and loading. Compare the patch files of both profiles and of `DSH_HOME` byte for byte and the effective `storage-domain` row of each profile at every stage. Repeat it where the shared patch already overrides the row. In the second process on one profile all foreign domains open. No model is needed.
+
+## Out of Scope
+
+The files of a course, changes of several records, the recovery and the sample course belong to [Write a course and recover after a failure](60-write-and-recover.md); operations, the stream and the library to [Task 05](05-course-library.md), the file route to [Read a text step](08-text-step.md), the deletion of a course to [Give the agent tools to read and change courses](13-agent-course-tools.md), the search data in Qdrant to [Build the course knowledge base and search it](47-course-knowledge-base.md). Moving data of other domains, repairing a damaged database and rewriting all records at an update are not built.

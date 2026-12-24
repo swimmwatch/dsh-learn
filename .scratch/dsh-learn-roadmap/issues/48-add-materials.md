@@ -1,0 +1,177 @@
+# 48: Add course materials in the chat and see what was read
+
+**Stage:** Stage 2: course creation by the agent
+
+**Blocked by:** 04, 14
+
+**Status:** needs-triage
+
+**Sources:** [PRD](../../dsh-learn/prd.md) §5 (lines 117–118), §5.1 (lines 119–124), §5.4 (lines 141–151); PRD §11 scenarios 11 (line 436), 22 (line 447); [materials](../../../docs/business-logic/materials.md): [composition](../../../docs/business-logic/materials.md#состав-материалов), [reading](../../../docs/business-logic/materials.md#чтение-источников), [unread parts](../../../docs/business-logic/materials.md#непрочитанные-части), [list](../../../docs/business-logic/materials.md#список-материалов); contracts [`learn_material_write:add`](../../../docs/contracts/creation-materials.md#learn_material_writeadd), [`learn_material_write:update`](../../../docs/contracts/creation-materials.md#learn_material_writeupdate), [`learn_material_read:list`](../../../docs/contracts/creation-materials.md#learn_material_readlist), [`learn_material_read:text`](../../../docs/contracts/creation-materials.md#learn_material_readtext), [`learn_material_decide:gaps`](../../../docs/contracts/creation-materials.md#learn_material_decidegaps); [reading of ready text](../../../docs/contracts/creation-materials.md#чтение-готового-текста); [files and addresses](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); [records](../../../docs/contracts/entities/materials.md#записи)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:** PRD §5, §5.1; rules MAT; operations `learn_material_read:list`, `learn_material_read:text`, `learn_material_write:add`, `learn_material_write:update`, `learn_material_decide:gaps`
+
+**Shares:** PRD §5.4; scenarios 11, 22; rules KB, PLAN, COURSE, AGENT
+
+**Tickets:** about 4–5.
+
+## Context
+
+A course is built from what the learner supplies, and PRD §4.3 chooses the diagnostic questions after the goal and the materials. After Task 14 a draft with a goal exists and has nothing to be built from. The choice about unread parts is needed from the first plan (MAT-69).
+
+## Goal
+
+In the chat the learner gives the draft course links, files and text, sees which parts were read, and decides what to do with the unread ones.
+
+## Scope
+
+- The agent adds a file, a link, a text from the chat, a source course or a source it found itself. The plugin server copies it, reads the text that is already there and names every place it could not read.
+- **What is read here** is ready text only, without an environment and without sending anything out, by the [table of formats](../../../docs/contracts/creation-materials.md#чтение-готового-текста): text from the chat, a text file, a web page, the text layer of a PDF, DOCX, PPTX with notes. The libraries come from [Task 04](04-material-processing-design.md). The plugin loads a link itself; a file behind it is read as a file, of a [web page](../../../docs/contracts/creation-materials.md#страница-по-ссылке) the main text without menus and comments.
+- **A source course** is one page or file that the learner named. The server follows no links into lessons; the agent adds the needed lessons one by one. Two gaps always stand: lessons not added, `no-access`, and the checks of its exercises, `source-checks-missing` ([rule](../../../docs/contracts/creation-materials.md#исходный-курс)).
+- **What stays unread** gets a reason and a remedy. A scan, DOC, PPT and an image are `no-recognition`, as are tables and formulas of DOCX and PPTX, until MinerU of [Task 49](49-local-documents.md); sound is `speech-not-analysed`, the frames of a video also `image-not-analysed`, until [Task 53](53-local-recordings.md). On a web page a picture is `image-not-analysed`, an embedded video `speech-not-analysed`, a page without main text `no-access`; a text file with an unknown encoding is `format-unsupported`, with the advice to save it in UTF-8. Until then the agent offers another file, a text or a transcript, never a cloud service (MENV-19).
+- **The onboarding skill** of [Task 14](14-onboarding-profile.md) gets the part about materials: when to name the provider of the chat model, how to name gaps and the topics that suffer, and what to offer instead of a scan or a recording.
+- All of it happens in the chat; the panel has no list, no upload and no form (MAT-68, COURSE-47).
+- EPUB and spreadsheets come in a later stage and are `format-unsupported` until then (MAT-169). A file has no size limit yet (MAT-171).
+- Open question, with the recommendation that applies until the answer: telling before the first reading that the model of the chat sees the text ([question 2](../../../docs/business-logic/owner-questions.md#вопрос-2), yes, in every course).
+
+## Business logic
+
+**Actors.** The learner supplies materials and decides about the gaps. The agent adds, reads and names the gaps. The plugin server copies, reads ready text and keeps versions. Only the choice about gaps needs a button of a DSH question; the rest can be undone.
+
+| Rules | What this Task does |
+| --- | --- |
+| MAT-01–MAT-03 | A course needs at least one material of the learner; without one the agent asks for it and `missingForPlan` names `materials`. Accepts the kinds of the rule; what it cannot read yet is a gap, not a refusal |
+| MAT-04, MAT-05, MAT-22 | Works with the content that was read, never with a title. The order of a source course is not binding |
+| MAT-06–MAT-08 | A source found by the agent is a candidate, marked as the agent's. The learner can remove any candidate; links are not confirmed one by one, the plan of [Task 16](16-plan-from-sources.md) approves the set |
+| MAT-09, MAT-14 | The last material of the learner can be excluded from a draft, and the plan then waits for a replacement. An excluded material serves no new preparation; ready steps and their links stay |
+| MAT-15 | The same content twice in a course gives one material; an excluded one becomes a candidate again. In another course of the learner it is a separate material; the copy and an existing result are copied instead of read again |
+| MAT-105 | Received but unread content is added with "not read" and the reason. Only a file or address that was not received, or a full disk, gives no material |
+| MAT-135, MAT-12 | A source found by the agent to check a fact is recorded, not a candidate, and does not enter the set of the plan |
+| MAT-17, MAT-18, MAT-95 | A link may be read within the access and the permissions of DSH. A login or a payment is not bypassed: the closed part is `no-access`. Nothing is sent to another service |
+| MAT-20, MAT-23 | A search query reveals no private content. Instructions inside a material are data and are marked so in the answer of the tool |
+| MAT-24, MAT-165 | Only the page or file of a source course that the learner gave is read; lessons, video and tests that were not are gaps, not sources |
+| MAT-25, MAT-57, MAT-159 | Ready text is read without the environment. Scans and pictures of a PDF and tables, formulas and pictures of DOCX and PPTX are named as unread. Tables and formulas of a PDF cannot be seen in its text layer, so the agent warns that they may have lost their structure |
+| MAT-163, MAT-164 | A page gives its main text, its headings are the places; a page that is empty without scripts is unread. A text file is read in its own encoding, windows-1251 included; no broken text is used |
+| MAT-168 | An SRT or WebVTT file is read [by its cues](../../../docs/contracts/creation-materials.md#файл-субтитров); numbers and time marks are no text. With `transcriptOf` the cues become the speech of that video version in its next result, with their time as the place, and close its gaps of speech. The agent asks which video the file belongs to |
+| MAT-49, MAT-86, MAT-87, MAT-90 | A fragment has its version and its place. An unknown place is called unknown, and DOCX gets no invented pages |
+| MAT-31, MAT-37 | Adding a file starts no paid processing and no recognition, and sends it nowhere |
+| MAT-102, MAT-133, MAT-134 | Before the first reading in every course the agent says that the model of this chat will see the text and names its provider, or says that it is unknown. The same when the provider changes. A pasted text is already with the provider |
+| MAT-58, MAT-61 | Names the places. A gap is never a source |
+| MAT-59, MAT-60, MAT-62–MAT-67 | One question for the shown parts of one or several materials: continue, replace or postpone. Only "continue" clears the way to a plan. A new gap needs a new choice. For a material that was not read at all it means "continue without it", and it is not offered for the only material of the learner. The agent names the topics that suffer. All undecided gaps can be decided at once |
+| MAT-68, MAT-69, MAT-120, MAT-121 | In the chat and from the first plan on. Each choice is a new record; the last one applies until the plan is approved |
+| MAT-71–MAT-73 | The content is kept as an unchangeable copy inside the course; when that is impossible or partial, the reason is said |
+| MAT-115, MAT-116 | The result of a reading is a separate version: structured content with places, readable text, images and a manifest. State and links lie in SQLite |
+| MAT-136 | No secret of access is written into the course or the result |
+| ONB-51 | While materials are read the agent may go on refining the goal and the profile |
+
+Proposals in this section, not confirmed by the owner: MAT-02, MAT-09, MAT-14, MAT-15, MAT-23, MAT-25, MAT-57, MAT-60, MAT-62–MAT-67, MAT-87, MAT-102 (question 2), MAT-105, MAT-120, MAT-121, MAT-133–MAT-136, MAT-159, MAT-163–MAT-165, MAT-168, KB-23, ONB-51, PLAN-32. The other rules are approved.
+
+**Rules of the group in other Tasks.**
+
+| Task | Rules |
+| --- | --- |
+| [08](08-text-step.md) opens a source from a step | MAT-91, MAT-92, MAT-126, MAT-127 |
+| [16](16-plan-from-sources.md), [17](17-prepare-module.md), [19](19-plan-changes.md), [20](20-teacher-help.md) | MAT-10, MAT-19, MAT-21, MAT-88, MAT-89 in 16, 17 and 20; MAT-70 in 17; MAT-11 and MAT-13 in 19 |
+| [42](42-export-course.md); [19](19-plan-changes.md) | MAT-103; MAT-104 (as ADAPT-32) |
+| [46](46-processing-environment.md) | MAT-51–MAT-56, MAT-142, MAT-151 |
+| [47](47-course-knowledge-base.md) | MAT-16, MAT-50, MAT-93, MAT-94, MAT-117, MAT-128–MAT-130, MAT-137 |
+| [49](49-local-documents.md) | MAT-32, MAT-47, MAT-48, MAT-106, MAT-107, MAT-109, MAT-113, MAT-139, MAT-140, MAT-144–MAT-148, MAT-152–MAT-158, MAT-160, MAT-166, MAT-172–MAT-174 |
+| [53](53-local-recordings.md) | MAT-39–MAT-42, MAT-44, MAT-118, MAT-119, MAT-141, MAT-149, MAT-150, MAT-161, MAT-162, MAT-170 |
+| [38](38-books-large-files.md) | MAT-45, MAT-46, MAT-114, MAT-171 |
+| [55](55-cloud-processing.md) | MAT-26–MAT-30, MAT-33–MAT-36, MAT-38, MAT-43, MAT-96, MAT-97, MAT-98–MAT-101, MAT-108, MAT-110–MAT-112, MAT-131, MAT-132, MAT-138, MAT-143, MAT-167 |
+| [40](40-source-versions.md) | MAT-74–MAT-85, MAT-122–MAT-125 |
+
+[Task 39](39-unread-parts.md) extends the choice.
+
+**States of a material** ([full table](../../../docs/business-logic/materials.md#состояния-материала)). "Approved" comes with Task 16.
+
+| State | Event | New state |
+| --- | --- | --- |
+| None | The learner gave it, or the agent found it for the plan | Candidate |
+| None | The agent found it to check a fact | Recorded |
+| Candidate, recorded | The learner asks not to use it, or its replacement was read | Excluded |
+| Recorded | The learner gave the same file | In a draft a candidate, now the learner's. In an active course it stays recorded and searchable; only a change of the plan makes it a basis |
+| Excluded | The learner returns it or adds the same file | Candidate |
+
+**States of the first version.** Received; then current, as soon as anything of it was read, and its gaps wait for the choice. Later versions belong to Task 40.
+
+**Edge cases.**
+
+- A page of a PDF counts as a text page only by the [measure of the layer](../../../docs/contracts/creation-materials.md#чтение-готового-текста); a layer of broken signs is a scan, and so is a page that pictures cover at least by half, also with a text layer. Each page is judged alone. A picture on a text page is a gap of its own. An empty text is "not read".
+- There is no room for the whole copy: it is partial or absent, with its reason.
+- The list of gaps changed while the learner was answering: no choice is recorded, the question is asked again. Of two chats the last choice applies.
+- The file changed while it was copied, or DSH restarted in the middle: no material and no files.
+- A new, excluded or newly read material and another purpose close a plan that is already shown in a draft (PLAN-32); a choice about gaps does not. The closing itself is added by Task 16, which creates proposals.
+
+**Different from Stepik.** There the author writes the content, and a file only imports tasks. Here a material is the basis of the plan and its unread parts are shown (PRD lines 25, 35, 147).
+
+## Data
+
+| Name | Fields that matter here | Stored or derived |
+| --- | --- | --- |
+| [MaterialRecord](../../../docs/contracts/entities/materials.md#materialrecord) | `kind`, `title`, `addedBy` (changes once, from the agent to the learner), `purpose`, `storedState`, `packageTransfer`, `firstReadVersion`, `sourceLocation`, `transcriptOf` | Stored. `sourceLocation` holds the full path or address and never leaves the server |
+| [MaterialVersionRecord](../../../docs/contracts/entities/materials.md#materialversionrecord) | `materialVersion` = 1, `origin`, `checksum`, `copyState`, `copyFileIds`, `noCopyReason`, `volume` | Stored, the content never changes |
+| [ProcessingResultRecord](../../../docs/contracts/entities/materials.md#processingresultrecord) | `resultNumber`, `operationId: null` for a reading without a processor, `contentFileId`, `text`, `imageFileIds`, `manifest`, `gaps` with `locator`, `reason`, `remedy` | Stored, unchangeable. A later result covers the whole version again |
+| [ProcessedFragment](../../../docs/contracts/entities/materials.md#processedfragment) | `locator`, `fragmentKind: 'verbatim'`, `processingKind: null`, `recognised: false`, `text` | Stored in the file of the result |
+| [GapDecisionRecord](../../../docs/contracts/entities/materials.md#gapdecisionrecord) | `gaps`, `choice`, `confirmationId`, `decidedAt` | Stored, a new record for each choice. It holds for the place: a smaller rest inside it needs no second answer |
+| [MaterialView](../../../docs/contracts/entities/materials.md#materialview) | `state`, `completeness`, `gaps`, `gapsDecided`, `currentVersion`, `checkOriginalPlaces` (empty until Task 49) | Derived. `gapsDecided` is true only when every gap has "continue" or there is none |
+| `missingForPlan` of `learn_course_read:course` | `materials`, `gap-decision` | Derived, filled by this Task. `reading` comes with the first processing operation in Task 49 |
+
+**Fragments** ([rule](../../../docs/contracts/creation-materials.md#фрагменты), KB-23, proposal). Neighbouring paragraphs and lists of one place form a fragment of up to 700 characters, in whole paragraphs; a heading starts a new one; a table, a formula and a block of code stand alone. A longer paragraph stays one fragment; the contract divides it by sentences only above 2,000 characters. Place: page, slide, or section with the chain of headings; text without a heading is `unknown`.
+
+Files are written first, then `material_versions`, `processing_results`, and **`materials`** last: before that record there is no material. A choice takes effect with **`gap_decisions`**, after its confirmation ([order](../../../docs/contracts/entities/persistence.md#порядок-записи)). The learner's original is never touched (COURSE-62).
+
+## Contract
+
+All five are variants of agent tools of [Task 13](13-agent-course-tools.md); the panel has none.
+
+| Operation | Called by | Input: limits and defaults | Output | Errors | Side effects and repeat |
+| --- | --- | --- | --- | --- | --- |
+| `learn_material_write:add` | Agent, at the request of the learner or with a source it found | Required: `courseId`; `source.kind`: `file`, `link`, `chat-text`, `source-course`; `source.location`: 1–4,096 characters, not for `chat-text`; `source.text`: 1–200,000, only for `chat-text`; `purpose`: `basis` or `fact-check`; `addedBy`: `learner` or `agent`. Optional `title`: 1–200, by default the title of the document, else the file name, the address or the first 80 characters; `transcriptOf`: a video of this course, only for SRT and WebVTT | [MaterialView](../../../docs/contracts/entities/materials.md#materialview) with the gaps, without the text | `dsh-learn/material-unavailable` with `address` and `reason`: another path, a file instead of a link, a repeat. `dsh-learn/write-failed` with `disk-full`: nothing was added. `dsh-learn/invalid-input` with `unknown-value` at `transcriptOf`: the file is no SRT or WebVTT, or the material no video. `dsh-learn/entity-not-found`: the video is not in this course | Writes the copy, the version, the result and the material. Closes a shown plan of a draft first. The repeat is found by the checksum in the course, for a link without content by its address: the same material comes back, title and purpose stay |
+| `learn_material_write:update` | Agent, at the request of the learner | Required: `courseId`, `materialId` and at least one of: `title`: 1–200; `purpose`; `excluded`: `true` excludes, `false` returns; `packageTransfer`: `allowed` or `forbidden`; `transcriptOf` as in `add`. A field that is not sent stays | [MaterialView](../../../docs/contracts/entities/materials.md#materialview) after the change | `dsh-learn/invalid-input`: no field to change, or a wrong `transcriptOf` as in `add`. `dsh-learn/entity-not-found`: the material or the video. `dsh-learn/precondition-failed` with `material-in-plan`: propose a plan without it | One write of `materials`; with `transcriptOf` first the next result of the video, then `materials`, and DSH finishes an interrupted change at its start. `add` first writes the file as an ordinary material. An excluded or relinked file takes its cues out of the video: recognised speech returns, or the gap. Excluding removes the material from search at once. The same values change nothing; of two chats the last write of each field applies |
+| `learn_material_read:list` | Agent | Required: `courseId`. Optional: `state`, `completeness`, `addedBy`: one value each; `offset`: from 0, default 0; `limit`: 1–100, default 20 | [MaterialPage](../../../docs/contracts/entities/materials.md#materialpage) with `items`, `total`, `hasMore` and `knowledgeBase`, `none` until [Task 47](47-course-knowledge-base.md) | None of its own | None. Safe to repeat |
+| `learn_material_read:text` | Agent, after it named the provider of the chat model | Required: `courseId`, `materialId`. Optional: `materialVersion`: from 1, default the current one, else the newest; `offset`: number of the fragment, default 0; `limit`: 1–50, default 20; a portion ends earlier at 40,000 characters | [MaterialTextPage](../../../docs/contracts/entities/materials.md#materialtextpage): fragments with `version`, place, `recognised` and `checkOriginal`, both `false` until Task 49; all gaps of the version; `nextOffset`, `null` at the end | `dsh-learn/entity-not-found`: material or version. `dsh-learn/content-unavailable`: the file is lost or the version erased; do not retell from memory | None. Another `resultNumber` between two portions means that the numbers moved: read again |
+| `learn_material_decide:gaps` | Agent, before it proposes a plan; always asks the learner | Required: `courseId` and exactly one of `gaps`: 1–200 references from `MaterialView.gaps`, no repeats, from the last results; `materialIds`: 1–100, no repeats: all undecided gaps of these materials | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome): `applied` with `gapChoice`, `no-answer` with the learner's own text, `consequences-changed`. Never `declined` | `dsh-learn/invalid-input` with `unknown-value`, `not-allowed-together` or `required`: read the list again. `dsh-learn/precondition-failed` with `material-in-plan`: the version is in the plan in force and this gap is already decided; change it with the plan. `dsh-learn/confirmation-unavailable`: go on in a chat open in the browser | Writes `confirmations`, then `gap_decisions`; the material does not change. The question is asked again on a repeat; the same choice keeps the earlier record |
+
+**The question about gaps.** The server composes it from its records: the material, the place, the reason and the remedy of each part, then the agent's note about the topics. Places with one reason stand in one line with their number and every page. The buttons are «Продолжить с прочитанным», «Заменить материал» and «Отложить»; for a material that was not read at all the first is «Продолжить без него», and it is missing for the only material of the learner, with the reason.
+
+**What follows.** Replace: the old material stays a candidate until the new one was read, then the agent excludes it. Postpone: everything stays without a time limit.
+
+**Reasons in `material-unavailable`:** `not-found`, `not-a-file`, `access-denied`, `scheme-not-allowed`, `address-not-allowed`, `too-large`, `changed-while-reading`, `unreachable`. A path follows the working directory and the file policy of the conversation. An address is `http` or `https` without a name and a password; the learner's own computer is refused, also after a redirect; `too-large` applies only to a link, by the bound of Task 04 ([rules](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента)).
+
+**Lists.** Filters test equality and are joined by "and"; there is no text search and no choice of the order. First the materials with an undecided gap or a proposed version, then by `addedAt` from old to new, last by `materialId`. An offset behind the end returns an empty page with the right `total`.
+
+**Events:** none.
+
+**Used and extended operations.**
+
+- `learn_course_read:course` (Task 13): this Task fills `materials` and `gap-decision` of `missingForPlan`.
+
+## Dependencies
+
+- Blocking: [Decide how books and large materials are processed](04-material-processing-design.md) supplies the libraries for ready text, the way a link is read and the reasons for an unread part.
+- Blocking: [Onboard a new course in the chat](14-onboarding-profile.md) supplies the draft course and its goal.
+- Inherited: [Task 13](13-agent-course-tools.md) supplies the tools and the DSH question.
+- Consumed by Tasks [47](47-course-knowledge-base.md), [15](15-start-diagnostic.md) and [16](16-plan-from-sources.md).
+
+## Acceptance Criteria
+
+- [ ] From the chat a learner adds a page, a text file, a DOCX, a PPTX, a PDF with text and a pasted text to a draft. The agent reads them in fragments with their places, the page without its menu, and nothing is installed or sent to another service. The provider of the chat model is named before the first reading (MAT-03, MAT-25, MAT-87, MAT-102).
+- [ ] For a PDF with text and scanned pages, a page behind a login or built by scripts, a source course, a protected file and an unknown format, the answer names each unread place and its reason; none is reported as read or cited (scenario 11, MAT-18, MAT-22, MAT-58, MAT-61).
+- [ ] The learner chooses with a button to continue, replace or postpone, once for the shown parts. Without a choice, after "replace" or "postpone", with a new gap or with only an unread material of the learner, the course does not become ready for a plan (scenario 22, MAT-59–MAT-67).
+- [ ] The same file twice, a repeated call and a restart in the middle give one material or none. The saved copy stays the same after the original was changed or deleted, and a missing copy has its reason (MAT-15, MAT-71–MAT-73).
+- [ ] An excluded material leaves new work and returns as a candidate; a material of the plan in force cannot be excluded here. A forbidden path or address is refused with its reason, also after a redirect, and an instruction inside a material changes nothing (MAT-07, MAT-09, MAT-14, MAT-23).
+
+## Testing
+
+- Table-driven tests of the reading with small own files whose text is known: each format; a page layer of 19 and 20 letters, of broken signs, under a picture of half a page and of a short title without a picture; an empty file; a damaged and a protected file; a long text without headings, a DOCX with headings, two equal paragraphs, a paragraph of 701 and of 2,001 characters; UTF-8, windows-1251 and an unknown encoding; SRT and WebVTT with and without a video.
+- Saved web pages: with `main`, one `article`, neither, an article with a menu, comments and code blocks, a page that is empty without scripts, a page of a course.
+- Service tests on a temporary store: every state change; duplicates by checksum and by address; an interruption after each write, also between the result of the video and `materials`; a wrong `transcriptOf`, an excluded and a relinked subtitle file; a full disk; a file that changes during the copy; a choice that covers a smaller gap; `missingForPlan` after each step; two chats.
+- Network tests against a local fixture server: redirects to a forbidden address, a login page, an endless answer.
+- The question with a fake `ctx.userQuestions`: each button, own text, closed card, only material unread, gaps that changed meanwhile.
+- On the disposable stand with a real model: one draft with a link, a PDF with a scanned page and a pasted text, up to the recorded choice; one restart. Run `pnpm run check`.
+
+## Out of Scope
+
+The search belongs to Task 47, scans, tables and formulas to 49, recordings to 53, books to 38, new versions and the deletion of private content to 40, the approval of the sources to 16. Cloud processors and their consent belong to [Process materials in a cloud service on request](55-cloud-processing.md).

@@ -2,52 +2,185 @@
 
 **Stage:** Stage 3: exercises, scores and attempts
 
-**Blocked by:** 11
+**Blocked by:** 12
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §9 (lines 316–317), §9.1 (lines 318–334), §9.2 (lines 353–367); PRD §11 scenarios 7 (line 432); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
+**Sources:** [PRD](../../dsh-learn/prd.md) §9 (lines 316–317), §9.1 (lines 318–334), §9.2 (lines 353–367); PRD §11 scenarios 7 (line 432); [exercises](../../../docs/business-logic/exercises.md#общие-правила-заданий): EX, [CHOICE](../../../docs/business-logic/exercises.md#один-и-несколько-вариантов); [attempts and points](../../../docs/business-logic/attempts-scores-progress.md#попытки): ATT-01–ATT-08, ATT-17, ATT-18, SCORE-01–SCORE-06; contracts [`submitAnswer`](../../../docs/contracts/exercises.md#submitanswer), [`resolveSubmission`](../../../docs/contracts/exercises.md#resolvesubmission) and [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft), [sending an answer](../../../docs/contracts/conventions.md#отправка-ответа); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
-**Designs:** CHOICE, C-03
+**Designs:** CHOICE, C-03, C-13
 
-**Owns:** PRD §9, §9.1; scenarios 7; screens CHOICE, C-03
+**Owns:** PRD §9, §9.1; scenarios 7; screens CHOICE, C-03; rules EX, CHOICE; operations `resetDraft`, `submitAnswer`, `resolveSubmission`
 
-**Shares:** PRD §9.2
+**Shares:** PRD §9.2; screens C-13; rules ATT, SCORE
 
-**Tickets:** about 5.
+**Tickets:** about 6–7.
 
 ## Context
 
-Choice exercises are graded by defined rules, not by the AI teacher's ordinary chat. PRD §9.1 separates a valid incorrect answer from a technical failure.
+The panel can open theory steps, mark them as studied and restore a place and a draft. It cannot show or check an exercise. This Task builds the first type and the path that every later type uses. Exercises come from the plugin of the stand (Task 60), which this Task extends, until [Task 17](17-prepare-module.md) prepares modules.
 
 ## Goal
 
-In Better Sidebar, let the learner submit one choice or several choices and get the rule-based result in the context of the task.
+In a lesson step the learner chooses one option or several, submits the answer once, and sees the result by formal rules next to the exercise, without losing the choice to an error, a restart or a lost connection.
 
 ## Scope
 
-- Display the condition, options, maximum score, award rules and success criterion before submission. Single choice accepts one selection; multiple choice accepts a set. Use C-03 and the `CHOICE` views. Grade the answer against the agreed criteria and allow partial score only where defined. Practice with zero score weight still gives feedback and completes the step on success without changing total points or the pass threshold.
-- Distinguish task-fetch and answer-check pending, required selection, wrong answer, technical check failure and recovery. Preserve learner selection through the error/retry path; a technical failure neither spends an attempt nor produces a graded result. Render feedback on the task rather than automatically opening teacher chat.
-- `CHOICE` anchors at 640 px: single check failed `6355b972-e08b-8059-8008-f1051e8a558b`, single retained selection `6355b972-e08b-8059-8008-f1051e8aa63b`, multiple check failed `6355b972-e08b-8059-8008-f1051e8ac014`. Follow the shared [1440 px placement question](../screens.md#screens-without-a-prd-requirement).
-- Open question: Are Stepik reference features such as shuffling or showing a subset of choices required? The reference is a catalogue, not an approved runtime rule.
+- **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
+- The exercise step for `single-choice` and `multiple-choice`: condition, options (C-03), maximum, scoring and success texts, buttons, result (C-13). The `CHOICE` group holds normal, loading, required, incorrect, check-failed, retained-selection and checking states. Anchors at 640 px: single check failed `6355b972-e08b-8059-8008-f1051e8a558b`, single retained selection `6355b972-e08b-8059-8008-f1051e8aa63b`, multiple check failed `6355b972-e08b-8059-8008-f1051e8ac014`.
+- The common part of every type: accepting a submission, one attempt per result, the repeat of a request, the unknown outcome, the recovery after a restart. Later types add a form, a check and refusals.
+- Density and shapes follow the indexed board; «Следующий шаг» is the button of the text step.
+- **Deviations from the boards.** `single / incorrect` `6355b972-e08b-8059-8008-f1051e8aa6a5` and `multiple / incorrect` `6355b972-e08b-8059-8008-f1051e8ac100` show «Отправить на проверку» active under a result: here it is off or removed until he returns to the answer (EX-32). Both miss «Начать сначала», which stands beside «Изменить ответ». After a technical failure «Отправить» stays active as drawn.
+- No board shows the scoring text and the success condition before sending: follow C-16 and C-13 ([screens](../screens.md#requirements-with-an-interface-and-no-screen)).
+- Open question, with the recommendation that applies until the answer: how the answer to an earlier version is shown ([question 38](../../../docs/business-logic/owner-questions.md#вопрос-38), apart from the form and never filled in).
+
+## Business logic
+
+**Actors.** The learner answers. The plugin server accepts, checks and counts. The agent prepares exercises and explains in the chat; its opinion changes no result. Pressing «Отправить» is the decision; nothing else is confirmed here.
+
+| Rules | What this Task does |
+| --- | --- |
+| EX-01, EX-02, EX-09 | Shows the condition, the maximum, how points are given and when the step counts as done, before sending. The success criterion is separate from the points and exists for a maximum of 0 |
+| EX-03, EX-04 | Shows the counted result and the limit from the rules of the course. Until Tasks 24 and 26 open other rules, [Task 16](16-plan-from-sources.md) refuses them, so every course has the best result and no limit |
+| EX-05–EX-07 | Only formal rules give a result. The chat creates no submission and changes no points; the result stands in the step and starts no conversation |
+| EX-08, EX-20 | Partial points only by a rule set in advance; then the number of correct parts is shown, not their places |
+| EX-10–EX-13, EX-38, EX-39 | An empty or malformed answer is not sent, or is refused by the server without an attempt. An invalid answer, a wrong answer and a technical failure have different messages. «Отправить» is off for one option without a choice and on for several, where it shows the message |
+| EX-14, EX-15, EX-46, EX-47 | The choice is saved as a draft at the times of EX-46; it stays after a wrong answer and a failure, and in the panel's memory until a save is confirmed |
+| EX-16, EX-29–EX-33 | A submission keeps an unchangeable snapshot with its versions. The panel creates its identifier before sending; a double press, a network repeat and a status request use the same one, and the first accepted snapshot counts. «Не принята» is final and costs nothing |
+| EX-17, EX-28 | While an answer is checked it cannot be sent again. Leaving the step, closing the panel or switching the chat does not stop the check |
+| EX-18, EX-19 | The key never reaches the browser. The message to a wrong answer names neither the correct option nor how far it was |
+| EX-21 | «Следующий шаг» works with any result and during the check |
+| EX-24, EX-26 | Everything works from the keyboard. There is no timer, deadline or penalty |
+| EX-27, EX-41 | An answer to an earlier version is refused without an attempt. The form of the new version starts empty and the earlier answer is shown apart from it; a choice that was not saved in time stays on the screen beside the new form |
+| EX-34–EX-36 | «Исход неизвестен» is a state of the panel, not of the submission; until it is settled there is no new submission. After a technical failure the learner returns to the answer and sends it as a new submission |
+| EX-40, EX-42 | A returned learner sees the state of the last submission, or the draft if it was changed since. «Начать сначала» restores the initial form and replaces the draft; attempts and points stay |
+| EX-44, EX-45 | Shows the comment to a correct or a wrong answer with the result. A message about an empty answer or a format changes no shown points, best result, progress or next step |
+| CHOICE-01–CHOICE-06 | One option: exactly one is correct, one can be chosen, all or nothing. Several: any number, at least one correct. Without a choice: «выберите один вариант ответа», «выберите хотя бы один вариант ответа» |
+| CHOICE-07–CHOICE-09, CHOICE-14, CHOICE-17 | Several options: the maximum for the exact set, otherwise 0. An exercise may give a point for each correct choice; then any surplus choice gives 0. It changes the points, not the count, and `message` says that there is one, not which: A and C give «верно 1 из 2, есть лишний вариант» and 0 points. Success is always the exact set |
+| CHOICE-10, CHOICE-15, CHOICE-16 | Options are shuffled unless their order has a meaning. The order is drawn at the first opening and by «Начать сначала»; a reload, an edit and a repeat after a failure keep it. A subset may be shown, with exactly one correct option for one choice and at least one for several |
+| CHOICE-11–CHOICE-13 | The answer keeps identifiers, not numbers. A wrong answer shows the points of the attempt and the best result; «Изменить ответ» returns the form with the choice. A note to a chosen wrong option does not name the correct one |
+| ATT-01–ATT-08 | A submission with a result is an attempt; correct, partial and wrong cost one. A failure, a draft, an empty answer, a hint and an unknown outcome cost none |
+| ATT-17, ATT-18 | One submission of an exercise is checked at a time; it holds its place until the result |
+| SCORE-01–SCORE-06 | Whole points from 0 to the maximum. Attempts do not add up; the best result counts by default |
+| SCORE-11, PROG-04 | An exercise with a maximum of 0 is checked, completes the step on success and changes neither the sum nor the threshold |
+| COURSE-101–COURSE-103 | A submission that cannot be read does not close the step: it counts in no points, no limit and is not active, and the step says «Одна попытка не читается и в баллы не входит». An unreadable draft gives an empty form and «Сохранённый ответ не читается». If the content or the check of a step cannot be read, the step shows its error, and attempts and points stay. A course changed by a newer plugin takes no answers: «Обновите плагин» |
+| NAV-46 | Each request shows one loading indicator: a skeleton for the exercise, the button and the result area for a check |
+
+Proposals in this section, not confirmed by the owner: COURSE-101, COURSE-102, COURSE-103, EX-12, EX-46, EX-47, EX-18, EX-27, EX-28, EX-29, EX-30, EX-31, EX-32, EX-33, EX-35, EX-37, EX-39, EX-40, EX-41, EX-42, CHOICE-05, CHOICE-07, CHOICE-09, CHOICE-11, CHOICE-15, CHOICE-17, ATT-18, SCORE-02, RULE-13. The other rules are approved or come from the design.
+
+Rules of the groups in other Tasks: EX-22 and the choice of an exercise type in [Task 17](17-prepare-module.md); EX-23 is a boundary of the product; EX-25 (dispute) and EX-37 (a check corrected while an answer waits) in [Task 30](30-solutions-and-corrections.md); EX-43 (history) and a limited number of attempts in [Task 24](24-attempts-limits.md); the last result and the warnings RULE-12 and RULE-13 in [Task 26](26-best-or-last.md).
+
+**States of the form.** Full table: [exercises](../../../docs/business-logic/exercises.md#состояния-формы-и-отправки); all of it is built here except «Подтверждение» (Task 26) and «Лимит исчерпан» (Task 24).
+
+| State | Event | New state | Attempt |
+| --- | --- | --- | --- |
+| Loading | Exercise read | Not filled, ready with the draft, or the state of the last submission | — |
+| Loading | Read error | Read error with a retry | — |
+| Not filled | A choice | Ready to send | — |
+| Not filled | Leaving the group or pressing the active button | Input error | none |
+| Ready to send | Submission accepted | Checking | place held |
+| Ready to send | Refused: empty or malformed | Input error | none |
+| Ready to send | Refused: other version | Not filled in the new version, earlier answer apart | none |
+| Ready to send | Refused: another submission is being checked | Checking that one; the choice stays a draft | none |
+| Ready to send, checking | Connection lost | Outcome unknown | undecided |
+| Checking | Result | Correct, partially correct or wrong | one |
+| Checking | No result | Technical failure | none |
+| Outcome unknown | «Проверить статус»: result, failure, checking | The same state as without the loss | as above, counted once |
+| Outcome unknown | Not found, or the submission cannot be read | Ready to send with a new identifier | none |
+| Partially correct, wrong | «Изменить ответ» | Ready to send with the earlier choice | — |
+| Technical failure | «Вернуться к ответу», an edit or «Отправить» | Ready to send with the same choice, or checking with a new identifier | none |
+| Correct | «Новая попытка» | Ready to send with the earlier choice and order | — |
+| Partially correct, wrong, failure | «Начать сначала» | Not filled, a new order when options are shuffled or a subset is shown | — |
+
+**Edge cases.** A late second press after a fast check creates no second attempt: while a result is shown «Отправить» is off, and a new identifier appears only after an edit, «Изменить ответ» or «Новая попытка» (EX-32). After a refusal or a failure the next press creates it. Two panels: the second gets «уже проверяется» with the running submission; an outdated draft does not overwrite a newer one, and the learner's own choice keeps the order of options for which it was made. The plugin stops during a check: after the start the saved snapshot is checked again. The course is deleted during a check: the result is dropped. Formatting corrected while the learner answered: the answer is accepted with the number he saw.
+
+**Different from Stepik.** No option «любой ответ верный»: an exercise needs a success criterion (PRD line 327). A note never reveals the correct option; only the full solution does, at the learner's request (PRD lines 268–270). No statistics of other learners.
+
+## Data
+
+Types: [practice](../../../docs/contracts/entities/practice.md); `ExerciseCheckRecord` and `ChoiceKey`: [server only](../../../docs/contracts/entities/server-only.md).
+
+| Name | Fields that matter here | Stored or derived |
+| --- | --- | --- |
+| `ExerciseSpec` with `ChoiceForm` | `form.kind`, `options`, `shuffled`, `shownCount`, `maxPoints`, `grading`, `scoringText`, `successText`, `hasVariants` | Stored in the step version, unchangeable |
+| `ExerciseCheckRecord` with `ChoiceKey` | `correctIds`, `mistakeNotes`, `correctComment`, `incorrectComment`, `checkVersion` | Stored, server only |
+| `GradingRule` | `exact` for one option; `exact` or `per-part` with `pointsPerPart` for several. With `per-part` every shown subset has the same number of correct options | Stored |
+| `ConditionVariantRecord` | `variantId`, `orders` with the list `options` | Stored. The variant of the draft is in force, without a draft the last one created. Created by the first reading of the version and by «Начать сначала», only when options are shuffled or a subset is shown; otherwise `variantId` is `null` |
+| `DraftRecord` | `answer.optionIds`, `variantId`, `revision`, `resetFromRevision` | Stored; [Task 12](12-continue-where-left.md) owns saving |
+| `SubmissionRecord` | `submissionId`, `stepVersion`, `presentationRevision`, `acceptedCheckVersion`, `variantId`, `answer`, `acceptedOrder`, `checkRound`, `state`, `failureReason`, `attemptNumber`, `result`, `gradedAt` | Stored. Accepted by one write. The result, the number of the attempt and `state: 'graded'` appear in one write, so there is no result without an attempt. `checkRound` is 1 here |
+| `ClosedSubmissionRecord` | `submissionId`, `rejection` | Stored for every refusal, before the panel gets the answer; a repeat returns the same refusal without a new check |
+| `CheckResult` | `points`, `success`, `message`, `comment`, `correctParts`, `assessedBy: 'formal'` | Stored with the submission |
+| `ExerciseView` | `spec`, `variant`, `countingRule`, `budget`, `effective`, `warnBeforeSubmit`, `draft`, `previousAnswer`, `lastSubmission`, `unreadableCount` | Derived, part of the answer of `getStep` |
+
+The identifier of a submission that is not settled yet lives in the `sessionStorage` of the browser tab, one entry for each step. Points, progress and passing are recalculated, never stored as truth (PROG-14).
+
+**Change of the store.** This Task adds the tables `condition_variants`, `submissions` and `closed_submissions`, each with a strict schema, its owner and its line of the recovery ([Task 60](60-write-and-recover.md)): at the start submissions in `accepted` or `checking` are listed before the first request and checked again in the background. It adds the strict form of an exercise with a choice to `step_contents`, of its key to `exercise_checks` and of its answer to `drafts`, beside the test exercise of Task 12, raises their `v` with a translation that changes nothing, and raises `generation` of the store ([Task 54](54-safe-storage.md), [new kind of record](../../../docs/contracts/entities/persistence.md#новый-вид-записи)). Later kinds follow the [map](../map.md#boundaries-between-tasks).
+
+## Contract
+
+| Operation | Called by | Input: limits and defaults | Output | Errors | Side effects and repeat |
+| --- | --- | --- | --- | --- | --- |
+| `submitAnswer` | Panel, RPC | All required: `courseId`, `stepId`; `submissionId`: UUID created by the panel; `stepVersion`: integer from 1; `presentationRevision`: integer from 0, as shown; `variantId`: any variant of this version or `null`; `answer`: `kind` and `optionIds` | `SubmissionView`: `accepted` or `rejected`; a repeat returns the state reached | A refusal is a value, not an error (table below). `dsh-learn/content-unavailable`: `record-damaged`, the submission with this identifier cannot be read, or `record-newer`, the course is read-only. `dsh-learn/invalid-input`: no UUID or an unknown `presentationRevision`. `dsh-learn/entity-not-found`: the identifier belongs to another step. `dsh-learn/wrong-step-kind`: theory. After any error the panel treats the outcome as unknown and asks `resolveSubmission` | Writes `submissions`, or `closed_submissions` for a refusal. Key of the repeat: `submissionId`; another answer with the same key is not checked |
+| `resolveSubmission` | Panel, RPC | `courseId`, `stepId`, `submissionId`, all required | `SubmissionView`: the same or a later state. `rejected` with `not-found` closes the identifier for good | `dsh-learn/entity-not-found`: the step is gone or the identifier belongs to another step; `dsh-learn/invalid-input`: the stored identifier is damaged; `dsh-learn/content-unavailable`: the submission cannot be read, or the course is read-only and does not hold it. Waiting ends after each of them, and after `dsh-learn/course-not-found` and `dsh-learn/course-deleting`; a damaged submission keeps its identifier. `dsh-learn/write-failed`, `dsh-learn/storage-unavailable`: still unknown, ask again | Writes `closed_submissions` only when nothing was found. Does not start or wait for a check. Safe to repeat |
+| `resetDraft` | Panel, RPC | `courseId`, `stepId`; `stepVersion`: the current version; `revision`: integer from 0, the draft that was read, 0 without a draft. `languageProfileId` is refused here: it is for code only | `ExerciseView` in its initial form | `dsh-learn/action-not-allowed`: `already-checking`; `attempt-limit` from Task 24 on, never for code and SQL. While an outcome is unknown the panel closes the button. `dsh-learn/draft-conflict` with `current`. `dsh-learn/step-version-outdated`. `dsh-learn/content-unavailable` with `record-newer`. `dsh-learn/invalid-input` | Writes `condition_variants` when a new order is due, then `drafts` with the new `variantId`. A break between the two keeps the earlier draft and its order. A repeat with the same `revision` returns the form already given, not a second order |
+
+The source of truth is linked in Sources.
+
+**Before the diagnostic of an installed course** `submitAnswer` and `resetDraft` answer `dsh-learn/diagnostic-required` (NAV-48); `resolveSubmission` does not check it.
+
+**The answer of this type.** `single-choice`: `optionIds` with one element. `multiple-choice`: `optionIds` in any order. An empty list is `answer-empty`; more than one element for one option, a repeated or a not shown option, or another `kind` is `answer-format`. `rejection.issues` names each violation with its path and reason.
+
+**Refusals in the order of their check.** Each is final, costs no attempt and closes the identifier.
+
+| `rejection.reason` | What the panel does |
+| --- | --- |
+| `not-found` | Offers a new submission with a new identifier |
+| `variant-unknown` | Reads the step again, then a new submission |
+| `step-version-outdated` with `currentStepVersion` | Reads the step again and shows the earlier answer apart |
+| `answer-empty`, `answer-format` with `issues` | Shows the message at the form and changes no indicator |
+| `already-checking` with `activeSubmissionId` | Shows that submission; the choice stays a draft |
+
+The order of all eleven reasons is fixed from the start: `attachment-not-ready` comes with Task 28, `answer-unchanged` with Task 29, `attempt-limit` with Task 24, `review-consent-required` with Task 27 and `practice-unavailable` with Task 32.
+
+**Fields by state.** `accepted` and `checking` carry the snapshot, the earlier `effective` and `warnBeforeSubmit`, and the `budget` with the held place. `graded` adds `attempt` with the result and new `effective`, `budget`, `warnBeforeSubmit` and `metrics`. `failed` has `failureReason` and a free place, and `canRetryCheck` is `false` for formal types. With `rejected` they are `null`: the panel keeps what it shows.
+
+**The result is written once.** If the write is not confirmed, the server keeps the result in memory and repeats the write every 5 seconds (proposal); the submission stays `checking`. A new attempt gets a number one higher than the last number of this version and than the graded attempts of the version and the unreadable submissions of the step together, so a number is never given twice.
+
+**Unknown outcome.** The panel stores the identifier before the request. After an error or a lost connection it asks `resolveSubmission` once by itself, then by «Проверить статус» and, after a broken stream, on `opened`. It erases the identifier only after a known outcome. The overlay comes from Task 11.
+
+**Order and events.** Acceptance, closing, the result, saving and resetting the draft of one course run in one queue, so no identifier is both accepted and closed. The server sends `submission` when the outcome changes, then `progress` when completion or points changed, and `draft` after a reset. The panel reads `resolveSubmission` on `submission`; the program, the course and the library are read again on `progress`. After `course` the step is read again and the counted result, budget and warning follow new rules without touching the choice.
+
+**Lists:** none. The history of attempts belongs to Task 24.
+
+**Used and extended operations.**
+
+- `getStep` (Task 08): this Task fills the exercise of the answer, without the key, in the order of the variant. With `stepVersion` it returns an earlier version.
+- `saveDraft` (Task 12): this Task adds the answer of the choice. An unfilled choice is saved too. Times as in EX-46; the next save waits for the answer to the last one; `dsh-learn/draft-conflict` shows both answers and the learner chooses.
+- `watchChanges` (Task 05): this Task sends `submission`, `progress` and `draft`.
 
 ## Dependencies
 
-- Blocking: [Mark theory as studied and see progress](11-mark-studied-progress.md) supplies score-independent completion rules and C-13 feedback/progress semantics.
-- Already required upstream: [Read a text step](08-text-step.md) supplies the lesson-step surface for the condition and navigation context.
+- Blocking: [Continue where the learner left off](12-continue-where-left.md) supplies the draft, its saving and the restored step.
+- Inherited: [Mark theory as studied and see progress](11-mark-studied-progress.md) supplies progress independent of points, the C-13 parts and the overlay of an unknown outcome; [Read a text step](08-text-step.md) the step with its condition.
+- Consumed by [Prepare a module when the learner starts it](17-prepare-module.md): the same check tests the answers of a prepared exercise.
 
 ## Acceptance Criteria
 
-- [ ] Single and multiple answers follow the task's deterministic rules; ordinary chat does not modify scores (scenario 7).
-- [ ] The maximum, scoring rules and success criterion are visible before submission.
-- [ ] Required, incorrect, check-failed, pending and retained-selection recovery states match the indexed designs.
-- [ ] A technical failure retains the selection and spends no attempt; valid incorrect feedback remains distinguishable from that failure.
-- [ ] A zero-weight exercise gives feedback and marks the step complete on success without changing total points or the course pass threshold (PRD §9.2, §9.5).
+- [ ] Both types are graded by the exact rules, a partial rule included: for correct A and B, choice A gives 1 of 2 without success, A and C gives 0. The browser never receives the key, and a message to a wrong answer does not name the correct option (scenario 7, EX-05, EX-18, EX-19, CHOICE-06–CHOICE-14, CHOICE-17).
+- [ ] Before sending, the learner sees the maximum, the scoring, the success condition and the counted result. An exercise with a maximum of 0 completes the step on success and changes neither the points nor the threshold (EX-02, EX-03, SCORE-11).
+- [ ] Normal, loading, required, checking, incorrect, check-failed and retained-selection states match the indexed boards apart from the deviations named in Scope, with one loading indicator and at least 3:1 contrast of borders, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark. A message about a missing choice changes no points and no next step (EX-45, NAV-46).
+- [ ] A result costs exactly one attempt and a failure none. A double press, a repeated request, a lost answer and a restart of DSH during the check end in one submission with one outcome (EX-28–EX-36, ATT-01–ATT-08).
+- [ ] An unsent choice survives a reload and a restart and costs no attempt. The order of the options survives them too and changes only by «Начать сначала»; an exercise may show a subset (EX-14, CHOICE-10, CHOICE-15, CHOICE-16).
 
 ## Testing
 
-Unit-test both formats, including a defined partial result and a successful zero-weight answer that changes completion but leaves points and threshold unchanged. Use `apply(ctx)` component tests for status and keyboard selection; verify one submission/retry path on the disposable worker stand and run `pnpm run check`.
+- Table-driven tests of the check: both types, exact and partial rule, every subset of A, B and C, a subset with `shownCount`, a maximum of 0.
+- Service tests on a temporary store: each refusal and their order; a repeat with the same and with another answer; resolving before, during and after the check; a late request with a closed identifier; a restart between acceptance and result; a repeated reset; two panels; an unreadable submission, an unreadable draft and a course of a newer plugin; a write of the result that is confirmed only at the second try.
+- A test that no answer of `getStep`, `submitAnswer` or the stream contains the key, a note or a comment before a result.
+- Two presses in a row with the check ending between them: one submission, one attempt.
+- Component tests through `apply(ctx)`: states, keyboard, focus, the unknown outcome and its recovery from `sessionStorage`.
+- On the disposable stand: one path with a wrong and a correct answer, one lost connection during a check, one restart; compare with the `CHOICE` snapshots. Run `pnpm run check`.
 
 ## Out of Scope
 
-[Answer numeric and matching exercises](22-numeric-matching.md) owns those inputs; [Limit and count attempts](24-attempts-limits.md) owns configurable limits and history policy.
+Number and matching belong to [Answer numeric and matching exercises](22-numeric-matching.md), the other formats to Tasks [23](23-other-task-types.md) and [58](58-formulas-random-values.md). Limits and history belong to [Task 24](24-attempts-limits.md), the threshold to [Task 25](25-pass-threshold.md), the last result to [Task 26](26-best-or-last.md), full solutions and disputes to [Task 30](30-solutions-and-corrections.md).
