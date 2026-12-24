@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8 (lines 233–238), §14 (line 536); [diagrams](../../../docs/business-logic/lesson-steps.md#2-схемы): MERM; [text step](../../../docs/business-logic/lesson-steps.md#1-текстовый-шаг-и-общие-правила): STEP-12, STEP-20, STEP-21, STEP-33; contracts [`getStep`](../../../docs/contracts/reading.md#getstep), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep) with [diagrams](../../../docs/contracts/creation-course.md#схема), [`learn_module_write:check`](../../../docs/contracts/creation-course.md#learn_module_writecheck), types [DiagramBlock](../../../docs/contracts/entities/course.md#diagramblock) and [DiagramBlockView](../../../docs/contracts/entities/course.md#diagramblockview); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
+**Sources:** [PRD](../../dsh-learn/prd.md) §8, §14; [diagrams](../../../docs/business-logic/lesson-steps.md#2-схемы): MERM; [text step](../../../docs/business-logic/lesson-steps.md#1-текстовый-шаг-и-общие-правила): STEP-12, STEP-20, STEP-21, STEP-33; contracts [`getStep`](../../../docs/contracts/reading.md#getstep), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep) with [diagrams](../../../docs/contracts/creation-course.md#схема), [`learn_module_write:check`](../../../docs/contracts/creation-course.md#learn_module_writecheck), types [DiagramBlock](../../../docs/contracts/entities/course.md#diagramblock) and [DiagramBlockView](../../../docs/contracts/entities/course.md#diagramblockview); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
 **Designs:** MERMAID
 
@@ -18,7 +18,7 @@
 
 ## Context
 
-[Task 08](08-text-step.md) shows the text of a step; a diagram in it is still nothing but a stored block. The PRD names diagrams and visualisations among the explanations (lines 235 and 536), and the owner asked for Mermaid diagrams of several types (2026-11-11), so their place in the product is settled. [Task 17](17-prepare-module.md) writes the steps of a module and refuses a diagram until this Task opens it.
+[Task 08](08-text-step.md) shows the text of a step; a diagram in it is still nothing but a stored block. The PRD names diagrams and visualisations among the explanations (§8 and §14), and the owner asked for Mermaid diagrams of several types (2026-11-11), so their place in the product is settled. [Task 17](17-prepare-module.md) writes the steps of a module and refuses a diagram until this Task opens it.
 
 ## Goal
 

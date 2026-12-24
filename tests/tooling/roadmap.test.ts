@@ -273,6 +273,16 @@ for (const [index, { file, text }] of files.entries()) {
   })
 }
 
+test('documents that still change are cited by section, not by line', () => {
+  const byLine = /\b(?:prd|technical-design|onboarding|GLOSSARY)\.md#L\d/
+  for (const dir of ['docs/business-logic/', 'docs/contracts/', issues]) {
+    const cited = markdownIn(dir).flatMap((text) =>
+      text.split('\n').filter((line) => byLine.test(line)),
+    )
+    assert.deepEqual(cited, [], dir)
+  }
+})
+
 test('every Task names its own card on the board', () => {
   const cards = files.map(({ text }) => /^\*\*Issue:\*\* #(\d+)$/m.exec(text)?.[1])
   assert.deepEqual(

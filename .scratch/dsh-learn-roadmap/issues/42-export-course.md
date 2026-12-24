@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8.5 (lines 296–315), §9.1.1 (line 349); PRD §11 scenarios 16 (line 441); [technical design](../../dsh-learn/technical-design.md) §4.1 (line 120), §8.2 (line 349); [export rules](../../../docs/business-logic/course-sharing.md#1-экспорт-готового-курса): EXP; [materials](../../../docs/business-logic/materials.md): MAT-103, MAT-115; contracts [export](../../../docs/contracts/reading.md#агент-экспорт-курса) and [`downloadPackage`](../../../docs/contracts/reading.md#downloadpackage), [PackageManifest](../../../docs/contracts/entities/server-only.md#packagemanifest), [write order](../../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда), [limits](../../../docs/contracts/conventions.md#технические-пределы)
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.5, §9.1.1; PRD §11 scenarios 16; [technical design](../../dsh-learn/technical-design.md) §4.1, §8.2; [export rules](../../../docs/business-logic/course-sharing.md#1-экспорт-готового-курса): EXP; [materials](../../../docs/business-logic/materials.md): MAT-103, MAT-115; contracts [export](../../../docs/contracts/reading.md#агент-экспорт-курса) and [`downloadPackage`](../../../docs/contracts/reading.md#downloadpackage), [PackageManifest](../../../docs/contracts/entities/server-only.md#packagemanifest), [write order](../../../docs/contracts/entities/persistence.md#материалы-пакеты-и-среда), [limits](../../../docs/contracts/conventions.md#технические-пределы)
 
 **Designs:** none: this Task has no panel screen.
 

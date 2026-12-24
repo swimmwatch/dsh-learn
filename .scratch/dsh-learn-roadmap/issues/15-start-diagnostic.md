@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §4.3 (lines 87–101); PRD §11 scenarios 2 (line 427); [diagnostic](../../../docs/business-logic/onboarding-and-diagnostic.md#стартовая-диагностика): DIAG, ONB-45, ONB-57, ONB-59, [its states](../../../docs/business-logic/onboarding-and-diagnostic.md#состояния-и-переходы); contracts: [`learn_course_read:diagnostic`](../../../docs/contracts/creation-course.md#learn_course_readdiagnostic), [`learn_learner_write:diagnostic-start`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-start), [`learn_learner_write:diagnostic-update`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-update), [learner data](../../../docs/contracts/entities/learner.md)
+**Sources:** [PRD](../../dsh-learn/prd.md) §4.3; PRD §11 scenarios 2; [diagnostic](../../../docs/business-logic/onboarding-and-diagnostic.md#стартовая-диагностика): DIAG, ONB-45, ONB-57, ONB-59, [its states](../../../docs/business-logic/onboarding-and-diagnostic.md#состояния-и-переходы); contracts: [`learn_course_read:diagnostic`](../../../docs/contracts/creation-course.md#learn_course_readdiagnostic), [`learn_learner_write:diagnostic-start`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-start), [`learn_learner_write:diagnostic-update`](../../../docs/contracts/creation-course.md#learn_learner_writediagnostic-update), [learner data](../../../docs/contracts/entities/learner.md)
 
 **Designs:** none: this Task has no panel screen.
 

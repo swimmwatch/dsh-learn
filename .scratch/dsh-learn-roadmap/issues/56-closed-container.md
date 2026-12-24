@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §9.1.1 (lines 335–352); [technical design](../../dsh-learn/technical-design.md) §3 (lines 43–58), §6, §7; [code practice](../../../docs/business-logic/code-practice.md): ENV-09, ENV-10, ENV-22, ENV-23, ENV-33, CODE-08, CODE-23, CODE-38, LANG-01–LANG-03, LIMIT-01–LIMIT-06, LIMIT-12–LIMIT-15; contracts [execution server](../../../docs/contracts/exercises.md#сервер-выполнения), [container of one check](../../../docs/contracts/exercises.md#контейнер-одной-проверки), [reports of the base languages](../../../docs/contracts/exercises.md#отчёты-базовых-языков); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)
+**Sources:** [PRD](../../dsh-learn/prd.md) §9.1.1; [technical design](../../dsh-learn/technical-design.md) §3, §6, §7; [code practice](../../../docs/business-logic/code-practice.md): ENV-09, ENV-10, ENV-22, ENV-23, ENV-33, CODE-08, CODE-23, CODE-38, LANG-01–LANG-03, LIMIT-01–LIMIT-06, LIMIT-12–LIMIT-15; contracts [execution server](../../../docs/contracts/exercises.md#сервер-выполнения), [container of one check](../../../docs/contracts/exercises.md#контейнер-одной-проверки), [reports of the base languages](../../../docs/contracts/exercises.md#отчёты-базовых-языков); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)
 
 **Designs:** none: this Task has no panel screen.
 
