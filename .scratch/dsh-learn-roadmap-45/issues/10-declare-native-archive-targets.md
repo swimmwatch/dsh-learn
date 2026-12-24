@@ -6,7 +6,7 @@
 
 **Group:** 3 (continuation after the native build in 09).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshot paths: N/A. Keep the existing placeholder unchanged.
 
@@ -24,6 +24,12 @@
 
 ## Acceptance criteria
 
-- [ ] `pnpm run check:package` from clean build output produces and verifies one archive containing the actual Host, Client and `./types` targets and metadata, not the fixture or protocol copy.
-- [ ] Metadata test verifies the new declared targets. `pnpm run check` and frozen install pass without modifying the lockfile. No stand, fixture implementation or product runtime check.
-- [ ] Document the native pinned recipe and its observed failure modes. Once verified, close the remaining criteria in 09 and 03 on the Task branch.
+- [x] `pnpm run check:package` from clean build output produces and verifies one archive containing the actual Host, Client and `./types` targets and metadata, not the fixture or protocol copy.
+- [x] Metadata test verifies the new declared targets. `pnpm run check` and frozen install pass without modifying the lockfile. No stand, fixture implementation or product runtime check.
+- [x] Document the native pinned recipe and its observed failure modes. Once verified, close the remaining criteria in 09 and 03 on the Task branch.
+
+## Comments
+
+- 2026-12-24 — Integrated `caab72c` and `8b14d25` (three implementation files, +46/−8). Clean `check:package` printed `dsh-learn-0.0.0.tgz is complete`, exit 0. Existing archive inspection verified one archive with 11 files, all built targets present, and no fixture or protocol copy. `./client` remains a string, and the product publishes no Remote exports.
+- 2026-12-24 — `pnpm run check`: 136 regular and 26 offline stand tests, exit 0. Frozen install passed before and after the protocol copy in the ticket worktree and on the Task branch with the copy; the lockfile was unchanged. The range diff check passed. No live stand, product runtime or model ran.
+- 2026-12-24 — Independent Standards and Spec review covered only `1dbe0d1...caab72c`. No critical or major findings. Fixed the sole minor in `8b14d25`: the metadata test now requires `types` before `default` for both exports. Swapping either pair failed the test, and restoring each made it pass. No second review was needed for the minor. The remaining group 3 criteria in 09 and 03 are resolved.
