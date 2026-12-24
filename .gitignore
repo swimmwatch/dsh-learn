@@ -17,6 +17,10 @@
 !/.scratch/*/issues/*.md
 !/.scratch/dsh-learn-roadmap/screens.md
 
+# Task 03 reproducible harness and numeric summary; raw synthetic captures stay local.
+!/.scratch/dsh-learn-roadmap-03/evidence.mjs
+!/.scratch/dsh-learn-roadmap-03/live-summary.csv
+
 # Design evidence cited by DESIGN.md and the design package (Penpot 2066-2083)
 !/.scratch/design-preparation-2026-11-17/accessibility-audit-2066.md
 !/.scratch/design-preparation-2026-11-17/affected-audit-2074.json
