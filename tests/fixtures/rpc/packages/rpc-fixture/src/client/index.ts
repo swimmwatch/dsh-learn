@@ -2,6 +2,9 @@ import type { apply as applyGateway } from '@deepseek-ai/dsh-api-gateway/client'
 
 import contribution from '../../lib/typert.remote-client.js'
 
+// Package dependencies in dsh.client.inject do not inject Cordis services.
+export const inject = ['remote']
+
 /**
  * Mount the generated methods for the life of this Client plugin.
  * @param ctx - Native Client context supplied by the Web loader.

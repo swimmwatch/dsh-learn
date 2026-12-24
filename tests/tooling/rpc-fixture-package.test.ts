@@ -96,6 +96,8 @@ function verifyFixture(archive: Map<string, Buffer>): void {
   ])
   // The generated Web entry intentionally bundles the pure protocol leaf, not the Host root.
   const client = contents(archive, 'lib/client.js')
+  assert.match(client, /^\s*inject: \(\) => inject,?$/m)
+  assert.match(client, /\b(?:var|const) inject = \["remote"\]/)
   const bundledDsh = [...client.matchAll(/^\/\/ .*node_modules\/(@deepseek-ai\/\S+)$/gm)]
   assert.deepEqual(
     bundledDsh.map((match) => match[1]),
