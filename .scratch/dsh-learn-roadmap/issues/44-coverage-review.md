@@ -10,7 +10,7 @@
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §1 (lines 8–20), §2 (lines 21–53), §2.1 (lines 23–32), §2.2 (lines 33–44), §2.3 (lines 45–53), §11 (lines 422–456), §12 (lines 457–468), §14 (lines 483–571); [technical design](../../dsh-learn/technical-design.md), all sections; [business logic](../../../docs/business-logic/README.md) with the [decisions of the owner](../../../docs/business-logic/README.md#решения-владельца), the [Tasks and their rules](../../../docs/business-logic/README.md#задачи-и-правила) and the [open questions](../../../docs/business-logic/owner-questions.md); [catalogue of operations](../../../docs/contracts/operations.md) and [checks on a running DSH](../../../docs/contracts/README.md#что-проверить-на-работающем-dsh); [map](../map.md), [screens](../screens.md); the merged Tasks with their pull requests
+**Sources:** [PRD](../../dsh-learn/prd.md) §1, §2, §2.1, §2.2, §2.3, §11, §12, §14; [technical design](../../dsh-learn/technical-design.md), all sections; [business logic](../../../docs/business-logic/README.md) with the [decisions of the owner](../../../docs/business-logic/README.md#решения-владельца), the [Tasks and their rules](../../../docs/business-logic/README.md#задачи-и-правила) and the [open questions](../../../docs/business-logic/owner-questions.md); [catalogue of operations](../../../docs/contracts/operations.md) and [checks on a running DSH](../../../docs/contracts/README.md#что-проверить-на-работающем-dsh); [map](../map.md), [screens](../screens.md); the merged Tasks with their pull requests
 
 **Designs:** none: this Task has no panel screen.
 

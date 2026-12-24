@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §5.2 (lines 125–132), §13 (lines 469–482); [processing rules](../../../docs/business-logic/materials.md#правила-обработки): MAT-26–MAT-30, MAT-33–MAT-38, MAT-43, MAT-106–MAT-112, MAT-138, MAT-143, MAT-158, MAT-160, MAT-167; [data transfer and consent](../../../docs/business-logic/materials.md#передача-данных-и-согласие): MAT-95–MAT-101, MAT-131–MAT-133, MAT-136; [processing environment](../../../docs/business-logic/materials.md#среда-обработки-материалов): MENV-19; [knowledge base](../../../docs/business-logic/materials.md#база-знаний-курса): KB-16, KB-17; contracts in [materials and processing](../../../docs/contracts/creation-materials.md), [order of one part](../../../docs/contracts/entities/materials.md#processingpartrecord)
+**Sources:** [PRD](../../dsh-learn/prd.md) §5.2, §13; [processing rules](../../../docs/business-logic/materials.md#правила-обработки): MAT-26–MAT-30, MAT-33–MAT-38, MAT-43, MAT-106–MAT-112, MAT-138, MAT-143, MAT-158, MAT-160, MAT-167; [data transfer and consent](../../../docs/business-logic/materials.md#передача-данных-и-согласие): MAT-95–MAT-101, MAT-131–MAT-133, MAT-136; [processing environment](../../../docs/business-logic/materials.md#среда-обработки-материалов): MENV-19; [knowledge base](../../../docs/business-logic/materials.md#база-знаний-курса): KB-16, KB-17; contracts in [materials and processing](../../../docs/contracts/creation-materials.md), [order of one part](../../../docs/contracts/entities/materials.md#processingpartrecord)
 
 **Designs:** none: this Task has no panel screen.
 

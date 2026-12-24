@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8.1 (lines 239–265, quoting 258–260); PRD §11 scenarios 20 (line 445); [quoting rules](../../../docs/business-logic/lesson-steps.md#5-цитирование-в-черновик-чата): QUOTE; [addressing the teacher](../../../docs/business-logic/teacher-help.md#обращение-к-преподавателю): TEACH-04, TEACH-05, TEACH-08, TEACH-09; contracts [quote in the chat](../../../docs/contracts/reading.md#цитата-в-чат), [QuoteReference](../../../docs/contracts/entities/course.md#quotereference), [actions without an operation](../../../docs/contracts/operations.md#действия-без-операции); [handoff Note 4](../../design-workflow-2026-11-12/final-handoff.md#handoff-note-4) (lines 191–202); [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.1 (lines 239–265, quoting 258–260); PRD §11 scenarios 20; [quoting rules](../../../docs/business-logic/lesson-steps.md#5-цитирование-в-черновик-чата): QUOTE; [addressing the teacher](../../../docs/business-logic/teacher-help.md#обращение-к-преподавателю): TEACH-04, TEACH-05, TEACH-08, TEACH-09; contracts [quote in the chat](../../../docs/contracts/reading.md#цитата-в-чат), [QuoteReference](../../../docs/contracts/entities/course.md#quotereference), [actions without an operation](../../../docs/contracts/operations.md#действия-без-операции); [handoff Note 4](../../design-workflow-2026-11-12/final-handoff.md#handoff-note-4); [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components
 
 **Designs:** C-07, C-08: the quote and its menu item; there is no full screen.
 

@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8.4 (lines 290–295); PRD §11 scenarios 13 (line 438); [technical design](../../dsh-learn/technical-design.md) §4.3 (lines 142–168), §4 (lines 86–113); [agent actions](../../../docs/business-logic/plan-and-modules.md#действия-агента-с-курсами): AGENT; [course structure](../../../docs/business-logic/course-structure.md#правила-кто-и-как-меняет): COURSE-07–COURSE-09, COURSE-47–COURSE-53, COURSE-59–COURSE-73, COURSE-95–COURSE-98, COURSE-101, COURSE-103, COURSE-104; [teacher help](../../../docs/business-logic/teacher-help.md): TEACH-40–TEACH-58, TEACH-68, TEACH-69; contracts: [agent tools](../../../docs/contracts/tools.md), [confirmations](../../../docs/contracts/conventions.md#подтверждения), [unreadable records](../../../docs/contracts/entities/persistence.md#что-видно-если-запись-не-читается)
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.4; PRD §11 scenarios 13; [technical design](../../dsh-learn/technical-design.md) §4.3, §4; [agent actions](../../../docs/business-logic/plan-and-modules.md#действия-агента-с-курсами): AGENT; [course structure](../../../docs/business-logic/course-structure.md#правила-кто-и-как-меняет): COURSE-07–COURSE-09, COURSE-47–COURSE-53, COURSE-59–COURSE-73, COURSE-95–COURSE-98, COURSE-101, COURSE-103, COURSE-104; [teacher help](../../../docs/business-logic/teacher-help.md): TEACH-40–TEACH-58, TEACH-68, TEACH-69; contracts: [agent tools](../../../docs/contracts/tools.md), [confirmations](../../../docs/contracts/conventions.md#подтверждения), [unreadable records](../../../docs/contracts/entities/persistence.md#что-видно-если-запись-не-читается)
 
 **Designs:** none: this Task has no panel screen.
 

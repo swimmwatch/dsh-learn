@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §9.1 (lines 318–334, 341), §10 (line 420); [data exercises](../../../docs/business-logic/code-practice.md#задача-на-данные): DATA; [numbers and strings](../../../docs/business-logic/exercises.md#числовой-ответ): NUM-01–NUM-17, TEXT-01–TEXT-09, EX-02, EX-14; contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
+**Sources:** [PRD](../../dsh-learn/prd.md) §9.1, §10; [data exercises](../../../docs/business-logic/code-practice.md#задача-на-данные): DATA; [numbers and strings](../../../docs/business-logic/exercises.md#числовой-ответ): NUM-01–NUM-17, TEXT-01–TEXT-09, EX-02, EX-14; contracts [answers by type](../../../docs/contracts/exercises.md#ответ-по-типам-заданий), [results by type](../../../docs/contracts/exercises.md#результат-по-типам-заданий), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile), [`learn_module_write:step`](../../../docs/contracts/creation-course.md#learn_module_writestep); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
 **Designs:** C-12
 
