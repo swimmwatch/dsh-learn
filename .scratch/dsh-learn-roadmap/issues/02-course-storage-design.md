@@ -6,7 +6,7 @@
 
 **Issue:** #12
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -278,3 +278,6 @@ All synthetic homes, runtime caches, databases, sidecars and generated course fi
   - **Same-reviewer targeted check against `d9c58fa`.** Standards closed 1 major and 2 minor; Spec closed 2 major and 1 minor. Both found no remaining blockers on the changed lines. [Decision 1](#decided-by-dot) and the [ADR](../../../docs/adr/0001-course-storage-and-recovery.md) now use 2,000 Unicode code points; the ADR distinguishes the observed Linux fixture from unverified product and platform behavior. Historical preparation facts are marked as such. No new full review or runtime probes.
   - **Checks.** `pnpm run check` exited 0: type coverage 99.82% and 100%; Markdown 48 files, 0 issues; format and build passed; 131 tests and 26 offline stand tests passed. Changed local links and section anchors resolve; no new line-number ranges or changes to PR 79 citations. `git diff --check` and commitlint for the full commit message and range from `origin/main` passed. Package, live product and lasting stand checks do not apply.
   - **Outcome.** The review is clean. Status remains `claimed`; Dot confirms before the pull request step. No pull request or merge in this step.
+- 2026-12-24 — Resolution for [PR #81](https://github.com/swimmwatch/dsh-learn/pull/81), closing issue #12. Fresh main base `78ba0afb97dec54e3092f1bc3d0af9a50d5c29e9` was already integrated. At initial PR head `9821cc159e11732b472759c680a07788032fa21d`, `pnpm run check` exited 0 (131 tests, 26 offline stand tests, 0 Markdown issues); `git diff --check`, full messages and range commitlint passed. The [initial CI run](https://github.com/swimmwatch/dsh-learn/actions/runs/51658327130) passed Linux, macOS, Windows, package and commits. This resolution commit requires all five checks again on its exact head before merge.
+  - **Review and decisions.** The same reviewers closed all 3 major and 3 minor findings, with no critical findings or remaining blockers. The seven [Decided by Dot](#decided-by-dot) decisions remain unchanged: threshold by Unicode code points; retain published history; clean only proven remnants; no default profile fallback; refuse mutation on unknown ownership; preserve unreadable attempts without counting them; recover and retry by the deciding record. They are not separate owner approvals.
+  - **Verification boundary.** Markdown-only design, downstream contracts and tracker; local package, product and lasting stand checks do not apply. CI package is still required. Existing [Linux native fixtures and measurements](#design-evidence) do not verify final schemas, end-to-end startup, packaged update, chat deletion, power loss or native locks on macOS and Windows. No new runtime probes.
