@@ -50,7 +50,7 @@ After one consent DSH Learn installs, starts, checks, updates, repairs and remov
 | MENV-08, MAT-52, MAT-57 | Without the environment the plugin works and a course can be created: ready text and search by words. The agent says what stays unread, that the search is worse and what installing would change. |
 | MENV-18 | Local by default; Docker is one way of installation, not a condition |
 | MENV-19, MAT-37 | A missing or broken environment leads to an offer to install or repair it, never to a cloud service |
-| MENV-09, KB-16 | The choice can be changed in any chat. As soon as both parts are ready the server builds the bases of drafts, and of courses that did not wait for one, by itself ([Task 47](47-course-knowledge-base.md)). For other active courses and unread parts the agent only offers it |
+| MENV-09, KB-16 | The choice can be changed in any chat. As soon as both parts are ready the server builds the bases of drafts, of installed courses (from Task 43 on) and of courses that did not wait for one, by itself ([Task 47](47-course-knowledge-base.md)). For other active courses and unread parts the agent only offers it |
 | MENV-10 | On a failure the agent names the part and the reason and offers the repair, which starts only after consent |
 | MENV-11 | An update runs on request after the changes were shown. The earlier version works until the new one was checked. The points of Qdrant are carried into a new folder while the old server answers, which needs twice the space for that time |
 | MENV-12 | Removal is confirmed with a button after the list of courses that lose their base and the space that is freed. Programs, models and bases go; materials, results, lessons and the code environment stay |

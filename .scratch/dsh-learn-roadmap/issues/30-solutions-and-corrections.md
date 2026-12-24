@@ -138,7 +138,7 @@ Full descriptions, the source of truth: [`learn_solution_read:full-solution`](..
 **Used and extended operations.**
 
 - `learn_proposal_confirm` ([Task 16](16-plan-from-sources.md)): the parts `check` and `regrade`, two questions with their own buttons, and the two application orders above.
-- `learn_module_write:step`, `learn_module_write:check` ([Task 17](17-prepare-module.md), kinds of change in Task 19): the draft `check-correction` for a dispute. Condition, form and points must equal the published ones. For an open work the check runs the samples on the default model of DSH, so the agent names its provider and model first if the provider is not that of the chat (MOD-48). The draft is refused by `learn_content_propose:edit`, because the learner must also see the attempts that the wrong check graded.
+- `learn_module_write:step`, `learn_module_write:check` ([Task 17](17-prepare-module.md), kinds of change in Task 19): the draft `check-correction` for a dispute. Condition, form and points must equal the published ones. For an open work the check runs the samples on the default model of DSH, without a separate consent (MOD-48). The draft is refused by `learn_content_propose:edit`, because the learner must also see the attempts that the wrong check graded.
 - `learn_content_propose:edit` (Task 19): formatting and new conditions found during a dispute.
 - `learn_step_read:step`, `learn_step_read:attempts` (Tasks 20 and 24): condition, criteria, submitted answer and result, never the key.
 - `listAttempts` (Task 24): the reviewed attempt in the history.

@@ -46,7 +46,7 @@ A learner who enabled practice with code gets, in a prepared module, programming
 | GENX-04 | The reference solution passes every test on this environment before the exercise is ready, and the names in the report are the named ones |
 | GENX-05, GENX-13 | For each language at least one other correct solution passes, and at least one wrong one runs and fails a test. The starter code does not pass. |
 | GENX-14 | The reference solution needs at most half of the time limit of the exercise. Building counts, because an exceeded limit costs the learner an attempt |
-| GENX-06, MOD-27–MOD-29 | After the first failed check at most two automatic corrections per exercise. Then cause and options; a request of the learner to go on gives two more |
+| GENX-06, MOD-27–MOD-29 | After the first failed check at most two automatic corrections per exercise. Then cause and options; a request of the learner to go on starts the count again |
 | GENX-07, MOD-30 | Runs of the preparation are not attempts and change no points |
 | GENX-08, MOD-13 | Before publication choice, environment and profiles are read again. If they no longer fit, the whole module is not published |
 | GENX-09, PLAN-28 | If the goal cannot be reached without code, the agent says so and agrees on goal, formats or enabling the environment |
@@ -118,7 +118,7 @@ No new table. The strict forms that this Task adds ([rule of the map](../map.md#
 This Task owns no operation. It fills in the parts of these that need the engine:
 
 - `learn_profile_read:practice` (Task 14): the agent reads choice, environment and `languages` before it writes a plan, a module and an exercise.
-- `learn_preview:preparation` (Task 17): `failedChecks` with `practice-not-enabled`, `language-unsupported` and `environment-not-ready` by the table above. Nothing is written and no money is spent.
+- `learn_preview:preparation` (Task 17): `failedChecks` with `practice-not-enabled`, `language-unsupported` and `environment-not-ready` by the table above. Nothing is written.
 - `learn_module_write:step` (Task 17): the task `code`, table below. New error `dsh-learn/practice-unavailable` with `reason`: the agent takes an exercise without the engine within the plan, or ends with `fail`.
 - `learn_module_write:lesson` (Task 17): unchanged.
 - `learn_module_write:check` (Task 17): the check `code`. New error `dsh-learn/practice-unavailable`: no report is written and no correction is counted. A repeat with the same content and profiles returns the stored report; a second call joins the running one, so there is no second run. If the call is interrupted, the check runs to its end and stores the report, which the repeat returns; a stop of the operation cancels the runs that have not started.
