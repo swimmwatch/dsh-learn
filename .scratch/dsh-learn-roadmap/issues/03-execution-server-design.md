@@ -232,3 +232,4 @@ The recorded machine was Ubuntu 24.04 amd64, 24 cores, 31 GB RAM, Engine 29.10.2
 ## Comments
 
 - 2026-12-24 — Claim in `dsh-learn-roadmap-03 spec` from base `3b01c4c6acbeab8577a4d5539ee5e88db8ba9a1c`. The first attempt from `9cc8bf7` stopped before push because PR #83 updated `WORKFLOW.md` on `origin/main`.
+- 2026-12-24 — Design commit `9c1708696945c191d12d9ad823663a52a0b7bba6`: [technical design](../../dsh-learn/technical-design.md#3-состав-устанавливаемой-сборки), [execution contract](../../../docs/contracts/exercises.md#сервер-выполнения), and [design evidence](#design-evidence). Offline archive check: 79 reports, 0 mismatches; 22 trial records tracked, nine representative outcomes checked. `pnpm run check`: 131 project tests and 26 offline stand-helper tests passed; `git diff --check` passed. Docker runs, production limits, IPC and platform acceptance remain unverified. Next: separate independent review.
