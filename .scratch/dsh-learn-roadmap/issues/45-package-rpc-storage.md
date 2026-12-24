@@ -6,7 +6,7 @@
 
 **Issue:** #13
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [technical design](../../dsh-learn/technical-design.md) §4.1 (lines 114–130), §4.2 (lines 131–141); contract conventions: [names](../../../docs/contracts/conventions.md#имена), [public types](../../../docs/contracts/conventions.md#публичные-типы), [formats](../../../docs/contracts/conventions.md#форматы-значений), [input checks](../../../docs/contracts/conventions.md#проверка-входа), [access](../../../docs/contracts/conventions.md#доступ), [errors](../../../docs/contracts/conventions.md#ошибки), [details of errors](../../../docs/contracts/conventions.md#подробности-ошибок), [compatibility](../../../docs/contracts/conventions.md#совместимость-и-версии); [README](../../../README.md#layout) "Layout"; `package.json`, `scripts/build.ts`, `tsconfig*.json`, `vitest.config.ts`; published packages `@deepseek-ai/dsh-typert-generator` and `@deepseek-ai/dsh-typert-protocol` `0.3.0-rc.4`; [trial of typed RPC](../../../docs/research/typed-rpc-and-streams.md)
 
@@ -115,3 +115,7 @@ Generated files are neither edited nor committed.
 ## Out of Scope
 
 The store and its schemas belong to [Store courses safely](54-safe-storage.md), files and recovery to [Write a course and recover after a failure](60-write-and-recover.md), every operation of the product, the stream of changes and the library screen to [Task 05](05-course-library.md). HTTP routes start with [Read a text step](08-text-step.md), tools and skills with [Give the agent tools to read and change courses](13-agent-course-tools.md).
+
+## Comments
+
+- 2026-12-24 — Claimed in `dsh-learn-roadmap-45 spec` on `task-dsh-learn-roadmap-45` from base `7f40af58aaf524422631d6bf09dbccd3a750f410` (`origin/main`).
