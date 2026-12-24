@@ -4,7 +4,7 @@
 
 **Blocked by:** 45
 
-**Issue:** #TBD
+**Issue:** #85
 
 **Status:** needs-triage
 
@@ -47,6 +47,7 @@ Every later Task that writes code knows, before it starts, which folder and laye
   - **Template.** Its headings are those the skill `pr` writes, so a Session writes one version: Summary (what changes for the learner or the developer, `Closes #<issue>`), Evidence (how it was checked, with actual output; screenshots in light and dark for a changed interface), Merge Danger (risk and the way back), then the present checklist, which also names the changelog. Sections that do not apply are removed, not filled with "n/a".
   - **`CHANGELOG.md`** in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) (owner, 2026-12-25), with `## [Unreleased]` and the sections Added, Changed, Deprecated, Removed, Fixed and Security. An entry says in English what changes for the learner or the user of the package and gives the number of the pull request; internal refactoring, tests, documents and tracker files need none. Versions follow Semantic Versioning; at a release `Unreleased` becomes the version with its date. Releases themselves stay deferred.
   - **Changelog check** in CI, in Node and without Danger: a pull request that changes package contents fails without a change of `CHANGELOG.md` under `## [Unreleased]`. Package contents are derived from the package manifest: the manifest itself and each entry of its `files`, a glob widened to its folder and the built `lib/` mapped to its source `src/`. The label `changelog: skip` exempts a pull request whose body gives the reason. The job runs on `opened`, `synchronize`, `reopened`, `edited`, `labeled` and `unlabeled`, and reads the labels from the API rather than the event, so a manual re-run sees the current ones.
+  - **WORKFLOW.md** gets one line in "Pull request and merge" with the pull request of this Task (owner, 2026-12-25): "A pull request that changes the package contents adds an entry under `## [Unreleased]` of `CHANGELOG.md`, or carries the label `changelog: skip` with its reason in the body; the CI job checks it."
   - **Two parallel Tasks.** `CHANGELOG.md` gets `merge=union` in `.gitattributes`. Both entries survive the local merge of `origin/main` that the route makes before every merge; the check fails when `## [Unreleased]` holds a section heading twice, which union can produce. GitHub's own merge does not need the driver, because the route merges only after the Task branch has taken the current main without conflict; whether GitHub applies `merge=union` itself is not verified.
   - **Different from the gateway on purpose:** texts in English, the project rule; no YouTrack, no support branches, no approval by a second developer.
 - **Open.** Whether the generator accepts `@Remote` methods on more than one service class is checked on Task 45's build before the RPC layer is drawn.

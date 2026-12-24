@@ -88,7 +88,7 @@ After every step of this route and after every ticket group of step 5, Dot sends
 8. **Lasting stand** (`<id> build`, no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
 9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
 
-**Document Tasks** (stage 0 and Task 44) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
+**Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
 ## Route: small Task
 
