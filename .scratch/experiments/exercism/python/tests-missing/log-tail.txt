@@ -1,0 +1,13 @@
+ERROR: file or directory not found: /solution/probe_test.py
+
+============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-8.4.2, pluggy-1.6.0
+cachedir: /tmp/python_cache_dir
+rootdir: /opt/test-runner
+configfile: pytest.ini
+plugins: subtests-0.14.2
+collected 0 items
+
+---------------------------- generated results.json ----------------------------
+============================ no tests ran in 0.08s =============================
+PROBE exit=0 peak=29818880 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=16 tmp_files=8

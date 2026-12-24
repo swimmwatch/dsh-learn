@@ -1,0 +1,6 @@
+{
+	"status": "error",
+	"version": 3,
+	"message": "unicode: /usr/local/go/pkg/tool/linux_amd64/vet: signal: killed\n\nruntime: /usr/local/go/pkg/tool/linux_amd64/vet: signal: killed\n\nPASS\n\nok  \tprobe\t0.005s\n'/usr/local/go/bin/go test --short --json .' returned exit code 1: exit status 1\n=== RUN   TestDescribe\n\n=== RUN   TestDescribe/open_zero\n\n--- PASS: TestDescribe/open_zero (0.00s)\n\n--- PASS: TestDescribe (0.00s)\n\n=== RUN   TestDescribeHidden\n\n=== RUN   TestDescribeHidden/hidden_negative\n\n--- PASS: TestDescribeHidden/hidden_negative (0.00s)\n\n=== RUN   TestDescribeHidden/hidden_large\n\n--- PASS: TestDescribeHidden/hidden_large (0.00s)\n\n--- PASS: TestDescribeHidden (0.00s)\n\n=== RUN   TestOpenPositive\n\n--- PASS: TestOpenPositive (0.00s)\n",
+	"tests": null
+}

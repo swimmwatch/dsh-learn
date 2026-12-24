@@ -1,0 +1,34 @@
+{
+  "status": "fail",
+  "tests": [
+    {
+      "name": "Probe > open zero",
+      "status": "fail",
+      "message": "TypeError: (0 , _probe.describe) is not a function",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden negative",
+      "status": "fail",
+      "message": "TypeError: (0 , _probe.describe) is not a function",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden large",
+      "status": "fail",
+      "message": "TypeError: (0 , _probe.describe) is not a function",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > open positive",
+      "status": "fail",
+      "message": "TypeError: (0 , _probe.describe) is not a function",
+      "output": null,
+      "test_code": null
+    }
+  ],
+  "version": 3
+}

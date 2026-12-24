@@ -1,0 +1,6 @@
+{
+	"status": "error",
+	"version": 3,
+	"message": "panic: runtime error: slice bounds out of range [3:0]\n\ngoroutine 1 [running]:\nprobe.init()\n\t/solution/probe.go:3 +0x9\nFAIL\tprobe\t0.004s\n",
+	"tests": []
+}

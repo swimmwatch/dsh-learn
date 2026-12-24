@@ -1,0 +1,10 @@
+volume ready in 889 ms, idle 111.4MiB / 30.77GiB 6333/tcp -> 127.0.0.1:32768
+volume wrote 6000
+volume query p50 6.9 err undefined count 6000 state running 206.7MiB / 30.77GiB
+volume stop 307 ms
+full disk 48 MB ready in 708 ms, idle 111.4MiB / 30.77GiB 6333/tcp -> 127.0.0.1:32769
+full disk 48 MB write failed after 1900 | 500 {"status":{"error":"Service internal error: No space left on device: WAL buffer size exceeds available disk space"},"time":0.013042722}
+full disk 48 MB query p50 3.7 err undefined count 1900 state running 209.6MiB / 30.77GiB
+drop collection: true
+new collection after drop: true
+full disk 48 MB stop 315 ms

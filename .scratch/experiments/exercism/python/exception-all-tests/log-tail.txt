@@ -1,0 +1,16 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-8.4.2, pluggy-1.6.0
+rootdir: /solution
+plugins: subtests-0.14.2
+collected 4 items
+
+../../solution/probe_test.py FFFF                                        [100%]
+
+---------------------------- generated results.json ----------------------------
+=========================== short test summary info ============================
+FAILED ../../solution/probe_test.py::ProbeTest::test_open_zero - KeyError: 'm...
+FAILED ../../solution/probe_test.py::ProbeTest::test_hidden_negative - KeyErr...
+FAILED ../../solution/probe_test.py::ProbeTest::test_hidden_large - KeyError:...
+FAILED ../../solution/probe_test.py::ProbeTest::test_open_positive - KeyError...
+============================== 4 failed in 0.10s ===============================
+PROBE exit=0 peak=29782016 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=4 out_files=2 tmp_kib=0 tmp_files=1

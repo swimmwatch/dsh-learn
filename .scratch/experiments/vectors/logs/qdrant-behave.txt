@@ -1,0 +1,24 @@
+listening sockets                  127.0.0.1:40363
+no key /collections                401
+bad key                            401
+good key                           200
+no key /healthz                    200
+no key /readyz                     200
+no key /livez                      200
+no key /                           200
+no key /metrics                    401
+no key /telemetry                  401
+no key /dashboard                  401
+config mode / dir mode             ["600","700"]
+key visible in process args        false
+version                            1.21.0
+second server, same port           STARTED
+second server, same data           STARTED on the same data directory
+killed round 1                     {"acked":150,"foundAfterRestart":200,"lostAcked":0,"corrupted":0,"restartMs":504,"afterRepeat":1300}
+killed round 2                     {"acked":400,"foundAfterRestart":450,"lostAcked":0,"corrupted":0,"restartMs":767,"afterRepeat":1300}
+killed round 3                     {"acked":800,"foundAfterRestart":800,"lostAcked":0,"corrupted":0,"restartMs":588,"afterRepeat":1300}
+server down                        TypeError: fetch failed / ECONNREFUSED in 1 ms
+data q120 opened by qdrant         count 1300, nearest to #7 is #7
+data qdrant opened by q120         count 1300, nearest to #7 is #7
+data q119 opened by qdrant         count 1300, nearest to #7 is #7
+damaged collection file            does not start: llection/src/collection/mod.rs at line 264: Can't read collection config due to Service internal error: Json error: expected value at line 1 column 1 at <work>/run/b/storage/collections/g1 

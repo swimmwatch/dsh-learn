@@ -1,0 +1,2 @@
+Killed
+PROBE exit=137 peak=20971520 low 0 high 0 max 35 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 0 out_kib=0 out_files=1 tmp_kib=0 tmp_files=1

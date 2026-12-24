@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@deepseek-ai/dsh-typert-protocol": [
+        "../protocol-build-only/lib/types/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/host/**/*.ts"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "image": "exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4",
+  "user": "65534:65534",
+  "env": {
+    "NODE_OPTIONS": "--max-old-space-size=4096"
+  },
+  "seconds": 8.1,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 0,
+  "oomKilled": false,
+  "memoryLimitMiB": 1024,
+  "runner": "PROBE exit=0 peak=423657472 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=61084 out_files=4541 tmp_kib=1156 tmp_files=280",
+  "resultsJson": true
+}

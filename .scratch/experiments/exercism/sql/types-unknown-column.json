@@ -1,0 +1,11 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "SELECT town FROM t",
+  "seconds": 0.3,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 82,
+  "oomKilled": false,
+  "prepared": "",
+  "rows": [],
+  "stderr": "Error in 6th command line argument: no such column: town\n"
+}

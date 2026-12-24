@@ -1,0 +1,548 @@
+{
+  "metadata": {
+    "file_suffix": "pdf",
+    "producer": {
+      "name": "mineru",
+      "version": "4.5.0"
+    },
+    "document": {
+      "title": "ru_scan",
+      "created_at": "2026-12-24T11:16:57Z",
+      "modified_at": "2026-12-24T11:16:57Z",
+      "page_count": 5,
+      "page_count_kind": "physical"
+    }
+  },
+  "extensions": {
+    "mineru": {
+      "tier": "basic",
+      "parse_mode": "ocr"
+    },
+    "docvortex_layout": {
+      "version": 1,
+      "pages": [
+        {
+          "page_idx": 0,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 1,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 2,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 3,
+          "width_pt": 595,
+          "height_pt": 842
+        },
+        {
+          "page_idx": 4,
+          "width_pt": 595,
+          "height_pt": 842
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.097,
+            0.103,
+            0.9,
+            0.192
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".     ,.        ,;    ,   ,,  ,  ,   ,,       ,"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [
+            0.098,
+            0.199,
+            0.899,
+            0.253
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",   ,  ,, ,     ,      .."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "bbox": [
+            0.098,
+            0.26,
+            0.898,
+            0.314
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",  ,   ,   .,  :      .  !,       ,    ."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 3,
+          "bbox": [
+            0.097,
+            0.321,
+            0.9,
+            0.446
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",     ,   , —   , -       ., - ,   ,  , ,  , , ,.   , ,    ,    : ,,  !      .   , ,  !."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 4,
+          "bbox": [
+            0.097,
+            0.453,
+            0.903,
+            0.775
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",   ,       !;   .      ,   ,,  ,  ,   .  !  ,  ,,   ,       .:   ,       ,,        ,,  ,   .,  ,  ,,.    , , ,    ,,   ,      .,  ,     , ,   ,,          .,   ,    ?  , .,            .    ,,,    ,      .    ,,         ."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 1,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.097,
+            0.103,
+            0.482,
+            0.334
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ", —,   , -.  , ,    ,  .,,    -.. ,   ,,    ,..., . , -,,      ."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [
+            0.097,
+            0.342,
+            0.483,
+            0.538
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",   -.,   .:. , ?,  ..      -,  , ,,  ,  -,  ,"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "bbox": [
+            0.097,
+            0.546,
+            0.483,
+            0.723
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": "-,.  -,,   ,,       ;,,."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 3,
+          "bbox": [
+            0.097,
+            0.732,
+            0.483,
+            0.926
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".    ,.      :.    ,    -, ,.     ,, ,,, ,      ..  -,   ,     ,.   ?   ?"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 4,
+          "bbox": [
+            0.517,
+            0.103,
+            0.898,
+            0.137
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ". , , :?"
+            }
+          ],
+          "continues_prev": true
+        },
+        {
+          "type": "text",
+          "index": 5,
+          "bbox": [
+            0.516,
+            0.145,
+            0.902,
+            0.235
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",  ,.,.."
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 6,
+          "bbox": [
+            0.517,
+            0.243,
+            0.902,
+            0.403
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ",  .  ,  ,  -,  ..    , -   ,,   , ,,, . A -  ! ?   -,    ,, ,   ."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 2,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.101,
+            0.102,
+            0.866,
+            0.12
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".     ."
+            }
+          ]
+        },
+        {
+          "type": "table",
+          "index": 2,
+          "bbox": [
+            0.102,
+            0.153,
+            0.897,
+            0.383
+          ],
+          "content": [
+            {
+              "type": "table_caption",
+              "index": 1,
+              "bbox": [
+                0.12,
+                0.128,
+                0.56,
+                0.145
+              ],
+              "content": [
+                {
+                  "type": "text",
+                  "content": "1."
+                }
+              ]
+            },
+            {
+              "type": "table_body",
+              "index": 2,
+              "bbox": [
+                0.102,
+                0.153,
+                0.897,
+                0.383
+              ],
+              "image_path": "images/page_2_table_2.webp",
+              "content": "<table><tr><td>BO</td><td>,<eq>\\mathrm{KT/M^{3}}</eq></td><td>,</td><td>,<eq>\\left( \\mathrm{KT} \\cdot {}^{\\circ} \\mathrm{C} \\right)</eq></td></tr><tr><td colspan=4></td></tr><tr><td></td><td>2700</td><td>660</td><td>920</td></tr><tr><td>0</td><td>7800</td><td>1539</td><td>460</td></tr><tr><td></td><td>8900</td><td>1085</td><td>400</td></tr><tr><td></td><td>11300</td><td>327</td><td>140</td></tr><tr><td>Cepo</td><td>10500</td><td>962</td><td>250</td></tr><tr><td colspan=4></td></tr><tr><td>ë</td><td>900</td><td>0</td><td>2100</td></tr><tr><td></td><td>900</td><td>54</td><td>2900</td></tr></table>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 3,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.099,
+            0.103,
+            0.445,
+            0.119
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ":"
+            }
+          ]
+        },
+        {
+          "type": "equation",
+          "index": 1,
+          "bbox": [
+            0.459,
+            0.128,
+            0.541,
+            0.145
+          ],
+          "image_path": "images/page_3_equation_1.webp",
+          "content": "E = m c^{2}"
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "bbox": [
+            0.1,
+            0.156,
+            0.39,
+            0.172
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ":"
+            }
+          ]
+        },
+        {
+          "type": "equation",
+          "index": 3,
+          "bbox": [
+            0.416,
+            0.181,
+            0.581,
+            0.22
+          ],
+          "image_path": "images/page_3_equation_3.webp",
+          "content": "\\int_{0}^{\\infty} e^{-x^2}   \\mathrm{d}x = \\frac{\\sqrt{\\pi}}{2}"
+        },
+        {
+          "type": "equation",
+          "index": 4,
+          "bbox": [
+            0.397,
+            0.26,
+            0.598,
+            0.296
+          ],
+          "image_path": "images/page_3_equation_4.webp",
+          "content": "x_{1,2} = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}"
+        },
+        {
+          "type": "text",
+          "index": 5,
+          "bbox": [
+            0.1,
+            0.306,
+            0.389,
+            0.322
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ":"
+            }
+          ]
+        },
+        {
+          "type": "equation",
+          "index": 6,
+          "bbox": [
+            0.442,
+            0.332,
+            0.555,
+            0.372
+          ],
+          "image_path": "images/page_3_equation_6.webp",
+          "content": "\\sum_{n = 1}^{\\infty}\\frac{1}{n^{2}} = \\frac{\\pi^{2}}{6}"
+        },
+        {
+          "type": "text",
+          "index": 7,
+          "bbox": [
+            0.1,
+            0.383,
+            0.561,
+            0.4
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ":"
+            }
+          ]
+        },
+        {
+          "type": "equation",
+          "index": 8,
+          "bbox": [
+            0.418,
+            0.408,
+            0.579,
+            0.445
+          ],
+          "image_path": "images/page_3_equation_8.webp",
+          "content": "\\binom{1\\ 2}{3\\ 4}\\binom{x}{y}=\\binom{5}{6}"
+        },
+        {
+          "type": "text",
+          "index": 9,
+          "bbox": [
+            0.1,
+            0.454,
+            0.802,
+            0.477
+          ],
+          "content": [
+            {
+              "type": "equation_inline",
+              "content": "\\begin{array}{l}a = \\frac{F}{m}\\end{array}"
+            },
+            {
+              "type": "text",
+              "content": " , "
+            },
+            {
+              "type": "equation_inline",
+              "content": "s = v_{0}t + \\frac{at^{2}}{2}"
+            },
+            {
+              "type": "text",
+              "content": " ."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 4,
+      "blocks": [
+        {
+          "type": "text",
+          "index": 0,
+          "bbox": [
+            0.098,
+            0.103,
+            0.902,
+            0.174
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ":        ..    - -          ,."
+            }
+          ],
+          "continues_prev": true
+        },
+        {
+          "type": "text",
+          "index": 1,
+          "bbox": [
+            0.151,
+            0.382,
+            0.479,
+            0.403
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ": , ,"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 2,
+          "bbox": [
+            0.097,
+            0.445,
+            0.901,
+            0.516
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".     ,  ,    ,  ,,      ,,    , , ,, :"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "index": 3,
+          "bbox": [
+            0.097,
+            0.524,
+            0.903,
+            0.684
+          ],
+          "content": [
+            {
+              "type": "text",
+              "content": ".      , , -,     ,  ,    . ,,    .      ,   ,,    ,      -,.  ,    -   , -,    ,     ,,    ,."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

@@ -1,0 +1,9 @@
+{
+  "image": "exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565",
+  "seconds": 0.6,
+  "outcome": "compile",
+  "containerExitCode": 91,
+  "oomKilled": false,
+  "stdout": "",
+  "stderr": "# solution\n./solution.go:13:17: newline in string\n./solution.go:13:17: syntax error: unexpected newline in argument list; possibly missing comma or )\n"
+}

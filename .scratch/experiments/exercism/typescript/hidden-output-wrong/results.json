@@ -1,0 +1,34 @@
+{
+  "status": "fail",
+  "tests": [
+    {
+      "name": "Probe > open zero",
+      "status": "fail",
+      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) <solution><solution> deep equality\u001b[22m\n\nExpected: \u001b[32m\"zero\"\u001b[39m\nReceived: \u001b[31m\"nil\"\u001b[39m",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden negative",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden large",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > open positive",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    }
+  ],
+  "version": 3
+}

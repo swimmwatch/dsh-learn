@@ -1,0 +1,56 @@
+sults of this run will be written to 'results.json'.
+👁️  /output/results.json
+
+╔═════════════════════════════════════════════════════════════╗
+  🔧 Preparing test suite file(s)                               
+╚═════════════════════════════════════════════════════════════╝
+
+⚠️  No configuration file found. The test-runner will now   
+   guess which test file(s) to prep based on the input.
+
+👁️  /output/probe.test.ts
+
+Enabling tests in /output/probe.test.ts
+
+╔═════════════════════════════════════════════════════════════╗
+  🔧 Preparing test project                                    
+╚═════════════════════════════════════════════════════════════╝
+
+✔️  enabling corepack
+✔️  yarn version now: 4.3.1
+
+✔️  standalone package found installing packages from cache
+
+total 1212
+drwxrwxrwt 3     0     0    240 Dec 24 13:08 .
+drwxr-xr-x 1     0     0   4096 Dec 24 13:08 ..
+-rwxr-xr-x 1 65534 65534 877519 Dec 24 13:08 .pnp.cjs
+-rw-r--r-- 1 65534 65534  71512 Dec 24 13:08 .pnp.loader.mjs
+drwxr-xr-x 6 65534 65534    140 Dec 24 13:08 .yarn
+-rw-r--r-- 1 65534 65534    235 Dec 24 13:08 .yarnrc.yml
+-rw-r--r-- 1 65534 65534    257 Dec 24 13:08 babel.config.js
+-rw-r--r-- 1 65534 65534   2182 Dec 24 13:08 package.json
+-rw-r--r-- 1 65534 65534    578 Dec 24 13:08 probe.test.ts
+-rw-r--r-- 1 65534 65534    133 Dec 24 13:08 probe.ts
+-rw-r--r-- 1 65534 65534   1262 Dec 24 13:08 tsconfig.json
+-rw-r--r-- 1 65534 65534 257285 Dec 24 13:08 yarn.lock
+
+➤ YN0000: · Yarn 4.3.1
+➤ YN0000: ┌ Project validation
+➤ YN0090: │ Offline work is enabled; Yarn won't fetch packages from the remote registry if it can avoid it
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Resolution step
+➤ YN0000: └ Completed in 0s 331ms
+➤ YN0000: ┌ Post-resolution validation
+➤ YN0060: │ eslint is listed by your project with version 9.8.0 (pc52f3), which doesn't satisfy what @exercism/eslint-config-tooling and other dependencies request (but they have non-overlapping ranges!).
+➤ YN0002: │ @exercism/typescript-test-runner@workspace:. doesn't provide @babel/core (p9b671), requested by babel-jest.
+➤ YN0086: │ Some peer dependencies are incorrectly met by your project; run yarn explain peer-requirements <hash> for details, where <hash> is the six-letter p-prefixed code.
+➤ YN0086: │ Some peer dependencies are incorrectly met by dependencies; run yarn explain peer-requirements for details.
+➤ YN0000: └ Completed
+➤ YN0000: ┌ Fetch step
+➤ YN0000: └ Completed in 0s 249ms
+➤ YN0000: ┌ Link step
+➤ YN0000: │ ESM support for PnP uses the experimental loader API and is therefore experimental
+➤ YN0008: │ core-js@npm:3.37.1 must be rebuilt because its dependency tree changed
+/opt/test-runner/bin/run.sh: line 324:    50 Killed                  YARN_ENABLE_NETWORK=false YARN_ENABLE_HARDENED_MODE=false YARN_ENABLE_OFFLINE_MODE=true YARN_ENABLE_GLOBAL_CACHE=false corepack yarn install --immutable
+PROBE exit=137 peak=201326592 low 0 high 0 max 173 oom 9 oom_kill 2 oom_group_kill 0 sock_throttled 0 out_kib=61080 out_files=4540 tmp_kib=644 tmp_files=273

@@ -1,0 +1,11 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "query": "DELETE FROM t",
+  "seconds": 0.3,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 82,
+  "oomKilled": false,
+  "prepared": "",
+  "rows": [],
+  "stderr": "Parse error in 5th command line argument: near \"DELETE\": syntax error\n  CREATE TEMP VIEW dsh_result AS DELETE FROM t \n                   error here ---^\n"
+}

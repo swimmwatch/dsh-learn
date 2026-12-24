@@ -1,0 +1,10 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "seconds": 0.4,
+  "stoppedByTimeLimit": false,
+  "containerExitCode": 1,
+  "oomKilled": false,
+  "outcome": "other",
+  "table": [],
+  "stderr": "Error in 8th command line argument: integer overflow\n"
+}

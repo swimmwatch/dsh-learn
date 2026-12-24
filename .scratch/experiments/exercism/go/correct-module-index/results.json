@@ -1,0 +1,6 @@
+{
+	"status": "error",
+	"version": 3,
+	"message": "# probe\n\nopen /home/appuser/.cache/go-build/28/288481e70f97eab129ab99cc7497254781aba42f269d243c398bddb6af6c22ac-d: read-only file system\n\nFAIL\tprobe [setup failed]\n'/usr/local/go/bin/go test --short --json .' returned exit code 1: exit status 1",
+	"tests": null
+}

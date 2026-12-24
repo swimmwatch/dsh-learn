@@ -1,0 +1,155 @@
+# Docker Engine 29.10.2, cgroup v2, Linux 7.0.0-44-generic
+## docker cp from tmpfs, running and stopped container
+Error response from daemon: Could not find the file /output/results.json in container dsh-learn-probe-cp
+
+exec cat: report
+Error response from daemon: Could not find the file /output/results.json in container dsh-learn-probe-cp
+
+## size and nr_inodes limits of tmpfs
+head: standard output: I/O error
+sh: can't create /output/f9: No space left on device
+files created: 9
+## tmpfs counts towards the memory limit
+exit=137 oomKilled=true
+## trial run: exercise solution as a program
+python exit 0
+package command-line-arguments is not a main package
+go run file exit 1
+package probe is not a main package
+go run . exit 1
+# command-line-arguments
+./probe.go:5:52: undefined: double
+one file exit 1
+8
+with helper exit 0
+node exit 0
+8
+node with helper exit 0
+## Go with the build cache of the image
+{"Time":"2026-12-24T12:10:04.212723807Z","Action":"output","Package":"probe","Output":"ok  \tprobe\t0.002s\n"}
+{"Time":"2026-12-24T12:10:04.213089507Z","Action":"pass","Package":"probe","Elapsed":0.003}
+real	0m 2.64s
+user	0m 1.88s
+sys	0m 0.74s
+## Exercise in package main: runner with the build cache of the image, then go run
+2026/12/24 12:19:04 warning: config.json could not be read: open /solution/.meta/config.json: no such file or directory
+real	0m 3.44s
+user	0m 2.35s
+sys	0m 1.00s
+{
+	"status": "pass",
+	"version": 3,
+	"tests": [
+		{
+			"name": "TestDouble",
+			"status": "pass",
+			"test_code": "func TestDouble(t *testing.T) {\n\tif Double(
+44	/tmp
+open /home/appuser/.cache/go-build/d2/d2aafa25363857afb68bbd12aa20440e5de85984a15d4e07baea010fee77473e-d: read-only file system
+## go run with a read-only cache, go build with a read-only cache, go run with an empty cache
+42
+run exit 0
+build exit 0
+42
+42
+real	0m 14.70s
+user	0m 12.68s
+sys	0m 1.91s
+exit 0
+## Repeats of the Go trial run with the read-only cache of the image
+Three runs in new containers: exit 0. A program with encoding/json, math/big, net/http, regexp and text/template: exit 0, 0.76 s.
+Only a trial run in a container where `go test` had already run failed: "read-only file system". Every run needs a new container.
+
+# Second series: /dev/shm, message queues, module index of Go, docker info
+## /dev/shm: default
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k,inode64
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable /dev/shm
+-rw-r--r--    1 nobody   nobody    40000000 Dec 24 12:58 /dev/shm/big
+writable directories:
+## /dev/shm: --ipc none
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable directories:
+## /dev/shm: --shm-size 0
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k,inode64
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable /dev/shm
+-rw-r--r--    1 nobody   nobody    40000000 Dec 24 12:58 /dev/shm/big
+writable directories:
+## /dev/shm: --shm-size 1
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=4k,inode64
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable /dev/shm
+-rw-r--r--    1 nobody   nobody        4096 Dec 24 12:58 /dev/shm/big
+writable directories:
+## /dev/shm: --tmpfs /dev/shm:ro,size=4k,nr_inodes=1
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+tmpfs /dev/shm tmpfs ro,nosuid,nodev,noexec,relatime,size=4k,nr_inodes=1,inode64
+writable directories:
+## /dev/shm: --ipc private --shm-size 64k
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=64k,inode64
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable /dev/shm
+-rw-r--r--    1 nobody   nobody       65536 Dec 24 12:58 /dev/shm/big
+writable directories:
+## the same in the images of Go and TypeScript with --ipc none
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable directories:
+mounts:
+tmpfs /dev tmpfs rw,nosuid,size=65536k,mode=755,inode64
+mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime
+tmpfs /tmp tmpfs rw,nosuid,nodev,relatime,size=8192k,nr_inodes=100,inode64
+writable directories:
+/tmp
+/dev/mqueue
+## docker info, no container
+OSType=linux Architecture=x86_64 MemoryLimit=true SwapLimit=true PidsLimit=true CpuCfsQuota=true CgroupVersion=2 MemTotal=33043517440
+## /dev/mqueue: default
+stopped by [Errno 24] No file descriptors available: '/dev/mqueue/f9'
+queues created: 9
+['mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\n', 'shm /dev/shm tmpfs rw,nosuid,nodev,noexec,relatime,size=65536k,inode64 0 0\n']
+## /dev/mqueue: --ipc none
+stopped by [Errno 24] No file descriptors available: '/dev/mqueue/f9'
+queues created: 9
+['mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\n']
+## /dev/mqueue: --ipc none --ulimit msgqueue=0:0
+stopped by [Errno 24] No file descriptors available: '/dev/mqueue/f0'
+queues created: 0
+['mqueue /dev/mqueue mqueue rw,nosuid,nodev,noexec,relatime 0 0\n']
+## /dev/mqueue: --ipc none --tmpfs /dev/mqueue:ro,size=4k,nr_inodes=1
+stopped by [Errno 30] Read-only file system: '/dev/mqueue/f0'
+queues created: 0
+['tmpfs /dev/mqueue tmpfs ro,nosuid,nodev,noexec,relatime,size=4k,nr_inodes=1,inode64 0 0\n']
+## Go with the read-only cache of the image: age of the files and the module index
+new files:
+42
+exit 0
+files older than two seconds:
+open /home/appuser/.cache/go-build/13/1363cbb596cb321b6125e9ac0c32b176af9f47b8f9e200e696dac59538626d52-d: read-only file system
+exit 1
+the same with GODEBUG=goindex=0, three commands in one container:
+main
+ok  	solution	0.002s
+42
+exit 0

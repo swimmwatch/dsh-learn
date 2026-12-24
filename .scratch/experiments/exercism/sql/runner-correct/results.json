@@ -1,0 +1,11 @@
+{
+  "version": 3,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "total by city",
+      "status": "pass",
+      "test_code": "SELECT * FROM answer"
+    }
+  ]
+}

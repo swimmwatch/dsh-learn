@@ -1,0 +1,7 @@
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","queryMsP50":13,"queryMsMax":1737}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"questions","n":30,"dim":1024,"sec":0.4,"perSec":68.62,"tokPerSec":2974,"avgTok":43,"loadMs":6337,"peakRssMB":845,"anonMB":204,"load1":10.36}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"docs","n":2000,"dim":1024,"sec":50.5,"perSec":39.62,"tokPerSec":6991,"avgTok":176,"loadMs":6337,"peakRssMB":845,"anonMB":242,"load1":10.99}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"xq ctx ru","n":240,"dim":1024,"sec":6.5,"perSec":36.95,"tokPerSec":10952,"avgTok":296,"loadMs":6337,"peakRssMB":845,"anonMB":242,"load1":11.07}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"xq q ru","n":1190,"dim":1024,"sec":14.8,"perSec":80.52,"tokPerSec":3408,"avgTok":42,"loadMs":6337,"peakRssMB":845,"anonMB":245,"load1":12.19}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"xq ctx en","n":240,"dim":1024,"sec":4.9,"perSec":49.18,"tokPerSec":8334,"avgTok":169,"loadMs":6337,"peakRssMB":845,"anonMB":245,"load1":12.26}
+{"gguf":"06-q8.gguf","be":"vk","threads":8,"np":"4","label":"xq q en","n":1190,"dim":1024,"sec":14.5,"perSec":81.91,"tokPerSec":2690,"avgTok":33,"loadMs":6337,"peakRssMB":845,"anonMB":246,"load1":14.89}

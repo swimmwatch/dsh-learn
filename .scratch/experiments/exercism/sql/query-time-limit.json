@@ -1,0 +1,10 @@
+{
+  "image": "exercism/sqlite-test-runner@sha256:2ddac687c79c76a50a21c3a51ae19e418bddf0919ec74cb953f05dad3a8bc91a",
+  "seconds": 10.1,
+  "stoppedByTimeLimit": true,
+  "containerExitCode": 137,
+  "oomKilled": false,
+  "outcome": "limit time",
+  "table": [],
+  "stderr": ""
+}

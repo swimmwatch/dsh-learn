@@ -1,0 +1,9 @@
+{
+  "image": "exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565",
+  "seconds": 1.7,
+  "outcome": "memory",
+  "containerExitCode": 137,
+  "oomKilled": true,
+  "stdout": "before\n",
+  "stderr": ""
+}

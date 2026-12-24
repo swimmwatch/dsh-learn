@@ -1,0 +1,12 @@
+{
+  "version": 3,
+  "status": "fail",
+  "tests": [
+    {
+      "name": "total by city",
+      "status": "fail",
+      "message": "Result is [{\"city\":\"Omsk\",\"total\":9},{\"city\":\"Perm\",\"total\":7},{\"city\":\"Tver\",\"total\":null}]",
+      "test_code": "SELECT * FROM answer"
+    }
+  ]
+}

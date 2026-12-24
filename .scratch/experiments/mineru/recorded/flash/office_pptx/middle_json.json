@@ -1,0 +1,128 @@
+{
+  "metadata": {
+    "file_suffix": "pptx",
+    "producer": {
+      "name": "mineru",
+      "version": "4.5.0"
+    },
+    "document": {
+      "description": "generated using python-pptx",
+      "created_at": "2013-01-27T09:14:16Z",
+      "modified_at": "2013-01-27T09:15:58Z",
+      "creator_application": "Microsoft Macintosh PowerPoint",
+      "page_count": 3,
+      "page_count_kind": "slide"
+    }
+  },
+  "extensions": {
+    "mineru": {
+      "tier": "flash",
+      "parse_mode": "txt"
+    }
+  },
+  "pages": [
+    {
+      "page_idx": 0,
+      "blocks": [
+        {
+          "type": "paragraph_title",
+          "index": 0,
+          "content": [
+            {
+              "type": "text",
+              "content": "Слайд 1. Глава первая"
+            }
+          ],
+          "level": 2
+        },
+        {
+          "type": "list",
+          "index": 1,
+          "content": [
+            {
+              "type": "text",
+              "content": [
+                {
+                  "type": "text",
+                  "content": "- Приятели оделись и пошли в павильон. Тут Самойленко был своим человеком, и для него имелась даже особая посуда. Каждое утро ему подавали на подносе чашку кофе, высокий граненый стакан с водою и со льдом и рюмку коньяку;"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 1,
+      "blocks": [
+        {
+          "type": "paragraph_title",
+          "index": 0,
+          "content": [
+            {
+              "type": "text",
+              "content": "Слайд 2. Две колонки"
+            }
+          ],
+          "level": 2
+        },
+        {
+          "type": "list",
+          "index": 1,
+          "content": [
+            {
+              "type": "text",
+              "content": [
+                {
+                  "type": "text",
+                  "content": "- После долгой ночи, потраченной на невеселые, бесполезные мысли, которые мешали спать и, казалось, усиливали духоту и мрак ночи, Лаевский чувствовал себя разбитым и вялым. От купанья и кофе ему не стало лучше."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page_idx": 2,
+      "blocks": [
+        {
+          "type": "paragraph_title",
+          "index": 0,
+          "content": [
+            {
+              "type": "text",
+              "content": "Слайд 3. Круговорот воды"
+            }
+          ],
+          "level": 2
+        },
+        {
+          "type": "image",
+          "index": 1,
+          "content": [
+            {
+              "type": "image_body",
+              "index": 1,
+              "image_path": "images/page_2_image_1.jpg",
+              "content": "fig_ru.png"
+            }
+          ]
+        },
+        {
+          "type": "page_footnote",
+          "index": 2,
+          "content": [
+            {
+              "type": "text",
+              "content": "Заметка докладчика: повторить опыт."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "is_full_document": true,
+  "schema": "docvortex.middle",
+  "schema_version": "2.0"
+}

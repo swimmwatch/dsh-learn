@@ -1,0 +1,34 @@
+{
+  "status": "fail",
+  "tests": [
+    {
+      "name": "Probe > open zero",
+      "status": "fail",
+      "message": "TypeError: (0 , _globals.expect)(...).toEqualTo is not a function",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden negative",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden large",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > open positive",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    }
+  ],
+  "version": 3
+}

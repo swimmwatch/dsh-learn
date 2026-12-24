@@ -146,6 +146,15 @@
 !/.scratch/exercise-mvp/src/
 !/.scratch/exercise-mvp/tests/
 
+# Experiments behind the roadmap: scripts, own or public-domain samples and recorded answers
+!/.scratch/experiments/README.md
+!/.scratch/experiments/checks/
+!/.scratch/experiments/exercism/
+!/.scratch/experiments/mineru/
+!/.scratch/experiments/rpc/
+!/.scratch/experiments/storage/
+!/.scratch/experiments/vectors/
+
 # Machine-local data, caches, build output and secrets. Kept last so no allowlist entry re-includes them.
 node_modules/
 .local/

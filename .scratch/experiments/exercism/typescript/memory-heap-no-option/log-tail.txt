@@ -1,0 +1,79 @@
+ject-output-esm
+    "module": "Node16",
+    // Since this project is using babel, TypeScript may target something very
+    // high, and babel will make sure it runs on your local Node version.
+    // https://babeljs.io/docs/en/
+    "target": "ES2020", // ESLint doesn't support this yet: "es2022",
+
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // Because jest-resolve isn't like node resolve, the absolute path must be .ts
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
+    // Because we'll be using babel: ensure that Babel can safely transpile
+    // files in the TypeScript project.
+    //
+    // https://babeljs.io/docs/en/babel-plugin-transform-typescript/#caveats
+    "isolatedModules": true
+  },
+  "exclude": [".meta/*", "__typetests__/*", "*.test.ts", "*.tst.ts"]
+}
+
+⚙️  corepack yarn run tsc
+
+
+✅ tsc compilation success
+
+╔═════════════════════════════════════════════════════════════╗
+  ➤  Step 2/3: Type tests (tests: are the types as expected?) 
+╚═════════════════════════════════════════════════════════════╝
+
+✅ no type tests (*.tst.ts) discovered.
+
+╔═════════════════════════════════════════════════════════════╗
+  ➤  Step 3/3: Execution (tests: does the solution work?)     
+╚═════════════════════════════════════════════════════════════╝
+
+✔️  jest tests (*.test.ts) discovered.
+/output/probe.test.ts
+
+⚙️  corepack yarn jest <...>
+
+
+<--- Last few GCs --->
+
+[129:0x456f5000]     7142 ms: Mark-Compact 508.3 (546.4) -> 507.2 (544.9) MB, pooled: 18 MB, 223.43 / 0.00 ms  (average mu = 0.353, current mu = 0.048) allocation failure; scavenge might not succeed
+[129:0x456f5000]     7338 ms: Mark-Compact 508.2 (545.9) -> 508.1 (545.9) MB, pooled: 18 MB, 194.68 / 0.00 ms  (average mu = 0.212, current mu = 0.006) allocation failure; scavenge might not succeed
+
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+----- Native stack trace -----
+
+ 1: 0x74eae8 node::OOMErrorHandler(char const*, v8::OOMDetails const&) [/usr/local/bin/node]
+ 2: 0xc42680  [/usr/local/bin/node]
+ 3: 0xc4276f  [/usr/local/bin/node]
+ 4: 0xee5fc5  [/usr/local/bin/node]
+ 5: 0xef792c  [/usr/local/bin/node]
+ 6: 0xeccde3  [/usr/local/bin/node]
+ 7: 0xea1f34  [/usr/local/bin/node]
+ 8: 0xe896a2  [/usr/local/bin/node]
+ 9: 0x10d7e66  [/usr/local/bin/node]
+10: 0x10ed1b9  [/usr/local/bin/node]
+11: 0x110ed0d  [/usr/local/bin/node]
+12: 0x1113184  [/usr/local/bin/node]
+13: 0x13865e5  [/usr/local/bin/node]
+14: 0x1aa29b6  [/usr/local/bin/node]
+❌ not all tests (*.test.ts) passed.
+
+If the solution previously contained configuration files,    
+they were disabled and now need to be restored.
+
+
+---------------------------------------------------------------
+The results of this run have been written to 'results.json'.
+👁️  /output/results.json
+
+PROBE exit=0 peak=856743936 low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 sock_throttled 0 out_kib=61084 out_files=4541 tmp_kib=1156 tmp_files=280

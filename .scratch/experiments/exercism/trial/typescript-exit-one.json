@@ -1,0 +1,9 @@
+{
+  "image": "exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4",
+  "seconds": 3.4,
+  "outcome": "run error",
+  "containerExitCode": 1,
+  "oomKilled": false,
+  "stdout": "before\n",
+  "stderr": ""
+}

@@ -1,0 +1,8 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-8.4.2, pluggy-1.6.0
+rootdir: /solution
+plugins: subtests-0.14.2
+collected 4 items
+
+../../solution/probe_test.py .Killed
+PROBE exit=137 peak=536870912 low 0 high 0 max 35 oom 1 oom_kill 1 oom_group_kill 0 sock_throttled 0 out_kib=0 out_files=1 tmp_kib=0 tmp_files=1

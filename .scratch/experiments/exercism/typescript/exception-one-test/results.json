@@ -1,0 +1,34 @@
+{
+  "status": "fail",
+  "tests": [
+    {
+      "name": "Probe > open zero",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden negative",
+      "status": "fail",
+      "message": "TypeError: not ready\n    at describe (<solution><solution>probe.ts:2:25)",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > hidden large",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    },
+    {
+      "name": "Probe > open positive",
+      "status": "pass",
+      "message": "",
+      "output": null,
+      "test_code": null
+    }
+  ],
+  "version": 3
+}

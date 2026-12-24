@@ -1,0 +1,6 @@
+{
+  "status": "error",
+  "message": "  \u001b[1m● \u001b[22mTest suite failed to run\n\n    SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n        at JSON.parse (<anonymous>)\n",
+  "tests": [],
+  "version": 3
+}
