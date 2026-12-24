@@ -238,7 +238,7 @@ type ValidationReason =
 | `dsh-learn/environment-busy` | Идёт другое изменение той же среды, ENV-24 | `environment`, `pendingChange` | после окончания |
 | `dsh-learn/permission-denied` | DSH не разрешил установку или запуск, ENV-08 | `action` | после разрешения |
 | `dsh-learn/human-request-required` | Ход открыт не сообщением владельца, MOD-45. Или местная бесплатная обработка запускается без кнопки, а после показа ученик ещё ничего не написал: `preview-unanswered`, MAT-108 | `reason` | после нового сообщения владельца |
-| `dsh-learn/confirmation-unavailable` | Вопрос ученику задать нельзя, AGENT-27 | `reason` | `no-answerer` — когда DSH открыт в браузере, иначе в другом чате |
+| `dsh-learn/confirmation-unavailable` | Вопрос ученику задать нельзя, AGENT-27 | `reason` | `no-answerer` — когда у нового запроса есть доступный ответчик. Само открытие браузера этого не гарантирует; [ожидающий вопрос](#вопрос-dsh) не считается недоступным |
 | `dsh-learn/material-unavailable` | Файл или адрес не получены, MAT-105 | `address`, `reason` | после исправления |
 | `dsh-learn/processor-unavailable` | Обработчик не настроен или недоступен | `processorId`, `reason` | после настройки |
 
