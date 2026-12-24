@@ -1,16 +1,16 @@
-/** Build the Host and Web client halves into lib/. */
+/** Build the Host and Web client halves into packages/learn/lib/. */
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { build } from 'esbuild'
 
-const root = new URL('../', import.meta.url)
-const path = (relative: string): string => fileURLToPath(new URL(relative, root))
-const { name } = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')) as { name: string }
+const plugin = new URL('../packages/learn/', import.meta.url)
+const path = (relative: string): string => fileURLToPath(new URL(relative, plugin))
+const { name } = JSON.parse(readFileSync(path('package.json'), 'utf8')) as { name: string }
 // Modules the Web shell supplies to every plugin bundle (the shared baseline).
 const SHARED_MODULES = ['react', 'react/jsx-runtime']
 
-rmSync(new URL('lib/', root), { recursive: true, force: true })
+rmSync(path('lib/'), { recursive: true, force: true })
 
 await build({
   entryPoints: [path('src/host/index.ts')],
@@ -47,5 +47,5 @@ ${output.text}
   },
 })
 `
-writeFileSync(new URL('lib/client.js', root), wrapped)
-console.log(`built lib/index.js and lib/client.js for ${name}`)
+writeFileSync(path('lib/client.js'), wrapped)
+console.log(`built packages/learn/lib/index.js and packages/learn/lib/client.js for ${name}`)

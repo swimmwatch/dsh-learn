@@ -7,10 +7,10 @@ import { test } from 'vitest'
 import { DSH_VERSION } from '../../scripts/stand/layout.ts'
 
 const root = new URL('../../', import.meta.url)
-const read = (path: string): string => readFileSync(new URL(path, root), 'utf8')
-const manifest = JSON.parse(read('package.json')) as {
+const plugin = new URL('packages/learn/', root)
+const read = (path: string, base = root): string => readFileSync(new URL(path, base), 'utf8')
+const manifest = JSON.parse(read('package.json', plugin)) as {
   name: string
-  packageManager: string
   engines: { dsh: string; node: string }
   exports: Record<string, string>
   files: string[]
@@ -77,14 +77,15 @@ test('the lockfile engine reader finds node ranges in package blocks', () => {
 })
 
 test('the package uses one package manager with a lockfile', () => {
-  assert.match(manifest.packageManager, /^pnpm@11\./)
+  const { packageManager } = JSON.parse(read('package.json')) as { packageManager: string }
+  assert.match(packageManager, /^pnpm@11\./)
   assert.ok(existsSync(new URL('pnpm-lock.yaml', root)))
   assert.ok(!existsSync(new URL('package-lock.json', root)))
   assert.ok(!existsSync(new URL('yarn.lock', root)))
 })
 
 test('the bundle patch inserts one row named after the package', () => {
-  const patch = read(manifest.dsh.bundle.patch)
+  const patch = read(manifest.dsh.bundle.patch, plugin)
   assert.match(patch, /^- insert:\n {4}- id: dsh-learn\n {6}name: dsh-learn\n$/)
   assert.equal(manifest.name, 'dsh-learn')
 })
@@ -100,11 +101,11 @@ test('the Web client half is exported and packed', () => {
 
 test('Plugin Manager metadata exists in English and Russian', () => {
   for (const locale of ['en', 'ru']) {
-    const { meta } = JSON.parse(read(`locale/${locale}.json`)) as {
+    const { meta } = JSON.parse(read(`locale/${locale}.json`, plugin)) as {
       meta: { title: string; description: string }
     }
     assert.ok(meta.title.length > 0, locale)
     assert.ok(meta.description.length > 0, locale)
   }
-  assert.match(read('icon.svg'), /^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)
+  assert.match(read('icon.svg', plugin), /^<svg [^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/)
 })

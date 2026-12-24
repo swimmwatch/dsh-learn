@@ -159,6 +159,7 @@
 node_modules/
 .local/
 /lib/
+/packages/learn/lib/
 *.tgz
 .pnpm-store/
 dist/

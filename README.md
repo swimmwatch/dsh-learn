@@ -37,13 +37,15 @@ Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and
 
 | Path | Owner |
 | --- | --- |
-| `src/host/index.ts` | Host half; registers nothing yet |
-| `src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
-| `src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
+| `package.json`, `pnpm-workspace.yaml` | Root developer commands and workspace configuration |
+| `packages/learn/package.json` | Installable `dsh-learn` package manifest |
+| `packages/learn/src/host/index.ts` | Host half; registers nothing yet |
+| `packages/learn/src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
+| `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | esbuild build; wraps the client into the Web module-loader format |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
 | `scripts/stand-browser.ts` | Panel check of the running stand in a headless Chromium |
-| `cordis.patch.yml`, `locale/`, `icon.svg` | Bundle row, Plugin Manager metadata, icon |
+| `packages/learn/{cordis.patch.yml,locale/,icon.svg}` | Bundle row, Plugin Manager metadata, icon |
 
 The client bundle requires only `react` and `react/jsx-runtime`, which the Web shell shares with every plugin. It imports no Harness Client package and styles with `--dsw-alias-*` theme tokens.
 

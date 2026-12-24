@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     coverage: {
       provider: 'v8',
-      include: ['src/**/*.{ts,tsx}'],
+      include: ['packages/learn/src/**/*.{ts,tsx}'],
       reporter: ['text-summary', 'html', 'lcov'],
       reportsDirectory: 'coverage',
       // Floors start at the measured level; raise them as coverage grows, never lower them.

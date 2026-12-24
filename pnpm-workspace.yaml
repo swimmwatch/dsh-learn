@@ -1,3 +1,6 @@
+packages:
+  - packages/learn
+
 # esbuild resolves its platform binary from optional dependencies; its install script is not needed.
 allowBuilds:
   esbuild: false
