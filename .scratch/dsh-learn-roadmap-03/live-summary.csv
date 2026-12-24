@@ -1,0 +1,19 @@
+language,mode,case,outcome,exit,wall_s,timeout_s,memory_peak_B,cpu_usage_us,pids_peak,solution_KiB,solution_entries,output_KiB,output_entries,tmp_KiB,tmp_entries,stdout_B,stderr_B,report_B,output_cap_B,report_cap_B
+python,submission,correct,pass,0,1.929384,15,30556160,1800024,6,8,3,4,2,0,1,699,495,699,32768,2048
+python,submission,wrong,fail,0,2.047344,15,30593024,1904865,6,8,3,4,2,0,1,778,657,778,32768,2048
+python,submission,syntax-error,error,0,2.193403,15,37449728,2061255,6,8,3,4,2,0,1,1090,621,1090,32768,2048
+python,trial,input-and-helper,run 0,0,0.214725,15,6291456,94688,6,8,3,0,1,0,1,2,92,,32768,
+python,trial,syntax-error,compile,91,0.407620,15,12095488,268321,6,4,2,0,1,0,1,0,386,,32768,
+python,trial,exit-one,run error,1,0.203890,15,5869568,93855,6,4,2,0,1,0,1,7,92,,32768,
+go,submission,correct,pass,0,3.317467,20,115445760,3203075,21,12,4,4,2,44,13,1629,493,1629,32768,1048576
+go,submission,wrong,fail,0,6.033203,20,124071936,5911891,21,12,4,4,2,44,13,1698,493,1698,32768,1048576
+go,submission,syntax-error,error,0,2.646351,20,116326400,2546226,20,12,4,4,2,36,12,239,172,239,32768,1048576
+go,trial,input-and-helper,run 0,0,0.581304,20,41148416,471189,11,12,4,0,1,2464,14,2,100,,32768,
+go,trial,syntax-error,compile,91,0.491048,20,17510400,350168,10,8,3,0,1,28,12,0,199,,32768,
+go,trial,exit-one,run error,1,0.618742,20,42663936,493455,10,8,3,0,1,2464,14,7,99,,32768,
+typescript,submission,correct,pass,0,9.691078,40,405635072,9427180,26,8,3,61084,4541,1160,281,624,8604,624,32768,8192
+typescript,submission,wrong,fail,0,9.671236,40,428773376,9370164,26,8,3,61084,4541,1156,280,903,8608,903,32768,8192
+typescript,submission,syntax-error,error,0,4.520895,40,341635072,4324266,22,8,3,61084,4541,1124,267,346,7876,346,32768,8192
+typescript,trial,input-and-helper,run 0,0,1.752633,40,176996352,1638498,8,16,5,0,1,0,1,4,97,,32768,
+typescript,trial,syntax-error,compile,91,1.629790,40,173686784,1511589,8,12,4,0,1,0,1,0,104,,32768,
+typescript,trial,exit-one,run error,1,1.793154,40,176648192,1676932,8,12,4,0,1,0,1,7,97,,32768,
