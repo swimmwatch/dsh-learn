@@ -6,7 +6,7 @@
 
 **Issue:** #12
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -155,3 +155,7 @@ None. The storage requirements and the public declarations of DSH `0.3.0-rc.4` a
 ## Out of Scope
 
 Product code: the domain is built in [Task 54](54-safe-storage.md), the files, the queue and the recovery at start in [Task 60](60-write-and-recover.md). The format of a package belongs to [Export a prepared course](42-export-course.md), the search data to [Build the course knowledge base and search it](47-course-knowledge-base.md), the state of the execution environment to [Close the open questions of the execution server](03-execution-server-design.md).
+
+## Comments
+
+- 2026-12-24 — Claim: Session title `dsh-learn-roadmap-02 spec`, branch `task-dsh-learn-roadmap-02`, base `9974fba6a5c3442ee0a68e1955274b3a3f288ac4`.
