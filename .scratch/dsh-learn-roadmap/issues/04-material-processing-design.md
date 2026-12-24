@@ -6,7 +6,7 @@
 
 **Issue:** #24
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -206,3 +206,6 @@ The [retained synthetic fixtures and outputs](../../../docs/research/task-04-fix
   - Standards: the four prior minors were addressed. The targeted check spotted a Scope table indentation error; restored the indent. The initial check failed on the glossary HTML anchor; removed it and redirected its tracked references to the existing glossary section without adding a lint exception. These Markdown changes do not reopen the consent review.
   - Spec: corrected the CPU median/maximum and qualified the Vulkan comparison. Remaining minor (not blocking): the [tracked reconstruction instructions and selected outputs](../../../docs/research/task-04-fixture-evidence.md) survive worktree removal, but the complete assertion logs are local only. Do not commit the full logs just to close this note. No fixture, model, live stand or product check was run. Status stays `claimed`; no PR or merge.
   - Final verification: `pnpm run check` passed with 131 regular and 26 offline stand tests. Diff and 11 changed Markdown link destinations checked; no broken targets or references to the retired glossary anchor. Full-message and range commitlint are push gates.
+- 2026-12-24 — Resolution for [PR #82](https://github.com/swimmwatch/dsh-learn/pull/82), closing #24. Fresh base `d344cc807ff3c5d407d8591ec4fca179b874ee58` was already an ancestor; no integration commit or conflict. On initial head `242e219fe5413b78e7be0b0ab7766ea41292ee17`, `pnpm run check` passed (131 regular and 26 offline stand tests), diff and full-message/range commitlint passed, and [first CI](https://github.com/swimmwatch/dsh-learn/actions/runs/51666915682) passed Linux, macOS, Windows, `package` and `commits`. The resolve commit requires those same five checks before merge.
+  - The same Standards and Spec reviewers closed the shared major; no critical or major findings remain. The only minor is local-only complete assertion logs; the tracked synthetic reconstruction and selected outputs remain. Measurements are bounded by Linux x64; CPU whole-book time is extrapolated, platform artefacts are not compatibility tests, and URL transport bounds are a design, not a runtime test. Changes are Markdown only: no local package check, product check or lasting stand update, and no new probes, live stand, model runs, transfers or deletion.
+  - [Decided by Dot](#decided-by-dot): Q2 warning is not consent; a new plugin transfer requires a named recipient, purpose and data and is withheld when consent or recipient is missing. Q5 withdrawal stops new sends, not retention of local results. [Owner Q12](#owner-answers): keep the full recording where possible, with no omission mode or automatic deletion. Task 02's authoritative storage is unchanged.
