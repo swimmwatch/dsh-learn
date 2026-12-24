@@ -223,7 +223,7 @@ type ValidationReason =
 | `dsh-learn/action-not-allowed` | Повторить проверку или начать сначала сейчас нельзя, ATT-24, EX-42 | `reason`, `activeSubmissionId` | нет |
 | `dsh-learn/run-in-progress` | Только у `startTrialRun` и `resetDraft`: в этом шаге идёт пробный запуск, CODE-12 | `runId` | после окончания |
 | `dsh-learn/practice-unavailable` | Код запустить нельзя, UNAV-09. У отправки это причина `rejected`, а не ошибка | `reason: PracticeUnavailableReason` | после восстановления |
-| `dsh-learn/consent-required` | Нет согласия на получателя там, где показа до действия нет: поставщик модели сменился до повтора проверки, OPEN-35, или части отправляют снова. После показа это условие `consent-missing` | `purpose`, `recipient` — название для показа. Идентификатор поставщика открытых работ — в `ExerciseView.review.providerId` | после согласия |
+| `dsh-learn/consent-required` | Нет согласия на получателя там, где показа до действия нет: смена поставщика до повтора проверки, OPEN-35, повтор отправки частей или выдача материала модели чата. При выдаче неизвестный получатель также блокируется. После показа это условие `consent-missing` | `purpose`, `recipient` — название для показа или `null`, если неизвестно. Идентификатор поставщика открытых работ — в `ExerciseView.review.providerId` | после установления получателя и согласия |
 | `dsh-learn/upload-rejected` | Файл ответа не подходит, FILE-15 | `reason`, `allowedExtensions`, `maxBytes`, `pages` | нет |
 | `dsh-learn/upload-in-progress` | Файл с этим `attachmentId` ещё передаётся другим запросом | `attachmentId` | после ответа `getAttachment` |
 
@@ -317,7 +317,7 @@ type MaterialUnavailableReason =
   | 'address-not-allowed' // Адрес самого компьютера
   | 'too-large' // Больше предела
   | 'changed-while-reading' // Файл изменился во время копирования
-  | 'unreachable' // Нет связи с источником
+  | 'unreachable' // Нет связи с источником, истекло время или исчерпаны перенаправления загрузки ссылки
 ```
 
 Плагин добавляет эти коды в `RemoteErrorDetailsMap` из `@deepseek-ai/dsh-typert-protocol`, и панель получает тип `details` по коду (платформа).
