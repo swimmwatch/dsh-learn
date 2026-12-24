@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshot paths: N/A. Keep the existing placeholder as a regression baseline.
 
@@ -26,6 +26,12 @@
 
 ## Acceptance criteria
 
-- [ ] Root frozen install, `pnpm run check` and `pnpm run check:package` pass locally; packing and the existing stand command path target the moved package rather than the tooling root.
-- [ ] The `apply(ctx)` component tests still check the same placeholder, localization and accessibility. No new UI or Host behavior is introduced.
-- [ ] CI retains Linux/macOS/Windows checks, package and commit jobs and unchanged coverage floors. Verify stand routing with offline seams; do not start a stand or open a PR in this ticket.
+- [x] Root frozen install, `pnpm run check` and `pnpm run check:package` pass locally; packing and the existing stand command path target the moved package rather than the tooling root.
+- [x] The `apply(ctx)` component tests still check the same placeholder, localization and accessibility. No new UI or Host behavior is introduced.
+- [x] CI retains Linux/macOS/Windows checks, package and commit jobs and unchanged coverage floors. Verify stand routing with offline seams; do not start a stand or open a PR in this ticket.
+
+## Comments
+
+- 2026-12-24 (UTC): Moved the package in `50955ed`, with review fixes in `560b09f`. The archive keeps a short README linking to the root documentation rather than duplicating the development instructions. The placeholder and coverage floors are unchanged.
+- Review from `f0365c8`: Standards found three minor issues; Spec found one minor, overlapping with Standards. Corrected the stale README paths and included the package README in Markdown lint. The same reviewers checked the fixes; no critical or major findings remain. Retained the explicit build and pack paths rather than adding a locator API in a mechanical move. The offline routing and archive checks cover those paths.
+- Verified on Linux: frozen install, `pnpm run check` (131 tests plus 26 offline stand tests), `pnpm run check:package`, and `git diff --check`. The Linux/macOS/Windows CI matrix and package and commit jobs were verified in configuration, not in remote runs. No stand, browser or PR was started.
