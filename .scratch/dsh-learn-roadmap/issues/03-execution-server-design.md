@@ -173,4 +173,4 @@ Code. The consent and the installation are built in [Choose and install the opti
 
 ## Comments
 
-- 2026-12-24 — Claimed in `dsh-learn-roadmap-03 spec` from base `9cc8bf79f164e98c078472908c0f673c0b94c1d0`.
+- 2026-12-24 — Claim in `dsh-learn-roadmap-03 spec` from base `3b01c4c6acbeab8577a4d5539ee5e88db8ba9a1c`. The first attempt from `9cc8bf7` stopped before push because PR #83 updated `WORKFLOW.md` on `origin/main`.
