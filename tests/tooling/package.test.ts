@@ -154,6 +154,8 @@ test('the product declares its Host, public types, Web client and bundle metadat
     './locale/*.json': './locale/*.json',
     './icon': './icon.svg',
   })
+  assert.deepEqual(Object.keys(manifest.exports['.']), ['types', 'default'], 'root export')
+  assert.deepEqual(Object.keys(manifest.exports['./types']), ['types', 'default'], './types export')
   for (const file of [
     'lib/index.js',
     'lib/client.js',
