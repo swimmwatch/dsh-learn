@@ -39,7 +39,9 @@ Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and
 | --- | --- |
 | `package.json`, `pnpm-workspace.yaml` | Root developer commands and workspace configuration |
 | `packages/learn/package.json` | Installable `dsh-learn` package manifest |
-| `packages/learn/src/host/index.ts` | Host half; registers nothing yet |
+| `packages/learn/src/host/index.ts` | Registers the Cordis service `dshLearn` with RPC namespace `dsh-learn`, without storage or Remote methods |
+| `packages/learn/src/host/input-limits.ts` | Application-side request and text limits |
+| `packages/learn/src/host/types.ts` | Public Host contract types and typed error details, exported as `dsh-learn/types` |
 | `packages/learn/src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
 | `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | Native Host generation, declaration emit and bundling; wraps the Web client for the DSH loader |
@@ -63,7 +65,9 @@ In the [pinned generator trial](docs/research/typed-rpc-and-streams.md#what-did-
 
 ## Verified host interfaces
 
-Checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
+The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
+
+The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
 
 - The Web client loads `lib/client.js`, which registers `window.__ModuleLoader__.load({ id, factory })` under the package name. `dsh.client.inject` only orders activation.
 - `ctx.locale.register(ns, { en, ru })` and `ctx.locale.bind(ns)` provide product strings. English is the fallback.
