@@ -141,3 +141,4 @@ The store and its schemas belong to [Store courses safely](54-safe-storage.md), 
 
 - 2026-12-24 — Claimed in `dsh-learn-roadmap-45 spec` on `task-dsh-learn-roadmap-45` from base `7f40af58aaf524422631d6bf09dbccd3a750f410` (`origin/main`).
 - 2026-12-24 — Owner direction (19:00:17 UTC), for this and subsequent Tasks: use the documented conventions and actual implementation of DSH; do not invent alternatives or add complexity. Preparation confirmed the native Gateway boundary and left `WORKFLOW.md` unchanged.
+- 2026-12-24 — Decided by Dot (19:08 UTC): split the accepted spec into seven tickets, grouped `01` → `02` → `03` → `04 + 05` → `06` → `07`. The mechanical move gates path-dependent changes; the product contract and fixture Host have disjoint files and can proceed in parallel after the shared build. The split covers all four criteria without adding product behavior. The fixture's runtime check stays in the later product check on port `43182`, with no model.

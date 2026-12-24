@@ -1,0 +1,30 @@
+# 03: Build and verify the product archive with the native pipeline
+
+**What to build:** From a clean checkout, build and check one `dsh-learn` archive with native TypeScript generation wired in and with public type targets, but no Remote product operation or test material.
+
+**Blocked by:** 02 — Pin and reproduce the build-only protocol inputs.
+
+**Group:** 3
+
+**Status:** ready-for-agent
+
+**Design:** Screen groups, state IDs, components and snapshot paths: N/A.
+
+**Budget:** 6 expected changed files, about 240 edited lines; at most 10 complete code reads and 40 KB of document inputs.
+
+## Inputs
+
+- [Spec](../spec.md#implementation-decisions) (32–35, 38), [testing](../spec.md#testing-decisions) (56–57), and [criteria 1, 3 and 4](../spec.md#acceptance-criteria) (62–65).
+- [Task build recipe](../../dsh-learn-roadmap/issues/45-package-rpc-storage.md#contract) (73–94); [recorded generator limitations](../../../docs/research/typed-rpc-and-streams.md#what-did-not-work-first) (29–40).
+- Baseline `scripts/build.ts:7–33,39–51`, `scripts/package-check.ts:12–31`, `package.json:13–35,43–50`; trial `.scratch/experiments/rpc/generate.mjs:4–7`, `tsconfig.host.json:1–23` and `packages/learn/tsconfig.host.json:1–22` under `.scratch/experiments/rpc/`.
+
+## Expected changes
+
+- `tsconfig.host.json` (new), `packages/learn/tsconfig.host.json` (new), `scripts/build.ts`, `packages/learn/package.json`, `packages/learn/src/host/types.ts` (public entry initially without product methods), `tests/tooling/package-check.test.ts`.
+- Give product and fixture the same build sequence, parameterized by their existing workspace/package inputs, not separate recipes. Generate Host face, write artifacts, emit declarations, then bundle externalized Host, types and wrapped Web Client. Clean only before generation; do not drop previously generated files during bundling. Use existing archive inspection, not a second pack validator.
+
+## Acceptance criteria
+
+- [ ] `pnpm run check:package` from clean build output generates, emits declarations, bundles and verifies the single product archive and its export targets. The Host, Client and `./types` targets and metadata are included; the fixture and protocol copy are not.
+- [ ] The product has no dummy operation and declares neither `./typert` nor `./remote`. Fixture generation can use the same pipeline with its own workspace configuration and generate both exports when a Remote method exists.
+- [ ] The existing archive seam detects a missing declared file or target. The moved checks and placeholder still pass offline; no stand is started.
