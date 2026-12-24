@@ -6,7 +6,7 @@
 
 **Issue:** #24
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -128,3 +128,7 @@ None. The owner's answers, the research documents and the test of MinerU are the
 ## Out of Scope
 
 Code. The environment is built in [Install the local material processing environment](46-processing-environment.md), the base in [Build the course knowledge base and search it](47-course-knowledge-base.md), the reading of documents in [Read documents and scans on this computer](49-local-documents.md) and of recordings in [Read audio and video on this computer](53-local-recordings.md), large files in [Build a course from books and large files](38-books-large-files.md). The faster tier for large scans is not part of the first delivery (MAT-156). gVisor and the runner belong to Task 03.
+
+## Comments
+
+- 2026-12-24T20:21:01Z — Claimed in `dsh-learn-roadmap-04 spec`, branch `task-dsh-learn-roadmap-04`, base `d344cc807ff3c5d407d8591ec4fca179b874ee58`.
