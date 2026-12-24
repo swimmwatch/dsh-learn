@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { ESLint } from 'eslint'
+import { getFileInfo } from 'prettier'
 import tseslint from 'typescript-eslint'
 import { test } from 'vitest'
 
 // Virtual files are outside both TypeScript projects, so lint them without type information;
 // every ban below is syntactic.
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const eslint = new ESLint({
-  cwd: fileURLToPath(new URL('../../', import.meta.url)),
+  cwd: root,
   overrideConfig: tseslint.configs.disableTypeChecked,
 })
 
@@ -220,4 +223,34 @@ test('private state, generated output and installed skills are not linted', asyn
     assert.ok(await eslint.isPathIgnored(path), path)
   }
   assert.equal(await eslint.isPathIgnored('scripts/a.ts'), false)
+})
+
+test('ESLint ignores the generated protocol declarations but not maintained code', async () => {
+  assert.ok(await eslint.isPathIgnored('packages/protocol-build-only/lib/types/index.d.ts'))
+  for (const path of [
+    'scripts/prepare-rpc-protocol.ts',
+    'packages/learn/src/host/a.ts',
+    'packages/protocol-build-only-source/index.ts',
+    'packages/learn/src/protocol-build-only/index.ts',
+  ]) {
+    assert.equal(await eslint.isPathIgnored(path), false, path)
+  }
+})
+
+test('Prettier ignores the generated protocol metadata but not maintained files', async () => {
+  const options = { ignorePath: resolve(root, '.prettierignore'), resolveConfig: false }
+  for (const path of [
+    'packages/protocol-build-only/package.json',
+    'packages/protocol-build-only/tsconfig.json',
+  ]) {
+    assert.ok((await getFileInfo(resolve(root, path), options)).ignored, path)
+  }
+  for (const path of [
+    'scripts/prepare-rpc-protocol.ts',
+    'packages/learn/package.json',
+    'packages/protocol-build-only-source/package.json',
+    'packages/learn/src/protocol-build-only/package.json',
+  ]) {
+    assert.equal((await getFileInfo(resolve(root, path), options)).ignored, false, path)
+  }
 })

@@ -90,6 +90,7 @@ export default tseslint.config(
       'docs/',
       'lib/',
       'packages/learn/lib/',
+      'packages/protocol-build-only/',
       'node_modules/',
       '**/*.tgz',
     ],
