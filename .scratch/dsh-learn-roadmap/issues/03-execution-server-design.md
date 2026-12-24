@@ -6,7 +6,7 @@
 
 **Issue:** #49
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -170,3 +170,7 @@ None. The owner's decisions, the technical design, the prototype and the recorde
 ## Out of Scope
 
 Code. The consent and the installation are built in [Choose and install the optional execution build](31-execution-build-consent.md), the server and its container in [Check code in a closed container](56-closed-container.md), submitting in [Run and submit code in the panel](32-run-submit-code.md), the trial run in [Try code with an own input](57-trial-run.md), the proof of the restrictions in [Handle an unavailable runner and resource limits](33-runner-unavailable-limits.md), further languages in [Add and remove languages through the agent](35-languages-add-remove.md). A remote execution host, a public service for many users and a second check outside the container of the solution are not part of the product.
+
+## Comments
+
+- 2026-12-24 — Claimed in `dsh-learn-roadmap-03 spec` from base `9cc8bf79f164e98c078472908c0f673c0b94c1d0`.
