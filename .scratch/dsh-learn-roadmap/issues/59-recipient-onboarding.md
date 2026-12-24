@@ -8,7 +8,7 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §8.5 (lines 296–315); PRD §11 scenarios 19 (line 444); [onboarding of the recipient](../../../docs/business-logic/course-sharing.md#3-онбординг-получателя): RCPT; [installation](../../../docs/business-logic/course-sharing.md#2-установка-пакета): IMP-08, IMP-09, IMP-38; [rules of a course](../../../docs/business-logic/attempts-scores-progress.md): RULE-10; contracts [`learn_course_write:recipient-answers`](../../../docs/contracts/reading.md#learn_course_writerecipient-answers), [`learn_material_write:provide-source`](../../../docs/contracts/reading.md#learn_material_writeprovide-source); types [RecipientOnboardingRecord](../../../docs/contracts/entities/sharing.md#recipientonboardingrecord), [RecipientAnswer](../../../docs/contracts/entities/sharing.md#recipientanswer)
+**Sources:** [PRD](../../dsh-learn/prd.md) §8.5; PRD §11 scenarios 19; [onboarding of the recipient](../../../docs/business-logic/course-sharing.md#3-онбординг-получателя): RCPT; [installation](../../../docs/business-logic/course-sharing.md#2-установка-пакета): IMP-08, IMP-09, IMP-38; [rules of a course](../../../docs/business-logic/attempts-scores-progress.md): RULE-10; contracts [`learn_course_write:recipient-answers`](../../../docs/contracts/reading.md#learn_course_writerecipient-answers), [`learn_material_write:provide-source`](../../../docs/contracts/reading.md#learn_material_writeprovide-source); types [RecipientOnboardingRecord](../../../docs/contracts/entities/sharing.md#recipientonboardingrecord), [RecipientAnswer](../../../docs/contracts/entities/sharing.md#recipientanswer)
 
 **Designs:** none: this Task has no panel screen.
 
