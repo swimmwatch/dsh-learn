@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "workspaces": {
     "packages/learn": {
-      "entry": ["src/host/index.ts", "src/client/index.ts"]
+      "entry": ["src/host/index.ts", "src/host/types.ts", "src/client/index.ts"]
     }
   },
   "ignore": [".agents/**", ".scratch/**"]
