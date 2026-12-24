@@ -14,7 +14,7 @@ const read = (path: string, base = root): string => readFileSync(new URL(path, b
 const manifest = JSON.parse(read('package.json', plugin)) as {
   name: string
   engines: { dsh: string; node: string }
-  exports: Record<string, string>
+  exports: unknown
   files: string[]
   dsh: { bundle: { patch: string }; client: { platform: string } }
 }
@@ -145,11 +145,25 @@ test('the bundle patch inserts one row named after the package', () => {
   assert.equal(manifest.name, 'dsh-learn')
 })
 
-test('the Web client half is exported and packed', () => {
+test('the product declares its Host, public types, Web client and bundle metadata', () => {
   assert.equal(manifest.dsh.client.platform, 'web')
-  assert.equal(manifest.exports['./client'], './lib/client.js')
-  assert.equal(manifest.exports['.'], './lib/index.js')
-  for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml', 'icon.svg']) {
+  assert.deepEqual(manifest.exports, {
+    '.': { types: './lib/types/host/index.d.ts', default: './lib/index.js' },
+    './client': './lib/client.js',
+    './types': { types: './lib/types/host/types.d.ts', default: './lib/host-types.js' },
+    './locale/*.json': './locale/*.json',
+    './icon': './icon.svg',
+  })
+  for (const file of [
+    'lib/index.js',
+    'lib/client.js',
+    'lib/host-types.js',
+    'lib/types/host/index.d.ts',
+    'lib/types/host/types.d.ts',
+    'cordis.patch.yml',
+    'locale/*.json',
+    'icon.svg',
+  ]) {
     assert.ok(manifest.files.includes(file), file)
   }
 })
