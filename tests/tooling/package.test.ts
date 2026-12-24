@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { satisfies, subset } from 'semver'
 import { test } from 'vitest'
@@ -41,13 +52,22 @@ test('the package targets exactly the verified DSH release and its Node range', 
 test('the published protocol inputs match the verified platform and the build-only copy', ({
   onTestFinished,
 }) => {
-  const copy = new URL('packages/protocol-build-only/', root)
-  if (!existsSync(copy)) {
-    onTestFinished(() => {
-      rmSync(copy, { recursive: true, force: true })
-    })
-  }
-  execFileSync(process.execPath, [fileURLToPath(new URL('scripts/prepare-rpc-protocol.ts', root))])
+  const workspace = pathToFileURL(`${mkdtempSync(join(tmpdir(), 'dsh-learn-package-'))}${sep}`)
+  onTestFinished(() => {
+    rmSync(workspace, { recursive: true, force: true })
+  })
+  // The script replaces its output tree. Other tests read the build's copy in the repository.
+  const scriptPath = 'scripts/prepare-rpc-protocol.ts'
+  const script = new URL(scriptPath, workspace)
+  mkdirSync(new URL('scripts/', workspace))
+  copyFileSync(new URL(scriptPath, root), script)
+  symlinkSync(
+    fileURLToPath(new URL('node_modules/', root)),
+    new URL('node_modules', workspace),
+    'junction',
+  )
+  execFileSync(process.execPath, [fileURLToPath(script)])
+  const copy = new URL('packages/protocol-build-only/', workspace)
 
   const { devDependencies } = JSON.parse(read('package.json')) as {
     devDependencies: Record<string, string>
