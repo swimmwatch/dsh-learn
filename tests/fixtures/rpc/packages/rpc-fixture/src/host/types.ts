@@ -15,6 +15,8 @@ export type WatchCursor = 1 | 2 | 3 | 4
 export interface WatchRequest {
   /** Last handled cursor; zero starts at the beginning. */
   readonly cursor: 0 | WatchCursor
+  /** Keep the first two probe streams open after their first item. */
+  readonly pauseAfterFirst?: boolean
 }
 
 export interface WatchItem {

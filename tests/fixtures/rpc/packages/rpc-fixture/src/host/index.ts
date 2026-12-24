@@ -23,10 +23,26 @@ export default class RpcFixture extends TypertRemoteService {
   }
 
   @Remote({ mode: 'stream' })
-  *watch(request: WatchRequest, signal?: AbortSignal): Iterable<WatchItem> {
+  async *watch(request: WatchRequest, signal?: AbortSignal): AsyncIterable<WatchItem> {
     for (const cursor of WATCH_CURSORS) {
       if (signal?.aborted) return
-      if (cursor > request.cursor) yield { cursor }
+      if (cursor <= request.cursor) continue
+      yield { cursor }
+      if (request.pauseAfterFirst) {
+        if (signal === undefined) throw new Error('Paused fixture watch requires cancellation')
+        if (!signal.aborted) {
+          await new Promise<void>((resolve) => {
+            signal.addEventListener(
+              'abort',
+              () => {
+                resolve()
+              },
+              { once: true },
+            )
+          })
+        }
+        return
+      }
     }
   }
 }

@@ -98,6 +98,7 @@ function verifyFixture(archive: Map<string, Buffer>): void {
   const client = contents(archive, 'lib/client.js')
   assert.match(client, /^\s*inject: \(\) => inject,?$/m)
   assert.match(client, /\b(?:var|const) inject = \["remote"\]/)
+  assert.match(client, /__dshLearnRpcFixture/)
   const bundledDsh = [...client.matchAll(/^\/\/ .*node_modules\/(@deepseek-ai\/\S+)$/gm)]
   assert.deepEqual(
     bundledDsh.map((match) => match[1]),
@@ -163,6 +164,7 @@ test('packs the generated Host and Web fixture without putting it in the product
     }
     const product = pack(productRoot, root, `dsh-learn-${productManifest.version}.tgz`)
     assert.deepEqual(packageProblems(product), [])
+    assert.doesNotMatch(contents(product, 'lib/client.js'), /__dshLearnRpcFixture/)
     assert.doesNotMatch(contents(product, 'package.json'), /rpc-fixture|"\.\/typert"|"\.\/remote"/)
     assert.ok(
       [...product.keys()].every((path) => !/rpc-fixture|typert\.(?:host|remote-client)/.test(path)),
