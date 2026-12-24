@@ -6,7 +6,7 @@
 
 **Group:** 4 (parallel with 04; fixture files only).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshot paths: N/A.
 
@@ -25,6 +25,12 @@
 
 ## Acceptance criteria
 
-- [ ] Offline Host generation through the shared pipeline with the fixture workspace emits the strict Host and Remote artifacts and type-checks its boundary.
-- [ ] Fixture exposes only synthetic unary success, typed failure with details and a deterministic stream that can resume from an explicit cursor; no product behavior or persistent data.
-- [ ] Generated files are untracked and the fixture remains outside the product archive. No stand is started.
+- [x] Offline Host generation through the shared pipeline with the fixture workspace emits the strict Host and Remote artifacts and type-checks its boundary.
+- [x] Fixture exposes only synthetic unary success, typed failure with details and a deterministic stream that can resume from an explicit cursor; no product behavior or persistent data.
+- [x] Generated files are untracked and the fixture remains outside the product archive. No stand is started.
+
+## Comments
+
+- 2026-12-24 — Integrated `ad2a787`, exactly six fixture files. Offline shared `buildHost` in an isolated path with spaces and Cyrillic emitted the native Host and Remote artifacts. Strict type checking, source-map paths and generated codecs passed. The fixture's `echo` returns synthetic text and `fail` includes it in typed error details; `watch` resumes after the last handled cursor and stops at 4. Client implementation, fixture packing and the live lifecycle remain in ticket 06.
+- 2026-12-24 — Decided by Dot: split the aggregate check blocker into bounded group 4 follow-up `e31893a` so the six fixture files remain separate. Knip initially failed on the two Host entries that the shared build reaches dynamically. The follow-up registers those real entries, preserves the existing defaults and exclusions, and changes no build or product file. Knip exits 0 with two no-match hints for the retained root default patterns.
+- 2026-12-24 — Independent Standards and Spec reviews of `379705c...e31893a` confirmed the fixture evidence and bounded follow-up; no critical or major findings. The same reviewers checked only the documentation corrections in `e31893a..114c82c`; no findings remained. Integrated `pnpm run check` passed (139 regular and 26 offline stand tests), and `pnpm run check:package` passed with a complete 11-file product archive and no fixture or copied protocol. No generated fixture files were tracked; no stand or model ran.

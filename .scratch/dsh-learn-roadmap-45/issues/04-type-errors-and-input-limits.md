@@ -6,7 +6,7 @@
 
 **Group:** 4 (parallel with 05; only product and its tooling tests).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshot paths: N/A.
 
@@ -25,6 +25,12 @@
 
 ## Acceptance criteria
 
-- [ ] Host starts `dshLearn` with namespace `dsh-learn` without a store. It adds no product Remote method, policy, route or persistence.
-- [ ] The public type entry augments `RemoteErrorDetailsMap` with exactly the nine initial codes and specified details. No request or response types are exported from the package root.
-- [ ] Tests check multiple violations in one response (`path`, `reason`, `limit`), whitespace-only input, unmodified values and rejection above 4 MiB. No stand is started.
+- [x] Host starts `dshLearn` with namespace `dsh-learn` without a store. It adds no product Remote method, policy, route or persistence.
+- [x] The public type entry augments `RemoteErrorDetailsMap` with exactly the nine initial codes and specified details. No request or response types are exported from the package root.
+- [x] Tests check multiple violations in one response (`path`, `reason`, `limit`), whitespace-only input, unmodified values and rejection above 4 MiB. No stand is started.
+
+## Comments
+
+- 2026-12-24 — Integrated `0baecd5` in the five ticket files. Built Host lifecycle and input checks passed offline. The request ceiling is inclusive at 4 MiB, measured as UTF-8 bytes of the serialized request after wire validation. Pinned Gateway source confirms wire validation before native admission and denial before dispatch. No stand, model call, product Remote method, policy, route or store was added.
+- 2026-12-24 — Independent Standards and Spec reviews covered `379705c...e31893a`, including the documentation and installed Gateway contract. Neither found critical or major issues. `114c82c` corrected the README registration and verification notes, coverage wording, and the documented distinction between native admission and Learn's checks. The same reviewers checked only `e31893a..114c82c`; no findings remained.
+- 2026-12-24 — Integrated `pnpm run check` passed (139 regular and 26 offline stand tests). `pnpm run check:package` printed `dsh-learn-0.0.0.tgz is complete`, exit 0. The archive has 11 files including the Host JavaScript and public declaration with the error map, without fixture or protocol files.
