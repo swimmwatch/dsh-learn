@@ -2,7 +2,7 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**Blocked by:** 02, 45
+**Blocked by:** 02, 45, 61
 
 **Issue:** #14
 
@@ -133,6 +133,7 @@ The diagnostics of DSH get table, key and the violated condition, never the cont
 
 - Blocking: [Decide how course content and learning state are stored](02-course-storage-design.md) supplies the domain, the owner of each record, the record envelope and the way the domain is led to SQLite.
 - Blocking: [Build the package and the typed RPC foundation](45-package-rpc-storage.md) supplies the package that ships the storage backend, the server service and the error codes.
+- Blocking: [Decide the code structure](61-code-structure.md) supplies the folders and layers of the store and its storage modules, the import boundaries and the rules for code.
 - Followed by [Write a course and recover after a failure](60-write-and-recover.md): the files of a course, the queue and the record of a change, the recovery at the start and the sample course of the stand.
 
 ## Acceptance Criteria

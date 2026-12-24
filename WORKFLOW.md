@@ -29,7 +29,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
@@ -88,7 +88,7 @@ After every step of this route and after every ticket group of step 5, Dot sends
 8. **Lasting stand** (`<id> build`, no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
 9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
 
-**Document Tasks** (stage 0 and Task 44) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
+**Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, `<id> spec` edits the technical design or writes the review (no skill) and commits it; then `<id> build` runs the code-review skill command with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
 ## Route: small Task
 

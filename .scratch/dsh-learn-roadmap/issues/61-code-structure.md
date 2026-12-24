@@ -1,0 +1,90 @@
+# 61: Decide the code structure
+
+**Stage:** Stage 1: reading a course with saved progress
+
+**Blocked by:** 45
+
+**Issue:** #85
+
+**Status:** needs-triage
+
+**Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
+
+**Sources:** [technical design](../../dsh-learn/technical-design.md) §4, §4.1, §4.3, §8.1; [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md), [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md), [ADR 0003](../../../docs/adr/0003-local-practice-execution-boundary.md); [contracts](../../../docs/contracts/README.md): [how the mechanism is chosen](../../../docs/contracts/README.md#как-выбран-механизм), [conventions](../../../docs/contracts/conventions.md) ([names](../../../docs/contracts/conventions.md#имена), [public types](../../../docs/contracts/conventions.md#публичные-типы), [errors](../../../docs/contracts/conventions.md#ошибки), [streams](../../../docs/contracts/conventions.md#потоки), [HTTP routes](../../../docs/contracts/conventions.md#http-маршруты), [agent tools](../../../docs/contracts/conventions.md#инструменты-агента)), [catalogue of operations](../../../docs/contracts/operations.md), [agent tools](../../../docs/contracts/tools.md), [`listCourses`](../../../docs/contracts/reading.md#listcourses); [code practices of the gateway plugin](../../../docs/research/plugin-code-practices.md); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style) "Architecture and programming style" and "Code boundaries"; [linting](../../../docs/LINTING.md); the package layout, RPC build and ESLint of [Task 45](45-package-rpc-storage.md); for commits and pull requests: `.github/pull_request_template.md`, `commitlint.config.js`, the CI job `commits` in `.github/workflows/check.yml`, the skill `pr` in `.agents/skills/pr/`, [pull request and merge](../../../WORKFLOW.md#pull-request-and-merge), [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Shares:** TD §4, §4.1, §8.1
+
+**Tickets:** about 3.
+
+## Context
+
+The principles of the code stand in AGENTS.md: one owner per rule, cohesive objects for workflows and state, pure functions for transformations, an entry point that only composes, tests that mirror the source groups. What is missing is how they apply to DSH Learn: there is no architecture document, no map of folders and no worked example, and only two of the sixty earlier Tasks name a code folder. Task 45 creates the package `packages/learn/src/{host,client}` with one RPC service and the native generator; product code starts with Task 54.
+
+The product is large for a plugin: about 106 operations in the catalogue, typed RPC for the panel, variants of twenty agent tools, a change stream, HTTP for file content, its own SQLite domain and course files with one deciding record per change (ADR 0001), a processing environment (ADR 0002), an execution server (ADR 0003) and a panel with dozens of screens. The owner asked on 2026-12-25 that it be built like his gateway plugin in structure and in the way code is written, so that little has to be rewritten later. The [research note](../../../docs/research/plugin-code-practices.md) compares that plugin, its reviews and its ESLint with DSH Learn and proposes what to take over, adapt and avoid.
+
+## Goal
+
+Every later Task that writes code knows, before it starts, which folder and layer each of its parts goes into, which imports are allowed, and how a full operation looks from the store to the panel, and checks in `pnpm run check` fail when code breaks the structure.
+
+## Scope
+
+- **Document.** `docs/ARCHITECTURE.md`, short and enforced rather than complete:
+  - **Folders.** By feature first and by layer inside a feature, for the Host half (storage access, the service that owns the rules, pure transformations, RPC methods, agent tool variants, HTTP routes, stream events), the Web client half (API module over the generated RPC client, hooks, components, save state, locale) and browser-safe shared code. Features follow the areas of the contracts and the Tasks that own them.
+  - **Dependency directions.** Which layer may import which, that a feature reaches another only through its public module, that shared code imports neither Node APIs nor Host code, that the client imports neither Host code nor Node APIs, and where the composing entry points sit.
+  - **Where a new part goes:** a new operation (RPC method, its request and result types in the Host's public types module, its service method), a new table and its line of the recovery, a new agent tool variant, a new screen, a new skill or instruction of the agent.
+  - **One worked example** of a full vertical slice for `listCourses` from the contract: the files from the store read to the panel's list, with signatures in the document, the mapping of `dsh-learn/course-not-found` and of an unreadable record, the pure functions for section and order, the hook that owns the request and reads again on the `library` event, and the tests at each level. The example describes Task 05's operation and does not implement it.
+  - **Rules for code:** naming of files, classes, functions and constants; one owner per constant with separate identities; typed outcomes inside the Host mapped to `RemoteError` and the tool error form in one layer; serialised writes per course decided inside the store's write; logging without learner content; sizes per file and function.
+- **Checks.** Boundaries in ESLint, preferably `import-x/no-restricted-paths` zones as the research note proposes, `eqeqeq`, and a limit of lines per production file starting at the measured maximum; a tooling test on the folders that fails for a file outside the agreed layers. Each new check is shown to fail on a deliberate violation, as [linting](../../../docs/LINTING.md) requires.
+- **Links.** AGENTS.md links `docs/ARCHITECTURE.md` from "Architecture and programming style" and "Code boundaries"; the review texts in [larger-Task texts](../../../docs/agents/larger-task-texts.md) get one sentence: reviewers check new code against `docs/ARCHITECTURE.md`.
+- **Fit.** The structure follows the decisions of Tasks 02, 03 and 04, Task 45's package layout and generator limits, the contracts and the technical design. It moves existing code only when the move is trivial, such as a file into its folder; it makes no product decision and changes no operation, rule or stored record. A conflict with a document or with what the generator accepts is reported and fixed in that document, not worked around.
+- **Commits, pull requests and the changelog.** The owner asked on 2026-12-25 to take these over from the gateway plugin, adapted ([research note](../../../docs/research/plugin-code-practices.md#15-commits-pull-request-titles-template-and-changelog)). Today commitlint uses `config-conventional` without scopes or a rule for bodies, the CI job `commits` checks commits but not the title, and merged titles are mixed: "Define course storage and recovery (Task 02)" beside "docs: settle local material processing and search design". A footer line over 100 characters cost Task 01 a new pull request.
+  - **`docs/CONTRIBUTING.md`,** one page linked from AGENTS.md: the types and when each is used; a closed list of scopes derived from the folders of the new structure, enforced by commitlint; the subject in the imperative and in English; a body that says why and wraps at 100 characters; a footer for `Closes #<issue>` and breaking changes; what belongs in one commit; right and wrong examples from this project; the tracker commits of a Task run that WORKFLOW.md prescribes (`chore: claim <id>`, `docs: specify <id>`, `docs: resolve <id>`).
+  - **Title of a pull request:** the same form as a commit header, because the merge commit carries it; the Task is named in the body, not the title. The job `commits` checks the title with the same commitlint configuration and runs again when the title is edited.
+  - **Template.** Its headings are those the skill `pr` writes, so a Session writes one version: Summary (what changes for the learner or the developer, `Closes #<issue>`), Evidence (how it was checked, with actual output; screenshots in light and dark for a changed interface), Merge Danger (risk and the way back), then the present checklist, which also names the changelog. Sections that do not apply are removed, not filled with "n/a".
+  - **`CHANGELOG.md`** in [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) (owner, 2026-12-25), with `## [Unreleased]` and the sections Added, Changed, Deprecated, Removed, Fixed and Security. An entry says in English what changes for the learner or the user of the package and gives the number of the pull request; internal refactoring, tests, documents and tracker files need none. Versions follow Semantic Versioning; at a release `Unreleased` becomes the version with its date. Releases themselves stay deferred.
+  - **Changelog check** in CI, in Node and without Danger: a pull request that changes package contents fails without a change of `CHANGELOG.md` under `## [Unreleased]`. Package contents are derived from the package manifest: the manifest itself and each entry of its `files`, a glob widened to its folder and the built `lib/` mapped to its source `src/`. The label `changelog: skip` exempts a pull request whose body gives the reason. The job runs on `opened`, `synchronize`, `reopened`, `edited`, `labeled` and `unlabeled`, and reads the labels from the API rather than the event, so a manual re-run sees the current ones.
+  - **WORKFLOW.md** gets one line in "Pull request and merge" with the pull request of this Task (owner, 2026-12-25): "A pull request that changes the package contents adds an entry under `## [Unreleased]` of `CHANGELOG.md`, or carries the label `changelog: skip` with its reason in the body; the CI job checks it."
+  - **Two parallel Tasks.** `CHANGELOG.md` gets `merge=union` in `.gitattributes`. Both entries survive the local merge of `origin/main` that the route makes before every merge; the check fails when `## [Unreleased]` holds a section heading twice, which union can produce. GitHub's own merge does not need the driver, because the route merges only after the Task branch has taken the current main without conflict; whether GitHub applies `merge=union` itself is not verified.
+  - **Different from the gateway on purpose:** texts in English, the project rule; no YouTrack, no support branches, no approval by a second developer.
+- **Open.** Whether the generator accepts `@Remote` methods on more than one service class is checked on Task 45's build before the RPC layer is drawn.
+
+## Business logic
+
+None: this Task implements no rule of the [business logic](../../../docs/business-logic/README.md). It decides where the code that implements the rules lives and how it is checked.
+
+## Data
+
+None: no stored record, field or table is added or changed. The document decides where the code that reads and writes records lives: one storage module per group of tables in the feature that owns them, and the place of the recovery from [Task 60](60-write-and-recover.md).
+
+## Contract
+
+This Task owns no operation. Its worked example reads the description of `listCourses` (owner [Task 05](05-course-library.md)) and the agent's own list `learn_course_read:list` without changing them; the error codes it maps, such as `dsh-learn/course-not-found`, come from the [conventions](../../../docs/contracts/conventions.md#общие-коды).
+
+## Dependencies
+
+- Blocking: [Build the package and the typed RPC foundation](45-package-rpc-storage.md) supplies the package layout `packages/learn/src/{host,client}`, the one RPC service, the generator and its limits, the Host's public types module and the first error codes.
+- Inputs already resolved: [Decide how course content and learning state are stored](02-course-storage-design.md), [Close the open questions of the execution server](03-execution-server-design.md) and [Decide how books and large materials are processed](04-material-processing-design.md) fix the store, the execution server and the processing environment the folders must hold.
+- Consumers: [Store courses safely](54-safe-storage.md) and [Check code in a closed container](56-closed-container.md) start after this Task; every later Task that writes code follows `docs/ARCHITECTURE.md`.
+
+## Acceptance Criteria
+
+- [ ] `docs/ARCHITECTURE.md` names the folder and layer for the Host half, storage, RPC, agent tools, HTTP routes, stream events, the client and shared code, the allowed import directions, and where a new operation, table, tool, screen and skill goes.
+- [ ] The worked example for `listCourses` names every file and signature from the store read to the panel's list and the test at each level, and agrees with the contract and Task 45's generator limits.
+- [ ] An import against the boundaries, a production file over the line limit and a file outside the agreed folders each fail `pnpm run check`; the correct structure passes.
+- [ ] AGENTS.md links the document, and the review texts tell reviewers to check against it.
+- [ ] `docs/CONTRIBUTING.md`, the template and `CHANGELOG.md` exist as Scope says; a commit or title with an unknown scope or a body line over 100 characters, a package change without a changelog entry or the label, and a repeated section heading under `## [Unreleased]` each fail CI, and the label `changelog: skip` with a reason passes.
+
+## Testing
+
+Documentation checks: links, Prettier, markdownlint. Each new ESLint rule and the folder test are proved by a deliberate violation in the lint configuration test and the tooling tests; `pnpm run check` passes on the result. The changelog check is a pure function over the changed paths, the manifest, the labels and the changelog text, tested with fixtures; the title check and the label re-run are proved once on a pull request of this Task.
+
+## Out of Scope
+
+- Implementing `listCourses` or any other operation: [Task 05](05-course-library.md) and the Tasks that own them.
+- The store, its lock and its tables: [Task 54](54-safe-storage.md); the recovery: [Task 60](60-write-and-recover.md).
+- New product decisions, new dependencies beyond the ESLint plugin the checks need, and moving code beyond trivial moves.
+- Releases, tags and publishing: deferred by the owner; this Task only prepares `## [Unreleased]`.
