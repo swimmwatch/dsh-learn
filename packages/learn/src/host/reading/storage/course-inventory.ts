@@ -1,14 +1,9 @@
-import { bindCourseChanges, bindPlanVersions } from '../../authoring/index.ts'
-import { bindCourseRecords } from '../../library/index.ts'
-import { createGenerationFence } from '../../storage/generation-fence.ts'
-import { nativeDomain } from '../../storage/native-domain.ts'
+import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
-import { createRecordWriter } from '../../storage/record-writer.ts'
 import { parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
-import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord } from './step-content-record.ts'
 
 const courseParsers = {
@@ -36,34 +31,14 @@ function courseContract(table: CourseTable): RecordContract<CourseOwned> {
 
 /**
  * @param store The open Learn domain.
- * @param generation The established profile generation.
- * @param log The sink for safe native record diagnostics.
- * @returns The fenced writer and a safe diagnostic sink for the reading repository.
+ * @param report The sink for classified lesson data.
+ * @returns The readers for Reading's course metadata and content.
  */
-export function createReadingWriter(
-  store: Parameters<typeof createRecordWriter>[0],
-  generation: Parameters<typeof createGenerationFence>[0],
-  log: (metadata: object) => void,
-): { writer: ReturnType<typeof createRecordWriter>; report: Report } {
-  const report: Report = ({ table, key, problem }) => {
-    const detail = isNativeRowKey(nativeDomain.tables, table, key)
-      ? { table, key, problem }
-      : { table, problem }
-    log(detail)
-  }
-  const snapshots = (diagnose: Report) => {
-    const courses = bindCourseRecords(store, diagnose)
-    const plans = bindPlanVersions(store, diagnose)
-    const reading = (Object.keys(courseParsers) as CourseTable[]).map((table) =>
-      createRecordReader(table, store.table(table), courseContract(table), diagnose),
-    )
-    return [courses, plans, ...reading, bindCourseChanges(store, diagnose)]
-  }
-  snapshots(report)
-  const lastPlaces = store.table('last_places')
-  const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) => [
-    ...snapshots(() => {}).map((snapshot) => snapshot.course(courseId)),
-    createRecordReader('last_places', lastPlaces, lastPlaceContract, () => {}).course(courseId),
-  ])
-  return { writer, report }
+export function bindReadingCourseRecords(
+  store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
+  report: Report,
+) {
+  return (Object.keys(courseParsers) as CourseTable[]).map((table) =>
+    createRecordReader(table, store.table(table), courseContract(table), report),
+  )
 }
