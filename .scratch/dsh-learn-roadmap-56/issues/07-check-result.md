@@ -4,7 +4,7 @@
 
 **Blocked by:** [02](02-runner-outcomes.md) for outcome classification; [06](06-container-lifecycle.md) for the restricted container.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -24,3 +24,7 @@
 - [ ] A harmless fixture reaches the pinned runner as the accepted relative files via the contract's `tar` stream; reject paths outside the allowed input shape. The result is streamed while the container is still alive, not copied from a stopped container or a mounted host directory.
 - [ ] At the substituted Docker seam, verify exact bounds and overflow on output and report, no report and malformed report. OOM, timeout and stop remain decisive even with report bytes present.
 - [ ] End-to-end test through the internal check path returns the normalised result from ticket 02 and preserves exact cleanup on bad input, interrupted collection or completion. No submission method, grade or attempt is created.
+
+## Comments
+
+- 2026-12-25 UTC — Decided by Dot: retain candidate `b3a53de3b2bf6f2f3eaabfaa8d9dac11de457a08`, 299 added lines in five approved files, without rewriting it or dropping useful tests. The 285-line forecast did not leave room for the remaining coverage; the candidate stays inside the hard limits. Frozen install and 12 focused tests passed. Full check reached 457 passing main tests but exited 1: branch coverage 546/563, below 100%, so the offline stand-helper stage did not run. [19](19-check-flow-coverage.md) covers the measured 17 branches only. Preserve all original criteria and keep 07 open; no merge or publication of code until the combined full check passes. Original logs remain in the ticket worktree under `.local/task-runs/dsh-learn-roadmap-56/ticket-07-{install,check,focused-final}-native.log`.
