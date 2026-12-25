@@ -60,7 +60,12 @@ it('creates a fresh pinned and restricted container without pulling or mounting 
         exercism/python-test-runner@${pin}`.split(/\s+/u),
   )
   const bounds = { outputBytes: 32_768, reportBytes: 2_048 }
-  expect(driver.start).toHaveBeenCalledExactlyOnceWith(owned, bounds, expect.any(Function))
+  expect(driver.start).toHaveBeenCalledExactlyOnceWith(
+    owned,
+    bounds,
+    expect.any(Function),
+    expect.any(Function),
+  )
   expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
   expect(driver.remove).toHaveBeenCalledExactlyOnceWith(owned)
 })

@@ -1,5 +1,5 @@
 import { classifyRunnerEvidence, type ReportPaths } from '../../model/runner-outcome.ts'
-import type { DockerReportDriver } from './docker-engine.ts'
+import { type DockerReportDriver, REPORT_FRAME } from './docker-engine.ts'
 
 type Observation = Awaited<ReturnType<DockerReportDriver['startCheck']>>
 type Finished = 'limit' | 'stopped' | 'failed' | 'completed'
@@ -25,7 +25,7 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
   return {
     stdout: (chunk: Uint8Array) => {
       if (framed === undefined && chunk.length) {
-        framed = chunk[0] === 10
+        framed = chunk[0] === REPORT_FRAME.charCodeAt(0)
         // The wrapper prefixes existing reports, including an empty results.json, with one LF.
         chunk = chunk.subarray(1)
       }

@@ -96,6 +96,7 @@ it.each([
     if (scenario === 'stop') expect(runner.stop(owned.runId)).toBe(true)
     if (scenario === 'attach error') return Promise.reject(new Error('Lost attachment'))
     if (scenario === 'deadline' || scenario === 'stop') return pending.promise
+    io.exited()
     return Promise.resolve({ ...exited, oomKilled: scenario === 'OOM' })
   })
   driver.stop.mockImplementationOnce(() => {
@@ -132,6 +133,53 @@ it.each([
   ])
   for (const action of [driver.stop, driver.remove])
     expect(action).toHaveBeenCalledExactlyOnceWith(owned)
+})
+
+it.each([
+  [false, passed],
+  [true, { kind: 'limit', limit: 'memory' }],
+] as const)('collects evidence after confirmed exit with OOM=%s', async (oomKilled, outcome) => {
+  vi.useFakeTimers()
+  try {
+    const confirmedExit = Promise.withResolvers<undefined>()
+    const drain = Promise.withResolvers<undefined>()
+    const { driver, runner } = fixture(async (_container, started, io) => {
+      started()
+      io.exited()
+      confirmedExit.resolve(undefined)
+      await drain.promise
+      io.stdout(exactReport)
+      return { ...exited, oomKilled }
+    })
+    const result = runner.run({ ...request, ceilings: { timeMs: 1 } })
+    await confirmedExit.promise
+    await vi.advanceTimersByTimeAsync(2)
+    const stopAccepted = runner.stop(owned.runId)
+    drain.resolve(undefined)
+    expect(await result).toMatchObject({ outcome, failures: [] })
+    expect(stopAccepted).toBe(false)
+    for (const action of [driver.stop, driver.remove])
+      expect(action).toHaveBeenCalledExactlyOnceWith(owned)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([false, true])('preserves a failed create with stop requested=%s', async (stop) => {
+  const start = vi.fn(() => Promise.resolve(exited))
+  const { driver, runner } = fixture(start)
+  const create = Promise.withResolvers<string>()
+  driver.create.mockReturnValueOnce(create.promise)
+  const run = runner.run(request)
+  if (stop) expect(runner.stop(owned.runId)).toBe(true)
+  create.reject(new Error('Creation failed'))
+  expect(await run).toEqual({
+    outcome: stop
+      ? { kind: 'stopped' }
+      : { kind: 'failed', reason: 'container-not-started', detail: 'No start' },
+    failures: [],
+  })
+  for (const action of [start, driver.stop, driver.remove]) expect(action).not.toHaveBeenCalled()
 })
 
 const emptyFile = (path: string) => ({ path, contentBase64: '' })
@@ -186,6 +234,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
     expect(tar.subarray(2_048, 2_560)).toEqual(content)
     expect(tar.subarray(2_560)).toEqual(Buffer.alloc(1_024))
     io.stdout(exactReport)
+    io.exited()
     return Promise.resolve(exited)
   })
   expect(await runner.run({ ...request, files })).toEqual({

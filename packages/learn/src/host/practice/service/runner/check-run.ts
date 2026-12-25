@@ -17,17 +17,17 @@ type Request = Readonly<{
   files: readonly CheckFile[]
   ceilings?: CheckCeilings
 }>
-const INVALID = { kind: 'failed', reason: 'container-not-started', detail: 'Bad input' } as const
-// Reuse the owned container cleanup and one-check admission without adding a route.
+const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
+const INVALID = { ...NOT_STARTED, detail: 'Bad input' }
 export const checkRunner = (driver: DockerReportDriver, installationId: string) => {
   const idleCreate = () => Promise.reject(new Error('No active check'))
-  let create: DockerCheckDriver['create'] = idleCreate
-  let start: DockerCheckDriver['start'] | undefined
+  let createActive: DockerCheckDriver['create'] = idleCreate
+  let startActive: DockerCheckDriver['start'] | undefined
   const lifecycle = new ContainerRunner(
     {
       // The lifecycle calls create after run() binds the active operations.
-      create: (args) => create(args),
-      start: async (...args) => start?.(...args),
+      create: (args) => createActive(args),
+      start: async (...args) => startActive?.(...args),
       inspect: driver.inspect.bind(driver),
       stop: driver.stop.bind(driver),
       remove: driver.remove.bind(driver),
@@ -37,28 +37,32 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
   return {
     stop: lifecycle.stop.bind(lifecycle),
     async run({ language, runId, exerciseSlug, files, solutionPath, ceilings }: Request) {
-      if (start) return { outcome: { kind: 'busy' } as const, failures: [] }
+      if (startActive) return { outcome: { kind: 'busy' } as const, failures: [] }
       const profile = runnerProfile(language)
       if (!profile || !EXERCISE_SLUG.test(exerciseSlug)) return { outcome: INVALID, failures: [] }
-      const { imageDigest, command, workspace, limits } = profile
+      const { imageDigest, command, workspace } = profile
       const input = prepareCheckInput(files, solutionPath, workspace.solution)
       if (!input) return { outcome: INVALID, failures: [] }
       const { stdin, otherPaths } = input
-      const { stdout, stderr, result } = checkOutput(limits)
-      const args = [...command, exerciseSlug]
       let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
-      create = (base) => driver.create(reportContainerArgs(base, args))
-      start = async (container, _bounds, started) => {
-        observation = await driver.startCheck(container, started, { stdin, stdout, stderr })
+      let output: ReturnType<typeof checkOutput> | undefined
+      createActive = (base) => driver.create(reportContainerArgs(base, [...command, exerciseSlug]))
+      startActive = async (container, bounds, started, exited) => {
+        output = checkOutput(bounds)
+        const { stdout, stderr } = output
+        observation = await driver.startCheck(container, started, { stdin, stdout, stderr, exited })
       }
       try {
         const { outcome, failures } = await lifecycle.run(language, runId, ceilings)
         if (outcome.kind === 'busy') return { outcome, failures }
+        // Before the start call only an explicit stop can take priority.
+        if (!output)
+          return { outcome: outcome.kind === 'stopped' ? outcome : NOT_STARTED, failures }
         const paths = { imageDigest, solutionPath, otherPaths }
-        return { outcome: result(observation, outcome.kind, paths), failures }
+        return { outcome: output.result(observation, outcome.kind, paths), failures }
       } finally {
-        create = idleCreate
-        start = undefined
+        createActive = idleCreate
+        startActive = undefined
       }
     },
   }
