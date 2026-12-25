@@ -46,14 +46,15 @@ const courseChangeRecord = z
   .refine(
     (change) =>
       change.planVersion !== null ||
-      change.rulesAfter !== null ||
+      (['passThreshold', 'attemptLimit', 'countingRule'] as const).some(
+        (field) => change.rulesBefore?.[field] !== change.rulesAfter?.[field],
+      ) ||
       change.compositions.length > 0 ||
       change.removedModuleIds.length > 0 ||
       change.regradedSubmissionIds.length > 0 ||
       change.acceptedMaterials.length > 0 ||
       change.infoChanges.length > 0,
   )
-
 /**
  * Validate one keyed course change without looking up other records.
  * @param key The record key in storage.
