@@ -61,6 +61,9 @@ const futureStamp = {
   owner: '',
   data: { generation: 2, pluginVersion: '5.0.0', updatedAt: value.openedAt },
 }
+const damagedStamp = { ...futureStamp, data: 'private stamp fixture' }
+const stamps = { future: futureStamp, missing: undefined, damaged: damagedStamp }
+type StampFixture = keyof typeof stamps | 'fresh'
 const preserved = {
   v: 1,
   owner: courseId,
@@ -100,16 +103,18 @@ async function seedExistingStore(
   path: string,
   inspectPreservation: boolean,
   incompatible: boolean,
-  future?: boolean,
+  stamp?: StampFixture,
 ) {
-  if (!incompatible && !future) {
+  if (stamp === 'fresh') return
+  if (!incompatible && !stamp) {
     if (inspectPreservation) await seedExistingPreservation(path)
     return
   }
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(incompatible ? { ...nativeDomain, version: 2 } : nativeDomain)
-    if (future) {
-      await store.table('store_state').put('profile', futureStamp)
+    if (stamp) {
+      const raw = stamps[stamp]
+      if (raw !== undefined) await store.table('store_state').put('profile', raw)
       await store.table('last_places').put(courseId, lastPlace)
     }
     await store.close()
@@ -130,10 +135,10 @@ function expectPreservationDiagnostics(ctx: Context) {
   }
 }
 
-async function exerciseBuiltReading(
+async function exerciseNativeReading(
   ctx: Context,
   openedTables: string[] | undefined,
-  future: boolean,
+  stamp: StampFixture | undefined,
 ) {
   const store = ctx.storageDomain.get('dsh_learn')
   assert.ok(store)
@@ -143,19 +148,29 @@ async function exerciseBuiltReading(
   const reading = ctx.get('dshLearnPrivateStore') as LastPlaceService | undefined
   assert.ok(reading)
   const replacement = { ...value, openedAt: '2026-01-03T03:04:05.000Z' }
-  if (future) {
+  if (stamp !== undefined && stamp !== 'fresh') {
     expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
     await expect(reading.replace(replacement)).rejects.toMatchObject({
       code: 'dsh-learn/storage-unavailable',
       details: { reason: 'not-open' },
     })
-    expect(store.table('store_state').get('profile')).toEqual(futureStamp)
+    expect(store.table('store_state').get('profile')).toEqual(stamps[stamp])
     expect(store.table('last_places').get(courseId)).toEqual(lastPlace)
+    if (stamp !== 'future') {
+      const problem = stamp === 'damaged' ? 'unreadable' : 'missing'
+      expect(storeWarnings(ctx)).toEqual([
+        ['Private store %o', { table: 'store_state', key: 'profile', problem }],
+      ])
+    }
     return
   }
   expect(reading.read(courseId)).toEqual({ kind: 'missing' })
   await expect(reading.replace(value)).resolves.toEqual({ kind: 'confirmed' })
   expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
+  if (stamp === 'fresh') {
+    expect(storeWarnings(ctx)).toEqual([])
+    return
+  }
   expectPreservationDiagnostics(ctx)
   expect(new Map(store.table('set_aside_records').entries())).toEqual(
     new Map<string, unknown>(preservationRows),
@@ -188,6 +203,12 @@ async function exerciseBuiltReading(
     code: 'dsh-learn/storage-unavailable',
     details: { reason: 'not-open' },
   })
+}
+
+function storeWarnings(ctx: Context) {
+  return ctx.logger.buffer
+    .filter(({ name, type }) => name === 'dsh-learn' && type === 'warn')
+    .map(({ args }): unknown[] => args)
 }
 
 async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDomain']['open']>>) {
@@ -252,7 +273,16 @@ async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDoma
   })
 }
 
-async function exerciseSourceReading(ctx: Context) {
+async function exerciseReading(
+  ctx: Context,
+  openedTables: string[] | undefined,
+  built: boolean,
+  stamp: StampFixture | undefined,
+) {
+  if (built || stamp) {
+    await exerciseNativeReading(ctx, openedTables, stamp)
+    return
+  }
   expectPreservationDiagnostics(ctx)
   const reading = ctx.get('dshLearnPrivateStore') as LastPlaceService | undefined
   assert.ok(reading)
@@ -295,9 +325,10 @@ async function reopenDamagedInventory(
     built: boolean
     incompatible: boolean
     stop: string | undefined
+    stamp: StampFixture | undefined
   },
 ) {
-  if (variant.built || variant.incompatible || variant.stop) return
+  if (variant.built || variant.incompatible || variant.stop || variant.stamp) return
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
     await store.table('courses').put('unknown-owner', null)
@@ -318,23 +349,33 @@ async function reopenDamagedInventory(
   }
 }
 
-test.each([
+test.each<{
+  built: boolean
+  incompatible: boolean
+  stop?: string | undefined
+  stamp?: StampFixture
+}>([
   { built: true, incompatible: false, stop: undefined },
-  { built: true, incompatible: false, stop: undefined, future: true },
+  { built: true, incompatible: false, stamp: 'future' },
+  { built: true, incompatible: false, stamp: 'missing' },
+  { built: true, incompatible: false, stamp: 'damaged' },
+  { built: true, incompatible: false, stamp: 'fresh' },
   { built: true, incompatible: true, stop: undefined },
   { built: false, incompatible: false, stop: undefined },
+  { built: false, incompatible: false, stamp: 'missing' },
+  { built: false, incompatible: false, stamp: 'damaged' },
   { built: false, incompatible: true, stop: undefined },
   { built: false, incompatible: false, stop: 'open' },
   { built: false, incompatible: true, stop: 'open' },
   { built: false, incompatible: false, stop: 'stamp' },
 ])(
-  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, future: $future)',
-  async ({ built, incompatible, stop, future }) => {
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp)',
+  async ({ built, incompatible, stop, stamp }) => {
     const { Context, host } = await loadHost()
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
     const path = await profile(ctx, home, 'reading')
-    await seedExistingStore(path, !stop, incompatible, future)
+    await seedExistingStore(path, !stop, incompatible, stamp)
     const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
     const learn = createRequire(new URL('../../packages/learn/package.json', import.meta.url))
     const storageUrl = pathToFileURL(peers.resolve('@deepseek-ai/dsh-storage')).href
@@ -358,7 +399,7 @@ test.each([
       await resume.promise
     }
     let openedTables: string[] | undefined
-    const observeOpen = stop || built
+    const observeOpen = stop || built || stamp
     const pause = observeOpen
       ? ctx.inject(['storageDomain'], (child) => {
           const facility = child.storageDomain
@@ -413,8 +454,7 @@ test.each([
         await expect(state.wait()).resolves.toBe('ready')
         expect(await releaseProbe(path)).toBe('contended')
         expect(ctx.storageDomain.get('dsh_learn')).toBeDefined()
-        if (built) await exerciseBuiltReading(ctx, openedTables, future === true)
-        else await exerciseSourceReading(ctx)
+        await exerciseReading(ctx, openedTables, built, stamp)
       }
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
@@ -434,13 +474,13 @@ test.each([
             'set_aside_records',
             'store_state',
           ])
-          const stamp = store.table('store_state').get('profile')
-          if (stop === 'open') expect(stamp).toBeUndefined()
-          else if (future) expect(stamp).toEqual(futureStamp)
-          else expect(stamp).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
+          const persisted = store.table('store_state').get('profile')
+          if (stop === 'open') expect(persisted).toBeUndefined()
+          else if (stamp && stamp !== 'fresh') expect(persisted).toEqual(stamps[stamp])
+          else expect(persisted).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
           await store.close()
         })
-      await reopenDamagedInventory(ctx, path, { built, incompatible, stop })
+      await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp })
     } finally {
       resume.resolve(undefined)
       await plugin.dispose()

@@ -3,6 +3,7 @@ import type { apply as applyDomain } from '@deepseek-ai/dsh-storage-domain'
 import manifest from '../../../package.json' with { type: 'json' }
 import { openNativeDomain } from './native-domain.ts'
 import { PROFILE_GATE, STORE_OPEN } from './profile-store-lock.ts'
+import { profileKey } from './record-formats.ts'
 import { preservation } from './set-aside-record.ts'
 import type { StoreReadiness } from './store-readiness.ts'
 import { initializeStoreState } from './store-state.ts'
@@ -28,15 +29,12 @@ export function activatePrivateStore(
   ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
   ctx.inject([PROFILE_GATE, 'storage.backend.sqlite', 'storageDomain'], (child) => {
     const gate = child.get(PROFILE_GATE) as Gate
-    const facility = child.storageDomain
     const logger = child.logger('dsh-learn')
     const fresh = gate.takeFreshness()
     const lifetime = new AbortController()
     const stopped = (): boolean => lifetime.signal.aborted
-    const report = (detail: object) => {
-      logger.warn('Private store %o', detail)
-    }
-    const opening = openNativeDomain(facility, report)
+    const report = logger.warn.bind(logger, 'Private store %o')
+    const opening = openNativeDomain(child.storageDomain, report)
     const startup = (async () => {
       const store = await opening
       try {
@@ -47,6 +45,8 @@ export function activatePrivateStore(
           { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },
           fresh,
         )
+        if (generation.kind === 'missing' || generation.kind === 'unreadable')
+          report({ table: 'store_state', key: profileKey, problem: generation.kind })
         if (!stopped()) child.provide(STORE_OPEN, assemble(store, generation, logger))
       } catch (error) {
         await store.close()

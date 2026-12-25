@@ -136,8 +136,7 @@ test('reports unavailable when SQLite refuses to open a newer native domain', as
       await newer.close()
       const store = await openNativeDomain(facility, vi.fn()).catch((error: unknown) => {
         expect(error).toMatchObject({
-          code: 'dsh-learn/storage-unavailable',
-          details: { reason: 'not-open' },
+          outcome: { kind: 'storage-unavailable', reason: 'not-open' },
         })
         return undefined
       })

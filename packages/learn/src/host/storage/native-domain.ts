@@ -1,8 +1,8 @@
 import type { DomainFacility, DomainSpec } from '@deepseek-ai/dsh-storage-domain'
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { isNativeRowKey } from './record-formats.ts'
+import { storageUnavailable } from './store-error.ts'
 import { storeStateVersion } from './store-state.ts'
 const json = z.json()
 // Use Zod only to validate: its record parser can strip an own __proto__ field.
@@ -62,8 +62,6 @@ export async function openNativeDomain(
     return await facility.open(nativeDomain)
   } catch (error) {
     report(diagnoseOpenFailure(error))
-    throw new RemoteError('dsh-learn/storage-unavailable', 'Хранилище не открыто.', {
-      reason: 'not-open',
-    })
+    throw storageUnavailable('not-open', 'Хранилище не открыто.')
   }
 }

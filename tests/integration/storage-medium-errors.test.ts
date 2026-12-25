@@ -8,18 +8,20 @@ import {
   nativeDomain,
   openNativeDomain,
 } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 async function diagnosticsAfterFailedOpen(path: string) {
   const diagnostics: unknown[] = []
   await withNativeStore(path, async (facility) => {
     const opening = openNativeDomain(facility, (diagnostic) => diagnostics.push(diagnostic))
+    await expect(opening).rejects.toThrow(StoreError)
     await expect(opening).rejects.toMatchObject({
-      code: 'dsh-learn/storage-unavailable',
-      details: { reason: 'not-open' },
+      outcome: { kind: 'storage-unavailable', reason: 'not-open' },
       message: 'Хранилище не открыто.',
     })
     await expect(opening).rejects.not.toHaveProperty('cause')
+    await expect(opening).rejects.not.toHaveProperty('code')
   })
   return diagnostics
 }
@@ -129,7 +131,10 @@ test('omits unsafe or unmatched row locations from opening diagnostics', async (
     const opening = openNativeDomain({ open: () => Promise.reject(error) }, (diagnostic) =>
       diagnostics.push(diagnostic),
     )
-    await expect(opening).rejects.toHaveProperty('details', { reason: 'not-open' })
+    await expect(opening).rejects.toHaveProperty('outcome', {
+      kind: 'storage-unavailable',
+      reason: 'not-open',
+    })
     expect(diagnostics).toStrictEqual([{ problem: 'malformed-medium' }])
   }
 })
