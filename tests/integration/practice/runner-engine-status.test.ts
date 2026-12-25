@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 
 import { expect, test, vi } from 'vitest'
 
+import { readEngineStatus } from '../../../packages/learn/src/host/practice/service/runner/engine-status.ts'
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
 import { shippedRunnerProfiles } from '../../../packages/learn/src/host/practice/service/runner/runner-profiles.ts'
 import { ISOLATION_LIMITS } from '../../../packages/learn/src/host/practice/service/runner/status-contract.ts'
@@ -24,12 +25,14 @@ test('IPC distinguishes an empty available Engine from a verified setup without 
     checks: ISOLATION_LIMITS.map((limit) => ({ limit, passed: true })),
   }
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const { server } = await startRunnerServer(home.path, Readable.from([token]), {
-    serverVersion: '0.1.0',
-    callDocker,
-    readProof: () => (verified ? proof : null),
-    host: { platform: 'linux', arch: 'x64' },
-  })
+  const { server } = await startRunnerServer(home.path, Readable.from([token]), () =>
+    readEngineStatus({
+      serverVersion: '0.1.0',
+      callDocker,
+      readProof: () => (verified ? proof : null),
+      host: { platform: 'linux', arch: 'x64' },
+    }),
+  )
   await using listener = server
   const address = listener.address()
   const readStatus = () => getStatus(typeof address === 'string' ? address : '', token)

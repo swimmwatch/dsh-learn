@@ -50,6 +50,12 @@ interface RunnerLimits {
   reportBytes: number
 }
 
-export interface RunnerError {
-  error: { code: 'unauthorized' | 'invalid-request' | 'too-large' | 'internal'; message: string }
-}
+export const RUNNER_ERRORS = {
+  'invalid-request': 400,
+  unauthorized: 401,
+  'too-large': 413,
+  internal: 500,
+} as const
+export const runnerError = <Code extends string>(code: Code) => ({
+  error: { code, message: 'Runner request rejected' },
+})

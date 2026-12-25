@@ -1,5 +1,17 @@
 import type { RunnerChange } from './change-contract.ts'
 
+type Runs = RunnerChange['controlRuns']
+const sameRuns = (left: Runs, right: Runs) =>
+  left.length === right.length &&
+  left.every((run, index) => {
+    const other = right[index]
+    return (
+      run.languageProfileId === other?.languageProfileId &&
+      run.solution === other.solution &&
+      run.passed === other.passed
+    )
+  })
+
 export const observeChange = (initial: RunnerChange) => {
   let current = initial
   const listeners = new Set<() => void>()
@@ -13,6 +25,10 @@ export const observeChange = (initial: RunnerChange) => {
     current: () => current,
     signal: controller.signal,
     update,
+    report: (step: NonNullable<RunnerChange['step']>, controlRuns: Runs) => {
+      if (step === current.step && sameRuns(controlRuns, current.controlRuns)) return
+      update({ step, controlRuns: structuredClone(controlRuns) })
+    },
     stop() {
       if (current.state === 'running' && current.step !== 'removing') {
         update({ state: 'stopped', step: null })
