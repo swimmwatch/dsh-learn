@@ -1,7 +1,8 @@
 import type { apply as applySqlite, Config as SqliteConfig } from '@deepseek-ai/dsh-storage-sqlite'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
-import { acquireProfileStore, PROFILE_GATE, STORE_OPEN } from './storage/profile-store-lock.ts'
+import { activatePrivateStore } from './storage/private-store.ts'
+import { acquireProfileStore, PROFILE_GATE } from './storage/profile-store-lock.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
@@ -11,7 +12,6 @@ class DshLearnService extends TypertRemoteService {
     super(ctx, 'dshLearn', { namespace: name })
   }
 }
-
 function prepareGate(ctx: Context, readiness: StoreReadiness): void {
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
@@ -64,6 +64,6 @@ export function apply(ctx: Context): void {
   ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
   ctx.provide(STORE_READINESS, readiness)
-  ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
+  activatePrivateStore(ctx, readiness)
   prepareGate(ctx, readiness)
 }

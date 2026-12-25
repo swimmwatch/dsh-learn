@@ -1,0 +1,56 @@
+import type { apply as applyDomain } from '@deepseek-ai/dsh-storage-domain'
+
+import manifest from '../../../package.json' with { type: 'json' }
+import { openNativeDomain } from './native-domain.ts'
+import { PROFILE_GATE, STORE_OPEN } from './profile-store-lock.ts'
+import type { StoreReadiness } from './store-readiness.ts'
+import { initializeStoreState } from './store-state.ts'
+
+type Context = Parameters<typeof applyDomain>[0]
+type Gate = { takeFreshness(): boolean; fail(): void }
+
+/**
+ * @param ctx The isolated Host that owns the lock and native route.
+ * @param readiness The private readiness observer for this Host mount.
+ */
+export function activatePrivateStore(ctx: Context, readiness: StoreReadiness): void {
+  ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
+  ctx.inject([PROFILE_GATE, 'storage.backend.sqlite', 'storageDomain'], (child) => {
+    const gate = child.get(PROFILE_GATE) as Gate
+    const facility = child.storageDomain
+    const logger = child.logger('dsh-learn')
+    const fresh = gate.takeFreshness()
+    const lifetime = new AbortController()
+    const stopped = (): boolean => lifetime.signal.aborted
+    const opening = openNativeDomain(facility, (detail) => {
+      logger.warn('Private store %o', detail)
+    })
+    const startup = (async () => {
+      const store = await opening
+      try {
+        if (stopped()) return
+        await initializeStoreState(
+          store.table('store_state'),
+          { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },
+          fresh,
+        )
+        if (!stopped()) child.provide(STORE_OPEN, true)
+      } catch (error) {
+        await store.close()
+        throw error
+      }
+    })()
+    // The failed gate drains its dependents before releasing the profile lock.
+    void startup.catch(() => {
+      if (!stopped()) gate.fail()
+    })
+    child.effect(() => async () => {
+      lifetime.abort()
+      await startup.catch(() => {})
+      await opening.then(
+        (store) => store.close(),
+        () => {},
+      )
+    })
+  })
+}

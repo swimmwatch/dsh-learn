@@ -4,14 +4,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import * as domain from '@deepseek-ai/dsh-storage-domain'
 import type { TypertClientContextAdapter } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
 
 type Context = Parameters<TypertClientContextAdapter['identity']>[0]
-type Gate = { databasePath: string; takeFreshness(): boolean; fail(): void }
+type Gate = {
+  databasePath: string
+  takeFreshness(): boolean
+  fail(): void
+  sqliteConfig(): { path: string }
+}
 const gateKey = 'dshLearnProfileStoreLock'
 const readGate = (ctx: Context): Gate | undefined => ctx.get(gateKey) as Gate | undefined
 const readiness = (ctx: Context): { wait(): Promise<unknown> } =>
@@ -39,6 +47,138 @@ async function profile(ctx: Context, home: string, name: string) {
   ctx.provide('profileContext', { home, name, dir })
   return join(dir, 'dsh-learn', 'courses.sqlite')
 }
+
+test.each([
+  { built: true, incompatible: false, stop: undefined },
+  { built: true, incompatible: true, stop: undefined },
+  { built: false, incompatible: false, stop: undefined },
+  { built: false, incompatible: true, stop: undefined },
+  { built: false, incompatible: false, stop: 'open' },
+  { built: false, incompatible: true, stop: 'open' },
+  { built: false, incompatible: false, stop: 'stamp' },
+])(
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop)',
+  async ({ built, incompatible, stop }) => {
+    const { Context, host } = await loadHost()
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
+    const ctx = new Context()
+    const path = await profile(ctx, home, 'reading')
+    if (incompatible) {
+      await withNativeStore(path, async (facility) => {
+        const store = await facility.open({ ...nativeDomain, version: 2 })
+        await store.close()
+      })
+    }
+    const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
+    const learn = createRequire(new URL('../../packages/learn/package.json', import.meta.url))
+    const storageUrl = pathToFileURL(peers.resolve('@deepseek-ai/dsh-storage')).href
+    const sqliteUrl = pathToFileURL(learn.resolve('@deepseek-ai/dsh-storage-sqlite')).href
+    const { default: storage } = (await import(storageUrl)) as { default: (ctx: Context) => void }
+    const sqlite = (await import(sqliteUrl)) as {
+      apply: (ctx: Context, config: { path: string }) => void
+    }
+    const hub = ctx.plugin(storage)
+    const backend = ctx.inject([gateKey, 'storage'], (child) => {
+      const gate = readGate(child)
+      if (!gate) throw new Error('test gate unavailable')
+      child.plugin(sqlite, gate.sqliteConfig())
+    })
+    const route = ctx.plugin(domain, { backend: 'sqlite' })
+    const entered = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    // Let SQLite settle; interrupt the Host before it receives the native outcome.
+    const holdAcknowledgement = async () => {
+      entered.resolve(undefined)
+      await resume.promise
+    }
+    const pause = stop
+      ? ctx.inject(['storageDomain'], (child) => {
+          const facility = child.storageDomain
+          const open = facility.open.bind(facility)
+          const intercepted = vi.spyOn(facility, 'open').mockImplementationOnce(async (spec) => {
+            try {
+              const store = await open(spec)
+              if (stop === 'stamp') {
+                const rows = store.table('store_state')
+                const put = rows.put.bind(rows)
+                vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
+                  await put(...args)
+                  await holdAcknowledgement()
+                })
+              }
+              return store
+            } finally {
+              if (stop === 'open') await holdAcknowledgement()
+            }
+          })
+          child.effect(() => () => {
+            intercepted.mockRestore()
+          })
+        })
+      : undefined
+    const plugin = ctx.plugin(built ? host : sourceHost)
+    try {
+      await plugin
+      expect(ctx.get('dshLearn')).toBeDefined()
+      const state = readiness(ctx)
+      if (stop) {
+        await entered.promise
+        const facility = ctx.storageDomain
+        if (incompatible) expect(facility.get('dsh_learn')).toBeUndefined()
+        else expect(facility.get('dsh_learn')).toBeDefined()
+        const pending = state.wait()
+        const unloading = plugin.dispose()
+        await vi.waitFor(() => {
+          expect(readGate(ctx)).toBeUndefined()
+        })
+        expect(await releaseProbe(path)).toBe('contended')
+        resume.resolve(undefined)
+        await unloading
+        await expect(pending).resolves.toBe('not-open')
+        await expect(state.wait()).resolves.toBe('not-open')
+        expect(facility.get('dsh_learn')).toBeUndefined()
+      } else if (incompatible) {
+        await expect(state.wait()).resolves.toBe('not-open')
+        await vi.waitFor(() => expect(releaseProbe(path)).resolves.toBe('acquired'))
+      } else {
+        await expect(state.wait()).resolves.toBe('ready')
+        expect(await releaseProbe(path)).toBe('contended')
+        expect(ctx.storageDomain.get('dsh_learn')).toBeDefined()
+      }
+      await plugin.dispose()
+      expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
+      expect(ctx.get('dshLearn')).toBeUndefined()
+      expect(await releaseProbe(path)).toBe('acquired')
+      if (!incompatible)
+        await withNativeStore(path, async (facility) => {
+          const store = await facility.open(nativeDomain)
+          expect(Object.keys(nativeDomain.tables)).toEqual([
+            'courses',
+            'plan_versions',
+            'compositions',
+            'step_contents',
+            'course_files',
+            'course_changes',
+            'last_places',
+            'set_aside_records',
+            'store_state',
+          ])
+          const stamp = store.table('store_state').get('profile')
+          if (stop === 'open') expect(stamp).toBeUndefined()
+          else expect(stamp).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
+          await store.close()
+        })
+    } finally {
+      resume.resolve(undefined)
+      await plugin.dispose()
+      await pause?.dispose()
+      await route.dispose()
+      await backend.dispose()
+      await hub.dispose()
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)
 
 test('isolated launcher profiles gate native consumers and capture pre-open freshness', async () => {
   const { Context, host } = await loadHost()
