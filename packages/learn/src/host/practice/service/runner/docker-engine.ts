@@ -25,16 +25,16 @@ export type DockerCheckDriver = ObjectInventory & {
   // Success confirms the exact container is absent or stopped and cannot start late.
   stop: ObjectInventory['stop']
 }
-
 export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
   create(args: readonly string[]): Promise<string>
-  // Attach before start; signal confirmed exit once, then return state after drain and inspect.
+  // Attach before start. Only an exact running observation can confirm private IPC.
   startCheck(
     container: Parameters<DockerCheckDriver['start']>[0],
-    onStarted: () => void,
+    onStarted: (runningWithPrivateIpc?: boolean) => void,
     io: {
       stdin: Iterable<Uint8Array>
+      deferredStdin?: AsyncIterable<Uint8Array>
       stdout(chunk: Uint8Array): void
       stderr(chunk: Uint8Array): void
       exited(): void

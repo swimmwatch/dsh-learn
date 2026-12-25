@@ -11,27 +11,42 @@ export const proofStart = (driver: DockerReportDriver, resources: boolean) => {
     ipcReady?: boolean
   } = {}
   const start: DockerCheckDriver['start'] = async (container, bounds, started, exited) => {
-    if (resources) {
-      const preflight = await driver.inspect(container)
-      if (!matchesOwnership(container, preflight)) return
-      capture.ipcReady = preflight.dockerExposure?.ipcNamespaceIsolated === true
-    }
+    if (resources && !matchesOwnership(container, await driver.inspect(container))) return
     const output = checkOutput(bounds)
     const notifications = { exited: false }
-    const notify = () => {
+    let authorize!: (allowed: boolean) => void
+    const authorization = new Promise<boolean>((resolve) => {
+      authorize = resolve
+    })
+    async function* fixtureInput() {
+      if ((await authorization) && !notifications.exited) {
+        capture.ipcReady = true
+        yield Buffer.from(`${IPC_FIXTURE_AUTHORIZATION}\n`)
+      }
+    }
+    const notify = (runningWithPrivateIpc?: boolean) => {
       capture.owner = container
       started()
+      authorize(runningWithPrivateIpc === true)
     }
-    const state = await driver.startCheck(container, notify, {
-      stdin: capture.ipcReady ? [Buffer.from(`${IPC_FIXTURE_AUTHORIZATION}\n`)] : [],
-      stdout: output.stdout,
-      stderr: output.stderr,
-      exited: () => {
-        notifications.exited = !!capture.owner
-        exited()
-      },
-    })
-    if (notifications.exited && !state.oomKilled && state.exitCode === 0) capture.completed = output
+    try {
+      const state = await driver.startCheck(container, notify, {
+        stdin: [],
+        ...(resources && { deferredStdin: fixtureInput() }),
+        stdout: output.stdout,
+        stderr: output.stderr,
+        exited: () => {
+          notifications.exited = !!capture.owner
+          authorize(false)
+          exited()
+        },
+      })
+      if (notifications.exited && !state.oomKilled && state.exitCode === 0)
+        capture.completed = output
+    } finally {
+      notifications.exited = true
+      authorize(false)
+    }
   }
   const inspect: DockerCheckDriver['inspect'] = async (target) =>
     (capture.inventory = await driver.inspect(target))
