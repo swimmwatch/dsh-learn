@@ -1,12 +1,12 @@
 import {
   CHANGE,
-  CHANGE_FAILED_REASON,
   CHANGE_STATES,
   CHANGE_STEPS,
   CONTROL_SOLUTIONS,
   matchChangeError,
   type RunnerChange,
   type RunnerChangeReply,
+  safeChangeFailureReason,
 } from './change-contract.ts'
 import { runnerError } from './status-contract.ts'
 
@@ -59,7 +59,7 @@ export const decodeChangeReply = (
 ): RunnerChangeReply | undefined => {
   if (status === CHANGE.ok || (put && status === CHANGE.accepted)) {
     if (!isChange(body, id)) return
-    const reason = body.state === 'failed' ? CHANGE_FAILED_REASON : null
+    const reason = body.state === 'failed' ? safeChangeFailureReason(body.reason) : null
     return { status, body: { ...body, reason } }
   }
   if (!hasFields(body, 'error') || !hasFields(body.error, 'code', 'message')) return

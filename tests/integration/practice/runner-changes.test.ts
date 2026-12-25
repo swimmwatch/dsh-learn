@@ -66,6 +66,7 @@ test('admits one change and observes completion over native IPC', async () => {
   if (accepted.status !== ACCEPTED) throw new Error('Expected the initial change to be accepted')
   expect(accepted.body.changeId).toBe(id)
   expect(accepted.body.request).toEqual(install)
+  expect(accepted.body.reason).toBeNull()
   expect((await client.getStatus(...args)).changeId).toBe(id)
   expect(await client.putChange(...args, id, verify)).toEqual({ ...accepted, status: OK })
   expect(await client.putChange(...args, id, unknown)).toEqual({ ...accepted, status: OK })
@@ -89,7 +90,10 @@ test('admits one change and observes completion over native IPC', async () => {
   expect(await checking).toMatchObject({ body: { controlRuns: [{ passed: false }] } })
   pending.resolve(undefined)
   const finished = await client.getChange(...args, id, 100)
-  expect(finished).toMatchObject({ body: { state: 'finished', step: null } })
+  expect(finished).toMatchObject({
+    status: OK,
+    body: { state: 'finished', step: null, reason: null },
+  })
   expect((await client.getStatus(...args)).changeId).toBeNull()
   expect(await client.getChange(...args, id, 1)).toEqual(finished)
   expect(await client.getChange(...args, other)).toMatchObject(error(NOT_FOUND, 'change-not-found'))
@@ -97,6 +101,28 @@ test('admits one change and observes completion over native IPC', async () => {
     error(BAD_REQUEST, 'invalid-request'),
   )
 })
+
+test.each(['isolation:network', 'control:time-limit'] as const)(
+  'reports %s after installation fails over native IPC',
+  async (reason) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const pending = Promise.withResolvers<typeof reason>()
+    await using runner = await connect(home.path, () => pending.promise)
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: ACCEPTED })
+    pending.resolve(reason)
+    expect(await client.getChange(...runner.args, id, 100)).toEqual({
+      status: OK,
+      body: {
+        changeId: id,
+        request: install,
+        state: 'failed',
+        step: null,
+        controlRuns: [],
+        reason,
+      },
+    })
+  },
+)
 
 test.each([
   ['verify', 'stopped', null],
@@ -114,7 +140,7 @@ test.each([
   const { args } = runner
   await client.putChange(...args, id, { kind })
   const stopped = await client.stopChange(...args, id)
-  expect(stopped).toMatchObject({ status: OK, body: { state, step } })
+  expect(stopped).toMatchObject({ status: OK, body: { state, step, reason: null } })
   expect(await client.stopChange(...args, id)).toEqual(stopped)
   if (kind === 'remove-all') {
     pending.reject(new Error('/private/path fake file content'))

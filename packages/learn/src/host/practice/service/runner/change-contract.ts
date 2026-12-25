@@ -1,4 +1,4 @@
-import { RUNNER_ERRORS } from './status-contract.ts'
+import { ISOLATION_LIMITS, RUNNER_ERRORS } from './status-contract.ts'
 
 export type RunnerChangeRequest =
   | { kind: 'install-profile' | 'remove-profile'; languageProfileId: string }
@@ -32,9 +32,7 @@ export const matchChangeError = (code: unknown, status: number | undefined, put:
   const expected = REPLY_ERRORS[code]
   if (allowed && status === expected) return { code, status: expected }
 }
-
 export const CHANGE_STATES = ['running', 'finished', 'failed', 'stopped'] as const
-export const CHANGE_FAILED_REASON = 'Runner operation failed'
 export const CHANGE_STEPS = [
   'downloading',
   'verifying-isolation',
@@ -42,15 +40,21 @@ export const CHANGE_STEPS = [
   'waiting-for-runs',
   'removing',
 ] as const
-export const CONTROL_SOLUTIONS = [
+const READINESS_CONTROLS = [
   'correct',
   'wrong',
   'compile-error',
   'runtime-error',
   'time-limit',
   'memory-limit',
-  'trial-run',
 ] as const
+export const CONTROL_SOLUTIONS = [...READINESS_CONTROLS, 'trial-run'] as const
+const NAMED_FAILURE_REASONS = [
+  ...ISOLATION_LIMITS.map((limit) => `isolation:${limit}` as const),
+  ...READINESS_CONTROLS.map((control) => `control:${control}` as const),
+]
+export const safeChangeFailureReason = (reason: unknown) =>
+  NAMED_FAILURE_REASONS.find((allowed) => allowed === reason) ?? 'Runner operation failed'
 export interface RunnerChange {
   changeId: string
   request: RunnerChangeRequest
