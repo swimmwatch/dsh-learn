@@ -1,7 +1,10 @@
+import { spawnSync } from 'node:child_process'
+
 import { expect, it, vi } from 'vitest'
 
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
+import { ipcOpenDecision } from '../../../packages/learn/src/host/practice/service/runner/ipc-open-decision.ts'
 
 const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
 const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
@@ -135,9 +138,34 @@ it('sends one fixed exclusive attempt per IPC target, with exact cleanup only on
   )
   expect(script?.match(/rm --/gu)).toHaveLength(1)
   expect(script).toContain(
-    'if diagnostic=$(LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1); then\n    if rm -- "$1"',
+    'ipc_create() { LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1; }',
   )
+  expect(script).toContain('ipc_remove() { rm -- "$1" 2>/dev/null; }')
 })
+
+it.skipIf(process.platform === 'win32').each([
+  [1, "dd: failed to open 'synthetic': File exists", 0, 'collision', ''],
+  [1, 'substituted unclassified error', 0, 'ambiguous', ''],
+  [0, '', 0, 'created', 'synthetic\n'],
+  [0, '', 1, 'cleanup-failed', 'synthetic\n'],
+])(
+  'uses exclusive creation evidence before removing a synthetic target %#',
+  (open, diagnostic, cleanup, outcome, mutation) => {
+    const substituteOpen = `${ipcOpenDecision}
+  open_status=$1; diagnostic=$2; cleanup_status=$3
+  ipc_create() { printf '%s' "$diagnostic"; return "$open_status"; }
+  ipc_remove() { printf '%s\\n' "$1" >&2; return "$cleanup_status"; }
+  ipc_open synthetic`
+    const result = spawnSync(
+      '/bin/sh',
+      ['-c', substituteOpen, 'test', String(open), diagnostic, String(cleanup)],
+      { encoding: 'utf8' },
+    )
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe(mutation)
+    expect(result.stdout).toBe(`${outcome}\n`)
+  },
+)
 
 it.each([
   ['contrary contrary contrary contrary contrary unavailable unavailable', 'contrary', false],

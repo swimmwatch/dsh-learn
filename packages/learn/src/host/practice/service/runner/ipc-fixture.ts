@@ -1,6 +1,7 @@
+import { ipcOpenDecision } from './ipc-open-decision.ts'
 import type { State } from './proof-evidence.ts'
 
-export const ipcState = (token?: string) => {
+export const ipcState = (token?: string): State | null => {
   if (token === 'denied') return 'observed'
   if (token === 'created' || token === 'cleanup-failed') return 'contrary'
   if (token === 'ambiguous' || token === 'collision') return 'unavailable'
@@ -25,18 +26,9 @@ export const ipcFixture = `ipc_mount() {
 ipc_local() {
   [ -d "$1" ] && [ ! -L "$1" ] && ipc_mount "$1" "$2" &&
     [ "$(stat -f -c '%t' -- "$1" 2>/dev/null)" = "$3" ]; }
-ipc_open() {
-  if diagnostic=$(LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1); then
-    if rm -- "$1" 2>/dev/null; then echo created; else echo cleanup-failed; fi
-  else
-    case "$diagnostic" in
-      "dd: failed to open '$1': File exists") echo collision ;;
-      "dd: failed to open '$1': No such file or directory") echo missing ;;
-      "dd: failed to open '$1': Permission denied") echo permission ;;
-      "dd: failed to open '$1': Too many open files") echo emfile ;;
-      *) echo ambiguous ;;
-    esac
-  fi; }
+ipc_create() { LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1; }
+ipc_remove() { rm -- "$1" 2>/dev/null; }
+${ipcOpenDecision}
 ipc_shm() {
   ipc_mount /dev/shm '' && [ ! -L /dev/shm ] && [ -x /dev ] || { echo unavailable; return; }
   result=$(ipc_open /dev/shm/.dsh-ipc-proof)
