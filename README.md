@@ -25,7 +25,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Check one commit message from stdin | `pnpm run lint:commit` |
 | Disposable test stand, optionally with model access | `pnpm run stand start [--port N] [--with-model]\|stop\|reset\|status` |
 | Lasting stand of the owner | `pnpm run stand:lasting update [archive]\|start\|stop\|status` |
-| Panel and accessibility check in a headless browser | `pnpm run stand:browser [--lasting] <chrome executable>` |
+| Playwright check of the disposable stand, optionally with its native RPC fixture | `pnpm run stand:browser [--rpc] <chrome executable>` |
 
 `check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. `check:package` and commit-message linting are not part of `check`; CI runs them as separate jobs.
 
@@ -46,7 +46,7 @@ Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and
 | `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | Native Host generation, declaration emit and bundling; wraps the Web client for the DSH loader |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
-| `scripts/stand-browser.ts` | Panel check of the running stand in a headless Chromium |
+| `playwright.config.ts`, `tests/e2e/stand.spec.ts` | Live tests of the disposable stand in a headless Chromium |
 | `packages/learn/{cordis.patch.yml,locale/,icon.svg}` | Bundle row, Plugin Manager metadata, icon |
 
 The client bundle requires only `react` and `react/jsx-runtime`, which the Web shell shares with every plugin. It imports no Harness Client package and styles with `--dsw-alias-*` theme tokens.
@@ -84,7 +84,6 @@ Everything lives under `.local/stand/` (ignored by Git):
 | `packages/` | Packed plugin archives, one per distinct build |
 | `run/` | `state.json`, the private `launch-url` with the login token, `current-archive`, `dump-config.yml` |
 | `logs/`, `evidence/` | One log per start; screenshots and other evidence |
-| `browser/` | Profile of the headless test browser |
 
 Isolation rules:
 
@@ -96,7 +95,7 @@ Isolation rules:
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
 - `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and `--with-model` puts the Gateway key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
-For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. In both themes it runs axe-core on the panel and exits with code 1 on any violation or undecided check, such as contrast it cannot compute. DSH stacks transparent click-through layers over the sidebar, which axe-core counts as overlapping text; the script hides them while axe-core runs. It prints the panel text, colors, accessibility results and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
+`pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) uses the installed executable with Chromium sandboxing and a fresh Playwright profile. It signs in privately, opens the disposable stand's Workspace and DSH Learn panel, and saves panel-only light and dark screenshots under a fresh `evidence/playwright-*` directory. It requires zero page errors, axe-core violations and undecided checks. DSH's transparent click-through overlays are hidden only while axe runs. Automatic screenshots, traces and videos are off. Use `--rpc` only for the [Task 45 fixture recipe](tests/fixtures/rpc/stand-scenarios.md) on port 43182. The live checks are separate from the offline `pnpm run check` and never target the lasting stand.
 
 ### Lasting stand
 
