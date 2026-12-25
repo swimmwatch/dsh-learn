@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
-import type { ContainerArgs } from './container-settings.ts'
+import { CHECK_PATHS, type ContainerArgs } from './container-settings.ts'
 import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
 import { STATUS } from './status-contract.ts'
 
@@ -10,7 +10,6 @@ const INFO_FORMAT =
   '{"OSType":{{json .OSType}},"Architecture":{{json .Architecture}},"ServerVersion":{{json .ServerVersion}}}'
 const INFO_OPTIONS = { timeout: STATUS.deadlineMs - 250, maxBuffer: 16_384, windowsHide: true }
 const VERSION = /^\d[\w.+-]{0,63}$/u
-
 type DockerCall = (file: string, args: string[]) => Promise<string>
 
 export type DockerCheckDriver = ObjectInventory & {
@@ -30,7 +29,7 @@ export type DockerCheckDriver = ObjectInventory & {
 export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
   create(args: readonly string[]): Promise<string>
-  // Attach before start; signal confirmed exit once, without waiting for drain or inspect.
+  // Attach before start; signal confirmed exit once, then return state after drain and inspect.
   startCheck(
     container: Parameters<DockerCheckDriver['start']>[0],
     onStarted: () => void,
@@ -43,10 +42,10 @@ export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
   ): Promise<{ oomKilled: boolean; exitCode: number }>
 }
 
-const CHECK_COMMAND = `tar -x -f - -C /solution || exit 90
-"$@" /solution/ /output/ >&2
-if [ -f /output/results.json ]; then printf '\\n'; cat /output/results.json; fi`
-
+export const REPORT_FRAME = '\n'
+const CHECK_COMMAND = `tar -x -f - -C ${CHECK_PATHS.solution} || exit 90
+"$@" ${CHECK_PATHS.solution}/ ${CHECK_PATHS.output}/ >&2
+report=${CHECK_PATHS.output}/results.json; if [ -f "$report" ]; then printf '%s' '${REPORT_FRAME}'; cat "$report"; fi`
 export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) => {
   const command = [...args.slice(-1), '-c', CHECK_COMMAND, 'check', ...runner]
   return [...args.slice(0, -2), '--interactive', '--entrypoint=/bin/sh', ...command]

@@ -1,5 +1,6 @@
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
+export const CHECK_PATHS = { solution: '/solution', output: '/output' } as const
 export type CheckCeilings = Readonly<{ timeMs?: number; memoryBytes?: number }>
 export type ContainerArgs = readonly [
   ...options: string[],
@@ -43,8 +44,8 @@ export const containerSettings = (
       `--memory-swap=${String(memory)}`,
       `--cpus=${String(limits.cpus)}`,
       `--pids-limit=${String(limits.processes)}`,
-      tmpfs('/solution', workspace.solution),
-      tmpfs('/output', workspace.output),
+      tmpfs(CHECK_PATHS.solution, workspace.solution),
+      tmpfs(CHECK_PATHS.output, workspace.output),
       tmpfs(workspace.temp.path, workspace.temp),
       ...Object.entries(profile.env).map(([key, value]) => `--env=${key}=${value}`),
       `--label=dsh-learn.installation=${installationId}`,

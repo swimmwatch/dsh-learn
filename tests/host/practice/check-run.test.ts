@@ -96,6 +96,7 @@ it.each([
     if (scenario === 'stop') expect(runner.stop(owned.runId)).toBe(true)
     if (scenario === 'attach error') return Promise.reject(new Error('Lost attachment'))
     if (scenario === 'deadline' || scenario === 'stop') return pending.promise
+    io.exited()
     return Promise.resolve({ ...exited, oomKilled: scenario === 'OOM' })
   })
   driver.stop.mockImplementationOnce(() => {
@@ -140,12 +141,12 @@ it.each([
 ] as const)('collects evidence after confirmed exit with OOM=%s', async (oomKilled, outcome) => {
   vi.useFakeTimers()
   try {
-    const confirmedExit = Promise.withResolvers<void>()
-    const drain = Promise.withResolvers<void>()
+    const confirmedExit = Promise.withResolvers<undefined>()
+    const drain = Promise.withResolvers<undefined>()
     const { driver, runner } = fixture(async (_container, started, io) => {
       started()
       io.exited()
-      confirmedExit.resolve()
+      confirmedExit.resolve(undefined)
       await drain.promise
       io.stdout(exactReport)
       return { ...exited, oomKilled }
@@ -154,7 +155,7 @@ it.each([
     await confirmedExit.promise
     await vi.advanceTimersByTimeAsync(2)
     const stopAccepted = runner.stop(owned.runId)
-    drain.resolve()
+    drain.resolve(undefined)
     expect(await result).toMatchObject({ outcome, failures: [] })
     expect(stopAccepted).toBe(false)
     for (const action of [driver.stop, driver.remove])
@@ -231,6 +232,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
     expect(tar.subarray(2_048, 2_560)).toEqual(content)
     expect(tar.subarray(2_560)).toEqual(Buffer.alloc(1_024))
     io.stdout(exactReport)
+    io.exited()
     return Promise.resolve(exited)
   })
   expect(await runner.run({ ...request, files })).toEqual({
