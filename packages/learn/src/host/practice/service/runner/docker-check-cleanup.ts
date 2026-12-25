@@ -1,23 +1,14 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
 import { fixedDeadlineFixture, observeDeadlineStop } from './docker-check-stop-evidence.ts'
 import type { ObjectInventory, ObjectRef } from './owned-objects.ts'
-
 export const dockerCheckCleanup = (
   installationId: string,
   command = runDockerCheckCommand,
 ): ObjectInventory => {
   // An ID-filtered list distinguishes absence from a failed inspect without using names.
   const listed = async (id: string) => {
-    const output = await command([
-      'container',
-      'ls',
-      '--all',
-      '--quiet',
-      '--no-trunc',
-      '--filter',
-      `id=${id}`,
-    ])
-    const result = output.trim()
+    const args = ['container', 'ls', '--all', '--quiet', '--no-trunc', '--filter', `id=${id}`]
+    const result = (await command(args)).trim()
     if (!result) return false
     if (result !== id) throw new Error('Unconfirmed Docker check identity')
     return true
@@ -27,33 +18,44 @@ export const dockerCheckCleanup = (
     const container = { kind, id, runId, installationId } as const
     if (!(await listed(id))) return
     const state = await observeDockerCheck(container, command, proof)
-    if (state) return { container, state }
+    if (!state) throw new Error('Unconfirmed owned Docker check')
+    return { container, state }
   }
-
-  // Inspect and mutation are separate Docker calls, not atomic against admin actions.
+  const removeExact = async (id: string) => {
+    await command(['container', 'rm', id])
+    if (await listed(id)) throw new Error('Unconfirmed Docker check removal')
+  }
+  const stopCandidate = async (target: ObjectRef) => {
+    const before = await readOwned(target)
+    if (before?.state.status !== 'created') return before
+    // A created snapshot does not fence start; Moby serializes start with removal.
+    try {
+      await removeExact(before.container.id)
+    } catch (error) {
+      const after = await readOwned(target)
+      if (after?.state.status === 'created') throw error
+      return after
+    }
+  }
   return {
     async inspect(target) {
       const observed = await readOwned(target, true)
-      if (observed) {
-        const { container, state } = observed
-        return {
-          ...container,
-          ...(state.dockerExposure && { dockerExposure: state.dockerExposure }),
-        }
-      }
+      if (!observed) return
+      const { dockerExposure } = observed.state
+      return dockerExposure ? { ...observed.container, dockerExposure } : observed.container
     },
     async stop(expected) {
       if (expected.installationId !== installationId) return
-      const before = await readOwned(expected)
+      const before = await stopCandidate(expected)
       if (!before?.state.running) return
-      const { container } = before
-      const fixture = fixedDeadlineFixture(before.state.stopEvidence, container.runId)
-      const since = fixture ? Date.now() : 0
+      const { container, state } = before
+      const fixture = fixedDeadlineFixture(state.stopEvidence, container.runId)
+      const since = fixture && Date.now()
       await command(['container', 'stop', container.id])
-      const until = fixture ? Date.now() : 0
+      const until = Date.now()
       const after = await observeDockerCheck(container, command)
       if (after?.status !== 'exited') throw new Error('Unconfirmed Docker check inactivity')
-      if (fixture && !after.oomKilled)
+      if (since !== undefined && !after.oomKilled)
         return observeDeadlineStop(command, container, after, { since, until })
     },
     async remove(expected) {
@@ -61,9 +63,7 @@ export const dockerCheckCleanup = (
       const before = await readOwned(expected)
       if (!before) return
       if (before.state.running) throw new Error('Cannot remove an active Docker check')
-      const { id } = before.container
-      await command(['container', 'rm', id])
-      if (await listed(id)) throw new Error('Unconfirmed Docker check removal')
+      await removeExact(before.container.id)
     },
   }
 }

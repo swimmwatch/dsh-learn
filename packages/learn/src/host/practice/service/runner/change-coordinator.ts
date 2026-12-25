@@ -1,11 +1,12 @@
 import {
   type AdmissionError,
-  type DownloadFailureReason,
   type RunnerChange,
   type RunnerChangeRequest,
   safeChangeFailureReason,
 } from './change-contract.ts'
 import { observeChange } from './change-observation.ts'
+import { PinnedDownloadError } from './pinned-download-error.ts'
+export { pinnedDownloadError } from './pinned-download-error.ts'
 const FIRST_STEP = {
   'install-profile': 'downloading',
   verify: 'verifying-isolation',
@@ -15,9 +16,6 @@ const FIRST_STEP = {
 type Report = ReturnType<typeof observeChange>['report']
 type RunResult = Promise<void> | Promise<undefined | ReturnType<typeof safeChangeFailureReason>>
 type Run = (req: RunnerChangeRequest, signal: AbortSignal, report: Report) => RunResult
-class PinnedDownloadError extends Error {}
-export const pinnedDownloadError = (reason: DownloadFailureReason): Error =>
-  new PinnedDownloadError(reason)
 export const coordinateChanges = (
   profiles: readonly string[],
   admit: (request: RunnerChangeRequest) => AdmissionError | undefined,
@@ -54,7 +52,7 @@ export const coordinateChanges = (
           if (reason === undefined) update({ state: 'finished', step: null })
           else update({ state: 'failed', step: null, reason: safeChangeFailureReason(reason) })
         } catch (error) {
-          const reason = error instanceof PinnedDownloadError ? error.message : undefined
+          const reason = error instanceof PinnedDownloadError ? error.reason : undefined
           update({ state: 'failed', step: null, reason: safeChangeFailureReason(reason) })
         } finally {
           activeId = null

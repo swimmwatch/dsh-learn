@@ -15,10 +15,10 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readDockerEngine>>
   let selected: { pin: Pin; version: string; arch: unknown; admitted: number }
   const profiles = new Map<string, RunnerProfile>()
-  const { observe: readProof, record, generation } = trackProof()
+  const { observe: readProof, current, record, generation } = trackProof(profiles)
   const readEngine = async () => {
     const observed = await readDockerEngine(options.callDocker)
-    if (!readProof(observed?.version ?? null, observed?.os === 'linux')) profiles.clear()
+    readProof(observed?.version ?? null, observed?.os === 'linux')
     return observed
   }
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
@@ -39,11 +39,11 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     const confirm = () => readEngine().then(assertCurrent)
     await pull(pin, signal).then(confirm)
     const { language, imageDigest, architecture, emulated, limits } = pin
-    if (!readProof(version, true)) {
+    if (!current()) {
       report('verifying-isolation', [])
       const checks = await prove(runner, language, signal)
       if (typeof checks === 'string') return checks
-      await confirm()
+      assertCurrent(await readEngine())
       const verifiedAt = new Date().toISOString()
       record({ engineVersion: version, serverVersion: options.serverVersion, verifiedAt, checks })
     }

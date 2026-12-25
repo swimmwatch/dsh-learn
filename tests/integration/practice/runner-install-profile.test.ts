@@ -214,11 +214,13 @@ function proofDocker(
   const removed = Promise.withResolvers<undefined>()
   const proofDeadline = Promise.withResolvers<undefined>()
   const containerId = 'a'.repeat(64)
-  const info = { version: '29.1.3' }
+  const info = { version: '29.1.3', resource }
+  let boundaryInChange = false
   type Check = {
     runId: string
     phase: string
     deadline: string | undefined
+    stopArgs?: string[]
     control: boolean
     observation?: Observation | undefined
     close?: () => void
@@ -242,10 +244,13 @@ function proofDocker(
     create(args) {
       const runId =
         args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
-      const control = args.at(-4) === 'check'
+      const purpose = args.at(-4)
+      const timeControl = purpose === `profile-time:${runId}`
+      const control = purpose === 'check' || timeControl
       const command = args.at(-3)
       const deadline = command && /^sleep \d+$/u.test(command) ? command : undefined
       current = { runId, phase: 'created', deadline, control }
+      if (timeControl) current.stopArgs = ['-c', ...args.slice(-5)]
       return containerId
     },
     inspect() {
@@ -259,13 +264,11 @@ function proofDocker(
         oomKilled: current.observation?.oom ?? false,
         exitCode: finishedAt ? 143 : (current.observation?.exitCode ?? 0),
         ipcMode: 'none',
-        stopEvidence: current.deadline
-          ? [
-              '/bin/sh',
-              ['-c', current.deadline, 'proof', current.runId],
-              new Date(finishedAt).toISOString(),
-            ]
-          : false,
+        stopEvidence: [
+          '/bin/sh',
+          current.deadline ? ['-c', current.deadline, 'proof', current.runId] : current.stopArgs,
+          new Date(finishedAt).toISOString(),
+        ],
         privateIpc: true,
         foreignMount: false,
         deviceControls: devices,
@@ -304,6 +307,7 @@ function proofDocker(
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
+        boundaryInChange = false
         reportBytes = args.at(-1)?.startsWith('exercism/typescript-test-runner@') ? 8_192 : 2_048
         if (changed) info.version = '29.2.0'
         queueMicrotask(() => child.emit('close', 0))
@@ -339,11 +343,12 @@ function proofDocker(
         control.resolve(undefined)
         return child
       }
-      const resources = steps.includes('boundary')
+      const resources = boundaryInChange
+      boundaryInChange = true
       steps.push(resources ? 'resources' : 'boundary')
       child.stdin.resume().once('end', () => {
         const boundary = `DSH_PROOF_V1 ${check.runId} observed non-root observed observed observed`
-        const report = `${boundary} ${resource} observed observed observed observed denied denied`
+        const report = `${boundary} ${info.resource} observed observed observed observed denied denied`
         child.stdout.end(`\n${resources ? report.padEnd(reportBytes - 1) : boundary}\n`)
         child.stderr.end(resources ? ' '.repeat(32_768) : '')
         check.phase = 'exited'
@@ -457,6 +462,40 @@ function controlObservations(ts: boolean, last: Observation) {
   return { observations, deadline }
 }
 
+test('rejects a late natural exit as evidence for the ordinary time control', async () => {
+  vi.useFakeTimers()
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const naturalExit = Promise.withResolvers<() => void>()
+    const { observations } = controlObservations(false, { oom: true, exitCode: 137 })
+    observations[4] = { pause: naturalExit.resolve, raw: testReport(3, 'pass') }
+    const { docker, steps, proofDeadline } = proofDocker('observed', false, false, observations)
+    await using runner = await connect(home.path, docker)
+    await client.putChange(...runner.args, id, install)
+    await proofDeadline.promise
+    await vi.advanceTimersByTimeAsync(15_010)
+    const close = await naturalExit.promise
+    await vi.advanceTimersByTimeAsync(30)
+    now.mockReturnValue(15_001)
+    close()
+    await vi.advanceTimersByTimeAsync(30)
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: {
+          state: 'failed',
+          reason: 'control:time-limit',
+          controlRuns: runs('python-3.13-r1', 'time-limit').slice(0, 5),
+        },
+      })
+    })
+    expect(steps.filter((step) => step === 'stop')).toHaveLength(1)
+  } finally {
+    now.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
 test('qualifies only the selected profile after six observations and rejects a language memory error', async () => {
   vi.useFakeTimers()
   try {
@@ -524,7 +563,19 @@ test('qualifies only the selected profile after six observations and rejects a l
     ])
     expect(steps.filter((step) => step === 'boundary')).toHaveLength(1)
     info.version = '29.2.0'
-    expect((await client.getStatus(...runner.args)).profiles).not.toContainEqual(ready)
+    info.resource = 'contrary'
+    const invalidated = await client.getStatus(...runner.args)
+    expect(invalidated.profiles).toEqual([])
+
+    const thirdId = 'c5935b4d-b752-4fa2-b872-610b5c2e45bc'
+    await client.putChange(...runner.args, thirdId, install)
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, thirdId)).toMatchObject({
+        body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
+      })
+    })
+    expect(steps.slice(-5)).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
+    expect((await client.getStatus(...runner.args)).profiles).toEqual([])
   } finally {
     vi.useRealTimers()
   }

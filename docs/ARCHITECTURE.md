@@ -38,6 +38,27 @@ authorized to attempt IPC operations and again before its IPC records are credit
 observations to the exact object; never derive them from requested flags. Substituted driver tests
 do not establish physical Docker behavior.
 
+`install-profile.ts` composes the native `docker-check-*` driver and the substituted command/launch
+seam. `local-docker.ts` projects only the Docker CLI's selected endpoint and pins native commands
+and attached processes to a local Unix socket. It rejects nonlocal and unknown endpoints; changing
+the selected socket requires restarting the runner. This checks the transport, not administrator
+control of the socket or daemon. `docker-check-create.ts` reconciles creates by exact labels;
+`docker-check-streams.ts` observes start, exit and bounded drain. `docker-check-cleanup.ts` must
+confirm exact inactivity before freeing the check slot: for `created`, it uses non-forced removal
+and an absence check rather than trusting a snapshot while start may still be pending. This uses
+[Moby start serialization](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/start.go) and
+[removal state](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/delete.go); separate inspect
+and mutation are not atomic against external administration.
+
+`profile-state.ts` sequences pull, current isolation proof and profile qualification. An observed
+Engine version change or loss of availability invalidates both stored proof and profile readiness.
+`profile-controls.ts` requires the existing exact, corroborated stop receipt for the fixed ordinary
+time control; a late natural exit keeps the ordinary result semantics but does not qualify the profile.
+`deadline-target.ts` identifies the fixed report wrapper and check command without adding a payload;
+`docker-check-stop-evidence.ts` correlates the terminal observation with Engine events. The extra
+causal check is scoped to qualification because generic learner code cannot supply the same fixed
+fixture guarantee. See the [local runner and result precedence contract](contracts/exercises.md#предел-раньше-отчёта).
+
 Within a Host feature, adapters call its workflow; the workflow depends on its storage interface and pure model, not the other way around. Storage can import the workflow's interface with `import type`. Only Host composition and feature storage use the common storage infrastructure; that infrastructure does not import feature code. A feature must not import Host composition or the root RPC adapter. Client components (`.tsx`) use hooks (`use-*.ts`), not `api.ts`; hooks can use `api.ts` but must not import `.tsx` components. The feature API uses the generated RPC contribution or the native authenticated file transport as appropriate. Cross-feature imports in either half go through the target's public module. Client imports only client, shared and its declared public dependencies, including the generated contribution and public types; it never imports Host source. Shared code imports neither half. Neither client nor shared imports Node APIs or uses Host environment or credentials.
 
 ## Where a change goes

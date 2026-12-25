@@ -3,19 +3,20 @@ import type { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 
 import { inspectExposure, inspectExposureFormat } from './docker-check-inspect-evidence.ts'
-import { dockerCall, type DockerCheckDriver } from './docker-engine.ts'
-import { matchesOwnership } from './owned-objects.ts'
+import type { DockerCheckDriver } from './docker-engine.ts'
+import { dockerCall, localDockerArgs } from './local-docker.ts'
+import { matchesOwnership, OWNERSHIP_LABELS } from './owned-objects.ts'
 type CheckContainer = Parameters<DockerCheckDriver['start']>[0]
 const inspectFormat =
-  '{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "dsh-learn.installation")}},' +
-  '"runId":{{json (index .Config.Labels "dsh-learn.run")}},"status":{{json .State.Status}},' +
+  `{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "${OWNERSHIP_LABELS.installation}")}},` +
+  `"runId":{{json (index .Config.Labels "${OWNERSHIP_LABELS.run}")}},"status":{{json .State.Status}},` +
   '"running":{{json .State.Running}},"oomKilled":{{json .State.OOMKilled}},"exitCode":{{json .State.ExitCode}}'
 const lifecycleFormat =
   ',"ipcMode":{{json .HostConfig.IpcMode}},' +
   '"stopEvidence":[{{json .Path}},{{json .Args}},{{json .State.FinishedAt}}]'
 export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
 export const launchDocker = (args: string[], signal: AbortSignal) =>
-  spawn('docker', args, { windowsHide: true, signal, killSignal: 'SIGKILL' })
+  spawn('docker', localDockerArgs(args), { windowsHide: true, signal, killSignal: 'SIGKILL' })
 export const collectPipe = (
   pipe: Readable,
   collect: (bytes: Uint8Array) => void,

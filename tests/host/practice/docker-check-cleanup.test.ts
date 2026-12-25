@@ -206,18 +206,62 @@ test('makes no mutation when the exact container is absent', async () => {
   expect(steps).toHaveLength(0)
 })
 
-test.each(['created', 'exited'])('does not stop an already %s check', async (status) => {
-  const { inventory, steps } = substitute([list, listed], [inspect, observation({ status })])
+test('does not stop an already exited check', async () => {
+  const { inventory, steps } = substitute([list, listed], [inspect, inactive])
   await expect(inventory.stop(owned)).resolves.toBeUndefined()
   expect(steps).toHaveLength(0)
 })
+
+test('requires a confirmed stop when the exact container is active after a removal refusal', async () => {
+  const created = observation({ status: 'created', exitCode: 0 })
+  const { clean, onInactive, steps } = substitute(
+    [list, listed],
+    [inspect, created],
+    [list, listed],
+    [inspect, created],
+    [remove, new Error('Cannot remove active container')],
+    [list, listed],
+    [inspect, running],
+    [stop, ''],
+    [inspect, inactive],
+    [list, listed],
+    [inspect, inactive],
+    [remove, ''],
+    [list, ''],
+  )
+  await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
+  expect(onInactive).toHaveBeenCalledExactlyOnceWith(undefined, true)
+  expect(steps).toHaveLength(0)
+})
+
+test.each([true, false])(
+  'confirms no pending start before releasing admission: %s',
+  async (removed) => {
+    const created = observation({ status: 'created', exitCode: 0 })
+    const { clean, onInactive, steps } = substitute(
+      [list, listed],
+      [inspect, created],
+      [list, listed],
+      [inspect, created],
+      [remove, removed ? '' : new Error('Unconfirmed removal')],
+      [list, removed ? '' : listed],
+      ...(removed ? ([[list, '']] satisfies Step[]) : ([[inspect, created]] satisfies Step[])),
+    )
+    await expect(clean()).resolves.toEqual({
+      outcome: 'report',
+      failures: removed ? [] : [{ kind: 'container', operation: 'stop' }],
+    })
+    expect(onInactive).toHaveBeenCalledTimes(removed ? 1 : 0)
+    expect(steps).toHaveLength(0)
+  },
+)
 
 for (const operation of ['stop', 'remove'] as const) {
   test.each([{ id: 'b'.repeat(64) }, { installationId: 'other-owner' }, { runId: null }])(
     `does not ${operation} a container whose exact identity or ownership changed: %j`,
     async (change) => {
       const { inventory, steps } = substitute([list, listed], [inspect, observation(change)])
-      await expect(inventory[operation](owned)).resolves.toBeUndefined()
+      await expect(inventory[operation](owned)).rejects.toThrow('Unconfirmed owned Docker check')
       expect(steps).toHaveLength(0)
     },
   )
@@ -414,7 +458,9 @@ const proofThroughDocker = async (facts: object, options?: Partial<typeof proofD
     ['container', 'start', '--attach', '--interactive', target.id],
     expect.any(AbortSignal),
   )
-  expect(outcome.failures).toEqual([])
+  expect(outcome.failures).toEqual(
+    listedAtProof && !ownedAtProof ? [{ kind: 'container', operation: 'inspect' }] : [],
+  )
   expect(steps).toHaveLength(0)
   const format = command.mock.calls[resources ? 4 : 8]?.[0][3]
   return { evidence: outcome.evidence, input: Buffer.concat(chunks).toString(), format }

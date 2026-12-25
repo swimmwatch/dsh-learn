@@ -2,10 +2,10 @@ import { type CheckFile, EXERCISE_SLUG, prepareCheckInput } from './check-input.
 import { checkOutput } from './check-output.ts'
 import { ContainerRunner } from './container-run.ts'
 import type { CheckCeilings } from './container-settings.ts'
+import { reportCommand } from './deadline-target.ts'
 import { type DockerReportDriver, reportContainerArgs } from './docker-engine.ts'
 import { type CheckOperation, proofRunner } from './proof-operation.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
-
 type Request = Readonly<{
   language: RunnerLanguage
   runId: string
@@ -15,7 +15,7 @@ type Request = Readonly<{
   ceilings?: CheckCeilings
 }>
 const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
-const INVALID = { ...NOT_STARTED, detail: 'Bad input' }
+const invalid = () => ({ outcome: { ...NOT_STARTED, detail: 'Bad input' }, failures: [] })
 const busy = () => ({ outcome: { kind: 'busy' } as const, failures: [] })
 const notActive = () => Promise.reject(new Error('No active check'))
 const IDLE: CheckOperation = { create: notActive, start: notActive }
@@ -41,13 +41,14 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
   return {
     stop: lifecycle.stop.bind(lifecycle),
     runProof: proofRunner(driver, execute),
-    async run({ language, runId, exerciseSlug, files, solutionPath, ceilings }: Request) {
+    async run(request: Request, timeControl?: boolean) {
       if (active !== IDLE) return busy()
+      const { language, runId, exerciseSlug, files, solutionPath, ceilings } = request
       const profile = runnerProfile(language)
-      if (!profile || !EXERCISE_SLUG.test(exerciseSlug)) return { outcome: INVALID, failures: [] }
+      if (!profile || !EXERCISE_SLUG.test(exerciseSlug)) return invalid()
       const input = prepareCheckInput(files, solutionPath, profile.workspace.solution)
-      if (!input) return { outcome: INVALID, failures: [] }
-      const command = [...profile.command, exerciseSlug]
+      if (!input) return invalid()
+      const command = reportCommand(profile.command, exerciseSlug, timeControl ? runId : undefined)
       let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
       let output: ReturnType<typeof checkOutput> | undefined
       const operation: CheckOperation = {
@@ -58,12 +59,11 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
           observation = await driver.startCheck(container, started, io)
         },
       }
-      const { outcome, failures } = await execute(operation, language, runId, ceilings)
-      if (outcome.kind === 'busy') return { outcome, failures }
-      // Before the start call only an explicit stop can take priority.
-      if (!output) return { outcome: outcome.kind === 'stopped' ? outcome : NOT_STARTED, failures }
+      const done = await execute(operation, language, runId, ceilings)
+      if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
+      if (!output || done.outcome.kind === 'busy') return done
       const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
-      return { outcome: output.result(observation, outcome.kind, paths), failures }
+      return { ...done, outcome: output.result(observation, done.outcome.kind, paths) }
     },
   }
 }

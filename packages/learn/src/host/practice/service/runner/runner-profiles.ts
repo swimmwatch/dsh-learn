@@ -42,7 +42,7 @@ function profile(
   } as const
 }
 
-const PROFILES = [
+export const PROFILES = [
   profile('python', PYTHON_REPORT.imageDigest, 15_000, 512, 64, 2 * KIB),
   profile('go', GO_REPORT.imageDigest, 20_000, 1024, 64, MIB, {
     GOCACHE: '/home/appuser/.cache/go-build',
