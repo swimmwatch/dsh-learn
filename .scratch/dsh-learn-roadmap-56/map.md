@@ -59,6 +59,12 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - Full review compared `f6a785f23903902759f153b2f1ac9d6a3f8fc616` to `a1de1eee30cbc0a09295404baeb839bea2f50d58`. Standards found five minor issues; Spec found two major and three minor issues. No critical findings. Both original reviewers checked only their findings and changed lines at `af516e37afe5dc9bea4226868c86bdb882ccc5ee`. All Spec findings and four Standards findings were closed by the correction; the last Standards note is recorded in [18](issues/18-decode-change-replies.md#comments). No open critical or major findings.
 - Final `pnpm run check` on merged code `2ad541f78251212fa11abbadb7f2d66b1f8f970a`: exit 0; 435 Node/Client tests and 31 offline stand-helper tests; branches 100%, type coverage 99.86% / 100%. Complete stdout and stderr are in `.local/task-runs/dsh-learn-roadmap-56/58-group2-final.stdout.log` and `58-group2-final.stderr.log`. No real Docker, live stand, learner code or Windows IPC run.
 
+### Group 3 verification and review
+
+- 2026-12-25 UTC — Resolved 06. The Task remains `claimed`; Group 4 has not started.
+- Full review compared `fe997beb4f9b91ba2da97f245eaacca586ab8568` to `4d9a1df2a6a1bb9dc9b7419b587d80bfbfdfe151`. Standards found two minor issues; Spec found one major and three minor issues. No critical findings. Both original reviewers checked only their findings and changed lines at `b64513c32296bb8c45a0c1932e35128ae313485a`; all findings closed. The corrections verify exact termination before allowing another check, timing from confirmed start, a narrow owned-container interface and immutable profile settings.
+- Final `pnpm run check` on merged code `2d21c03497482bcb87b4c1391c788cc40b2dc894`: exit 0; 445 Node/Client tests, including ten lifecycle tests with the substituted driver, and 31 offline stand-helper tests. Branches 496/496; type coverage 99.86% / 100%. Complete stdout and stderr are in `.local/task-runs/dsh-learn-roadmap-56/67-group3-final.stdout.log` and `67-group3-final.stderr.log`. No real Docker, live stand, learner code or physical isolation proof.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |

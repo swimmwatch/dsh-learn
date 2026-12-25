@@ -4,7 +4,7 @@
 
 **Blocked by:** [03](03-owned-cleanup.md) for exact cleanup; [04](04-engine-profile-status.md) for the Docker boundary and pinned settings.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -29,3 +29,4 @@
 ## Comments
 
 - 2026-12-25 UTC — Decided by Dot: approve the four-line adjacent profile interface in `880455e`. It derives the language type and selects the existing pinned settings without changing the table, status eligibility or any public operation. The measured candidate is 299 changed lines in six files. The check log records 442 main tests, 31 offline stand-helper tests and 490/490 branches. No Docker or live stand; criteria unchanged and open until group review and final verification.
+- 2026-12-25 UTC — Resolved with `880455e` and the reviewed corrections at `b64513c`. The substituted driver verifies one fresh pinned container at a time, timing from confirmed start, exact stop and cleanup, and a preserved check outcome when removal fails. Confirmed termination allows the next check; unconfirmed termination does not. No physical Docker enforcement is claimed. See [final check and reviews](../map.md#group-3-verification-and-review).
