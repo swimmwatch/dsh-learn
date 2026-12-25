@@ -46,10 +46,10 @@ export const REPORT_FRAME = '\n'
 const CHECK_COMMAND = `tar -x -f - -C ${CHECK_PATHS.solution} || exit 90
 "$@" ${CHECK_PATHS.solution}/ ${CHECK_PATHS.output}/ >&2
 report=${CHECK_PATHS.output}/results.json; if [ -f "$report" ]; then printf '%s' '${REPORT_FRAME}'; cat "$report"; fi`
-export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) => {
-  const command = [...args.slice(-1), '-c', CHECK_COMMAND, 'check', ...runner]
-  return [...args.slice(0, -2), '--interactive', '--entrypoint=/bin/sh', ...command]
-}
+export const shellContainerArgs = (args: ContainerArgs, program: readonly string[]) =>
+  args.slice(0, -2).concat('--interactive', '--entrypoint=/bin/sh', args.slice(-1), '-c', program)
+export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) =>
+  shellContainerArgs(args, [CHECK_COMMAND, 'check', ...runner])
 
 const call: DockerCall = async (file, args) => (await exec(file, args, INFO_OPTIONS)).stdout
 export const readDockerEngine = async (run = call) => {

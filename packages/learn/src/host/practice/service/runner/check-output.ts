@@ -1,5 +1,6 @@
 import { classifyRunnerEvidence, type ReportPaths } from '../../model/runner-outcome.ts'
 import { type DockerReportDriver, REPORT_FRAME } from './docker-engine.ts'
+import { decodeProofEvidence, userEvidence } from './proof-evidence.ts'
 
 type Observation = Awaited<ReturnType<DockerReportDriver['startCheck']>>
 type Finished = 'limit' | 'stopped' | 'failed' | 'completed'
@@ -32,6 +33,12 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
       report.append(chunk)
     },
     stderr: output.append,
+    proof: (runId: string) => {
+      if (framed === false || report.truncated() || output.truncated() || output.bytes().length > 0)
+        return userEvidence('invalid')
+      if (framed === undefined) return userEvidence('missing')
+      return decodeProofEvidence(report.bytes(), runId)
+    },
     result: (
       observation: Observation | undefined,
       kind: Finished,
