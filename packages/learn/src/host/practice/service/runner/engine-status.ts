@@ -2,10 +2,10 @@ import { readDockerEngine } from './docker-engine.ts'
 import { shippedRunnerProfiles } from './runner-profiles.ts'
 import { ISOLATION_LIMITS, type RunnerStatus, STATUS } from './status-contract.ts'
 
-type IsolationProof = {
+export type IsolationProof = {
   engineVersion: string
   serverVersion: string
-  verifiedAt: string
+  verifiedAt: string | null
   checks: readonly Pick<RunnerStatus['isolation'][number], 'limit' | 'passed'>[]
 }
 
@@ -13,7 +13,7 @@ interface EngineStatusOptions {
   serverVersion: string
   callDocker?: Parameters<typeof readDockerEngine>[0]
   host?: Parameters<typeof shippedRunnerProfiles>[2]
-  readProof?: () => IsolationProof | null
+  readProof?: (version: string | null, available: boolean) => IsolationProof | null
   readActiveChangeId?: () => string | null
 }
 
@@ -27,6 +27,7 @@ const verifiedAt = (
   proof.serverVersion === serverVersion &&
   proof.checks.length === isolation.length &&
   isolation.every((check) => check.passed) &&
+  proof.verifiedAt !== null &&
   Number.isFinite(Date.parse(proof.verifiedAt))
     ? proof.verifiedAt
     : null
@@ -36,7 +37,7 @@ export const readEngineStatus = async (options: EngineStatusOptions): Promise<Ru
   const engine = await readDockerEngine(callDocker)
   const available = engine?.os === 'linux'
   const engineVersion = engine?.version ?? null
-  const proof = readProof?.()
+  const proof = readProof?.(engineVersion, available)
   const isolation = ISOLATION_LIMITS.map((limit) => {
     const passed = proof?.checks.find((check) => check.limit === limit)?.passed === true
     return { limit, passed, detail: passed ? null : 'Not verified' }

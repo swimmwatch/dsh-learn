@@ -66,9 +66,10 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
   })
   expect(signal.aborted).toBe(true)
   expect(commands.map(([command]) => command)).toEqual(['info', 'info'])
+  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
 })
 
-test('names missing first-image evidence and stops before controls or another pull', async () => {
+test.each(['failed', 'stopped'] as const)('reports boundary %s without proof', async (state) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const creating = Promise.withResolvers<string[]>()
   const release = Promise.withResolvers<string>()
@@ -96,9 +97,11 @@ test('names missing first-image evidence and stops before controls or another pu
   const command = await creating.promise
   expect(command).toContain('--pull=never')
   expect(command).toContain(image)
+  if (state === 'stopped') await client.stopChange(...runner.args, id)
   release.reject(new Error('Unconfirmed create'))
+  const reason = state === 'failed' ? 'isolation:network' : null
   expect(await client.getChange(...runner.args, id, 1000)).toMatchObject({
-    body: { state: 'failed', step: null, reason: 'isolation:network', controlRuns: [] },
+    body: { state, step: null, reason, controlRuns: [] },
   })
   const status = await client.getStatus(...runner.args)
   expect(status.profiles).toEqual([])
@@ -109,6 +112,151 @@ test('names missing first-image evidence and stops before controls or another pu
   expect(status.isolation.every(({ passed }) => !passed)).toBe(true)
   expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
 })
+
+function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
+  const steps: string[] = []
+  const containerId = 'a'.repeat(64)
+  const info = { version: '29.1.3' }
+  type Check = { runId: string; phase: string; deadline: boolean; close?: () => void }
+  let current: Check | undefined
+  let finishedAt = 0
+  const devices = { Privileged: false, Devices: 0, DeviceRequests: 0, DeviceCgroupRules: 0 }
+  const commands: Record<string, (args: string[]) => string | Promise<string>> = {
+    info: () => engine.replace('29.1.3', info.version),
+    ls: () => (current ? `${containerId}\n` : ''),
+    create(args) {
+      const runId = args.at(-1) ?? ''
+      current = { runId, phase: 'created', deadline: args.at(-3) === 'sleep 16' }
+      return containerId
+    },
+    inspect() {
+      if (!current) return ''
+      return JSON.stringify({
+        id: containerId,
+        installationId: 'owner',
+        runId: current.runId,
+        status: current.phase,
+        running: current.phase === 'running',
+        oomKilled: false,
+        exitCode: finishedAt ? 143 : 0,
+        ipcMode: 'none',
+        stopEvidence: current.deadline && [
+          '/bin/sh',
+          ['-c', 'sleep 16', 'proof', current.runId],
+          new Date(finishedAt).toISOString(),
+        ],
+        privateIpc: true,
+        foreignMount: false,
+        deviceControls: devices,
+        namespaceModes: [true, true, true, true, true],
+      })
+    },
+    async stop() {
+      if (!current?.close) throw new Error('No check container to stop')
+      steps.push('stop')
+      await new Promise<void>((resolve) => setTimeout(resolve, 5))
+      finishedAt = Date.now()
+      current.close()
+      return ''
+    },
+    events() {
+      const event = [containerId, 'owner', current?.runId, String(BigInt(finishedAt) * 1_000_000n)]
+      return ['kill 15 ', 'die  143', 'stop  ']
+        .map((facts) => JSON.stringify([...event, ...facts.split(' ')]))
+        .join('\n')
+    },
+    rm() {
+      steps.push('remove')
+      current = undefined
+      finishedAt = 0
+      return ''
+    },
+  }
+  const docker: Parameters<typeof connect>[1] = {
+    command: async (args) => {
+      const action = args[0] === 'container' ? args[1] : args[0]
+      if (!action || !Object.hasOwn(commands, action)) throw new Error('Unexpected Docker command')
+      return commands[action]?.(args) ?? ''
+    },
+    launch: (args) => {
+      const child = childProcess()
+      if (args[0] === 'image') {
+        steps.push('pull')
+        if (changeVersion) info.version = '29.2.0'
+        queueMicrotask(() => child.emit('close', 0))
+        return child
+      }
+      expect(args).toEqual(['container', 'start', '--attach', '--interactive', containerId])
+      const check = current
+      if (!check) throw new Error('No check container to attach')
+      check.phase = 'running'
+      if (check.deadline) {
+        steps.push('deadline')
+        check.close = () => {
+          child.stdout.end()
+          child.stderr.end()
+          check.phase = 'exited'
+          child.emit('close', 143)
+        }
+        return child
+      }
+      const resources = steps.includes('boundary')
+      steps.push(resources ? 'resources' : 'boundary')
+      child.stdin.resume().once('end', () => {
+        const boundary = `DSH_PROOF_V1 ${check.runId} observed non-root observed observed observed`
+        const report = `${boundary} ${resource} observed observed observed observed denied denied`
+        child.stdout.end(`\n${resources ? report.padEnd(2_047) : boundary}\n`)
+        child.stderr.end(resources ? ' '.repeat(32_768) : '')
+        check.phase = 'exited'
+        child.emit('close', 0)
+      })
+      return child
+    },
+  }
+  return { docker, steps, info }
+}
+
+test.each([
+  [false, 'isolation:memory', 'pull boundary remove resources remove'],
+  [true, 'Runner operation failed', 'pull'],
+] as const)(
+  'does not continue invalidated proof (Engine changed: %s)',
+  async (changed, reason, order) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const { docker, steps } = proofDocker('contrary', changed)
+    await using runner = await connect(home.path, docker)
+    await client.putChange(...runner.args, id, install)
+    expect(await client.getChange(...runner.args, id, 1000)).toMatchObject({
+      body: { state: 'failed', step: null, reason, controlRuns: [] },
+    })
+    expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+    expect(steps.join(' ')).toBe(order)
+  },
+)
+
+test('records the three ordered proof modes only for the observed Engine version', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const { docker, steps, info } = proofDocker('observed')
+  await using runner = await connect(home.path, docker)
+  await client.putChange(...runner.args, id, install)
+  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+  expect(await client.getChange(...runner.args, id, 20_000)).toMatchObject({
+    body: { state: 'finished', step: null, reason: null, controlRuns: [] },
+  })
+  expect(steps.join(' ')).toBe('pull boundary remove resources remove deadline stop remove')
+  const status = await client.getStatus(...runner.args)
+  expect(status.profiles).toEqual([])
+  expect(status.isolationVerifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
+  expect(status.isolation).toEqual(
+    'network user privileges filesystem docker-access time memory cpu processes disk files output report'
+      .split(' ')
+      .map((limit) => ({ limit, passed: true, detail: null })),
+  )
+  info.version = '29.2.0'
+  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+  info.version = '29.1.3'
+  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+}, 25_000)
 
 test.each([
   ['{}', install, 503, 'docker-unavailable'],
