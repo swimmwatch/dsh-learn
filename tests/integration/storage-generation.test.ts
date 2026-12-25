@@ -133,22 +133,61 @@ test('denies cleanup by classified ownership and mutations by affected layout', 
   expect(fence.cleanupBlock([snapshot()])).toBe('unknown-ownership')
 })
 
-test('refuses writes over a damaged course record, not over a damaged last place alone', () => {
+test('refuses writes over a damaged SQLite course row, not over a damaged last place alone', async ({
+  onTestFinished,
+}) => {
   const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
-  const rows = new Map([[courseId, { v: 1, owner: courseId, data: {} }]])
-  const snapshot = (table: string, parse: typeof parseCourseRecord | typeof parseLastPlaceRecord) =>
-    createRecordReader<{ courseId: string }>(
-      table,
-      rows,
-      { version: 1, parse, ownerOf: (data) => data.courseId, ownerFromKey: (key) => key },
-      () => {},
-    ).course(courseId)
-  const fence = createGenerationFence({ kind: 'current' })
-  const lastPlace = snapshot('last_places', parseLastPlaceRecord)
-  expect(fence.canMutate(true, courseId, [lastPlace])).toBe(true)
-  const course = snapshot('courses', parseCourseRecord)
-  expect(course.records).toStrictEqual([
-    [courseId, { kind: 'unreadable', problem: 'damaged', owner: courseId }],
-  ])
-  expect(fence.canMutate(true, courseId, [course, lastPlace])).toBe(false)
+  const damagedRow = { v: 1, owner: courseId, data: {} }
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-generation-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const stamps = store.table('store_state')
+    await stamps.put('profile', currentRow)
+    await store.table('last_places').put(courseId, damagedRow)
+    const state = await initializeStoreState(stamps, { ...current, pluginVersion: '1.0.1' }, false)
+    expect(state).toStrictEqual({ kind: 'current' })
+
+    const snapshot = (
+      table: 'courses' | 'last_places',
+      parse: typeof parseCourseRecord | typeof parseLastPlaceRecord,
+    ) =>
+      createRecordReader<{ courseId: string }>(
+        table,
+        store.table(table),
+        { version: 1, parse, ownerOf: (data) => data.courseId, ownerFromKey: (key) => key },
+        () => {},
+      ).course(courseId)
+    const damaged = [[courseId, { kind: 'unreadable', problem: 'damaged', owner: courseId }]]
+    const fence = createGenerationFence(state)
+    const lastPlace = snapshot('last_places', parseLastPlaceRecord)
+    expect(lastPlace.records).toStrictEqual(damaged)
+    expect(
+      fence.canMutate(true, courseId, [snapshot('courses', parseCourseRecord), lastPlace]),
+    ).toBe(true)
+
+    const courses = store.table('courses')
+    await courses.put(courseId, damagedRow)
+    const course = snapshot('courses', parseCourseRecord)
+    expect(course.records).toStrictEqual(damaged)
+    const allowed = fence.canMutate(true, courseId, [course, lastPlace])
+    if (allowed) await courses.put(courseId, { ...damagedRow, data: null })
+    await store.close()
+
+    const reopened = await facility.open(nativeDomain)
+    const persisted = {
+      allowed,
+      stamp: reopened.table('store_state').get('profile'),
+      course: reopened.table('courses').get(courseId),
+      lastPlace: reopened.table('last_places').get(courseId),
+    }
+    await reopened.close()
+    expect(persisted).toStrictEqual({
+      allowed: false,
+      stamp: currentRow,
+      course: damagedRow,
+      lastPlace: damagedRow,
+    })
+  })
 })
