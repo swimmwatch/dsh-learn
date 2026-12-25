@@ -85,5 +85,26 @@ test('reports an occupied non-JSON SQLite row as not-open without its payload', 
       message: `kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key '${key}'`,
     })
   })
-  expect(await diagnosticsAfterFailedOpen(path)).toStrictEqual([{ problem: 'malformed-medium' }])
+  expect(await diagnosticsAfterFailedOpen(path)).toStrictEqual([
+    { problem: 'malformed-medium', table: 'courses', key: 'broken-fixture-row' },
+  ])
+})
+
+test('omits unsafe or unmatched row locations from opening diagnostics', async () => {
+  const messages = [
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key '/private/fixture'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'constructor' key 'fixture'",
+    "kv unit 'other' holds unparsable JSON at table 'courses' key 'fixture'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key 'fixture'\n",
+    null,
+  ]
+  for (const message of messages) {
+    const diagnostics: unknown[] = []
+    const error = Object.assign(new Error(), { code: 'malformed-medium', message })
+    const opening = openNativeDomain({ open: () => Promise.reject(error) }, (diagnostic) =>
+      diagnostics.push(diagnostic),
+    )
+    await expect(opening).rejects.toHaveProperty('details', { reason: 'not-open' })
+    expect(diagnostics).toStrictEqual([{ problem: 'malformed-medium' }])
+  }
 })

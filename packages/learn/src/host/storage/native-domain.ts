@@ -6,9 +6,14 @@ const json = z.json()
 // Use Zod only to validate: its record parser can strip an own __proto__ field.
 const rawRecord = domainTable(z.unknown().refine((value) => json.safeParse(value).success))
 const nativeOpenFailure = z.object({ code: z.enum(['malformed-medium', 'version-mismatch']) })
+// SQLite rc.4 interpolates unescaped keys; accept only a complete, path-free slot.
+const malformedRow =
+  /^kv unit '([a-z_]+)' holds unparsable JSON at table '([a-z_]+)' key '([\w-]+)'$/
 
 interface OpenDiagnostic {
   problem: 'not-open' | z.infer<typeof nativeOpenFailure>['code']
+  table?: string
+  key?: string
 }
 
 export const nativeDomain = defineDomain({
@@ -28,6 +33,20 @@ export const nativeDomain = defineDomain({
   },
 })
 
+function diagnoseOpenFailure(error: unknown): OpenDiagnostic {
+  const known = nativeOpenFailure.safeParse(error)
+  const problem = known.success ? known.data.code : 'not-open'
+  if (problem === 'malformed-medium' && error instanceof Error) {
+    const message: unknown = error.message
+    const [, unit, table = '', key = ''] =
+      (typeof message === 'string' ? malformedRow.exec(message) : null) ?? []
+    if (unit === nativeDomain.name && Object.hasOwn(nativeDomain.tables, table)) {
+      return { problem, table, key }
+    }
+  }
+  return { problem }
+}
+
 /**
  * @param facility The routed native domain facility.
  * @param facility.open Opens the domain through the native backend.
@@ -41,8 +60,7 @@ export async function openNativeDomain(
   try {
     return await facility.open(nativeDomain)
   } catch (error) {
-    const known = nativeOpenFailure.safeParse(error)
-    report({ problem: known.success ? known.data.code : 'not-open' })
+    report(diagnoseOpenFailure(error))
     throw new RemoteError('dsh-learn/storage-unavailable', 'Хранилище не открыто.', {
       reason: 'not-open',
     })
