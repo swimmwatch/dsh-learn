@@ -39,7 +39,7 @@ export class ContainerRunner {
       const container = { kind: 'container', id, runId } as const
       targets.push(container)
       const owned = { ...container, installationId: this.installationId }
-      const start = () => this.driver.start(owned, settings.streams)
+      const start = (onStarted: () => void) => this.driver.start(owned, settings.streams, onStarted)
       outcome = (await stop.within(start, settings.timeMs)) ?? COMPLETED
     } catch {
       outcome = FAILED

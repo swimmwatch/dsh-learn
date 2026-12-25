@@ -19,7 +19,7 @@ function fixture() {
       inventory.set(id, { ...owned, id, runId })
       return Promise.resolve(id)
     }),
-    start: vi.fn<DockerCheckDriver['start']>(async () => {}),
+    start: vi.fn<DockerCheckDriver['start']>(async (_container, _bounds, onStarted) => onStarted()),
     inspect: vi.fn<DockerCheckDriver['inspect']>(({ id }) => Promise.resolve(inventory.get(id))),
     stop: vi.fn<DockerCheckDriver['stop']>(async () => {}),
     remove: vi.fn<DockerCheckDriver['remove']>(({ id }) => {
@@ -49,23 +49,42 @@ it('creates a fresh pinned and restricted container without pulling or mounting 
         exercism/python-test-runner@${pin}`.split(/\s+/u),
   )
   const bounds = { outputBytes: 32_768, reportBytes: 2_048 }
-  expect(driver.start).toHaveBeenCalledExactlyOnceWith(owned, bounds)
+  expect(driver.start).toHaveBeenCalledExactlyOnceWith(owned, bounds, expect.any(Function))
   expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
   expect(driver.remove).toHaveBeenCalledExactlyOnceWith(owned)
 })
 
-it('counts pending work from start and clamps raised time and memory ceilings', async () => {
+it('counts work from confirmed start, stops the container and clamps raised ceilings', async () => {
   vi.useFakeTimers()
   try {
-    const { driver, runner } = fixture()
-    driver.start.mockReturnValueOnce(new Promise(() => {}))
+    const { driver, runner, inventory } = fixture()
+    const confirmStart = Promise.withResolvers<() => void>()
+    const exited = Promise.withResolvers<undefined>()
+    let running = false
+    driver.start.mockImplementationOnce((_container, _bounds, started) => {
+      confirmStart.resolve(() => {
+        running = true
+        started()
+      })
+      return exited.promise
+    })
+    driver.stop.mockImplementationOnce(async () => {
+      running = false
+      exited.resolve(undefined)
+    })
     const run = runner.run('python', 'run-1', { timeMs: 99_000, memoryBytes: 2 ** 30 })
+    const started = await confirmStart.promise
     expect((await runner.run('python', 'run-2')).outcome).toEqual({ kind: 'busy' })
-    await vi.advanceTimersByTimeAsync(14_999)
+    await vi.advanceTimersByTimeAsync(15_000)
     expect(driver.stop).not.toHaveBeenCalled()
+    started()
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(running).toBe(true)
     await vi.advanceTimersByTimeAsync(1)
-    expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
     expect(await run).toEqual({ outcome: { kind: 'limit', limit: 'time' }, failures: [] })
+    expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
+    expect(running).toBe(false)
+    expect([...inventory.keys()]).toEqual(['foreign'])
     expect(driver.create.mock.calls[0]?.[0]).toContain('--memory=536870912')
     expect((await runner.run('python', 'run-2')).outcome).toEqual({ kind: 'completed' })
     expect(driver.start.mock.calls.map(([container]) => container.id)).toEqual([
@@ -77,20 +96,25 @@ it('counts pending work from start and clamps raised time and memory ceilings', 
   }
 })
 
-it.each([false, true])(
-  'stops only the selected exact container (past deadline: %s)',
-  async (late) => {
+it.each(['before confirmation', 'while running', 'past deadline'])(
+  'stops only the selected exact container (%s)',
+  async (when) => {
     const { driver, runner, inventory } = fixture()
     const now = vi.spyOn(performance, 'now').mockReturnValue(0)
-    const started = Promise.withResolvers<undefined>()
+    const started = Promise.withResolvers<() => void>()
     const exited = Promise.withResolvers<undefined>()
-    driver.start.mockImplementationOnce(() => {
-      started.resolve(undefined)
+    driver.start.mockImplementationOnce((_container, _bounds, onStarted) => {
+      started.resolve(onStarted)
       return exited.promise
     })
-    driver.stop.mockImplementationOnce(() => Promise.resolve(undefined).then(exited.resolve))
     const run = runner.run('python', 'run-1')
-    await started.promise
+    const confirmStart = await started.promise
+    if (when !== 'before confirmation') confirmStart()
+    driver.stop.mockImplementationOnce(async () => {
+      if (when === 'before confirmation') confirmStart()
+      exited.resolve(undefined)
+    })
+    const late = when === 'past deadline'
     now.mockReturnValue(late ? 15_000 : 0)
     expect(runner.stop('foreign')).toBe(false)
     expect(runner.stop('run-1')).toBe(true)

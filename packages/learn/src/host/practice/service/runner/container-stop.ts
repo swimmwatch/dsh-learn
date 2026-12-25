@@ -20,15 +20,22 @@ export class ContainerStop {
     return true
   }
 
-  async within<T>(start: () => Promise<T>, timeMs: number): Promise<T | Interruption> {
+  async within<T>(
+    start: (onStarted: () => void) => Promise<T>,
+    timeMs: number,
+  ): Promise<T | Interruption> {
     if (this.interruption) return this.interruption
-    this.deadline = performance.now() + timeMs
     const interrupted = new Promise<Interruption>((resolve) => {
       this.notify = resolve
     })
-    const timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onStarted = () => {
+      if (this.interruption) return
+      this.deadline = performance.now() + timeMs
+      timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT)
+    }
     try {
-      return await Promise.race([interrupted, start()])
+      return await Promise.race([interrupted, start(onStarted)])
     } finally {
       clearTimeout(timer)
     }
