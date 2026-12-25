@@ -51,8 +51,9 @@ export const shellContainerArgs = (args: ContainerArgs, program: readonly string
 export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) =>
   shellContainerArgs(args, [CHECK_COMMAND, 'check', ...runner])
 
-const call: DockerCall = async (file, args) => (await exec(file, args, INFO_OPTIONS)).stdout
-export const readDockerEngine = async (run = call) => {
+export const dockerCall: DockerCall = async (file, args) =>
+  (await exec(file, args, INFO_OPTIONS)).stdout
+export const readDockerEngine = async (run = dockerCall) => {
   try {
     const info: unknown = JSON.parse(await run('docker', ['info', '--format', INFO_FORMAT]))
     if (typeof info !== 'object' || info === null || !('OSType' in info)) return null
