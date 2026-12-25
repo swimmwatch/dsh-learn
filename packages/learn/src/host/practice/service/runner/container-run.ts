@@ -2,7 +2,7 @@ import { type CheckCeilings, containerSettings } from './container-settings.ts'
 import { ContainerStop, type Interruption } from './container-stop.ts'
 import type { DockerCheckDriver } from './docker-engine.ts'
 import { cleanupOwnedObjects } from './owned-cleanup.ts'
-import type { ObjectRef } from './owned-objects.ts'
+import type { ObjectRef, StopReceipt } from './owned-objects.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
 const FAILED = { kind: 'failed', reason: 'interrupted' } as const
@@ -30,11 +30,11 @@ export class ContainerRunner {
     const stop = new ContainerStop()
     this.active = { runId, stop }
     const targets: ObjectRef[] = []
-    let inactive = true
+    const cleanup: { inactive: boolean; deadlineStop?: StopReceipt } = { inactive: true }
     let outcome: typeof FAILED | typeof COMPLETED | Interruption
     try {
       const id = await this.driver.create(settings.args)
-      inactive = false
+      cleanup.inactive = false
       if (!id) throw new Error('Missing container ID')
       const container = { kind: 'container', id, runId } as const
       targets.push(container)
@@ -46,18 +46,15 @@ export class ContainerRunner {
       outcome = FAILED
     }
     outcome = stop.finish(outcome)
-    const confirmInactive = () => {
-      inactive = true
-    }
-    const result = await cleanupOwnedObjects(
-      this.driver,
-      this.installationId,
-      targets,
-      outcome,
-      confirmInactive,
-    )
+    const result = await cleanupOwnedObjects(this.driver, this.installationId, targets, outcome, {
+      deadlinePending: stop.deadlinePending.bind(stop),
+      onInactive(receipt, eligible) {
+        cleanup.inactive = true
+        if (eligible && receipt) cleanup.deadlineStop = receipt
+      },
+    })
     // Admission depends on termination, not removal.
-    if (inactive) this.active = undefined
-    return result
+    if (cleanup.inactive) this.active = undefined
+    return cleanup.deadlineStop ? { ...result, deadlineStop: cleanup.deadlineStop } : result
   }
 }

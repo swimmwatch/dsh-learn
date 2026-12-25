@@ -31,10 +31,22 @@ export const matchesOwnership = (
   observed.installationId === expected.installationId &&
   observed.runId === expected.runId
 
+export type StopReceipt = Readonly<{
+  container: OwnedObject
+  termination: 'signal' | 'normal' | 'unknown'
+  oomKilled?: boolean
+}>
+export const confirmsSignalStop = (expected: OwnedObject, receipt?: StopReceipt) =>
+  receipt?.termination === 'signal' &&
+  receipt.oomKilled === false &&
+  matchesOwnership(expected, receipt.container)
+
 export type ObjectInventory = Readonly<{
   inspect(target: ObjectRef): Promise<InventoryObject | undefined>
   // Mutations must check the same exact identity and marks at action time. No aliases,
   // name reuse, force or cascades. Missing objects and already stopped checks are no-ops.
-  stop(expected: OwnedObject): Promise<void>
+  // Only return a receipt for verified termination caused by this stop of this exact object.
+  // An ACK, a no-op, or an exit code alone is not a receipt.
+  stop(expected: OwnedObject): Promise<void> | Promise<StopReceipt | undefined>
   remove(expected: OwnedObject): Promise<void>
 }>

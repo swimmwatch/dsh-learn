@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 import { ipcOpenDecision } from '../../../packages/learn/src/host/practice/service/runner/ipc-open-decision.ts'
+import type { StopReceipt } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
 
 const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
 const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
@@ -210,41 +211,72 @@ it.each([
   ])
 })
 
-it.each(['deadline', 'stop', 'OOM', 'early exit', 'failed stop'] as const)(
-  'distinguishes %s despite a valid framed report',
-  async (scenario) => {
-    vi.useFakeTimers()
-    try {
-      const { promise, resolve } = Promise.withResolvers<{ exitCode: number; oomKilled: boolean }>()
-      const { runner, driver } = substitute((_container, started, io) => {
-        started()
-        io.stdout(Buffer.from(`\n${exactReport}`))
-        io.stderr(Buffer.from(exactOutput))
-        if (scenario === 'stop') runner.stop('r1')
-        if (scenario === 'early exit' || scenario === 'OOM') {
+const signalStop = { container: owned, termination: 'signal', oomKilled: false } as const
+it.each([
+  ['deadline', 'observed'],
+  ['stop', 'unavailable'],
+  ['late stop request', 'unavailable'],
+  ['OOM', 'unavailable'],
+  ['early exit', 'contrary'],
+  ['late natural exit', 'unavailable'],
+  ['natural exit before stop', 'unavailable'],
+  ['no-op', 'unavailable'],
+  ['normal termination', 'unavailable'],
+  ['ambiguous termination', 'unavailable'],
+  ['missing OOM state', 'unavailable'],
+  ['OOM during stop', 'unavailable'],
+  ['wrong container', 'unavailable'],
+  ['missing container', 'unavailable'],
+  ['failed stop', 'unavailable'],
+] as const)('distinguishes %s despite a valid framed report', async (scenario, state) => {
+  vi.useFakeTimers()
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    const { promise, resolve } = Promise.withResolvers<{ exitCode: number; oomKilled: boolean }>()
+    const { runner, driver } = substitute((_container, started, io) => {
+      started()
+      io.stdout(Buffer.from(`\n${exactReport}`))
+      io.stderr(Buffer.from(exactOutput))
+      if (scenario === 'late natural exit' || scenario === 'late stop request')
+        now.mockReturnValue(15_000)
+      if (scenario === 'stop' || scenario === 'late stop request') runner.stop('r1')
+      if (scenario === 'early exit' || scenario === 'OOM' || scenario === 'late natural exit') {
+        io.exited()
+        resolve({ exitCode: 0, oomKilled: scenario === 'OOM' })
+      }
+      if (scenario === 'natural exit before stop') {
+        driver.inspect.mockImplementationOnce(() => {
           io.exited()
-          resolve({ exitCode: 0, oomKilled: scenario === 'OOM' })
-        }
-        return promise
-      })
-      driver.stop.mockImplementationOnce(() => {
-        resolve({ exitCode: 0, oomKilled: true })
-        return scenario === 'failed stop'
-          ? Promise.reject(new Error('Stop unconfirmed'))
-          : Promise.resolve()
-      })
-      const run = runner.runProof('python', 'r1', 'deadline')
-      await vi.advanceTimersByTimeAsync(15_000)
-      const { evidence } = await run
-      const state =
-        scenario === 'deadline'
-          ? 'observed'
-          : scenario === 'early exit'
-            ? 'contrary'
-            : 'unavailable'
-      expect(evidence).toEqual([{ limit: 'time', state, passed: scenario === 'deadline' }])
-    } finally {
-      vi.useRealTimers()
+          resolve({ exitCode: 0, oomKilled: false })
+          return Promise.resolve(isolated)
+        })
+      }
+      return promise
+    })
+    if (scenario === 'missing container') driver.inspect.mockResolvedValueOnce(undefined)
+    const receipts: Partial<Record<typeof scenario, StopReceipt | undefined>> = {
+      'no-op': undefined,
+      'normal termination': { ...signalStop, termination: 'normal' },
+      'ambiguous termination': { ...signalStop, termination: 'unknown' },
+      'missing OOM state': { container: owned, termination: 'signal' },
+      'OOM during stop': { ...signalStop, oomKilled: true },
+      'wrong container': { ...signalStop, container: { ...owned, id: 'foreign' } },
     }
-  },
-)
+    driver.stop.mockImplementationOnce((): Promise<StopReceipt | undefined> => {
+      resolve({ exitCode: 143, oomKilled: scenario === 'OOM during stop' })
+      if (scenario === 'failed stop') return Promise.reject(new Error('Stop unconfirmed'))
+      return Promise.resolve(scenario in receipts ? receipts[scenario] : signalStop)
+    })
+    const run = runner.runProof('python', 'r1', 'deadline')
+    await vi.advanceTimersByTimeAsync(15_000)
+    const { evidence, failures } = await run
+    expect(evidence).toEqual([{ limit: 'time', state, passed: state === 'observed' }])
+    if (scenario === 'missing container') expect(driver.stop).not.toHaveBeenCalled()
+    if (scenario === 'deadline') expect(driver.stop.mock.calls).toEqual([[owned]])
+    if (scenario === 'failed stop')
+      expect(failures).toEqual([{ kind: 'container', operation: 'stop' }])
+  } finally {
+    now.mockRestore()
+    vi.useRealTimers()
+  }
+})

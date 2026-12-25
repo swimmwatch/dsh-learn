@@ -7,10 +7,15 @@ export class ContainerStop {
   private interruption: Interruption | undefined
   private deadline = Infinity
   private closed = false
+  private exited = false
+  private deadlineTriggered = false
   private notify: ((reason: Interruption) => void) | undefined
 
-  private interrupt(reason: Interruption) {
-    this.interruption ??= reason
+  private interrupt(reason: Interruption, deadlineTriggered = false) {
+    if (!this.interruption) {
+      this.interruption = reason
+      this.deadlineTriggered = deadlineTriggered
+    }
     this.notify?.(this.interruption)
   }
 
@@ -18,6 +23,10 @@ export class ContainerStop {
     if (this.closed || this.interruption) return false
     this.interrupt(performance.now() >= this.deadline ? TIMEOUT : STOPPED)
     return true
+  }
+
+  deadlinePending(): boolean {
+    return this.deadlineTriggered && !this.exited
   }
 
   async within<T>(
@@ -32,9 +41,10 @@ export class ContainerStop {
     const onStarted = () => {
       if (this.interruption) return
       this.deadline = performance.now() + timeMs
-      timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT)
+      timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT, true)
     }
     const onExited = () => {
+      this.exited = true
       clearTimeout(timer)
       this.finish(undefined)
     }
