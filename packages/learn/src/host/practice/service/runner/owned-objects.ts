@@ -8,6 +8,8 @@ export type DockerExposure = Readonly<{
   mountsIsolated?: boolean
   devicesIsolated?: boolean
   namespacesIsolated?: boolean
+  // Verified effective private IPC, not merely a requested mode or a local mount.
+  ipcNamespaceIsolated?: boolean
 }>
 export type InventoryObject = ObjectRef &
   Readonly<{
@@ -15,6 +17,19 @@ export type InventoryObject = ObjectRef &
     // Effective observations for this exact object only, never requested settings.
     dockerExposure?: DockerExposure
   }>
+
+export const matchesOwnership = (
+  expected: OwnedObject,
+  observed: InventoryObject | undefined,
+): observed is InventoryObject =>
+  !!observed &&
+  expected.installationId.length > 0 &&
+  expected.id.length > 0 &&
+  (expected.kind !== 'container' || Boolean(expected.runId)) &&
+  observed.kind === expected.kind &&
+  observed.id === expected.id &&
+  observed.installationId === expected.installationId &&
+  observed.runId === expected.runId
 
 export type ObjectInventory = Readonly<{
   inspect(target: ObjectRef): Promise<InventoryObject | undefined>

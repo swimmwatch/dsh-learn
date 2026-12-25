@@ -6,7 +6,7 @@ import {
   type DockerReportDriver,
   shellContainerArgs,
 } from './docker-engine.ts'
-import type { InventoryObject, OwnedObject } from './owned-objects.ts'
+import { type InventoryObject, matchesOwnership, type OwnedObject } from './owned-objects.ts'
 import { boundaryVerdicts } from './proof-evidence.ts'
 import { deadlineFixture, resourceFixture, resourceVerdicts, verdict } from './resource-fixture.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
@@ -15,7 +15,6 @@ export type CheckOperation = Pick<DockerCheckDriver, 'create' | 'start'> &
   Partial<Pick<DockerCheckDriver, 'inspect'>>
 type Run = ContainerRunner['run']
 type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
-const OWNERSHIP = ['kind', 'id', 'installationId', 'runId'] as const
 const fixtures = {
   boundary: () => boundaryFixture(),
   resources: resourceFixture,
@@ -54,7 +53,7 @@ export const proofRunner =
     }
     const { outcome, failures } = await execute(operation, language, runId)
     const { owner, inventory } = observed
-    const exact = owner && inventory && OWNERSHIP.every((key) => owner[key] === inventory[key])
+    const exact = !!owner && matchesOwnership(owner, inventory)
     const usable = exact && outcome.kind === 'completed' ? completed : undefined
     const stopped = failures.every(({ operation }) => operation !== 'stop')
     const time = exact && outcome.kind === 'limit' && stopped

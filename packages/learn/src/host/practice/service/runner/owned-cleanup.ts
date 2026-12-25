@@ -1,16 +1,4 @@
-import type { InventoryObject, ObjectInventory, ObjectRef, OwnedObject } from './owned-objects.ts'
-
-function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boolean {
-  return (
-    expected.installationId.length > 0 &&
-    expected.id.length > 0 &&
-    (expected.kind !== 'container' || Boolean(expected.runId)) &&
-    observed.kind === expected.kind &&
-    observed.id === expected.id &&
-    observed.installationId === expected.installationId &&
-    observed.runId === expected.runId
-  )
-}
+import { matchesOwnership, type ObjectInventory, type ObjectRef } from './owned-objects.ts'
 
 /**
  * Reconcile the recorded resources without altering the check outcome.
