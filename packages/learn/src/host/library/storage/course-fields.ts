@@ -21,7 +21,7 @@ const formatLimits = z.strictObject({
   inconvenient: z.array(z.string()),
 })
 
-const coursePreferences = z.strictObject({
+export const coursePreferences = z.strictObject({
   language: recordLanguageTag,
   detail: z.string().nullable(),
   readingLanguages: z.array(recordLanguageTag),
@@ -29,7 +29,7 @@ const coursePreferences = z.strictObject({
   formatLimits: formatLimits.nullable(),
 })
 
-const compositionPointer = z.strictObject({
+export const compositionPointer = z.strictObject({
   moduleId: recordId,
   compositionNumber: recordVersion,
 })
