@@ -1,6 +1,6 @@
 # Task 54: Storage implementation groups
 
-Source: [specification](spec.md) and [Task 54](../dsh-learn-roadmap/issues/54-safe-storage.md). On 2026-12-25 UTC, Dot confirmed direct reading and automatic approval of the revised Task, specification, map, all 26 ticket documents and architecture at `95832cc9214ec2e87327acdc1e0238d87b19e767`. Only revised Group 1 is authorized for this implementation step. Ticket 02's process-lock evidence is pending; preserve the failed dependency-only attempt locally.
+Source: [specification](spec.md) and [Task 54](../dsh-learn-roadmap/issues/54-safe-storage.md). On 2026-12-25 UTC, Dot confirmed direct reading and automatic approval of the revised Task, specification, map, all 26 ticket documents and architecture at `95832cc9214ec2e87327acdc1e0238d87b19e767`. Revised Group 1 implementation and review are complete; the actual macOS/Windows matrix evidence remains pending in [26](issues/26-track-import-and-ci-gates.md). Preserve the failed dependency-only attempt locally. No later group has been started.
 
 ## Decided by Dot
 

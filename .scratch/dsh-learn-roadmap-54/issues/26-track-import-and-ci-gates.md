@@ -18,6 +18,8 @@ Keep service dependencies structural, native dependencies actually used, and pro
 
 - [ ] Link full check and archive output, discovered Host tests and actual Linux/macOS/Windows process results; a build on another OS does not qualify as lock evidence.
 
+Group 1 Standards review follow-up: compare coverage floors against the measured increase from the lock tests and update the thresholds and their documentation as a separate bounded change. Do not lower existing floors or alter the CI matrix. This is separate from pending platform results.
+
 ## Pinned references
 
 - [Project conventions](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/AGENTS.md)
