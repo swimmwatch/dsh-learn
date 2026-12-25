@@ -6,7 +6,7 @@
 
 **Group:** 3 (parallel with 01; disjoint files).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,5 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] Complete draft, active and existing deleting-record shapes validate as contracted; required null states, origin, composition pointers and duplicate-module checks are strict. Checking deletion fields does not start deletion.
-- [ ] Missing, foreign, extra and coercible-but-invalid values fail, including key/course disagreement and persisted derived values. Passing values retain their original meaning. Keep cross-record lookup and recovery out of the schema.
+- [x] Complete draft, active and existing deleting-record shapes validate as contracted; required null states, origin, composition pointers and duplicate-module checks are strict. Checking deletion fields does not start deletion.
+- [x] Missing, foreign, extra and coercible-but-invalid values fail, including key/course disagreement and persisted derived values. Passing values retain their original meaning. Keep cross-record lookup and recovery out of the schema.
+
+## Comments
+
+- 2026-12-25 UTC — `13532bfcc8daac557c410803097c7493fc68d27b` changed 300 lines in six files. Bounded merger verification used 39,043 document bytes after the author exceeded the input budget. All 31 added schema tests ran in integrated `check`. No blocking review findings; UUID validation and the repeated private-use pattern were nonblocking notes left outside the correction.

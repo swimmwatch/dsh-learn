@@ -9,13 +9,15 @@ Source: [specification](spec.md) and [Task 54](../dsh-learn-roadmap/issues/54-sa
 
 ## Execution order
 
+- **Decided by Dot, 2026-12-25 UTC:** Dot read the revised map and tickets 01 and 28 at `07c8e47642f013919aadc39f3ff4235372001d3a` and approved the split. Original 01 changed 200 lines in six files; the reviewed correction changed 139 lines in four files and needed a seventh file cumulatively. Tests, acceptance and limits are unchanged.
+
 The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-decision-repository-and-service)) and 08:29:43 UTC ([transaction manager and adoption](spec.md#owner-decision-transaction-manager-and-adoption)) apply to this revision. They introduce no product operation. Groups 1–8 retain their order and the actual-use dependency sequence. Ticket 13 implements the read seam; 14 adds the bounded write-scope port and adapter with their first real service consumer, so no unused transaction code lands. Native composition follows in 11.
 
 | Group | Tickets in parallel | Result at the end of the group |
 | --- | --- | --- |
 | 1 | [02](issues/02-lock-profile-database.md) | Real portable lock before any native SQLite dependency or row. |
 | 2 | [07](issues/07-compose-private-store.md), [12](issues/12-validate-last-place.md); then targeted correction [27](issues/27-fix-private-store-review-regressions.md) | Resolved: native lock gate, profile isolation, readiness and first consuming schema. Targeted findings and the final shutdown regression were verified. |
-| 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md); proposed review correction [28](issues/28-fix-native-sqlite-activation.md) | Packed native backend with its first gated use; strict authoritative course record. Keep the group open until the bounded correction is verified. |
+| 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md); review correction [28](issues/28-fix-native-sqlite-activation.md) | Resolved: packed native backend behind its private gate and strict authoritative course record. Remount and alias regressions passed. |
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md) | Plan, history and metadata validation. |
 | 5 | [05](issues/05-validate-published-lessons.md) | Strict published lesson records, reusing the plan's source/reference schema. |
 | 6 | [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. |

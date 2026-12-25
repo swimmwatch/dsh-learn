@@ -4,9 +4,9 @@
 
 **Blocked by:** Integrated 01 at `397c820a516aa2e097e6444ab34066a8689b32d1` and direct review of this split. No dependency on closing 01 first.
 
-**Group:** 3, proposed residual review correction; not a new group or full review.
+**Group:** 3, approved residual review correction; not a new group or full review.
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,7 +23,12 @@
 
 ## Acceptance criteria
 
-- [ ] Remount native SQLite before the first consumer handoff: a later activation cannot reuse the previous `fresh: true`. Preserve the existing one-shot and drain regressions.
-- [ ] With an inherited same-name gate and a contended Learn lock, the foreign provider is not called, private SQLite does not open or create files, and foreign data remains unchanged.
-- [ ] Existing database or sidecar aliases fail closed as `not-open`; cover database symlink/hardlink, sidecar symlink, and a sidecar alias encountered after remount. Foreign targets remain unchanged.
-- [ ] Run the existing full and packaged checks, save red/green evidence, and have the same reviewers verify only their findings and changed lines. No coverage waiver or new full review.
+- [x] Remount native SQLite before the first consumer handoff: a later activation cannot reuse the previous `fresh: true`. Preserve the existing one-shot and drain regressions.
+- [x] With an inherited same-name gate and a contended Learn lock, the foreign provider is not called, private SQLite does not open or create files, and foreign data remains unchanged.
+- [x] Existing database or sidecar aliases fail closed as `not-open`; cover database symlink/hardlink, sidecar symlink, and a sidecar alias encountered after remount. Foreign targets remain unchanged.
+- [x] Run the existing full and packaged checks, save red/green evidence, and have the same reviewers verify only their findings and changed lines. No coverage waiver or new full review.
+
+## Comments
+
+- 2026-12-25 UTC — Dot directly approved the bounded split at `07c8e47642f013919aadc39f3ff4235372001d3a`. The original reviewers verified the correction in `f799868cb0cb11ac107b23508c80fa988139d130`; neither left a critical or major finding. No new full review.
+- 2026-12-25 UTC — Integrated at `ad5b8fd034a8bafa0034d8c2adc482ecebc35b48`, 139 changed lines in four files. The native regression confirmed private gate isolation, freshness reset on remount and rejection of linked database/sidecar paths without changing foreign targets. Frozen install, 281 regular and 31 offline tests, package, diff and full message lint passed. Coverage floors unchanged; no stand or Group 4.

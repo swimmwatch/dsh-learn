@@ -6,7 +6,7 @@
 
 **Group:** 3 (parallel with 03; disjoint files).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,8 +23,8 @@
 
 ## Acceptance criteria
 
-- [ ] Frozen install, full `check` (including Knip) and `check:package` pass on one commit with the pinned `0.3.0-rc.4` runtime dependency, MIT licence and real native consumption.
-- [ ] The archive regression asserts the shipped private row depends on the lock provider and selects its native SQLite configuration, leaves foreign rows alone, and ships no test fixtures, generated local data or bundled copy of DSH. Verify that native activation works with the gate and stays pending without it, using the existing composition seam; no product record writes or JSON fallback.
+- [x] Frozen install, full `check` (including Knip) and `check:package` pass on one commit with the pinned `0.3.0-rc.4` runtime dependency, MIT licence and real native consumption.
+- [x] The archive regression asserts the shipped private row depends on the lock provider and selects its native SQLite configuration, leaves foreign rows alone, and ships no test fixtures, generated local data or bundled copy of DSH. Verify that native activation works with the gate and stays pending without it, using the existing composition seam; no product record writes or JSON fallback.
 
 ## Pinned references
 
@@ -33,3 +33,4 @@
 ## Comments
 
 - 2026-12-25 UTC — The integrated implementation changed 200 lines in six files, using the Host composition entry instead of changing the lock primitive. The proposed [bounded review correction](28-fix-native-sqlite-activation.md) reaches a seventh file cumulatively because path checks belong to the lock owner. Preserve the existing tests and required packaging changes; keep this ticket open pending the correction.
+- 2026-12-25 UTC — `71643962a8fed282a39a3a2f612a89cddb2f5950` and the approved correction in 28 are integrated. The packed native row and built Host passed lock, remount and isolation assertions. Standards cleared its major; keeping the combined packaged/native test in tooling is a nonblocking location finding. No course domain or product write was exercised.
