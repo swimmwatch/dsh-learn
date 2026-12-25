@@ -61,9 +61,9 @@ export const startProfileRunnerServer = (
   const callDocker = (_file: string, args: string[]) => command(args)
   const install = profileInstallation({ ...options, callDocker }, runner, pullWith(launch))
   const route = changeRoutes(install.changes)
-  return startRunnerServer(home, handoff, install.status, (request) => {
-    if (request.operation !== 'putChange' || request.body.kind !== 'install-profile')
-      return route(request)
-    return install.admitInstall(() => route(request))
-  })
+  return startRunnerServer(home, handoff, install.status, (request) =>
+    request.operation === 'putChange' && ['install-profile', 'verify'].includes(request.body.kind)
+      ? install.admitProfileChange(() => route(request))
+      : route(request),
+  )
 }
