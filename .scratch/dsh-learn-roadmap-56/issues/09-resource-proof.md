@@ -2,7 +2,7 @@
 
 **What to build:** Through the same check lifecycle, collect the eight resource observations for whichever profile is first: time, memory, CPU, processes, disk, files, output and report. Check the agreed shared-memory and message-queue boundary as part of the writable-area proof, without adding status entries.
 
-**Blocked by:** [20](20-bounded-proof-evidence.md) — typed bounded fixture evidence through the existing lifecycle. Independent of 08 after 20.
+**Blocked by:** [20](20-bounded-proof-evidence.md) (integrated), Dot's approval of this revision, and the verified [08](08-boundary-proof.md) candidate for serialized writes to the shared proof path. Independent tests may be prepared without editing shared paths.
 
 **Status:** ready-for-agent
 
@@ -13,19 +13,19 @@
 - `.scratch/dsh-learn-roadmap-56/spec.md:37–38,47–48,55` — D4/D5, T2/T3 and criterion 2.
 - `docs/contracts/exercises.md:2544–2555,2566–2575,2856–2865,2903–2916` — named resource observations, limits and outcome priority.
 - `.scratch/dsh-learn-roadmap-03/evidence.mjs:135–137,184–186,192–197` — bounded container-local observations, exact owned Engine metadata and marker decoding. `.scratch/dsh-learn-roadmap/issues/03-execution-server-design.md:256–268` — prior measurements and gaps: cumulative CPU is not rate enforcement, end snapshots are not space/ inode limits, and OOM alone does not establish no swap.
-- [20](20-bounded-proof-evidence.md) — reuse its fixed internal path and narrow typed result; no external host probe or second driver.
+- At `9adf2e0`, `runner/proof-operation.ts:20–26,35–67`, `runner/proof-evidence.ts:1–23`, `runner/check-output.ts:20–54` — the existing fixture, bounded record, ownership and outcome seams. Here `runner/` is `packages/learn/src/host/practice/service/runner/`. Read only changed ranges from 08 as needed after it passes; extend the same record and fixture path, not a second protocol or driver.
 
 ## Expected changes
 
-- `packages/learn/src/host/practice/service/runner/resource-proof.ts`, `resource-fixture.ts`, `space-proof.ts`, `stream-proof.ts` (same `runner/` directory).
-- `tests/host/practice/resource-proof.test.ts`.
-- Budget: 5 files, up to 275 changed lines, at most 7 code files read in full.
+- `runner/proof-operation.ts`, `runner/proof-evidence.ts`, `runner/check-output.ts` (only if needed to expose an existing bounded outcome), `runner/resource-fixture.ts`, `runner/boundary-fixture.ts` only to compose the resource observations into the same command, and `tests/host/practice/resource-proof.test.ts`. Keep the 08 and 20 tests green.
+- Hard limits: 300 changed lines, six files, 40,000 bytes of actual implementation documents, ten full code reads and 69 lines per production file. Read only the cited ranges and exact additional definitions needed. Stop with a measured residual if this cannot fit; do not merge a permanently incomplete slice.
 
 ## Acceptance criteria
 
 - [ ] Assert one observation per named resource limit and fail the named check when evidence is absent or not consistent with enforcement. Profile settings alone are not proof; a valid-looking report does not override a measured limit.
 - [ ] Harmless fixtures use existing limits and one ordinary Docker lifecycle; check memory without extra swap, bounded space/files and refused shared-memory/message-queue operations as specified. Do not introduce an isolation layer or inspect real data.
 - [ ] Substituted observations cover pass, contrary and missing evidence for each name: time, memory, CPU, processes, disk, files, output and report. Include confirmed timeout/OOM priority over an otherwise valid report and independent exact-limit/overflow stream cases. Missing effective CPU, process, swap, writable-area or IPC evidence fails its applicable check; neither an OOM nor a final directory snapshot substitutes for a different measurement. Refused shared-memory and message-queue operations stay part of writable-area evidence, not extra status entries. Physical enforcement is verified only at authorized product check.
+- [ ] Reuse confirmed lifecycle outcomes and bounded collectors for time and streams. Reuse scoped Task 03 runtime counters and effective cgroup ceilings for memory with no swap, CPU and processes, requiring matching effective evidence instead of launch arguments. For disk/files require effective writable-area capacity and inode observations; IPC requires positive evidence of denial for both operations, not just configured mode. Test unavailable counters and incomplete IPC observations separately. Do not equate archived counters or current sample values with proof of enforcement.
 
 ## Comments
 
