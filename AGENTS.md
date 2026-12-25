@@ -55,7 +55,7 @@ The standard commands, once the corresponding package scripts exist, are:
 - Fix the underlying finding rather than suppressing it. Keep lint and format exclusions in place; never remove one to inspect a stand or to pass a check. Preserve independent expected wire/text values in regression tests. Report failed, blocked and skipped checks accurately, including environment failures.
 - Use fake credentials, stubbed HTTP and temporary services for offline tests. For integration changes, exercise actual host/runtime conversion as well as helpers; cover uploaded images and tool-result images replayed on later turns where supported.
 - A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states, and keep the axe-core checks of the component tests and `stand:browser` free of violations.
-- Commit messages follow Conventional Commits. `lint:commit` checks one message from stdin and never creates a commit; the CI `commits` job checks every non-merge commit of a pull request. Pull requests follow [the template](.github/pull_request_template.md). Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
+- Before writing a commit, pull request or changelog entry, read [Contributing](docs/CONTRIBUTING.md). `lint:commit` checks one message from stdin and never creates a commit; the CI `commits` job checks every non-merge commit of a pull request. Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
 
 ## Code navigation with CodeGraph
 
@@ -77,6 +77,7 @@ codegraph sync .
 
 ## Architecture and programming style
 
+- Before adding or moving a feature module, read the [architecture map](docs/ARCHITECTURE.md#folder-map-and-imports) for ownership and code placement.
 - Follow DRY and YAGNI. Keep each rule in one owner, with low coupling and high cohesion. Introduce abstractions only for demonstrated variation, lifecycle or responsibility.
 - Keep semantic constants such as identities, routes, defaults, limits, wire tokens and UI mappings in their narrowest owner. Reuse them in production and operational helpers; derive finite union types from canonical values. Equal values with different meanings remain separate. Regression assertions retain independent expected wire/text literals.
 - Use named HTTP status codes in production, fixtures and assertions; for TypeScript HTTP code, prefer `StatusCodes` from `http-status-codes` when that dependency is part of the implementation. Keep protocol range boundaries named and shared. Diagnostic text and deliberately invalid status inputs may retain literals. Documentation work alone does not authorize adding a dependency.
@@ -87,6 +88,7 @@ codegraph sync .
 
 ## Code boundaries
 
+- Before changing a dependency or adapter, check the [allowed imports and adapter placement](docs/ARCHITECTURE.md#folder-map-and-imports).
 - For new TypeScript modules, use strict typing, ESM, explicit `.ts`/`.tsx` relative source imports and no-semicolon style. Configure the build to support these conventions. Keep server and browser build entries separate; generate distribution artifacts through the build, never by hand.
 - The plugin and its developer scripts run unchanged on Windows, Linux and macOS: build paths with `node:path` and file URLs with `node:url`, assume neither case-sensitive names nor POSIX permissions, signals or line endings, start processes with an argument list and no shell, and write new developer scripts in Node. ESLint enforces the statically detectable part ([Linting and formatting](docs/LINTING.md)); path handling still needs tests.
 - Put browser UI under `src/client/` and browser-safe shared contracts under `src/shared/` when those layers are introduced. Shared contracts and client-imported option definitions must not import Node APIs, environment access, credentials implementations or server adapters.
