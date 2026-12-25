@@ -134,6 +134,51 @@ it.each([
     expect(action).toHaveBeenCalledExactlyOnceWith(owned)
 })
 
+it.each([
+  [false, passed],
+  [true, { kind: 'limit', limit: 'memory' }],
+] as const)('collects evidence after confirmed exit with OOM=%s', async (oomKilled, outcome) => {
+  vi.useFakeTimers()
+  try {
+    const confirmedExit = Promise.withResolvers<void>()
+    const drain = Promise.withResolvers<void>()
+    const { driver, runner } = fixture(async (_container, started, io) => {
+      started()
+      io.exited()
+      confirmedExit.resolve()
+      await drain.promise
+      io.stdout(exactReport)
+      return { ...exited, oomKilled }
+    })
+    const result = runner.run({ ...request, ceilings: { timeMs: 1 } })
+    await confirmedExit.promise
+    await vi.advanceTimersByTimeAsync(2)
+    const stopAccepted = runner.stop(owned.runId)
+    drain.resolve()
+    expect(await result).toMatchObject({ outcome, failures: [] })
+    expect(stopAccepted).toBe(false)
+    for (const action of [driver.stop, driver.remove])
+      expect(action).toHaveBeenCalledExactlyOnceWith(owned)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it.each([false, true])('preserves a failed create with stop requested=%s', async (stop) => {
+  const start = vi.fn(() => Promise.resolve(exited))
+  const { driver, runner } = fixture(start)
+  const create = Promise.withResolvers<string>()
+  driver.create.mockReturnValueOnce(create.promise)
+  const run = runner.run(request)
+  if (stop) expect(runner.stop(owned.runId)).toBe(true)
+  create.reject(new Error('Creation failed'))
+  expect(await run).toEqual({
+    outcome: stop ? { kind: 'stopped' } : { kind: 'failed', reason: 'container-not-started' },
+    failures: [],
+  })
+  for (const action of [start, driver.stop, driver.remove]) expect(action).not.toHaveBeenCalled()
+})
+
 const emptyFile = (path: string) => ({ path, contentBase64: '' })
 const numberedFiles = (count: number) =>
   Array.from({ length: count }, (_, index) => emptyFile(`samples/file-${String(index)}.txt`))

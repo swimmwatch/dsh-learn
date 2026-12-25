@@ -47,13 +47,17 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
       const { stdout, stderr, result } = checkOutput(limits)
       const args = [...command, exerciseSlug]
       let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
+      let startAttempted = false
       create = (base) => driver.create(reportContainerArgs(base, args))
-      start = async (container, _bounds, started) => {
-        observation = await driver.startCheck(container, started, { stdin, stdout, stderr })
+      start = async (container, _bounds, started, exited) => {
+        startAttempted = true
+        observation = await driver.startCheck(container, started, { stdin, stdout, stderr, exited })
       }
       try {
         const { outcome, failures } = await lifecycle.run(language, runId, ceilings)
         if (outcome.kind === 'busy') return { outcome, failures }
+        if (outcome.kind === 'failed' && !startAttempted)
+          return { outcome: { kind: 'failed', reason: INVALID.reason } as const, failures }
         const paths = { imageDigest, solutionPath, otherPaths }
         return { outcome: result(observation, outcome.kind, paths), failures }
       } finally {

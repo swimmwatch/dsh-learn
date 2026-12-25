@@ -21,14 +21,16 @@ export type DockerCheckDriver = ObjectInventory & {
     container: OwnedObject & Readonly<{ kind: 'container'; runId: string }>,
     limits: { outputBytes: number; reportBytes: number },
     onStarted: () => void,
+    onExited: () => void,
   ): Promise<void>
   // Success confirms the exact container is absent or stopped and cannot start late.
   stop: ObjectInventory['stop']
 }
 
 export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
+  // Return the new immutable container ID. Rejection must not leave an unrecorded container.
   create(args: readonly string[]): Promise<string>
-  // Attach before start; drain the two non-TTY streams before returning inspected Docker state.
+  // Attach before start; signal confirmed exit once, without waiting for drain or inspect.
   startCheck(
     container: Parameters<DockerCheckDriver['start']>[0],
     onStarted: () => void,
@@ -36,6 +38,7 @@ export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
       stdin: Iterable<Uint8Array>
       stdout(chunk: Uint8Array): void
       stderr(chunk: Uint8Array): void
+      exited(): void
     },
   ): Promise<{ oomKilled: boolean; exitCode: number }>
 }

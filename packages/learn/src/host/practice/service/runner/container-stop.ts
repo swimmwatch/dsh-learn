@@ -21,7 +21,7 @@ export class ContainerStop {
   }
 
   async within<T>(
-    start: (onStarted: () => void) => Promise<T>,
+    start: (onStarted: () => void, onExited: () => void) => Promise<T>,
     timeMs: number,
   ): Promise<T | Interruption> {
     if (this.interruption) return this.interruption
@@ -34,8 +34,12 @@ export class ContainerStop {
       this.deadline = performance.now() + timeMs
       timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT)
     }
+    const onExited = () => {
+      clearTimeout(timer)
+      this.finish(undefined)
+    }
     try {
-      return await Promise.race([interrupted, start(onStarted)])
+      return await Promise.race([interrupted, start(onStarted, onExited)])
     } finally {
       clearTimeout(timer)
     }
@@ -43,7 +47,10 @@ export class ContainerStop {
 
   finish<T>(outcome: T): T | Interruption {
     this.closed = true
+    // At confirmed exit a late deadline can affect the outcome, but not abort collection.
+    this.notify = undefined
     if (performance.now() >= this.deadline) this.interrupt(TIMEOUT)
+    this.deadline = Infinity
     return this.interruption ?? outcome
   }
 }
