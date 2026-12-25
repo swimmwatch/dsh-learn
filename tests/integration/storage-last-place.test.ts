@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { expect, test, vi } from 'vitest'
+
+import { writeLastPlace } from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import {
+  nativeDomain,
+  type openNativeDomain,
+} from '../../packages/learn/src/host/storage/native-domain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
+
+const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
+const at = '2026-01-03T03:04:05.000Z'
+const data = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
+const value = { v: 1, owner: courseId, data }
+const raw: unknown = JSON.parse('{"invalid":[false,null,{"__proto__":{"whole":true}}]}')
+const current = createGenerationFence({ kind: 'current' })
+const damaged = {
+  code: 'dsh-learn/content-unavailable',
+  details: { reason: 'record-damaged' },
+}
+const writeFailed = { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } }
+const readFailed = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
+
+type Store = Awaited<ReturnType<typeof openNativeDomain>>
+
+interface FixtureUnit {
+  db: { exec(sql: string): void }
+  putRecord(table: string, key: string, value: unknown): Promise<void>
+}
+
+async function reopen(exercise: (store: Store) => Promise<void>, verify: (store: Store) => void) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-last-place-'))
+  try {
+    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+      const store = await facility.open(nativeDomain)
+      await store.table('last_places').put(courseId, raw)
+      await exercise(store)
+      await store.close()
+      const reopened = await facility.open(nativeDomain)
+      verify(reopened)
+      await reopened.close()
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+function preserved(store: Store, previous: unknown) {
+  const entries = [...store.table('set_aside_records').entries()]
+  const saved = {
+    setAsideId: entries[0]?.[0],
+    table: 'last_places',
+    key: courseId,
+    raw: previous,
+    problem: 'damaged',
+    at,
+  }
+  expect(entries).toStrictEqual([[expect.any(String), { v: 1, owner: courseId, data: saved }]])
+}
+
+test('preserves the complete unreadable value and waits for acknowledgement before dispatch', async () => {
+  await reopen(
+    async (store) => {
+      const rows = store.table('set_aside_records')
+      const put = rows.put.bind(rows)
+      const entered = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const preservation = vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
+        await put(...args)
+        entered.resolve(undefined)
+        await release.promise
+      })
+      const decidingPut = vi.spyOn(store.table('last_places'), 'put')
+      const writer = createRecordWriter(store, current, () => [])
+      const writing = writeLastPlace(writer, courseId, data, at)
+      try {
+        await Promise.race([entered.promise, writing])
+        expect(decidingPut).not.toHaveBeenCalled()
+        preserved(store, raw)
+      } finally {
+        release.resolve(undefined)
+        preservation.mockRestore()
+        decidingPut.mockRestore()
+        await writing
+      }
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(value)
+      preserved(store, raw)
+    },
+  )
+})
+
+test('refuses unsafe replacements without changing the existing records', async () => {
+  const newer = { v: 2, owner: stepId, data: false }
+  await reopen(
+    async (store) => {
+      await store.table('last_places').put(stepId, newer)
+      await store.table('courses').put(courseId, raw)
+      await store.table('set_aside_records').put(stepId, null)
+      const writer = createRecordWriter(store, current, () => [])
+      await expect(writeLastPlace(writer, courseId, data)).rejects.toMatchObject(damaged)
+      await expect(writeLastPlace(writer, 'invalid-key', data, at)).rejects.toThrow(TypeError)
+      const invalidValues = [
+        { ...data, extra: true },
+        { ...data, courseId: stepId },
+      ]
+      for (const invalid of invalidValues) {
+        await expect(writeLastPlace(writer, courseId, invalid, at)).rejects.toThrow(TypeError)
+      }
+      await expect(writeLastPlace(writer, courseId, data, 'not a timestamp')).rejects.toThrow(
+        'Invalid preserved record',
+      )
+      const missing = createGenerationFence({ kind: 'missing' })
+      const unknown = createRecordWriter(store, missing, () => [])
+      await expect(writeLastPlace(unknown, courseId, data, at)).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+        details: { reason: 'not-open' },
+      })
+      const newerData = { ...data, courseId: stepId }
+      await expect(writeLastPlace(writer, stepId, newerData, at)).rejects.toMatchObject({
+        code: 'dsh-learn/content-unavailable',
+        details: { reason: 'record-newer' },
+      })
+      const course = {
+        table: 'courses',
+        key: courseId,
+        courseId,
+        value: { ...value, data: true },
+        contract: {
+          version: 1,
+          parse: (_key: string, candidate: unknown) => (candidate === true ? candidate : undefined),
+          ownerOf: () => courseId,
+          ownerFromKey: () => courseId,
+        },
+      } as const
+      await expect(writer.write(course, at)).rejects.toMatchObject(damaged)
+      const mint = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(stepId)
+      try {
+        await expect(writeLastPlace(writer, courseId, data, at)).rejects.toThrow(
+          'Cannot overwrite a preserved record',
+        )
+      } finally {
+        mint.mockRestore()
+      }
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      expect(store.table('last_places').get(stepId)).toStrictEqual(newer)
+      expect(store.table('courses').get(courseId)).toStrictEqual(raw)
+      expect([...store.table('set_aside_records').entries()]).toStrictEqual([[stepId, null]])
+    },
+  )
+})
+
+function unknownState() {
+  const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
+  const { StorageError } = peers('@deepseek-ai/dsh-storage') as {
+    StorageError: new (code: 'unknown-state', message: string) => Error
+  }
+  return new StorageError('unknown-state', 'Fixture rollback fault')
+}
+
+test.each([
+  { ordered: ['set_aside_records'], unknown: false },
+  { ordered: ['set_aside_records', 'last_places'], unknown: false },
+  { ordered: ['set_aside_records'], unknown: true },
+  { ordered: ['set_aside_records', 'last_places'], unknown: true },
+])('$ordered failure (unknown: $unknown)', async ({ ordered, unknown }) => {
+  const failingTable = ordered.at(-1)
+  await reopen(
+    async (store) => {
+      assert('unit' in store)
+      const unit = store.unit as FixtureUnit
+      const put = unit.putRecord.bind(unit)
+      const injectFault: FixtureUnit['putRecord'] = async (table, key, payload) => {
+        if (table === failingTable) {
+          if (unknown) throw unknownState()
+          unit.db.exec('PRAGMA query_only = ON')
+        }
+        await put(table, key, payload)
+      }
+      const fault = vi.spyOn(unit, 'putRecord').mockImplementation(injectFault)
+      try {
+        const writer = createRecordWriter(store, current, () => [])
+        const outcome = unknown ? readFailed : writeFailed
+        await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
+        if (unknown) {
+          expect(() => writer.read('last_places', courseId)).toThrow(
+            expect.objectContaining(outcome),
+          )
+          await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
+        }
+        expect(fault.mock.calls.map(([table]) => table)).toEqual(ordered)
+      } finally {
+        fault.mockRestore()
+        unit.db.exec('PRAGMA query_only = OFF')
+      }
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      if (failingTable === 'last_places') preserved(store, raw)
+      else expect(store.table('set_aside_records').size).toBe(0)
+    },
+  )
+})

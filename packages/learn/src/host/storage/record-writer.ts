@@ -4,7 +4,7 @@ import type { createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { recordId } from './record-formats.ts'
-import { dependentRecordError } from './record-read-errors.ts'
+import { preservation } from './set-aside-record.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
 type Scope = Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2]
@@ -43,7 +43,7 @@ export function createRecordWriter(
 ) {
   return {
     read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
-    async write<T>(intent: Write<T>) {
+    async write<T>(intent: Write<T>, replacementAt?: string) {
       const { table, key, courseId, value, contract } = intent
       const owner = checkedOwner(intent)
       const rows = store.table(table)
@@ -51,7 +51,7 @@ export function createRecordWriter(
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
       const scope = readConfirmed(() => inspect(courseId))
       refuseNewerCourseWrite(courseId, scope)
-      if (previous?.kind === 'unreadable') throw dependentRecordError('course', courseId, previous)
+      const at = preservation.requiredTime(intent, previous, replacementAt)
       if (!scope || !fence.canMutate(true, owner, scope)) {
         throw new RemoteError('dsh-learn/storage-unavailable', 'Запись недоступна.', {
           reason: 'not-open',
@@ -59,6 +59,7 @@ export function createRecordWriter(
       }
       if (previous && previous.owner !== owner)
         throw new TypeError('Cannot change record ownership')
+      if (at !== undefined) await preservation.write(store.table('set_aside_records'), key, raw, at)
       await putConfirmed(() => rows.put(key, value))
     },
   }
