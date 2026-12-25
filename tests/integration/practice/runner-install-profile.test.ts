@@ -214,7 +214,8 @@ function proofDocker(
   const removed = Promise.withResolvers<undefined>()
   const proofDeadline = Promise.withResolvers<undefined>()
   const containerId = 'a'.repeat(64)
-  const info = { version: '29.1.3' }
+  const info = { version: '29.1.3', resource }
+  let boundaryInChange = false
   type Check = {
     runId: string
     phase: string
@@ -304,6 +305,7 @@ function proofDocker(
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
+        boundaryInChange = false
         reportBytes = args.at(-1)?.startsWith('exercism/typescript-test-runner@') ? 8_192 : 2_048
         if (changed) info.version = '29.2.0'
         queueMicrotask(() => child.emit('close', 0))
@@ -339,11 +341,12 @@ function proofDocker(
         control.resolve(undefined)
         return child
       }
-      const resources = steps.includes('boundary')
+      const resources = boundaryInChange
+      boundaryInChange = true
       steps.push(resources ? 'resources' : 'boundary')
       child.stdin.resume().once('end', () => {
         const boundary = `DSH_PROOF_V1 ${check.runId} observed non-root observed observed observed`
-        const report = `${boundary} ${resource} observed observed observed observed denied denied`
+        const report = `${boundary} ${info.resource} observed observed observed observed denied denied`
         child.stdout.end(`\n${resources ? report.padEnd(reportBytes - 1) : boundary}\n`)
         child.stderr.end(resources ? ' '.repeat(32_768) : '')
         check.phase = 'exited'
@@ -524,7 +527,19 @@ test('qualifies only the selected profile after six observations and rejects a l
     ])
     expect(steps.filter((step) => step === 'boundary')).toHaveLength(1)
     info.version = '29.2.0'
-    expect((await client.getStatus(...runner.args)).profiles).not.toContainEqual(ready)
+    info.resource = 'contrary'
+    const invalidated = await client.getStatus(...runner.args)
+    expect(invalidated.profiles).toEqual([])
+
+    const thirdId = 'c5935b4d-b752-4fa2-b872-610b5c2e45bc'
+    await client.putChange(...runner.args, thirdId, install)
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, thirdId)).toMatchObject({
+        body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
+      })
+    })
+    expect(steps.slice(-5)).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
+    expect((await client.getStatus(...runner.args)).profiles).toEqual([])
   } finally {
     vi.useRealTimers()
   }
