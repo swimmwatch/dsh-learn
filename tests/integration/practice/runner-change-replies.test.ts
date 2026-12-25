@@ -68,16 +68,20 @@ test('allows ten seconds of transport time beyond each requested change wait', a
   expect(timeout.mock.calls).toEqual([[10_000], [10_000], [10_750], [40_000], [10_000]])
 })
 
-test.each(['Runner operation failed', 'Synthetic detail from a fake peer'])(
-  'returns a safe failure reason instead of peer diagnostics (%s)',
-  async (reason) => {
-    const body = { ...change, state: 'failed', step: null, reason }
-    expect(await withFakePeer(reply(OK, body), get)).toEqual({
-      status: OK,
-      body: { ...body, reason: 'Runner operation failed' },
-    })
-  },
-)
+test.each([
+  ['isolation:docker-access', 'isolation:docker-access'],
+  ['control:compile-error', 'control:compile-error'],
+  ['Runner operation failed', 'Runner operation failed'],
+  ['isolation:unrecognized', 'Runner operation failed'],
+  ['control:trial-run', 'Runner operation failed'],
+  ['control:correct /private/path fake file content', 'Runner operation failed'],
+])('decodes only exact allowlisted failure reasons (%s)', async (reason, expected) => {
+  const body = { ...change, state: 'failed', step: null, reason }
+  expect(await withFakePeer(reply(OK, body), get)).toEqual({
+    status: OK,
+    body: { ...body, reason: expected },
+  })
+})
 
 test.each([
   ['mismatched ID', { changeId: 'other' }],

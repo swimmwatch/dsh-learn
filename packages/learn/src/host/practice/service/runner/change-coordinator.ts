@@ -1,8 +1,8 @@
 import {
   type AdmissionError,
-  CHANGE_FAILED_REASON,
   type RunnerChange,
   type RunnerChangeRequest,
+  safeChangeFailureReason,
 } from './change-contract.ts'
 import { observeChange } from './change-observation.ts'
 
@@ -13,7 +13,8 @@ const FIRST_STEP = {
   'remove-all': 'waiting-for-runs',
 } as const
 type Report = ReturnType<typeof observeChange>['report']
-type Run = (req: RunnerChangeRequest, signal: AbortSignal, report: Report) => Promise<void>
+type RunResult = Promise<void> | Promise<undefined | ReturnType<typeof safeChangeFailureReason>>
+type Run = (req: RunnerChangeRequest, signal: AbortSignal, report: Report) => RunResult
 
 export const coordinateChanges = (
   profiles: readonly string[],
@@ -47,10 +48,11 @@ export const coordinateChanges = (
       const { signal, update, report } = observation
       const execute = async () => {
         try {
-          await run(request, signal, report)
-          update({ state: 'finished', step: null })
+          const reason = await run(request, signal, report)
+          if (reason === undefined) update({ state: 'finished', step: null })
+          else update({ state: 'failed', step: null, reason: safeChangeFailureReason(reason) })
         } catch {
-          update({ state: 'failed', step: null, reason: CHANGE_FAILED_REASON })
+          update({ state: 'failed', step: null, reason: safeChangeFailureReason(undefined) })
         } finally {
           activeId = null
         }
