@@ -92,7 +92,7 @@ it.each([
 
 const emptyFile = (path: string) => ({ path, contentBase64: '' })
 const numberedFiles = (count: number) =>
-  Array.from({ length: count }, (_, index) => emptyFile(`samples/file-${index}.txt`))
+  Array.from({ length: count }, (_, index) => emptyFile(`samples/file-${String(index)}.txt`))
 type RunRequest = Parameters<ReturnType<typeof checkRunner>['run']>[0]
 
 it.each<[string, Partial<RunRequest>]>([
@@ -153,7 +153,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
 })
 
 it('keeps the check slot reserved until the exact container is confirmed stopped', async () => {
-  const ready = Promise.withResolvers<void>()
+  const ready = Promise.withResolvers<undefined>()
   const attachment = Promise.withResolvers<typeof exited>()
   const start = vi.fn<DockerReportDriver['startCheck']>((container, started) => {
     expect(container).toEqual(owned)
