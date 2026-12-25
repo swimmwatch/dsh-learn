@@ -6,7 +6,7 @@
 
 **Issue:** #50
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1.1; [technical design](../../dsh-learn/technical-design.md) §3, §6, §7; [code practice](../../../docs/business-logic/code-practice.md): ENV-09, ENV-10, ENV-22, ENV-23, ENV-33, CODE-08, CODE-23, CODE-38, LANG-01–LANG-03, LIMIT-01–LIMIT-06, LIMIT-12–LIMIT-15; contracts [execution server](../../../docs/contracts/exercises.md#сервер-выполнения), [container of one check](../../../docs/contracts/exercises.md#контейнер-одной-проверки), [reports of the base languages](../../../docs/contracts/exercises.md#отчёты-базовых-языков); [recorded runs of the Test Runners](../../../docs/research/exercism-test-runners.md)
 
@@ -141,3 +141,7 @@ This Task owns no operation: neither the panel nor the agent calls the execution
 ## Out of Scope
 
 The question to the learner, the installer and the records belong to [Choose and install the optional execution build](31-execution-build-consent.md); submissions, their points and what the learner sees to [Run and submit code in the panel](32-run-submit-code.md); the learner's own input to [Try code with an own input](57-trial-run.md); hostile code, the gate and the restoration to [Handle an unavailable runner and resource limits](33-runner-unavailable-limits.md); updates and further languages to [Add and remove languages through the agent](35-languages-add-remove.md); a copy of the images or an image for ARM is a decision of Task 03.
+
+## Comments
+
+- 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-56`. Sole Session for all stages: `dsh-learn-roadmap-56`.
