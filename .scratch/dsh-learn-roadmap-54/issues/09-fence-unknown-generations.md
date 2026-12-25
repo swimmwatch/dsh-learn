@@ -6,7 +6,7 @@
 
 **Group:** 7
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,6 +23,10 @@
 
 ## Acceptance criteria
 
-- [ ] Initialize the strict `store_state/profile` stamp before any other product write only on confirmed creation or a valid lower stamp; retain a valid matching generation. Creating native declared tables cannot establish freshness.
-- [ ] Higher (with an extra native table), unreadable and missing-on-existing-store stamps leave raw existing data unchanged and allow compatible reads. Unsafe mutation is barred when generation, affected layout or ownership is unknown. Cleanup eligibility reports the documented profile/course prohibitions; there is no cleanup action.
-- [ ] The existing `pnpm run check` path fails when a table, record kind, file placement or retention reason changes without a higher generation. Previous generation inventory entries stay unchanged. Run the tooling regression on the production inventory, not a second hand-maintained current registry.
+- [x] Initialize the strict `store_state/profile` stamp before any other product write only on confirmed creation or a valid lower stamp; retain a valid matching generation. Creating native declared tables cannot establish freshness.
+- [x] Higher (with an extra native table), unreadable and missing-on-existing-store stamps leave raw existing data unchanged and allow compatible reads. Unsafe mutation is barred when generation, affected layout or ownership is unknown. Cleanup eligibility reports the documented profile/course prohibitions; there is no cleanup action.
+- [x] The existing `pnpm run check` path fails when a table, record kind, file placement or retention reason changes without a higher generation. Previous generation inventory entries stay unchanged. Run the tooling regression on the production inventory, not a second hand-maintained current registry.
+
+## Comments
+
+- 2026-12-25 UTC — Implemented in `d7fce7706bd40e8e4d4e00afc60e972343cd5fab` (299 changed lines, six files). Existing-store fixtures confirm compatible reads without stamp replacement. The original reviewers' blocking findings were resolved in [34](34-fix-generation-inventory-and-write-fence.md); file placement remains with Task 60, and runtime reporting of absent/damaged stamp status remains with the storage assembly owner. No cleanup or production assembly was added.
