@@ -1,0 +1,42 @@
+const TIMEOUT = { kind: 'limit', limit: 'time' } as const
+const STOPPED = { kind: 'stopped' } as const
+export type Interruption = typeof TIMEOUT | typeof STOPPED
+
+/** Orders stop and the wall deadline; the runner reconciles the exact container. */
+export class ContainerStop {
+  private interruption: Interruption | undefined
+  private deadline = Infinity
+  private closed = false
+  private notify: ((reason: Interruption) => void) | undefined
+
+  private interrupt(reason: Interruption) {
+    this.interruption ??= reason
+    this.notify?.(this.interruption)
+  }
+
+  request(): boolean {
+    if (this.closed || this.interruption) return false
+    this.interrupt(performance.now() >= this.deadline ? TIMEOUT : STOPPED)
+    return true
+  }
+
+  async within<T>(start: () => Promise<T>, timeMs: number): Promise<T | Interruption> {
+    if (this.interruption) return this.interruption
+    this.deadline = performance.now() + timeMs
+    const interrupted = new Promise<Interruption>((resolve) => {
+      this.notify = resolve
+    })
+    const timer = setTimeout(this.interrupt.bind(this), timeMs, TIMEOUT)
+    try {
+      return await Promise.race([interrupted, start()])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  finish<T>(outcome: T): T | Interruption {
+    this.closed = true
+    if (performance.now() >= this.deadline) this.interrupt(TIMEOUT)
+    return this.interruption ?? outcome
+  }
+}

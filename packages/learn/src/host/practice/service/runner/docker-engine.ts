@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
+import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
 import { STATUS } from './status-contract.ts'
 
 const exec = promisify(execFile)
@@ -10,6 +11,14 @@ const INFO_OPTIONS = { timeout: STATUS.deadlineMs - 250, maxBuffer: 16_384, wind
 const VERSION = /^\d[\w.+-]{0,63}$/u
 
 type DockerCall = (file: string, args: string[]) => Promise<string>
+
+export type DockerCheckDriver = ObjectInventory & {
+  // Return the new immutable container ID. Rejection must not leave an unrecorded container.
+  create(args: readonly string[]): Promise<string>
+  // Start only this exact owned object and resolve after it exits. Stop must disallow a late start.
+  start(container: OwnedObject, limits: { outputBytes: number; reportBytes: number }): Promise<void>
+}
+
 const call: DockerCall = async (file, args) => (await exec(file, args, INFO_OPTIONS)).stdout
 export const readDockerEngine = async (run = call) => {
   try {
