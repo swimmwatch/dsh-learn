@@ -479,6 +479,39 @@ test('skips diagnostics without changing native outcomes when correlation genera
   )
 })
 
+test('refuses a write when the native read fails without reporting an unknown outcome', async () => {
+  await reopen(
+    async (store, ctx) => {
+      assert('unit' in store)
+      const unit = store.unit as FixtureUnit
+      const get = vi.spyOn(store.table('last_places'), 'get').mockImplementation(() => {
+        throw new Error('Fixture native read failure')
+      })
+      const put = vi.spyOn(unit, 'putRecord')
+      const { logger, logs, stop } = captureWriteLogs(ctx, true)
+      try {
+        const repository = createLastPlaceRepository(store, vi.fn())
+        const writer = createRecordWriter(store, current, () => [])
+        const transactions = createLastPlaceTransactions(writer, logger)
+        const service = new LastPlaceService(repository, transactions)
+        await expect(service.replace(data, at)).rejects.toMatchObject(readFailed)
+        expectWriteLogs(logs, 'refused')
+        expect(get).toHaveBeenCalledTimes(1)
+        expect(get).toHaveBeenCalledWith(courseId)
+        expect(put).not.toHaveBeenCalled()
+      } finally {
+        get.mockRestore()
+        put.mockRestore()
+        await stop()
+      }
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      expect([...store.table('set_aside_records').entries()]).toStrictEqual([])
+    },
+  )
+})
+
 test.each([
   { ordered: ['set_aside_records'], unknown: false },
   { ordered: ['set_aside_records', 'last_places'], unknown: false },
