@@ -1,7 +1,5 @@
 import type { InventoryObject, ObjectInventory, ObjectRef, OwnedObject } from './owned-objects.ts'
 
-type CleanupFailure = Readonly<{ kind: ObjectRef['kind']; operation: keyof ObjectInventory }>
-
 function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boolean {
   return (
     expected.installationId.length > 0 &&
@@ -14,8 +12,15 @@ function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boo
   )
 }
 
-// Reconcile recorded resources (containers first) without changing the check outcome.
-// Stop or exact absence proves inactivity independently of removal.
+/**
+ * Reconcile the recorded resources without altering the check outcome.
+ * @param inventory - Exact inspection and conditional mutation boundary.
+ * @param installationId - The server's installation mark.
+ * @param targets - Recorded identities, containers before dependent objects.
+ * @param outcome - The check outcome before cleanup.
+ * @param onContainerInactive - Signals exact stop or absence, independently of removal.
+ * @returns The original outcome and safe technical evidence.
+ */
 export async function cleanupOwnedObjects<T>(
   inventory: ObjectInventory,
   installationId: string,
@@ -23,7 +28,7 @@ export async function cleanupOwnedObjects<T>(
   outcome: T,
   onContainerInactive?: () => void,
 ) {
-  const failures: CleanupFailure[] = []
+  const failures: Readonly<{ kind: ObjectRef['kind']; operation: keyof ObjectInventory }>[] = []
   for (const target of targets) {
     const expected = { ...target, installationId }
     let operation: keyof ObjectInventory = 'inspect'
@@ -31,10 +36,8 @@ export async function cleanupOwnedObjects<T>(
       const observed = await inventory.inspect(target)
       if (observed && !matchesOwnership(expected, observed)) continue
       if (expected.kind === 'container') {
-        if (observed) {
-          operation = 'stop'
-          await inventory.stop(expected)
-        }
+        operation = 'stop'
+        if (observed) await inventory.stop(expected)
         onContainerInactive?.()
       }
       if (!observed) continue
