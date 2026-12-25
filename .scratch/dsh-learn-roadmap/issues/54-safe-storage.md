@@ -6,7 +6,7 @@
 
 **Issue:** #14
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.3.1; [technical design](../../dsh-learn/technical-design.md) §8.1; [course structure](../../../docs/business-logic/course-structure.md#правила-хранение): COURSE-37, COURSE-39–COURSE-43, COURSE-87, COURSE-88, COURSE-101–COURSE-104; [storage](../../../docs/contracts/conventions.md#хранилище) and [the way to SQLite](../../../docs/contracts/conventions.md#как-направить-домен-на-sqlite); [records](../../../docs/contracts/entities.md#записи-хранилища); [persistence](../../../docs/contracts/entities/persistence.md), [generation](../../../docs/contracts/entities/persistence.md#storestaterecord), [one process](../../../docs/contracts/entities/persistence.md#один-процесс-на-базу); errors [`content-unavailable`, `storage-unavailable`, `write-failed`](../../../docs/contracts/conventions.md#подробности-ошибок); [trial of the storage](../../../docs/research/storage-and-lock.md)
 
@@ -152,3 +152,7 @@ The diagnostics of DSH get table, key and the violated condition, never the cont
 ## Out of Scope
 
 The files of a course, changes of several records, the recovery and the sample course belong to [Write a course and recover after a failure](60-write-and-recover.md); operations, the stream and the library to [Task 05](05-course-library.md), the file route to [Read a text step](08-text-step.md), the deletion of a course to [Give the agent tools to read and change courses](13-agent-course-tools.md), the search data in Qdrant to [Build the course knowledge base and search it](47-course-knowledge-base.md). Moving data of other domains, repairing a damaged database and rewriting all records at an update are not built.
+
+## Comments
+
+- 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-54` from `88fe0db79fbf04bb8c7aef9af4c92f9a84783407` (`origin/main`).
