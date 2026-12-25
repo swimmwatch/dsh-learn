@@ -36,8 +36,8 @@ const isControlRun = (value: unknown) =>
   nonempty(value.languageProfileId) &&
   member(CONTROL_SOLUTIONS, value.solution) &&
   typeof value.passed === 'boolean'
-
-function isChange(value: unknown, id: string): value is RunnerChange {
+type WireChange = Omit<RunnerChange, 'reason'> & { reason: string | null }
+function isChange(value: unknown, id: string): value is WireChange {
   if (!hasFields(value, 'changeId', 'request', 'state', 'step', 'controlRuns', 'reason'))
     return false
   const { changeId, request, state, step, controlRuns, reason } = value
