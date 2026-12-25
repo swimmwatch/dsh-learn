@@ -20,7 +20,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md); review correction [28](issues/28-fix-native-sqlite-activation.md) | Resolved: packed native backend behind its private gate and strict authoritative course record. Remount and alias regressions passed. |
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md); review correction [30](issues/30-fix-plan-and-history-invariants.md) | Resolved: strict plan, history and metadata validation, including first-plan and effective-change regressions. |
 | After 4, before 5 | [29](issues/29-adapt-agent-guidance.md) | Resolved: reviewed agent guidance and source matrix. Dot directly verified the published guide; Group 5 is unpaused. |
-| 5 | [05](issues/05-validate-published-lessons.md); proposed review correction [31](issues/31-fix-published-lesson-invariants.md) | Strict published lesson records, reusing the plan's source/reference schema. Group 5 stays open until the bounded correction is verified. |
+| 5 | [05](issues/05-validate-published-lessons.md); review correction [31](issues/31-fix-published-lesson-invariants.md) | Resolved: strict lesson and composition records, including preparation identity and text provenance. |
 | 6 | [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. |
 | 7 | [09](issues/09-fence-unknown-generations.md) | Generation initialization, refusal and regression contract. |
 | 8 | [10](issues/10-write-confirmed-records.md) | Guarded single-record writes and preservation of an unreadable last place. |
