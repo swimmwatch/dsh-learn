@@ -8,17 +8,37 @@ import type {
   InventoryObject,
   ObjectInventory,
   ObjectRef,
+  OwnedObject,
 } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
 
 const installationId = 'local'
 const container = { kind: 'container', id: 'check-101', runId: 'run-101' } satisfies ObjectRef
 
-function substitute(objects: Map<string, InventoryObject>) {
+function substitute(
+  objects: Map<string, InventoryObject>,
+  beforeAction?: (operation: 'stop' | 'remove') => void,
+) {
+  const stopped: string[] = []
+  const stillOwned = (expected: OwnedObject) => {
+    const current = objects.get(expected.id)
+    return (
+      current?.id === expected.id &&
+      current.kind === expected.kind &&
+      current.runId === expected.runId &&
+      current.installationId === expected.installationId
+    )
+  }
   return {
+    stopped,
     inspect: vi.fn<ObjectInventory['inspect']>(({ id }) => Promise.resolve(objects.get(id))),
-    stop: vi.fn<ObjectInventory['stop']>(() => Promise.resolve()),
-    remove: vi.fn<ObjectInventory['remove']>(({ id }) => {
-      objects.delete(id)
+    stop: vi.fn<ObjectInventory['stop']>((expected) => {
+      beforeAction?.('stop')
+      if (stillOwned(expected)) stopped.push(expected.id)
+      return Promise.resolve()
+    }),
+    remove: vi.fn<ObjectInventory['remove']>((expected) => {
+      beforeAction?.('remove')
+      if (stillOwned(expected)) objects.delete(expected.id)
       return Promise.resolve()
     }),
   }
@@ -70,6 +90,37 @@ test.each(['inspect', 'stop', 'remove'] as const)('reports a %s failure', async 
   expect(await clean()).toEqual({ outcome: 'ok', failures: [] })
   expect(objects.size).toBe(0)
 })
+
+const ownershipChanges = [
+  ['different object ID', { id: 'check-102' }],
+  ['different kind', { kind: 'volume' }],
+  ['different run ID', { runId: 'run-102' }],
+  ['different installation mark', { installationId: 'other-installation' }],
+  ['missing installation mark', { installationId: undefined }],
+] as const
+
+for (const stage of ['stop', 'remove'] as const) {
+  test.each(ownershipChanges)(
+    `leaves the object unchanged with a %s at ${stage}`,
+    async (_, change) => {
+      const original = { ...container, installationId }
+      const replacement = { ...original, ...change }
+      const objects = new Map<string, InventoryObject>([[container.id, original]])
+      const inventory = substitute(objects, (operation) => {
+        if (operation === stage) objects.set(container.id, replacement)
+      })
+
+      expect(await cleanupOwnedObjects(inventory, installationId, [container], 'passed')).toEqual({
+        outcome: 'passed',
+        failures: [],
+      })
+      expect(inventory.stop.mock.calls).toEqual([[original]])
+      expect(inventory.remove.mock.calls).toEqual([[original]])
+      expect(inventory.stopped).toEqual(stage === 'remove' ? [container.id] : [])
+      expect(objects.get(container.id)).toEqual(replacement)
+    },
+  )
+}
 
 test('restart stops the owned check and uses only its already saved bounded outcome', async () => {
   const objects = new Map([[container.id, { ...container, installationId, exitCode: 0 }]])
