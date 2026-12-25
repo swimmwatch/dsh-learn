@@ -4,7 +4,7 @@
 
 **Blocked by:** [05](05-change-protocol.md) for typed change state; [08](08-boundary-proof.md) and [09](09-resource-proof.md) for the complete first-profile proof via 07.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
