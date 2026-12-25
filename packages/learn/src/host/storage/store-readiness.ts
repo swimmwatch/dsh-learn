@@ -1,17 +1,18 @@
 export const STORE_READINESS = 'dshLearnStoreReadiness'
 const OPEN_WAIT_MS = 4000
 const LOCK_RETRY_MS = 5000
-type Settled = 'ready' | 'not-open'
-type Result = Settled | 'route-missing'
+type Result = 'ready' | 'not-open' | 'route-missing'
 export class StoreReadiness {
-  #state: Settled | 'opening' = 'not-open'
-  #waiters = new Set<(result: Settled) => void>()
+  #state: Result | 'opening' = 'not-open'
+  #waiters = new Set<(result: Result) => void>()
   #retryAt = Infinity
   attempt: (() => void) | undefined
 
   opened = () => {
     this.report('ready')
-    return this.close
+    return () => {
+      if (this.#state === 'ready') this.report('route-missing')
+    }
   }
 
   contended(attemptedAt: number): void {
@@ -24,7 +25,7 @@ export class StoreReadiness {
     this.report('not-open')
   }
 
-  report(state: Settled | 'opening'): void {
+  report(state: Result | 'opening'): void {
     this.#state = state
     if (state === 'opening') return
     for (const resolve of this.#waiters) resolve(state)

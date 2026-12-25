@@ -28,12 +28,14 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
     readiness.report('opening')
     try {
       const profile: unknown = ctx.get('profileContext')
-      const contended = await acquireProfileStore(profile, (databasePath, fresh, unlock) => {
+      const contended = await acquireProfileStore(profile, (databasePath, takeFresh, unlock) => {
+        let failed = false
         const release = ctx.effect(() => unlock)
         const gate = ctx.reflect.provide(PROFILE_GATE, {
           databasePath,
-          fresh,
+          takeFreshness: () => !failed && takeFresh(),
           fail() {
+            failed = true
             readiness.report('not-open')
             const closing = gate().finally(release)
             void closing.catch(() => {})
@@ -50,10 +52,7 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
   }
   readiness.attempt()
 }
-/**
- * Start the Host without requiring storage or exposing Remote methods.
- * @param ctx - owning Host context.
- */
+/** @param ctx - owning Host context; private storage is optional. */
 export function apply(ctx: Context): void {
   ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
