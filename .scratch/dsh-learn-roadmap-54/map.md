@@ -1,6 +1,6 @@
 # Task 54: Storage implementation groups
 
-Source: [approved specification](spec.md), commit `1a36d0487a891af456ef770a5b442ae7933638b6`, and [Task 54](../dsh-learn-roadmap/issues/54-safe-storage.md). On 2026-12-25 UTC, Dot confirmed direct review and automatic approval of the whole specification and the initial plan at `d66ae3335644deb67b7e4812daaa8d726e3acea2`. Before implementation resumes, Dot must read the revised plan and tickets directly; no owner decision is pending.
+Source: [specification](spec.md) and [Task 54](../dsh-learn-roadmap/issues/54-safe-storage.md). On 2026-12-25 UTC, Dot confirmed direct reading and automatic approval of the revised Task, specification, map, all 26 ticket documents and architecture at `95832cc9214ec2e87327acdc1e0238d87b19e767`. Only revised Group 1 is authorized for this implementation step. Ticket 02's process-lock evidence is pending; preserve the failed dependency-only attempt locally.
 
 ## Decided by Dot
 
