@@ -2,7 +2,7 @@
 
 **Decided by Dot:** Approved this scoped projection only at `7837b5ff826dec67cd4446757004daf2a80ebda8`; [12](12-recover-and-remove.md) remains the sole owner of restart recovery. Start from the exact unmerged [27](27-deadline-stop-evidence.md) candidate `d4b7e37cb1bfc4ab5f2256d1609b011ddb03082d`. Preserve the existing chain.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -13,6 +13,8 @@
 - Candidate write set: `docker-check-adapter.ts`, `docker-check-cleanup.ts`, adjacent `docker-check-inspect-evidence.ts` only if needed to fit the existing scoped projection, and `tests/host/practice/docker-check-cleanup.test.ts`. Hard caps: 300 changed lines, these four files, 40,000 implementation document bytes, ten full source reads and 69 lines per production file. No change to public IPC, driver interface, fixture rules, ordinary cleanup, or recovery. Stop with the exact gap if a defensible positive signal is unsupported.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `b52e2dc` and the [reviewed Group 6 integration](../map.md#group-6-verification-and-review). The native adapter exposes bounded owned observations through the existing inspection path; physical validation is not part of substituted tests.
 
 - 2026-12-25 UTC — Local candidate `b52e2dcccb289df3e57f5ec8fe6b93a818644b78` over exact 27: four files, +281/−13. Full check passed with 700 main tests, 31 offline helpers and 937/937 branches. The composed substituted tests exercise native inspection and fixture corroboration. Physical validation remains at product check; final resolution awaits the single Group 6 review.
 

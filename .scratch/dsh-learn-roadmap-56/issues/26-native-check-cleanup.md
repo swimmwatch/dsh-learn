@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Start from the exact unmerged [25](25-running-ipc-authorization.md) candidate `07dce0834737f16ad12b886ffa80782308edf5b9`, preserving 22–25 ancestry. This slice does not unblock 10.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -19,5 +19,7 @@
 - [ ] Full check on the local candidate without real Docker, fixture execution or stand. Keep the candidate unmerged. Causal deadline evidence and restart reconciliation remain separate unresolved requirements; do not wire 10 or change readiness.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `f0e5124` and the [reviewed Group 6 integration](../map.md#group-6-verification-and-review). Unconfirmed inactivity cannot release the check slot; no new cleanup authority was added.
 
 - 2026-12-25 UTC — Local candidate `f0e5124f9dcc69e19ef519cbd6f833596fc8c34a` over exact `07dce0834737f16ad12b886ffa80782308edf5b9`: two files, +249/−0. Full check passed with 649 main tests, 31 offline helpers and 842/842 branches. Existing cleanup now confirms inactivity and removal but does not issue a causal receipt. Keep unmerged. [27](27-deadline-stop-evidence.md) proposes the next bounded slice.

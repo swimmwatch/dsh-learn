@@ -2,7 +2,7 @@
 
 **Decided by Dot:** Directly approved at `71bb3502744f26522413cb2bf1833e35eec530d3`. Preserve the exact tested unmerged [26](26-native-check-cleanup.md) candidate `f0e5124f9dcc69e19ef519cbd6f833596fc8c34a`, preserving 22–26 ancestry. Does not unblock 10 by itself.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -19,5 +19,7 @@
 - [ ] Run the full check on the local combined candidate, without real Docker, fixture execution or stand. Keep unmerged. Restart reconciliation and readiness wiring are outside this slice; physical validation stays at authorized product check.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `d4b7e37` and the [reviewed Group 6 corrections](../map.md#group-6-verification-and-review). The time control requires a causal receipt for the exact owned container, not ordinary stop acknowledgement or a late natural exit.
 
 - 2026-12-25 UTC — Local candidate `d4b7e37cb1bfc4ab5f2256d1609b011ddb03082d` over exact 26: four files, +235/−33; full check passed with 677 main tests, 31 offline helpers and 891/891 branches. Keep unmerged. The existing native inspection result still does not carry the corroborating observations consumed by the proof; see proposed [28](28-native-proof-inspection.md).

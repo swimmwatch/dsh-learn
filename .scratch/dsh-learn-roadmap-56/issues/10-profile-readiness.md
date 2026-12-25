@@ -2,9 +2,9 @@
 
 **What to build:** A typed `install-profile` change on a Linux Engine with no images can prepare one shipped profile, prove the first image's restrictions, run the six harmless controls and show its own readiness without changing other profiles. Use the same change route, runner and evidence paths as earlier tickets.
 
-**Blocked by:** Completion of the proposed [29](29-first-profile-proof.md) and the remaining control and typed download-failure work recorded below. [22](22-named-install-failures.md) and the [23](23-native-check-adapter.md) adapter chain are integrated locally and await the single Group 6 review.
+**Dependencies:** [22](22-named-install-failures.md) and the [23](23-native-check-adapter.md) adapter chain; completion slices [29](29-first-profile-proof.md)–[32](32-complete-profile-qualification.md).
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -27,6 +27,8 @@
 - [ ] Assert step order and states over native IPC with substituted Docker. The 18 physical controls and first-language permutations are deferred to product check.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `4717839`, the tested adapter and readiness completion slices, and the reviewed corrections. The existing IPC drives exact pinned download, complete current Engine proof, and six typed outcomes for the selected profile. See [final check and review](../map.md#group-6-verification-and-review). Exact-image physical validation remains for authorized product check.
 
 - 2026-12-25 UTC — Stopped without an implementation commit at `3bed29854ee4f47815bc91cf694eccf564d314a7`. The existing coordinator and client decoder both replace named failures with a generic reason, and no tracked production implementation supplies the existing Docker driver observations. 11 owns renewal and 12 owns recovery/removal; neither supplies this adapter. Baseline check passed: 566 main tests, 31 offline helper tests and 717/717 branches, with frozen cached dependencies. The first pass reached ten full source reads and 43,298 bytes of direct document input including search excerpts, above the 40,000-byte cap. Use the narrow input sets in the proposed prerequisites; do not retry the original read pass.
 - After the prerequisites, 10 owns composition of the existing native IPC handler, exact shipped pin, installation steps and profile state. It must not infer readiness from missing proof or fabricated outcomes. Product check requires 18 new physical controls (six per Python, Go and TypeScript), each language first, and actual OS, architecture and Docker version. Task 03's archived runs and substituted tests do not count.

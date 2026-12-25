@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. This is the existing [10](10-profile-readiness.md) download contract, not another transport. Start from the exact tested 10 chain; serialize changes to the install composition when needed.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -15,3 +15,7 @@
 
 - [ ] Preserve the existing synchronous admission errors. Once accepted, keep the same change ID and carry a safe allowlisted terminal reason for source-supported missing pinned digest, storage exhaustion or Engine unavailability through the existing `reason` field. Unknown, contradictory or ambiguous observations stay generic. Never propagate raw Docker output, credentials, paths or arbitrary strings, or try a substitute image.
 - [ ] Substituted native IPC tests cover each supported late category, generic fallback and cancellation without changing an accepted or stopped reply. Keep existing named isolation/control failures and downloaded layers. Run the full check without Docker, fixture execution or stand and keep unmerged pending the combined Group 6 review.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `74f743c`, `43b8c31` and the [reviewed corrections](../map.md#group-6-verification-and-review). The typed terminal reason is retained across existing IPC; ambiguous diagnostics remain generic and raw output is not exposed.

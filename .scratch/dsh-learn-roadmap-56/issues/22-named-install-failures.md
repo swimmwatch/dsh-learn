@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Group 6 prerequisite for [10](10-profile-readiness.md); independent of [23](23-native-check-adapter.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -19,3 +19,7 @@
 
 - [ ] An allowlisted named restriction or control failure survives the existing reply round trip using the existing `reason` field. No new method, route or public wire field. Unknown failures and unrecognised reasons retain the safe generic fallback; never pass raw exceptions, commands, paths or file contents through.
 - [ ] Assert the round trip, generic fallback and unchanged accepted, stopped and completed replies on existing IPC and decoder seams. Run the full check with substituted dependencies; no Docker or live stand.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `65b9121` and the [reviewed Group 6 integration](../map.md#group-6-verification-and-review). Named safe failures cross the existing IPC; unknown reasons remain generic.

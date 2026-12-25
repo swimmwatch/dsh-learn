@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Start from exact unmerged [24](24-native-check-streams.md) candidate `d6b7ad61ab5be11396f9ac22ddc9489913c81dc4`. Preserve [23](23-native-check-adapter.md) and [22](22-named-install-failures.md) ancestry. Does not unblock 10 by itself.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -19,5 +19,7 @@
 - [ ] Keep the candidate unmerged. Exact owned stop/removal, a causal deadline receipt and restart reconciliation stay outside this slice. No readiness wiring or physical proof claim.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `07dce08` and the [reviewed Group 6 integration](../map.md#group-6-verification-and-review). The same bounded stdin authorizes IPC only after confirmed owned start.
 
 - 2026-12-25 UTC — Local candidate `07dce0834737f16ad12b886ffa80782308edf5b9` over exact `d6b7ad61ab5be11396f9ac22ddc9489913c81dc4`: six files, +165/−36. Full check passed with 626 main tests, 31 offline helpers and 813/813 branches. Substituted tests cover delayed authorization, refused gates and early exit. Keep unmerged; these are not physical observations. Proposed next slice: [26](26-native-check-cleanup.md).

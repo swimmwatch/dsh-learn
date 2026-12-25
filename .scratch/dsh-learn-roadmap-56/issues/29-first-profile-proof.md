@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Start from the exact unmerged [10](10-profile-readiness.md) candidate `4717839120a66c539e01f7c95bc50234e4b5bf6c`; preserve the verified adapter and all prior commits. This slice does not qualify a profile or close 10.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -17,3 +17,7 @@
 - [ ] Through native IPC with substituted commands and streams, invoke existing boundary, resource and deadline modes sequentially for the selected shipped profile. Preserve cancellation and ordered lifecycle. Require all 13 named observations exactly once; missing, contradictory or failed evidence stops the sequence with its safe named reason. Never infer a pass from configuration or a placeholder.
 - [ ] Only complete proof can record the existing proof timestamp for the exact observed Engine version. Verify observable status and named failure; failed, stopped or invalidated evidence leaves proof unset for that Engine. No controls run and no profile becomes ready in this slice. Preserve exact pull and stop/layer regressions.
 - [ ] Full check on the local candidate without real Docker, fixture execution or stand. Keep unmerged until 10's remaining controls and late download-failure handling are complete. No restart recovery, renewal, physical proof or Group 7 work.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `5408f45` and the [reviewed corrections](../map.md#group-6-verification-and-review). An Engine version change discards stale proof and the next install must obtain current proof before controls.
