@@ -23,7 +23,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 5 | [05](issues/05-validate-published-lessons.md); review correction [31](issues/31-fix-published-lesson-invariants.md) | Resolved: strict lesson and composition records, including preparation identity and text provenance. |
 | 6 | [32](issues/32-prove-portable-native-record-reopen.md), [08](issues/08-read-and-classify-records.md), [33](issues/33-classify-native-storage-open-failures.md) | Resolved: portable native reopen, typed record classification and safe opening diagnostics. Group review and targeted corrections complete; no production assembly. |
 | 7 | [09](issues/09-fence-unknown-generations.md); review correction [34](issues/34-fix-generation-inventory-and-write-fence.md) | Resolved: safe generation initialization and write refusal, native SQLite fence evidence and live persisted-shape inventory. |
-| 8 | [10](issues/10-write-confirmed-records.md) | Guarded single-record writes and preservation of an unreadable last place. |
+| 8 | [10](issues/10-write-confirmed-records.md), then proposed preservation slice [35](issues/35-preserve-unreadable-last-place.md) | Guarded single-record writes and preservation of an unreadable last place. Close the group only after both slices and the group review pass. |
 | 9 | [13](issues/13-use-last-place-repository.md) | Internal last-place reads through a narrow repository; typed fake and native adapter. |
 | 10 | [14](issues/14-confirm-one-record-write-scope.md) | Last-place service uses a native acknowledged write scope; cancellation and unknown-state proof. |
 | 11 | [15](issues/15-correlate-write-diagnostics.md) | Safe, correlated outcome evidence at the actual write boundary. |

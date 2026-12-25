@@ -31,3 +31,7 @@
 
 - [Persistence failure handling](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/infra/db/utils/transactions.py)
 - [Known and unknown native outcomes](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager_test.go)
+
+## Comments
+
+- 2026-12-25 UTC — The combined prototype measured 401 changed lines across six files. The locally verified first slice `ccf6c874f30170b11d665677de06b4d6321957a4` contains guarded writes and native error handling (300 changed lines in three files; 458 regular and 31 offline tests passed). The prototype and its logs remain local. [Proposed slice 35](35-preserve-unreadable-last-place.md) keeps the remaining preservation acceptance; do not close 10 before both slices and the group review pass.
