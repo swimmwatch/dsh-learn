@@ -11,7 +11,7 @@ import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
 
 type Context = Parameters<TypertClientContextAdapter['identity']>[0]
-type Gate = { databasePath: string; fresh: boolean; fail(): void }
+type Gate = { databasePath: string; takeFreshness(): boolean; fail(): void }
 const gateKey = 'dshLearnProfileStoreLock'
 const readGate = (ctx: Context): Gate | undefined => ctx.get(gateKey) as Gate | undefined
 const readiness = (ctx: Context): { wait(): Promise<unknown> } =>
@@ -27,23 +27,6 @@ async function loadHost() {
   return { Context, host }
 }
 
-test('the built Host starts and removes the named service without a store', async () => {
-  const { Context, host } = await loadHost()
-  const ctx = new Context()
-  const readService = (): unknown => ctx.get('dshLearn')
-  const plugin = ctx.plugin(host)
-  try {
-    await plugin
-    expect(readService()).toMatchObject({
-      typertRemote: { serviceKey: 'dshLearn', namespace: 'dsh-learn' },
-    })
-    expect(readGate(ctx)).toBeUndefined()
-  } finally {
-    await plugin.dispose()
-  }
-  expect(readService()).toBeUndefined()
-})
-
 async function releaseProbe(path: string) {
   const lock = await tryAcquireProfileLock(path)
   if (lock.status === 'acquired') await lock.release()
@@ -58,7 +41,7 @@ async function profile(ctx: Context, home: string, name: string) {
 }
 
 test('isolated launcher profiles gate native consumers and capture pre-open freshness', async () => {
-  const { Context } = await loadHost()
+  const { Context, host } = await loadHost()
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh home обучение ')))
   const root = new Context()
   root.provide('storageDomain', 'foreign')
@@ -68,20 +51,29 @@ test('isolated launcher profiles gate native consumers and capture pre-open fres
       const databasePath = await profile(ctx, home, name)
       const fresh = name === 'Русский профиль'
       if (!fresh) await writeFile(`${databasePath}-wal`, '')
+      const evidence: (boolean | undefined)[] = []
       const consumer = ctx.inject([gateKey, 'lateRoute'], (child) => {
+        evidence.push(readGate(child)?.takeFreshness())
         child.provide('storageDomain', {})
         child.provide('dshLearnPrivateStore', true)
       })
-      const plugin = ctx.plugin(sourceHost)
+      const plugin = ctx.plugin(fresh ? sourceHost : host)
       try {
         await plugin
+        const store = readiness(ctx)
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-        const opening = readiness(ctx).wait()
+        const opening = store.wait()
         await vi.advanceTimersByTimeAsync(4000)
         await expect(opening).resolves.toBe('route-missing')
+        const disable = ctx.provide('lateRoute', true)
+        await expect(store.wait()).resolves.toBe('ready')
+        expect(readGate(ctx)).toMatchObject({ databasePath })
+        expect(await releaseProbe(databasePath)).toBe('contended')
+        disable()
+        await vi.waitFor(() => expect(store.wait()).resolves.toBe('route-missing'))
         ctx.provide('lateRoute', true)
-        await expect(readiness(ctx).wait()).resolves.toBe('ready')
-        expect(readGate(ctx)).toMatchObject({ databasePath, fresh })
+        await vi.waitFor(() => expect(store.wait()).resolves.toBe('ready'))
+        expect(evidence).toEqual([fresh, false])
         expect(root.get('storageDomain')).toBe('foreign')
       } finally {
         vi.useRealTimers()
@@ -89,25 +81,50 @@ test('isolated launcher profiles gate native consumers and capture pre-open fres
         await consumer.dispose()
       }
     }
-    const escaped = join(home, 'escaped')
-    const aliased = join(home, 'aliased')
-    const conflict = join(home, 'profiles', 'second profile')
-    await mkdir(aliased)
-    await symlink(join(home, '..'), escaped, 'junction')
-    await symlink(home, join(aliased, 'dsh-learn'), 'junction')
-    for (const dir of [null, undefined, 'relative', home, escaped, aliased, conflict]) {
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('the Host remains mounted without a store for invalid or conflicting profiles', async () => {
+  const { Context, host } = await loadHost()
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh rejected profiles ')))
+  try {
+    const profiles = join(home, 'profiles')
+    const conflict = join(profiles, 'second profile')
+    const linkedStore = join(profiles, 'linked store')
+    await mkdir(join(conflict, 'dsh-learn'), { recursive: true })
+    await mkdir(linkedStore)
+    await symlink(join(home, '..'), join(profiles, 'outside'), 'junction')
+    await symlink(conflict, join(profiles, 'inside'), 'junction')
+    await symlink(home, join(linkedStore, 'dsh-learn'), 'junction')
+    for (const [name, dir, launcherHome = home] of [
+      ...['inside', 'outside'].map((name) => [name, join(profiles, name)]),
+      ['linked store', linkedStore],
+      ['wrong name', conflict],
+      ['second profile', conflict],
+      ...[undefined, ' ', 'nested/profile', 'node_modules'].map((name) => [name, conflict]),
+      ['missing home', conflict, null],
+      ['relative home', conflict, 'relative'],
+      ...[null, undefined, 'relative', home].map((dir) => ['unknown', dir]),
+    ]) {
       const ctx = new Context()
-      ctx.provide('profileContext', dir === null ? undefined : { home, name: 'rejected', dir })
-      if (dir === conflict) ctx.provide(gateKey, 'foreign')
-      const plugin = ctx.plugin(sourceHost)
+      ctx.provide('profileContext', dir === null ? undefined : { home: launcherHome, name, dir })
+      if (name === 'second profile') ctx.provide(gateKey, 'foreign')
+      const plugin = ctx.plugin(dir === null ? host : sourceHost)
       try {
         await plugin
+        expect(ctx.get('dshLearn')).toMatchObject({
+          typertRemote: { serviceKey: 'dshLearn', namespace: 'dsh-learn' },
+        })
         await expect(readiness(ctx).wait()).resolves.toBe('not-open')
+        expect(ctx.get(gateKey)).toBe(name === 'second profile' ? 'foreign' : undefined)
         if (dir === conflict)
           expect(await releaseProbe(join(dir, 'dsh-learn', 'courses.sqlite'))).toBe('acquired')
       } finally {
         await plugin.dispose()
       }
+      expect(ctx.get('dshLearn')).toBeUndefined()
     }
   } finally {
     await rm(home, { recursive: true, force: true })
@@ -139,15 +156,17 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
   const plugin = ctx.plugin(sourceHost)
   try {
     await plugin
-    await expect(readiness(ctx).wait()).resolves.toBe('not-open')
+    const store = readiness(ctx)
+    await expect(store.wait()).resolves.toBe('not-open')
     expect(activations).toBe(0)
     await incumbent.release()
     await vi.advanceTimersByTimeAsync(4999)
-    await expect(readiness(ctx).wait()).resolves.toBe('not-open')
+    await expect(store.wait()).resolves.toBe('not-open')
     expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(1)
     expect(activations).toBe(0)
-    await expect(readiness(ctx).wait()).resolves.toBe(fails ? 'not-open' : 'ready')
+    const expected = fails ? 'not-open' : 'ready'
+    await expect(Promise.all([store.wait(), store.wait()])).resolves.toEqual([expected, expected])
     if (!fails) void plugin.dispose()
     await draining.promise
     expect(await releaseProbe(path)).toBe('contended')
@@ -156,6 +175,7 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
     await vi.waitFor(async () => {
       expect(await releaseProbe(path)).toBe('acquired')
     })
+    await expect(store.wait()).resolves.toBe('not-open')
   } finally {
     vi.useRealTimers()
     drained.resolve(undefined)

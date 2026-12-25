@@ -8,23 +8,24 @@ export const PROFILE_GATE = 'dshLearnProfileStoreLock'
 export const STORE_OPEN = 'dshLearnPrivateStore'
 const STORE_DIRECTORY = 'dsh-learn'
 const DATABASE_FILENAME = 'courses.sqlite'
-const SQLITE_SIDECARS = ['', '-wal', '-shm', '-journal']
-type Activate = (databasePath: string, fresh: boolean, release: () => Promise<void>) => void
+const SQLITE_FILE_SUFFIXES = ['', '-wal', '-shm', '-journal']
+type Activate = (path: string, takeFresh: () => boolean, release: () => Promise<void>) => void
 
-function contains(home: string, dir: string): boolean {
-  if (!isAbsolute(home) || !isAbsolute(dir)) return false
-  const path = relative(home, dir)
-  return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path)
+function isProfileName(name: unknown): name is string {
+  if (typeof name !== 'string') return false
+  return name.trim() !== '' && !/[/\\]/u.test(name) && name !== 'node_modules'
 }
 
 async function storeDirectory(profile: unknown): Promise<string> {
   const { home, dir, name } = Object(profile) as Record<string, unknown>
-  const named = typeof name === 'string' && name.trim()
-  if (!named || typeof home !== 'string' || typeof dir !== 'string')
+  if (!isProfileName(name) || typeof home !== 'string' || typeof dir !== 'string')
     throw new Error('No launcher profile identity')
-  if (!contains(home, dir)) throw new Error('Launcher profile is outside DSH_HOME')
+  // Match the launcher layout without normalizing the name into another profile.
+  const expected = `profiles${sep}${name}`
+  if (!isAbsolute(home) || !isAbsolute(dir) || relative(home, dir) !== expected)
+    throw new Error('Launcher profile does not match DSH_HOME and name')
   const [actualHome, actualDir] = await Promise.all([realpath(home), realpath(dir)])
-  if (!contains(actualHome, actualDir)) throw new Error('Resolved profile is outside DSH_HOME')
+  if (relative(actualHome, actualDir) !== expected) throw new Error('Launcher profile is aliased')
   const directory = join(actualDir, STORE_DIRECTORY)
   await mkdir(directory, { recursive: true, mode: 0o700 })
   if (!lstatSync(directory).isDirectory()) throw new Error('Private store directory is not owned')
@@ -33,21 +34,31 @@ async function storeDirectory(profile: unknown): Promise<string> {
 
 /**
  * @param profile - launcher-provided profile service.
- * @param activate - register the gate while holding the lock and transfer release ownership.
+ * @param activate - register the gate and take ownership of the lock.
  * @returns Whether lock acquisition was contended.
  */
 export async function acquireProfileStore(profile: unknown, activate: Activate): Promise<boolean> {
   const databasePath = join(await storeDirectory(profile), DATABASE_FILENAME)
   const lock = await tryAcquireProfileLock(databasePath)
   if (lock.status === 'contended') return true
-  try {
-    const fresh = SQLITE_SIDECARS.every(
+  let firstStart = true
+  // The backend must take this evidence before its first native open.
+  const takeFreshness = () => {
+    if (!firstStart) return false
+    firstStart = false
+    return SQLITE_FILE_SUFFIXES.every(
       (suffix) => !lstatSync(databasePath + suffix, { throwIfNoEntry: false }),
     )
-    activate(databasePath, fresh, lock.release)
+  }
+  const release = () => {
+    firstStart = false
+    return lock.release()
+  }
+  try {
+    activate(databasePath, takeFreshness, release)
     return false
   } catch (error) {
-    await lock.release()
+    await release()
     throw error
   }
 }

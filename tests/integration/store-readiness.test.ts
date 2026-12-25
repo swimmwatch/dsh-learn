@@ -9,3 +9,11 @@ test('a known opening failure settles concurrent callers without a route timeout
   readiness.report('not-open')
   await expect(calls).resolves.toEqual(['not-open', 'not-open'])
 })
+
+test('a late route teardown does not override owner shutdown', async () => {
+  const readiness = new StoreReadiness()
+  const removeRoute = readiness.opened()
+  readiness.close()
+  removeRoute()
+  await expect(readiness.wait()).resolves.toBe('not-open')
+})
