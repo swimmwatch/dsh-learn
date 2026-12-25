@@ -13,7 +13,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'node', include: ['tests/{tooling,integration}/**/*.test.ts'] },
+        test: { name: 'node', include: ['tests/{tooling,integration,host}/**/*.test.ts'] },
       },
       {
         extends: true,
