@@ -6,7 +6,7 @@
 
 **Group:** 9
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,9 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] The constructor accepts a narrow TypeScript repository for actual last-place reads. The service imports no concrete storage, schema envelope, SQLite or Cordis; the adapter maps records and typed outcomes without hiding missing, damaged, newer or unavailable states.
-- [ ] A small typed fake drives the same service without a database or DSH and asserts the outcomes remain distinct.
-- [ ] At the existing temporary SQLite seam, verify the concrete adapter reads a reopened value and reports missing and unreadable distinctly. No new operation, file I/O, cleanup, transaction framework or public repository exports.
+- [x] The constructor accepts a narrow TypeScript repository for actual last-place reads. The service imports no concrete storage, schema envelope, SQLite or Cordis; the adapter maps records and typed outcomes without hiding missing, damaged, newer or unavailable states.
+- [x] A small typed fake drives the same service without a database or DSH and asserts the outcomes remain distinct.
+- [x] At the existing temporary SQLite seam, verify the concrete adapter reads a reopened value and reports missing and unreadable distinctly. No new operation, file I/O, cleanup, transaction framework or public repository exports.
 
 ## Pinned references
 
@@ -33,3 +33,8 @@
 - [Constructor dependency](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/services/user.py#L23-L46)
 - [Fake-repository tests](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/services/tests/test_user.py)
 - [Service fake tests](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/core/services/installation_settings_test.go)
+
+## Comments
+
+- 2026-12-25 UTC — Implemented in `3f381d514efeff3ea69139cef9c794e3496a9fac` (170 changed lines in four files). The initial input-budget overrun and the bounded verification are recorded in the logs. Integrated frozen install, `check` (472 regular and 31 offline), package, diff and full message lint passed. The first aggregate attempt failed because the temporary RPC fixture could see the worktree's root configuration; the repeat used an external temporary directory and passed without code changes.
+- **Decided by Dot:** The Standards finding about duplicated last-place version, parser and ownership bindings is nonblocking: the current bindings agree. Revisit at the schema owner when the read/write contract next changes, without refactoring the guarded writer in this read-only slice. Spec reported no findings; neither review reported a critical or major issue. No new full review, stand, runtime assembly or Group 10.
