@@ -2,11 +2,12 @@ name: check
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
 
-# A newer push to the same pull request cancels the outdated run.
+# A newer event for the same pull request cancels the outdated run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -54,10 +55,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check:package
 
-  # Each non-merge commit of the pull request follows Conventional Commits.
+  # Conventional Commits for the title and commits, plus the package changelog policy.
   commits:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,6 +76,19 @@ jobs:
           node-version: 24.22.3
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Use current metadata even when an earlier workflow run is rerun manually.
+      - name: Read current pull request metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          gh api --method GET "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq '{number, title, body, labels: [.labels[].name]}' > "$RUNNER_TEMP/learn-pr.json"
+      - name: Lint the pull request title
+        # Prefix diagnostics so a title echoed by commitlint cannot become a workflow command.
+        run: |
+          jq -er '.title | strings | select(length > 0 and (test("[\r\n]") | not))' \
+            "$RUNNER_TEMP/learn-pr.json" | pnpm run -s lint:commit 2>&1 | sed 's/^/commitlint: /'
       # An empty range would pass silently, so it fails instead.
       - env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -78,5 +98,10 @@ jobs:
           test -n "$commits" || { echo "no commits between $BASE and $HEAD"; exit 1; }
           for sha in $commits; do
             echo "commit $sha"
-            git log -1 --format=%B "$sha" | pnpm run -s lint:commit
+            git log -1 --format=%B "$sha" | pnpm run -s lint:commit 2>&1 | sed 's/^/commitlint: /'
           done
+      - name: Check the package changelog
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-changelog.ts "$BASE" "$HEAD" < "$RUNNER_TEMP/learn-pr.json"

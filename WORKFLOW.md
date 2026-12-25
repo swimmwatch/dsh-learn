@@ -105,7 +105,7 @@ The Session carries every step: the claim of step 1; **`/implement`** with the T
 
 ## Required checks
 
-From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, because a pushed message cannot be corrected: `pnpm exec commitlint --from origin/main --to HEAD`, which also limits the lines of body and footer to 100 characters. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, lint the full message of each commit in `git rev-list --no-merges origin/main..HEAD` via `git log -1 --format=%B <sha> | pnpm run lint:commit`, as the `commits` job does. This checks body and footer lines against the 100-character limit. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
 
 ## What Dot reads
 
@@ -135,6 +135,8 @@ The Session tests the running product; Dot compares the evidence with the Task a
 9. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 
 ## Pull request and merge
+
+A pull request that changes the package contents adds an entry under `## [Unreleased]` of `CHANGELOG.md`, or carries the label `changelog: skip` with its reason in the body; the CI job checks it. See [PR #91](https://github.com/swimmwatch/dsh-learn/pull/91).
 
 1. `git fetch origin`, merge `origin/main` into the Task branch. A conflict resolved by keeping both sides unchanged is allowed and named in the outcome entry; one that changes behaviour stops the run for the owner. Then the required checks, product check steps 1–3 for the behaviour the update touched, and push. Note `base`, the `origin/main` commit merged. A fix that would change what another Task merged goes to the owner.
 2. `gh pr create --base main`; its evidence is the actual check output, and its body says `Closes #<issue>` for a Task with an issue. Move the card to `Проверка`; the merge closes the issue and so moves the card to `Готово`. `gh pr checks <number> --watch --fail-fast`: Linux, macOS, Windows, `package` and `commits` pass.
