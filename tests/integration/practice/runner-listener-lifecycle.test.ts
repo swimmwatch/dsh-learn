@@ -10,7 +10,6 @@ import { Readable } from 'node:stream'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
-import { createSocketPath } from '../../../packages/learn/src/host/practice/service/runner/socket-address.ts'
 import { getStatus } from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const windows = process.platform === 'win32'
@@ -80,7 +79,8 @@ test.skipIf(windows)('waits for native close before releasing the owned path', a
 
 test.skipIf(windows)('releases only the prepared path after a native bind failure', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const unrelated = dirname(await createSocketPath(home.path))
+  const unrelated = await startRunnerServer(home.path, handoff(), () => status)
+  await using listening = unrelated.server
   using bind = vi.spyOn(Server.prototype, 'listen').mockImplementationOnce(function (
     this: Server,
     options: ListenOptions,
@@ -99,5 +99,7 @@ test.skipIf(windows)('releases only the prepared path after a native bind failur
     /^Runner listener failed to bind$/u,
   )
   expect(bind).toHaveBeenCalledOnce()
-  expect(await readdir(home.path)).toEqual([basename(unrelated)])
+  expect(await readdir(home.path)).toEqual([basename(dirname(unrelated.socketPath))])
+  expect(listening.address()).toBe(unrelated.socketPath)
+  await expect(getStatus(unrelated.socketPath, token)).resolves.toEqual(status)
 })

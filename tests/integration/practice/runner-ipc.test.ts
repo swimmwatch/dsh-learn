@@ -8,7 +8,7 @@ import { text } from 'node:stream/consumers'
 import { expect, test } from 'vitest'
 
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
-import { createSocketPath } from '../../../packages/learn/src/host/practice/service/runner/socket-address.ts'
+import { prepareRunnerSocket } from '../../../packages/learn/src/host/practice/service/runner/socket-address.ts'
 import { getStatus } from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const status = {
@@ -22,6 +22,8 @@ const status = {
   changeId: null,
 }
 const token = Buffer.alloc(32, 1).toString('base64url')
+const BAD_REQUEST = 400
+const UNAUTHORIZED = 401
 
 async function withRunner(
   run: (socketPath: string) => Promise<void>,
@@ -46,11 +48,16 @@ test('refuses missing, wrong and disallowed authenticated requests without echoi
   await withRunner(async (socketPath) => {
     const authorization = `Bearer ${token}`
     for (const [path, headers, expected, code] of [
-      ['/v1/status', {}, 401, 'unauthorized'],
-      ['/v1/status', { authorization: `Bearer ${'x'.repeat(43)}` }, 401, 'unauthorized'],
-      ['/v1/status?image=caller', { authorization }, 400, 'invalid-request'],
-      ['/v1/status', { authorization, 'content-length': '1' }, 400, 'invalid-request'],
-      ['/v1/status', { authorization, 'transfer-encoding': 'chunked' }, 400, 'invalid-request'],
+      ['/v1/status', {}, UNAUTHORIZED, 'unauthorized'],
+      ['/v1/status', { authorization: `Bearer ${'x'.repeat(43)}` }, UNAUTHORIZED, 'unauthorized'],
+      ['/v1/status?image=caller', { authorization }, BAD_REQUEST, 'invalid-request'],
+      ['/v1/status', { authorization, 'content-length': '1' }, BAD_REQUEST, 'invalid-request'],
+      [
+        '/v1/status',
+        { authorization, 'transfer-encoding': 'chunked' },
+        BAD_REQUEST,
+        'invalid-request',
+      ],
     ] as const) {
       const response = await new Promise<IncomingMessage>((resolve, reject) => {
         request({ path, socketPath, headers }, resolve).on('error', reject).end('x')
@@ -75,10 +82,13 @@ test('enforces a two-second status deadline', async () => {
   )
 })
 
-test('rejects overlong UTF-8 Unix addresses and allocates Windows pipe addresses', async () => {
+test('rejects an overlong Unix fallback and prepares a Windows pipe address', async () => {
   const longHome = join(tmpdir(), 'é'.repeat(50))
-  await expect(createSocketPath(longHome, 'win32')).resolves.toMatch(/^\\\\\.\\pipe\\dsh-learn-/u)
-  await expect(createSocketPath(longHome, 'linux')).rejects.toThrow('Runner socket path too long')
+  await using pipe = await prepareRunnerSocket(longHome, 'win32')
+  expect(pipe.path).toMatch(/^\\\\\.\\pipe\\dsh-learn-/u)
+  await expect(prepareRunnerSocket(longHome, 'linux', longHome)).rejects.toThrow(
+    'Runner socket path too long',
+  )
 })
 
 test('does not open a listener for invalid private handoff input', async () => {

@@ -45,7 +45,7 @@ const CSI = String.raw`\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]`
 const OSC = String.raw`\]\P{Cc}*(?:\x07|${ESC}\\)`
 const controls = new RegExp(String.raw`${ESC}(?:${CSI}|${OSC})|[^\P{Cc}\r\n\t]`, 'gu')
 const roots =
-  /<solution>|\.(?:solution|usr\.local\.lib)\.|\/(?:solution|output|tmp|usr\/local\/(?:lib|go)|home\/appuser)\//gu
+  /<solution>|\.(?:solution|usr\.local\.lib)\.|\/(?:opt\/test-runner\/solution|solution|output|tmp|usr\/local\/(?:lib|go)|home\/appuser)\//gu
 export const cleanReportText = (text: string | null) =>
   (text ?? '').replace(controls, '').replace(roots, '')
 
