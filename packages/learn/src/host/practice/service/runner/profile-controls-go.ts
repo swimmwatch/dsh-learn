@@ -56,5 +56,14 @@ func TestOpenPositive(t *testing.T) { check(t, 5, "positive") }
     'time-limit': correct
       .replace('func Describe', 'import "time"\n\nfunc Describe')
       .replace('\t\treturn "negative"', '\t\ttime.Sleep(21 * time.Second)\n\t\treturn "negative"'),
+    // Write each page of one fixed, escaping Go 1.27 slice; zero pages may be lazy.
+    'memory-limit': correct
+      .replace('func Describe', 'var memoryProbe []byte\n\nfunc Describe')
+      .replace(
+        '\t\treturn "negative"',
+        `\t\tmemoryProbe = make([]byte, 1088 * 1024 * 1024)
+\t\tfor i := 0; i < len(memoryProbe); i += 4096 { memoryProbe[i] = 1 }
+\t\treturn "negative"`,
+      ),
   },
 }

@@ -10,11 +10,12 @@ import type { RunnerLanguage } from './runner-profiles.ts'
 type Runner = ReturnType<typeof checkRunner>
 type Outcome = Awaited<ReturnType<Runner['run']>>['outcome']
 type Runs = RunnerChange['controlRuns']
-type Supported = Exclude<Runs[number]['solution'], 'trial-run' | 'memory-limit'>
+type Supported = Exclude<Runs[number]['solution'], 'trial-run'>
 const fixtures = { go, python, typescript }
 
 function matches(solution: Supported, outcome: Outcome) {
-  if (solution === 'time-limit') return outcome.kind === 'limit' && outcome.limit === 'time'
+  if (solution === 'time-limit' || solution === 'memory-limit')
+    return outcome.kind === 'limit' && `${outcome.limit}-limit` === solution
   if (outcome.kind !== 'report') return false
   const { report, error } = outcome
   if (solution === 'compile-error')
@@ -59,8 +60,7 @@ export const qualifyProfile = async (
   report('control-runs', runs)
   for (const solution of CONTROL_SOLUTIONS) {
     if (solution === 'trial-run') continue
-    // No bounded memory fixture is available at the unchanged profile settings.
-    const passed = solution !== 'memory-limit' && (await check(solution))
+    const passed = await check(solution)
     await confirm()
     runs.push({ languageProfileId: id, solution, passed })
     report('control-runs', runs)

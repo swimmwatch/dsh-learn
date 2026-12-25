@@ -46,5 +46,10 @@ export const typescriptControls = {
       "  if (number < 0) throw new TypeError('not ready')\n  if (number === 0)",
     ),
     'time-limit': correct,
+    // A filled Buffer uses backing memory rather than relying on V8 heap exhaustion.
+    'memory-limit': correct.replace(
+      '  if (number === 0)',
+      "  if (number < 0) return Buffer.alloc(1088 * 1024 * 1024, 1)[0] ? 'negative' : 'zero'\n  if (number === 0)",
+    ),
   },
 }

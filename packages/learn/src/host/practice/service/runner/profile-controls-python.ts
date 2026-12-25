@@ -39,5 +39,10 @@ class ProbeTest(unittest.TestCase):
         '    if number == 0:',
         '    if number < 0:\n        sleep(16)\n    if number == 0:',
       ),
+    // CPython 3.13 fills the repeated bytes; only Docker OOM can pass this control.
+    'memory-limit': correct.replace(
+      '    if number == 0:',
+      '    if number < 0:\n        return "negative" if (b"x" * (576 * 1024 * 1024))[0] else "zero"\n    if number == 0:',
+    ),
   },
 }

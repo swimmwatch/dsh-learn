@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
@@ -113,21 +113,46 @@ test.each(['failed', 'stopped'] as const)('reports boundary %s without proof', a
   expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
 })
 
-function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = false) {
+type Observation = {
+  raw?: object
+  oom?: true
+  exitCode?: number
+  pause?: (release: () => void) => void
+  time?: () => void
+}
+
+function proofDocker(
+  resource: 'observed' | 'contrary',
+  changed = false,
+  hold = false,
+  observations: Observation[] = [],
+) {
   const steps: string[] = []
   const control = Promise.withResolvers<undefined>()
   const removed = Promise.withResolvers<undefined>()
+  const proofDeadline = Promise.withResolvers<undefined>()
   const containerId = 'a'.repeat(64)
   const info = { version: '29.1.3' }
   type Check = {
     runId: string
     phase: string
-    deadline: boolean
+    deadline: string | undefined
     control: boolean
+    observation?: Observation | undefined
     close?: () => void
   }
   let current: Check | undefined
   let finishedAt = 0
+  let reportBytes = 2_048
+  function observeControl(check: Check, child: ReturnType<typeof childProcess>, close: () => void) {
+    const { observation } = check
+    if (observation?.time || observation?.pause) check.close = close
+    child.stdin.resume().once('end', () => {
+      if (observation?.time) observation.time()
+      else if (observation?.pause) observation.pause(close)
+      else close()
+    })
+  }
   const devices = { Privileged: false, Devices: 0, DeviceRequests: 0, DeviceCgroupRules: 0 }
   const commands: Record<string, (args: string[]) => string | Promise<string>> = {
     info: () => engine.replace('29.1.3', info.version),
@@ -136,7 +161,9 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
       const runId =
         args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
       const control = args.at(-4) === 'check'
-      current = { runId, phase: 'created', deadline: args.at(-3) === 'sleep 16', control }
+      const command = args.at(-3)
+      const deadline = command && /^sleep \d+$/u.test(command) ? command : undefined
+      current = { runId, phase: 'created', deadline, control }
       return containerId
     },
     inspect() {
@@ -147,14 +174,16 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
         runId: current.runId,
         status: current.phase,
         running: current.phase === 'running',
-        oomKilled: false,
-        exitCode: finishedAt ? 143 : 0,
+        oomKilled: current.observation?.oom ?? false,
+        exitCode: finishedAt ? 143 : (current.observation?.exitCode ?? 0),
         ipcMode: 'none',
-        stopEvidence: current.deadline && [
-          '/bin/sh',
-          ['-c', 'sleep 16', 'proof', current.runId],
-          new Date(finishedAt).toISOString(),
-        ],
+        stopEvidence: current.deadline
+          ? [
+              '/bin/sh',
+              ['-c', current.deadline, 'proof', current.runId],
+              new Date(finishedAt).toISOString(),
+            ]
+          : false,
         privateIpc: true,
         foreignMount: false,
         deviceControls: devices,
@@ -193,6 +222,7 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
+        reportBytes = args.at(-1)?.startsWith('exercism/typescript-test-runner@') ? 8_192 : 2_048
         if (changed) info.version = '29.2.0'
         queueMicrotask(() => child.emit('close', 0))
         return child
@@ -209,18 +239,21 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
           check.phase = 'exited'
           child.emit('close', 143)
         }
+        child.stdin.resume().once('end', proofDeadline.resolve)
         return child
       }
       if (check.control) {
         steps.push('control')
+        const observation = observations.shift()
+        check.observation = observation
         const close = () => {
-          child.stdout.end()
+          child.stdout.end(observation?.raw ? `\n${JSON.stringify(observation.raw)}` : '')
           child.stderr.end()
           check.phase = 'exited'
-          child.emit('close', hold ? 143 : 0)
+          child.emit('close', hold || observation?.time ? 143 : (observation?.exitCode ?? 0))
         }
         if (hold) check.close = close
-        else child.stdin.resume().once('end', close)
+        else observeControl(check, child, close)
         control.resolve(undefined)
         return child
       }
@@ -229,7 +262,7 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
       child.stdin.resume().once('end', () => {
         const boundary = `DSH_PROOF_V1 ${check.runId} observed non-root observed observed observed`
         const report = `${boundary} ${resource} observed observed observed observed denied denied`
-        child.stdout.end(`\n${resources ? report.padEnd(2_047) : boundary}\n`)
+        child.stdout.end(`\n${resources ? report.padEnd(reportBytes - 1) : boundary}\n`)
         child.stderr.end(resources ? ' '.repeat(32_768) : '')
         check.phase = 'exited'
         child.emit('close', 0)
@@ -237,7 +270,7 @@ function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = 
       return child
     },
   }
-  return { docker, steps, info, control, removed }
+  return { docker, steps, info, control, removed, proofDeadline }
 }
 
 test.each([
@@ -286,7 +319,7 @@ async function checkControl(stopped: boolean) {
     `pull boundary remove resources remove deadline stop remove control${stopped ? ' stop' : ''} remove`,
   )
   const status = await client.getStatus(...runner.args)
-  expect(status.profiles).toEqual([])
+  expect(status.profiles.map(({ reason }) => reason)).toEqual(stopped ? [] : ['control:correct'])
   expect(status.isolationVerifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
   expect(status.isolation).toEqual(
     'network user privileges filesystem docker-access time memory cpu processes disk files output report'
@@ -306,6 +339,114 @@ test.each([false, true])(
   },
   25_000,
 )
+
+const controlNames = 'correct wrong compile-error runtime-error time-limit memory-limit'.split(' ')
+const runs = (languageProfileId: string, rejected?: string) =>
+  controlNames.map((solution) => ({ languageProfileId, solution, passed: solution !== rejected }))
+const testReport = (version: number, status: 'pass' | 'fail', message?: string) => ({
+  version,
+  status,
+  tests: [{ name: 'probe', status, message }],
+})
+
+function controlObservations(ts: boolean, last: Observation) {
+  const deadline = Promise.withResolvers<undefined>()
+  const version = ts ? 2 : 3
+  const observations: Observation[] = [
+    { raw: testReport(version, 'pass') },
+    { raw: testReport(version, 'fail', ts ? 'Error: expect(value)' : 'AssertionError: mismatch') },
+    {
+      raw: {
+        version: ts ? 1 : 3,
+        status: 'error',
+        message: ts
+          ? 'probe.ts(2,3): error TS1002: Invalid syntax'
+          : 'File ".solution.probe.py", line 1\nSyntaxError: invalid syntax',
+      },
+    },
+    { raw: testReport(version, 'fail', 'TypeError: unexpected value') },
+    {
+      time: () => {
+        deadline.resolve(undefined)
+      },
+    },
+    last,
+  ]
+  return { observations, deadline }
+}
+
+test('qualifies only the selected profile after six observations and rejects a language memory error', async () => {
+  vi.useFakeTimers()
+  try {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const ts = { ...install, languageProfileId: 'typescript-r1' }
+    const last = Promise.withResolvers<() => void>()
+    const first = controlObservations(true, {
+      oom: true,
+      raw: testReport(2, 'pass'),
+      exitCode: 137,
+      pause: last.resolve,
+    })
+    const second = controlObservations(false, {
+      raw: testReport(3, 'fail', 'MemoryError: allocation failed'),
+      exitCode: 137,
+    })
+    const { docker, info, proofDeadline, steps } = proofDocker('observed', false, false, [
+      ...first.observations,
+      ...second.observations,
+    ])
+    await using runner = await connect(home.path, docker)
+    await client.putChange(...runner.args, id, ts)
+    await proofDeadline.promise
+    await vi.advanceTimersByTimeAsync(40_010)
+    await first.deadline.promise
+    await vi.advanceTimersByTimeAsync(40_010)
+    const release = await last.promise
+    expect((await client.getStatus(...runner.args)).profiles).toEqual([])
+    release()
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: {
+          state: 'finished',
+          controlRuns: runs('typescript-r1'),
+        },
+      })
+    })
+    const [ready] = (await client.getStatus(...runner.args)).profiles
+    expect(ready).toMatchObject({
+      languageProfileId: 'typescript-r1',
+      state: 'ready',
+      reason: null,
+    })
+
+    const secondId = 'c5935b4d-b752-4fa2-b872-610b5c2e45bb'
+    await client.putChange(...runner.args, secondId, install)
+    await second.deadline.promise
+    await vi.advanceTimersByTimeAsync(15_010)
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, secondId)).toMatchObject({
+        body: {
+          state: 'failed',
+          reason: 'control:memory-limit',
+          controlRuns: runs('python-3.13-r1', 'memory-limit'),
+        },
+      })
+    })
+    expect((await client.getStatus(...runner.args)).profiles).toEqual([
+      ready,
+      expect.objectContaining({
+        languageProfileId: 'python-3.13-r1',
+        state: 'error',
+        reason: 'control:memory-limit',
+      }),
+    ])
+    expect(steps.filter((step) => step === 'boundary')).toHaveLength(1)
+    info.version = '29.2.0'
+    expect((await client.getStatus(...runner.args)).profiles).not.toContainEqual(ready)
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 test.each([
   ['{}', install, 503, 'docker-unavailable'],
