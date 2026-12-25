@@ -168,6 +168,22 @@ test('the package uses one package manager with a lockfile', () => {
   assert.ok(!existsSync(new URL('yarn.lock', root)))
 })
 
+test('the Learn bundle uses unique IDs in the shared Loader entry tree', () => {
+  type Entry = { id: string; group?: true; config?: Entry[] }
+  const patches = parseDocument(read('cordis.patch.yml', plugin)).toJS() as { insert: Entry[] }[]
+  const idsFor = (entry: Entry): string[] => [
+    entry.id,
+    ...(entry.group ? (entry.config ?? []).flatMap(idsFor) : []),
+  ]
+  const ids = patches.flatMap(({ insert }) => insert.flatMap(idsFor))
+  assert.ok(ids.includes('dsh-learn'))
+  assert.equal(new Set(ids).size, ids.length)
+  assert.deepEqual(
+    ids.filter((id) => id !== 'dsh-learn' && !id.startsWith('dsh-learn-')),
+    [],
+  )
+})
+
 test('the archive ships only the private, lock-gated native SQLite route', () => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-learn-archive-'))
   try {
@@ -194,13 +210,13 @@ test('the archive ships only the private, lock-gated native SQLite route', () =>
       config:
         - id: dsh-learn
           name: dsh-learn
-        - id: storage
+        - id: dsh-learn-storage
           name: '@deepseek-ai/dsh-storage'
-        - id: sqlite
+        - id: dsh-learn-sqlite
           name: '@deepseek-ai/dsh-storage-sqlite'
           inject: [dshLearnProfileStoreLock]
           config: !!js ctx.dshLearnProfileStoreLock.sqliteConfig()
-        - id: domain
+        - id: dsh-learn-domain
           name: '@deepseek-ai/dsh-storage-domain'
           config:
             backend: sqlite

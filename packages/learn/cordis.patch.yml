@@ -10,13 +10,13 @@
       config:
         - id: dsh-learn
           name: dsh-learn
-        - id: storage
+        - id: dsh-learn-storage
           name: '@deepseek-ai/dsh-storage'
-        - id: sqlite
+        - id: dsh-learn-sqlite
           name: '@deepseek-ai/dsh-storage-sqlite'
           inject: [dshLearnProfileStoreLock]
           config: !!js ctx.dshLearnProfileStoreLock.sqliteConfig()
-        - id: domain
+        - id: dsh-learn-domain
           name: '@deepseek-ai/dsh-storage-domain'
           config:
             backend: sqlite
