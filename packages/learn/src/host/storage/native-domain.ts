@@ -3,10 +3,11 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { isNativeRowKey } from './record-formats.ts'
-
+import { storeStateVersion } from './store-state.ts'
 const json = z.json()
 // Use Zod only to validate: its record parser can strip an own __proto__ field.
-const rawRecord = domainTable(z.unknown().refine((value) => json.safeParse(value).success))
+const rawSchema = z.unknown().refine((value) => json.safeParse(value).success)
+const rawRecord = { ...domainTable(rawSchema), recordVersion: 1 }
 const nativeOpenFailure = z.object({ code: z.enum(['malformed-medium', 'version-mismatch']) })
 // SQLite rc.4 interpolates unescaped keys; validate the complete slot before reporting it.
 const malformedRow =
@@ -31,7 +32,7 @@ export const nativeDomain = defineDomain({
     course_changes: rawRecord,
     last_places: rawRecord,
     set_aside_records: rawRecord,
-    store_state: rawRecord,
+    store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
 })
 
@@ -50,7 +51,6 @@ function diagnoseOpenFailure(error: unknown): OpenDiagnostic {
 
 /**
  * @param facility The routed native domain facility.
- * @param facility.open Opens the domain through the native backend.
  * @param report The private sink for opening diagnostics.
  * @returns The opened Learn domain.
  */
