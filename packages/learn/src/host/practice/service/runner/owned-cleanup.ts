@@ -1,15 +1,8 @@
-import type { InventoryObject, ObjectInventory, ObjectRef, OwnedObject } from './owned-objects.ts'
+import { matchesOwnership, type ObjectInventory, type ObjectRef } from './owned-objects.ts'
 
-function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boolean {
-  return (
-    expected.installationId.length > 0 &&
-    expected.id.length > 0 &&
-    (expected.kind !== 'container' || Boolean(expected.runId)) &&
-    observed.kind === expected.kind &&
-    observed.id === expected.id &&
-    observed.installationId === expected.installationId &&
-    observed.runId === expected.runId
-  )
+type StopObserver = {
+  deadlinePending(): boolean
+  onInactive(receipt: Awaited<ReturnType<ObjectInventory['stop']>>, deadlinePending?: boolean): void
 }
 
 /**
@@ -18,7 +11,7 @@ function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boo
  * @param installationId - The server's installation mark.
  * @param targets - Recorded identities, containers before dependent objects.
  * @param outcome - The check outcome before cleanup.
- * @param onContainerInactive - Signals exact stop or absence, independently of removal.
+ * @param observer - Checks deadline eligibility at the stop call and signals stop or absence.
  * @returns The original outcome and safe technical evidence.
  */
 export async function cleanupOwnedObjects<T>(
@@ -26,7 +19,7 @@ export async function cleanupOwnedObjects<T>(
   installationId: string,
   targets: readonly ObjectRef[],
   outcome: T,
-  onContainerInactive?: () => void,
+  observer?: StopObserver,
 ) {
   const failures: Readonly<{ kind: ObjectRef['kind']; operation: keyof ObjectInventory }>[] = []
   for (const target of targets) {
@@ -37,8 +30,9 @@ export async function cleanupOwnedObjects<T>(
       if (observed && !matchesOwnership(expected, observed)) continue
       if (expected.kind === 'container') {
         operation = 'stop'
-        if (observed) await inventory.stop(expected)
-        onContainerInactive?.()
+        const eligible = observer?.deadlinePending()
+        const receipt = observed ? await inventory.stop(expected) : undefined
+        observer?.onInactive(receipt, eligible)
       }
       if (!observed) continue
       operation = 'remove'

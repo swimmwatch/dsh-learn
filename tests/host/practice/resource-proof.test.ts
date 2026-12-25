@@ -1,22 +1,64 @@
+import { spawnSync } from 'node:child_process'
+
 import { expect, it, vi } from 'vitest'
 
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
+import { ipcOpenDecision } from '../../../packages/learn/src/host/practice/service/runner/ipc-open-decision.ts'
+import type { StopReceipt } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
 
 const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
 const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
 const capacities = 'observed observed observed observed observed'
 const ceilings = `${capacities} unavailable unavailable`
+const isolated = { ...owned, dockerExposure: { ipcNamespaceIsolated: true } }
 function substitute(startCheck: DockerReportDriver['startCheck']) {
   const driver = {
     create: vi.fn<DockerReportDriver['create']>(() => Promise.resolve(owned.id)),
     startCheck,
-    inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(owned)),
+    inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(isolated)),
     stop: vi.fn<DockerReportDriver['stop']>(async () => {}),
     remove: vi.fn<DockerReportDriver['remove']>(async () => {}),
   }
   return { driver, runner: checkRunner(driver, owned.installationId) }
 }
+
+it.each([
+  [undefined, true],
+  [false, true],
+  [true, undefined],
+  [true, false],
+  [true, true],
+])('requires IPC isolation before start and acceptance (%s, %s)', async (before, after) => {
+  const start = vi.fn(report(`\n${marker} ${capacities} denied denied\n`))
+  const { driver, runner } = substitute(start)
+  const exposure = (confirmed?: boolean) =>
+    confirmed === undefined
+      ? owned
+      : { ...owned, dockerExposure: { ipcNamespaceIsolated: confirmed } }
+  driver.inspect.mockResolvedValueOnce(exposure(before)).mockResolvedValueOnce(exposure(after))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect([...(start.mock.calls[0]?.[2].stdin ?? [])]).toEqual(
+    before === true ? [Buffer.from('1\n')] : [],
+  )
+  expect(evidence.filter(({ passed }) => passed).map(({ limit }) => limit)).toEqual([
+    'memory',
+    'cpu',
+    'processes',
+    ...(before === true && after === true ? ['disk', 'files'] : []),
+  ])
+})
+
+it('does not start or clean up a resource fixture that is not exactly owned', async () => {
+  const start = vi.fn(report(`\n${marker} ${capacities} denied denied\n`))
+  const { driver, runner } = substitute(start)
+  driver.inspect.mockResolvedValue({ ...isolated, runId: 'foreign' })
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect(evidence.some(({ passed }) => passed)).toBe(false)
+  expect(start).not.toHaveBeenCalled()
+  expect(driver.stop).not.toHaveBeenCalled()
+  expect(driver.remove).not.toHaveBeenCalled()
+})
 function report(stdout: string, stderr = '', oomKilled = false): DockerReportDriver['startCheck'] {
   return (_container, started, io) => {
     started()
@@ -33,6 +75,21 @@ it('separates effective cgroup evidence from missing timer and IPC evidence', as
   expect(passed).toEqual(['memory', 'cpu', 'processes'])
   expect(evidence.slice(4, 6).map(({ state }) => state)).toEqual(['unavailable', 'unavailable'])
 })
+it.each(['unavailable', 'contrary'])(
+  'cannot pass capacity with %s writable-area coverage',
+  async (state) => {
+    const { runner } = substitute(
+      report(
+        `\nDSH_PROOF_V1 r1 observed non-root observed ${state} observed ${capacities} denied denied\n`,
+      ),
+    )
+    const { evidence } = await runner.runProof('python', 'r1', 'resources')
+    expect(evidence.slice(4, 6)).toEqual([
+      { limit: 'disk', state, passed: false },
+      { limit: 'files', state, passed: false },
+    ])
+  },
+)
 it.each([
   ['observed', 'contrary'],
   ['contrary', 'observed'],
@@ -82,9 +139,34 @@ it('sends one fixed exclusive attempt per IPC target, with exact cleanup only on
   )
   expect(script?.match(/rm --/gu)).toHaveLength(1)
   expect(script).toContain(
-    'if diagnostic=$(LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1); then\n    if rm -- "$1"',
+    'ipc_create() { LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1; }',
   )
+  expect(script).toContain('ipc_remove() { rm -- "$1" 2>/dev/null; }')
 })
+
+it.skipIf(process.platform === 'win32').each([
+  [1, "dd: failed to open 'synthetic': File exists", 0, 'collision', ''],
+  [1, 'substituted unclassified error', 0, 'ambiguous', ''],
+  [0, '', 0, 'created', 'synthetic\n'],
+  [0, '', 1, 'cleanup-failed', 'synthetic\n'],
+])(
+  'uses exclusive creation evidence before removing a synthetic target %#',
+  (open, diagnostic, cleanup, outcome, mutation) => {
+    const substituteOpen = `${ipcOpenDecision}
+  open_status=$1; diagnostic=$2; cleanup_status=$3
+  ipc_create() { printf '%s' "$diagnostic"; return "$open_status"; }
+  ipc_remove() { printf '%s\\n' "$1" >&2; return "$cleanup_status"; }
+  ipc_open synthetic`
+    const result = spawnSync(
+      '/bin/sh',
+      ['-c', substituteOpen, 'test', String(open), diagnostic, String(cleanup)],
+      { encoding: 'utf8' },
+    )
+    expect(result.status).toBe(0)
+    expect(result.stderr).toBe(mutation)
+    expect(result.stdout).toBe(`${outcome}\n`)
+  },
+)
 
 it.each([
   ['contrary contrary contrary contrary contrary unavailable unavailable', 'contrary', false],
@@ -129,41 +211,72 @@ it.each([
   ])
 })
 
-it.each(['deadline', 'stop', 'OOM', 'early exit', 'failed stop'] as const)(
-  'distinguishes %s despite a valid framed report',
-  async (scenario) => {
-    vi.useFakeTimers()
-    try {
-      const { promise, resolve } = Promise.withResolvers<{ exitCode: number; oomKilled: boolean }>()
-      const { runner, driver } = substitute((_container, started, io) => {
-        started()
-        io.stdout(Buffer.from(`\n${exactReport}`))
-        io.stderr(Buffer.from(exactOutput))
-        if (scenario === 'stop') runner.stop('r1')
-        if (scenario === 'early exit' || scenario === 'OOM') {
+const signalStop = { container: owned, termination: 'signal', oomKilled: false } as const
+it.each([
+  ['deadline', 'observed'],
+  ['stop', 'unavailable'],
+  ['late stop request', 'unavailable'],
+  ['OOM', 'unavailable'],
+  ['early exit', 'contrary'],
+  ['late natural exit', 'unavailable'],
+  ['natural exit before stop', 'unavailable'],
+  ['no-op', 'unavailable'],
+  ['normal termination', 'unavailable'],
+  ['ambiguous termination', 'unavailable'],
+  ['missing OOM state', 'unavailable'],
+  ['OOM during stop', 'unavailable'],
+  ['wrong container', 'unavailable'],
+  ['missing container', 'unavailable'],
+  ['failed stop', 'unavailable'],
+] as const)('distinguishes %s despite a valid framed report', async (scenario, state) => {
+  vi.useFakeTimers()
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    const { promise, resolve } = Promise.withResolvers<{ exitCode: number; oomKilled: boolean }>()
+    const { runner, driver } = substitute((_container, started, io) => {
+      started()
+      io.stdout(Buffer.from(`\n${exactReport}`))
+      io.stderr(Buffer.from(exactOutput))
+      if (scenario === 'late natural exit' || scenario === 'late stop request')
+        now.mockReturnValue(15_000)
+      if (scenario === 'stop' || scenario === 'late stop request') runner.stop('r1')
+      if (scenario === 'early exit' || scenario === 'OOM' || scenario === 'late natural exit') {
+        io.exited()
+        resolve({ exitCode: 0, oomKilled: scenario === 'OOM' })
+      }
+      if (scenario === 'natural exit before stop') {
+        driver.inspect.mockImplementationOnce(() => {
           io.exited()
-          resolve({ exitCode: 0, oomKilled: scenario === 'OOM' })
-        }
-        return promise
-      })
-      driver.stop.mockImplementationOnce(() => {
-        resolve({ exitCode: 0, oomKilled: true })
-        return scenario === 'failed stop'
-          ? Promise.reject(new Error('Stop unconfirmed'))
-          : Promise.resolve()
-      })
-      const run = runner.runProof('python', 'r1', 'deadline')
-      await vi.advanceTimersByTimeAsync(15_000)
-      const { evidence } = await run
-      const state =
-        scenario === 'deadline'
-          ? 'observed'
-          : scenario === 'early exit'
-            ? 'contrary'
-            : 'unavailable'
-      expect(evidence).toEqual([{ limit: 'time', state, passed: scenario === 'deadline' }])
-    } finally {
-      vi.useRealTimers()
+          resolve({ exitCode: 0, oomKilled: false })
+          return Promise.resolve(isolated)
+        })
+      }
+      return promise
+    })
+    if (scenario === 'missing container') driver.inspect.mockResolvedValueOnce(undefined)
+    const receipts: Partial<Record<typeof scenario, StopReceipt | undefined>> = {
+      'no-op': undefined,
+      'normal termination': { ...signalStop, termination: 'normal' },
+      'ambiguous termination': { ...signalStop, termination: 'unknown' },
+      'missing OOM state': { container: owned, termination: 'signal' },
+      'OOM during stop': { ...signalStop, oomKilled: true },
+      'wrong container': { ...signalStop, container: { ...owned, id: 'foreign' } },
     }
-  },
-)
+    driver.stop.mockImplementationOnce((): Promise<StopReceipt | undefined> => {
+      resolve({ exitCode: 143, oomKilled: scenario === 'OOM during stop' })
+      if (scenario === 'failed stop') return Promise.reject(new Error('Stop unconfirmed'))
+      return Promise.resolve(scenario in receipts ? receipts[scenario] : signalStop)
+    })
+    const run = runner.runProof('python', 'r1', 'deadline')
+    await vi.advanceTimersByTimeAsync(15_000)
+    const { evidence, failures } = await run
+    expect(evidence).toEqual([{ limit: 'time', state, passed: state === 'observed' }])
+    if (scenario === 'missing container') expect(driver.stop).not.toHaveBeenCalled()
+    if (scenario === 'deadline') expect(driver.stop.mock.calls).toEqual([[owned]])
+    if (scenario === 'failed stop')
+      expect(failures).toEqual([{ kind: 'container', operation: 'stop' }])
+  } finally {
+    now.mockRestore()
+    vi.useRealTimers()
+  }
+})
