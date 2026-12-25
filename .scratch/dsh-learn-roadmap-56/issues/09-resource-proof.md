@@ -6,6 +6,8 @@
 
 **Status:** ready-for-agent
 
+**Remaining:** [21](21-ipc-denial-evidence.md) only. Preserve the local candidate and do not close or merge 09 before the combined check.
+
 **Design:** N/A — no screen group, state IDs or snapshots.
 
 ## Inputs
@@ -28,5 +30,7 @@
 - [ ] Reuse confirmed lifecycle outcomes and bounded collectors for time and streams. Reuse scoped Task 03 runtime counters and effective cgroup ceilings for memory with no swap, CPU and processes, requiring matching effective evidence instead of launch arguments. For disk/files require effective writable-area capacity and inode observations; IPC requires positive evidence of denial for both operations, not just configured mode. Test unavailable counters and incomplete IPC observations separately. Do not equate archived counters or current sample values with proof of enforcement.
 
 ## Comments
+
+- 2026-12-25 UTC — Decided by Dot: retain the exact tested candidate `2e56e2fcf1bd633954482b294f743a4572f7982a` above `5c731452cb5b6097395cc1068284571566240417` (six files, +247/−53; 524 main tests, 31 offline helpers, 676/676 branches, exit 0). The fixed deadline, cgroup and collector cases are preserved. `disk` and `files` still require evidence of both IPC denials. That measured remainder is 21; no implementation merge or physical proof yet.
 
 - 2026-12-25 UTC — Implementation stopped before edits on `5f420bc`. The current `docker-engine.ts:29–42` driver exposes lifecycle notifications, streams, OOM and exit code; `check-output.ts:34–54` handles timeout, OOM and stream limits; `check-run.ts:47–62` returns the outcome and cleanup evidence. No supported source was found for the remaining effective measurements required by this ticket: memory without extra swap, CPU, processes, writable space and inode counts, and shared-memory/message-queue denials. Configured limits and invented driver evidence cannot substitute for those measurements. No tests were run and no implementation commit was made. Ticket remains unresolved; review the evidence boundary before resuming.
