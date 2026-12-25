@@ -34,6 +34,77 @@ async function connect(home: string, docker: Parameters<typeof startProfileRunne
   return Object.assign(server, { args: [socketPath, token] as const })
 }
 
+const disconnected =
+  'failed to connect to the docker API at unix:///private/docker.sock; ' +
+  'check if the path is correct and if the daemon is running: dial unix /private/docker.sock: ' +
+  'connect: connection refused'
+const missingPin = `failed to resolve reference "docker.io/${image}": docker.io/${image}: not found`
+const outOfSpace = `failed to copy: write /private/content/ingest/${'0'.repeat(64)}/data: no space left on device`
+const genericFailure = 'Runner operation failed'
+
+test.each([
+  ['Engine disconnected', disconnected, 'docker-unavailable'],
+  ['pinned digest missing', missingPin, 'pinned-digest-not-found'],
+  [
+    'pinned digest missing before progress',
+    `Error response from daemon: ${missingPin}`,
+    'pinned-digest-not-found',
+  ],
+  ['local content store exhausted', outOfSpace, 'no-space'],
+  ['different digest', missingPin.replaceAll('609b6d4d', '509b6d4d'), genericFailure],
+  [
+    'remote copy failure',
+    'failed to copy: remote response: no space left on device',
+    genericFailure,
+  ],
+  ['conflicting diagnostics', `${disconnected}\n${outOfSpace}`, genericFailure],
+  ['truncated diagnostic', disconnected.padEnd(2048), genericFailure],
+  ['unknown diagnostic', 'unreachable /private/file fake-token', genericFailure],
+  ['signalled close', disconnected, genericFailure, null],
+  ['negative exit status', disconnected, genericFailure, -2],
+  ['process error', disconnected, genericFailure, 1, true],
+])(
+  'preserves late download result (%s)',
+  async (_, diagnostic, reason, code = 1, error = false) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const child = childProcess()
+    const commands: string[][] = []
+    const launches: string[][] = []
+    await using runner = await connect(home.path, {
+      command: (args) => {
+        commands.push(args)
+        return Promise.resolve(engine)
+      },
+      launch: (args) => {
+        launches.push(args)
+        return child
+      },
+    })
+    const running = {
+      changeId: id,
+      request: install,
+      state: 'running',
+      step: 'downloading',
+      reason: null,
+      controlRuns: [],
+    }
+    expect(await client.putChange(...runner.args, id, install)).toEqual({
+      status: 202,
+      body: running,
+    })
+    child.stderr.write(diagnostic.slice(0, 40))
+    if (error) child.emit('error', new Error('Unconfirmed process exit'))
+    child.stderr.end(`${diagnostic.slice(40)}\n`)
+    child.emit('close', code)
+    expect(await client.getChange(...runner.args, id, 1000)).toEqual({
+      status: 200,
+      body: { ...running, state: 'failed', step: null, reason },
+    })
+    expect(commands.map(([command]) => command)).toEqual(['info'])
+    expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
+  },
+)
+
 test('pulls only the shipped digest and does not clean up image data when stopped', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const launched = Promise.withResolvers<{ args: string[]; signal: AbortSignal }>()
@@ -45,7 +116,15 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
     },
     launch: (args, signal) => {
       const child = childProcess()
-      signal.addEventListener('abort', () => child.emit('close', null), { once: true })
+      signal.addEventListener(
+        'abort',
+        () => {
+          child.stderr.end(`${disconnected}\n`)
+          child.emit('error', new Error('Aborted pull'))
+          child.emit('close', 1)
+        },
+        { once: true },
+      )
       launched.resolve({ args, signal })
       return child
     },
@@ -62,7 +141,10 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
   const { args, signal } = await launched.promise
   expect(args).toEqual(['image', 'pull', '--platform=linux/amd64', image])
   expect(await client.stopChange(...runner.args, id)).toMatchObject({
-    body: { state: 'stopped', step: null },
+    body: { changeId: id, state: 'stopped', step: null, reason: null },
+  })
+  expect(await client.getChange(...runner.args, id)).toMatchObject({
+    body: { changeId: id, state: 'stopped', step: null, reason: null },
   })
   expect(signal.aborted).toBe(true)
   expect(commands.map(([command]) => command)).toEqual(['info', 'info'])
