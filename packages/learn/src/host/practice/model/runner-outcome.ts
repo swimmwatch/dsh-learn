@@ -1,4 +1,6 @@
-import { parseRunnerReport } from './runner-report.ts'
+import { PYTHON_REPORT } from './python-report.ts'
+import { cleanReportText, normaliseTest, parseRunnerReport } from './runner-report.ts'
+import { TYPESCRIPT_REPORT } from './typescript-report.ts'
 
 interface RunnerEvidence {
   rawReport: Uint8Array | null
@@ -18,12 +20,35 @@ const INVALID_REPORT = {
   detail: 'Invalid report',
 } as const
 
+export interface ReportPaths {
+  solutionPath: string
+  otherPaths: readonly string[]
+}
+type ReportProfile = ReportPaths & { imageDigest: string }
+const rulesByPin = [PYTHON_REPORT, TYPESCRIPT_REPORT]
+function finishReport(
+  profile: ReportProfile,
+  raw: ReturnType<typeof parseRunnerReport>,
+  rules: (typeof rulesByPin)[number],
+  { stderr, outputTruncated }: Pick<RunnerEvidence, 'stderr' | 'outputTruncated'>,
+) {
+  const message = cleanReportText(raw.message)
+  const tests = raw.tests.map((test) => normaliseTest(test, rules.wrongAnswer))
+  return {
+    kind: 'report',
+    report: { ...raw, message: message || null, tests: tests.map(({ clean }) => clean) },
+    error: raw.status === 'error' ? rules.error(message, profile, raw.version) : null,
+    environmentOutput: cleanReportText(stderr),
+    outputTruncated: outputTruncated || tests.some(({ truncated }) => truncated),
+  } as const
+}
 /**
- * Apply runner precedence without treating a parsed report as a profile verdict.
+ * Apply runner precedence before classifying reports for the pinned profile.
  * @param evidence - observed limits, bounded streams and candidate report bytes.
- * @returns The controlling limit, interruption, failure or profile-independent parsed evidence.
+ * @param profile - runtime image pin and paths from the validated run request, if available.
+ * @returns The controlling outcome or parsed evidence for an unimplemented pin.
  */
-export function classifyRunnerEvidence(evidence: RunnerEvidence) {
+export function classifyRunnerEvidence(evidence: RunnerEvidence, profile?: ReportProfile) {
   const { timedOut, stopped, oomKilled, stdout, stderr, outputTruncated, rawReport, reportBytes } =
     evidence
   const output = { stdout, stderr, outputTruncated }
@@ -34,7 +59,10 @@ export function classifyRunnerEvidence(evidence: RunnerEvidence) {
     return { kind: 'failed', reason: 'interrupted', detail: 'No report' } as const
   if (rawReport.byteLength > reportBytes) return INVALID_REPORT
   try {
-    return { kind: 'parsed', report: parseRunnerReport(rawReport), ...output } as const
+    const report = parseRunnerReport(rawReport)
+    const rules = rulesByPin.find((rule) => rule.imageDigest === profile?.imageDigest)
+    if (profile && rules) return finishReport(profile, report, rules, output)
+    return { kind: 'parsed', report, ...output } as const
   } catch {
     return INVALID_REPORT
   }
