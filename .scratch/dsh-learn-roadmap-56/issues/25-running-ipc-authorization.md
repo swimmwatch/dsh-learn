@@ -17,3 +17,7 @@
 - [ ] Delay the existing bounded stdin authorization until the exact owned container is confirmed running and scoped Engine observations support private IPC without host sharing. Missing, mismatched, unconfirmed or failed start yields no authorization. Use the same stream and token; ordinary input remains unchanged. No check of host process identities or namespace handles.
 - [ ] Keep bounded input, output and late-drain behavior. Credit the fixture IPC result only with the existing post-run ownership check and live local corroboration. Substituted regressions assert positive ordering, mismatched identity, missing evidence, early exit or abort, and no token on a failed gate. Full check without real Docker, fixture execution or stand.
 - [ ] Keep the candidate unmerged. Exact owned stop/removal, a causal deadline receipt and restart reconciliation stay outside this slice. No readiness wiring or physical proof claim.
+
+## Comments
+
+- 2026-12-25 UTC — Local candidate `07dce0834737f16ad12b886ffa80782308edf5b9` over exact `d6b7ad61ab5be11396f9ac22ddc9489913c81dc4`: six files, +165/−36. Full check passed with 626 main tests, 31 offline helpers and 813/813 branches. Substituted tests cover delayed authorization, refused gates and early exit. Keep unmerged; these are not physical observations. Proposed next slice: [26](26-native-check-cleanup.md).
