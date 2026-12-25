@@ -19,5 +19,5 @@
 - [ ] Package contents changed: `pnpm run check:package` passes.
 - [ ] Interface changed: the panel was checked on a fresh stand after the build, in light and dark themes, with focus, disabled and error states, and `pnpm run stand:browser` passes.
 - [ ] README, AGENTS.md and `docs/` describe the change; no rule is stated twice.
-- [ ] Package contents changed: `CHANGELOG.md` has an entry under `Unreleased`, or the PR has `changelog: skip` with a reason in the body.
+- [ ] Package contents changed: `CHANGELOG.md` has an entry under `Unreleased`, or the PR has `changelog: skip` and a `Changelog skip reason: <reason>` line in the body.
 - [ ] No credentials, tokens, private paths or stand evidence are committed.

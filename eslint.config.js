@@ -10,6 +10,8 @@ import regexp from 'eslint-plugin-regexp'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import tseslint from 'typescript-eslint'
 
+import importBoundaries from './eslint.import-boundaries.js'
+
 // Portability and safety bans for every maintained file (docs/LINTING.md).
 const NO_SHELL = 'Shell syntax differs between sh, cmd and PowerShell; pass an argument list.'
 const NO_PATH_FLAVOUR = 'path.posix and path.win32 pin one platform; use node:path or node:url.'
@@ -72,12 +74,14 @@ const restrictedSyntax = [
   },
 ]
 const clientImportPatterns = [
-  { group: ['node:*'], message: 'Browser code must not import Node APIs.' },
-  { group: ['**/host/**'], message: 'Browser code must not import the Host half.' },
   {
     group: ['@deepseek-ai/*'],
     message: 'Do not load Harness Client packages; use services from ctx.',
   },
+]
+const browserNodeGlobals = [
+  { name: 'process', message: 'Browser code has no process.' },
+  { name: 'Buffer', message: 'Browser code has no Buffer.' },
 ]
 
 export default tseslint.config(
@@ -111,6 +115,7 @@ export default tseslint.config(
     plugins: { 'simple-import-sort': simpleImportSort, 'no-secrets': noSecrets },
     rules: {
       complexity: ['error', 10],
+      eqeqeq: ['error', 'always'],
       'no-console': 'error',
       'no-eval': 'error',
       'no-new-func': 'error',
@@ -125,7 +130,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/learn/src/host/**', 'scripts/**', 'tests/**', 'eslint.config.js'],
+    files: ['packages/learn/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
+    plugins: { learn: { rules: { 'import-boundaries': importBoundaries } } },
+    rules: {
+      'learn/import-boundaries': 'error',
+      // The merged Task 45 source maximum: packages/learn/src/host/types.ts.
+      'max-lines': ['error', 69],
+    },
+  },
+  {
+    files: ['packages/learn/src/host/**', 'scripts/**', 'tests/**', 'eslint.*.js'],
     ...n.configs['flat/recommended-module'],
     rules: {
       ...n.configs['flat/recommended-module'].rules,
@@ -135,9 +149,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/learn/src/client/**'],
-    // Declared so that window.fetch and self.fetch count as the restricted globals.
+    files: ['packages/learn/src/{client,shared}/**'],
+    // Declared so that window.process and self.process count as the restricted globals.
     languageOptions: { globals: { window: 'readonly', self: 'readonly' } },
+    rules: {
+      'no-restricted-globals': ['error', { checkGlobalObject: true, globals: browserNodeGlobals }],
+    },
+  },
+  {
+    files: ['packages/learn/src/client/**'],
     plugins: { 'react-hooks': reactHooks, 'no-unsanitized': noUnsanitized },
     rules: {
       ...reactHooks.configs.flat['recommended-latest'].rules,
@@ -164,8 +184,7 @@ export default tseslint.config(
         {
           checkGlobalObject: true,
           globals: [
-            { name: 'process', message: 'Browser code has no process.' },
-            { name: 'Buffer', message: 'Browser code has no Buffer.' },
+            ...browserNodeGlobals,
             ...['fetch', 'WebSocket', 'XMLHttpRequest', 'EventSource'].map((name) => ({
               name,
               message: 'Reach the Host through a transport owner, not from UI code.',
@@ -193,7 +212,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['eslint.config.js', 'commitlint.config.js'],
+    files: ['eslint.*.js', 'commitlint.config.js'],
     extends: [tseslint.configs.disableTypeChecked],
     // AST selectors and messages look like high-entropy strings.
     rules: { 'no-secrets/no-secrets': 'off' },

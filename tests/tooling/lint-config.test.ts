@@ -166,7 +166,115 @@ const bans: [string, string, string, string][] = [
     'Node import in the browser',
     'packages/learn/src/client/a.ts',
     `export { readFileSync } from 'node:fs'\n`,
-    'no-restricted-imports',
+    'learn/import-boundaries',
+  ],
+  [
+    'bare Node builtin in the browser',
+    'packages/learn/src/client/a.ts',
+    `import { basename } from 'path'\nexport { basename }\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'dynamic Node import in shared code',
+    'packages/learn/src/shared/a.ts',
+    `export const load = () => import('fs/promises')\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a substitution-free dynamic Host import in shared code',
+    'packages/learn/src/shared/a.ts',
+    'export const load = () => import(`../host/types.ts`)\n',
+    'learn/import-boundaries',
+  ],
+  [
+    'Host source in the browser',
+    'packages/learn/src/client/a.ts',
+    `export type Limits = import('../host/../host/types.ts').RemoteErrorDetails\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'Host source in shared code',
+    'packages/learn/src/shared/a.ts',
+    `export type { RemoteErrorDetails } from '../host/types.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'the public Host entry in the browser',
+    'packages/learn/src/client/a.ts',
+    `export * from 'dsh-learn'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'Client source in shared code',
+    'packages/learn/src/shared/a.ts',
+    `export { dictionaries } from '../client/locale.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'Client source in the Host',
+    'packages/learn/src/host/a.ts',
+    `export { dictionaries } from '../client/locale.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'Host environment in shared code',
+    'packages/learn/src/shared/a.ts',
+    `export const mode = globalThis.process.env.MODE\n`,
+    'no-restricted-globals',
+  ],
+  [
+    'a Client feature bypassing another feature public entry',
+    'packages/learn/src/client/reading/a.ts',
+    `export const load = () => import('../library/api.ts')\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'RPC bypassing a feature public entry',
+    'packages/learn/src/host/rpc.ts',
+    `export { listCourses } from './library/service.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'storage calling its workflow',
+    'packages/learn/src/host/library/storage/course-list.ts',
+    `export { listCourses } from '../service.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a workflow importing its concrete storage',
+    'packages/learn/src/host/library/service.ts',
+    `export { readSnapshot } from './storage/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a workflow importing its transport',
+    'packages/learn/src/host/library/service.ts',
+    `export { handleList } from './http/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a pure model importing its concrete storage',
+    'packages/learn/src/host/library/model.ts',
+    `export { readSnapshot } from './storage/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a transport bypassing the workflow for concrete storage',
+    'packages/learn/src/host/library/tools/course-list.ts',
+    `export { readSnapshot } from '../storage/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'coercing equality',
+    'packages/learn/src/host/a.ts',
+    `export const equal = (value: string | number) => value == 1\n`,
+    'eqeqeq',
+  ],
+  [
+    'coercing inequality even with null',
+    'scripts/a.ts',
+    `export const hasValue = (value: unknown) => value != null\n`,
+    'eqeqeq',
   ],
   [
     'conditional hook',
@@ -187,6 +295,57 @@ for (const [name, filePath, code, rule] of bans) {
     assert.ok((await rulesFor(filePath, code)).includes(rule), rule)
   })
 }
+
+test('a Host feature can import another feature only through its public index', async () => {
+  const file = 'packages/learn/src/host/reading/storage/lessons.ts'
+  assert.ok(
+    (await rulesFor(file, `export { listCourses } from '../../library/service.ts'\n`)).includes(
+      'learn/import-boundaries',
+    ),
+  )
+  assert.deepEqual(
+    await rulesFor(file, `export { listCourses } from '../../library/index.ts'\n`),
+    [],
+  )
+})
+
+test('browser code can import shared source and public package types', async () => {
+  assert.deepEqual(
+    await rulesFor(
+      'packages/learn/src/client/a.ts',
+      `export type { Issue } from 'dsh-learn/types'\n`,
+    ),
+    [],
+  )
+  assert.deepEqual(
+    await rulesFor('packages/learn/src/client/a.ts', `export { TOKEN } from '../shared/a.ts'\n`),
+    [],
+  )
+})
+
+test('Host composition, adapters and storage can import their permitted collaborators', async () => {
+  const positives = [
+    ['index.ts', `export { readSnapshot } from './library/storage/course-list.ts'\n`],
+    ['rpc.ts', `export { listCourses } from './library/index.ts'\n`],
+    ['library/tools/course-list.ts', `export { listCourses } from '../service.ts'\n`],
+    ['library/storage/course-list.ts', `export type { Snapshot } from '../model.ts'\n`],
+    ['library/storage/course-list.ts', `export type { CourseListStore } from '../service.ts'\n`],
+    ['library/service.ts', `export { sectionFor } from './model.ts'\n`],
+  ] as const
+  for (const [file, code] of positives) {
+    assert.deepEqual(await rulesFor(`packages/learn/src/host/${file}`, code), [], file)
+  }
+})
+
+test('the 69-line budget applies to production source, including blank lines and comments', async () => {
+  const atLimit = `export const value = true\n${'// comment\n\n'.repeat(34)}`
+  const overLimit = `${atLimit}// one extra line\n`
+  const product = 'packages/learn/src/host/reading/model.ts'
+  assert.deepEqual(await rulesFor(product, atLimit), [])
+  assert.deepEqual(await rulesFor(product, overLimit), ['max-lines'])
+  assert.deepEqual(await rulesFor('tests/tooling/a.test.ts', overLimit), [])
+  assert.deepEqual(await rulesFor('scripts/a.ts', overLimit), [])
+})
 
 test('the portable forms of the banned patterns pass', async () => {
   const code = [
