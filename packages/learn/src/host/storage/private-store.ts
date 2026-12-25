@@ -3,6 +3,7 @@ import type { apply as applyDomain } from '@deepseek-ai/dsh-storage-domain'
 import manifest from '../../../package.json' with { type: 'json' }
 import { openNativeDomain } from './native-domain.ts'
 import { PROFILE_GATE, STORE_OPEN } from './profile-store-lock.ts'
+import { preservation } from './set-aside-record.ts'
 import type { StoreReadiness } from './store-readiness.ts'
 import { initializeStoreState } from './store-state.ts'
 
@@ -32,13 +33,15 @@ export function activatePrivateStore(
     const fresh = gate.takeFreshness()
     const lifetime = new AbortController()
     const stopped = (): boolean => lifetime.signal.aborted
-    const opening = openNativeDomain(facility, (detail) => {
+    const report = (detail: object) => {
       logger.warn('Private store %o', detail)
-    })
+    }
+    const opening = openNativeDomain(facility, report)
     const startup = (async () => {
       const store = await opening
       try {
         if (stopped()) return
+        preservation.inspect(store.table('set_aside_records'), report)
         const generation = await initializeStoreState(
           store.table('store_state'),
           { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },

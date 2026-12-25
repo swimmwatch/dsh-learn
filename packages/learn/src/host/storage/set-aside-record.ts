@@ -1,6 +1,11 @@
 import { z } from 'zod'
 
-import type { OccupiedRecord, UnreadableRecord } from './record-envelope.ts'
+import {
+  classifyRecord,
+  type OccupiedRecord,
+  type RecordContract,
+  type UnreadableRecord,
+} from './record-envelope.ts'
 import { recordId, recordTimestamp } from './record-formats.ts'
 import { dependentRecordError } from './record-read-errors.ts'
 import { putConfirmed, readConfirmed } from './store-write-errors.ts'
@@ -13,8 +18,27 @@ const preserved = z.strictObject({
   problem: z.literal('damaged'),
   at: recordTimestamp,
 })
+const contract: RecordContract<z.infer<typeof preserved>> = {
+  version: 1,
+  parse(key, data) {
+    const parsed = preserved.safeParse(data)
+    if (parsed.success && parsed.data.setAsideId === key && parsed.data.table === 'last_places')
+      return parsed.data
+  },
+  ownerOf: ({ key }) => key,
+}
 
 export const preservation = {
+  inspect(rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) {
+    const table = 'set_aside_records'
+    for (const [key, raw] of rows.entries()) {
+      if (!recordId.safeParse(key).success) report({ table, problem: 'damaged' })
+      else {
+        const record = classifyRecord(key, raw, contract)
+        if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
+      }
+    }
+  },
   requiredTime(
     { table, key, courseId }: { table: string; key: string; courseId: string },
     previous: OccupiedRecord<unknown> | undefined,
@@ -37,6 +61,6 @@ export const preservation = {
     if (!preserved.safeParse(data).success) throw new TypeError('Invalid preserved record')
     if (readConfirmed(() => rows.get(setAsideId)) !== undefined)
       throw new TypeError('Cannot overwrite a preserved record')
-    await putConfirmed(() => rows.put(setAsideId, { v: 1, owner, data }))
+    await putConfirmed(() => rows.put(setAsideId, { v: contract.version, owner, data }))
   },
 }

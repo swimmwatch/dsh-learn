@@ -90,16 +90,24 @@ async function diagnosticsAfterNonJsonRow(
 }
 
 const courseId = '12345678-1234-4234-8234-123456789abc'
-for (const [table, key] of [
-  ['courses', 'broken-fixture-row'],
-  ['plan_versions', `${courseId}/1`],
-  ['step_contents', `${courseId}/12345678-1234-4234-8234-123456789abd/1/0`],
+for (const [table, key, known] of [
+  ['courses', 'broken-fixture-row', false],
+  ['courses', courseId, true],
+  ['plan_versions', courseId, false],
+  ['plan_versions', `${courseId}/1`, true],
+  ['step_contents', `${courseId}/12345678-1234-4234-8234-123456789abd/1/0`, true],
+  ['last_places', courseId, true],
+  ['set_aside_records', courseId, true],
+  ['store_state', 'profile', true],
+  ['store_state', courseId, false],
 ] as const) {
-  test(`reports a non-JSON SQLite ${table} row as not-open without its payload`, async ({
+  test(`reports a non-JSON SQLite ${table} row (${known ? 'known' : 'unknown'} key) without its payload`, async ({
     onTestFinished,
   }) => {
     const diagnostics = await diagnosticsAfterNonJsonRow(table, key, onTestFinished)
-    expect(diagnostics).toStrictEqual([{ problem: 'malformed-medium', table, key }])
+    expect(diagnostics).toStrictEqual([
+      known ? { problem: 'malformed-medium', table, key } : { problem: 'malformed-medium' },
+    ])
   })
 }
 
@@ -111,8 +119,8 @@ test('omits unsafe or unmatched row locations from opening diagnostics', async (
     "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key '12345678-1234-4234-8234-123456789abc/01'",
     "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key '12345678-1234-4234-8234-123456789abc/1/2'",
     "kv unit 'dsh_learn' holds unparsable JSON at table 'constructor' key 'fixture'",
-    "kv unit 'other' holds unparsable JSON at table 'courses' key 'fixture'",
-    "kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key 'fixture'\n",
+    `kv unit 'other' holds unparsable JSON at table 'courses' key '${courseId}'`,
+    `kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key '${courseId}'\n`,
     null,
   ]
   for (const message of messages) {
