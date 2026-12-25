@@ -7,16 +7,21 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { satisfies, subset } from 'semver'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 
+import * as sourceHost from '../../packages/learn/src/host/index.ts'
+import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
+import { packageProblems, readArchive } from '../../scripts/package-check/archive.ts'
 import { BETTER_SIDEBAR_SPEC, DSH_VERSION } from '../../scripts/stand/layout.ts'
 
 const root = new URL('../../', import.meta.url)
@@ -159,10 +164,120 @@ test('the package uses one package manager with a lockfile', () => {
   assert.ok(!existsSync(new URL('yarn.lock', root)))
 })
 
-test('the bundle patch inserts one row named after the package', () => {
-  const patch = read(manifest.dsh.bundle.patch, plugin)
-  assert.match(patch, /^- insert:\n {4}- id: dsh-learn\n {6}name: dsh-learn\n$/)
-  assert.equal(manifest.name, 'dsh-learn')
+test('the archive ships only the private, lock-gated native SQLite route', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-learn-archive-'))
+  try {
+    const pnpm = process.env.npm_execpath
+    assert.ok(pnpm)
+    execFileSync(process.execPath, [pnpm, 'pack', '--pack-destination', directory], { cwd: plugin })
+    const packed = readdirSync(directory).find((file) => file.endsWith('.tgz'))
+    assert.ok(packed)
+    const archive = readArchive(readFileSync(join(directory, packed)))
+    assert.deepEqual(packageProblems(archive), [])
+    const patch = archive.get('cordis.patch.yml')?.toString('utf8')
+    assert.ok(patch)
+    assert.equal(
+      patch,
+      `- insert:
+    - id: dsh-learn-private
+      name: cordis:group
+      group: true
+      isolate:
+        storage: true
+        storageDomain: true
+        storage.backend.sqlite: true
+      config:
+        - id: dsh-learn
+          name: dsh-learn
+        - id: storage
+          name: '@deepseek-ai/dsh-storage'
+        - id: sqlite
+          name: '@deepseek-ai/dsh-storage-sqlite'
+          inject: [dshLearnProfileStoreLock]
+          config: !!js ctx.dshLearnProfileStoreLock.sqliteConfig()
+        - id: domain
+          name: '@deepseek-ai/dsh-storage-domain'
+          config:
+            backend: sqlite
+`,
+    )
+    const metadata = archive.get('package.json')?.toString('utf8')
+    assert.ok(metadata)
+    const { dependencies } = JSON.parse(metadata) as { dependencies: Record<string, string> }
+    assert.equal(dependencies['@deepseek-ai/dsh-storage-sqlite'], '0.3.0-rc.4')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test('native SQLite opens only with the Learn lock and preserves pre-open evidence once', async () => {
+  type Context = Parameters<typeof sourceHost.apply>[0]
+  type CordisPlugin = Parameters<Context['plugin']>[0]
+  type Gate = {
+    sqliteConfig(): { path: string }
+    takeFreshness(): boolean
+  }
+  const requireLearn = createRequire(new URL('package.json', plugin))
+  const sqliteUrl = pathToFileURL(requireLearn.resolve('@deepseek-ai/dsh-storage-sqlite'))
+  const requireSqlite = createRequire(sqliteUrl)
+  const cordis = pathToFileURL(requireSqlite.resolve('@deepseek-ai/cordis')).href
+  const storageUrl = pathToFileURL(requireSqlite.resolve('@deepseek-ai/dsh-storage')).href
+  const { Context } = (await import(cordis)) as { Context: new () => Context }
+  const { default: storage } = (await import(storageUrl)) as { default: CordisPlugin }
+  const sqlite = (await import(sqliteUrl.href)) as CordisPlugin
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh SQLite профиль ')))
+  const gateKey = 'dshLearnProfileStoreLock'
+  const backend = 'storage.backend.sqlite'
+  const root = new Context()
+  root.provide(backend, 'foreign backend')
+  try {
+    for (const blocked of [true, false]) {
+      const name = blocked ? 'blocked' : 'holder'
+      const dir = join(home, 'profiles', name)
+      const path = join(dir, 'dsh-learn', 'courses.sqlite')
+      mkdirSync(join(dir, 'dsh-learn'), { recursive: true })
+      const incumbent = blocked ? await tryAcquireProfileLock(path) : undefined
+      if (incumbent) assert.equal(incumbent.status, 'acquired')
+      const ctx = root.isolate('storage').isolate(backend).isolate('profileContext')
+      ctx.provide('profileContext', { home, name, dir })
+      const hub = ctx.plugin(storage)
+      const consumer = ctx.inject([gateKey, 'storage'], (child) => {
+        const gate = child.get(gateKey) as Gate
+        child.plugin(sqlite, gate.sqliteConfig())
+      })
+      const learn = ctx.plugin(sourceHost)
+      let gate: Gate | undefined
+      try {
+        await learn
+        assert.ok(ctx.get('dshLearn'))
+        if (blocked) {
+          const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+          assert.equal(await readiness.wait(), 'not-open')
+          assert.equal(ctx.get(backend), undefined)
+          for (const suffix of ['', '-wal', '-shm', '-journal'])
+            assert.ok(!existsSync(path + suffix))
+        } else {
+          await vi.waitFor(() => {
+            assert.ok(ctx.get(backend))
+            assert.equal(readFileSync(path).subarray(0, 16).toString('ascii'), 'SQLite format 3\0')
+          })
+          gate = ctx.get(gateKey) as Gate
+          assert.deepEqual(gate.sqliteConfig(), { path })
+          assert.equal(gate.takeFreshness(), true)
+          assert.equal(gate.takeFreshness(), false)
+        }
+        assert.equal(root.get(backend), 'foreign backend')
+      } finally {
+        await learn.dispose()
+        await consumer.dispose()
+        await hub.dispose()
+        if (incumbent?.status === 'acquired') await incumbent.release()
+      }
+      if (gate) assert.throws(() => gate.sqliteConfig(), /gate is closed/)
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 test('the product declares its Host, public types, Web client and bundle metadata', () => {

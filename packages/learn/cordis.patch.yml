@@ -1,3 +1,21 @@
 - insert:
-    - id: dsh-learn
-      name: dsh-learn
+    - id: dsh-learn-private
+      name: cordis:group
+      group: true
+      isolate:
+        storage: true
+        storageDomain: true
+        storage.backend.sqlite: true
+      config:
+        - id: dsh-learn
+          name: dsh-learn
+        - id: storage
+          name: '@deepseek-ai/dsh-storage'
+        - id: sqlite
+          name: '@deepseek-ai/dsh-storage-sqlite'
+          inject: [dshLearnProfileStoreLock]
+          config: !!js ctx.dshLearnProfileStoreLock.sqliteConfig()
+        - id: domain
+          name: '@deepseek-ai/dsh-storage-domain'
+          config:
+            backend: sqlite

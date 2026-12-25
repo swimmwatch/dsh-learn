@@ -47,6 +47,7 @@
     }
   },
   "dependencies": {
+    "@deepseek-ai/dsh-storage-sqlite": "0.3.0-rc.4",
     "fs-native-extensions": "1.6.0",
     "zod": "4.6.6"
   }

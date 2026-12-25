@@ -1,14 +1,10 @@
-import {
-  type TypertHostContextResolver,
-  TypertRemoteService,
-} from '@deepseek-ai/dsh-typert-protocol'
+import type { apply as applySqlite, Config as SqliteConfig } from '@deepseek-ai/dsh-storage-sqlite'
+import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
 import { acquireProfileStore, PROFILE_GATE, STORE_OPEN } from './storage/profile-store-lock.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
-type Context = NonNullable<Awaited<ReturnType<TypertHostContextResolver>>>
-
-/** Host half of DSH Learn. The Web client half owns the panel. */
+type Context = Parameters<typeof applySqlite>[0]
 export const name = 'dsh-learn'
 
 class DshLearnService extends TypertRemoteService {
@@ -30,11 +26,21 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
       const profile: unknown = ctx.get('profileContext')
       const contended = await acquireProfileStore(profile, (databasePath, takeFresh, unlock) => {
         let failed = false
+        let fresh: boolean | undefined
         const release = ctx.effect(() => unlock)
         const gateActive = (): boolean => !failed && ctx.get(PROFILE_GATE) === provider
         const provider = {
           databasePath,
-          takeFreshness: () => gateActive() && takeFresh(),
+          sqliteConfig(): SqliteConfig {
+            if (!gateActive()) throw new Error('Private store gate is closed')
+            fresh ??= takeFresh()
+            return { path: databasePath }
+          },
+          takeFreshness() {
+            const observed = gateActive() && (fresh ?? takeFresh())
+            fresh = undefined
+            return observed
+          },
           fail() {
             failed = true
             readiness.report('not-open')
@@ -50,9 +56,7 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
       readiness.report('not-open')
     }
   }
-  readiness.attempt = () => {
-    startup = attempt()
-  }
+  readiness.attempt = () => void (startup = attempt())
   readiness.attempt()
 }
 /** @param ctx - owning Host context; private storage is optional. */
