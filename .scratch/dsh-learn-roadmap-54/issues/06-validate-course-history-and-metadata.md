@@ -6,7 +6,7 @@
 
 **Group:** 4 (parallel with 04; no edits to its owners).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,5 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] Full values validate; missing/foreign/extra fields and ownership or key mismatch fail, including invalid shape in change variants and an invalid file role/audience or relative path.
-- [ ] Check the same-record change invariants; leave cross-record consistency, file access and publication to their owners. No filesystem operation derives from a file metadata record.
+- [x] Full values validate; missing/foreign/extra fields and ownership or key mismatch fail, including invalid shape in change variants and an invalid file role/audience or relative path.
+- [x] Check the same-record change invariants; leave cross-record consistency, file access and publication to their owners. No filesystem operation derives from a file metadata record.
+
+## Comments
+
+- 2026-12-25 UTC — Implemented in `4325a2cd3b2b8e5288e3be7df61ca14917a70d95`, 299 lines across six files. Reused the existing validators through named exports at their owner rather than creating duplicate validators. The effective-change finding was fixed in [30](30-fix-plan-and-history-invariants.md). The nonblocking Windows filename note remains with the file-owning work; the metadata parser performs no filesystem operation.

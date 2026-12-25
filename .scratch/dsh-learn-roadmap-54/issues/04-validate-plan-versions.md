@@ -6,7 +6,7 @@
 
 **Group:** 4 (parallel with 06).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,5 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] The full plan, nested modules, course defaults and source versions validate against their contracted keys and fields. Check same-record uniqueness, weights, point totals, workload, execution needs and source locator variants without coercion.
-- [ ] Reject missing, foreign and extra fields and mismatched course or version keys. Keeping plan snapshots does not publish a plan or assign any new authority to its proposed values.
+- [x] The full plan, nested modules, course defaults and source versions validate against their contracted keys and fields. Check same-record uniqueness, weights, point totals, workload, execution needs and source locator variants without coercion.
+- [x] Reject missing, foreign and extra fields and mismatched course or version keys. Keeping plan snapshots does not publish a plan or assign any new authority to its proposed values.
+
+## Comments
+
+- 2026-12-25 UTC — Implemented in `5b4961565860bc0347edf60770ecaf0a67154a6c`. The 42 original tests brought the diff to 300 lines in five files. Spec's later-version flag finding was fixed and verified in [30](30-fix-plan-and-history-invariants.md). No cross-record draft check or publication.
