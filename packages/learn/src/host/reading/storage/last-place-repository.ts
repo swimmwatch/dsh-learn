@@ -1,36 +1,41 @@
 import type { openNativeDomain } from '../../storage/native-domain.ts'
+import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordId } from '../../storage/record-formats.ts'
-import { createRecordReader } from '../../storage/record-reader.ts'
+import type { createRecordReader } from '../../storage/record-reader.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { LastPlace, LastPlaceRepository } from '../service/last-place.ts'
 import { parseLastPlaceRecord } from './last-place-record.ts'
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
 
+export const lastPlaceContract = {
+  version: 1,
+  parse: parseLastPlaceRecord,
+  ownerOf: (place: LastPlace) => place.courseId,
+  ownerFromKey: (key: string) => (recordId.safeParse(key).success ? key : undefined),
+}
+
 /**
- * @param store The native store for this read snapshot, if it opened.
+ * @param store The native store, if it opened.
  * @param report The private sink for metadata-only diagnostics.
- * @returns The feature repository over the classified snapshot.
+ * @returns The feature repository over native acknowledged state.
  */
 export function createLastPlaceRepository(
   store: Store | undefined,
   report: Parameters<typeof createRecordReader>[3],
 ): LastPlaceRepository {
   if (!store) return { read: () => ({ kind: 'unavailable', reason: 'not-open' }) }
-  const reader = createRecordReader<LastPlace>(
-    'last_places',
-    store.table('last_places'),
-    {
-      version: 1,
-      parse: parseLastPlaceRecord,
-      ownerOf: (place) => place.courseId,
-      ownerFromKey: (key) => (recordId.safeParse(key).success ? key : undefined),
-    },
-    report,
-  )
+  const table = 'last_places'
+  const rows = readConfirmed(() => store.table(table))
+  for (const [key, raw] of readConfirmed(() => rows.entries())) {
+    const record = classifyRecord(key, raw, lastPlaceContract)
+    if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
+  }
   return {
     read(courseId) {
-      const record = reader.read(courseId)
-      if (record.kind === 'missing') return { kind: 'missing' }
+      const raw = readConfirmed(() => rows.get(courseId))
+      if (raw === undefined) return { kind: 'missing' }
+      const record = classifyRecord(courseId, raw, lastPlaceContract)
       if (record.kind === 'readable') return { kind: 'readable', value: record.data }
       return record.problem === 'damaged'
         ? { kind: 'record-damaged' }

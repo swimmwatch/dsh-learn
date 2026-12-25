@@ -9,7 +9,7 @@ import { expect, test, vi } from 'vitest'
 import { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
 import { createLastPlaceRepository } from '../../packages/learn/src/host/reading/storage/last-place-repository.ts'
 import {
-  createLastPlaceStorage,
+  createLastPlaceTransactions,
   writeLastPlace,
 } from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
@@ -37,10 +37,10 @@ const readFailed = { code: 'dsh-learn/storage-unavailable', details: { reason: '
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
 
 function lastPlaceStorage(store: Store) {
-  return createLastPlaceStorage(
-    createRecordWriter(store, current, () => []),
-    createLastPlaceRepository(store, vi.fn()),
-  )
+  return {
+    repository: createLastPlaceRepository(store, vi.fn()),
+    transactions: createLastPlaceTransactions(createRecordWriter(store, current, () => [])),
+  }
 }
 
 interface FixtureUnit {
@@ -105,10 +105,6 @@ test('distinguishes missing, damaged and newer last places without modifying row
     (store) => {
       const report = vi.fn()
       const repository = createLastPlaceRepository(store, report)
-      expect(repository.read(stepId)).toStrictEqual({ kind: 'missing' })
-      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
-      expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
-      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
       expect(report.mock.calls).toHaveLength(3)
       expect(report.mock.calls).toContainEqual([
         { table: 'last_places', key: courseId, problem: 'damaged' },
@@ -119,6 +115,12 @@ test('distinguishes missing, damaged and newer last places without modifying row
       expect(report.mock.calls).toContainEqual([
         { table: 'last_places', key: newerId, problem: 'newer-version' },
       ])
+      expect(repository.read(stepId)).toStrictEqual({ kind: 'missing' })
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
+      expect(report.mock.calls).toHaveLength(3)
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
       expect(store.table('last_places').get(invalidKey)).toStrictEqual(raw)
       expect(store.table('last_places').get(newerId)).toStrictEqual(newer)
@@ -185,30 +187,30 @@ test('confirms the native deciding put despite late abort and observer failure',
   const later = { ...data, courseId: stepId, openedAt: at }
   await reopen(
     async (store, ctx) => {
+      const abort = new AbortController()
       const observed = vi.fn()
       const unsubscribe = ctx.on('domain/changed', (change) => {
         if (change.table !== 'last_places') return
         observed(change)
+        abort.abort()
         throw new Error('Fixture observer failure')
       })
       const rows = store.table('last_places')
       const put = rows.put.bind(rows)
-      const entered = Promise.withResolvers<undefined>()
+      const acknowledged = Promise.withResolvers<undefined>()
       const release = Promise.withResolvers<undefined>()
       const deciding = vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
-        entered.resolve(undefined)
-        await release.promise
         await put(...args)
+        acknowledged.resolve(undefined)
+        await release.promise
       })
       const { repository, transactions } = lastPlaceStorage(store)
       const service = new LastPlaceService(repository, transactions)
-      const abort = new AbortController()
       const saving = service.replace(data, at, abort.signal)
       try {
-        await Promise.race([entered.promise, saving])
+        await Promise.race([acknowledged.promise, saving])
+        expect(abort.signal.aborted).toBe(true)
         expect(await Promise.race([saving, Promise.resolve('pending')])).toBe('pending')
-        expect(observed).not.toHaveBeenCalled()
-        abort.abort()
       } finally {
         release.resolve(undefined)
         try {
@@ -226,6 +228,7 @@ test('confirms the native deciding put despite late abort and observer failure',
         value,
       })
       expect(deciding).toHaveBeenCalledTimes(1)
+      expect(service.read(courseId)).toStrictEqual({ kind: 'readable', value: data })
       await expect(service.replace(later)).resolves.toStrictEqual({ kind: 'confirmed' })
     },
     (store) => {
