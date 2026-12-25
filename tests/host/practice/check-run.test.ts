@@ -174,7 +174,9 @@ it.each([false, true])('preserves a failed create with stop requested=%s', async
   if (stop) expect(runner.stop(owned.runId)).toBe(true)
   create.reject(new Error('Creation failed'))
   expect(await run).toEqual({
-    outcome: stop ? { kind: 'stopped' } : { kind: 'failed', reason: 'container-not-started' },
+    outcome: stop
+      ? { kind: 'stopped' }
+      : { kind: 'failed', reason: 'container-not-started', detail: 'No start' },
     failures: [],
   })
   for (const action of [start, driver.stop, driver.remove]) expect(action).not.toHaveBeenCalled()

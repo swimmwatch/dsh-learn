@@ -17,7 +17,7 @@ type Request = Readonly<{
   files: readonly CheckFile[]
   ceilings?: CheckCeilings
 }>
-const NOT_STARTED = { kind: 'failed', reason: 'container-not-started' } as const
+const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
 const INVALID = { ...NOT_STARTED, detail: 'Bad input' }
 export const checkRunner = (driver: DockerReportDriver, installationId: string) => {
   const idleCreate = () => Promise.reject(new Error('No active check'))
