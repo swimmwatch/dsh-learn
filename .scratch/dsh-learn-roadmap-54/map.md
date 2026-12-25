@@ -19,6 +19,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 2 | [07](issues/07-compose-private-store.md), [12](issues/12-validate-last-place.md); then targeted correction [27](issues/27-fix-private-store-review-regressions.md) | Resolved: native lock gate, profile isolation, readiness and first consuming schema. Targeted findings and the final shutdown regression were verified. |
 | 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md); review correction [28](issues/28-fix-native-sqlite-activation.md) | Resolved: packed native backend behind its private gate and strict authoritative course record. Remount and alias regressions passed. |
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md); review correction [30](issues/30-fix-plan-and-history-invariants.md) | Resolved: strict plan, history and metadata validation, including first-plan and effective-change regressions. |
+| After 4, before 5 | Proposed [29](issues/29-adapt-agent-guidance.md) | Documentation-only gate from the owner's 11:35 UTC decision. Dot reads the plan directly before implementation or Group 5; no change to the numbered group sequence. |
 | 5 | [05](issues/05-validate-published-lessons.md) | Strict published lesson records, reusing the plan's source/reference schema. |
 | 6 | [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. |
 | 7 | [09](issues/09-fence-unknown-generations.md) | Generation initialization, refusal and regression contract. |
@@ -45,6 +46,8 @@ Task 60 owns physical course files, multi-record publication, recovery and clean
 ## Adaptation register
 
 The owner's 2026-12-25 08:32:51 and 08:33:34 UTC corrections require one tracked owner per mechanism. Each link below leads to the result to verify and the immutable source sections. The two private source trees and the exact open PR head were checked for accessibility; design findings are attributed to Dot's direct source inspection. The pinned references substantiate the adaptation; implementation uses the ticket's bounded inputs and the installed DSH API, not full reference files or copied code.
+
+The owner's 11:35 UTC correction adds [agent guidance and a source matrix](issues/29-adapt-agent-guidance.md) for every disposition below. Deferred mechanisms keep their existing owners and do not become runtime work in Task 54.
 
 | Mechanism | Ticket | Disposition and evidence |
 | --- | --- | --- |
