@@ -4,7 +4,7 @@
 
 **Blocked by:** Integration of 02A (`b4034a5`), bounded evidence from [02](02-runner-outcomes.md). Does not wait for original 02 to close.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -26,3 +26,7 @@
 - [ ] Return the contract's pinned Python and TypeScript phase, source, solution text and test failure kind, with control codes and container paths removed; exclude scoring, display and attempt logic.
 - [ ] Run fixed assertions over all 46 archived cases through the common outcome path. Include compile/load distinction, exception versus wrong answer, early exit and the precedence of limits over a report.
 - [ ] Retain 02A's validation and precedence tests. A profile not yet implemented cannot yield a finished verdict; use one bounded-evidence path for ticket 16.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `8e5a734` and the TypeScript path-attribution regression: all 46 archived Python and TypeScript cases pass on the shared bounded outcome path. See [final check and reviews](../map.md#group-1-verification-and-review).

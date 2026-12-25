@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -39,3 +39,4 @@ This file retains the original acceptance criteria; do not reimplement it as one
 ## Comments
 
 - 2026-12-25 UTC — Decided by Dot: retain green 01A as local evidence; split only the remainder into 13 and 14, both blocked by integration of 01A. Leave 01 claimed until all original criteria pass in group 1.
+- 2026-12-25 UTC — Resolved after 01A, 13, 14 and 17 passed together: authenticated native status, bounded JSON, private fallback and handoff, and one owned listener lifecycle. The final group check and targeted reviews are recorded in [the plan](../map.md#group-1-verification-and-review).

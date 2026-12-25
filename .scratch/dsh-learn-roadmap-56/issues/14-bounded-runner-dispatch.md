@@ -4,7 +4,7 @@
 
 **Blocked by:** Integration of 01A (`7478a57`), the authenticated listener from [01](01-local-status.md). Does not wait for original 01 to close or for 13.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,7 @@
 - [ ] The same listener dispatches only the contract's change requests to a supplied fake handler after authentication. Missing or wrong authentication and unrelated routes do not invoke it; `/v1/status` retains its existing body and auth rules.
 - [ ] Strict UTF-8/JSON rejects malformed content with typed `400`; the existing 16 MiB byte limit gives typed `413` on overflow without reading or retaining unbounded data. Test the limit and a streamed overflow, not only a declared length.
 - [ ] Replies do not disclose the received body or credential. Native IPC regressions use fake values only; no new API, test-only production route, DSH or Docker.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `64b088d` and the final IPC corrections: one authenticated listener, strict UTF-8/JSON, typed `400`/`413` and bounded replies without echoing raw input or credentials. See [final check and reviews](../map.md#group-1-verification-and-review).

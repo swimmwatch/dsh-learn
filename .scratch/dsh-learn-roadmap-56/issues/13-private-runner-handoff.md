@@ -4,7 +4,7 @@
 
 **Blocked by:** Integration of 01A (`7478a57`), the status listener, address validation and private receiver from [01](01-local-status.md). Does not wait for original 01 to close or for 14.
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -33,3 +33,4 @@ The passing local slice `be3c147` is 282 changed lines in the four planned files
 ## Comments
 
 - 2026-12-25 UTC — Decided by Dot: retain the tested slice; split only its remaining listener wiring and lifecycle tests to 17. Do not expand 13's file or line budget or overwrite 14's listener work.
+- 2026-12-25 UTC — Resolved after [17](17-owned-listener-lifecycle.md) used the same owned fallback in the real local listener and verified cleanup on stop and bind failure. The inherited channel was tested with a fake credential and disposable Node child. See [final check and reviews](../map.md#group-1-verification-and-review).

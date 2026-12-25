@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,7 @@
 - [ ] A substituted Docker inventory with owned and foreign objects shows exact identity and installation marks are required; similar names and unmarked containers, images, volumes or directories are not removed.
 - [ ] Cleanup can repeat safely when owned objects are already gone. A cleanup error is observable as technical evidence but does not replace the supplied check outcome.
 - [ ] Restart reconciliation does not rerun an interrupted check or treat exit status as its lost result. Stop and clean an owned check if its prior bound and result collection cannot be restored.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `1fbfd61` and the review regression: the substituted adapter rechecks exact ownership at each stop/remove, preserves the result on cleanup failure, and never replays a check. See [final check and reviews](../map.md#group-1-verification-and-review).

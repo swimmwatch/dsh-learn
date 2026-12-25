@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -39,3 +39,4 @@ This file retains the original acceptance criteria and planned write set for com
 ## Comments
 
 - 2026-12-25 UTC — Decided by Dot: retain green 02A as local evidence; 15 extends it with Python and TypeScript, then 16 uses the same common normalisation for Go. Leave 02 claimed until all original criteria pass in group 1.
+- 2026-12-25 UTC — Resolved after 02A, 15 and 16 passed together: 79 archived cases through the common bounded outcome path, including limit priority, full TypeScript path removal and Go's missing tests. See [final check and reviews](../map.md#group-1-verification-and-review).

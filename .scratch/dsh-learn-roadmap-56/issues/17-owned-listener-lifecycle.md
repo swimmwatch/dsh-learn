@@ -4,7 +4,7 @@
 
 **Blocked by:** Integration of 13's exact tested slice `be3c147` and [14](14-bounded-runner-dispatch.md) (the same listener file), plus Dot's direct approval of this revision. Do not wait for 13's status to be resolved or for 15/16.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -26,3 +26,7 @@
 - [ ] An overlong default Unix address starts the real authenticated listener using 13's private fallback. With fake credentials the status client can read it; the same listener retains 14's dispatch, no network listener, no extra route and no Windows runtime claim.
 - [ ] Stop closes the listener before releasing its owned path. A bind failure releases only the prepared owned path. Test both outcomes and verify unrelated paths remain; no second allocator or cleanup owner.
 - [ ] Tests use only fake credentials and show no secret in errors, logs or replies. Run the existing IPC regressions and full `pnpm run check` without changing coverage floors or using DSH, Docker or a stand.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `cca07ee` and the final single-allocator correction: the real Unix listener uses the owned fallback, waits for close before cleanup, and preserves unrelated paths and listener on bind failure. Windows runtime verification is not claimed. See [final check and reviews](../map.md#group-1-verification-and-review).
