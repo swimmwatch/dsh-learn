@@ -436,6 +436,49 @@ test.each([false, true])(
   },
 )
 
+test('skips diagnostics without changing native outcomes when correlation generation throws', async () => {
+  const updated = { ...data, openedAt: at }
+  const failure = new Error('Fixture correlation unavailable')
+  const refusal = new Error('Fixture preparation refused')
+  await reopen(
+    async (store, ctx) => {
+      const rows = store.table('last_places')
+      await rows.put(courseId, value)
+      const { logger, logs, stop } = captureWriteLogs(ctx, false)
+      const put = vi.spyOn(rows, 'put')
+      const uuid = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => {
+        throw failure
+      })
+      try {
+        const writer = createRecordWriter(store, current, () => [])
+        const transactions = createLastPlaceTransactions(writer, logger)
+        const prepare = vi.fn(() => ({ value: updated, preserveAt: undefined }))
+        await expect(transactions.within(prepare, AbortSignal.abort())).resolves.toStrictEqual({
+          kind: 'cancelled',
+        })
+        expect(prepare).not.toHaveBeenCalled()
+        await expect(
+          transactions.within(() => {
+            throw refusal
+          }),
+        ).rejects.toBe(refusal)
+        await expect(transactions.within(prepare)).resolves.toStrictEqual({ kind: 'confirmed' })
+        expect(uuid).toHaveBeenCalledTimes(3)
+        expect(put).toHaveBeenCalledTimes(1)
+        expect(logs).toStrictEqual([])
+      } finally {
+        uuid.mockRestore()
+        put.mockRestore()
+        await stop()
+      }
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual({ ...value, data: updated })
+      expect(store.table('set_aside_records').size).toBe(0)
+    },
+  )
+})
+
 test.each([
   { ordered: ['set_aside_records'], unknown: false },
   { ordered: ['set_aside_records', 'last_places'], unknown: false },

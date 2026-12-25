@@ -4,9 +4,8 @@ import type { TransactionManager } from '../service/last-place.ts'
 import { lastPlaceContract as contract } from './last-place-repository.ts'
 
 type WriteState = 'started' | 'confirmed' | 'cancelled' | 'refused' | 'unknown-state'
-type WriteLogger = {
-  info(format: string, metadata: { correlation: string; state: WriteState }): void
-}
+type WriteDiagnostic = { correlation: string; state: WriteState }
+type WriteLogger = { info(format: string, metadata: WriteDiagnostic): void }
 
 /**
  * @param writer The guarded writer for this store.
@@ -41,12 +40,13 @@ export function createLastPlaceTransactions(
 ): TransactionManager {
   return {
     async within(prepare, signal) {
-      const correlation = logger && globalThis.crypto.randomUUID()
+      let correlation: string | undefined
       const log = (state: WriteState) => {
         try {
+          if (logger && state === 'started') correlation = globalThis.crypto.randomUUID()
           if (logger && correlation) logger.info('Last-place write %o', { correlation, state })
         } catch {
-          // A diagnostic sink cannot decide the outcome of a write.
+          // Neither preparing nor emitting a diagnostic can decide a write outcome.
         }
       }
       log('started')
