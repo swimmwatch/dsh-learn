@@ -44,7 +44,7 @@ export const prove = async (runner: Runner, language: RunnerLanguage, signal: Ab
   return checks
 }
 
-export const trackProof = (invalidateProfiles: () => void) => {
+export const trackProof = (profiles: { clear(): void }) => {
   let version: string | null = null
   let generation = 0
   let proof: IsolationProof | null = null
@@ -55,7 +55,7 @@ export const trackProof = (invalidateProfiles: () => void) => {
         version = next
         generation++
         proof = null
-        invalidateProfiles()
+        profiles.clear()
       }
       return proof
     },

@@ -25,28 +25,28 @@ export const dockerCheckCleanup = (
     await command(['container', 'rm', id])
     if (await listed(id)) throw new Error('Unconfirmed Docker check removal')
   }
+  const stopCandidate = async (target: ObjectRef) => {
+    const before = await readOwned(target)
+    if (before?.state.status !== 'created') return before
+    // A created snapshot does not fence start; Moby serializes start with removal.
+    try {
+      await removeExact(before.container.id)
+    } catch (error) {
+      const after = await readOwned(target)
+      if (after?.state.status === 'created') throw error
+      return after
+    }
+  }
   return {
     async inspect(target) {
       const observed = await readOwned(target, true)
       if (!observed) return
-      const {
-        container,
-        state: { dockerExposure },
-      } = observed
-      return dockerExposure ? { ...container, dockerExposure } : container
+      const { dockerExposure } = observed.state
+      return dockerExposure ? { ...observed.container, dockerExposure } : observed.container
     },
     async stop(expected) {
       if (expected.installationId !== installationId) return
-      let before = await readOwned(expected)
-      if (before?.state.status === 'created') {
-        // Moby serializes start with removal. A created snapshot alone does not fence start.
-        try {
-          return await removeExact(before.container.id)
-        } catch (error) {
-          before = await readOwned(expected)
-          if (before?.state.status === 'created') throw error
-        }
-      }
+      const before = await stopCandidate(expected)
       if (!before?.state.running) return
       const { container, state } = before
       const fixture = fixedDeadlineFixture(state.stopEvidence, container.runId)

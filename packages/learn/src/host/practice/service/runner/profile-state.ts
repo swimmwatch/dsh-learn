@@ -15,7 +15,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readDockerEngine>>
   let selected: { pin: Pin; version: string; arch: unknown; admitted: number }
   const profiles = new Map<string, RunnerProfile>()
-  const { observe: readProof, current, record, generation } = trackProof(() => profiles.clear())
+  const { observe: readProof, current, record, generation } = trackProof(profiles)
   const readEngine = async () => {
     const observed = await readDockerEngine(options.callDocker)
     readProof(observed?.version ?? null, observed?.os === 'linux')

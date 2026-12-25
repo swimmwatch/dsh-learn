@@ -10,19 +10,13 @@ const unixSocket = /^unix:\/\/\/(?!\/)[^\s\p{Cc}?#]+$/u
 let endpoint: string | undefined
 let selection: Promise<void> | undefined
 
-const prepareLocalDocker = (read: (args: string[]) => Promise<string>) => {
-  if (endpoint) return Promise.resolve()
-  selection ??= read(['context', 'inspect', '--format', endpointFormat])
-    .then((raw) => {
-      const host: unknown = JSON.parse(raw)
-      if (typeof host !== 'string' || !unixSocket.test(host))
-        throw new Error('Local Docker socket is unavailable')
-      endpoint = host
-    })
-    .finally(() => {
-      selection = undefined
-    })
-  return selection
+const readLocalDocker = async (file: string) => {
+  const inspect = ['context', 'inspect', '--format', endpointFormat]
+  const { stdout } = await exec(file, inspect, { ...options, timeout: 200 })
+  const host: unknown = JSON.parse(stdout)
+  if (typeof host !== 'string' || !unixSocket.test(host))
+    throw new Error('Local Docker socket is unavailable')
+  endpoint = host
 }
 
 export const localDockerArgs = (args: string[]) => {
@@ -32,8 +26,11 @@ export const localDockerArgs = (args: string[]) => {
 }
 
 export const dockerCall = async (file: string, args: string[]) => {
-  await prepareLocalDocker(
-    async (inspect) => (await exec(file, inspect, { ...options, timeout: 200 })).stdout,
-  )
+  if (!endpoint) {
+    selection ??= readLocalDocker(file).finally(() => {
+      selection = undefined
+    })
+    await selection
+  }
   return (await exec(file, localDockerArgs(args), options)).stdout
 }
