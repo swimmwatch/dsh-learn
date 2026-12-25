@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { boundaryFixture } from './boundary-fixture.ts'
 import type { checkOutput } from './check-output.ts'
 import { CHECK_PATHS } from './container-settings.ts'
@@ -5,7 +7,6 @@ import { REPORT_FRAME } from './docker-engine.ts'
 import { ipcFixture, ipcWritable } from './ipc-fixture.ts'
 import type { State } from './proof-evidence.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
-
 const CGROUP = `effective() { awk -v expected="$2" -v peak="$3" 'NR == 1 && NF == 1 && $1 ~ /^([0-9]+|max)$/ {
     state = $1 != "max" && (peak ? $1 > 0 && $1 <= expected : $1 == expected) ? "observed" : "contrary"
   } END { print NR == 1 && state ? state : "unavailable" }' "/sys/fs/cgroup/$1" 2>/dev/null || echo unavailable; }
@@ -41,8 +42,7 @@ if [ "$filesystem" = observed ]; then
         disk = $2*$3 == bytes ? "observed" : "contrary"; files = $4 == inodes ? "observed" : "contrary" }
       END { print NR == 1 && disk ? disk " " files : "unavailable unavailable" }')
     disk=$(combine "$disk" "\${capacity% *}"); files=$(combine "$files" "\${capacity#* }"); shift 3
-  done; fi
-record="$record $memory $cpu $processes $disk $files $shm $queue"; printf '%*s' '${String(limits.outputBytes)}' '' >&2
+  done; fi; record="$record $memory $cpu $processes $disk $files $shm $queue"; printf '%*s' '${String(limits.outputBytes)}' '' >&2
 printf '%s%s%*s\\n' '${REPORT_FRAME}' "$record" "$(( ${String(limits.reportBytes)} - \${#record} - 1 ))" ''`)
 }
 export const deadlineFixture = (language: RunnerLanguage) =>
@@ -53,17 +53,17 @@ export const verdict = <T extends string>(limit: T, state?: State | null) => ({
   passed: state === 'observed',
 })
 type Streams = ReturnType<ReturnType<typeof checkOutput>['resources']>
-export const resourceVerdicts = (streams?: Streams) => {
+export const resourceVerdicts = (streams: Streams | undefined, ipcReady: boolean) => {
   const [memory, cpu, processes, disk, files, shm, queue] = streams?.resources ?? []
+  const ipc = ipcReady ? [shm, queue] : [undefined]
   return [
     verdict('time'),
     verdict('memory', memory),
     verdict('cpu', cpu),
     verdict('processes', processes),
-    verdict('disk', ipcWritable(disk, shm, queue)),
-    verdict('files', ipcWritable(files, shm, queue)),
+    verdict('disk', ipcWritable(disk, ...ipc)),
+    verdict('files', ipcWritable(files, ...ipc)),
     verdict('output', streams?.output),
     verdict('report', streams?.report),
   ]
 }
-import assert from 'node:assert/strict'

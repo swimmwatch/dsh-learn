@@ -13,8 +13,8 @@ export const ipcWritable = (...states: (State | null | undefined)[]) =>
       ? 'observed'
       : 'unavailable'
 
-// GNU dd uses O_CREAT|O_EXCL for conv=excl and names the failed open and errno in the C locale.
-// Linux mqueue .create shares queue accounting with mq_open; this only observes the VFS path.
+export const IPC_FIXTURE_AUTHORIZATION = '1'
+// Exclusive GNU dd observes the VFS path, not mq_open.
 export const ipcFixture = `ipc_mount() {
   awk -v path="$1" -v type="$2" '
     NF < 10 || $(NF-3) != "-" || $5 !~ /^\\// { invalid = 1 }
@@ -64,6 +64,6 @@ ipc_queue() {
   esac
 }
 shm=unavailable; queue=unavailable
-case "$(LC_ALL=C dd --version 2>/dev/null)" in
-  'dd (GNU coreutils) '*) if ipc_local /dev tmpfs 1021994; then shm=$(ipc_shm); queue=$(ipc_queue); fi ;;
-esac`
+if IFS= read -r ipc && [ "$ipc" = '${IPC_FIXTURE_AUTHORIZATION}' ]; then
+  case "$(LC_ALL=C dd --version 2>/dev/null)" in 'dd (GNU coreutils) '*)
+    if ipc_local /dev tmpfs 1021994; then shm=$(ipc_shm); queue=$(ipc_queue); fi ;; esac; fi`

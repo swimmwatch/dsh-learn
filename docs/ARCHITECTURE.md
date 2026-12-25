@@ -28,8 +28,14 @@ the work paths and prepares the container and stream bounds. `docker-engine.ts` 
 that extracts the files and frames the report before exit, and declares the `DockerReportDriver`
 boundary that tests substitute for transfer, start/exit confirmation, drain and inspection.
 `check-output.ts` collects bounded streams and classifies completed evidence through the Host model;
-`check-run.ts` composes those owners with `container-run.ts` for single-check admission and exact
-cleanup. The substituted driver tests are not evidence of physical Docker behavior.
+`check-run.ts` composes those owners with `container-run.ts` for single-check admission and
+`owned-cleanup.ts` for reconciliation. `proof-start.ts` captures scoped fixture startup and streams.
+`proof-operation.ts` combines bounded boundary, resource and deadline evidence with observations from the existing
+`inspect` result. `owned-objects.ts` owns exact identity and mark validation for proof and cleanup.
+Effective private IPC must be confirmed for that exact object before the resource fixture is
+authorized to attempt IPC operations and again before its IPC records are credited. Scope these
+observations to the exact object; never derive them from requested flags. Substituted driver tests
+do not establish physical Docker behavior.
 
 Within a Host feature, adapters call its workflow; the workflow depends on its storage interface and pure model, not the other way around. Storage can import the workflow's interface with `import type`. Only Host composition and feature storage use the common storage infrastructure; that infrastructure does not import feature code. A feature must not import Host composition or the root RPC adapter. Client components (`.tsx`) use hooks (`use-*.ts`), not `api.ts`; hooks can use `api.ts` but must not import `.tsx` components. The feature API uses the generated RPC contribution or the native authenticated file transport as appropriate. Cross-feature imports in either half go through the target's public module. Client imports only client, shared and its declared public dependencies, including the generated contribution and public types; it never imports Host source. Shared code imports neither half. Neither client nor shared imports Node APIs or uses Host environment or credentials.
 

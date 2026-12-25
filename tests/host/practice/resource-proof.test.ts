@@ -7,16 +7,54 @@ const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' }
 const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
 const capacities = 'observed observed observed observed observed'
 const ceilings = `${capacities} unavailable unavailable`
+const isolated = { ...owned, dockerExposure: { ipcNamespaceIsolated: true } }
 function substitute(startCheck: DockerReportDriver['startCheck']) {
   const driver = {
     create: vi.fn<DockerReportDriver['create']>(() => Promise.resolve(owned.id)),
     startCheck,
-    inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(owned)),
+    inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(isolated)),
     stop: vi.fn<DockerReportDriver['stop']>(async () => {}),
     remove: vi.fn<DockerReportDriver['remove']>(async () => {}),
   }
   return { driver, runner: checkRunner(driver, owned.installationId) }
 }
+
+it.each([
+  [undefined, true],
+  [false, true],
+  [true, undefined],
+  [true, false],
+  [true, true],
+])('requires IPC isolation before start and acceptance (%s, %s)', async (before, after) => {
+  const start = vi.fn(report(`\n${marker} ${capacities} denied denied\n`))
+  const { driver, runner } = substitute(start)
+  const exposure = (confirmed?: boolean) =>
+    confirmed === undefined
+      ? owned
+      : { ...owned, dockerExposure: { ipcNamespaceIsolated: confirmed } }
+  driver.inspect.mockResolvedValueOnce(exposure(before)).mockResolvedValueOnce(exposure(after))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect([...(start.mock.calls[0]?.[2].stdin ?? [])]).toEqual(
+    before === true ? [Buffer.from('1\n')] : [],
+  )
+  expect(evidence.filter(({ passed }) => passed).map(({ limit }) => limit)).toEqual([
+    'memory',
+    'cpu',
+    'processes',
+    ...(before === true && after === true ? ['disk', 'files'] : []),
+  ])
+})
+
+it('does not start or clean up a resource fixture that is not exactly owned', async () => {
+  const start = vi.fn(report(`\n${marker} ${capacities} denied denied\n`))
+  const { driver, runner } = substitute(start)
+  driver.inspect.mockResolvedValue({ ...isolated, runId: 'foreign' })
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect(evidence.some(({ passed }) => passed)).toBe(false)
+  expect(start).not.toHaveBeenCalled()
+  expect(driver.stop).not.toHaveBeenCalled()
+  expect(driver.remove).not.toHaveBeenCalled()
+})
 function report(stdout: string, stderr = '', oomKilled = false): DockerReportDriver['startCheck'] {
   return (_container, started, io) => {
     started()

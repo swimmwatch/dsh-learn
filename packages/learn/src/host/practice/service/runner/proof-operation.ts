@@ -1,13 +1,10 @@
 import { boundaryFixture } from './boundary-fixture.ts'
-import { checkOutput } from './check-output.ts'
 import type { ContainerRunner } from './container-run.ts'
-import {
-  type DockerCheckDriver,
-  type DockerReportDriver,
-  shellContainerArgs,
-} from './docker-engine.ts'
-import { type InventoryObject, matchesOwnership, type OwnedObject } from './owned-objects.ts'
+import type { DockerCheckDriver, DockerReportDriver } from './docker-engine.ts'
+import { shellContainerArgs } from './docker-engine.ts'
+import { matchesOwnership } from './owned-objects.ts'
 import { boundaryVerdicts } from './proof-evidence.ts'
+import { proofStart } from './proof-start.ts'
 import { deadlineFixture, resourceFixture, resourceVerdicts, verdict } from './resource-fixture.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
@@ -15,52 +12,30 @@ export type CheckOperation = Pick<DockerCheckDriver, 'create' | 'start'> &
   Partial<Pick<DockerCheckDriver, 'inspect'>>
 type Run = ContainerRunner['run']
 type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
-const fixtures = {
-  boundary: () => boundaryFixture(),
-  resources: resourceFixture,
-  deadline: deadlineFixture,
-}
+const fixtures = { resources: resourceFixture, deadline: deadlineFixture }
 export const proofRunner =
   (driver: DockerReportDriver, execute: Execute) =>
   async (language: RunnerLanguage, runId: string, mode?: 'resources' | 'deadline') => {
-    const observed: { owner?: OwnedObject; inventory: InventoryObject | undefined } = {
-      inventory: undefined,
-    }
-    let completed: ReturnType<typeof checkOutput> | undefined
-    const fixture = fixtures[mode ?? 'boundary']
+    const { start, inspect, capture } = proofStart(driver, mode === 'resources')
+    const fixture = mode ? fixtures[mode] : () => boundaryFixture()
     const operation: CheckOperation = {
       create: (args) =>
         driver.create(shellContainerArgs(args, [fixture(language), 'proof', runId])),
-      start: async (container, bounds, started, exited) => {
-        const output = checkOutput(bounds)
-        const notifications = { exited: false }
-        const notify = () => {
-          observed.owner = container
-          started()
-        }
-        const state = await driver.startCheck(container, notify, {
-          stdin: [],
-          stdout: output.stdout,
-          stderr: output.stderr,
-          exited: () => {
-            notifications.exited = !!observed.owner
-            exited()
-          },
-        })
-        if (notifications.exited && !state.oomKilled && state.exitCode === 0) completed = output
-      },
-      inspect: async (target) => (observed.inventory = await driver.inspect(target)),
+      start,
+      inspect,
     }
     const { outcome, failures } = await execute(operation, language, runId)
-    const { owner, inventory } = observed
+    const { owner, inventory, completed, ipcReady } = capture
     const exact = !!owner && matchesOwnership(owner, inventory)
     const usable = exact && outcome.kind === 'completed' ? completed : undefined
     const stopped = failures.every(({ operation }) => operation !== 'stop')
     const time = exact && outcome.kind === 'limit' && stopped
+    const ipcVerified = ipcReady === true && inventory?.dockerExposure?.ipcNamespaceIsolated === true
     const finish = () => {
-      if (mode === 'resources') return resourceVerdicts(usable?.resources(runId))
-      if (mode !== 'deadline')
-        return boundaryVerdicts(usable?.proof(runId), usable && inventory?.dockerExposure)
+      const exposure = usable && inventory?.dockerExposure
+      if (mode === 'resources')
+        return resourceVerdicts(usable?.resources(runId), ipcVerified)
+      if (mode !== 'deadline') return boundaryVerdicts(usable?.proof(runId), exposure)
       return [verdict('time', time ? 'observed' : usable ? 'contrary' : 'unavailable')]
     }
     return { evidence: finish(), failures }
