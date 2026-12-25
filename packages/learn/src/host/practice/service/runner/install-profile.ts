@@ -1,7 +1,6 @@
 import type { Readable } from 'node:stream'
 
 import { pinnedDownloadError } from './change-coordinator.ts'
-import { changeRoutes } from './change-routes.ts'
 import { checkRunner } from './check-run.ts'
 import { launchDocker, runDockerCheckCommand } from './docker-check-adapter.ts'
 import { dockerCheckCleanup } from './docker-check-cleanup.ts'
@@ -9,8 +8,11 @@ import { dockerCheckCreate } from './docker-check-create.ts'
 import { dockerCheckStart } from './docker-check-streams.ts'
 import { startRunnerServer } from './local-server.ts'
 import { profileInstallation, type Pull } from './profile-state.ts'
+import { recoveryRoutes, restoreRunnerState } from './restore-runner-state.ts'
 type Options = Pick<Parameters<typeof profileInstallation>[0], 'host' | 'serverVersion'> & {
   installationId: string
+  // The caller must own this stable private home for the entire process lifetime.
+  exclusivePrivateHome?: string
 }
 type Launch = NonNullable<Parameters<typeof dockerCheckStart>[1]>
 type Docker = { command?: typeof runDockerCheckCommand; launch?: Launch }
@@ -44,10 +46,10 @@ const pullWith =
     if (storageFull.test(daemon)) throw pinnedDownloadError('no-space')
     throw new Error('Pinned image pull failed')
   }
-export const startProfileRunnerServer = (
+export const startProfileRunnerServer = async (
   home: string,
   handoff: Readable,
-  { installationId, ...options }: Options,
+  { installationId, exclusivePrivateHome, ...options }: Options,
   { command = runDockerCheckCommand, launch = launchDocker }: Docker = {},
 ) => {
   const runner = checkRunner(
@@ -59,11 +61,9 @@ export const startProfileRunnerServer = (
     installationId,
   )
   const callDocker = (_file: string, args: string[]) => command(args)
-  const install = profileInstallation({ ...options, callDocker }, runner, pullWith(launch))
-  const route = changeRoutes(install.changes)
-  return startRunnerServer(home, handoff, install.status, (request) =>
-    request.operation === 'putChange' && ['install-profile', 'verify'].includes(request.body.kind)
-      ? install.admitProfileChange(() => route(request))
-      : route(request),
-  )
+  const recovery = await restoreRunnerState(exclusivePrivateHome, installationId)
+  const pull = pullWith(launch)
+  const install = profileInstallation({ ...options, callDocker, recovery }, runner, pull)
+  const { status, handle } = recoveryRoutes(install, recovery)
+  return startRunnerServer(home, handoff, status, handle)
 }

@@ -2,12 +2,13 @@ import { coordinateChanges } from './change-coordinator.ts'
 import type { checkRunner } from './check-run.ts'
 import { qualifyProfile } from './profile-controls.ts'
 import { prove } from './profile-proof.ts'
+import type { RunnerRecovery } from './restore-runner-state.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
 import type { RunnerProfile } from './status-contract.ts'
 import { profileVerification } from './verify-profile.ts'
 const ids = { python: 'python-3.13-r1', go: 'go-1.27-r1', typescript: 'typescript-r1' } as const
 type Runner = ReturnType<typeof checkRunner>
-type Options = Parameters<typeof profileVerification>[0]
+type Options = Parameters<typeof profileVerification>[0] & { recovery?: RunnerRecovery }
 type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
 export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
@@ -52,7 +53,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     return reason
   }
-  const changes = coordinateChanges(Object.values(ids), admit, apply)
+  const changes = coordinateChanges(Object.values(ids), admit, apply, options.recovery)
   const admitProfileChange = async <T>(route: () => T | Promise<T>) => {
     engine = await readEngine()
     return route()
