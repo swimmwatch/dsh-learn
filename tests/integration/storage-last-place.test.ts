@@ -66,29 +66,29 @@ function preserved(store: Store, previous: unknown) {
   expect(entries).toStrictEqual([[expect.any(String), { v: 1, owner: courseId, data: saved }]])
 }
 
-test('preserves the complete unreadable value and waits for acknowledgement before dispatch', async () => {
+test('preserves the original and writes the validated replacement only after acknowledgement', async () => {
   await reopen(
     async (store) => {
       const rows = store.table('set_aside_records')
       const put = rows.put.bind(rows)
       const entered = Promise.withResolvers<undefined>()
       const release = Promise.withResolvers<undefined>()
-      const preservation = vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
+      vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
         await put(...args)
         entered.resolve(undefined)
         await release.promise
       })
       const decidingPut = vi.spyOn(store.table('last_places'), 'put')
       const writer = createRecordWriter(store, current, () => [])
-      const writing = writeLastPlace(writer, courseId, data, at)
+      const replacement = { ...data }
+      const writing = writeLastPlace(writer, courseId, replacement, at)
       try {
         await Promise.race([entered.promise, writing])
         expect(decidingPut).not.toHaveBeenCalled()
         preserved(store, raw)
+        Object.assign(replacement, { courseId: stepId, extra: true })
       } finally {
         release.resolve(undefined)
-        preservation.mockRestore()
-        decidingPut.mockRestore()
         await writing
       }
     },
@@ -109,12 +109,9 @@ test('refuses unsafe replacements without changing the existing records', async 
       const writer = createRecordWriter(store, current, () => [])
       await expect(writeLastPlace(writer, courseId, data)).rejects.toMatchObject(damaged)
       await expect(writeLastPlace(writer, 'invalid-key', data, at)).rejects.toThrow(TypeError)
-      const invalidValues = [
-        { ...data, extra: true },
-        { ...data, courseId: stepId },
-      ]
-      for (const invalid of invalidValues) {
-        await expect(writeLastPlace(writer, courseId, invalid, at)).rejects.toThrow(TypeError)
+      for (const changes of [{ extra: true }, { courseId: stepId }]) {
+        const candidate = { ...data, ...changes }
+        await expect(writeLastPlace(writer, courseId, candidate, at)).rejects.toThrow(TypeError)
       }
       await expect(writeLastPlace(writer, courseId, data, 'not a timestamp')).rejects.toThrow(
         'Invalid preserved record',
@@ -142,7 +139,7 @@ test('refuses unsafe replacements without changing the existing records', async 
           ownerFromKey: () => courseId,
         },
       } as const
-      await expect(writer.write(course, at)).rejects.toMatchObject(damaged)
+      await expect(writer.write(course, () => at)).rejects.toMatchObject(damaged)
       const mint = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(stepId)
       try {
         await expect(writeLastPlace(writer, courseId, data, at)).rejects.toThrow(
@@ -151,6 +148,14 @@ test('refuses unsafe replacements without changing the existing records', async 
       } finally {
         mint.mockRestore()
       }
+      const plans = store.table('plan_versions')
+      await plans.put(courseId, raw)
+      const decidingPut = vi.spyOn(plans, 'put')
+      const preservationPut = vi.spyOn(store.table('set_aside_records'), 'put')
+      const plan = { ...course, table: 'plan_versions' } as const
+      await expect(writer.write(plan, () => at)).rejects.toMatchObject(damaged)
+      expect(decidingPut).not.toHaveBeenCalled()
+      expect(preservationPut).not.toHaveBeenCalled()
     },
     (store) => {
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
@@ -194,9 +199,8 @@ test.each([
         const outcome = unknown ? readFailed : writeFailed
         await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
         if (unknown) {
-          expect(() => writer.read('last_places', courseId)).toThrow(
-            expect.objectContaining(outcome),
-          )
+          const read = () => writer.read('last_places', courseId)
+          expect(read).toThrow(expect.objectContaining(outcome))
           await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
         }
         expect(fault.mock.calls.map(([table]) => table)).toEqual(ordered)

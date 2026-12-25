@@ -1,46 +1,42 @@
 import { z } from 'zod'
 
-import type { OccupiedRecord } from './record-envelope.ts'
+import type { OccupiedRecord, UnreadableRecord } from './record-envelope.ts'
 import { recordId, recordTimestamp } from './record-formats.ts'
 import { dependentRecordError } from './record-read-errors.ts'
 import { putConfirmed, readConfirmed } from './store-write-errors.ts'
 
-const table = 'last_places'
-const problem = 'damaged'
-
 const preserved = z.strictObject({
   setAsideId: recordId,
-  table: z.literal(table),
-  key: recordId,
+  table: z.string().min(1),
+  key: z.string().min(1),
   raw: z.json(),
-  problem: z.literal(problem),
+  problem: z.literal('damaged'),
   at: recordTimestamp,
 })
 
 export const preservation = {
   requiredTime(
-    intent: { table: string; key: string; courseId: string },
+    { table, key, courseId }: { table: string; key: string; courseId: string },
     previous: OccupiedRecord<unknown> | undefined,
-    at?: string,
+    replacement?: (previous: UnreadableRecord) => string | undefined,
   ) {
     if (previous?.kind !== 'unreadable') return
-    const { table: target, key, courseId } = intent
-    if (target === table && key === courseId && previous.problem === problem && at !== undefined)
-      return at
-    throw dependentRecordError('course', courseId, previous)
+    const newer = previous.problem === 'newer-version'
+    const at = table === 'last_places' && key === courseId ? replacement?.(previous) : undefined
+    if (newer || at === undefined) throw dependentRecordError('course', courseId, previous)
+    return at
   },
   async write(
     rows: { get(key: string): unknown; put(key: string, value: unknown): Promise<void> },
-    key: string,
-    raw: unknown,
-    at: string,
+    owner: string,
+    source: { table: string; key: string; raw: unknown; at: string },
   ) {
     const setAsideId = globalThis.crypto.randomUUID()
-    const data = { setAsideId, table, key, raw, problem, at }
+    const data = { setAsideId, ...source, problem: 'damaged' }
     // Validate without taking Zod's parsed copy, which may omit fields in raw JSON.
     if (!preserved.safeParse(data).success) throw new TypeError('Invalid preserved record')
     if (readConfirmed(() => rows.get(setAsideId)) !== undefined)
       throw new TypeError('Cannot overwrite a preserved record')
-    await putConfirmed(() => rows.put(setAsideId, { v: 1, owner: key, data }))
+    await putConfirmed(() => rows.put(setAsideId, { v: 1, owner, data }))
   },
 }
