@@ -1,9 +1,9 @@
 import { classifyRunnerEvidence, type ReportPaths } from '../../model/runner-outcome.ts'
 import { type DockerReportDriver, REPORT_FRAME } from './docker-engine.ts'
-import { decodeProofEvidence, userEvidence } from './proof-evidence.ts'
-
+import { decodeProofEvidence, decodeResourceEvidence, userEvidence } from './proof-evidence.ts'
 type Observation = Awaited<ReturnType<DockerReportDriver['startCheck']>>
 type Finished = 'limit' | 'stopped' | 'failed' | 'completed'
+type Profile = ReportPaths & { imageDigest: string }
 function boundedBytes(limit: number) {
   const buffer = Buffer.alloc(limit)
   let received = 0
@@ -15,9 +15,10 @@ function boundedBytes(limit: number) {
     },
     bytes: () => buffer.subarray(0, received),
     truncated: () => received > limit,
+    status: (valid: boolean) =>
+      received > limit ? 'contrary' : valid && received === limit ? 'observed' : 'unavailable',
   }
 }
-
 type Bounds = { outputBytes: number; reportBytes: number }
 export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
   const report = boundedBytes(reportBytes)
@@ -27,7 +28,6 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
     stdout: (chunk: Uint8Array) => {
       if (framed === undefined && chunk.length) {
         framed = chunk[0] === REPORT_FRAME.charCodeAt(0)
-        // The wrapper prefixes existing reports, including an empty results.json, with one LF.
         chunk = chunk.subarray(1)
       }
       report.append(chunk)
@@ -39,11 +39,17 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
       if (framed === undefined) return userEvidence('missing')
       return decodeProofEvidence(report.bytes(), runId)
     },
-    result: (
-      observation: Observation | undefined,
-      kind: Finished,
-      profile: ReportPaths & { imageDigest: string },
-    ) =>
+    resources: (runId: string) => {
+      const resources =
+        framed && !report.truncated() && decodeResourceEvidence(report.bytes(), runId)
+      const padded = output.bytes().every((byte) => byte === ' '.charCodeAt(0))
+      return {
+        resources: resources || undefined,
+        output: output.bytes().length ? output.status(padded) : 'missing',
+        report: framed === undefined ? 'missing' : report.status(!!resources),
+      } as const
+    },
+    result: (observation: Observation | undefined, kind: Finished, profile: Profile) =>
       classifyRunnerEvidence(
         {
           timedOut: kind === 'limit',

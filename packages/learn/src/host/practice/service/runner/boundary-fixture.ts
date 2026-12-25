@@ -3,7 +3,7 @@ import { REPORT_FRAME } from './docker-engine.ts'
 import { PROOF_MARKER } from './proof-evidence.ts'
 
 // Read effective container-local kernel state without sending traffic or emitting raw data.
-export const BOUNDARY_FIXTURE = `uid=$(id -u 2>/dev/null) || uid=
+const BOUNDARY = `uid=$(id -u 2>/dev/null) || uid=
 case "$uid" in
   0) user=root ;;
   ''|*[!0-9]*) user=unavailable ;;
@@ -52,4 +52,6 @@ docker=$(awk '
   NR > 1 { if ($1 ~ /:$/ && NF >= 7) sockets++; else malformed = 1 }
   END { print sockets ? "contrary" : header && !malformed ? "observed" : "unavailable" }
 ' /proc/net/unix 2>/dev/null) || docker=unavailable
-printf '%s%s %s %s %s %s %s %s\\n' '${REPORT_FRAME}' '${PROOF_MARKER}' "$1" "$network" "$user" "$privileges" "$filesystem" "$docker"`
+record=$(printf '%s %s %s %s %s %s %s' '${PROOF_MARKER}' "$1" "$network" "$user" "$privileges" "$filesystem" "$docker")`
+export const boundaryFixture = (resources?: string) =>
+  `${BOUNDARY}\n${resources ?? `printf '%s%s\\n' '${REPORT_FRAME}' "$record"`}`

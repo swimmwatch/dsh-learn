@@ -3,7 +3,7 @@ import type { DockerExposure } from './owned-objects.ts'
 export const PROOF_MARKER = 'DSH_PROOF_V1'
 const LIMITS = ['network', 'user', 'privileges', 'filesystem', 'docker-access'] as const
 type Limit = (typeof LIMITS)[number]
-type State = 'observed' | 'contrary' | 'unavailable' | 'missing' | 'invalid'
+export type State = 'observed' | 'contrary' | 'unavailable' | 'missing' | 'invalid'
 
 const observation = (limit: Limit, state: State) => ({ limit, state })
 const absentEvidence = (state: 'unavailable' | 'missing' | 'invalid') =>
@@ -17,20 +17,16 @@ const observedState = (state: string | undefined) =>
 const uidState = (uid: string | undefined) =>
   uid === 'non-root' ? 'observed' : uid === 'root' ? 'contrary' : uid === 'unavailable' ? uid : null
 
-const readFields = (record: Buffer, runId: string) => {
+const readFields = (record: Buffer, runId: string, padded = false) => {
   const prefix = `${PROOF_MARKER} ${runId} `
   const line = record.toString('utf8')
-  return line.startsWith(prefix) && line.endsWith('\n')
-    ? line.slice(prefix.length, -1).split(' ')
-    : []
+  if (!line.startsWith(prefix) || !line.endsWith('\n')) return []
+  const body = line.slice(prefix.length, -1)
+  const fields = padded ? body.trimEnd() : body
+  return padded && fields.padEnd(body.length) !== body ? [] : fields.split(' ')
 }
 
-/**
- * @param record - Complete bounded record from the built-in fixture.
- * @param runId - Expected run identity, never returned as evidence.
- * @returns Named fixture observations without raw data.
- */
-export function decodeProofEvidence(record: Buffer, runId: string) {
+export const decodeProofEvidence = (record: Buffer, runId: string) => {
   const fields = readFields(record, runId)
   const [networkToken, uid, privilegeToken, filesystemToken, dockerToken] = fields
   const network = observedState(networkToken)
@@ -47,6 +43,13 @@ export function decodeProofEvidence(record: Buffer, runId: string) {
     observation('filesystem', filesystem),
     observation('docker-access', docker),
   ]
+}
+
+export const decodeResourceEvidence = (record: Buffer, runId: string) => {
+  const [network, uid, privileges, fs, docker, ...fields] = readFields(record, runId, true)
+  if (![network, privileges, fs, docker].every(observedState) || !uidState(uid)) return
+  const resources = fields.map(observedState)
+  if (resources.length === 5 && !resources.includes(null)) return resources
 }
 
 const dockerState = (local: State, exposure: DockerExposure | undefined): State => {
