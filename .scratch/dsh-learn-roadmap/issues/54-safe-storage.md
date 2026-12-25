@@ -188,6 +188,7 @@ Under [workflow decisions](../../../WORKFLOW.md#decisions), lines 62–69, the f
 ## Comments
 
 - 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-54` from `88fe0db79fbf04bb8c7aef9af4c92f9a84783407` (`origin/main`).
+- **Decided by Dot:** Directly verified Group 6 and the ready Group 7 ticket at `b9dcd354b0f310a6d85d88b7c8d8b7f9d3abf00e`. Progress at that checkpoint was 16 of 22 implementation tickets resolved. Approved Group 7 only.
 
 ## Adaptation coverage
 
