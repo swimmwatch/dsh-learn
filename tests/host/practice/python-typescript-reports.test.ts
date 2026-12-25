@@ -147,6 +147,25 @@ test('preserves bounded precedence and does not finish unknown pins', () => {
   expect(classifyTypeScript(raw, evidence, 'unpinned')).toMatchObject({ kind: 'parsed' })
 })
 
+test.each([
+  ['tests', ['probe.test.ts(1,1): error TS1234'], null],
+  ['solution', ['probe.test.ts(1,1): error TS1234', tsSyntax], tsSyntax],
+] as const)(
+  'strips the official TypeScript root and attributes %s',
+  (source, lines, solutionText) => {
+    const raw = {
+      version: 1,
+      status: 'error',
+      message: lines.map((line) => `/opt/test-runner/solution/${line}`).join('\n'),
+    }
+    expect(classifyTypeScript(raw)).toMatchObject({
+      kind: 'report',
+      error: { phase: 'compile', source, solutionText },
+      report: { message: lines.join('\n') },
+    })
+  },
+)
+
 test('sanitises and caps output on a reported test interruption', () => {
   const raw = {
     version: 3,
