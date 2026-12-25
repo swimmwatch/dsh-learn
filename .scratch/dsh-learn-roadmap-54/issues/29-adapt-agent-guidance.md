@@ -4,7 +4,7 @@
 
 **Blocked by:** Verified Group 4 and Dot's direct approval of this plan. Do not edit the guide or start Group 5 before approval. After approval, complete this ticket before Group 5 unless Dot explicitly queues it for another step.
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Expected changes:** `AGENTS.md` and the trace matrix in this ticket. Add at most one focused section to an existing owning document only if trigger-based pointers cannot adequately carry the detail. Preserve the existing rules, feature-first TypeScript boundaries and native DSH SDK. Do not create a mechanism framework or another handbook.
 
@@ -76,10 +76,12 @@ For trigger-specific instructions, use [Storage and operation mechanisms]. Each 
 
 ## Acceptance criteria
 
-- [ ] Each matrix row names the exact source heading, immutable link with line range, DSH rule/disposition and destination heading. Record verification of the cited GPT Assistant sections and other reference sections actually used; do not copy private text wholesale. No row in the adaptation register is omitted: map each to an explicit trigger and current or deferred owner, or to an inapplicable disposition with reason.
-- [ ] The guide has trigger-based pointers to [Architecture](../../../docs/ARCHITECTURE.md), [Linting](../../../docs/LINTING.md), [Integrations](../../../docs/INTEGRATIONS.md) and the [actual adaptation register](../map.md#adaptation-register). Verify the listed tests and trace conventions against actual Vitest configuration and examples; where unsupported, document the existing requirement-to-case mapping rather than adding a marker.
-- [ ] Check the resulting guide against current WORKFLOW and project rules for duplication and contradiction. Check links/anchors, Markdown and `git diff --check`; review the final diff to confirm there are no code, configuration, tooling, dependency or permission changes. Do not run a stand or invent application checks for documentation.
+- [x] Each matrix row names the exact source heading, immutable link with line range, DSH rule/disposition and destination heading. Record verification of the cited GPT Assistant sections and other reference sections actually used; do not copy private text wholesale. No row in the adaptation register is omitted: map each to an explicit trigger and current or deferred owner, or to an inapplicable disposition with reason.
+- [x] The guide has trigger-based pointers to [Architecture](../../../docs/ARCHITECTURE.md), [Linting](../../../docs/LINTING.md), [Integrations](../../../docs/INTEGRATIONS.md) and the [actual adaptation register](../map.md#adaptation-register). Verify the listed tests and trace conventions against actual Vitest configuration and examples; where unsupported, document the existing requirement-to-case mapping rather than adding a marker.
+- [x] Check the resulting guide against current WORKFLOW and project rules for duplication and contradiction. Check links/anchors, Markdown and `git diff --check`; review the final diff to confirm there are no code, configuration, tooling, dependency or permission changes. Do not run a stand or invent application checks for documentation.
 
 ## Comments
 
 - 2026-12-25 11:35 UTC — Owner requested documentation adaptation after Group 4. Dot directly read the complete pinned template and DSH Learn guide at `c28ebaf7fa48a5c8fc51e75954d7150260ee1f00`. This ticket proposes the adaptation for direct approval; it does not change the guide or the progress denominator.
+- **Decided by Dot, 2026-12-25 UTC:** Dot directly approved the documentation-only plan and exact diff at `2fe67b35680a64691ac521e4bf211d1f513e1b96`. All original acceptance retained. Group 5 waits for direct reading of the final guide.
+- 2026-12-25 UTC — Implemented in `9e90650a5aef8384552ef77e23b80cb457c3ea27`, with review fixes in `04fd282505d119fe8f342f1dad6c16309601d096`. The original reviewers rechecked only the corrections; no findings remain. Markdown, local links and anchors, diff checks and full message lint passed. No runtime, tooling, dependency or permission changes; no stand or Group 5.
