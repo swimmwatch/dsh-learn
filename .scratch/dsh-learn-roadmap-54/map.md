@@ -15,7 +15,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | --- | --- | --- |
 | 1 | [02](issues/02-lock-profile-database.md) | Real portable lock before any native SQLite dependency or row. |
 | 2 | [07](issues/07-compose-private-store.md), [12](issues/12-validate-last-place.md); then targeted correction [27](issues/27-fix-private-store-review-regressions.md) | Resolved: native lock gate, profile isolation, readiness and first consuming schema. Targeted findings and the final shutdown regression were verified. |
-| 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md) | Packed native backend with its first gated use; strict authoritative course record. |
+| 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md); proposed review correction [28](issues/28-fix-native-sqlite-activation.md) | Packed native backend with its first gated use; strict authoritative course record. Keep the group open until the bounded correction is verified. |
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md) | Plan, history and metadata validation. |
 | 5 | [05](issues/05-validate-published-lessons.md) | Strict published lesson records, reusing the plan's source/reference schema. |
 | 6 | [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. |

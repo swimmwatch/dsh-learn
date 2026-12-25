@@ -29,3 +29,7 @@
 ## Pinned references
 
 - [Typed configuration](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/config/config.go)
+
+## Comments
+
+- 2026-12-25 UTC — The integrated implementation changed 200 lines in six files, using the Host composition entry instead of changing the lock primitive. The proposed [bounded review correction](28-fix-native-sqlite-activation.md) reaches a seventh file cumulatively because path checks belong to the lock owner. Preserve the existing tests and required packaging changes; keep this ticket open pending the correction.
