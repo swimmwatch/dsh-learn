@@ -42,7 +42,9 @@ test('admits one change and observes completion over native IPC', async () => {
   )
   expect(await client.putChange(...args, id, remove)).toMatchObject(error(507, 'no-space'))
   const accepted = await client.putChange(...args, id, install)
-  expect(accepted).toMatchObject({ status: 202, body: { changeId: id, request: install } })
+  if (accepted.status !== 202) throw new Error('Expected the initial change to be accepted')
+  expect(accepted.body.changeId).toBe(id)
+  expect(accepted.body.request).toEqual(install)
   expect(await client.putChange(...args, id, verify)).toEqual({ ...accepted, status: 200 })
   expect(await client.putChange(...args, other, install)).toMatchObject(
     error(409, 'change-in-progress'),

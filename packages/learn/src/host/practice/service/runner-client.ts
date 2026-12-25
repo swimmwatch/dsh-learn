@@ -1,6 +1,7 @@
 import { type IncomingMessage, request, type RequestOptions } from 'node:http'
 
 import { CHANGE, type RunnerChangeRequest } from './runner/change-contract.ts'
+import { decodeChangeReply } from './runner/change-reply.ts'
 import { readRunnerJson } from './runner/runner-json.ts'
 import { type RunnerStatus, STATUS } from './runner/status-contract.ts'
 import { isRunnerStatus } from './runner/status-validation.ts'
@@ -39,13 +40,30 @@ export async function getStatus(socketPath: string, token: string): Promise<Runn
   }
 }
 
-const changeCall = (socket: string, token: string, path: string, method: string, data?: string) =>
-  exchange(socket, token, { path, method, signal: AbortSignal.timeout(CHANGE.deadlineMs) }, data)
-
 const changePath = (id: string) => `${CHANGE.path}/${encodeURIComponent(id)}`
+async function changeCall(
+  socket: string,
+  token: string,
+  id: string,
+  method: 'PUT' | 'GET' | 'POST',
+  suffix = '',
+  data?: string,
+) {
+  try {
+    const signal = AbortSignal.timeout(CHANGE.deadlineMs)
+    const path = `${changePath(id)}${suffix}`
+    const reply = await exchange(socket, token, { path, method, signal }, data)
+    const decoded = decodeChangeReply(reply, id, method === 'PUT')
+    if (!decoded) throw new Error('Invalid runner change reply')
+    return decoded
+  } catch {
+    throw new Error('Runner change request failed')
+  }
+}
+
 export const putChange = (socket: string, token: string, id: string, body: RunnerChangeRequest) =>
-  changeCall(socket, token, changePath(id), 'PUT', JSON.stringify(body))
+  changeCall(socket, token, id, 'PUT', '', JSON.stringify(body))
 export const getChange = (socketPath: string, token: string, id: string, waitMs = 0) =>
-  changeCall(socketPath, token, `${changePath(id)}?waitMs=${encodeURIComponent(waitMs)}`, 'GET')
+  changeCall(socketPath, token, id, 'GET', `?waitMs=${encodeURIComponent(waitMs)}`)
 export const stopChange = (socketPath: string, token: string, id: string) =>
-  changeCall(socketPath, token, `${changePath(id)}/stop`, 'POST')
+  changeCall(socketPath, token, id, 'POST', '/stop')
