@@ -6,13 +6,18 @@
 
 **Automatic ticket-plan approval:** 2026-12-25 UTC — Dot read the full plan and all 12 individual tickets at `9ea0e02f3987964912a52a7655164c219a90ed25` and approved them. This instruction authorizes implementation of group 1 only.
 
+## Decided by Dot
+
+- 2026-12-25 UTC — Split only the measured remainder of 01 and 02. The passing local 01A used all 285 planned lines in six files; 02A used 221 lines in three files before adding any pinned-language verdicts and the full archive table. Retain the checked commits, test seams, coverage floors and all original criteria. The Node test project discovers Host tests (`637511b`); the Host declaration build loads Node types (`1f40d24`). These narrow prerequisites do not alter the Client or the scope.
+- Keep `7478a57` (01A), `b4034a5` (02A) and `1fbfd61` (03) as local implementation evidence in their existing branches. They are not integrated or reviewed by publishing this plan; no original ticket is resolved. No new owner question. Stop publication for Dot's direct read; after that, execute the ready residual slices without another owner wait.
+
 ## Groups in execution order
 
 Run only the named group after its predecessors have been merged into the Task branch. Tickets in a group have no dependency on each other and use distinct planned write sets. Each ticket follows the published contract and contributes one independently testable behaviour to the same runner/client; do not build substitute production paths for parallel work.
 
 | Group | Tickets | Behaviour available after this group |
 | --- | --- | --- |
-| 1 | [01 Authenticate local status](issues/01-local-status.md), [02 Classify archived outcomes](issues/02-runner-outcomes.md), [03 Clean up owned objects](issues/03-owned-cleanup.md) | Typed authenticated status round trip, offline report outcomes and exact-ownership cleanup are independently testable. |
+| 1 | [01 Authenticate local status](issues/01-local-status.md), [02 Classify archived outcomes](issues/02-runner-outcomes.md), [03 Clean up owned objects](issues/03-owned-cleanup.md), with residual tickets 13–16 below | Typed authenticated status and dispatch, offline profile outcomes for the full archive and exact-ownership cleanup. |
 | 2 | [04 Report Engine and pin availability](issues/04-engine-profile-status.md), [05 Track one profile change](issues/05-change-protocol.md) | A profile-independent status read and typed change acceptance, observation and stop through native IPC. |
 | 3 | [06 Own one restricted container](issues/06-container-lifecycle.md) | One pinned, limited container completes or is stopped and removed through the substituted Docker boundary. |
 | 4 | [07 Return a bounded check result](issues/07-check-result.md) | A harmless case makes the full files-in, report-out, classified-outcome round trip with substituted Docker. |
@@ -20,14 +25,24 @@ Run only the named group after its predecessors have been merged into the Task b
 | 6 | [10 Prepare and qualify one profile](issues/10-profile-readiness.md) | One typed install change drives first-image proof and all six controls, or stops with the failed step and reason. |
 | 7 | [11 Renew an invalidated proof](issues/11-renew-proof.md), [12 Recover and remove owned profiles](issues/12-recover-and-remove.md) | Typed verification and owned removal/recovery complete the internal contract. |
 
+### Group 1 continuation
+
+| Order | Work | Prerequisite and status at publication |
+| --- | --- | --- |
+| 1a | Retain and integrate the exact passing commits 01A, 02A and 03 without rewriting them. | Dot reads the published replan; the commits are local evidence. No ticket is resolved. |
+| 1b | [13 / 01B — Private socket and handoff](issues/13-private-runner-handoff.md), [14 / 01C — Bounded authenticated dispatch](issues/14-bounded-runner-dispatch.md), [15 / 02B — Python and TypeScript reports](issues/15-python-typescript-reports.md) | 13 and 14 each require integrated 01A; 15 requires integrated 02A. These three tickets have disjoint write sets and are `ready-for-agent` after their prerequisites. |
+| 1c | [16 / 02C — Go reports and archive completion](issues/16-go-runner-reports.md) | Requires 15's common report path and two-language regression coverage; `ready-for-agent` when 15 is integrated. |
+
+01 and 02 stay `claimed` as original acceptance trackers: 01 closes only after 01A + 13 + 14, and 02 only after 02A + 15 + 16. Ticket 03 remains `ready-for-agent` with a completed local implementation pending integration and review. Groups 2–7 keep their existing blockers and order. The three continuation steps are checkpoints within one review group, not separate review loops. After all of group 1 is integrated, use the fixed point `922e6772e67bb603c5c44aac4f4fd99b3caf00fc` for one complete implementation review (including the supporting test/build changes); use the same reviewers only for targeted corrections. Do not review the plan as if it were implementation.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |
 | --- | --- | --- |
 | 1 — Profile readiness | 04, 05, 10; native IPC with substituted Docker tests per-profile results and independence. | Six controls for Python, six for Go, six for TypeScript; 18 expected outcomes total. |
 | 2 — First-language proof | 06–10; same restricted lifecycle, boundary and resource observations, first failure stops the sequence. | Start with each language first; all 13 restrictions before controls, one controlled unmet restriction stops the flow, shared-memory and message-queue operations refused in all three images. |
-| 3 — Report and limit classification | 02, 07, 10; table-driven archived fixtures plus the bounded runner path. | Control outcomes include timeout and OOM; the cached Go check with files older than two seconds succeeds. |
-| 4 — Availability and access | 01, 04–06, 10–11; native IPC with fake credentials and substituted Docker. | Evidence for the actual OS, architecture and Docker version only; no real learner code, network listener or DSH-facing operation. |
+| 3 — Report and limit classification | 02A, 15, 16, 07, 10; table-driven archived fixtures plus the bounded runner path. | Control outcomes include timeout and OOM; the cached Go check with files older than two seconds succeeds. |
+| 4 — Availability and access | 01A, 13, 14, 04–06, 10–11; native IPC with fake credentials and substituted Docker. | Evidence for the actual OS, architecture and Docker version only; no real learner code, network listener or DSH-facing operation. |
 | 5 — Lifecycle and ownership | 03, 05–07, 10, 12; substituted Docker and profile-change persistence. | Interrupt a download and reuse finished layers; verify `remove-all` beside a foreign container and image. Confirm exact ownership and no residual check resources. |
 
 PRD 23 maps to tickets 01, 04, 06–11 (optional local runner and readiness). PRD 30 maps to tickets 01–12 (runner portion only). Preserve the distinct roles of Tasks 31, 32, 33, 35, 37, 51 and 57. Evidence does not extend to an untested OS/CPU pair or to the learner-release gate.

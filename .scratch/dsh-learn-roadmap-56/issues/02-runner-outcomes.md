@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,17 @@
 - [ ] Assert time → stop → OOM → no report → malformed or oversized report → parsed report. Valid Go report after OOM and nonzero or zero exit codes cannot override that order.
 - [ ] Assert the contract's phase, source, solution text and test failure kind for the pinned Python, Go and TypeScript cases, including a build error naming only tests and an early process exit.
 - [ ] Missing Go tests after panic stay missing, including discarded not-executed placeholders; normalise the report fields, removing control codes and container paths. Test all archived cases with fixed expectations at the runner boundary; do not assert downstream grades or attempts.
+
+## Measured continuation
+
+This file retains the original acceptance criteria and planned write set for comparison; do not reimplement it as one ticket. The local 02A commit `b4034a5` used 221 lines in three files. The reported full check passed with 248 main tests (22 added) and 31 offline stand-helper tests. 02A covers priority, size, strict UTF-8 and report shape. Its `parsed` value is intermediate evidence, not a finished profile verdict.
+
+| Original criterion | Remaining work |
+| --- | --- |
+| 1 | Retain 02A's priority and validation tests. [15 / 02B](15-python-typescript-reports.md) and [16 / 02C](16-go-runner-reports.md) prove that a parsed outcome uses the pinned profile without changing earlier priority. |
+| 2 | 15 provides Python and TypeScript attribution and failure kinds; 16 provides Go, including a build error naming only tests. |
+| 3 | 15 verifies 46 archived cases; 16 adds the 33 Go cases and verifies all 79 together, including missing tests and discarded placeholders. Both use server-only normalisation. |
+
+## Comments
+
+- 2026-12-25 UTC — Decided by Dot: retain green 02A as local evidence; 15 extends it with Python and TypeScript, then 16 uses the same common normalisation for Go. Leave 02 claimed until all original criteria pass in group 1.

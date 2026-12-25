@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,17 @@
 - [ ] Correct fake token yields typed `/v1/status` over socket/pipe with a two-second client deadline; missing/wrong token returns `401 unauthorized`; no TCP listener, browser route or DSH RPC. The authenticated server boundary can delegate the change routes without a separate listener.
 - [ ] Socket path uses the 100-byte boundary and private fallback; the token is fresh per start and passed only through the specified private handoff. No token in argv, environment, response or logs, and no use of real credentials in tests.
 - [ ] The boundary rejects malformed or oversized JSON with the specified typed errors where applicable, without leaking request content. The native IPC test checks the status and security contract with no Docker.
+
+## Measured continuation
+
+This file retains the original acceptance criteria; do not reimplement it as one ticket. The Expected changes above are the original 01A write set and measured limit. The local 01A commit `7478a57` is 285 lines in six files. The reported full check passed with 231 main tests (five IPC) and 31 offline stand-helper tests; it covers the typed status round trip, fixed deadline, rejection of missing/wrong authentication, private receiver and short-address boundary. Unix IPC was exercised; Windows address format was checked, not live Windows IPC.
+
+| Original criterion | Remaining work |
+| --- | --- |
+| 1 | [14 / 01C](14-bounded-runner-dispatch.md) adds authenticated delegation on the same listener. |
+| 2 | [13 / 01B](13-private-runner-handoff.md) adds the private long-path fallback and cleanup, native credential adapter and inherited sender, with a fake child-process test. |
+| 3 | [14 / 01C](14-bounded-runner-dispatch.md) adds bounded UTF-8/JSON and typed `400`/`413` on requests with bodies. |
+
+## Comments
+
+- 2026-12-25 UTC — Decided by Dot: retain green 01A as local evidence; split only the remainder into 13 and 14, both blocked by integration of 01A. Leave 01 claimed until all original criteria pass in group 1.
