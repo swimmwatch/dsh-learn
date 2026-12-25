@@ -6,7 +6,7 @@
 
 **Group:** 8
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,9 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] A strict, course-owned record is durable after reopen and is visible only after backend acknowledgement. Invalid or unsafe writes reach no mutator; a course with any newer record is read-only while a compatible unrelated course remains writable.
-- [ ] Actual full SQLite and ordinary backend failure return the documented `write-failed` reason with prior confirmed state intact. Exercise backend `unknown-state` at the service boundary: transition to `read-failed` until reload, with no blind retry or added transaction.
-- [ ] An explicitly supplied whole replacement of an unreadable last place first persists the entire prior raw value in strict `set_aside_records`; failure of that write prevents overwrite. If the second write fails, the old last place remains. Never overwrite an unreadable course record this way or delete a preserved value.
+- [x] A strict, course-owned record is durable after reopen and is visible only after backend acknowledgement. Invalid or unsafe writes reach no mutator; a course with any newer record is read-only while a compatible unrelated course remains writable.
+- [x] Actual full SQLite and ordinary backend failure return the documented `write-failed` reason with prior confirmed state intact. Exercise backend `unknown-state` at the service boundary: transition to `read-failed` until reload, with no blind retry or added transaction.
+- [x] An explicitly supplied whole replacement of an unreadable last place first persists the entire prior raw value in strict `set_aside_records`; failure of that write prevents overwrite. If the second write fails, the old last place remains. Never overwrite an unreadable course record this way or delete a preserved value.
 
 ## Pinned references
 
@@ -35,3 +35,4 @@
 ## Comments
 
 - 2026-12-25 UTC — The combined prototype measured 401 changed lines across six files. The locally verified first slice `ccf6c874f30170b11d665677de06b4d6321957a4` contains guarded writes and native error handling (300 changed lines in three files; 458 regular and 31 offline tests passed). The prototype and its logs remain local. [Proposed slice 35](35-preserve-unreadable-last-place.md) keeps the remaining preservation acceptance; do not close 10 before both slices and the group review pass.
+- The first slice was integrated at `131dca9931f503db431d0ee0fc906099a5b3e9fe`. Native temporary SQLite tests confirmed acknowledgement, `SQLITE_FULL` and ordinary failure with prior state intact after reopening, and `unknown-state` mapping to `read-failed` without retry. [35](35-preserve-unreadable-last-place.md) and [36](36-fix-last-place-write-boundary.md) complete the preservation criteria. The original reviewers cleared the blocking findings; no production assembly or new transaction was introduced.
