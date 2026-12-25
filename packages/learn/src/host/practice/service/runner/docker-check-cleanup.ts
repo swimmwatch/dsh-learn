@@ -22,18 +22,25 @@ export const dockerCheckCleanup = (
     if (result !== id) throw new Error('Unconfirmed Docker check identity')
     return true
   }
-  const readOwned = async ({ kind, id, runId }: ObjectRef) => {
+  const readOwned = async ({ kind, id, runId }: ObjectRef, proof = false) => {
     if (kind !== 'container' || !/^[a-f0-9]{64}$/u.test(id) || !installationId || !runId) return
     const container = { kind, id, runId, installationId } as const
     if (!(await listed(id))) return
-    const state = await observeDockerCheck(container, command)
+    const state = await observeDockerCheck(container, command, proof)
     if (state) return { container, state }
   }
 
   // Inspect and mutation are separate Docker calls, not atomic against admin actions.
   return {
     async inspect(target) {
-      return (await readOwned(target))?.container
+      const observed = await readOwned(target, true)
+      if (observed) {
+        const { container, state } = observed
+        return {
+          ...container,
+          ...(state.dockerExposure && { dockerExposure: state.dockerExposure }),
+        }
+      }
     },
     async stop(expected) {
       if (expected.installationId !== installationId) return

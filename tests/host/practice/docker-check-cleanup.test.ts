@@ -1,6 +1,12 @@
+import { EventEmitter, once } from 'node:events'
+import { PassThrough } from 'node:stream'
+
 import { expect, test, vi } from 'vitest'
 
+import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import { dockerCheckCleanup } from '../../../packages/learn/src/host/practice/service/runner/docker-check-cleanup.ts'
+import { dockerCheckCreate } from '../../../packages/learn/src/host/practice/service/runner/docker-check-create.ts'
+import { dockerCheckStart } from '../../../packages/learn/src/host/practice/service/runner/docker-check-streams.ts'
 import { cleanupOwnedObjects } from '../../../packages/learn/src/host/practice/service/runner/owned-cleanup.ts'
 
 const target = { kind: 'container', id: 'a'.repeat(64), runId: 'run' } as const
@@ -59,7 +65,7 @@ const atStopTime = async (fn: () => Promise<void>) => {
   }
 }
 
-type Step = [readonly unknown[], string | Error]
+type Step = [unknown, string | Error]
 const substitute = (...steps: Step[]) => {
   const command = vi.fn((args: string[]) => {
     const [expected, result] = steps.shift() ?? []
@@ -320,5 +326,197 @@ test.each(failedCleanup)(
     })
     expect(command).toHaveBeenCalledTimes(count)
     expect(steps).toHaveLength(0)
+  },
+)
+
+const proofFacts = {
+  privateIpc: true,
+  foreignMount: false,
+  deviceControls: { Privileged: false, Devices: 0, DeviceRequests: 0, DeviceCgroupRules: 0 },
+  namespaceModes: [true, true, true, true, true],
+}
+const proofRecord = '\nDSH_PROOF_V1 run observed non-root observed observed observed\n'
+const markList = [
+  ...list.slice(0, -2),
+  '--filter=label=dsh-learn.installation=owner',
+  '--filter=label=dsh-learn.run=run',
+]
+const proofCreated = observation({ status: 'created', exitCode: 0 })
+const proofExited = observation({ exitCode: 0 })
+const proofDefaults = {
+  record: proofRecord,
+  listedAtProof: listed,
+  ownedAtProof: true,
+  resources: false,
+  runningIpc: 'none',
+}
+const proofThroughDocker = async (facts: object, options?: Partial<typeof proofDefaults>) => {
+  const { record, listedAtProof, ownedAtProof, resources, runningIpc } = {
+    ...proofDefaults,
+    ...options,
+  }
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+  })
+  const launch = vi.fn(() => child)
+  const chunks: Buffer[] = []
+  child.stdin.on('data', (chunk: Buffer) => chunks.push(chunk))
+  const input = once(child.stdin, 'end')
+  const { inventory, command, steps } = substitute(
+    [markList, ''],
+    [expect.arrayContaining(['create', '--pull=never', '--label=dsh-learn.run=run']), listed],
+    [inspect, proofCreated],
+    ...(resources
+      ? ([
+          [list, listed],
+          [inspect, proofCreated],
+        ] satisfies Step[])
+      : []),
+    [inspect, proofCreated],
+    [inspect, observation({ status: 'running', running: true, exitCode: 0, ipcMode: runningIpc })],
+    [inspect, proofExited],
+    [inspect, proofExited],
+    [list, listedAtProof],
+    ...(listedAtProof
+      ? ([[inspect, observation({ exitCode: 0, ...facts })]] satisfies Step[])
+      : []),
+    ...(ownedAtProof
+      ? ([
+          [list, listed],
+          [inspect, proofExited],
+          [list, listed],
+          [inspect, proofExited],
+          [remove, ''],
+          [list, ''],
+        ] satisfies Step[])
+      : []),
+  )
+  const runner = checkRunner(
+    {
+      ...inventory,
+      create: dockerCheckCreate('owner', command),
+      startCheck: dockerCheckStart(command, launch),
+    },
+    'owner',
+  )
+  const result = runner.runProof('python', 'run', resources ? 'resources' : undefined)
+  await input
+  await vi.waitFor(() => {
+    expect(command).toHaveBeenCalledTimes(resources ? 8 : 6)
+  })
+  child.stdout.end(record)
+  child.stderr.end()
+  child.emit('close', 0)
+  const outcome = await result
+  expect(launch).toHaveBeenCalledExactlyOnceWith(
+    ['container', 'start', '--attach', '--interactive', target.id],
+    expect.any(AbortSignal),
+  )
+  expect(outcome.failures).toEqual([])
+  expect(steps).toHaveLength(0)
+  const format = command.mock.calls[resources ? 4 : 8]?.[0][3]
+  return { evidence: outcome.evidence, input: Buffer.concat(chunks).toString(), format }
+}
+
+test('corroborates the local Docker proof through exact native inspection', async () => {
+  const { evidence, format } = await proofThroughDocker(proofFacts)
+  expect(evidence.at(-1)).toEqual({ limit: 'docker-access', state: 'observed', passed: true })
+  expect(format).toContain(`{{if eq .Id "${target.id}"}}`)
+  const fields =
+    'Mounts Privileged Devices DeviceRequests DeviceCgroupRules IpcMode NetworkMode PidMode UTSMode CgroupnsMode UsernsMode'
+  for (const field of fields.split(' ')) expect(format).toContain(`"${field}"`)
+  expect(format).not.toMatch(/\.(?:Path|Args|Source|Destination)\b/u)
+  expect(format).not.toContain('{{json .HostConfig}}')
+})
+
+test.each([
+  ['different full ID', { id: 'b'.repeat(64) }],
+  ['different installation mark', { installationId: 'other' }],
+  ['different run mark', { runId: 'other' }],
+])('does not credit or remove a check with a %s', async (_label, change) => {
+  const { evidence } = await proofThroughDocker(
+    { ...proofFacts, ...change },
+    { ownedAtProof: false },
+  )
+  expect(evidence.at(-1)).toEqual({ limit: 'docker-access', state: 'unavailable', passed: false })
+})
+
+test('does not credit a container that disappeared before proof inspection', async () => {
+  const { evidence } = await proofThroughDocker(proofFacts, {
+    listedAtProof: '',
+    ownedAtProof: false,
+  })
+  expect(evidence.at(-1)).toEqual({ limit: 'docker-access', state: 'unavailable', passed: false })
+})
+
+test.each([
+  ['missing projection', {}, 'unavailable'],
+  ['missing mount evidence', { ...proofFacts, foreignMount: null }, 'unavailable'],
+  ['foreign mount', { ...proofFacts, foreignMount: true }, 'contrary'],
+  ...(['Privileged', 'Devices', 'DeviceRequests', 'DeviceCgroupRules'] as const).map(
+    (field) =>
+      [
+        field,
+        {
+          ...proofFacts,
+          deviceControls: {
+            ...proofFacts.deviceControls,
+            [field]: field === 'Privileged' ? true : 1,
+          },
+        },
+        'contrary',
+      ] as const,
+  ),
+  [
+    'missing device control',
+    { ...proofFacts, deviceControls: { ...proofFacts.deviceControls, DeviceRequests: undefined } },
+    'unavailable',
+  ],
+  [
+    'shared namespace',
+    { ...proofFacts, namespaceModes: [true, false, true, true, true] },
+    'contrary',
+  ],
+  [
+    'unknown namespace mode',
+    { ...proofFacts, namespaceModes: [true, null, true, true, true] },
+    'unavailable',
+  ],
+  ['failed exit', { ...proofFacts, exitCode: 1 }, 'unavailable'],
+] as const)('does not pass the Docker proof with %s', async (_label, facts, state) => {
+  const { evidence } = await proofThroughDocker(facts)
+  expect(evidence.at(-1)).toEqual({ limit: 'docker-access', state, passed: false })
+})
+
+test.each(['contrary', 'unavailable'])(
+  'does not pass native Docker observations with %s fixture corroboration',
+  async (state) => {
+    const record = `\nDSH_PROOF_V1 run observed non-root observed observed ${state}\n`
+    const { evidence } = await proofThroughDocker(proofFacts, { record })
+    expect(evidence.at(-1)).toEqual({ limit: 'docker-access', state, passed: false })
+  },
+)
+
+test.each([
+  ['both confirmations and local denial', 'none', true, 'denied', 'observed'],
+  ['absent terminal IPC observation', 'none', undefined, 'denied', 'unavailable'],
+  ['contrary terminal IPC observation', 'none', false, 'denied', 'unavailable'],
+  ['absent running confirmation', 'shareable', true, 'denied', 'unavailable'],
+  ['contrary local IPC observation', 'none', true, 'created', 'contrary'],
+] as const)(
+  'credits IPC-dependent proof only with %s',
+  async (_label, runningIpc, privateIpc, shm, state) => {
+    const record = `\nDSH_PROOF_V1 run observed non-root observed observed observed observed observed observed observed observed ${shm} denied\n`
+    const { evidence, input } = await proofThroughDocker(
+      { ...proofFacts, privateIpc },
+      { record, resources: true, runningIpc },
+    )
+    expect(input).toBe(runningIpc === 'none' ? '1\n' : '')
+    expect(evidence.filter(({ limit }) => ['disk', 'files'].includes(limit))).toEqual([
+      { limit: 'disk', state, passed: state === 'observed' },
+      { limit: 'files', state, passed: state === 'observed' },
+    ])
   },
 )
