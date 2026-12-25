@@ -68,6 +68,15 @@ Approved by the owner on 2026-12-24:
 - To the owner go only decisions that may lose or disclose data, touch security, visibly change the product, or contradict something he approved.
 - A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
 
+## Stuck runs
+
+Decided by the owner on 2026-12-25. For technical causes this replaces waiting for the owner after `stuck`.
+
+1. A technical failure (check script, stand, browser, environment, CI, unknown cause) never waits for the owner. After `stuck.attempts` failures at the same goal, also with different errors, Dot changes the method instead of repeating it: a subagent without the history finds the cause from the full error text, or a simpler established tool replaces the failing one. Dot records it under `Decided by Dot` and tells the owner in one message.
+2. A Task moves to `Ждёт владельца` only for a decision that [Decisions](#decisions) leaves to the owner. Its criteria are never weakened to get past a failure.
+3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message.
+4. When the usage limit of the model is exhausted, the scheduled check tries again.
+
 ## Size, evidence and designs
 
 - A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, within 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). Too large: split before work; found during work: stop, commit what passes, split.
@@ -83,7 +92,7 @@ After every step of this route and after every ticket group of step 5, Dot sends
 3. **`/to-spec`** with its [text](docs/agents/larger-task-texts.md#to-spec-step-3): Dot agrees seams that reuse the existing ones (component tests through `apply(ctx)`, tooling tests, the stand); a new seam goes to the owner. Done when `.scratch/<feature>-<NN>/spec.md` maps its PRD §11 scenarios and screen groups and is committed `docs: specify <id>` and pushed. With `approvals.specification: automatic` Dot sends the owner a short summary and continues; an owner's refusal is recorded with his reason and the run waits for him.
 4. **`/to-tickets`** with its [text](docs/agents/larger-task-texts.md#to-tickets-step-4): Dot approves vertical slices with correct blockers, seams, screen and state IDs, and the size limits, that together cover the spec. Done when the tickets are committed and pushed.
 5. **`/implement-spec`**, once per ticket group, in the worktree `task-<id>`, with the spec path followed verbatim by the [implementation text](docs/agents/larger-task-texts.md#implement-spec-step-5). Done for a group when its tickets are `resolved`, its review fixes are pushed and `pnpm run check` passes; done for the step when no ticket remains and the final review is clean.
-6. **Product check** (no skill), through subagents: the [product check](#product-check). Findings become a fix step (no skill: fix, check, commit, push, report), then the check runs again. After `stuck.attempts` rounds Dot reports to the owner.
+6. **Product check** (no skill), through subagents: the [product check](#product-check). Findings become a fix step (no skill: fix, check, commit, push, report), then the check runs again. After `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 7. **`/pr`**, then [pull request and merge](#pull-request-and-merge).
 8. **Lasting stand** (no skill): [update it](docs/agents/task-runs.md#lasting-stand). Exit code 1 means the previous build was restored: report it to the owner with the log path.
 9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
@@ -108,7 +117,7 @@ Approved by the owner on 2026-12-24, for every route. "Clean" in this file means
 
 1. One full review. It names the severity of each finding: critical, major or minor.
 2. One check of the corrections by the same reviewers: their findings and the changed lines, no new full review.
-3. Only an open critical or major finding stops the merge. If the check finds one, it is corrected and checked alone; after `stuck.attempts` rounds Dot reports to the owner.
+3. Only an open critical or major finding stops the merge. If the check finds one, it is corrected and checked alone; after `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 4. Minor findings are corrected without another round, or listed in the outcome entry when the Task works without them.
 
 ## Product check
@@ -120,8 +129,10 @@ The Session tests the running product; Dot compares the evidence with the Task a
 3. **Scenarios**: every PRD §11 scenario the Task covers, and those of Tasks already merged, on the stand in its chat and panel; each with steps, expected and actual result and evidence under `.local/stand/evidence/`. Focus, disabled and error states included.
 4. **Designs**: for every state the tickets name, a panel screenshot at its width in light and dark against its snapshot and `DESIGN.md`, not live Penpot ([where the designs are](.scratch/dsh-learn-roadmap/screens.md#where-the-designs-are)). Each difference with its state name and board ID.
 5. **Real model**, for Tasks whose Testing asks for a real model: the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra` on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
-6. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
-7. The stand runs on Linux only; CI covers Linux, macOS and Windows.
+6. **Browser checks** are ordinary Playwright tests in the repository, with assertions and the normal report. No own browser driver, protocol client or report parser is written; `agent-browser` serves only to look at a page. Until Task 45 has added Playwright, `stand:browser` stays as it is.
+7. **Full error text**: the output of every check, error output included, goes to a file under `.local/task-runs/<id>/` and is never discarded, for example with `2>/dev/null`. Only keys and login URLs are removed.
+8. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
+9. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 
 ## Pull request and merge
 
