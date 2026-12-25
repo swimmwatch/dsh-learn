@@ -4,9 +4,9 @@
 
 **Blocked by:** [20](20-bounded-proof-evidence.md) (integrated), Dot's approval of this revision, and the verified [08](08-boundary-proof.md) candidate for serialized writes to the shared proof path. Independent tests may be prepared without editing shared paths.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-**Remaining:** [21](21-ipc-denial-evidence.md) only. Preserve the local candidate and do not close or merge 09 before the combined check.
+**Completed by:** [21](21-ipc-denial-evidence.md) and the Group 5 review corrections. Native causal-stop evidence and physical validation remain at adapter wiring and authorized product check.
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -30,6 +30,8 @@
 - [ ] Reuse confirmed lifecycle outcomes and bounded collectors for time and streams. Reuse scoped Task 03 runtime counters and effective cgroup ceilings for memory with no swap, CPU and processes, requiring matching effective evidence instead of launch arguments. For disk/files require effective writable-area capacity and inode observations; IPC requires positive evidence of denial for both operations, not just configured mode. Test unavailable counters and incomplete IPC observations separately. Do not equate archived counters or current sample values with proof of enforcement.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `2e56e2f`, 21 and the reviewed corrections. The deadline proof needs a causal stop receipt for the exact container, not ordinary stop success. See [final check and review](../map.md#group-5-verification-and-review).
 
 - 2026-12-25 UTC — Decided by Dot: retain the exact tested candidate `2e56e2fcf1bd633954482b294f743a4572f7982a` above `5c731452cb5b6097395cc1068284571566240417` (six files, +247/−53; 524 main tests, 31 offline helpers, 676/676 branches, exit 0). The fixed deadline, cgroup and collector cases are preserved. `disk` and `files` still require evidence of both IPC denials. That measured remainder is 21; no implementation merge or physical proof yet.
 

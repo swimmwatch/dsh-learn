@@ -4,7 +4,7 @@
 
 **Blocked by:** [07](07-check-result.md) and [19](19-check-flow-coverage.md) for the bounded lifecycle, and Dot's direct approval of this documentation revision.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -26,5 +26,7 @@
 - [ ] Scoped Engine metadata, where available from the exact owned object, only corroborates the observation. No requested settings or historical result can prove current enforcement. If an observation cannot safely be obtained, 08/09 receive missing evidence and return its named failure; no mock is presented as physical enforcement. No real Docker or stand during this work.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `d6d0a31` and the reviewed Group 5 corrections. The fixed fixture path preserves bounded decoding, ownership checks and separation from ordinary check output. See [final check and review](../map.md#group-5-verification-and-review).
 
 - 2026-12-25 UTC — Decided by Dot: approved `packages/learn/src/host/practice/service/runner/proof-operation.ts` as the sixth path to separate lifecycle wiring from strict decoding. Candidate `d6d0a3170e49dc4fb3064c49a70aab9eba85dc95` uses six files, +263/−37 (300 changed lines), with at most 69 lines per production file. Merged locally at `9adf2e01fb17c39acc444d5fb459b2628847995e`; both full checks passed (492 main tests, 31 offline helper tests and 591/591 branches). The confirmed substituted observation is `user`, not physical enforcement. This verified merge unblocks 08 and 09; final resolution is recorded after the single Group 5 review.

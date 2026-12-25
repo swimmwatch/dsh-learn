@@ -30,6 +30,7 @@ boundary that tests substitute for transfer, start/exit confirmation, drain and 
 `check-output.ts` collects bounded streams and classifies completed evidence through the Host model;
 `check-run.ts` composes those owners with `container-run.ts` for single-check admission and
 `owned-cleanup.ts` for reconciliation. `proof-start.ts` captures scoped fixture startup and streams.
+`proof-evidence.ts` decodes the bounded fixture record into typed observations.
 `proof-operation.ts` combines bounded boundary, resource and deadline evidence with observations from the existing
 `inspect` result. `owned-objects.ts` owns exact identity and mark validation for proof and cleanup.
 Effective private IPC must be confirmed for that exact object before the resource fixture is

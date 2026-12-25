@@ -4,7 +4,7 @@
 
 **Blocked by:** [20](20-bounded-proof-evidence.md) (integrated) and Dot's approval of this revision. Own the shared fixture and decoder changes first; 09 follows on the verified 08 candidate.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -26,6 +26,8 @@
 - [ ] Keep UID; add effective container-local network isolation, privilege state and read-only-root/writable-area observations. For Docker access, require effective exposure evidence paired with exact owned Engine metadata for mounts, devices and namespace isolation; requested settings alone cannot pass. Return only the named verdicts, not raw paths, identities or metadata. Test that a partial record, mismatched ownership and ordinary output resembling proof cannot supply positive evidence. Document which effective evidence remains unproven until product check.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `5c731452` and the reviewed Group 5 corrections. Substituted tests cover five named boundary verdicts, including rejection of unexplained writable mounts. Scoped native Engine evidence and physical validation remain for adapter wiring and the authorized product check. See [final check and review](../map.md#group-5-verification-and-review).
 
 - 2026-12-25 UTC — Decided by Dot: reuse `ObjectInventory.inspect` and allow only optional bounded boolean evidence on its existing result for effective Docker exposure. Verify the exact owned container before combining that evidence with the benign local observation. Missing, mismatched and contrary evidence fail by name. Do not change cleanup or add an inspection method. At native adapter wiring, the adapter owner must supply these verdicts from scoped Engine inspection of that exact container, not from requested arguments. Physical validation remains at authorized product check.
 

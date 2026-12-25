@@ -4,7 +4,7 @@
 
 **Blocked by:** Dot's direct approval of this revision. Start from the exact local [09](09-resource-proof.md) candidate `2e56e2fcf1bd633954482b294f743a4572f7982a`, whose parent is exact [08](08-boundary-proof.md) `5c731452cb5b6097395cc1068284571566240417`. Preserve both and do not merge partial work.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -26,6 +26,8 @@
 - [ ] Full `pnpm run check` on the combined local candidate, preserving 08/09/20 regressions and coverage settings, with logged exact SHA and exit. Physical validation of the fixed operations, attribution and tool availability for each exact image and target kernel is reserved for authorized product check. Do not start Docker or a stand now. Do not merge an implementation with no viable positive evidence path.
 
 ## Comments
+
+- 2026-12-25 UTC — Resolved with `fa7dfbf` and the reviewed corrections. Substituted tests verify the exact owned IPC namespace gate before operations and before crediting their evidence, including ambiguous errors and collision cleanup. GNU tool availability and both exact-image denial observations remain for authorized product check. See [final check and review](../map.md#group-5-verification-and-review).
 
 - 2026-12-25 UTC — Stopped without an implementation commit; worktree still at `2e56e2fcf1bd633954482b294f743a4572f7982a`. The archive's `EMFILE` does not attribute the queue denial, and no permitted structured-error producer for the exact Go pin was confirmed. A missing shared-memory mount is not operation-denial evidence. The implementer also reported 40,179 bytes of local implementation documents against the 40,000-byte cap (excluding external excerpts). No new check or physical run at that point.
 - 2026-12-25 UTC — The narrowed attempt produced `fa7dfbfa27935d01ff00044971a0e12c11b01638` directly over the preserved 09 candidate. Four approved files, +142/−14. Full check passed: 538 main tests, 31 offline helpers, 692/692 branches. GNU tool availability and both exact-target observations still require authorized product validation; the VFS observation is not `mq_open`. Final resolution awaits the combined Group 5 review.

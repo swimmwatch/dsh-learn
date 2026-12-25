@@ -88,6 +88,13 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - 2026-12-25 UTC — Decided by Dot: preserve exact unmerged 08 `5c731452cb5b6097395cc1068284571566240417` and partial 09 `2e56e2fcf1bd633954482b294f743a4572f7982a` (524 main tests + 31 offline helpers; 676/676 branches). [21](issues/21-ipc-denial-evidence.md) is only the benign built-in IPC observation producer and tests, not a new proof layer. Existing 09 verdicts remain fail-closed. No implementation merge or closure on the partial check alone.
 - This revision is documentation only, for Dot's direct approval before implementing 21. Keep exact-image physical validation for authorized product check. Use one combined Group 5 review from `e32110f5ea38e0fb18c000aedae2e6a30dad657a`, before the first implementation merge. No Group 6 work.
 
+### Group 5 verification and review
+
+- 2026-12-25 UTC — Resolved 08, 09, 20 and 21. Exact candidates `5c731452`, `2e56e2f`, `d6d0a31` and `fa7dfbf` are retained in the Task history. The Task remains `claimed`. Group 6 has not started.
+- One full review compared `e32110f5ea38e0fb18c000aedae2e6a30dad657a` to `f05017446006873116423f04ab50140d6f9dd4f6`. Spec: three major, one minor. Standards: one major, two minor. Both original reviewers checked only their findings and changed lines at `eaeb8b683135d3ac6ddcd5c20e78694eca3f3c75`; no open major or critical. The remaining documentation minor was addressed in the architecture map without a new review loop.
+- Final `pnpm run check` on `3af29f5f963dda1253b75dd7d60e4e4fd7da9b30`: exit 0; 566 main and 31 offline helper tests; 717/717 branches; type coverage 99.87% / 100%. Existing dependencies reused offline. Logs: `.local/task-runs/dsh-learn-roadmap-56/94-group5-final-check.stdout.log`, matching stderr and exit logs.
+- Verification here uses substituted Docker. The native adapter must supply exact owned Engine observations, private IPC confirmation and a causal deadline-stop receipt; a successful stop response alone is not evidence. Physical enforcement and IPC tool availability on the exact pinned images remain for authorized product check; no Docker, live stand or learner execution was run.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |
