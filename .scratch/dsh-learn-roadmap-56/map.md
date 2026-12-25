@@ -25,7 +25,7 @@ Run only the named group after its predecessors have been merged into the Task b
 | 3 | [06 Own one restricted container](issues/06-container-lifecycle.md) | One pinned, limited container completes or is stopped and removed through the substituted Docker boundary. |
 | 4 | [07 Return a bounded check result](issues/07-check-result.md), then [19 Complete check-flow coverage and reconcile internal boundaries](issues/19-check-flow-coverage.md) | A harmless case makes the full files-in, report-out, classified-outcome round trip with substituted Docker and passes the existing coverage gate. |
 | 5 | [20 Carry bounded fixture evidence](issues/20-bounded-proof-evidence.md), then [08 Check the container boundary](issues/08-boundary-proof.md), [09 Check the resource limits](issues/09-resource-proof.md) and its measured [21 IPC remainder](issues/21-ipc-denial-evidence.md) | The same restricted lifecycle carries effective evidence for all 13 named checks. Missing evidence is a named failure, not a proof. |
-| 6 | [10 Prepare and qualify one profile](issues/10-profile-readiness.md) | One typed install change drives first-image proof and all six controls, or stops with the failed step and reason. |
+| 6 | Proposed [22 Named readiness failures](issues/22-named-install-failures.md) and [23 Native check adapter](issues/23-native-check-adapter.md), then [10 Prepare and qualify one profile](issues/10-profile-readiness.md) | One typed install change drives first-image proof and all six controls, or stops with the failed step and reason. |
 | 7 | [11 Renew an invalidated proof](issues/11-renew-proof.md), [12 Recover and remove owned profiles](issues/12-recover-and-remove.md) | Typed verification and owned removal/recovery complete the internal contract. |
 
 ### Group 1 continuation
@@ -94,6 +94,11 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - One full review compared `e32110f5ea38e0fb18c000aedae2e6a30dad657a` to `f05017446006873116423f04ab50140d6f9dd4f6`. Spec: three major, one minor. Standards: one major, two minor. Both original reviewers checked only their findings and changed lines at `eaeb8b683135d3ac6ddcd5c20e78694eca3f3c75`; no open major or critical. The remaining documentation minor was addressed in the architecture map without a new review loop.
 - Final `pnpm run check` on `3af29f5f963dda1253b75dd7d60e4e4fd7da9b30`: exit 0; 566 main and 31 offline helper tests; 717/717 branches; type coverage 99.87% / 100%. Existing dependencies reused offline. Logs: `.local/task-runs/dsh-learn-roadmap-56/94-group5-final-check.stdout.log`, matching stderr and exit logs.
 - Verification here uses substituted Docker. The native adapter must supply exact owned Engine observations, private IPC confirmation and a causal deadline-stop receipt; a successful stop response alone is not evidence. Physical enforcement and IPC tool availability on the exact pinned images remain for authorized product check; no Docker, live stand or learner execution was run.
+
+### Group 6 prerequisite proposal
+
+- 2026-12-25 UTC — 10 remains `claimed`. Its baseline `3bed298` passed 566 main tests, 31 offline helpers and 717/717 branches; there is no implementation candidate. 22 owns safe named reasons through existing change IPC. 23 owns the existing driver’s concrete native observation source; 10 owns composition into installation, 11 proof renewal, and 12 recovery/removal. Native adapter evidence must be scoped to the exact owned container, not copied from requested settings.
+- Documentation only, pending Dot's direct approval. Keep the two prerequisite slices independently bounded; do not start Group 7. Use one Group 6 review after the full install sequence is integrated. Product check requires 18 new physical controls (six per pinned language) and every first-language permutation, recording actual OS, architecture and Docker version. Existing archived runs and offline tests do not count as physical controls.
 
 ## Coverage and evidence
 
