@@ -116,6 +116,10 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - One full review compared `7c7db38794d0ce7cd45ff74fd638d6b541491a7b` to `d99ba8e4ca6fcaf1d3ad7a035ffa28314a8caf84`. Spec: four major, no critical. Standards: one overlapping major, four minor, no critical. Both original reviewers checked only their findings and changed lines at `6ec9092c5454f8dc227d105f4238fd5457db64ab`. No open critical or major. The remaining historical minor is recorded in 10 and 32; the bounded independent checks did not undo either input-budget deviation.
 - Final `pnpm run check` on `970e8ee0e75cb7a130beaa99ddd8a4203f03f36d`: exit 0; 745 main tests, 31 offline helper tests and 1063/1063 branches. Logs at `.local/task-runs/dsh-learn-roadmap-56/125-group6-final.9dLfDYAq/`, including stdout, stderr and exit. Existing dependencies reused offline. No real Docker, live stand or fixture/learner execution. Native exact-image evidence, 18 new physical controls and every first-language permutation remain for authorized product check.
 
+### Group 7 recovery prerequisite
+
+- The first 12 pass found no durable execution-server state or exact owned-object discovery for recovery/removal; it stopped before edits. [33](issues/33-runner-restart-state.md) proposes only the minimum durable profile/change state and restart reply through existing IPC. Direct approval required. 11 continues independently and hands shared profile/composition paths back before 33 writes them. Keep one Group 7 review; no final Task 56 review or product check yet.
+
 ## Final review criterion: compatibility with Task 54
 
 - Decided by Dot: continue implementation without waiting for Task 54. Read-only references for this work: [AGENTS.md, Storage and operation mechanisms](https://github.com/swimmwatch/dsh-learn/blob/79701d9e51447af10bedd0961f7a08ebbbd804dc/AGENTS.md#L110-L117) and [Task 54 adaptation register](https://github.com/swimmwatch/dsh-learn/blob/e9803f63e6333522283051e766fd3da8bf2f8780/.scratch/dsh-learn-roadmap-54/map.md#L46-L73). Do not copy its code or edit its branch or worktree.
