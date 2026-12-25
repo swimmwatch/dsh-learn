@@ -1,0 +1,47 @@
+import { z } from 'zod'
+
+import * as formats from '../../storage/record-formats.ts'
+import { activeFields, courseDescription, draftFields } from './course-fields.ts'
+import { courseOrigin } from './course-origin.ts'
+
+const commonFields = {
+  courseId: formats.recordId,
+  title: z.string(),
+  shortDescription: z.string().nullable(),
+  description: courseDescription.nullable(),
+  iconFileId: formats.recordId.nullable(),
+  origin: courseOrigin,
+  mainSessionId: formats.recordSessionId.nullable(),
+  lastPackageVersion: formats.recordCounter,
+  changeNumber: formats.recordCounter,
+  createdAt: formats.recordTimestamp,
+  creationKey: z.string(),
+}
+
+const deletion = z.strictObject({
+  confirmedAt: formats.recordTimestamp,
+  sessionIds: z.array(formats.recordSessionId),
+  lastFailure: z.string().nullable(),
+})
+
+const deletingFields = { state: z.literal('deleting'), deletion }
+const draftState = { state: z.literal('draft'), deletion: z.null() }
+const activeState = { state: z.literal('active'), deletion: z.null() }
+
+const courseRecord = z.union([
+  z.strictObject({ ...commonFields, ...draftFields, ...draftState }),
+  z.strictObject({ ...commonFields, ...activeFields, ...activeState }),
+  z.strictObject({ ...commonFields, ...draftFields, ...deletingFields }),
+  z.strictObject({ ...commonFields, ...activeFields, ...deletingFields }),
+])
+
+/**
+ * Validate authoritative course data without looking up other records.
+ * @param key The record's course key.
+ * @param value The untrusted record data.
+ * @returns The course record, or undefined if its data or key is invalid.
+ */
+export function parseCourseRecord(key: string, value: unknown) {
+  const parsed = courseRecord.safeParse(value)
+  return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
+}
