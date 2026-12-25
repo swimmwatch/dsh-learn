@@ -6,11 +6,12 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { createLastPlaceRepository } from '../../packages/learn/src/host/reading/storage/last-place-repository.ts'
 import { writeLastPlace } from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
   nativeDomain,
-  type openNativeDomain,
+  openNativeDomain,
 } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -65,6 +66,73 @@ function preserved(store: Store, previous: unknown) {
   }
   expect(entries).toStrictEqual([[expect.any(String), { v: 1, owner: courseId, data: saved }]])
 }
+
+test('reads the exact last-place value after native SQLite reopen', async () => {
+  await reopen(
+    async (store) => {
+      await store.table('last_places').put(courseId, value)
+    },
+    (store) => {
+      const repository = createLastPlaceRepository(store, vi.fn())
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'readable', value: data })
+    },
+  )
+})
+
+test('distinguishes missing, damaged and newer last places without modifying rows', async () => {
+  const invalidKey = 'invalid-course-key'
+  const newerId = 'af81c98b-2d46-404a-86fa-2b4824490533'
+  const newer = { v: 2, owner: newerId, data: 'future fixture contents' }
+  await reopen(
+    async (store) => {
+      await store.table('last_places').put(invalidKey, raw)
+      await store.table('last_places').put(newerId, newer)
+    },
+    (store) => {
+      const report = vi.fn()
+      const repository = createLastPlaceRepository(store, report)
+      expect(repository.read(stepId)).toStrictEqual({ kind: 'missing' })
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
+      expect(report.mock.calls).toHaveLength(3)
+      expect(report.mock.calls).toContainEqual([
+        { table: 'last_places', key: courseId, problem: 'damaged' },
+      ])
+      expect(report.mock.calls).toContainEqual([
+        { table: 'last_places', key: invalidKey, problem: 'damaged' },
+      ])
+      expect(report.mock.calls).toContainEqual([
+        { table: 'last_places', key: newerId, problem: 'newer-version' },
+      ])
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      expect(store.table('last_places').get(invalidKey)).toStrictEqual(raw)
+      expect(store.table('last_places').get(newerId)).toStrictEqual(newer)
+    },
+  )
+})
+
+test('reports unavailable when SQLite refuses to open a newer native domain', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-last-place-'))
+  try {
+    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+      const newer = await facility.open({ ...nativeDomain, version: 2 })
+      await newer.close()
+      const store = await openNativeDomain(facility, vi.fn()).catch((error: unknown) => {
+        expect(error).toMatchObject({
+          code: 'dsh-learn/storage-unavailable',
+          details: { reason: 'not-open' },
+        })
+        return undefined
+      })
+      expect(store).toBeUndefined()
+      const repository = createLastPlaceRepository(store, vi.fn())
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'unavailable', reason: 'not-open' })
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('preserves the original and writes the validated replacement only after acknowledgement', async () => {
   await reopen(
