@@ -17,3 +17,7 @@
 - [ ] Use ordinary Docker facilities with the full immutable container ID. Check both ownership marks immediately before each action; mismatch, uncertainty or a missing object cannot cause a mutation. Stop of an already inactive object is a no-op. Remove only an exact owned inactive container, without force or cascades. Do not select by name, prefix or alias, or claim atomic coordination with independent administrator actions.
 - [ ] Verify ordinary stop inactivity and exact removal, preserve errors for the existing cleanup owner, and never replace the check outcome. Substituted regressions cover success, absent or changed identity, already inactive, unconfirmed inactivity, and command failure. Do not synthesize a `StopReceipt` from a successful call, absence or exit code.
 - [ ] Full check on the local candidate without real Docker, fixture execution or stand. Keep the candidate unmerged. Causal deadline evidence and restart reconciliation remain separate unresolved requirements; do not wire 10 or change readiness.
+
+## Comments
+
+- 2026-12-25 UTC — Local candidate `f0e5124f9dcc69e19ef519cbd6f833596fc8c34a` over exact `07dce0834737f16ad12b886ffa80782308edf5b9`: two files, +249/−0. Full check passed with 649 main tests, 31 offline helpers and 842/842 branches. Existing cleanup now confirms inactivity and removal but does not issue a causal receipt. Keep unmerged. [27](27-deadline-stop-evidence.md) proposes the next bounded slice.
