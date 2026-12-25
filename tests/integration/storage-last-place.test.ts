@@ -28,8 +28,7 @@ const value = { v: 1, owner: courseId, data }
 const raw: unknown = JSON.parse('{"invalid":[false,null,{"__proto__":{"whole":true}}]}')
 const current = createGenerationFence({ kind: 'current' })
 const damaged = {
-  code: 'dsh-learn/content-unavailable',
-  details: { reason: 'record-damaged' },
+  outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
 }
 const writeFailed = { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } }
 const readFailed = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
@@ -325,8 +324,7 @@ test('refuses unsafe replacements without changing the existing records', async 
       })
       const newerData = { ...data, courseId: stepId }
       await expect(writeLastPlace(writer, stepId, newerData, at)).rejects.toMatchObject({
-        code: 'dsh-learn/content-unavailable',
-        details: { reason: 'record-newer' },
+        outcome: { kind: 'content-unavailable', reason: 'record-newer' },
       })
       const course = {
         table: 'courses',

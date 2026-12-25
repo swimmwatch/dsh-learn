@@ -56,8 +56,7 @@ test('guards strict course writes while leaving unrelated courses writable', asy
         value: { ...value, owner: damagedId, data: { ...data, courseId: damagedId } },
       }),
     ).rejects.toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      details: { reason: 'record-damaged' },
+      outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
     })
     await expect(writer.write(foreign)).rejects.toThrow(TypeError)
     await expect(writer.write(invalid)).rejects.toThrow(TypeError)
@@ -73,8 +72,7 @@ test('guards strict course writes while leaving unrelated courses writable', asy
         },
       }),
     ).rejects.toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      details: { reason: 'record-newer' },
+      outcome: { kind: 'content-unavailable', reason: 'record-newer' },
     })
     const unestablished = createRecordWriter(
       store,

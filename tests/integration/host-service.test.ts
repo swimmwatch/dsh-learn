@@ -188,8 +188,8 @@ async function exerciseNativeReading(
     const futureRow = { v: 2, owner, data: 'unreadable future fixture' }
     await rows.put(key, futureRow)
     await expect(reading.replace(replacement)).rejects.toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      details: { reason: 'record-newer' },
+      outcome: { kind: 'content-unavailable', reason: 'record-newer' },
+      message: 'Обновите DSH Learn до последней версии.',
     })
     await expect(reading.replace({ ...value, courseId: otherCourse })).resolves.toEqual({
       kind: 'confirmed',

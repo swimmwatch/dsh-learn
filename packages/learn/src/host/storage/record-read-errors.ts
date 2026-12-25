@@ -1,7 +1,11 @@
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-
 import type { EntityKind } from '../types.ts'
 import type { UnreadableRecord } from './record-envelope.ts'
+import { StoreError } from './store-error.ts'
+
+export const newerRecordAdvice = (version?: string) =>
+  version
+    ? `Обновите DSH Learn до версии ${version} или новее.`
+    : 'Обновите DSH Learn до последней версии.'
 
 /**
  * Describe the unreadable record only for an item that needs it.
@@ -17,13 +21,14 @@ export function dependentRecordError(
   record: UnreadableRecord,
   requiredVersion?: (version: number) => string | undefined,
 ) {
-  const code = 'dsh-learn/content-unavailable'
-  if (record.problem === 'damaged') {
-    return new RemoteError(code, 'Запись повреждена.', { entity, id, reason: 'record-damaged' })
-  }
-  const version = requiredVersion?.(record.version)
-  const message = version
-    ? `Обновите DSH Learn до версии ${version} или новее.`
-    : 'Обновите DSH Learn до последней версии.'
-  return new RemoteError(code, message, { entity, id, reason: 'record-newer' })
+  const damaged = record.problem === 'damaged'
+  return new StoreError(
+    {
+      kind: 'content-unavailable',
+      entity,
+      id,
+      reason: damaged ? 'record-damaged' : 'record-newer',
+    },
+    damaged ? 'Запись повреждена.' : newerRecordAdvice(requiredVersion?.(record.version)),
+  )
 }

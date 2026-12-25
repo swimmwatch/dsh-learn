@@ -17,6 +17,7 @@ const hasUnknownOwners = (snapshots: readonly CourseSnapshot[]) =>
  */
 export function createGenerationFence(generation: StoreGeneration) {
   return {
+    requiredVersion: generation.kind === 'newer' ? generation.pluginVersion : undefined,
     canMutate(layoutKnown: boolean, owner: string | null, snapshots: readonly CourseSnapshot[]) {
       return (
         generation.kind === 'current' &&

@@ -8,9 +8,17 @@ import { expect, test } from 'vitest'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { recordId } from '../../packages/learn/src/host/storage/record-formats.ts'
-import { dependentRecordError } from '../../packages/learn/src/host/storage/record-read-errors.ts'
+import {
+  dependentRecordError,
+  newerRecordAdvice,
+} from '../../packages/learn/src/host/storage/record-read-errors.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
+
+test('describes the required newer release or asks for the latest when unknown', () => {
+  expect(newerRecordAdvice('4.0.0')).toBe('Обновите DSH Learn до версии 4.0.0 или новее.')
+  expect(newerRecordAdvice()).toBe('Обновите DSH Learn до последней версии.')
+})
 
 test('reopens version 1 with raw JSON, null and inert prototype names', async ({
   onTestFinished,
@@ -142,8 +150,12 @@ test('reads strict records beside occupied damaged keys after SQLite reopen', as
         version === 3 ? '4.0.0' : undefined,
       ),
     ).toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      details: { entity: 'course', id: newerId, reason: 'record-newer' },
+      outcome: {
+        kind: 'content-unavailable',
+        entity: 'course',
+        id: newerId,
+        reason: 'record-newer',
+      },
       message: 'Обновите DSH Learn до версии 4.0.0 или новее.',
     })
     expect(dependentRecordError('course', newerId, later).message).toBe(
@@ -152,8 +164,12 @@ test('reads strict records beside occupied damaged keys after SQLite reopen', as
     const broken = reader.read(brokenId)
     assert(broken.kind === 'unreadable')
     expect(dependentRecordError('course', brokenId, broken)).toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      details: { entity: 'course', id: brokenId, reason: 'record-damaged' },
+      outcome: {
+        kind: 'content-unavailable',
+        entity: 'course',
+        id: brokenId,
+        reason: 'record-damaged',
+      },
     })
     expect(diagnostics).toContainEqual({
       table: 'last_places',
