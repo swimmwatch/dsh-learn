@@ -18,7 +18,7 @@ interface Write<T> {
   contract: RecordContract<T>
 }
 
-function checkedOwner<T>({ key, value, contract, courseId }: Write<T>) {
+function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   const record = classifyRecord(key, value, contract)
   if (
     value.v !== contract.version ||
@@ -27,7 +27,7 @@ function checkedOwner<T>({ key, value, contract, courseId }: Write<T>) {
     record.owner.split('/', 1)[0] !== courseId
   )
     throw new TypeError('Invalid course record write')
-  return record.owner
+  return { v: contract.version, owner: record.owner, data: record.data }
 }
 
 /**
@@ -43,15 +43,16 @@ export function createRecordWriter(
 ) {
   return {
     read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
-    async write<T>(intent: Write<T>, replacementAt?: string) {
-      const { table, key, courseId, value, contract } = intent
-      const owner = checkedOwner(intent)
+    async write<T>(intent: Write<T>, replace?: Parameters<typeof preservation.requiredTime>[2]) {
+      const { table, key, courseId, contract } = intent
+      const value = checkedValue(intent)
+      const { owner } = value
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
       const scope = readConfirmed(() => inspect(courseId))
       refuseNewerCourseWrite(courseId, scope)
-      const at = preservation.requiredTime(intent, previous, replacementAt)
+      const at = preservation.requiredTime(intent, previous, replace)
       if (!scope || !fence.canMutate(true, owner, scope)) {
         throw new RemoteError('dsh-learn/storage-unavailable', 'Запись недоступна.', {
           reason: 'not-open',
@@ -59,7 +60,8 @@ export function createRecordWriter(
       }
       if (previous && previous.owner !== owner)
         throw new TypeError('Cannot change record ownership')
-      if (at !== undefined) await preservation.write(store.table('set_aside_records'), key, raw, at)
+      if (at !== undefined)
+        await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
       await putConfirmed(() => rows.put(key, value))
     },
   }
