@@ -23,6 +23,41 @@ const observation = (options = {}) =>
   })
 const running = observation({ status: 'running', running: true, exitCode: 0 })
 const inactive = observation()
+const start = Date.parse('2026-01-01T00:00:00.010Z')
+const end = start + 10
+const fixture = ['/bin/sh', ['-c', 'sleep 16', 'proof', 'run']]
+const fixtureRunning = observation({
+  status: 'running',
+  running: true,
+  exitCode: 0,
+  stopEvidence: [...fixture, '0001-01-01T00:00:00Z'],
+})
+const fixtureExited = (options = {}) =>
+  observation({ stopEvidence: [...fixture, '2026-01-01T00:00:00.016Z'], ...options })
+const events = [
+  'events',
+  '--since=2026-01-01T00:00:00.010Z',
+  '--until=2026-01-01T00:00:00.020Z',
+  '--filter=type=container',
+  `--filter=container=${target.id}`,
+  expect.stringMatching(/^--format=/u),
+]
+const dockerEvent = (time: string, action: string, signal = '', code = '') =>
+  JSON.stringify([target.id, 'owner', 'run', time, action, signal, code])
+const term = dockerEvent('1767225600012000000', 'kill', '15')
+const kill = dockerEvent('1767225600013000000', 'kill', '9')
+const die = dockerEvent('1767225600017000000', 'die', '', '137')
+const stopped = dockerEvent('1767225600018000000', 'stop')
+const earlyStop = dockerEvent('1767225600015000000', 'stop')
+const journal = (...records: string[]) => `${records.join('\n')}\n`
+const atStopTime = async (fn: () => Promise<void>) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(start).mockReturnValueOnce(end)
+  try {
+    await fn()
+  } finally {
+    clock.mockRestore()
+  }
+}
 
 type Step = [readonly unknown[], string | Error]
 const substitute = (...steps: Step[]) => {
@@ -58,6 +93,100 @@ test('stops and removes only the exact owned check without replacing its result 
   )
   await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
   expect(onInactive).toHaveBeenCalledTimes(1)
+  expect(onInactive).toHaveBeenCalledWith(undefined, true)
+  expect(steps).toHaveLength(0)
+})
+
+test.each([
+  [137, journal(term, kill, die, stopped)],
+  [137, journal(term, kill, earlyStop, die)],
+  [143, journal(term, dockerEvent('1767225600017000000', 'die', '', '143'), stopped)],
+])(
+  'attributes exit %d of the fixed fixture to the exact stop in its event window',
+  async (exitCode, records) => {
+    const { inventory, steps } = substitute(
+      [list, listed],
+      [inspect, fixtureRunning],
+      [stop, listed],
+      [inspect, fixtureExited({ exitCode })],
+      [events, records],
+    )
+    await atStopTime(async () => {
+      await expect(inventory.stop(owned)).resolves.toEqual({
+        container: owned,
+        termination: 'signal',
+        oomKilled: false,
+      })
+    })
+    expect(steps).toHaveLength(0)
+  },
+)
+
+test.each([
+  ['late natural exit', fixtureExited({ exitCode: 0 })],
+  ['OOM', fixtureExited({ oomKilled: true })],
+  [
+    'exit predating the command',
+    fixtureExited({ stopEvidence: [...fixture, '2026-01-01T00:00:00.009Z'] }),
+  ],
+  ['missing fixture metadata', inactive],
+  ['different fixture executable', fixtureExited({ stopEvidence: ['/bin/other', fixture[1]] })],
+  ['missing fixture arguments', fixtureExited({ stopEvidence: ['/bin/sh', null] })],
+  ['incomplete fixture arguments', fixtureExited({ stopEvidence: ['/bin/sh', ['-c']] })],
+  [
+    'different run argument',
+    fixtureExited({ stopEvidence: ['/bin/sh', ['-c', 'sleep 16', 'proof', 'other']] }),
+  ],
+  [
+    'not a fixed sleep',
+    fixtureExited({ stopEvidence: ['/bin/sh', ['-c', 'exit 137', 'proof', 'run']] }),
+  ],
+])('does not credit stop evidence for %s', async (_scenario, state) => {
+  const { inventory, steps } = substitute(
+    [list, listed],
+    [inspect, fixtureRunning],
+    [stop, listed],
+    [inspect, state],
+  )
+  await atStopTime(async () => expect(inventory.stop(owned)).resolves.toBeUndefined())
+  expect(steps).toHaveLength(0)
+})
+
+test.each([
+  ['ACK without an event', ''],
+  ['signal without termination', journal(term, kill, stopped)],
+  ['termination without stop', journal(term, kill, die)],
+  ['different exit status', journal(term, kill, die.replace('137', '143'), stopped)],
+  ['competing signals', journal(term, kill, kill, die, stopped)],
+  ['competing stops', journal(term, kill, die, stopped, stopped)],
+  ['out-of-window signal', journal(term.replace('0012000000', '0009000000'), kill, die, stopped)],
+  ['changed event ID', journal(term, kill, die.replace(target.id, 'b'.repeat(64)), stopped)],
+  ['changed event installation mark', journal(term, kill, die, stopped.replace('owner', 'other'))],
+  ['changed event run mark', journal(term, kill.replace('"run"', '"other"'), die, stopped)],
+  ['malformed events', 'unexpected data'],
+  ['non-array event', journal(term, kill, '{}', stopped)],
+  [
+    'malformed event timestamp',
+    journal(term, kill, die.replace('1767225600017000000', 'NaN'), stopped),
+  ],
+  ['event command error', new Error('Unavailable events')],
+])('does not credit %s and still cleans up the inactive fixture', async (_scenario, records) => {
+  const { clean, onInactive, steps } = substitute(
+    [list, listed],
+    [inspect, fixtureRunning],
+    [list, listed],
+    [inspect, fixtureRunning],
+    [stop, listed],
+    [inspect, fixtureExited()],
+    [events, records],
+    [list, listed],
+    [inspect, fixtureExited()],
+    [remove, listed],
+    [list, ''],
+  )
+  await atStopTime(async () => {
+    await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
+  })
   expect(onInactive).toHaveBeenCalledWith(undefined, true)
   expect(steps).toHaveLength(0)
 })
@@ -101,19 +230,22 @@ test.each([
   expect(command).not.toHaveBeenCalled()
 })
 
-test.each([running, '', observation({ installationId: 'other-owner' })])(
-  'reports unconfirmed inactivity even after stop acknowledges: %s',
-  async (after) => {
-    const { inventory, steps } = substitute(
-      [list, listed],
-      [inspect, running],
-      [stop, listed],
-      [inspect, after],
-    )
-    await expect(inventory.stop(owned)).rejects.toThrow('Unconfirmed Docker check inactivity')
-    expect(steps).toHaveLength(0)
-  },
-)
+test.each([
+  running,
+  '',
+  observation({ id: 'b'.repeat(64) }),
+  observation({ installationId: 'other-owner' }),
+  observation({ runId: 'other-run' }),
+])('reports unconfirmed inactivity even after stop acknowledges: %s', async (after) => {
+  const { inventory, steps } = substitute(
+    [list, listed],
+    [inspect, running],
+    [stop, listed],
+    [inspect, after],
+  )
+  await expect(inventory.stop(owned)).rejects.toThrow('Unconfirmed Docker check inactivity')
+  expect(steps).toHaveLength(0)
+})
 
 test('refuses removal when the latest observation is active or contradictory', async () => {
   const { inventory, steps } = substitute(

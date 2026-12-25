@@ -1,4 +1,5 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
+import { fixedDeadlineFixture, observeDeadlineStop } from './docker-check-stop-evidence.ts'
 import type { ObjectInventory, ObjectRef } from './owned-objects.ts'
 
 export const dockerCheckCleanup = (
@@ -39,10 +40,14 @@ export const dockerCheckCleanup = (
       const before = await readOwned(expected)
       if (!before?.state.running) return
       const { container } = before
+      const fixture = fixedDeadlineFixture(before.state.stopEvidence, container.runId)
+      const since = fixture ? Date.now() : 0
       await command(['container', 'stop', container.id])
+      const until = fixture ? Date.now() : 0
       const after = await observeDockerCheck(container, command)
       if (after?.status !== 'exited') throw new Error('Unconfirmed Docker check inactivity')
-      // Inactivity does not prove that this stop caused termination.
+      if (fixture && !after.oomKilled)
+        return observeDeadlineStop(command, container, after, { since, until })
     },
     async remove(expected) {
       if (expected.installationId !== installationId) return

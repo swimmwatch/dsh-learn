@@ -9,7 +9,8 @@ const inspectFormat =
   '{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "dsh-learn.installation")}},' +
   '"runId":{{json (index .Config.Labels "dsh-learn.run")}},"status":{{json .State.Status}},' +
   '"running":{{json .State.Running}},"oomKilled":{{json .State.OOMKilled}},"exitCode":{{json .State.ExitCode}},' +
-  '"ipcMode":{{json .HostConfig.IpcMode}}}'
+  '"ipcMode":{{json .HostConfig.IpcMode}},' +
+  '"stopEvidence":[{{json .Path}},{{json .Args}},{{json .State.FinishedAt}}]}'
 export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
 export const launchDocker = (args: string[], signal: AbortSignal) =>
   spawn('docker', args, { windowsHide: true, signal, killSignal: 'SIGKILL' })
@@ -33,26 +34,20 @@ const ownsCheck = (expected: CheckContainer, data: object) =>
 const isCheckStatus = (status: unknown) =>
   status === 'created' || status === 'running' || status === 'exited'
 // Engine inspect reports State separately from HostConfig, which is not runtime proof.
-const checkState = (data: object) => {
+const checkState = (data: Record<string, unknown>) => {
+  const { status, running, oomKilled, exitCode } = data
   if (
-    !('status' in data) ||
-    !isCheckStatus(data.status) ||
-    !('running' in data) ||
-    data.running !== (data.status === 'running') ||
-    !('oomKilled' in data) ||
-    typeof data.oomKilled !== 'boolean' ||
-    !('exitCode' in data) ||
-    typeof data.exitCode !== 'number' ||
-    !Number.isSafeInteger(data.exitCode)
+    !isCheckStatus(status) ||
+    running !== (status === 'running') ||
+    typeof oomKilled !== 'boolean' ||
+    typeof exitCode !== 'number' ||
+    !Number.isSafeInteger(exitCode)
   )
     throw new Error('Invalid Docker check state')
-  return {
-    status: data.status,
-    running: data.running,
-    oomKilled: data.oomKilled,
-    exitCode: data.exitCode,
-  }
+  return { status, running, oomKilled, exitCode }
 }
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
 
 export const observeDockerCheck = async (
   expected: CheckContainer,
@@ -64,6 +59,7 @@ export const observeDockerCheck = async (
   const raw = await command(['container', 'inspect', '--format', exact, expected.id])
   if (!raw.trim()) return
   const data: unknown = JSON.parse(raw)
-  if (typeof data !== 'object' || data === null || !ownsCheck(expected, data)) return
-  return { ...checkState(data), ipcMode: 'ipcMode' in data ? data.ipcMode : undefined }
+  if (!isRecord(data) || !ownsCheck(expected, data)) return
+  const { ipcMode, stopEvidence } = data
+  return { ...checkState(data), ipcMode, stopEvidence }
 }
