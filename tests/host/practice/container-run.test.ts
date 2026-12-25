@@ -3,9 +3,17 @@ import { expect, it, vi } from 'vitest'
 import { ContainerRunner } from '../../../packages/learn/src/host/practice/service/runner/container-run.ts'
 import type { DockerCheckDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 import type { InventoryObject } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
+import { runnerProfile } from '../../../packages/learn/src/host/practice/service/runner/runner-profiles.ts'
 
 const installationId = 'installation-1'
 const owned = { kind: 'container', id: 'check-1', runId: 'run-1', installationId } as const
+
+it('exposes immutable workspace limits to language profile consumers', () => {
+  const workspace = runnerProfile('python')?.workspace
+  expect(workspace).toBeDefined()
+  expect(Object.isFrozen(workspace)).toBe(true)
+  expect(Object.values(workspace ?? {}).map(Object.isFrozen)).toEqual([true, true, true])
+})
 
 function fixture() {
   const inventory = new Map<string, InventoryObject>()

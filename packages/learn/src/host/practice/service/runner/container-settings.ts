@@ -40,7 +40,7 @@ export const containerSettings = (
       `--pids-limit=${String(limits.processes)}`,
       tmpfs('/solution', workspace.solution),
       tmpfs('/output', workspace.output),
-      tmpfs('/tmp', workspace.temp),
+      tmpfs(workspace.temp.path, workspace.temp),
       ...Object.entries(profile.env).map(([key, value]) => `--env=${key}=${value}`),
       `--label=dsh-learn.installation=${installationId}`,
       `--label=dsh-learn.run=${runId}`,
