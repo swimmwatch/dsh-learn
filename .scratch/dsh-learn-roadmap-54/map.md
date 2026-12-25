@@ -22,7 +22,8 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 8 | [10](issues/10-write-confirmed-records.md) | Guarded single-record writes and preservation of an unreadable last place. |
 | 9 | [13](issues/13-use-last-place-repository.md) | Internal last-place reads through a narrow repository; typed fake and native adapter. |
 | 10 | [14](issues/14-confirm-one-record-write-scope.md) | Last-place service uses a native acknowledged write scope; cancellation and unknown-state proof. |
-| 11 | [11](issues/11-wire-and-verify-packed-store.md) | Native composition injects both ports; packed-product acceptance scenarios. |
+| 11 | [15](issues/15-correlate-write-diagnostics.md) | Safe, correlated outcome evidence at the actual write boundary. |
+| 12 | [11](issues/11-wire-and-verify-packed-store.md) | Native composition injects both ports; packed-product acceptance scenarios. |
 
 Throughout the groups use only the existing native composition, temporary SQLite, Vitest, tooling and disposable-stand seams. No product test endpoint, model, UI, new framework or transport. Run applicable offline checks in step 5; execute the packed-product scenarios on the Task's isolated stand in step 6, not while implementing tickets. Earlier slices are verified independently and are not releases. Task 54 owns no screens, state IDs, components or snapshots. The [ticket limits](../../docs/agents/task-size.md#size) include tests: 40 KB document excerpts, 10 full code reads, 300 edited lines and 6 changed files; split before work if an estimate does not fit. Later tickets consume only the relevant contracts of their blockers, not their complete context.
 
@@ -32,8 +33,36 @@ Throughout the groups use only the existing native composition, temporary SQLite
 | --- | --- |
 | 1 — Preserve foreign stores and distinguish unavailable routing | 01 (archive and real private row), 07 (Host lifecycle, reliable profile and 4-second wait), 11 (packed install/update/disable/re-enable/removal; compare both profiles and shared patch, effective routes and data; repeat with a shared override). |
 | 2 — Durability and profile isolation | 03–06, 08–10 and 12 (record reads/writes), 11 (native package update, restart, workspace switch, distinct profiles and measured opens with final schemas). |
-| 3 — Record isolation, write failures and service ports | 03–06 and 12 (strict schemas), 08 (classification and medium failures), 09–10 (fenced native writes and preservation), 13–14 (fake ports and native adapters; cancellation, separate preservation, acknowledged vs unknown outcome), 11 (constructor wiring). |
+| 3 — Record isolation, write failures and service ports | 03–06 and 12 (strict schemas), 08 (classification and medium failures), 09–10 (fenced writes and preservation), 13–14 (fake ports, native adapters, cancellation and outcomes), 15 (safe correlation), 11 (wiring), 23 (trace evidence). |
 | 4 — Generation fence | 09 (fresh/lower/higher/unreadable/missing cases, raw state unchanged where unsafe, inventory regression in `check`), 10 (fence enforced before writing). |
 | 5 — Exclusive access | 02 (real process contention/crash release on three CI systems), 07 (lock gate/readiness, unload order and 5-second call-triggered retry), 01 (native SQLite row depends on that gate), 11 (two actual disposable DSH processes and uninterrupted foreign stores). |
 
 Task 60 owns physical course files, multi-record publication, recovery and cleanup. This plan validates metadata, reports the fence and deletes nothing.
+
+## Adaptation register
+
+The owner's 2026-12-25 08:32:51 and 08:33:34 UTC corrections require one tracked owner per mechanism. Each link below leads to the result to verify and the immutable source sections. The two private source trees and the exact open PR head were checked for accessibility; design findings are attributed to Dot's direct source inspection. The pinned references substantiate the adaptation; implementation uses the ticket's bounded inputs and the installed DSH API, not full reference files or copied code.
+
+| Mechanism | Ticket | Disposition and evidence |
+| --- | --- | --- |
+| Native package and typed configuration | [01](issues/01-package-native-sqlite.md) | Task 54: pinned dependency, licence, locked config and packed native row; no unused dependency. |
+| Exclusive process ownership | [02](issues/02-lock-profile-database.md) | Task 54: native guard before database open; real contention/crash release on three systems. |
+| Startup checks and readiness | [07](issues/07-compose-private-store.md) | Task 54: fail-closed profile, missing route and separate wait/retry timing. |
+| Typed storage outcomes | [08](issues/08-read-and-classify-records.md) | Task 54: classify missing, unreadable and unavailable without transport leakage. |
+| Durable writes and unknown-state refusal | [10](issues/10-write-confirmed-records.md) | Task 54: acknowledgement, failed write evidence and separate preservation. |
+| Strict record validation | [12](issues/12-validate-last-place.md) | Task 54: first real schema use and node-project discovery; 03–06 apply it to other record families. |
+| Repository/service dependency direction | [13](issues/13-use-last-place-repository.md) | Task 54: typed repository and real feature adapter. |
+| Transaction scope and cancellation | [14](issues/14-confirm-one-record-write-scope.md) | Task 54: one deciding record; abort, scope cleanup and unknown result. |
+| Correlation and safe diagnostics | [15](issues/15-correlate-write-diagnostics.md) | Task 54: observable operation-local correlation without payloads. |
+| Native composition and dependency injection | [11](issues/11-wire-and-verify-packed-store.md) | Task 54: both typed ports wired and verified through native composition and archive. |
+| Feature events and after-commit dispatch | [16](issues/16-track-post-commit-events.md) | Native acknowledgement in 54; Task 05 owns delivery and each writer owns its invalidation. |
+| Request/error adapter | [17](issues/17-track-request-error-adapters.md) | Deferred to real Gateway/operation owners, first Task 05 and Task 12. |
+| Forms and DTO inputs | [18](issues/18-track-input-forms.md) | Deferred to each owning operation, first Task 05 and Task 12; storage records are not DTOs. |
+| Filtering and listing | [19](issues/19-track-filtering-and-listing.md) | Deferred to Task 05: literal search, ordering, paging and unreadable rows. |
+| Composable specification | [20](issues/20-track-specification-predicates.md) | Conditional: Task 05 and the next real reuse owner; no specification framework now. |
+| Ordered publication and recovery | [21](issues/21-track-ordered-recovery.md) | Deferred unchanged to Task 60. |
+| Worker/operation context | [22](issues/22-track-worker-operation-context.md) | Deferred to Task 17 for preparation life cycle and Task 60 for write queue/restart recovery. |
+| Fake and real test traceability | [23](issues/23-track-test-traceability.md) | Evidence from 13–15 and 11; no duplicate implementation. |
+| Unsupported infrastructure and transaction features | [24](issues/24-record-inapplicable-frameworks.md) | Not applicable: no copied frameworks or fake transaction capabilities. |
+| Scoped resource lifecycle | [25](issues/25-track-resource-lifecycle.md) | Native evidence from 07 and 11, including partial startup and reverse release. |
+| Import contracts and CI gates | [26](issues/26-track-import-and-ci-gates.md) | Existing tooling evidence from 01, 02, 11 and 12; no parallel CI framework. |

@@ -27,3 +27,9 @@
 - [ ] A contender reports `not-open` and the controlled native consumer does not activate. After partial startup failure or orderly unload, release only acquired resources in reverse order; verify the consumer drains/closes before lock release. 01 repeats the gate assertion with the real SQLite row; 11 verifies the complete native lifecycle, WAL and required POSIX modes.
 - [ ] The existing service mounts and disposes with no store; the nested injection does not suppress it. No available SQLite route yields `route-missing`, never JSON fallback or an empty result.
 - [ ] The 4-second wait ends an unresolved call without cancelling late activation; return any known failure reason. Test late activation and the separate minimum 5-second call-triggered lock retry, including no early attempt and no polling.
+
+## Pinned references
+
+- [Startup gate](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/startup/checks.go)
+- [Subsystem check results](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/shared/systemchecks/checks.go)
+- [Startup and shutdown ordering](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/shared/lifecycle/lifecycle.go)

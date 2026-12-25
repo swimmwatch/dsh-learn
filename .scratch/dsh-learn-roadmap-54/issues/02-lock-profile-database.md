@@ -26,3 +26,8 @@
 - [ ] Holding the lock beside the database excludes a different real process on the same path; a different profile path is independent. A surviving lock file alone does not grant or deny ownership.
 - [ ] Verify normal release and acquisition by a new process after forced termination of the holder, without manually deleting the lock file. Assert the real process outcomes in Vitest on Linux, macOS and Windows; local results name only the actual OS.
 - [ ] Contention and acquisition failure are distinguishable to the caller; no SQLite opening occurs in the lock primitive. No polling, system change or stand startup is needed for these tests.
+
+## Pinned references
+
+- [Resource ownership](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/infra/di/resources.py)
+- [Startup checks](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/startup/checks.go)

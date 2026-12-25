@@ -25,3 +25,8 @@
 
 - [ ] A full last-place record validates without conversion. Missing, foreign, extra and invalid fields and mismatched course keys fail. The slice validates metadata only; it neither persists a record nor adds a product operation.
 - [ ] The focused Host test is discovered by the existing node project and runs in `pnpm run check` with unchanged coverage floors. Frozen install and the unused-dependency check pass; introduce no schema dependency without a real Learn-side import.
+
+## Pinned references
+
+- [Validation policy](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/docs/engineering/forms.md)
+- [Input handling contrasted with stored-record validation](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/httpjson/input.go)

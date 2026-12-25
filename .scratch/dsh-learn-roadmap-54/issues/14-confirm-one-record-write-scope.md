@@ -26,4 +26,13 @@
 - [ ] Constructor-injected `TransactionManager` only prepares one typed intent through a synchronous callback, with optional abort signal and no mutation handle. Fake-port tests confirm service-owned scope and mapping of outcomes; thrown preparation or early abort dispatches nothing. No nested transaction or batch-write API.
 - [ ] In temporary SQLite verify success only after the actual deciding `put` is acknowledged, with the expected native notification and value after reopen. Abort while an already dispatched write is settling cannot change confirmed success into failure. Release operation-local state on success and failure; exercise a later independent invocation.
 - [ ] If the preservation write succeeds but cancellation or ordinary rejection prevents the deciding write, the original is still active and the preserved copy remains. Generation/ownership failures reach no unsafe mutation. No application rollback or second connection.
-- [ ] At the typed fault seam, native `unknown-state` is never committed, never successful rollback and never automatically retried; return `read-failed` until reload. Use safe correlated diagnostics for real operation outcomes without payloads or paths. No application event dispatcher; native observation failure cannot replay or undo the acknowledged write.
+- [ ] At the typed fault seam, native `unknown-state` is never committed, never successful rollback and never automatically retried; return `read-failed` until reload. Ticket 15 owns correlation and outcome logging. No application event dispatcher; native observation failure cannot replay or undo the acknowledged write.
+
+## Pinned references
+
+- [Operation scope and transaction orchestration](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/utils/transactions/manager.py)
+- [Concrete transaction behavior](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/infra/db/utils/transactions.py)
+- [Service-owned transaction port](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/core/repos/transaction.go)
+- [Scoped native implementation](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager.go)
+- [Scope, cancellation and failure tests](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager_test.go)
+- [Review context (not the pin)](https://github.com/swimmwatch/gpt-assistant/pull/1); source links above use its verified immutable head.

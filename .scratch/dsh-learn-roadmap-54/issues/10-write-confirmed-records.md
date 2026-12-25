@@ -26,3 +26,8 @@
 - [ ] A strict, course-owned record is durable after reopen and is visible only after backend acknowledgement. Invalid or unsafe writes reach no mutator; a course with any newer record is read-only while a compatible unrelated course remains writable.
 - [ ] Actual full SQLite and ordinary backend failure return the documented `write-failed` reason with prior confirmed state intact. Exercise backend `unknown-state` at the service boundary: transition to `read-failed` until reload, with no blind retry or added transaction.
 - [ ] An explicitly supplied whole replacement of an unreadable last place first persists the entire prior raw value in strict `set_aside_records`; failure of that write prevents overwrite. If the second write fails, the old last place remains. Never overwrite an unreadable course record this way or delete a preserved value.
+
+## Pinned references
+
+- [Persistence failure handling](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/infra/db/utils/transactions.py)
+- [Known and unknown native outcomes](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager_test.go)

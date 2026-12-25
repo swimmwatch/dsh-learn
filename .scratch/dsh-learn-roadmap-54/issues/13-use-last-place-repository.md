@@ -26,3 +26,10 @@
 - [ ] The constructor accepts a narrow TypeScript repository for actual last-place reads. The service imports no concrete storage, schema envelope, SQLite or Cordis; the adapter maps records and typed outcomes without hiding missing, damaged, newer or unavailable states.
 - [ ] A small typed fake drives the same service without a database or DSH and asserts the outcomes remain distinct.
 - [ ] At the existing temporary SQLite seam, verify the concrete adapter reads a reopened value and reports missing and unreadable distinctly. No new operation, file I/O, cleanup, transaction framework or public repository exports.
+
+## Pinned references
+
+- [Narrow repository protocols](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/repos/users.py#L22-L84)
+- [Constructor dependency](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/services/user.py#L23-L46)
+- [Fake-repository tests](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/services/tests/test_user.py)
+- [Service fake tests](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/core/services/installation_settings_test.go)

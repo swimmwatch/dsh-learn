@@ -2,9 +2,9 @@
 
 **What to build:** The released archive uses the complete private storage service, and the maintainer can verify its durability and isolation through the existing native composition and stand seams.
 
-**Blocked by:** 14 (service and both concrete adapters; includes 10's guarded writes, 07's private composition and 02's lock).
+**Blocked by:** 15 (diagnostics for the service and both concrete adapters; includes 14's scope, 07's composition and 02's lock).
 
-**Group:** 11
+**Group:** 12
 
 **Status:** ready-for-agent
 
@@ -27,3 +27,9 @@
 - [ ] Specify the step 6 packed stand assertions: two profiles in one disposable `DSH_HOME`; foreign SQLite default and explicit foreign route with seeded data; compare both profile patch files and the home patch byte for byte and effective foreign rows/defaults and reads through install, restart, update, disable, re-enable and removal. Repeat with the shared patch already overriding the row. Disable only the private route and verify `route-missing` with no fallback.
 - [ ] Specify the step 6 durability assertions: reopen course records and last place after restart, actual packed update and a different workspace; second profile cannot read them; record representative open and validation times for final schemas, not a performance cap.
 - [ ] Specify the step 6 contention assertions: two actual DSH processes on one disposable profile; contender reports `not-open` and never opens private SQLite or sidecars, holder and foreign stores keep working, orderly and killed-holder release are distinguishable. Use 02's actual three-OS CI process evidence separately from the Linux stand. Do not start a stand or call a model in step 5.
+
+## Pinned references
+
+- [Concrete adapter composition](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/apps/api/container.py#L173-L179)
+- [Constructor injection](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/apps/api/container.py#L384-L386)
+- [Service takes both ports](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/core/services/installation_settings.go)

@@ -26,3 +26,8 @@
 - [ ] Domain version 1 accepts any JSON value at the native schema; application validation and ownership separate readable, missing and unreadable outcomes on key and course-level reads. A healthy sibling remains visible, and raw unreadable rows and occupied keys are unchanged.
 - [ ] A supported older kind translates in memory; failed translation or invalid shape is damaged; higher `v` is newer. A malformed envelope uses a trustworthy course-bearing key or reports unknown ownership. A test version suffices to exercise translation without inventing legacy product schemas.
 - [ ] Verify `record-damaged` and `record-newer` details for dependent items, the latter with the known required plugin version or update guidance if unknown. Diagnostics identify table/key and condition without stored values. Non-JSON rows, unreadable media and incompatible domain version fail as `not-open`, not as absence.
+
+## Pinned references
+
+- [Storage outcome mapping](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/sqlite/installation_settings.go)
+- [Storage-neutral repository contract](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/repos/users.py#L22-L84)

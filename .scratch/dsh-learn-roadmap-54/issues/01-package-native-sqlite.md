@@ -25,3 +25,7 @@
 
 - [ ] Frozen install, full `check` (including Knip) and `check:package` pass on one commit with the pinned `0.3.0-rc.4` runtime dependency, MIT licence and real native consumption.
 - [ ] The archive regression asserts the shipped private row depends on the lock provider and selects its native SQLite configuration, leaves foreign rows alone, and ships no test fixtures, generated local data or bundled copy of DSH. Verify that native activation works with the gate and stays pending without it, using the existing composition seam; no product record writes or JSON fallback.
+
+## Pinned references
+
+- [Typed configuration](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/config/config.go)
