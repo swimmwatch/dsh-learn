@@ -8,6 +8,11 @@ import { dependentRecordError } from './record-read-errors.ts'
 const SQLITE_FULL = 13
 const nativeError = z.object({ code: z.string(), errcode: z.number().optional() })
 
+// Distinguish an uncertain write from an ordinary read failure without changing the wire error.
+const unknownWriteFailures = new WeakSet<object>()
+export const isUnknownWriteFailure = (error: unknown) =>
+  typeof error === 'object' && error !== null && unknownWriteFailures.has(error)
+
 const readFailed = () =>
   new RemoteError('dsh-learn/storage-unavailable', 'Хранилище недоступно.', {
     reason: 'read-failed',
@@ -34,7 +39,11 @@ export async function putConfirmed(put: () => Promise<void>): Promise<void> {
     await put()
   } catch (error) {
     const parsed = nativeError.safeParse(error)
-    if (parsed.success && parsed.data.code === 'unknown-state') throw readFailed()
+    if (parsed.success && parsed.data.code === 'unknown-state') {
+      const failure = readFailed()
+      unknownWriteFailures.add(failure)
+      throw failure
+    }
     const full =
       parsed.success &&
       parsed.data.code === 'ERR_SQLITE_ERROR' &&

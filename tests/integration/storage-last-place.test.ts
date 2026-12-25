@@ -376,6 +376,66 @@ function unknownState() {
   return new StorageError('unknown-state', 'Fixture rollback fault')
 }
 
+function captureWriteLogs(ctx: Context, fail: boolean) {
+  const name = 'dsh-learn:last-place'
+  const logs: unknown[][] = []
+  const stop = ctx.logger.exporter({
+    export: (message) => {
+      if (message.name !== name) return
+      logs.push(message.args)
+      if (fail) throw new Error('Fixture diagnostic sink failure')
+    },
+  })
+  return { logs, stop, logger: ctx.logger(name) }
+}
+
+function expectWriteLogs(logs: unknown[][], state: string) {
+  const start = logs[0]?.[1]
+  assert(start && typeof start === 'object' && 'correlation' in start)
+  expect(start.correlation).toEqual(expect.any(String))
+  expect(logs).toStrictEqual([
+    ['Last-place write %o', { correlation: start.correlation, state: 'started' }],
+    ['Last-place write %o', { correlation: start.correlation, state }],
+  ])
+  return start.correlation
+}
+
+test.each([false, true])(
+  'correlates confirmed and cancelled writes (sink failure: %s)',
+  async (fail) => {
+    await reopen(
+      async (store, ctx) => {
+        const { logger, logs, stop } = captureWriteLogs(ctx, fail)
+        const put = vi.spyOn(store.table('last_places'), 'put')
+        try {
+          const writer = createRecordWriter(store, current, () => [])
+          const transactions = createLastPlaceTransactions(writer, logger)
+          await expect(
+            transactions.within(() => ({ value: data, preserveAt: at })),
+          ).resolves.toEqual({
+            kind: 'confirmed',
+          })
+          const confirmed = expectWriteLogs(logs.splice(0), 'confirmed')
+          const prepare = vi.fn(() => ({ value: data, preserveAt: at }))
+          await expect(transactions.within(prepare, AbortSignal.abort())).resolves.toStrictEqual({
+            kind: 'cancelled',
+          })
+          expect(prepare).not.toHaveBeenCalled()
+          expect(expectWriteLogs(logs, 'cancelled')).not.toBe(confirmed)
+          expect(put).toHaveBeenCalledTimes(1)
+        } finally {
+          put.mockRestore()
+          await stop()
+        }
+      },
+      (store) => {
+        expect(store.table('last_places').get(courseId)).toStrictEqual(value)
+        preserved(store, raw)
+      },
+    )
+  },
+)
+
 test.each([
   { ordered: ['set_aside_records'], unknown: false },
   { ordered: ['set_aside_records', 'last_places'], unknown: false },
@@ -384,7 +444,7 @@ test.each([
 ])('$ordered failure (unknown: $unknown)', async ({ ordered, unknown }) => {
   const failingTable = ordered.at(-1)
   await reopen(
-    async (store) => {
+    async (store, ctx) => {
       assert('unit' in store)
       const unit = store.unit as FixtureUnit
       const put = unit.putRecord.bind(unit)
@@ -396,11 +456,15 @@ test.each([
         await put(table, key, payload)
       }
       const fault = vi.spyOn(unit, 'putRecord').mockImplementation(injectFault)
+      const { logger, logs, stop } = captureWriteLogs(ctx, true)
       try {
-        const { repository, transactions } = lastPlaceStorage(store)
+        const repository = createLastPlaceRepository(store, vi.fn())
+        const writer = createRecordWriter(store, current, () => [])
+        const transactions = createLastPlaceTransactions(writer, logger)
         const service = new LastPlaceService(repository, transactions)
         const outcome = unknown ? readFailed : writeFailed
         await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
+        expectWriteLogs(logs, unknown ? 'unknown-state' : 'refused')
         if (unknown) {
           expect(() => service.read(courseId)).toThrow(expect.objectContaining(outcome))
           await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
@@ -411,6 +475,7 @@ test.each([
       } finally {
         fault.mockRestore()
         unit.db.exec('PRAGMA query_only = OFF')
+        await stop()
       }
     },
     (store) => {
