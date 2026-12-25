@@ -6,7 +6,7 @@
 
 **Group:** 6
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,9 +23,9 @@
 
 ## Acceptance criteria
 
-- [ ] Domain version 1 accepts any JSON value at the native schema; application validation and ownership separate readable, missing and unreadable outcomes on key and course-level reads. A healthy sibling remains visible, and raw unreadable rows and occupied keys are unchanged.
-- [ ] A supported older kind translates in memory; failed translation or invalid shape is damaged; higher `v` is newer. A malformed envelope uses a trustworthy course-bearing key or reports unknown ownership. A test version suffices to exercise translation without inventing legacy product schemas.
-- [ ] Verify `record-damaged` and `record-newer` details for dependent items, the latter with the known required plugin version or update guidance if unknown. Diagnostics identify table/key and condition without stored values. Non-JSON rows, unreadable media and incompatible domain version fail as `not-open`, not as absence.
+- [x] Domain version 1 accepts any JSON value at the native schema; application validation and ownership separate readable, missing and unreadable outcomes on key and course-level reads. A healthy sibling remains visible, and raw unreadable rows and occupied keys are unchanged.
+- [x] A supported older kind translates in memory; failed translation or invalid shape is damaged; higher `v` is newer. A malformed envelope uses a trustworthy course-bearing key or reports unknown ownership. A test version suffices to exercise translation without inventing legacy product schemas.
+- [x] Verify `record-damaged` and `record-newer` details for dependent items, the latter with the known required plugin version or update guidance if unknown. Diagnostics identify table/key and condition without stored values. Non-JSON rows, unreadable media and incompatible domain version fail as `not-open`, not as absence.
 
 ## Pinned references
 
@@ -36,3 +36,4 @@
 
 - 2026-12-25 UTC — The implementer reproduced the native reopen on a scratch lockfile. The prototype required a version-pinned domain test dependency that the existing frozen install could not resolve. Adding its two paths to the six existing paths would exceed the file limit. [Proposed prerequisite 32](32-prove-portable-native-record-reopen.md) separates the first real use of that dependency, native domain setup and raw JSON reopen. All original 08 acceptance remains, using the prerequisite evidence for the native boundary.
 - 2026-12-25 UTC — The combined prototype measured 347 changed lines in five files and failed lint. Candidate `6c28c49ab9220490d7ec6c042ef3cb5254abc7f6` provides the reader, envelope, translation and dependent-item errors in 300 changed lines across four paths. Its full check passed, but the executor exceeded the input budget; independently verify the candidate in a bounded pass before integration. [Proposed 33](33-classify-native-storage-open-failures.md) keeps the medium, domain-version and non-JSON cases required by this ticket. Do not mark 08 resolved until that evidence and the group review pass.
+- The exact reader was independently verified before merge at `4dab6ddab252dd406ccd691b624252868e155688`: at most 24,251 substantive document bytes and seven full code reads; 440 regular and 31 offline tests passed. The original overrun and prototype remain in the logs. [33](33-classify-native-storage-open-failures.md) completes the native opening and diagnostic criteria; no major or critical findings remain after the original reviewers' targeted checks.

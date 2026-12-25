@@ -4,9 +4,9 @@
 
 **Blocked by:** 01, 05 and 06, verified on `d67732e298bad5c852128f5964ad2a658fc33a21`, and direct approval of this split.
 
-**Group:** 6, proposed prerequisite to 08; not a new group or a dependency-only slice.
+**Group:** 6, approved prerequisite to 08; not a new group or a dependency-only slice.
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Design:** N/A.
 
@@ -19,6 +19,11 @@
 
 ## Acceptance criteria
 
-- [ ] After a frozen install, mount the real Cordis storage, SQLite backend and domain facility using an owned temporary database. Reopen version 1 of `dsh_learn`; the native schema accepts any JSON value without coercion or stripping keys. Exercise `null`, an occupied `__proto__` key and an own nested field with that name as inert data. No product writes: use only isolated fixture setup.
-- [ ] Run full `check`, package, diff and message lint without changing coverage floors or CI. Preserve prototype and final logs. No stand, real data, application operation or Group 7.
-- [ ] The remaining 08 slice uses the same native seam: strict envelope and injected feature contracts, ownership and raw row preservation, classification and in-memory translation, typed dependent-item errors and `not-open` failures. Record evidence together and close Group 6 only after both slices and the one group review.
+- [x] After a frozen install, mount the real Cordis storage, SQLite backend and domain facility using an owned temporary database. Reopen version 1 of `dsh_learn`; the native schema accepts any JSON value without coercion or stripping keys. Exercise `null`, an occupied `__proto__` key and an own nested field with that name as inert data. No product writes: use only isolated fixture setup.
+- [x] Run full `check`, package, diff and message lint without changing coverage floors or CI. Preserve prototype and final logs. No stand, real data, application operation or Group 7.
+- [x] The remaining 08 slice uses the same native seam: strict envelope and injected feature contracts, ownership and raw row preservation, classification and in-memory translation, typed dependent-item errors and `not-open` failures. Record evidence together and close Group 6 only after both slices and the one group review.
+
+## Comments
+
+- **Decided by Dot:** Directly approved the four-path prerequisite at `79fe9a7cf63416add367f42bf0f6a49cf9b1cd3c` without changing original acceptance or limits.
+- Implemented in `517990887fe54a6cbcdd0267d538c7f70aee7059`: 128 changed lines across four paths. The pinned MIT domain dependency is test-only and the production archive was byte-identical to baseline. Temporary native SQLite preserved raw JSON across reopening. Integrated checks passed 439 regular and 31 offline tests; see [08](08-read-and-classify-records.md) and [33](33-classify-native-storage-open-failures.md) for the final evidence.
