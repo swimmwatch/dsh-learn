@@ -1,0 +1,65 @@
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+
+import type { createGenerationFence } from './generation-fence.ts'
+import type { nativeDomain, openNativeDomain } from './native-domain.ts'
+import { classifyRecord, type RecordContract } from './record-envelope.ts'
+import { recordId } from './record-formats.ts'
+import { dependentRecordError } from './record-read-errors.ts'
+import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
+
+type Scope = Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2]
+type NativeTableName = keyof typeof nativeDomain.tables
+type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
+interface Write<T> {
+  table: Exclude<NativeTableName, 'set_aside_records' | 'store_state'>
+  key: string
+  courseId: string
+  value: { v: number; owner: string; data: unknown }
+  contract: RecordContract<T>
+}
+
+function checkedOwner<T>({ key, value, contract, courseId }: Write<T>) {
+  const record = classifyRecord(key, value, contract)
+  if (
+    value.v !== contract.version ||
+    record.kind !== 'readable' ||
+    !recordId.safeParse(courseId).success ||
+    record.owner.split('/', 1)[0] !== courseId
+  )
+    throw new TypeError('Invalid course record write')
+  return record.owner
+}
+
+/**
+ * @param store The opened native domain's table accessor.
+ * @param fence The established generation and ownership policy.
+ * @param inspect The classified course inventory, absent if its layout is unknown.
+ * @returns Guarded record access within this store opening.
+ */
+export function createRecordWriter(
+  store: Pick<NativeStore, 'table'>,
+  fence: ReturnType<typeof createGenerationFence>,
+  inspect: (courseId: string) => Scope | undefined,
+) {
+  return {
+    read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
+    async write<T>(intent: Write<T>) {
+      const { table, key, courseId, value, contract } = intent
+      const owner = checkedOwner(intent)
+      const rows = store.table(table)
+      const raw = readConfirmed(() => rows.get(key))
+      const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
+      const scope = readConfirmed(() => inspect(courseId))
+      refuseNewerCourseWrite(courseId, scope)
+      if (previous?.kind === 'unreadable') throw dependentRecordError('course', courseId, previous)
+      if (!scope || !fence.canMutate(true, owner, scope)) {
+        throw new RemoteError('dsh-learn/storage-unavailable', 'Запись недоступна.', {
+          reason: 'not-open',
+        })
+      }
+      if (previous && previous.owner !== owner)
+        throw new TypeError('Cannot change record ownership')
+      await putConfirmed(() => rows.put(key, value))
+    },
+  }
+}
