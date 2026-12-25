@@ -1,5 +1,5 @@
 import { CHECK_PATHS } from './container-settings.ts'
-import { runnerProfile } from './runner-profiles.ts'
+import { PROFILES } from './runner-profiles.ts'
 
 export const REPORT_FRAME = '\n'
 export const CHECK_COMMAND = `tar -x -f - -C ${CHECK_PATHS.solution} || exit 90
@@ -11,9 +11,7 @@ export const reportCommand = (
   exerciseSlug: string,
   timeRunId?: string,
 ) => [timeRunId === undefined ? 'check' : controlPurpose(timeRunId), ...runner, exerciseSlug]
-const controlCommands = (['python', 'go', 'typescript'] as const).map((language) =>
-  JSON.stringify([...(runnerProfile(language)?.command ?? []), 'probe']),
-)
+const controlCommands = PROFILES.map(({ command }) => JSON.stringify([...command, 'probe']))
 const array = (value: unknown): value is readonly unknown[] => Array.isArray(value)
 const isFixedProof = (program: string, command: readonly unknown[], runId: string) =>
   command.length === 1 && command[0] === runId && /^sleep [1-9]\d*$/u.test(program)

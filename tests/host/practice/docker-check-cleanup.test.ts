@@ -212,6 +212,28 @@ test('does not stop an already exited check', async () => {
   expect(steps).toHaveLength(0)
 })
 
+test('requires a confirmed stop when the exact container is active after a removal refusal', async () => {
+  const created = observation({ status: 'created', exitCode: 0 })
+  const { clean, onInactive, steps } = substitute(
+    [list, listed],
+    [inspect, created],
+    [list, listed],
+    [inspect, created],
+    [remove, new Error('Cannot remove active container')],
+    [list, listed],
+    [inspect, running],
+    [stop, ''],
+    [inspect, inactive],
+    [list, listed],
+    [inspect, inactive],
+    [remove, ''],
+    [list, ''],
+  )
+  await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
+  expect(onInactive).toHaveBeenCalledExactlyOnceWith(undefined, true)
+  expect(steps).toHaveLength(0)
+})
+
 test.each([true, false])(
   'confirms no pending start before releasing admission: %s',
   async (removed) => {
