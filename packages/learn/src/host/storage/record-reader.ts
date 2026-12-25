@@ -1,0 +1,49 @@
+import {
+  classifyRecord,
+  type OccupiedRecord,
+  type RecordContract,
+  type UnreadableRecord,
+} from './record-envelope.ts'
+
+interface RecordDiagnostic {
+  table: string
+  key: string
+  problem: UnreadableRecord['problem']
+}
+
+/**
+ * Classify a table snapshot once while leaving native rows untouched.
+ * @param table The native table name for diagnostics.
+ * @param rows The native table snapshot source.
+ * @param rows.entries Gets its occupied keys and raw values.
+ * @param contract The injected table-specific record contract.
+ * @param report The sink for diagnostics containing only metadata.
+ * @returns Key and course reads over this snapshot.
+ */
+export function createRecordReader<T>(
+  table: string,
+  rows: { entries(): Iterable<[string, unknown]> },
+  contract: RecordContract<T>,
+  report: (diagnostic: RecordDiagnostic) => void,
+) {
+  const records = new Map<string, OccupiedRecord<T>>()
+  for (const [key, raw] of rows.entries()) {
+    const record = classifyRecord(key, raw, contract)
+    records.set(key, record)
+    if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
+  }
+  return {
+    read(key: string) {
+      return records.get(key) ?? { kind: 'missing' as const }
+    },
+    course(courseId: string) {
+      const courseRecords: [string, OccupiedRecord<T>][] = []
+      const unreadableProfileRecords: string[] = []
+      for (const [key, record] of records) {
+        if (record.owner === null) unreadableProfileRecords.push(key)
+        else if (record.owner.split('/', 1)[0] === courseId) courseRecords.push([key, record])
+      }
+      return { records: courseRecords, unreadableProfileRecords }
+    },
+  }
+}
