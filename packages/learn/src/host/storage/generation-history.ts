@@ -1,6 +1,7 @@
 export const storeGeneration = 1
 
-// Learn currently stores file metadata only. Task 60 owns physical course files.
+// Learn currently stores file metadata only. Task 60 must supply this inventory from
+// its physical file placement rules when it introduces them.
 export const managedFilePlacements: readonly string[] = []
 
 // Append a new row when the live inventory changes; never edit a published row.
