@@ -70,6 +70,8 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - 2026-12-25 UTC — Decided by Dot: retain the exact local 07 candidate `b3a53de3b2bf6f2f3eaabfaa8d9dac11de457a08` and its tests without rewriting or retrying the original patch. It adds 299 lines across five files. All 457 main tests passed, including 12 focused tests, but `pnpm run check` exited 1 at 546/563 branches; the offline stand-helper stage did not run. Split only the 17 uncovered branches into test-only [19](issues/19-check-flow-coverage.md). No waiver, product change or merge of the incomplete candidate.
 - After Dot directly reads and approves this document-only revision, add 19 on top of the exact 07 candidate locally. Merge only the combined, fully checked result into the Task branch, preserving the candidate commit. Run a single Group 4 review from the Task tip immediately before the first merge, and have the same reviewers check only their findings and changed lines once. Keep 07 `claimed` until 19 and every original criterion are verified. Group 5 does not start here.
 
+- 2026-12-25 UTC — Automatic approval: Dot directly read the map and tickets 07 and 19 at `57632facdd0cc0e1f4ce8bcb2b93feea3588bcd3`. Approved only the 17 measured gaps in the existing test file, with production and coverage settings unchanged. A genuine defect blocks this test-only slice; do not lower or bypass an assertion.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |
