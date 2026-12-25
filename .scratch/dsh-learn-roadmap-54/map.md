@@ -21,7 +21,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md); review correction [30](issues/30-fix-plan-and-history-invariants.md) | Resolved: strict plan, history and metadata validation, including first-plan and effective-change regressions. |
 | After 4, before 5 | [29](issues/29-adapt-agent-guidance.md) | Resolved: reviewed agent guidance and source matrix. Dot directly verified the published guide; Group 5 is unpaused. |
 | 5 | [05](issues/05-validate-published-lessons.md); review correction [31](issues/31-fix-published-lesson-invariants.md) | Resolved: strict lesson and composition records, including preparation identity and text provenance. |
-| 6 | [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. |
+| 6 | Proposed prerequisite [32](issues/32-prove-portable-native-record-reopen.md), then [08](issues/08-read-and-classify-records.md) | Typed durable reads and record-level failure isolation. The prerequisite provides a portable native test seam; neither slice starts production assembly. |
 | 7 | [09](issues/09-fence-unknown-generations.md) | Generation initialization, refusal and regression contract. |
 | 8 | [10](issues/10-write-confirmed-records.md) | Guarded single-record writes and preservation of an unreadable last place. |
 | 9 | [13](issues/13-use-last-place-repository.md) | Internal last-place reads through a narrow repository; typed fake and native adapter. |

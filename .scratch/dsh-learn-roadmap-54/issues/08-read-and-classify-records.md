@@ -31,3 +31,7 @@
 
 - [Storage outcome mapping](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/sqlite/installation_settings.go)
 - [Storage-neutral repository contract](https://github.com/swimmwatch/fastapi-app-template/blob/2e260d30f9839852bd02117a6de7cd8fa56d92c3/%7B%7Bcookiecutter.project_slug%20and%20'.'%7D%7D/backend/core/repos/users.py#L22-L84)
+
+## Comments
+
+- 2026-12-25 UTC — The implementer reproduced the native reopen on a scratch lockfile. The prototype required a version-pinned domain test dependency that the existing frozen install could not resolve. Adding its two paths to the six existing paths would exceed the file limit. [Proposed prerequisite 32](32-prove-portable-native-record-reopen.md) separates the first real use of that dependency, native domain setup and raw JSON reopen. All original 08 acceptance remains, using the prerequisite evidence for the native boundary.
