@@ -1,10 +1,9 @@
-import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
 import type { Readable } from 'node:stream'
 
+import { bindRunnerListener } from './listener-lifecycle.ts'
 import { authenticates, readRunnerToken } from './private-handoff.ts'
 import { hasRequestBody, readChangeRequest } from './request-body.ts'
-import { createSocketPath } from './socket-address.ts'
 import { type RunnerError, type RunnerStatus, STATUS } from './status-contract.ts'
 
 type ChangeRequest = Exclude<Awaited<ReturnType<typeof readChangeRequest>>, string>
@@ -28,7 +27,7 @@ function send(res: ServerResponse, status: number, body: object) {
  * @param handoff Private channel provided by the caller.
  * @param getStatus Server-owned status snapshot provider.
  * @param handleChange Server-owned handler for valid change requests.
- * @returns The listening server and its IPC address.
+ * @returns The listening server (async disposal stops it) and its IPC address.
  */
 export async function startRunnerServer(
   home: string,
@@ -37,7 +36,6 @@ export async function startRunnerServer(
   handleChange?: ChangeHandler,
 ) {
   const token = await readRunnerToken(handoff)
-  const socketPath = await createSocketPath(home)
   const server = createServer((request, response) => {
     const reject = (status: number, code: RunnerError['error']['code'] | 'too-large') =>
       send(response, status, { error: { code, message: 'Runner request rejected' } })
@@ -58,7 +56,5 @@ export async function startRunnerServer(
     }
     void serve().catch(() => reject(INTERNAL_ERROR, 'internal'))
   })
-  server.listen({ path: socketPath })
-  await once(server, 'listening')
-  return { server, socketPath }
+  return bindRunnerListener(server, home)
 }
