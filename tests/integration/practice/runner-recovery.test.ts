@@ -13,6 +13,10 @@ const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
 const retry = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7d'
 const install = { kind: 'install-profile', languageProfileId: 'python-3.13-r1' } as const
 const token = Buffer.alloc(32, 4).toString('base64url')
+const emptyDocker = (args: string[]) =>
+  Promise.resolve(
+    args[1] === 'ls' ? '' : '{"OSType":"linux","Architecture":"x86_64","ServerVersion":"29"}',
+  )
 const child = () =>
   Object.assign(new EventEmitter(), {
     stdin: new PassThrough(),
@@ -36,14 +40,59 @@ async function connect(home: string, docker: Parameters<typeof startProfileRunne
   return Object.assign(server, { args: [socketPath, token] as const })
 }
 
+test.each(['exact', 'changed', 'unknown'])(
+  'admits only after exact startup cleanup: %s',
+  async (mode) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const id64 = 'a'.repeat(64)
+    const owned = { id: id64, installationId: 'owner', runId: 'old' }
+    const foreign = { id: 'b'.repeat(64), installationId: 'other', runId: 'foreign' }
+    let running = true
+    let present = true
+    let inspections = 0
+    const changed = () => ++inspections > 1 && mode === 'changed'
+    const rows =
+      mode === 'unknown'
+        ? 'unknown'
+        : [owned, foreign].map((row) => `${JSON.stringify(row)}\n`).join('')
+    const mutations: string[] = []
+    await using runner = await connect(home.path, {
+      async command(args) {
+        const op = args[1]
+        if (op === 'ls') {
+          if (args.includes('--quiet')) return present ? id64 : ''
+          return rows
+        }
+        if (op === 'inspect') {
+          expect(args.at(-1)).toBe(id64)
+          if (changed()) return JSON.stringify(foreign)
+          return JSON.stringify({
+            ...owned,
+            running,
+            oomKilled: false,
+            exitCode: 0,
+            status: running ? 'running' : 'exited',
+          })
+        }
+        if (args[0] === 'info') return emptyDocker(args)
+        mutations.push(args.join(' '))
+        if (op === 'stop') running = false
+        if (op === 'rm') present = false
+        return ''
+      },
+      launch: child,
+    })
+    const exact = mode === 'exact'
+    expect(mutations).toEqual(exact ? [`container stop ${id64}`, `container rm ${id64}`] : [])
+    expect((await client.putChange(...runner.args, id, install)).status).toBe(exact ? 202 : 503)
+  },
+)
+
 test('recovers the accepted change by ID without replay and permits an exact pin with a new ID', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pulls: string[][] = []
   const docker = {
-    command: () =>
-      Promise.resolve(
-        JSON.stringify({ OSType: 'linux', Architecture: 'x86_64', ServerVersion: '29' }),
-      ),
+    command: emptyDocker,
     launch: (args: string[]) => {
       pulls.push(args)
       return child()
@@ -81,12 +130,40 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(pulls).toEqual([pin])
 })
 
+test('does not reopen admission on an empty inventory after unconfirmed create', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))
+  const launch = vi.fn(() => {
+    const process = child()
+    queueMicrotask(() => process.emit('close', 0))
+    return process
+  })
+  const docker = {
+    command: (args: string[]) => (args[0] === 'create' ? create() : emptyDocker(args)),
+    launch,
+  }
+  const failed = { status: 200, body: { state: 'failed', reason: 'Runner operation failed' } }
+  {
+    await using runner = await connect(home.path, docker)
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: { state: 'failed' },
+      })
+    })
+  }
+  await using runner = await connect(home.path, docker)
+  expect(await client.getChange(...runner.args, id)).toMatchObject(failed)
+  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 503 })
+  expect(create).toHaveBeenCalledOnce()
+  expect(launch).toHaveBeenCalledOnce()
+})
+
 test.each(['failed', 'stopped'] as const)('preserves a completed %s change', async (state) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pull = child()
   const docker = {
-    command: () =>
-      Promise.resolve('{"OSType":"linux","Architecture":"x86_64","ServerVersion":"29"}'),
+    command: emptyDocker,
     launch: () => pull,
   }
   const terminal = { status: 200, body: { changeId: id, state, step: null, request: install } }
@@ -110,8 +187,7 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
   const file = join(home.path, 'change-state.json')
   const pulls: string[][] = []
   const docker = {
-    command: () =>
-      Promise.resolve('{"OSType":"linux","Architecture":"x86_64","ServerVersion":"29"}'),
+    command: emptyDocker,
     launch: (args: string[]) => {
       pulls.push(args)
       return child()

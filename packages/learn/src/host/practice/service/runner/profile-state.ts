@@ -1,6 +1,6 @@
 import { coordinateChanges } from './change-coordinator.ts'
 import type { checkRunner } from './check-run.ts'
-import { qualifyProfile } from './profile-controls.ts'
+import { qualifyProfile as qualify } from './profile-controls.ts'
 import { prove } from './profile-proof.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
 import { profileVerification } from './verify-profile.ts'
@@ -8,7 +8,7 @@ const ids = { python: 'python-3.13-r1', go: 'go-1.27-r1', typescript: 'typescrip
 type Runner = ReturnType<typeof checkRunner>
 type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
-type Options = Parameters<typeof profileVerification>[0]
+type Options = Parameters<typeof profileVerification>[0] & { admitted: () => boolean }
 export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
   const { recovery } = options
   const { readEngine, proveFor, record, fence, status } = profileVerification(options)
@@ -17,6 +17,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
   const mayReplace = (id: string, reason?: string) => !reason || !recovery || !profiles.has(id)
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
+    if (!options.admitted()) return 'docker-unavailable'
     const canVerify = req.kind === 'verify' && profiles.size > 0
     if (req.kind !== 'install-profile' && !canVerify) return 'profile-not-found'
     if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
@@ -37,14 +38,12 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     if (!renew) await pull(pin, signal).then(confirm)
     const { language, imageDigest, architecture, emulated, limits } = pin
     const proof = await proveFor(version, renew, confirm, () => {
-      if (!renew) report('verifying-isolation', [])
+      report('verifying-isolation', [])
       return prove(runner, language, signal)
     })
     if (typeof proof === 'string') return proof
     const id = ids[language]
-    const reason = renew
-      ? undefined
-      : await qualifyProfile(runner, language, id, signal, report, confirm)
+    const reason = renew ? undefined : await qualify(runner, language, id, signal, report, confirm)
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
