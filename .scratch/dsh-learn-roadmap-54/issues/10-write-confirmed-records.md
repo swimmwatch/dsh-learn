@@ -1,0 +1,28 @@
+# 10: Confirm guarded writes and preserve unreadable last place
+
+**What to build:** A single valid record becomes visible only after a confirmed write; a failed write preserves the previous confirmed result and replacement of an unreadable last place preserves the original.
+
+**Blocked by:** 09 (generation and ownership fence, including 08's read classification).
+
+**Group:** 7
+
+**Status:** ready-for-agent
+
+**Design:** Screen groups, state IDs, components and snapshots: N/A.
+
+**Budget:** 6 files, about 285 edited lines; at most 8 full code reads.
+
+## Inputs
+
+- [Spec, D4–D5 and Acceptance 3–4](../spec.md#implementation-decisions), lines 37–38 and 70–71; [replacement and preserved-value record](../../../docs/contracts/entities/persistence.md#запись-поверх-нечитаемой), lines 103–132, and [check/translation](../../../docs/contracts/entities/persistence.md#новый-вид-записи), lines 134–141.
+- [Task states and error contract](../../dsh-learn-roadmap/issues/54-safe-storage.md#business-logic), lines 68–83, 115–130 and 165–167; [typed error details](../../../docs/contracts/conventions.md#подробности-ошибок), lines 267–278. Use existing native `put` acknowledgement, the existing service fault seam, and 08/09 contracts.
+
+## Expected changes
+
+`packages/learn/src/host/storage/record-writer.ts`, `packages/learn/src/host/storage/store-write-errors.ts`, `packages/learn/src/host/storage/native-domain.ts`, `packages/learn/src/host/reading/storage/last-place-write.ts`, `tests/integration/storage-record-writes.test.ts`, `tests/integration/storage-last-place.test.ts`.
+
+## Acceptance criteria
+
+- [ ] A strict, course-owned record is durable after reopen and is visible only after backend acknowledgement. Invalid or unsafe writes reach no mutator; a course with any newer record is read-only while a compatible unrelated course remains writable.
+- [ ] Actual full SQLite and ordinary backend failure return the documented `write-failed` reason with prior confirmed state intact. Exercise backend `unknown-state` at the service boundary: transition to `read-failed` until reload, with no blind retry or added transaction.
+- [ ] An explicitly supplied whole replacement of an unreadable last place first persists the entire prior raw value in strict `set_aside_records`; failure of that write prevents overwrite. If the second write fails, the old last place remains. Never overwrite an unreadable course record this way or delete a preserved value.
