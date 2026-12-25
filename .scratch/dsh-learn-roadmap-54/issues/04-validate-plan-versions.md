@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (reuse scalar and course-field contracts).
 
-**Group:** 3 (parallel with 06 and 07).
+**Group:** 4 (parallel with 06).
 
 **Status:** ready-for-agent
 

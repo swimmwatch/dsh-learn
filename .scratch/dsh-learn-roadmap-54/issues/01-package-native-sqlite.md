@@ -1,27 +1,27 @@
-# 01: Package the pinned native SQLite backend
+# 01: Package and mount the pinned native SQLite backend behind the lock
 
-**What to build:** An installable Learn archive resolves its native SQLite backend without depending on an unrelated plugin or changing any storage route.
+**What to build:** An installable Learn archive uses its own pinned native SQLite row only behind the verified profile lock. Nothing changes in shared or foreign routing.
 
-**Blocked by:** None (can start immediately).
+**Blocked by:** 07 (native profile/lock gate and readiness; includes 02's real-process lock proof).
 
-**Group:** 1
+**Group:** 3 (parallel with 03; disjoint files).
 
 **Status:** ready-for-agent
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
-**Budget:** 4 files, about 135 edited lines; at most 5 full code reads.
+**Budget:** 6 files, about 235 edited lines; at most 8 full code reads.
 
 ## Inputs
 
-- [Spec, D1 and Acceptance 1](../spec.md#implementation-decisions), lines 34 and 68; [Task scope and preparation](../../dsh-learn-roadmap/issues/54-safe-storage.md#scope), lines 35–42 and 161–163. Confirm the exact package peer and licence from the manifest cited there.
+- [Spec, D1–D2 and Acceptance 1/5](../spec.md#implementation-decisions), lines 34–35, 68 and 72; [Task scope and preparation](../../dsh-learn-roadmap/issues/54-safe-storage.md#scope), lines 35–42 and 161–163; [storage conventions](../../../docs/contracts/conventions.md#хранилище), lines 55–79. Verify the exact package peer, licence and public configuration API cited there and use 07's locked configuration provider.
 - [Package manifest](../../../packages/learn/package.json), lines 8–48; [CI package check](../../../.github/workflows/check.yml), lines 42–56; [package tooling](../../../tests/tooling/package.test.ts), lines 44–52, 121–129 and 154–192.
 
 ## Expected changes
 
-`packages/learn/package.json`, `pnpm-lock.yaml`, `README.md`, `tests/tooling/package.test.ts`. Declare the native backend and storage/schema dependencies where used; use the existing dependency and Host loader contracts rather than bundling private copies of DSH. Reserve actual mount and path for 07/11.
+`packages/learn/package.json`, `pnpm-lock.yaml`, `README.md`, `packages/learn/cordis.patch.yml`, `packages/learn/src/host/storage/profile-store-lock.ts`, `tests/tooling/package.test.ts`. The private group adds the real native SQLite row with the lock-service `inject` and its actual configuration from the Learn-side locked provider. Type that consumed configuration against the pinned backend's public contract; no dummy import, extra validation layer, Knip exception or unconsumed dependency. Do not open the product course domain or enable record writes until 11. Add other storage dependencies only when required by actual package resolution or consumption, not for future schemas.
 
 ## Acceptance criteria
 
-- [ ] Frozen install and the existing archive check pass; the manifest pins the SQLite backend to `0.3.0-rc.4`, makes it available at native load time, and records the MIT licence.
-- [ ] Archive tests assert the pinned runtime dependency and that test fixtures and generated local data remain outside the archive. No native route change or product write occurs in this slice.
+- [ ] Frozen install, full `check` (including Knip) and `check:package` pass on one commit with the pinned `0.3.0-rc.4` runtime dependency, MIT licence and real native consumption.
+- [ ] The archive regression asserts the shipped private row depends on the lock provider and selects its native SQLite configuration, leaves foreign rows alone, and ships no test fixtures, generated local data or bundled copy of DSH. Verify that native activation works with the gate and stays pending without it, using the existing composition seam; no product record writes or JSON fallback.

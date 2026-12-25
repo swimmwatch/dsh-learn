@@ -4,7 +4,7 @@
 
 **Blocked by:** 10 (complete read, generation and write contract, including 07's private composition and 02's lock).
 
-**Group:** 8
+**Group:** 9
 
 **Status:** ready-for-agent
 

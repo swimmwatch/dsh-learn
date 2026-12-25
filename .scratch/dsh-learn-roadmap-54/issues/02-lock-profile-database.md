@@ -2,9 +2,9 @@
 
 **What to build:** One process owns the right to open the profile database; a contender cannot acquire it, and the next process can acquire it after a killed holder without removing the lock file.
 
-**Blocked by:** 01 (runtime dependency baseline; this ticket may need the same package and lockfile).
+**Blocked by:** None (can start immediately).
 
-**Group:** 2 (parallel with 03; disjoint files).
+**Group:** 1
 
 **Status:** ready-for-agent
 
@@ -19,7 +19,7 @@
 
 ## Expected changes
 
-`packages/learn/src/host/storage/profile-lock.ts`, `tests/integration/profile-lock.test.ts`, `tests/fixtures/storage/profile-lock-child.mjs`. If required by the verified portable implementation: `packages/learn/package.json`, `pnpm-lock.yaml`, `README.md`. Do not change the CI workflow: the real process tests belong in the existing matrix through `check`.
+`packages/learn/src/host/storage/profile-lock.ts`, `tests/integration/profile-lock.test.ts`, `tests/fixtures/storage/profile-lock-child.mjs`. If required by the verified portable implementation: `packages/learn/package.json`, `pnpm-lock.yaml`, `README.md`. Introduce only a dependency actually used for locking in this ticket, never the Learn SQLite backend or future schema dependencies. Do not change the CI workflow: the real process tests belong in the existing matrix through `check`.
 
 ## Acceptance criteria
 

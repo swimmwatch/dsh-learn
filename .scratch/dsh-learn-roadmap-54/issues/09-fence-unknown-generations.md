@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (locked pre-open freshness evidence) and 08 (native domain/record classification).
 
-**Group:** 6
+**Group:** 7
 
 **Status:** ready-for-agent
 

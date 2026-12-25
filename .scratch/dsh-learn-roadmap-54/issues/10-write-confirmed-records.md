@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (generation and ownership fence, including 08's read classification).
 
-**Group:** 7
+**Group:** 8
 
 **Status:** ready-for-agent
 

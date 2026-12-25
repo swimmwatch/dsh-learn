@@ -2,9 +2,9 @@
 
 **What to build:** Reopening course data through native SQLite returns exact valid records and separates absent values, damaged values and newer record versions without rewriting them.
 
-**Blocked by:** 05 and 06 (all seven feature record contracts, including 03 and 04 transitively).
+**Blocked by:** 01 (actual native SQLite dependency and configuration), 05 and 06 (all seven feature record contracts, including 03, 04 and 12 transitively).
 
-**Group:** 5
+**Group:** 6
 
 **Status:** ready-for-agent
 

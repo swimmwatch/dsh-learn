@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (canonical source-reference schema and transitive shared formats from 03).
 
-**Group:** 4
+**Group:** 5
 
 **Status:** ready-for-agent
 

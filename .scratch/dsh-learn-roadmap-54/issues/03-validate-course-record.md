@@ -2,9 +2,9 @@
 
 **What to build:** A personal course has one valid, authoritative record for its active plan, compositions and rules; malformed or foreign values cannot masquerade as an active course.
 
-**Blocked by:** 01 (pinned runtime schema dependencies).
+**Blocked by:** 12 (first consuming schema, pinned schema dependency and shared scalar formats).
 
-**Group:** 2 (parallel with 02; disjoint files).
+**Group:** 3 (parallel with 01; disjoint files).
 
 **Status:** ready-for-agent
 
