@@ -140,14 +140,18 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
   const draining = Promise.withResolvers<undefined>()
   const drained = Promise.withResolvers<undefined>()
   let activations = 0
+  let freshnessAfterFailure: boolean | undefined
   const consumer = ctx.inject([gateKey], (child) => {
     activations++
     child.effect(() => async () => {
       draining.resolve(undefined)
       await drained.promise
     })
-    if (fails) readGate(child)?.fail()
-    else {
+    if (fails) {
+      const gate = readGate(child)
+      gate?.fail()
+      freshnessAfterFailure = gate?.takeFreshness()
+    } else {
       child.provide('storageDomain', {})
       child.provide('dshLearnPrivateStore', true)
     }
@@ -167,6 +171,7 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
     expect(activations).toBe(0)
     const expected = fails ? 'not-open' : 'ready'
     await expect(Promise.all([store.wait(), store.wait()])).resolves.toEqual([expected, expected])
+    if (fails) expect(freshnessAfterFailure).toBe(false)
     if (!fails) void plugin.dispose()
     await draining.promise
     expect(await releaseProbe(path)).toBe('contended')

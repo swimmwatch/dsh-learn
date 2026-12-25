@@ -29,11 +29,13 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
     try {
       const profile: unknown = ctx.get('profileContext')
       const contended = await acquireProfileStore(profile, (databasePath, takeFresh, unlock) => {
+        let failed = false
         const release = ctx.effect(() => unlock)
         const gate = ctx.reflect.provide(PROFILE_GATE, {
           databasePath,
-          takeFreshness: takeFresh,
+          takeFreshness: () => !failed && takeFresh(),
           fail() {
+            failed = true
             readiness.report('not-open')
             const closing = gate().finally(release)
             void closing.catch(() => {})
