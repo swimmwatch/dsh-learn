@@ -27,6 +27,7 @@ const moduleCompositionRecord = z
     operationId: formats.recordId.nullable(),
     createdAt: formats.recordTimestamp,
   })
+  .refine(({ reason, operationId }) => reason !== 'first-preparation' || operationId !== null)
   .refine(({ lessons }) => new Set(lessons.map(({ lessonId }) => lessonId)).size === lessons.length)
   .refine(({ lessons }) => {
     const steps = lessons.flatMap(({ steps }) => steps.map(({ stepId }) => stepId))

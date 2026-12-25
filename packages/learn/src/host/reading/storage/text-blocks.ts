@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { sourceRef } from '../../authoring/index.ts'
-import { recordChecksum, recordId, recordVersion } from '../../storage/record-formats.ts'
+import { recordChecksum, recordId } from '../../storage/record-formats.ts'
 
 const MAX_BLOCK_ID_LENGTH = 64
 const INLINE_CODE_POINT_LIMIT = 2000
@@ -23,7 +23,7 @@ const storedText = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('file'),
     fileId: recordId,
-    length: recordVersion.refine((value) => value > INLINE_CODE_POINT_LIMIT),
+    length: z.int().refine((value) => value > INLINE_CODE_POINT_LIMIT),
     checksum: recordChecksum,
     excerpt: z.string().refine((value) => withinCodePointLimit(value, EXCERPT_CODE_POINT_LIMIT)),
   }),
@@ -35,7 +35,7 @@ const blockFields = {
   sources: z.array(sourceRef),
 }
 
-export const textBlock = z.discriminatedUnion('kind', [
+export const storedContentBlock = z.discriminatedUnion('kind', [
   z.strictObject({
     ...blockFields,
     kind: z.literal('text'),

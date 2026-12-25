@@ -40,6 +40,13 @@ test('preserves ordered lessons and exact content and check references', () => {
   expect(parseModuleCompositionRecord(`${courseId}/${moduleId}/5`, composition)).toBeUndefined()
 })
 
+test('requires an operation ID for first preparation', () => {
+  const firstPreparation = { ...composition, reason: 'first-preparation' }
+  expect(parseModuleCompositionRecord(key, firstPreparation)).toBeUndefined()
+  const withOperation = { ...firstPreparation, operationId: '913caaf3-3be5-4c9e-b9a8-c2e38c06d5c6' }
+  expect(parseModuleCompositionRecord(key, withOperation)).toStrictEqual(withOperation)
+})
+
 test.each([
   ['empty lesson list', []],
   ['empty step list', [{ ...lesson, steps: [] }]],

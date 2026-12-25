@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { sourceRef } from '../../authoring/index.ts'
 import * as formats from '../../storage/record-formats.ts'
-import { textBlock } from './text-blocks.ts'
+import { storedContentBlock } from './text-blocks.ts'
 
 const contentOrigin = z
   .strictObject({
@@ -12,12 +12,12 @@ const contentOrigin = z
     checkIsOwn: z.boolean(),
     licence: z.string().nullable(),
   })
-  .refine(({ origin, source }) => origin === 'created' || source !== null)
+  .refine(({ origin, source }) => (origin === 'created' ? source === null : source !== null))
   .refine(({ origin, changes }) => origin !== 'adapted' || changes !== null)
   .refine(({ origin, licence }) => origin !== 'created' || licence === null)
 
 const blocks = z
-  .array(textBlock)
+  .array(storedContentBlock)
   .min(1)
   .refine((items) => new Set(items.map(({ blockId }) => blockId)).size === items.length)
 
