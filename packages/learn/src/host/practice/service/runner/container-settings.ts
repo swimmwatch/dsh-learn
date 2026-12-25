@@ -1,6 +1,11 @@
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
 export type CheckCeilings = Readonly<{ timeMs?: number; memoryBytes?: number }>
+export type ContainerArgs = readonly [
+  ...options: string[],
+  entrypoint: '--entrypoint=/bin/true',
+  image: `exercism/${RunnerLanguage}-test-runner@${string}`,
+]
 const validCeiling = (value: number | undefined) =>
   value === undefined || (Number.isSafeInteger(value) && value > 0)
 const tmpfs = (path: string, { bytes, inodes }: { bytes: number; inodes: number }) =>
@@ -46,6 +51,6 @@ export const containerSettings = (
       `--label=dsh-learn.run=${runId}`,
       '--entrypoint=/bin/true',
       profile.image,
-    ],
+    ] as const satisfies ContainerArgs,
   }
 }

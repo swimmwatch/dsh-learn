@@ -36,8 +36,8 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
       observation: Observation | undefined,
       kind: Finished,
       profile: ReportPaths & { imageDigest: string },
-    ) => {
-      const outcome = classifyRunnerEvidence(
+    ) =>
+      classifyRunnerEvidence(
         {
           timedOut: kind === 'limit',
           stopped: kind === 'stopped',
@@ -50,10 +50,7 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
           stderr: output.bytes().toString('utf8'),
           outputTruncated: output.truncated(),
         },
-        profile,
-      )
-      if (outcome.kind !== 'parsed') return outcome
-      return { kind: 'failed', reason: 'report-invalid', detail: 'Unknown profile' } as const
-    },
+        { ...profile, requireKnownPin: true },
+      ),
   }
 }

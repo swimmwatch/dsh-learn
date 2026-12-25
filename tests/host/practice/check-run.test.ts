@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
+import { classifyRunnerEvidence } from '../../../packages/learn/src/host/practice/model/runner-outcome.ts'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 
@@ -16,9 +17,30 @@ const exactReport = Buffer.from(`\n${report.padEnd(2_048)}`)
 const environmentOutput = 'a'.repeat(32_768)
 const exactOutput = Buffer.from(environmentOutput)
 const exited = { oomKilled: false, exitCode: 23 }
+
+it('rejects a valid report from an unrecognized check profile', () => {
+  const evidence = {
+    rawReport: Buffer.from(report),
+    reportBytes: 2_048,
+    timedOut: false,
+    stopped: false,
+    ...exited,
+    stdout: '',
+    stderr: '',
+    outputTruncated: false,
+  }
+  const profile = { imageDigest: 'unpinned', solutionPath: 'probe.py', otherPaths: [] }
+  expect(classifyRunnerEvidence(evidence, profile)).toMatchObject({ kind: 'parsed' })
+  expect(classifyRunnerEvidence(evidence, { ...profile, requireKnownPin: true })).toEqual({
+    kind: 'failed',
+    reason: 'report-invalid',
+    detail: 'Unknown profile',
+  })
+})
+
 function fixture(observe: DockerReportDriver['startCheck']) {
   const driver = {
-    create: vi.fn(() => Promise.resolve(owned.id)),
+    create: vi.fn<DockerReportDriver['create']>(() => Promise.resolve(owned.id)),
     startCheck: observe,
     inspect: () => Promise.resolve(owned),
     stop: vi.fn<DockerReportDriver['stop']>(async () => {}),
@@ -83,9 +105,31 @@ it.each([
   const ceilings = scenario === 'deadline' ? { timeMs: 1 } : {}
   expect(await runner.run({ ...request, ceilings })).toMatchObject({ outcome, failures: [] })
   const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
-  expect(driver.create).toHaveBeenCalledWith(
-    expect.arrayContaining(['--interactive', `exercism/python-test-runner@${pin}`, 'probe']),
+  expect(driver.create).toHaveBeenCalledExactlyOnceWith(
+    expect.arrayContaining([
+      '--pull=never',
+      '--network=none',
+      '--ipc=none',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--read-only',
+      '--log-driver=none',
+      '--label=dsh-learn.installation=i1',
+      '--label=dsh-learn.run=r1',
+    ]),
   )
+  const [call] = driver.create.mock.calls
+  expect(call?.[0].slice(-9)).toEqual([
+    '--interactive',
+    '--entrypoint=/bin/sh',
+    `exercism/python-test-runner@${pin}`,
+    '-c',
+    expect.any(String),
+    'check',
+    'sh',
+    '/opt/test-runner/bin/run.sh',
+    'probe',
+  ])
   for (const action of [driver.stop, driver.remove])
     expect(action).toHaveBeenCalledExactlyOnceWith(owned)
 })
