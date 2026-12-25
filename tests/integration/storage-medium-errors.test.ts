@@ -56,17 +56,18 @@ test('reports an incompatible version stamped by SQLite as not-open', async ({
   expect(await diagnosticsAfterFailedOpen(path)).toStrictEqual([{ problem: 'version-mismatch' }])
 })
 
-test('reports an occupied non-JSON SQLite row as not-open without its payload', async ({
-  onTestFinished,
-}) => {
+async function diagnosticsAfterNonJsonRow(
+  table: keyof typeof nativeDomain.tables,
+  key: string,
+  onTestFinished: (cleanup: () => Promise<void>) => void,
+) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-medium-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   const path = join(root, 'fixture.sqlite')
-  const key = 'broken-fixture-row'
   const marker = 'private-fixture-payload'
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
-    await store.table('courses').put(key, marker)
+    await store.table(table).put(key, marker)
     await store.close()
   })
 
@@ -82,17 +83,33 @@ test('reports an occupied non-JSON SQLite row as not-open without its payload', 
   await withNativeStore(path, async (facility) => {
     await expect(facility.open(nativeDomain)).rejects.toMatchObject({
       code: 'malformed-medium',
-      message: `kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key '${key}'`,
+      message: `kv unit 'dsh_learn' holds unparsable JSON at table '${table}' key '${key}'`,
     })
   })
-  expect(await diagnosticsAfterFailedOpen(path)).toStrictEqual([
-    { problem: 'malformed-medium', table: 'courses', key: 'broken-fixture-row' },
-  ])
-})
+  return diagnosticsAfterFailedOpen(path)
+}
+
+const courseId = '12345678-1234-4234-8234-123456789abc'
+for (const [table, key] of [
+  ['courses', 'broken-fixture-row'],
+  ['plan_versions', `${courseId}/1`],
+  ['step_contents', `${courseId}/12345678-1234-4234-8234-123456789abd/1/0`],
+] as const) {
+  test(`reports a non-JSON SQLite ${table} row as not-open without its payload`, async ({
+    onTestFinished,
+  }) => {
+    const diagnostics = await diagnosticsAfterNonJsonRow(table, key, onTestFinished)
+    expect(diagnostics).toStrictEqual([{ problem: 'malformed-medium', table, key }])
+  })
+}
 
 test('omits unsafe or unmatched row locations from opening diagnostics', async () => {
   const messages = [
     "kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key '/private/fixture'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key 'private/1'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key '12345678-1234-4234-8234-123456789abc/0'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key '12345678-1234-4234-8234-123456789abc/01'",
+    "kv unit 'dsh_learn' holds unparsable JSON at table 'plan_versions' key '12345678-1234-4234-8234-123456789abc/1/2'",
     "kv unit 'dsh_learn' holds unparsable JSON at table 'constructor' key 'fixture'",
     "kv unit 'other' holds unparsable JSON at table 'courses' key 'fixture'",
     "kv unit 'dsh_learn' holds unparsable JSON at table 'courses' key 'fixture'\n",

@@ -7,6 +7,35 @@ export const recordCounter = z.int().nonnegative()
 export const recordSessionId = z.string().min(1)
 export const recordChecksum = z.string().regex(/^sha256:[0-9a-fA-F]{64}$/)
 
+const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof recordVersion)[]>([
+  ['plan_versions', [recordId, recordVersion]],
+  ['compositions', [recordId, recordId, recordVersion]],
+  ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
+  ['course_files', [recordId, recordId]],
+  ['course_changes', [recordId, recordVersion]],
+])
+
+/**
+ * @param tables The tables registered in the native domain.
+ * @param table The native table named by the opening error.
+ * @param key The key captured from the error.
+ * @returns Whether the key is safe to include in a private diagnostic.
+ */
+export function isNativeRowKey(tables: object, table: string, key: string): boolean {
+  if (!Object.hasOwn(tables, table)) return false
+  const parts = key.split('/')
+  if (parts.length === 1) return /^[\w-]+$/.test(key)
+  const formats = compositeKeyFormats.get(table)
+  return (
+    formats?.length === parts.length &&
+    formats.every((format, index) => {
+      const part = parts[index]
+      const value = format === recordId ? part : Number(part)
+      return String(value) === part && format.safeParse(value).success
+    })
+  )
+}
+
 export const materialVersionRef = z.strictObject({
   materialId: recordId,
   materialVersion: recordVersion,

@@ -2,13 +2,15 @@ import { defineDomain, type DomainFacility, domainTable } from '@deepseek-ai/dsh
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
+import { isNativeRowKey } from './record-formats.ts'
+
 const json = z.json()
 // Use Zod only to validate: its record parser can strip an own __proto__ field.
 const rawRecord = domainTable(z.unknown().refine((value) => json.safeParse(value).success))
 const nativeOpenFailure = z.object({ code: z.enum(['malformed-medium', 'version-mismatch']) })
-// SQLite rc.4 interpolates unescaped keys; accept only a complete, path-free slot.
+// SQLite rc.4 interpolates unescaped keys; validate the complete slot before reporting it.
 const malformedRow =
-  /^kv unit '([a-z_]+)' holds unparsable JSON at table '([a-z_]+)' key '([\w-]+)'$/
+  /^kv unit '([a-z_]+)' holds unparsable JSON at table '([a-z_]+)' key '([\w/-]+)'$/
 
 interface OpenDiagnostic {
   problem: 'not-open' | z.infer<typeof nativeOpenFailure>['code']
@@ -40,9 +42,8 @@ function diagnoseOpenFailure(error: unknown): OpenDiagnostic {
     const message: unknown = error.message
     const [, unit, table = '', key = ''] =
       (typeof message === 'string' ? malformedRow.exec(message) : null) ?? []
-    if (unit === nativeDomain.name && Object.hasOwn(nativeDomain.tables, table)) {
+    if (unit === nativeDomain.name && isNativeRowKey(nativeDomain.tables, table, key))
       return { problem, table, key }
-    }
   }
   return { problem }
 }
