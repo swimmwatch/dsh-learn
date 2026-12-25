@@ -2,27 +2,23 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
   appendFileSync,
-  cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { findWorkspaceRoot, writeWorkspaceArtifacts } from '@deepseek-ai/dsh-typert-generator'
 import { test } from 'vitest'
 
 import { buildPlugin } from '../../scripts/build.ts'
+import { prepareRpcWorkspace } from '../fixtures/rpc/workspace.ts'
 
-const repo = fileURLToPath(new URL('../../', import.meta.url))
 const host = join('src', 'host', 'index.ts')
 const types = join('src', 'host', 'types.ts')
 const client = join('src', 'client', 'index.ts')
@@ -41,18 +37,7 @@ async function withWorkspace(
 ): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'dsh Learn проверка-'))
   try {
-    cpSync(join(repo, 'tests', 'fixtures', 'rpc'), root, { recursive: true })
-    const protocol = join(root, 'packages', 'protocol-build-only')
-    cpSync(join(repo, 'packages', 'protocol-build-only'), protocol, { recursive: true })
-    const installed = new URL(import.meta.resolve('@deepseek-ai/dsh-typert-protocol/package.json'))
-    const protocolDeps = fileURLToPath(new URL('../../', installed))
-    symlinkSync(protocolDeps, join(protocol, 'node_modules'), 'junction')
-    const deps = join(root, 'node_modules')
-    mkdirSync(deps)
-    symlinkSync(join(repo, 'node_modules', '@deepseek-ai'), join(deps, '@deepseek-ai'), 'junction')
-    const zod = dirname(createRequire(installed).resolve('zod/package.json'))
-    symlinkSync(zod, join(deps, 'zod'), 'junction')
-    await run(root, join(root, 'packages', 'rpc-fixture'))
+    await run(root, prepareRpcWorkspace(root))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

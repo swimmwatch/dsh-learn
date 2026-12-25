@@ -1,25 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
 
 import { buildPlugin } from '../../scripts/build.ts'
 import { packageProblems, readArchive } from '../../scripts/package-check/archive.ts'
+import { prepareRpcWorkspace } from '../fixtures/rpc/workspace.ts'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
-const fixture = ['packages', 'rpc-fixture']
 
 function runNode(cwd: string, ...args: string[]): void {
   const result = spawnSync(process.execPath, args, { cwd, encoding: 'utf8' })
@@ -114,24 +105,7 @@ test('packs the generated Host and Web fixture without putting it in the product
   mkdirSync(local, { recursive: true })
   const root = mkdtempSync(join(local, 'rpc fixture-'))
   try {
-    const pkg = join(root, ...fixture)
-    cpSync(join(repo, 'tests', 'fixtures', 'rpc', ...fixture), pkg, { recursive: true })
-    cpSync(
-      join(repo, 'tests', 'fixtures', 'rpc', 'tsconfig.host.json'),
-      join(root, 'tsconfig.host.json'),
-    )
-    const protocol = join(root, 'packages', 'protocol-build-only')
-    cpSync(join(repo, 'packages', 'protocol-build-only'), protocol, { recursive: true })
-    const installed = new URL(import.meta.resolve('@deepseek-ai/dsh-typert-protocol/package.json'))
-    symlinkSync(
-      fileURLToPath(new URL('../../', installed)),
-      join(protocol, 'node_modules'),
-      'junction',
-    )
-    const resolveDependency = createRequire(installed).resolve
-    const zod = join(root, 'node_modules', 'zod')
-    mkdirSync(dirname(zod), { recursive: true })
-    symlinkSync(dirname(resolveDependency('zod/package.json')), zod, 'junction')
+    const pkg = prepareRpcWorkspace(root)
     await buildPlugin(root, pkg)
     typecheckClient(pkg)
 

@@ -11,23 +11,14 @@ The fixture's Client type check uses the pinned devDependency `@deepseek-ai/dsh-
 ```sh
 pnpm run build
 node --input-type=module <<'JS'
-import { cpSync, mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { buildPlugin } from './scripts/build.ts'
+import { prepareRpcWorkspace } from './tests/fixtures/rpc/workspace.ts'
 
 mkdirSync('.local', { recursive: true })
 const root = mkdtempSync(resolve('.local/rpc fixture-'))
-const pkg = join(root, 'packages', 'rpc-fixture')
-const protocol = join(root, 'packages', 'protocol-build-only')
-cpSync('tests/fixtures/rpc/packages/rpc-fixture', pkg, { recursive: true })
-cpSync('tests/fixtures/rpc/tsconfig.host.json', join(root, 'tsconfig.host.json'))
-cpSync('packages/protocol-build-only', protocol, { recursive: true })
-const installed = new URL(import.meta.resolve('@deepseek-ai/dsh-typert-protocol/package.json'))
-symlinkSync(fileURLToPath(new URL('../../', installed)), join(protocol, 'node_modules'), 'junction')
-mkdirSync(join(root, 'node_modules'))
-symlinkSync(dirname(createRequire(installed).resolve('zod/package.json')), join(root, 'node_modules', 'zod'), 'junction')
+const pkg = prepareRpcWorkspace(root)
 await buildPlugin(root, pkg)
 console.log(pkg)
 JS
