@@ -3,6 +3,7 @@
       name: cordis:group
       group: true
       isolate:
+        dshLearnProfileStoreLock: true
         storage: true
         storageDomain: true
         storage.backend.sqlite: true

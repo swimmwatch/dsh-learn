@@ -6,7 +6,6 @@ import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
 export const name = 'dsh-learn'
-
 class DshLearnService extends TypertRemoteService {
   constructor(ctx: Context) {
     super(ctx, 'dshLearn', { namespace: name })
@@ -33,7 +32,8 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
           databasePath,
           sqliteConfig(): SqliteConfig {
             if (!gateActive()) throw new Error('Private store gate is closed')
-            fresh ??= takeFresh()
+            fresh = false
+            fresh = takeFresh(provider.fail)
             return { path: databasePath }
           },
           takeFreshness() {
@@ -41,7 +41,7 @@ function prepareGate(ctx: Context, readiness: StoreReadiness): void {
             fresh = undefined
             return observed
           },
-          fail() {
+          fail: () => {
             failed = true
             readiness.report('not-open')
             const closing = gate().finally(release)

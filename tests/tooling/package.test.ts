@@ -3,13 +3,16 @@ import { execFileSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
+  writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -18,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { satisfies, subset } from 'semver'
 import { test, vi } from 'vitest'
+import { parseDocument } from 'yaml'
 
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
@@ -183,6 +187,7 @@ test('the archive ships only the private, lock-gated native SQLite route', () =>
       name: cordis:group
       group: true
       isolate:
+        dshLearnProfileStoreLock: true
         storage: true
         storageDomain: true
         storage.backend.sqlite: true
@@ -225,45 +230,110 @@ test('native SQLite opens only with the Learn lock and preserves pre-open eviden
   const { Context } = (await import(cordis)) as { Context: new () => Context }
   const { default: storage } = (await import(storageUrl)) as { default: CordisPlugin }
   const sqlite = (await import(sqliteUrl.href)) as CordisPlugin
+  const entry = new URL('lib/index.js', plugin).href
+  const host = (await import(entry)) as typeof sourceHost
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh SQLite профиль ')))
   const gateKey = 'dshLearnProfileStoreLock'
   const backend = 'storage.backend.sqlite'
+  const [patch] = parseDocument(read('cordis.patch.yml', plugin)).toJS() as [
+    { insert: [{ isolate: Record<string, true> }] },
+  ]
   const root = new Context()
   root.provide(backend, 'foreign backend')
   try {
-    for (const blocked of [true, false]) {
-      const name = blocked ? 'blocked' : 'holder'
+    const foreign = join(home, 'foreign.sqlite')
+    writeFileSync(foreign, '')
+    let foreignCalls = 0
+    const foreignGate = {
+      sqliteConfig() {
+        foreignCalls++
+        return { path: foreign }
+      },
+    }
+    root.provide(gateKey, foreignGate)
+    const verifyRejected = async (
+      ctx: Context,
+      path: string,
+      suffix: string | undefined,
+      reopened = false,
+    ) => {
+      const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+      assert.equal(await readiness.wait(), 'not-open')
+      assert.equal(foreignCalls, 0)
+      assert.equal(ctx.get(backend), undefined)
+      for (const candidate of ['', '-wal', '-shm', '-journal'])
+        assert.equal(
+          existsSync(path + candidate),
+          candidate === suffix || (reopened && candidate === ''),
+        )
+      if (suffix !== undefined) assert.equal(statSync(path + suffix).ino, statSync(foreign).ino)
+    }
+    const holdLock = async (path: string) => {
+      const lock = await tryAcquireProfileLock(path)
+      assert.equal(lock.status, 'acquired')
+      return lock.release
+    }
+    const linkAlias = (name: string, path: string, suffix: string | undefined) => {
+      if (suffix === undefined) return
+      if (name === 'hard alias') linkSync(foreign, path + suffix)
+      else symlinkSync(foreign, path + suffix, 'file')
+    }
+    for (const [name, suffix, entry] of [
+      ['blocked', undefined, host],
+      ['holder', undefined, sourceHost],
+      ['remount', undefined, host],
+      ['remount alias', undefined, sourceHost],
+      ['database alias', '', sourceHost],
+      ['hard alias', '', sourceHost],
+      ['wal alias', '-wal', sourceHost],
+      ['shm alias', '-shm', sourceHost],
+      ['journal alias', '-journal', sourceHost],
+    ] as const) {
+      const blocked = name === 'blocked'
       const dir = join(home, 'profiles', name)
       const path = join(dir, 'dsh-learn', 'courses.sqlite')
       mkdirSync(join(dir, 'dsh-learn'), { recursive: true })
-      const incumbent = blocked ? await tryAcquireProfileLock(path) : undefined
-      if (incumbent) assert.equal(incumbent.status, 'acquired')
-      const ctx = root.isolate('storage').isolate(backend).isolate('profileContext')
+      linkAlias(name, path, suffix)
+      const release = blocked ? await holdLock(path) : undefined
+      const ctx = Object.keys(patch.insert[0].isolate).reduce(
+        (parent, key) => parent.isolate(key),
+        root.isolate('profileContext'),
+      )
       ctx.provide('profileContext', { home, name, dir })
       const hub = ctx.plugin(storage)
-      const consumer = ctx.inject([gateKey, 'storage'], (child) => {
-        const gate = child.get(gateKey) as Gate
-        child.plugin(sqlite, gate.sqliteConfig())
-      })
-      const learn = ctx.plugin(sourceHost)
+      const mountSqlite = () =>
+        ctx.inject([gateKey, 'storage'], (child) => {
+          const gate = child.get(gateKey) as Gate
+          child.plugin(sqlite, gate.sqliteConfig())
+        })
+      let consumer = mountSqlite()
+      const learn = ctx.plugin(entry)
+      const remountSqlite = async () => {
+        await consumer.dispose()
+        assert.equal(ctx.get(backend), undefined)
+        const lateAlias = name === 'remount alias'
+        if (lateAlias) symlinkSync(foreign, `${path}-wal`, 'file')
+        consumer = mountSqlite()
+        if (lateAlias) await verifyRejected(ctx, path, '-wal', true)
+        else
+          await vi.waitFor(() => {
+            assert.ok(ctx.get(backend))
+          })
+      }
       let gate: Gate | undefined
       try {
         await learn
         assert.ok(ctx.get('dshLearn'))
-        if (blocked) {
-          const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
-          assert.equal(await readiness.wait(), 'not-open')
-          assert.equal(ctx.get(backend), undefined)
-          for (const suffix of ['', '-wal', '-shm', '-journal'])
-            assert.ok(!existsSync(path + suffix))
+        if (blocked || suffix !== undefined) {
+          await verifyRejected(ctx, path, suffix)
         } else {
           await vi.waitFor(() => {
             assert.ok(ctx.get(backend))
             assert.equal(readFileSync(path).subarray(0, 16).toString('ascii'), 'SQLite format 3\0')
           })
           gate = ctx.get(gateKey) as Gate
-          assert.deepEqual(gate.sqliteConfig(), { path })
-          assert.equal(gate.takeFreshness(), true)
+          if (name.startsWith('remount')) await remountSqlite()
+          assert.equal(gate.takeFreshness(), name === 'holder')
           assert.equal(gate.takeFreshness(), false)
         }
         assert.equal(root.get(backend), 'foreign backend')
@@ -271,10 +341,13 @@ test('native SQLite opens only with the Learn lock and preserves pre-open eviden
         await learn.dispose()
         await consumer.dispose()
         await hub.dispose()
-        if (incumbent?.status === 'acquired') await incumbent.release()
+        await release?.()
       }
       if (gate) assert.throws(() => gate.sqliteConfig(), /gate is closed/)
     }
+    assert.equal(root.get(gateKey), foreignGate)
+    assert.equal(readFileSync(foreign, 'utf8'), '')
+    assert.deepEqual(readdirSync(home).sort(), ['foreign.sqlite', 'profiles'])
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
