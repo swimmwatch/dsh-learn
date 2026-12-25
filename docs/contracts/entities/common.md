@@ -1024,11 +1024,11 @@ type TrialRunState =
 
 ```ts
 type StoredText =
-  | { kind: 'inline'; text: string } // До 2 000 знаков включительно
-  | { kind: 'file'; fileId: FileId; length: number; checksum: Checksum; excerpt: string } // Длиннее 2 000 знаков
+  | { kind: 'inline'; text: string } // До 2 000 кодовых точек включительно
+  | { kind: 'file'; fileId: FileId; length: number; checksum: Checksum; excerpt: string } // Длиннее 2 000 кодовых точек
 ```
 
-- Вид выбирает сервер по длине. `length` — длина полного текста в знаках, `excerpt` — его первые знаки, не больше 200, `checksum` — сумма файла UTF-8.
+- Сервер выбирает носитель по числу кодовых точек Unicode, не по байтам UTF-8 или единицам UTF-16. Это порог размещения, не предел ввода. `length` — число кодовых точек полного текста, `excerpt` — первые не более 200 кодовых точек, `checksum` — сумма файла UTF-8.
 - Файл и его [CourseFileRecord](course.md#coursefilerecord) записываются раньше записи, которая на них указывает. Содержимое файла не меняется: другой текст — другой `fileId`.
 - Тип не выходит за пределы сервера. Чтение одного предмета отдаёт полный текст полем `string`, список — [TextPreview](#textpreview).
 - Если файла нет или сумма не сошлась, сервер возвращает ошибку чтения, а не отрывок вместо полного текста.

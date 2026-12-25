@@ -14,7 +14,7 @@ Date: **2026-12-24**. Trial of the vector store and the embedding model for the 
 
 | Question | Decision | Basis |
 | --- | --- | --- |
-| Model | Qwen3-Embedding-4B, official GGUF, `Q4_K_M` | 8B was about as good and about half as fast |
+| Model | Qwen3-Embedding-4B, official GGUF, `Q4_K_M` | 8B was about as good and about half as fast on Vulkan; the CPU runs had different load |
 | Vector | The full 2,560 numbers | 1,024 loses 0.2 to 1.0 points of hit@5 and saves about 17 MB a course |
 | Runner of the model | `llama-server` of the official builds, a child process | No Python |
 | Qdrant | The official program, a child process; the container is the second way | Ready in about 0.3 s, about 115 MB when idle |
@@ -70,7 +70,7 @@ The 30 questions are too easy to separate the models. Text of an encyclopaedia i
 | 4B | 14.8 | 88 s | 37 ms | about 4.2 GB |
 | 8B | 7.9 | 165 s | 62 ms | about 6.0 GB |
 
-| CPU, 40 fragments, threads | Tokens a second | One question | Peak memory, of it not reclaimable |
+| CPU, 40 fragments, threads | Tokens a second | Median time per question | Peak memory, of it not reclaimable |
 | --- | --- | --- | --- |
 | 4B, 4 | 51 | 1.0 s | 5.3 GB (3.0) |
 | 4B, 8 | 76 | 0.68 s | 5.3 GB (3.0) |
@@ -80,6 +80,7 @@ The 30 questions are too easy to separate the models. Text of an encyclopaedia i
 | 8B, 16 | 30, disturbed (load average 43) | 0.94 s | 8.4 GB (4.5) |
 
 - The CPU runs had other desktop load (load average 10 to 19).
+- The longest observed 4B query in these CPU samples was 1.238 s, in the four-thread run ([raw summary](../../.scratch/experiments/vectors/logs/cpu-locked.txt)).
 - Long run, 4B, 16 threads: 272 of the 1,305 fragments in 797 s, **71 tokens a second** and not the 110 of the sample; the cause was not found. **The book was not calculated to the end on the CPU.** Computed: 57 minutes at 71 tokens a second, 37 at 110, 80 on 4 threads.
 - Sleep when idle (`--sleep-idle-seconds`): from 4.5 GB to 78 MB; the next question took 2.3 s, then 0.2 s again.
 - An ordinary laptop of 4 to 8 cores was not measured and will probably be slower.
