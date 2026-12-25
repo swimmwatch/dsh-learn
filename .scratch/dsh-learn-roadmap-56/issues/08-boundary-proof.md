@@ -16,7 +16,7 @@
 
 ## Expected changes
 
-- `runner/proof-evidence.ts`, `runner/proof-operation.ts`, `runner/check-output.ts` (only if the existing collector needs to pass through the typed result), `runner/boundary-fixture.ts`; `tests/host/practice/boundary-proof.test.ts` and, only to retain 20 regression coverage, `tests/host/practice/proof-evidence.test.ts`.
+- `runner/proof-evidence.ts`, `runner/proof-operation.ts`, `runner/boundary-fixture.ts` and `runner/owned-objects.ts` (replaces the optional `check-output.ts` slot); `tests/host/practice/boundary-proof.test.ts` and, only to retain 20 regression coverage, `tests/host/practice/proof-evidence.test.ts`.
 - Hard limits: 300 changed lines, six files, 40,000 bytes of actual implementation documents, ten full code reads and 69 lines per production file. Read only the cited ranges and exact additional definitions needed. Stop with a measured residual if this cannot fit; do not merge a permanently incomplete slice.
 
 ## Acceptance criteria
@@ -26,5 +26,7 @@
 - [ ] Keep UID; add effective container-local network isolation, privilege state and read-only-root/writable-area observations. For Docker access, require effective exposure evidence paired with exact owned Engine metadata for mounts, devices and namespace isolation; requested settings alone cannot pass. Return only the named verdicts, not raw paths, identities or metadata. Test that a partial record, mismatched ownership and ordinary output resembling proof cannot supply positive evidence. Document which effective evidence remains unproven until product check.
 
 ## Comments
+
+- 2026-12-25 UTC — Decided by Dot: reuse `ObjectInventory.inspect` and allow only optional bounded boolean evidence on its existing result for effective Docker exposure. Verify the exact owned container before combining that evidence with the benign local observation. Missing, mismatched and contrary evidence fail by name. Do not change cleanup or add an inspection method. At native adapter wiring, the adapter owner must supply these verdicts from scoped Engine inspection of that exact container, not from requested arguments. Physical validation remains at authorized product check.
 
 - 2026-12-25 UTC — Implementation stopped before edits on `5f420bc`. The contract at `docs/contracts/exercises.md:2862` prohibits Docker socket, device and host namespace exposure. The existing `docker-engine.ts:29–42` interface supplies bounded streams and lifecycle outcomes, but no supported observation of effective Docker access was identified. Absence at a single socket pathname and requested mount settings do not establish that observation. No code change, implementation commit or test run; keep this ticket unresolved pending review of the evidence boundary.
