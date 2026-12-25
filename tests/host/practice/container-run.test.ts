@@ -117,6 +117,19 @@ it('preserves the failed check outcome and admits no other check after failed te
   expect(driver.create).toHaveBeenCalledOnce()
 })
 
+it('admits a fresh check when the exact container stopped but removal failed', async () => {
+  const { driver, runner, inventory } = fixture()
+  driver.start.mockRejectedValueOnce(new Error('Driver error'))
+  driver.remove.mockRejectedValueOnce(new Error('Remove error'))
+  expect(await runner.run('python', 'run-1')).toEqual({
+    outcome: { kind: 'failed', reason: 'interrupted' },
+    failures: [{ kind: 'container', operation: 'remove' }],
+  })
+  expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
+  expect((await runner.run('python', 'run-2')).outcome).toEqual({ kind: 'completed' })
+  expect([...inventory.keys()]).toEqual(['foreign', 'check-1'])
+})
+
 it('removes a container created after stop without starting it', async () => {
   const { driver, runner, inventory } = fixture()
   const created = Promise.withResolvers<string>()

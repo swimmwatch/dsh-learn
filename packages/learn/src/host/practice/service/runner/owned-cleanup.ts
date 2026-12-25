@@ -14,19 +14,13 @@ function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boo
   )
 }
 
-/**
- * Reconcile the recorded resources without altering the check outcome.
- * @param inventory - Exact inspection and conditional mutation boundary.
- * @param installationId - The server's installation mark.
- * @param targets - Recorded identities, containers before dependent objects.
- * @param outcome - The check outcome before cleanup.
- * @returns The original outcome and safe technical evidence.
- */
+/** Reconcile recorded resources (containers first) independently of the check outcome. */
 export async function cleanupOwnedObjects<T>(
   inventory: ObjectInventory,
   installationId: string,
   targets: readonly ObjectRef[],
   outcome: T,
+  onContainerInactive?: () => void,
 ) {
   const failures: CleanupFailure[] = []
   for (const target of targets) {
@@ -34,11 +28,15 @@ export async function cleanupOwnedObjects<T>(
     let operation: keyof ObjectInventory = 'inspect'
     try {
       const observed = await inventory.inspect(target)
-      if (!observed || !matchesOwnership(expected, observed)) continue
+      if (observed && !matchesOwnership(expected, observed)) continue
       if (expected.kind === 'container') {
-        operation = 'stop'
-        await inventory.stop(expected)
+        if (observed) {
+          operation = 'stop'
+          await inventory.stop(expected)
+        }
+        onContainerInactive?.()
       }
+      if (!observed) continue
       operation = 'remove'
       await inventory.remove(expected)
     } catch {
