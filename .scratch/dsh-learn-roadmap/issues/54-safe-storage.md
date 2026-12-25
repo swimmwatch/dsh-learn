@@ -189,6 +189,7 @@ Under [workflow decisions](../../../WORKFLOW.md#decisions), lines 62–69, the f
 
 - 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-54` from `88fe0db79fbf04bb8c7aef9af4c92f9a84783407` (`origin/main`).
 - **Decided by Dot:** Directly verified Group 6 and the ready Group 7 ticket at `b9dcd354b0f310a6d85d88b7c8d8b7f9d3abf00e`. Progress at that checkpoint was 16 of 22 implementation tickets resolved. Approved Group 7 only.
+- Step 5 implementation and targeted final-review corrections [42–45](../../dsh-learn-roadmap-54/map.md#execution-order) are complete. The original final reviewers rechecked and cleared their three blockers. Integration code `81c475a5302a0384223888e83a7d669d257d73fb` passed 500 regular and 31 offline tests, 345/345 branches, frozen install, package, diff and full message lint. The adaptation register retains the named owners of deferred work and the inapplicable infrastructure disposition. The native fixtures, built Host and archive checks are local evidence, not actual three-OS CI or installed-product acceptance. Those remain unverified; Task 54 stays claimed, with step 6 and PR prohibited until Dot verifies this checkpoint.
 
 ## Adaptation coverage
 

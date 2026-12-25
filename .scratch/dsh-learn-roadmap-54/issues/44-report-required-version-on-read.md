@@ -2,7 +2,7 @@
 
 **Group:** Final Task review correction, slice 3 of 4.
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Blocked by:** Verified [43](43-type-dependent-storage-errors.md) and Dot's approval of the split.
 
@@ -12,5 +12,9 @@
 
 ## Acceptance criteria
 
-- [ ] The actual last-place read port includes the known required plugin version in `record-newer`, with generic advice only if that version is unknown. Preserve typed outcomes and compatible reads. The combined built-Host read/write version regression belongs to [45](45-type-native-write-outcomes.md).
-- [ ] Independently pass frozen install, full `check`, package, diff and full message lint. No stand, endpoint or PR.
+- [x] The actual last-place read port includes the known required plugin version in `record-newer`, with generic advice only if that version is unknown. Preserve typed outcomes and compatible reads. The combined built-Host read/write version regression belongs to [45](45-type-native-write-outcomes.md).
+- [x] Independently pass frozen install, full `check`, package, diff and full message lint. No stand, endpoint or PR.
+
+## Comments
+
+- Passed separately at `ab77c52e423b5ebbde4ca203d682fc387cec57bb`: 36 lines in six files, 500 regular and 31 offline tests, 351/351 branches, frozen install, package, diff and message lint. The original Spec reviewer confirmed known version advice and the unknown-version fallback on the final chain.
