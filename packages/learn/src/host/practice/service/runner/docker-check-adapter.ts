@@ -1,13 +1,22 @@
+import { spawn } from 'node:child_process'
+import type { Readable } from 'node:stream'
+import { finished } from 'node:stream/promises'
+
 import { dockerCall, type DockerCheckDriver } from './docker-engine.ts'
 import { matchesOwnership } from './owned-objects.ts'
-
 type CheckContainer = Parameters<DockerCheckDriver['start']>[0]
 const inspectFormat =
   '{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "dsh-learn.installation")}},' +
   '"runId":{{json (index .Config.Labels "dsh-learn.run")}},"status":{{json .State.Status}},' +
   '"running":{{json .State.Running}},"oomKilled":{{json .State.OOMKilled}},"exitCode":{{json .State.ExitCode}}}'
 export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
-
+export const launchDocker = (args: string[], signal: AbortSignal) =>
+  spawn('docker', args, { windowsHide: true, signal, killSignal: 'SIGKILL' })
+export const collectPipe = (
+  pipe: Readable,
+  collect: (bytes: Uint8Array) => void,
+  signal: AbortSignal,
+) => finished(pipe.on('data', collect), { signal })
 const ownsCheck = (expected: CheckContainer, data: object) =>
   'id' in data &&
   typeof data.id === 'string' &&
@@ -20,7 +29,6 @@ const ownsCheck = (expected: CheckContainer, data: object) =>
     runId: data.runId,
     installationId: typeof data.installationId === 'string' ? data.installationId : undefined,
   })
-
 const isCheckStatus = (status: unknown) =>
   status === 'created' || status === 'running' || status === 'exited'
 
