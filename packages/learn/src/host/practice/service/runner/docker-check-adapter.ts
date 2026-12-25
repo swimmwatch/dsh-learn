@@ -3,7 +3,8 @@ import type { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 
 import { inspectExposure, inspectExposureFormat } from './docker-check-inspect-evidence.ts'
-import { dockerCall, type DockerCheckDriver } from './docker-engine.ts'
+import type { DockerCheckDriver } from './docker-engine.ts'
+import { dockerCall, localDockerArgs } from './local-docker.ts'
 import { matchesOwnership } from './owned-objects.ts'
 type CheckContainer = Parameters<DockerCheckDriver['start']>[0]
 const inspectFormat =
@@ -15,7 +16,7 @@ const lifecycleFormat =
   '"stopEvidence":[{{json .Path}},{{json .Args}},{{json .State.FinishedAt}}]'
 export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
 export const launchDocker = (args: string[], signal: AbortSignal) =>
-  spawn('docker', args, { windowsHide: true, signal, killSignal: 'SIGKILL' })
+  spawn('docker', localDockerArgs(args), { windowsHide: true, signal, killSignal: 'SIGKILL' })
 export const collectPipe = (
   pipe: Readable,
   collect: (bytes: Uint8Array) => void,

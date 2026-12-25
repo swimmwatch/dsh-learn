@@ -1,16 +1,10 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-
 import type { ContainerArgs } from './container-settings.ts'
 import { CHECK_COMMAND } from './deadline-target.ts'
+import { dockerCall } from './local-docker.ts'
 import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
-import { STATUS } from './status-contract.ts'
-const exec = promisify(execFile)
 const INFO_FORMAT =
   '{"OSType":{{json .OSType}},"Architecture":{{json .Architecture}},"ServerVersion":{{json .ServerVersion}}}'
-const INFO_OPTIONS = { timeout: STATUS.deadlineMs - 250, maxBuffer: 16_384, windowsHide: true }
 const VERSION = /^\d[\w.+-]{0,63}$/u
-type DockerCall = (file: string, args: string[]) => Promise<string>
 
 export type DockerCheckDriver = ObjectInventory & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
@@ -48,8 +42,6 @@ export const shellContainerArgs = (args: ContainerArgs, program: readonly string
 export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) =>
   shellContainerArgs(args, [CHECK_COMMAND, ...runner])
 
-export const dockerCall: DockerCall = async (file, args) =>
-  (await exec(file, args, INFO_OPTIONS)).stdout
 export const readDockerEngine = async (run = dockerCall) => {
   try {
     const info: unknown = JSON.parse(await run('docker', ['info', '--format', INFO_FORMAT]))
