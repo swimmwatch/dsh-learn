@@ -9,8 +9,8 @@ export const STORE_OPEN = 'dshLearnPrivateStore'
 const STORE_DIRECTORY = 'dsh-learn'
 const DATABASE_FILENAME = 'courses.sqlite'
 const SQLITE_FILE_SUFFIXES = ['', '-wal', '-shm', '-journal']
-type Activate = (path: string, takeFresh: () => boolean, release: () => Promise<void>) => void
-
+type TakeFresh = (onAlias?: () => void) => boolean
+type Activate = (path: string, takeFresh: TakeFresh, release: () => Promise<void>) => void
 function isProfileName(name: unknown): name is string {
   if (typeof name !== 'string') return false
   return name.trim() !== '' && !/[/\\]/u.test(name) && name !== 'node_modules'
@@ -42,19 +42,24 @@ export async function acquireProfileStore(profile: unknown, activate: Activate):
   const lock = await tryAcquireProfileLock(databasePath)
   if (lock.status === 'contended') return true
   let firstStart = true
-  // The backend must take this evidence before its first native open.
-  const takeFreshness = () => {
-    if (!firstStart) return false
+  const inspectFiles = (onAlias?: () => void) =>
+    SQLITE_FILE_SUFFIXES.reduce((fresh, suffix) => {
+      const file = lstatSync(databasePath + suffix, { throwIfNoEntry: false })
+      if (!file || (file.isFile() && file.nlink === 1)) return fresh && !file
+      if (onAlias) queueMicrotask(onAlias) // Let gate publication finish before revoking it.
+      throw new Error('Private SQLite file is aliased')
+    }, true)
+  const takeFreshness: TakeFresh = (onAlias) => {
+    const fresh = firstStart
     firstStart = false
-    return SQLITE_FILE_SUFFIXES.every(
-      (suffix) => !lstatSync(databasePath + suffix, { throwIfNoEntry: false }),
-    )
+    return inspectFiles(onAlias) && fresh
   }
   const release = () => {
     firstStart = false
     return lock.release()
   }
   try {
+    inspectFiles()
     activate(databasePath, takeFreshness, release)
     return false
   } catch (error) {
