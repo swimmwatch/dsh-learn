@@ -1,62 +1,69 @@
-import { randomUUID } from 'node:crypto'
-
-import { safeChangeFailureReason } from './change-contract.ts'
 import { coordinateChanges } from './change-coordinator.ts'
 import type { checkRunner } from './check-run.ts'
 import { readDockerEngine } from './docker-engine.ts'
 import { readEngineStatus } from './engine-status.ts'
-import { type RunnerLanguage, shippedRunnerProfiles } from './runner-profiles.ts'
-
+import { qualifyProfile } from './profile-controls.ts'
+import { prove, trackProof } from './profile-proof.ts'
+import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
+import type { RunnerProfile } from './status-contract.ts'
 const ids = { python: 'python-3.13-r1', go: 'go-1.27-r1', typescript: 'typescript-r1' } as const
 type Runner = ReturnType<typeof checkRunner>
-export type Pull = (
-  pin: { architecture: string; image: string },
-  signal: AbortSignal,
-) => Promise<void>
-const boundaryFailure = async (runner: Runner, language: RunnerLanguage, signal: AbortSignal) => {
-  const id = randomUUID()
-  const stop = () => runner.stop(id)
-  signal.addEventListener('abort', stop, { once: true })
-  const { evidence } = await runner.runProof(language, id).finally(() => {
-    signal.removeEventListener('abort', stop)
-  })
-  return evidence.filter(({ passed }) => !passed).map(({ limit }) => `isolation:${limit}`)[0]
-}
-
-export const profileInstallation = (
-  options: Parameters<typeof readEngineStatus>[0],
-  runner: Runner,
-  pull: Pull,
-) => {
-  let engine: Awaited<ReturnType<typeof readDockerEngine>> = null
-  let selected: ReadonlyArray<ReturnType<typeof shippedRunnerProfiles>[number]> = []
-  const changes = coordinateChanges(
-    Object.values(ids),
-    (request) => {
-      if (request.kind !== 'install-profile') return 'profile-not-found'
-      if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
-      selected = shippedRunnerProfiles(engine.os, engine.architecture, options.host).filter(
-        (pin) => ids[pin.language] === request.languageProfileId,
-      )
-      if (!selected.length) return 'profile-not-found'
-    },
-    async (_, signal, report) => {
-      const [failure] = await Promise.all(
-        selected.map(async (pin) => {
-          await pull(pin, signal)
-          signal.throwIfAborted()
-          report('verifying-isolation', [])
-          return boundaryFailure(runner, pin.language, signal)
-        }),
-      )
-      // Resource evidence and profile controls have not been qualified; never report readiness.
-      return safeChangeFailureReason(failure)
-    },
-  )
+type Options = Parameters<typeof readEngineStatus>[0]
+type Pin = ReturnType<typeof pins>[number]
+export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
+export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
+  let engine: Awaited<ReturnType<typeof readDockerEngine>>
+  let selected: { pin: Pin; version: string; arch: unknown; admitted: number }
+  const profiles = new Map<string, RunnerProfile>()
+  const { observe: readProof, record, generation } = trackProof()
+  const readEngine = async () => {
+    const observed = await readDockerEngine(options.callDocker)
+    if (!readProof(observed?.version ?? null, observed?.os === 'linux')) profiles.clear()
+    return observed
+  }
+  const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
+    if (req.kind !== 'install-profile') return 'profile-not-found'
+    if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
+    const { os, architecture: arch, version } = engine
+    const pin = pins(os, arch, options.host).find((p) => ids[p.language] === req.languageProfileId)
+    if (!pin) return 'profile-not-found'
+    selected = { pin, version, arch, admitted: generation() }
+  }
+  const apply: Parameters<typeof coordinateChanges>[2] = async (_, signal, report) => {
+    const { pin, version, arch, admitted } = selected
+    const assertCurrent = (now: typeof engine) => {
+      signal.throwIfAborted()
+      if (now?.version !== version || now.architecture !== arch || generation() !== admitted)
+        throw new Error('Engine changed during profile proof')
+    }
+    const confirm = () => readEngine().then(assertCurrent)
+    await pull(pin, signal).then(confirm)
+    const { language, imageDigest, architecture, emulated, limits } = pin
+    if (!readProof(version, true)) {
+      report('verifying-isolation', [])
+      const checks = await prove(runner, language, signal)
+      if (typeof checks === 'string') return checks
+      await confirm()
+      const verifiedAt = new Date().toISOString()
+      record({ engineVersion: version, serverVersion: options.serverVersion, verifiedAt, checks })
+    }
+    const id = ids[language]
+    const reason = await qualifyProfile(runner, language, id, signal, report, confirm)
+    assertCurrent(engine)
+    const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
+    const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
+    profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
+    return reason
+  }
+  const changes = coordinateChanges(Object.values(ids), admit, apply)
   const admitInstall = async <T>(route: () => T | Promise<T>) => {
-    engine = await readDockerEngine(options.callDocker)
+    engine = await readEngine()
     return route()
   }
-  const status = () => readEngineStatus({ ...options, readActiveChangeId: changes.activeChangeId })
+  const status = async () => {
+    const readActiveChangeId = changes.activeChangeId
+    const snapshot = await readEngineStatus({ ...options, readProof, readActiveChangeId })
+    return { ...snapshot, profiles: snapshot.isolationVerifiedAt ? [...profiles.values()] : [] }
+  }
   return { changes, admitInstall, status }
 }
