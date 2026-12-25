@@ -15,8 +15,14 @@ type DockerCall = (file: string, args: string[]) => Promise<string>
 export type DockerCheckDriver = ObjectInventory & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
   create(args: readonly string[]): Promise<string>
-  // Start only this exact owned object and resolve after it exits. Stop must disallow a late start.
-  start(container: OwnedObject, limits: { outputBytes: number; reportBytes: number }): Promise<void>
+  // Start only this exact container; notify once at confirmed start and resolve after exit.
+  start(
+    container: OwnedObject & Readonly<{ kind: 'container'; runId: string }>,
+    limits: { outputBytes: number; reportBytes: number },
+    onStarted: () => void,
+  ): Promise<void>
+  // Success confirms the exact container is absent or stopped and cannot start late.
+  stop: ObjectInventory['stop']
 }
 
 const call: DockerCall = async (file, args) => (await exec(file, args, INFO_OPTIONS)).stdout

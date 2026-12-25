@@ -6,8 +6,8 @@ import type { RunnerStatus } from './status-contract.ts'
 const MIB = 1024 ** 2
 const KIB = 1024
 const ARCHITECTURE = 'amd64'
-const SOLUTION = { bytes: 16 * MIB, inodes: 1_000 }
-const TEMP = { bytes: 512 * MIB, inodes: 20_000 }
+const SOLUTION = Object.freeze({ bytes: 16 * MIB, inodes: 1_000 })
+const TEMP = Object.freeze({ path: '/tmp', bytes: 512 * MIB, inodes: 20_000 })
 
 function profile(
   language: 'python' | 'go' | 'typescript',
@@ -18,7 +18,7 @@ function profile(
   reportBytes: number,
   extraEnv?: Readonly<Record<string, string>>,
 ) {
-  const output = { bytes: outputMiB * MIB, inodes: 20_000 }
+  const output = Object.freeze({ bytes: outputMiB * MIB, inodes: 20_000 })
   return {
     language,
     imageDigest,
@@ -27,8 +27,8 @@ function profile(
     emulated: false,
     user: language === 'go' ? '1000:1000' : '65534:65534',
     command: [language === 'typescript' ? 'bash' : 'sh', '/opt/test-runner/bin/run.sh'],
-    env: { HOME: '/tmp', ...extraEnv },
-    workspace: { solution: SOLUTION, temp: TEMP, output },
+    env: { HOME: TEMP.path, ...extraEnv },
+    workspace: Object.freeze({ solution: SOLUTION, temp: TEMP, output }),
     limits: {
       timeMs,
       memoryBytes: memoryMiB * MIB,

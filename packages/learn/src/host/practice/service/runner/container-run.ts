@@ -30,22 +30,33 @@ export class ContainerRunner {
     const stop = new ContainerStop()
     this.active = { runId, stop }
     const targets: ObjectRef[] = []
+    let inactive = true
     let outcome: typeof FAILED | typeof COMPLETED | Interruption
     try {
       const id = await this.driver.create(settings.args)
+      inactive = false
       if (!id) throw new Error('Missing container ID')
       const container = { kind: 'container', id, runId } as const
       targets.push(container)
       const owned = { ...container, installationId: this.installationId }
-      const start = () => this.driver.start(owned, settings.streams)
+      const start = (onStarted: () => void) => this.driver.start(owned, settings.streams, onStarted)
       outcome = (await stop.within(start, settings.timeMs)) ?? COMPLETED
     } catch {
       outcome = FAILED
     }
     outcome = stop.finish(outcome)
-    const result = await cleanupOwnedObjects(this.driver, this.installationId, targets, outcome)
-    // Keep admission closed if ownership reconciliation could not finish.
-    if (result.failures.length === 0) this.active = undefined
+    const confirmInactive = () => {
+      inactive = true
+    }
+    const result = await cleanupOwnedObjects(
+      this.driver,
+      this.installationId,
+      targets,
+      outcome,
+      confirmInactive,
+    )
+    // Admission depends on termination, not removal.
+    if (inactive) this.active = undefined
     return result
   }
 }

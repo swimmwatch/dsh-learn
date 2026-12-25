@@ -1,7 +1,5 @@
 import type { InventoryObject, ObjectInventory, ObjectRef, OwnedObject } from './owned-objects.ts'
 
-type CleanupFailure = Readonly<{ kind: ObjectRef['kind']; operation: keyof ObjectInventory }>
-
 function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boolean {
   return (
     expected.installationId.length > 0 &&
@@ -20,6 +18,7 @@ function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boo
  * @param installationId - The server's installation mark.
  * @param targets - Recorded identities, containers before dependent objects.
  * @param outcome - The check outcome before cleanup.
+ * @param onContainerInactive - Signals exact stop or absence, independently of removal.
  * @returns The original outcome and safe technical evidence.
  */
 export async function cleanupOwnedObjects<T>(
@@ -27,18 +26,21 @@ export async function cleanupOwnedObjects<T>(
   installationId: string,
   targets: readonly ObjectRef[],
   outcome: T,
+  onContainerInactive?: () => void,
 ) {
-  const failures: CleanupFailure[] = []
+  const failures: Readonly<{ kind: ObjectRef['kind']; operation: keyof ObjectInventory }>[] = []
   for (const target of targets) {
     const expected = { ...target, installationId }
     let operation: keyof ObjectInventory = 'inspect'
     try {
       const observed = await inventory.inspect(target)
-      if (!observed || !matchesOwnership(expected, observed)) continue
+      if (observed && !matchesOwnership(expected, observed)) continue
       if (expected.kind === 'container') {
         operation = 'stop'
-        await inventory.stop(expected)
+        if (observed) await inventory.stop(expected)
+        onContainerInactive?.()
       }
+      if (!observed) continue
       operation = 'remove'
       await inventory.remove(expected)
     } catch {
