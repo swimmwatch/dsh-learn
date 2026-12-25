@@ -118,7 +118,9 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 
 ### Group 7 recovery prerequisite
 
-- The first 12 pass found no durable execution-server state or exact owned-object discovery for recovery/removal; it stopped before edits. [33](issues/33-runner-restart-state.md) proposes only the minimum durable profile/change state and restart reply through existing IPC. Direct approval required. 11 continues independently and hands shared profile/composition paths back before 33 writes them. Keep one Group 7 review; no final Task 56 review or product check yet.
+- The first 12 pass found no durable execution-server state or exact owned-object discovery for recovery/removal; it stopped before edits. 11 is locally integrated and checked at `3769a37ad71391c1be1085d1b2460083bd38ceab` (746 main tests, 31 offline helpers, 1075/1075 branches). Do not publish that implementation with these plans.
+- The first 33 experiment had 299 changed lines in six files. All 750 main tests passed, but the full check failed at 1137/1169 branches; 31 offline helpers passed separately. Archived LCOV attributes the 32 misses to state I/O (4) and record validation/recovery (28). No passing patch remained; preserve the logs and coverage without rerunning the broad experiment.
+- Proposed next order, pending direct approval: [34](issues/34-runner-private-state-file.md) verifies the bounded private codec/file boundary, then [33](issues/33-runner-restart-state.md) uses that exact implementation in native admission and restart IPC. Keep the two slices unmerged until their combined check passes. One state owner; no dependency on the course store. [12](issues/12-recover-and-remove.md) continues to own exact object discovery, waiting, cleanup and removal. Keep one Group 7 review; no final Task 56 review or product check yet.
 
 ## Final review criterion: compatibility with Task 54
 
