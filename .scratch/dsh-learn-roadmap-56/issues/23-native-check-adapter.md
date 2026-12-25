@@ -24,6 +24,7 @@
 ## Comments
 
 - 2026-12-25 UTC — The approved implementation preserved read-only exact ID/mark and bounded runtime-state decoding at `7887fbe1a93c2fbffa353f5210cfafac6ee24a7b`, three files, +128/−2. Its local head `02b988d70a769a65de74e7db7c973b60f443abf6` includes 22 and passed 583 main tests, 31 offline helpers and 756/756 branches. No native mutation or production wiring. Keep the candidate unmerged and the worktree/logs intact.
+- 2026-12-25 UTC — The approved follow-up added exactly one bounded create and reconciliation of an unknown response using both ownership marks (`e1f304ff87dbc29d7bcf3bad040ad2717692112a`). Pending state prevents duplicate creation within the current adapter instance; it is not restart recovery or an atomic guard against independent administrator actions. Preserve unmerged head `92cd3e7dfae8a5a961beb4a44d4aed531a06a528`: 292 changed lines in four files total, 593 main tests, 31 offline helpers and 782/782 branches. With eight lines left, the first independent remainder is [24](24-native-check-streams.md). IPC authorization, owned stop/removal with deadline attribution and persistent reconciliation remain unimplemented; do not wire 10.
 
 ## Measured remainder
 
