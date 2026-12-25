@@ -14,7 +14,8 @@ function matchesOwnership(expected: OwnedObject, observed: InventoryObject): boo
   )
 }
 
-/** Reconcile recorded resources (containers first) independently of the check outcome. */
+// Reconcile recorded resources (containers first) without changing the check outcome.
+// Stop or exact absence proves inactivity independently of removal.
 export async function cleanupOwnedObjects<T>(
   inventory: ObjectInventory,
   installationId: string,

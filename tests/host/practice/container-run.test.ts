@@ -27,7 +27,10 @@ function fixture() {
       inventory.set(id, { ...owned, id, runId })
       return Promise.resolve(id)
     }),
-    start: vi.fn<DockerCheckDriver['start']>(async (_container, _bounds, onStarted) => onStarted()),
+    start: vi.fn<DockerCheckDriver['start']>((_container, _bounds, onStarted) => {
+      onStarted()
+      return Promise.resolve()
+    }),
     inspect: vi.fn<DockerCheckDriver['inspect']>(({ id }) => Promise.resolve(inventory.get(id))),
     stop: vi.fn<DockerCheckDriver['stop']>(async () => {}),
     remove: vi.fn<DockerCheckDriver['remove']>(({ id }) => {
@@ -76,9 +79,10 @@ it('counts work from confirmed start, stops the container and clamps raised ceil
       })
       return exited.promise
     })
-    driver.stop.mockImplementationOnce(async () => {
+    driver.stop.mockImplementationOnce(() => {
       running = false
       exited.resolve(undefined)
+      return Promise.resolve()
     })
     const run = runner.run('python', 'run-1', { timeMs: 99_000, memoryBytes: 2 ** 30 })
     const started = await confirmStart.promise
@@ -118,9 +122,10 @@ it.each(['before confirmation', 'while running', 'past deadline'])(
     const run = runner.run('python', 'run-1')
     const confirmStart = await started.promise
     if (when !== 'before confirmation') confirmStart()
-    driver.stop.mockImplementationOnce(async () => {
+    driver.stop.mockImplementationOnce(() => {
       if (when === 'before confirmation') confirmStart()
       exited.resolve(undefined)
+      return Promise.resolve()
     })
     const late = when === 'past deadline'
     now.mockReturnValue(late ? 15_000 : 0)
