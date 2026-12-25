@@ -1,7 +1,8 @@
 import { get, type IncomingMessage } from 'node:http'
-import { text } from 'node:stream/consumers'
 
+import { readRunnerJson } from './runner/runner-json.ts'
 import { type RunnerStatus, STATUS } from './runner/status-contract.ts'
+import { isRunnerStatus } from './runner/status-validation.ts'
 
 /**
  * Read the runner status over native IPC, within the status deadline.
@@ -25,7 +26,12 @@ export async function getStatus(socketPath: string, token: string): Promise<Runn
       response.destroy()
       throw new Error('Unexpected status code')
     }
-    return JSON.parse(await text(response)) as RunnerStatus
+    const parsed = await readRunnerJson(response)
+    if (typeof parsed === 'string' || !isRunnerStatus(parsed.body)) {
+      response.destroy()
+      throw new Error('Invalid runner status body')
+    }
+    return parsed.body
   } catch {
     throw new Error('Runner status request failed')
   }
