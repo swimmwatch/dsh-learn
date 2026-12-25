@@ -1,3 +1,4 @@
+import { GO_REPORT } from './go-report.ts'
 import { PYTHON_REPORT } from './python-report.ts'
 import { cleanReportText, normaliseTest, parseRunnerReport } from './runner-report.ts'
 import { TYPESCRIPT_REPORT } from './typescript-report.ts'
@@ -14,18 +15,14 @@ interface RunnerEvidence {
   outputTruncated: boolean
 }
 
-const INVALID_REPORT = {
-  kind: 'failed',
-  reason: 'report-invalid',
-  detail: 'Invalid report',
-} as const
+const BAD_REPORT = { kind: 'failed', reason: 'report-invalid', detail: 'Invalid report' } as const
 
 export interface ReportPaths {
   solutionPath: string
   otherPaths: readonly string[]
 }
 type ReportProfile = ReportPaths & { imageDigest: string }
-const rulesByPin = [PYTHON_REPORT, TYPESCRIPT_REPORT]
+const rulesByPin = [GO_REPORT, PYTHON_REPORT, TYPESCRIPT_REPORT]
 function finishReport(
   profile: ReportProfile,
   raw: ReturnType<typeof parseRunnerReport>,
@@ -33,7 +30,10 @@ function finishReport(
   { stderr, outputTruncated }: Pick<RunnerEvidence, 'stderr' | 'outputTruncated'>,
 ) {
   const message = cleanReportText(raw.message)
-  const tests = raw.tests.map((test) => normaliseTest(test, rules.wrongAnswer))
+  const tests =
+    'tests' in rules
+      ? rules.tests(raw.tests, profile)
+      : raw.tests.map((test) => normaliseTest(test, rules.wrongAnswer))
   return {
     kind: 'report',
     report: { ...raw, message: message || null, tests: tests.map(({ clean }) => clean) },
@@ -57,13 +57,13 @@ export function classifyRunnerEvidence(evidence: RunnerEvidence, profile?: Repor
   if (oomKilled) return { kind: 'limit', limit: 'memory', ...output } as const
   if (rawReport === null)
     return { kind: 'failed', reason: 'interrupted', detail: 'No report' } as const
-  if (rawReport.byteLength > reportBytes) return INVALID_REPORT
+  if (rawReport.byteLength > reportBytes) return BAD_REPORT
   try {
     const report = parseRunnerReport(rawReport)
     const rules = rulesByPin.find((rule) => rule.imageDigest === profile?.imageDigest)
     if (profile && rules) return finishReport(profile, report, rules, output)
     return { kind: 'parsed', report, ...output } as const
   } catch {
-    return INVALID_REPORT
+    return BAD_REPORT
   }
 }
