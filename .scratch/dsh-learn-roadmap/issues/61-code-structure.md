@@ -6,7 +6,7 @@
 
 **Issue:** #85
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** document Task ([WORKFLOW.md](../../../WORKFLOW.md#route-larger-task)).
 
@@ -90,3 +90,7 @@ Documentation checks: links, Prettier, markdownlint. Each new ESLint rule and th
 - The store, its lock and its tables: [Task 54](54-safe-storage.md); the recovery: [Task 60](60-write-and-recover.md).
 - New product decisions, new dependencies beyond the ESLint plugin the checks need, and moving code beyond trivial moves.
 - Releases, tags and publishing: deferred by the owner; this Task only prepares `## [Unreleased]`.
+
+## Comments
+
+- 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-61`. Sole Session for all stages: `dsh-learn-roadmap-61`. The owner approved claiming and preparing documentation alongside Task 45 at 06:42:10 UTC on 2026-12-25. ESLint, check tooling, tests, CI and the pull request wait for Task 45 to merge and the updated `main` to be merged into this branch.
