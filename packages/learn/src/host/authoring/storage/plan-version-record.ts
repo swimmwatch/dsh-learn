@@ -41,6 +41,7 @@ const planVersionRecord = z
     withoutFullBase: z.boolean(),
     createdAt: formats.recordTimestamp,
   })
+  .refine(({ planVersion, withoutFullBase }) => planVersion === 1 || !withoutFullBase)
   .refine(({ modules }) => new Set(modules.map(({ moduleId }) => moduleId)).size === modules.length)
   .refine(
     ({ modules }) =>

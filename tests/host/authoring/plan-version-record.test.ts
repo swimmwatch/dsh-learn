@@ -137,6 +137,11 @@ test.each([
   ).toBeUndefined()
 })
 
+test('rejects a later plan proposed without the full knowledge base', () => {
+  const snapshot = { ...plan, planVersion: 2, withoutFullBase: true }
+  expect(parsePlanVersionRecord(`${courseId}/2`, snapshot)).toBeUndefined()
+})
+
 test('preserves a later snapshot with explicit null proposals', () => {
   const snapshot = {
     ...plan,

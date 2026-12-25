@@ -38,6 +38,10 @@ test.each([
   { compositions: [pointer] },
   { removedModuleIds: [otherId] },
   { rulesAfter: rules },
+  { rulesBefore: rules, rulesAfter: { ...rules, passThreshold: 11 } },
+  { rulesBefore: rules, rulesAfter: { ...rules, attemptLimit: 2 } },
+  { rulesBefore: rules, rulesAfter: { ...rules, countingRule: 'last' } },
+  { planVersion: 3, rulesBefore: rules, rulesAfter: { ...rules } },
   { regradedSubmissionIds: [otherId] },
   { acceptedMaterials: change.acceptedMaterials },
   { infoChanges: change.infoChanges },
@@ -48,6 +52,11 @@ test.each([
 
 test.each([
   emptyChange,
+  {
+    ...emptyChange,
+    rulesBefore: rules,
+    rulesAfter: { countingRule: 'best', attemptLimit: null, passThreshold: 10 },
+  },
   { ...change, rulesAfter: null },
   { ...change, removedModuleIds: [pointer.moduleId] },
   { ...change, infoChanges: [...change.infoChanges, { field: 'title', value: 'Algebra' }] },
