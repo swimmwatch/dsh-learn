@@ -131,6 +131,9 @@ importers:
       fs-native-extensions:
         specifier: 1.6.0
         version: 1.6.0
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
 
 packages:
 
