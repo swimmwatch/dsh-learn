@@ -8,12 +8,22 @@ import { initializeStoreState } from './store-state.ts'
 
 type Context = Parameters<typeof applyDomain>[0]
 type Gate = { takeFreshness(): boolean; fail(): void }
+type Assemble = (
+  store: Awaited<ReturnType<typeof openNativeDomain>>,
+  generation: Awaited<ReturnType<typeof initializeStoreState>>,
+  logger: ReturnType<Context['logger']>,
+) => object
 
 /**
  * @param ctx The isolated Host that owns the lock and native route.
  * @param readiness The private readiness observer for this Host mount.
+ * @param assemble Composes the feature using the opened store and established generation.
  */
-export function activatePrivateStore(ctx: Context, readiness: StoreReadiness): void {
+export function activatePrivateStore(
+  ctx: Context,
+  readiness: StoreReadiness,
+  assemble: Assemble,
+): void {
   ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
   ctx.inject([PROFILE_GATE, 'storage.backend.sqlite', 'storageDomain'], (child) => {
     const gate = child.get(PROFILE_GATE) as Gate
@@ -29,12 +39,12 @@ export function activatePrivateStore(ctx: Context, readiness: StoreReadiness): v
       const store = await opening
       try {
         if (stopped()) return
-        await initializeStoreState(
+        const generation = await initializeStoreState(
           store.table('store_state'),
           { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },
           fresh,
         )
-        if (!stopped()) child.provide(STORE_OPEN, true)
+        if (!stopped()) child.provide(STORE_OPEN, assemble(store, generation, logger))
       } catch (error) {
         await store.close()
         throw error
