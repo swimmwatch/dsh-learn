@@ -1,8 +1,24 @@
-import { get, type IncomingMessage } from 'node:http'
+import { type IncomingMessage, request, type RequestOptions } from 'node:http'
 
+import { CHANGE, type RunnerChangeRequest } from './runner/change-contract.ts'
 import { readRunnerJson } from './runner/runner-json.ts'
 import { type RunnerStatus, STATUS } from './runner/status-contract.ts'
 import { isRunnerStatus } from './runner/status-validation.ts'
+
+async function exchange(socketPath: string, token: string, options: RequestOptions, data?: string) {
+  if (!socketPath) throw new Error('Missing socket path')
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    request({ ...options, socketPath, headers: { authorization: `Bearer ${token}` } }, resolve)
+      .on('error', reject)
+      .end(data)
+  })
+  const parsed = await readRunnerJson(response)
+  if (typeof parsed === 'string') {
+    response.destroy()
+    throw new Error('Invalid runner response body')
+  }
+  return { status: response.statusCode, body: parsed.body }
+}
 
 /**
  * Read the runner status over native IPC, within the status deadline.
@@ -12,27 +28,24 @@ import { isRunnerStatus } from './runner/status-validation.ts'
  */
 export async function getStatus(socketPath: string, token: string): Promise<RunnerStatus> {
   try {
-    if (!socketPath) throw new Error('Missing socket path')
-    const options = {
-      socketPath,
+    const { status, body } = await exchange(socketPath, token, {
       path: STATUS.path,
-      headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(STATUS.deadlineMs),
-    }
-    const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      get(options, resolve).on('error', reject)
     })
-    if (response.statusCode !== STATUS.ok) {
-      response.destroy()
-      throw new Error('Unexpected status code')
-    }
-    const parsed = await readRunnerJson(response)
-    if (typeof parsed === 'string' || !isRunnerStatus(parsed.body)) {
-      response.destroy()
-      throw new Error('Invalid runner status body')
-    }
-    return parsed.body
+    if (status !== STATUS.ok || !isRunnerStatus(body)) throw new Error('Invalid runner status')
+    return body
   } catch {
     throw new Error('Runner status request failed')
   }
 }
+
+const changeCall = (socket: string, token: string, path: string, method: string, data?: string) =>
+  exchange(socket, token, { path, method, signal: AbortSignal.timeout(CHANGE.deadlineMs) }, data)
+
+const changePath = (id: string) => `${CHANGE.path}/${encodeURIComponent(id)}`
+export const putChange = (socket: string, token: string, id: string, body: RunnerChangeRequest) =>
+  changeCall(socket, token, changePath(id), 'PUT', JSON.stringify(body))
+export const getChange = (socketPath: string, token: string, id: string, waitMs = 0) =>
+  changeCall(socketPath, token, `${changePath(id)}?waitMs=${encodeURIComponent(waitMs)}`, 'GET')
+export const stopChange = (socketPath: string, token: string, id: string) =>
+  changeCall(socketPath, token, `${changePath(id)}/stop`, 'POST')
