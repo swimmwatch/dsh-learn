@@ -19,7 +19,7 @@ When a scope is present, use only a folder owner from the [architecture map](ARC
 - Wrong: `fix(panel): fixed paging.` — `panel` is not a scope, and the subject is not imperative.
 - Wrong: `Task 05 — Course library` — missing type and imperative subject. Put the Task reference in the PR body instead.
 
-Before pushing, check the full message with `pnpm run lint:commit` on stdin and the range with `pnpm exec commitlint --from origin/main --to HEAD`.
+Before pushing, check each full message in the non-merge range with `pnpm run lint:commit` on stdin, as described in [Required checks](../WORKFLOW.md#required-checks).
 
 ## Pull requests
 

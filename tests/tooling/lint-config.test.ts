@@ -235,6 +235,36 @@ const bans: [string, string, string, string][] = [
     'learn/import-boundaries',
   ],
   [
+    'a Host feature importing the root RPC adapter',
+    'packages/learn/src/host/library/service.ts',
+    `export const load = () => import('../rpc.ts')\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a Host feature importing the composition root',
+    'packages/learn/src/host/library/index.ts',
+    `export { apply } from '../index.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a Host feature importing the composition root by package name',
+    'packages/learn/src/host/library/index.ts',
+    `export { apply } from 'dsh-learn'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a Client component bypassing its hook for the feature API',
+    'packages/learn/src/client/library/course-list.tsx',
+    `export { listCourses } from './api.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a Client hook importing a presentation component',
+    'packages/learn/src/client/library/use-course-list.ts',
+    `export { CourseList } from './course-list.tsx'\n`,
+    'learn/import-boundaries',
+  ],
+  [
     'storage calling its workflow',
     'packages/learn/src/host/library/storage/course-list.ts',
     `export { listCourses } from '../service.ts'\n`,
@@ -262,6 +292,54 @@ const bans: [string, string, string, string][] = [
     'a transport bypassing the workflow for concrete storage',
     'packages/learn/src/host/library/tools/course-list.ts',
     `export { readSnapshot } from '../storage/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a split model importing a workflow implementation',
+    'packages/learn/src/host/library/model/course-order.ts',
+    `export { listCourses } from '../service/list-courses.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a split workflow importing concrete feature storage',
+    'packages/learn/src/host/library/service/list-courses.ts',
+    `export { readSnapshot } from '../storage/course-list.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'feature storage calling a split workflow',
+    'packages/learn/src/host/library/storage/course-list.ts',
+    `export { listCourses } from '../service/list-courses.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a workflow bypassing storage for the common store infrastructure',
+    'packages/learn/src/host/library/service.ts',
+    `export { readRecords } from '../storage/records.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'common recovery importing a feature workflow',
+    'packages/learn/src/host/storage/recovery/startup.ts',
+    `export { listCourses } from '../../library/index.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'a workflow bypassing the Host public types entry',
+    'packages/learn/src/host/library/service.ts',
+    `export type { ListCoursesRequest } from '../types/library.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'the public types entry re-exporting split declarations at runtime',
+    'packages/learn/src/host/types.ts',
+    `export { ListCoursesRequest } from './types/library.ts'\n`,
+    'learn/import-boundaries',
+  ],
+  [
+    'split public declarations depending on a feature implementation',
+    'packages/learn/src/host/types/library.ts',
+    `export type { CourseList } from '../library/index.ts'\n`,
     'learn/import-boundaries',
   ],
   [
@@ -323,14 +401,47 @@ test('browser code can import shared source and public package types', async () 
   )
 })
 
+test('shared modules may import across shared folders', async () => {
+  assert.deepEqual(
+    await rulesFor(
+      'packages/learn/src/shared/library/input.ts',
+      `export { limit } from '../reading/text.ts'\n`,
+    ),
+    [],
+  )
+})
+
+test('Client presentation uses hooks and hooks use the feature API', async () => {
+  const positives = [
+    ['course-list.tsx', `export { useCourseList } from './use-course-list.ts'\n`],
+    ['course-list.tsx', `export { CourseRow } from './course-row.tsx'\n`],
+    ['use-course-list.ts', `export { listCourses } from './api.ts'\n`],
+  ] as const
+  for (const [file, code] of positives) {
+    assert.deepEqual(await rulesFor(`packages/learn/src/client/library/${file}`, code), [], file)
+  }
+})
+
 test('Host composition, adapters and storage can import their permitted collaborators', async () => {
   const positives = [
     ['index.ts', `export { readSnapshot } from './library/storage/course-list.ts'\n`],
+    ['index.ts', `export { DshLearnService } from './rpc.ts'\n`],
     ['rpc.ts', `export { listCourses } from './library/index.ts'\n`],
     ['library/tools/course-list.ts', `export { listCourses } from '../service.ts'\n`],
     ['library/storage/course-list.ts', `export type { Snapshot } from '../model.ts'\n`],
     ['library/storage/course-list.ts', `export type { CourseListStore } from '../service.ts'\n`],
     ['library/service.ts', `export { sectionFor } from './model.ts'\n`],
+    ['library/service/list-courses.ts', `export { sectionFor } from '../model/course-order.ts'\n`],
+    [
+      'library/storage/course-list.ts',
+      `export type { CourseListStore } from '../service/list-courses.ts'\n`,
+    ],
+    ['library/storage/course-list.ts', `export { readRecords } from '../../storage/records.ts'\n`],
+    ['index.ts', `export { recoverStore } from './storage/recovery/startup.ts'\n`],
+    ['storage/recovery/startup.ts', `export { readRecords } from '../records.ts'\n`],
+    ['types.ts', `export type { ListCoursesRequest } from './types/library.ts'\n`],
+    ['types/library.ts', `export type { CourseId } from './common.ts'\n`],
+    ['library/service.ts', `export type { ListCoursesRequest } from '../types.ts'\n`],
   ] as const
   for (const [file, code] of positives) {
     assert.deepEqual(await rulesFor(`packages/learn/src/host/${file}`, code), [], file)

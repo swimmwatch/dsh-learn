@@ -105,7 +105,7 @@ The Session carries every step: the claim of step 1; **`/implement`** with the T
 
 ## Required checks
 
-From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, because a pushed message cannot be corrected: `pnpm exec commitlint --from origin/main --to HEAD`, which also limits the lines of body and footer to 100 characters. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
+From the Task worktree after the last change: `pnpm run check`, `pnpm run check:package` when package contents change, `git diff --check`. Before every push, lint the full message of each commit in `git rev-list --no-merges origin/main..HEAD` via `git log -1 --format=%B <sha> | pnpm run lint:commit`, as the `commits` job does. This checks body and footer lines against the 100-character limit. Evidence is the actual output; a check that ran and failed is failed, also on an environment error.
 
 ## What Dot reads
 

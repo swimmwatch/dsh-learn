@@ -91,12 +91,39 @@ test('an unchanged or reordered bullet does not satisfy the changelog policy', (
   )
 })
 
+test('a PR reference on the continuation of an Unreleased bullet counts', () => {
+  assert.deepEqual(
+    changelogProblems({
+      ...baseline,
+      headChangelog: `${unreleased}\n- Keep the last valid library page\n  after removal (#91).\n`,
+    }),
+    [],
+  )
+})
+
 test('the skip label with an explicit reason exempts package changes', () => {
   assert.deepEqual(
     changelogProblems({
       ...baseline,
       labels: ['changelog: skip'],
       body: '## Summary\r\n\r\n- Changelog skip reason: Move internal types without changing behavior.\r\n',
+    }),
+    [],
+  )
+})
+
+test('a literal comment opener in fenced evidence does not hide a later skip reason', () => {
+  assert.deepEqual(
+    changelogProblems({
+      ...baseline,
+      labels: ['changelog: skip'],
+      body: [
+        '## Evidence',
+        '```html',
+        '<!-- sample',
+        '```',
+        'Changelog skip reason: Move internal types without changing behavior.',
+      ].join('\n'),
     }),
     [],
   )

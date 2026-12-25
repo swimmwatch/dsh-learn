@@ -2,13 +2,14 @@ import { isBuiltin } from 'node:module'
 import { dirname, relative, resolve, sep } from 'node:path'
 
 import learnPackage from './packages/learn/package.json' with { type: 'json' }
+import { FEATURE_OWNERS } from './scripts/feature-owners.ts'
 
 const sourceRoot = resolve(import.meta.dirname, 'packages/learn/src')
 const transportOwners = ['tools', 'http', 'events']
 const hostLayerRestrictions = new Map([
-  ['model.ts', ['index.ts', 'service.ts', 'storage', ...transportOwners]],
-  ['service.ts', ['index.ts', 'storage', ...transportOwners]],
-  ['storage', ['index.ts', ...transportOwners]],
+  ['model', ['index', 'service', 'storage', ...transportOwners]],
+  ['service', ['index', 'storage', ...transportOwners]],
+  ['storage', ['index', ...transportOwners]],
   ...transportOwners.map((owner) => [owner, ['storage']]),
 ])
 
@@ -21,13 +22,14 @@ function isPublicIndex(parts) {
 }
 
 function crossFeatureImport(from, to) {
-  const [fromHalf, fromFeature, fromFile] = from
-  const [toHalf, toFeature, toFile] = to
+  const [fromHalf, fromFeature] = from
+  const [toHalf, toFeature] = to
   return (
     fromHalf === toHalf &&
-    fromFile !== undefined &&
-    toFile !== undefined &&
+    fromHalf !== 'shared' &&
     fromFeature !== toFeature &&
+    FEATURE_OWNERS.includes(fromFeature) &&
+    FEATURE_OWNERS.includes(toFeature) &&
     !isPublicIndex(to)
   )
 }
@@ -39,31 +41,86 @@ function halfViolation(from, to) {
   return undefined
 }
 
-function browserViolation(half, specifier) {
+function externalViolation(half, specifier) {
+  if (specifier === learnPackage.name) {
+    return half === 'host'
+      ? 'Do not import the composition root through the package Host entry.'
+      : 'Browser-safe code must not import the package Host entry.'
+  }
   if (half === 'host') return undefined
   if (specifier.startsWith('node:') || isBuiltin(specifier)) {
     return 'Browser-safe code must not import Node APIs.'
   }
-  if (specifier === learnPackage.name) {
-    return 'Browser-safe code must not import the package Host entry.'
+  return undefined
+}
+
+function hostEntryViolation(from, to) {
+  if (to[1] === 'index.ts') return 'Do not import the Host composition root.'
+  if (to[1] === 'rpc.ts' && from[1] !== 'index.ts') {
+    return 'Only Host composition may import the root RPC adapter.'
+  }
+  if (from[1] === 'rpc.ts' && to[2] && !isPublicIndex(to)) {
+    return 'RPC must use the feature public index.ts.'
+  }
+  return undefined
+}
+
+function hostStorageViolation(from, to) {
+  if (from[1] === 'storage') {
+    if (to[1] !== 'storage' && to[1] !== 'types.ts') {
+      return 'Common storage must receive feature storage collaborators from Host composition.'
+    }
+    return undefined
+  }
+  if (to[1] === 'storage' && from[1] !== 'index.ts' && from[2] !== 'storage') {
+    return 'Only Host composition and feature storage may use common storage.'
+  }
+  return undefined
+}
+
+function hostTypesViolation(from, to, typeOnly) {
+  if (to[1] === 'types') {
+    if (from[1] !== 'types' && from[1] !== 'types.ts') return 'Use the public Host types.ts module.'
+    if (!typeOnly) return 'Use type-only imports and re-exports for split public declarations.'
+  } else if (from[1] === 'types') {
+    return 'Split public declarations must not import other Host source.'
+  }
+  return undefined
+}
+
+function hostFeatureLayerViolation(from, to, typeOnly) {
+  const [, fromFeature, fromOwner] = from
+  const [, toFeature, toOwner] = to
+  if (fromFeature !== toFeature) return undefined
+
+  const fromLayer = fromOwner?.replace(/\.ts$/u, '')
+  const toLayer = toOwner?.replace(/\.ts$/u, '')
+  if (fromLayer === 'storage' && toLayer === 'service' && !typeOnly) {
+    return 'Storage may use the workflow interface, but must not call the workflow.'
+  }
+  if (hostLayerRestrictions.get(fromLayer)?.includes(toLayer)) {
+    return `The ${fromLayer} layer must not import ${toLayer}.`
   }
   return undefined
 }
 
 function hostLayerViolation(from, to, typeOnly) {
-  const [, fromFeature, fromOwner] = from
-  const [, toFeature, toOwner] = to
+  return (
+    hostEntryViolation(from, to) ??
+    hostTypesViolation(from, to, typeOnly) ??
+    hostStorageViolation(from, to) ??
+    hostFeatureLayerViolation(from, to, typeOnly)
+  )
+}
 
-  if (fromFeature === 'rpc.ts' && toOwner && !isPublicIndex(to)) {
-    return 'RPC must use the feature public index.ts.'
+function clientLayerViolation(from, to) {
+  const fromFile = from.at(-1)
+  const toFile = to.at(-1)
+  if (fromFile.endsWith('.tsx') && toFile === 'api.ts') {
+    return 'Client components must use a hook instead of the feature API.'
   }
-  if (fromFeature !== toFeature) return undefined
-
-  if (fromOwner === 'storage' && toOwner === 'service.ts' && !typeOnly) {
-    return 'Storage may use the workflow interface, but must not call the workflow.'
-  }
-  if (hostLayerRestrictions.get(fromOwner)?.includes(toOwner)) {
-    return `The ${fromOwner} layer must not import ${toOwner}.`
+  if (fromFile.startsWith('use-') && fromFile.endsWith('.ts') && toFile.endsWith('.tsx')) {
+    return 'Client hooks must not import presentation components.'
   }
   return undefined
 }
@@ -77,6 +134,7 @@ function localViolation(file, from, specifier, typeOnly) {
   if (message) return message
   if (crossFeatureImport(from, to)) return 'Import another feature through its public index.ts.'
   if (from[0] === 'host' && to[0] === 'host') return hostLayerViolation(from, to, typeOnly)
+  if (from[0] === 'client' && to[0] === 'client') return clientLayerViolation(from, to)
   return undefined
 }
 
@@ -102,7 +160,7 @@ const importBoundaries = {
       if (typeof specifier !== 'string') return
 
       const message =
-        browserViolation(from[0], specifier) ??
+        externalViolation(from[0], specifier) ??
         localViolation(file, from, specifier, isTypeOnly(node.parent))
       if (message) context.report({ node, message })
     }

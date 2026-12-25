@@ -32,14 +32,33 @@ function changesPackage({ changedPaths, manifest }: ChangelogCheck): boolean {
   })
 }
 
+function stripComments(line: string, state: { inComment: boolean }): string {
+  let visible = ''
+  let offset = 0
+  for (const { 0: marker, index } of line.matchAll(/<!--|-->/g)) {
+    if (state.inComment && marker === '-->') {
+      offset = index + marker.length
+      state.inComment = false
+    } else if (!state.inComment && marker === '<!--') {
+      visible += line.slice(offset, index)
+      state.inComment = true
+    }
+  }
+  return state.inComment ? visible : visible + line.slice(offset)
+}
+
 function* visibleLines(markdown: string): Iterable<string> {
   let fence = ''
-  for (const line of markdown.replace(/<!--.*?(?:-->|$)/gs, '\n').split(/\r?\n/)) {
-    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+  const state = { inComment: false }
+  for (const raw of markdown.split(/\r?\n/)) {
     if (fence !== '') {
-      if (marker?.startsWith(fence) === true && line.trim() === marker) fence = ''
-    } else if (marker === undefined) yield line
-    else fence = marker
+      const marker = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(raw)?.[1]
+      if (marker?.startsWith(fence) === true) fence = ''
+      yield ''
+      continue
+    }
+    fence = state.inComment ? '' : (/^ {0,3}(`{3,}|~{3,})/.exec(raw)?.[1] ?? '')
+    yield fence === '' ? stripComments(raw, state) : ''
   }
 }
 
@@ -52,11 +71,23 @@ function parseHeading(line: string): { level: number; heading: string } {
   return { level: hashes.length, heading }
 }
 
+function appendBullet(entries: string[], line: string, continuing: boolean): boolean {
+  const bullet = /^[-*+][ \t]+(\S.*)$/.exec(line)?.[1]
+  if (bullet !== undefined) {
+    entries.push(bullet.trim())
+    return true
+  }
+  if (!continuing || !/^ {2,3}\S/.test(line)) return false
+  entries[entries.length - 1] = `${entries.at(-1) ?? ''} ${line.trim()}`
+  return true
+}
+
 function parseUnreleased(markdown: string) {
   const sections: string[] = []
   const entries: string[] = []
   let unreleased = false
   let section = ''
+  let continuing = false
   for (const line of visibleLines(markdown)) {
     const { level, heading } = parseHeading(line)
     if (level === 1 || level === 2) {
@@ -68,9 +99,7 @@ function parseUnreleased(markdown: string) {
       section = heading
       sections.push(section)
     }
-    if (!CATEGORIES.has(section)) continue
-    const bullet = /^[-*+][ \t]+(\S.*)$/.exec(line)?.[1]
-    if (bullet !== undefined) entries.push(bullet.trim())
+    continuing = CATEGORIES.has(section) && appendBullet(entries, line, continuing && level === 0)
   }
   return { entries, sections }
 }

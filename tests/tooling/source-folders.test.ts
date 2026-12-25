@@ -6,23 +6,37 @@ import { fileURLToPath } from 'node:url'
 
 import { test } from 'vitest'
 
-const features = new Set(['library', 'reading', 'authoring', 'practice', 'materials', 'transfer'])
+import { FEATURE_OWNERS } from '../../scripts/feature-owners.ts'
+
 const hostFeatureFiles = new Set(['index.ts', 'service.ts', 'model.ts'])
-const hostFeatureFolders = new Set(['storage', 'tools', 'http', 'events', 'agent'])
+const hostFeatureFolders = new Set([
+  'service',
+  'model',
+  'storage',
+  'tools',
+  'http',
+  'events',
+  'agent',
+])
+const hostRootFolders = new Set(['storage', 'types'])
 const rootFiles = new Map([
   ['host', new Set(['index.ts', 'input-limits.ts', 'rpc.ts', 'types.ts'])],
-  ['client', new Set(['index.ts', 'locale.ts', 'host-types.ts', 'panel.tsx'])],
+  ['client', new Set(['index.ts', 'locale.ts', 'host-types.ts', 'panel.tsx', 'watch-changes.ts'])],
 ])
+
+function isHostFolderFile(owner: string, layer: string, depth: number): boolean {
+  if (hostRootFolders.has(owner)) return true
+  if (!FEATURE_OWNERS.includes(owner)) return false
+  return depth === 3 ? hostFeatureFiles.has(layer) : hostFeatureFolders.has(layer)
+}
 
 function isOwnedFile(parts: string[]): boolean {
   const [half, owner, layer] = parts
   if (!half || !owner) return false
   if (half === 'shared') return true
   if (!layer) return rootFiles.get(half)?.has(owner) === true
-  if (!features.has(owner)) return false
-  if (half === 'client') return true
-  if (half !== 'host') return false
-  return parts.length === 3 ? hostFeatureFiles.has(layer) : hostFeatureFolders.has(layer)
+  if (half === 'host') return isHostFolderFile(owner, layer, parts.length)
+  return half === 'client' && FEATURE_OWNERS.includes(owner)
 }
 
 async function misplacedSourceFiles(root: string): Promise<string[]> {
@@ -44,11 +58,18 @@ test('the source folder check rejects files outside the documented layers', asyn
   await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-source-folders-'))
   const files = [
     'client/library/api.ts',
+    'client/watch-changes.ts',
     'host/library/agent/course-reader/SKILL.md',
+    'host/library/model/course-order.ts',
+    'host/library/service/list-courses.ts',
     'host/library/storage/course-list.ts',
+    'host/storage/recovery/startup.ts',
+    'host/types/library.ts',
     'shared/limits.ts',
     'client/misc/a.ts',
     'host/library/other/a.ts',
+    'host/storage.ts',
+    'host/types-extra/a.ts',
     'misc/a.ts',
   ]
   for (const relativePath of files) {
@@ -59,6 +80,8 @@ test('the source folder check rejects files outside the documented layers', asyn
   assert.deepEqual(await misplacedSourceFiles(fixture.path), [
     'client/misc/a.ts',
     'host/library/other/a.ts',
+    'host/storage.ts',
+    'host/types-extra/a.ts',
     'misc/a.ts',
   ])
 })

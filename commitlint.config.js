@@ -1,4 +1,6 @@
-const scopes = ['library', 'reading', 'authoring', 'practice', 'materials', 'transfer', 'shared']
+import { FEATURE_OWNERS } from './scripts/feature-owners.ts'
+
+const scopes = [...FEATURE_OWNERS, 'shared']
 
 export default {
   extends: ['@commitlint/config-conventional'],
