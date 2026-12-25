@@ -15,6 +15,10 @@ const controlCommands = (['python', 'go', 'typescript'] as const).map((language)
   JSON.stringify([...(runnerProfile(language)?.command ?? []), 'probe']),
 )
 const array = (value: unknown): value is readonly unknown[] => Array.isArray(value)
+const isFixedProof = (program: string, command: readonly unknown[], runId: string) =>
+  command.length === 1 && command[0] === runId && /^sleep [1-9]\d*$/u.test(program)
+const isFixedControl = (program: string, command: readonly unknown[]) =>
+  program === CHECK_COMMAND && controlCommands.includes(JSON.stringify(command))
 export const fixedDeadlineFixture = (value: unknown, runId: string) => {
   if (!array(value)) return
   const [path, args, finishedAt] = value
@@ -22,17 +26,6 @@ export const fixedDeadlineFixture = (value: unknown, runId: string) => {
   const [flag, program, purpose, ...command] = args
   if (flag !== '-c' || typeof program !== 'string') return
   // Only the fixed benign proof and the built-in ordinary time control can earn a receipt.
-  if (
-    purpose === 'proof' &&
-    command.length === 1 &&
-    command[0] === runId &&
-    /^sleep [1-9]\d*$/u.test(program)
-  )
-    return { finishedAt }
-  if (
-    purpose === controlPurpose(runId) &&
-    program === CHECK_COMMAND &&
-    controlCommands.includes(JSON.stringify(command))
-  )
-    return { finishedAt }
+  if (purpose === 'proof' && isFixedProof(program, command, runId)) return { finishedAt }
+  if (purpose === controlPurpose(runId) && isFixedControl(program, command)) return { finishedAt }
 }

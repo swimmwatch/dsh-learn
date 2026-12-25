@@ -51,7 +51,7 @@ export const qualifyProfile = async (
     signal.addEventListener('abort', stop, { once: true })
     const result = await runner
       .run({ language, runId, exerciseSlug: 'probe', solutionPath, files }, time)
-      .finally(() => signal.removeEventListener('abort', stop))
+      .finally(signal.removeEventListener.bind(signal, 'abort', stop))
     if (time && !('deadlineStop' in result)) return false
     return !result.failures.length && matches(solution, result.outcome)
   }

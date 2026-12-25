@@ -41,7 +41,7 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
   return {
     stop: lifecycle.stop.bind(lifecycle),
     runProof: proofRunner(driver, execute),
-    async run(request: Request, timeControl = false) {
+    async run(request: Request, timeControl?: boolean) {
       if (active !== IDLE) return busy()
       const { language, runId, exerciseSlug, files, solutionPath, ceilings } = request
       const profile = runnerProfile(language)

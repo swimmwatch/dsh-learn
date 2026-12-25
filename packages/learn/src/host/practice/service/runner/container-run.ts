@@ -2,7 +2,12 @@ import { type CheckCeilings, containerSettings } from './container-settings.ts'
 import { ContainerStop, type Interruption } from './container-stop.ts'
 import type { DockerCheckDriver } from './docker-engine.ts'
 import { cleanupOwnedObjects } from './owned-cleanup.ts'
-import type { ObjectRef, StopReceipt } from './owned-objects.ts'
+import {
+  confirmsSignalStop,
+  type ObjectRef,
+  type OwnedObject,
+  type StopReceipt,
+} from './owned-objects.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
 const FAILED = { kind: 'failed', reason: 'interrupted' } as const
@@ -32,6 +37,7 @@ export class ContainerRunner {
     const targets: ObjectRef[] = []
     const cleanup: { inactive: boolean; deadlineStop?: StopReceipt } = { inactive: true }
     let outcome: typeof FAILED | typeof COMPLETED | Interruption
+    let owner: OwnedObject | undefined
     try {
       const id = await this.driver.create(settings.args)
       cleanup.inactive = false
@@ -39,6 +45,7 @@ export class ContainerRunner {
       const container = { kind: 'container', id, runId } as const
       targets.push(container)
       const owned = { ...container, installationId: this.installationId }
+      owner = owned
       const start = (onStarted: () => void, onExited: () => void) =>
         this.driver.start(owned, settings.streams, onStarted, onExited)
       outcome = (await stop.within(start, settings.timeMs)) ?? COMPLETED
@@ -50,7 +57,8 @@ export class ContainerRunner {
       deadlinePending: stop.deadlinePending.bind(stop),
       onInactive(receipt, eligible) {
         cleanup.inactive = true
-        if (eligible && receipt) cleanup.deadlineStop = receipt
+        if (eligible && receipt && owner && confirmsSignalStop(owner, receipt))
+          cleanup.deadlineStop = receipt
       },
     })
     // Admission depends on termination, not removal.
