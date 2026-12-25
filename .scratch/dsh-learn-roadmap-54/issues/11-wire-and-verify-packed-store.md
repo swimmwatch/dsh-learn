@@ -2,9 +2,9 @@
 
 **What to build:** The released archive uses the complete private storage service, and the maintainer can verify its durability and isolation through the existing native composition and stand seams.
 
-**Blocked by:** 10 (complete read, generation and write contract, including 07's private composition and 02's lock).
+**Blocked by:** 13 (service and concrete feature repository; includes 10's guarded writes, 07's private composition and 02's lock).
 
-**Group:** 9
+**Group:** 10
 
 **Status:** ready-for-agent
 
@@ -14,7 +14,7 @@
 
 ## Inputs
 
-- [Spec, D1–D2 and Acceptance 1–2/5](../spec.md#implementation-decisions), lines 34–35, 68–69 and 72; [Task criteria and tests](../../dsh-learn-roadmap/issues/54-safe-storage.md#acceptance-criteria), lines 139–154; [Task 02 fixture and measurements](../../dsh-learn-roadmap/issues/02-course-storage-design.md#native-routing-profiles-and-the-lock), lines 190–205 and 233–246.
+- [Spec, D1–D2, acceptance and repository decision](../spec.md#implementation-decisions), lines 34–35, 68–72 and 83–87; [Task criteria and tests](../../dsh-learn-roadmap/issues/54-safe-storage.md#acceptance-criteria), lines 139–154; [Task 02 fixture and measurements](../../dsh-learn-roadmap/issues/02-course-storage-design.md#native-routing-profiles-and-the-lock), lines 190–205 and 233–246.
 - [Architecture](../../../docs/ARCHITECTURE.md#folder-map-and-imports), lines 9–24 and 26–36; [stand guide](../../../docs/TEST-STAND.md#initialization-installation-and-lifecycle), lines 7–18, 34–41 and 61–67; [workflow product check](../../../WORKFLOW.md#product-check), lines 123–135. Use the existing package and native Host lifecycle tests.
 
 ## Expected changes
@@ -23,7 +23,7 @@
 
 ## Acceptance criteria
 
-- [ ] Through native Host composition the shipped package activates exactly the approved table set with the lock, readiness and generation gates. Built-Host integration covers mounting and unload; `check` and `check:package` pass. Keep stored-record access internal.
+- [ ] Through native Host composition the shipped package activates exactly the approved table set with the lock, readiness and generation gates. Composition constructs the concrete reading repository and supplies it to the service constructor via its narrow interface. The feature's public module is the only cross-feature entry; no SQL, SQLite or Cordis types reach the service. Built-Host integration verifies wiring, mounting and unload; `check` and `check:package` pass. Keep stored-record access internal.
 - [ ] Specify the step 6 packed stand assertions: two profiles in one disposable `DSH_HOME`; foreign SQLite default and explicit foreign route with seeded data; compare both profile patch files and the home patch byte for byte and effective foreign rows/defaults and reads through install, restart, update, disable, re-enable and removal. Repeat with the shared patch already overriding the row. Disable only the private route and verify `route-missing` with no fallback.
 - [ ] Specify the step 6 durability assertions: reopen course records and last place after restart, actual packed update and a different workspace; second profile cannot read them; record representative open and validation times for final schemas, not a performance cap.
 - [ ] Specify the step 6 contention assertions: two actual DSH processes on one disposable profile; contender reports `not-open` and never opens private SQLite or sidecars, holder and foreign stores keep working, orderly and killed-holder release are distinguishable. Use 02's actual three-OS CI process evidence separately from the Linux stand. Do not start a stand or call a model in step 5.
