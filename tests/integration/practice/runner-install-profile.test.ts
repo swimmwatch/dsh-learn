@@ -113,11 +113,19 @@ test.each(['failed', 'stopped'] as const)('reports boundary %s without proof', a
   expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
 })
 
-function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
+function proofDocker(resource: 'observed' | 'contrary', changed = false, hold = false) {
   const steps: string[] = []
+  const control = Promise.withResolvers<undefined>()
+  const removed = Promise.withResolvers<undefined>()
   const containerId = 'a'.repeat(64)
   const info = { version: '29.1.3' }
-  type Check = { runId: string; phase: string; deadline: boolean; close?: () => void }
+  type Check = {
+    runId: string
+    phase: string
+    deadline: boolean
+    control: boolean
+    close?: () => void
+  }
   let current: Check | undefined
   let finishedAt = 0
   const devices = { Privileged: false, Devices: 0, DeviceRequests: 0, DeviceCgroupRules: 0 }
@@ -125,8 +133,10 @@ function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
     info: () => engine.replace('29.1.3', info.version),
     ls: () => (current ? `${containerId}\n` : ''),
     create(args) {
-      const runId = args.at(-1) ?? ''
-      current = { runId, phase: 'created', deadline: args.at(-3) === 'sleep 16' }
+      const runId =
+        args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
+      const control = args.at(-4) === 'check'
+      current = { runId, phase: 'created', deadline: args.at(-3) === 'sleep 16', control }
       return containerId
     },
     inspect() {
@@ -167,6 +177,7 @@ function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
     },
     rm() {
       steps.push('remove')
+      if (current?.control) removed.resolve(undefined)
       current = undefined
       finishedAt = 0
       return ''
@@ -182,7 +193,7 @@ function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
-        if (changeVersion) info.version = '29.2.0'
+        if (changed) info.version = '29.2.0'
         queueMicrotask(() => child.emit('close', 0))
         return child
       }
@@ -200,6 +211,19 @@ function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
         }
         return child
       }
+      if (check.control) {
+        steps.push('control')
+        const close = () => {
+          child.stdout.end()
+          child.stderr.end()
+          check.phase = 'exited'
+          child.emit('close', hold ? 143 : 0)
+        }
+        if (hold) check.close = close
+        else child.stdin.resume().once('end', close)
+        control.resolve(undefined)
+        return child
+      }
       const resources = steps.includes('boundary')
       steps.push(resources ? 'resources' : 'boundary')
       child.stdin.resume().once('end', () => {
@@ -213,7 +237,7 @@ function proofDocker(resource: 'observed' | 'contrary', changeVersion = false) {
       return child
     },
   }
-  return { docker, steps, info }
+  return { docker, steps, info, control, removed }
 }
 
 test.each([
@@ -234,16 +258,33 @@ test.each([
   },
 )
 
-test('records the three ordered proof modes only for the observed Engine version', async () => {
+async function checkControl(stopped: boolean) {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const { docker, steps, info } = proofDocker('observed')
+  const { docker, steps, info, control, removed } = proofDocker('observed', false, stopped)
   await using runner = await connect(home.path, docker)
   await client.putChange(...runner.args, id, install)
   expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
   expect(await client.getChange(...runner.args, id, 20_000)).toMatchObject({
-    body: { state: 'finished', step: null, reason: null, controlRuns: [] },
+    body: { state: 'running', step: 'control-runs', controlRuns: [] },
   })
-  expect(steps.join(' ')).toBe('pull boundary remove resources remove deadline stop remove')
+  if (stopped) {
+    await control.promise
+    await client.stopChange(...runner.args, id)
+  }
+  await removed.promise
+  expect(await client.getChange(...runner.args, id, 1_000)).toMatchObject({
+    body: {
+      state: stopped ? 'stopped' : 'failed',
+      step: null,
+      reason: stopped ? null : 'control:correct',
+      controlRuns: stopped
+        ? []
+        : [{ languageProfileId: install.languageProfileId, solution: 'correct', passed: false }],
+    },
+  })
+  expect(steps.join(' ')).toBe(
+    `pull boundary remove resources remove deadline stop remove control${stopped ? ' stop' : ''} remove`,
+  )
   const status = await client.getStatus(...runner.args)
   expect(status.profiles).toEqual([])
   expect(status.isolationVerifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
@@ -255,8 +296,16 @@ test('records the three ordered proof modes only for the observed Engine version
   info.version = '29.2.0'
   expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
   info.version = '29.1.3'
-  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
-}, 25_000)
+  return (await client.getStatus(...runner.args)).isolationVerifiedAt
+}
+
+test.each([false, true])(
+  'proves before controls; stopped: %s',
+  async (stopped) => {
+    expect(await checkControl(stopped)).toBeNull()
+  },
+  25_000,
+)
 
 test.each([
   ['{}', install, 503, 'docker-unavailable'],

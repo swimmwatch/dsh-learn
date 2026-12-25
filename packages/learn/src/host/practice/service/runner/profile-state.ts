@@ -2,6 +2,7 @@ import { coordinateChanges } from './change-coordinator.ts'
 import type { checkRunner } from './check-run.ts'
 import { readDockerEngine } from './docker-engine.ts'
 import { readEngineStatus } from './engine-status.ts'
+import { qualifyProfile } from './profile-controls.ts'
 import { prove, trackProof } from './profile-proof.ts'
 import { shippedRunnerProfiles } from './runner-profiles.ts'
 
@@ -42,6 +43,7 @@ export const profileInstallation = (
       record(null)
       const confirmEngine = async () => {
         const now = await readEngine()
+        signal.throwIfAborted()
         if (now?.version !== version || now.architecture !== arch || generation() !== admitted)
           throw new Error('Engine changed during profile proof')
       }
@@ -52,9 +54,9 @@ export const profileInstallation = (
       const checks = await prove(runner, pin.language, signal)
       if (typeof checks === 'string') return checks
       await confirmEngine()
-      signal.throwIfAborted()
       const verifiedAt = new Date().toISOString()
       record({ engineVersion: version, serverVersion, verifiedAt, checks })
+      return qualifyProfile(runner, pin.language, ids[pin.language], signal, report, confirmEngine)
     },
   )
   const admitInstall = async <T>(route: () => T | Promise<T>) => {
