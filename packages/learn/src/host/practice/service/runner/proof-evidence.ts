@@ -1,3 +1,4 @@
+import { ipcState } from './ipc-fixture.ts'
 import type { DockerExposure } from './owned-objects.ts'
 
 export const PROOF_MARKER = 'DSH_PROOF_V1'
@@ -16,7 +17,6 @@ const observedState = (state: string | undefined) =>
 
 const uidState = (uid: string | undefined) =>
   uid === 'non-root' ? 'observed' : uid === 'root' ? 'contrary' : uid === 'unavailable' ? uid : null
-
 const readFields = (record: Buffer, runId: string, padded = false) => {
   const prefix = `${PROOF_MARKER} ${runId} `
   const line = record.toString('utf8')
@@ -48,8 +48,8 @@ export const decodeProofEvidence = (record: Buffer, runId: string) => {
 export const decodeResourceEvidence = (record: Buffer, runId: string) => {
   const [network, uid, privileges, fs, docker, ...fields] = readFields(record, runId, true)
   if (![network, privileges, fs, docker].every(observedState) || !uidState(uid)) return
-  const resources = fields.map(observedState)
-  if (resources.length === 5 && !resources.includes(null)) return resources
+  const resources = fields.map((field, i) => (i < 5 ? observedState(field) : ipcState(field)))
+  if (resources.length === 7 && !resources.includes(null)) return resources
 }
 
 const dockerState = (local: State, exposure: DockerExposure | undefined): State => {

@@ -2,6 +2,7 @@ import { boundaryFixture } from './boundary-fixture.ts'
 import type { checkOutput } from './check-output.ts'
 import { CHECK_PATHS } from './container-settings.ts'
 import { REPORT_FRAME } from './docker-engine.ts'
+import { ipcFixture, ipcWritable } from './ipc-fixture.ts'
 import type { State } from './proof-evidence.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
@@ -20,6 +21,7 @@ export const resourceFixture = (language: RunnerLanguage) => {
   const { limits, workspace } = profileFor(language)
   const { solution, output, temp } = workspace
   return boundaryFixture(`${CGROUP}
+${ipcFixture}
 memory=unavailable; cpu=unavailable; processes=unavailable; disk=unavailable; files=unavailable
 if [ "$(cat /proc/self/cgroup 2>/dev/null)" = '0::/' ]; then
   memory=$(combine "$(effective memory.max ${String(limits.memoryBytes)} 0)" "$(effective memory.swap.max 0 0)" "$(effective memory.peak ${String(limits.memoryBytes)} 1)")
@@ -40,7 +42,7 @@ if [ "$filesystem" = observed ]; then
       END { print NR == 1 && disk ? disk " " files : "unavailable unavailable" }')
     disk=$(combine "$disk" "\${capacity% *}"); files=$(combine "$files" "\${capacity#* }"); shift 3
   done; fi
-record="$record $memory $cpu $processes $disk $files"; printf '%*s' '${String(limits.outputBytes)}' '' >&2
+record="$record $memory $cpu $processes $disk $files $shm $queue"; printf '%*s' '${String(limits.outputBytes)}' '' >&2
 printf '%s%s%*s\\n' '${REPORT_FRAME}' "$record" "$(( ${String(limits.reportBytes)} - \${#record} - 1 ))" ''`)
 }
 export const deadlineFixture = (language: RunnerLanguage) =>
@@ -50,18 +52,16 @@ export const verdict = <T extends string>(limit: T, state?: State | null) => ({
   state: state ?? 'unavailable',
   passed: state === 'observed',
 })
-// Capacity alone cannot prove denial of shared memory and message queues.
-const writable = (state: State | null | undefined) => (state === 'contrary' ? state : 'unavailable')
 type Streams = ReturnType<ReturnType<typeof checkOutput>['resources']>
 export const resourceVerdicts = (streams?: Streams) => {
-  const [memory, cpu, processes, disk, files] = streams?.resources ?? []
+  const [memory, cpu, processes, disk, files, shm, queue] = streams?.resources ?? []
   return [
     verdict('time'),
     verdict('memory', memory),
     verdict('cpu', cpu),
     verdict('processes', processes),
-    verdict('disk', writable(disk)),
-    verdict('files', writable(files)),
+    verdict('disk', ipcWritable(disk, shm, queue)),
+    verdict('files', ipcWritable(files, shm, queue)),
     verdict('output', streams?.output),
     verdict('report', streams?.report),
   ]

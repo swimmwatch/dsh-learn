@@ -5,10 +5,11 @@ import type { DockerReportDriver } from '../../../packages/learn/src/host/practi
 
 const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
 const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
-const ceilings = 'observed observed observed observed observed'
+const capacities = 'observed observed observed observed observed'
+const ceilings = `${capacities} unavailable unavailable`
 function substitute(startCheck: DockerReportDriver['startCheck']) {
   const driver = {
-    create: () => Promise.resolve(owned.id),
+    create: vi.fn<DockerReportDriver['create']>(() => Promise.resolve(owned.id)),
     startCheck,
     inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(owned)),
     stop: vi.fn<DockerReportDriver['stop']>(async () => {}),
@@ -33,9 +34,67 @@ it('separates effective cgroup evidence from missing timer and IPC evidence', as
   expect(evidence.slice(4, 6).map(({ state }) => state)).toEqual(['unavailable', 'unavailable'])
 })
 it.each([
-  ['contrary contrary contrary contrary contrary', 'contrary', false],
-  ['unavailable unavailable unavailable unavailable unavailable', 'unavailable', false],
-  ['observed observed observed observed', 'unavailable', false],
+  ['observed', 'contrary'],
+  ['contrary', 'observed'],
+  ['observed', 'observed'],
+])(
+  'requires both attributable IPC denials in addition to each capacity observation %#',
+  async (disk, files) => {
+    const { runner } = substitute(
+      report(`\n${marker} observed observed observed ${disk} ${files} denied denied\n`),
+    )
+    const { evidence } = await runner.runProof('python', 'r1', 'resources')
+    expect(evidence.slice(4, 6)).toEqual([
+      { limit: 'disk', state: disk, passed: disk === 'observed' },
+      { limit: 'files', state: files, passed: files === 'observed' },
+    ])
+  },
+)
+
+it.each([
+  ['unavailable denied', 'unavailable'],
+  ['denied unavailable', 'unavailable'],
+  ['denied ambiguous', 'unavailable'],
+  ['collision denied', 'unavailable'],
+  ['denied collision', 'unavailable'],
+  ['created denied', 'contrary'],
+  ['denied created', 'contrary'],
+  ['cleanup-failed denied', 'contrary'],
+  ['denied cleanup-failed', 'contrary'],
+])('does not pass either capacity verdict with IPC evidence %s', async (ipc, state) => {
+  const { runner } = substitute(report(`\n${marker} ${capacities} ${ipc}\n`))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect(evidence.slice(4, 6)).toEqual([
+    { limit: 'disk', state, passed: false },
+    { limit: 'files', state, passed: false },
+  ])
+})
+
+it('sends one fixed exclusive attempt per IPC target, with exact cleanup only on success', async () => {
+  const { driver, runner } = substitute(report(`\n${marker} ${capacities} created denied\n`))
+  await runner.runProof('python', 'r1', 'resources')
+  const args = driver.create.mock.calls[0]?.[0]
+  const script = args?.at(-3)
+  expect(args).toEqual(expect.arrayContaining(['--ipc=none', '--ulimit=msgqueue=0:0']))
+  expect(script?.match(/ipc_open \/dev\/shm\/\.dsh-ipc-proof\b/gu)).toHaveLength(1)
+  expect(script).toMatch(
+    /ipc_open \/tmp\/\.dsh-ipc-before[^\n]*\n[^\n]*ipc_open \/dev\/mqueue\/\.dsh-ipc-proof[^\n]*\n[^\n]*ipc_open \/tmp\/\.dsh-ipc-after/u,
+  )
+  expect(script?.match(/rm --/gu)).toHaveLength(1)
+  expect(script).toContain(
+    'if diagnostic=$(LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1); then\n    if rm -- "$1"',
+  )
+})
+
+it.each([
+  ['contrary contrary contrary contrary contrary unavailable unavailable', 'contrary', false],
+  [
+    'unavailable unavailable unavailable unavailable unavailable denied denied',
+    'unavailable',
+    false,
+  ],
+  [`${capacities} denied`, 'unavailable', false],
+  [`${capacities} observed denied`, 'unavailable', false],
   [ceilings, 'unavailable', true],
 ])(
   'fails closed on contrary, absent, incomplete or OOM evidence %#',
