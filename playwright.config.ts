@@ -1,5 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
+import { assertLocalBrowserEnvironment } from './scripts/stand/browser-safety.ts'
+
+assertLocalBrowserEnvironment(process.env)
 const executablePath = process.env.DSH_LEARN_CHROME
 
 export default defineConfig({

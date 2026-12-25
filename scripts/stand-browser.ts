@@ -4,6 +4,9 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { assertLocalBrowserEnvironment } from './stand/browser-safety.ts'
+
+assertLocalBrowserEnvironment(process.env)
 const args = process.argv.slice(2)
 const rpc = args[0] === '--rpc'
 const chrome = args[rpc ? 1 : 0] ?? process.env.DSH_LEARN_CHROME

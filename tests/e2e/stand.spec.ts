@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 import axe from 'axe-core'
 
+import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
+
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = 'http://127.0.0.1:43182'
 const fixture = 'dsh-learn-rpc-fixture'
@@ -53,21 +55,28 @@ declare global {
 function standLaunchUrl(taskPort: boolean): URL {
   const path = join(stand, 'run', 'launch-url')
   const stat = lstatSync(path)
-  if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path) throw new Error()
+  if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path)
+    throw new Error('Launch file must be a canonical private regular file')
   const url = new URL(readFileSync(path, 'utf8').trim())
   const allowed = taskPort
     ? url.origin === fixtureOrigin
     : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
-    throw new Error()
+    throw new Error('Launch file origin is not allowed')
   return url
 }
 
 async function signIn(page: Page, taskPort: boolean): Promise<void> {
+  const diagnostics = observations.get(page)
+  let stage = 'read launch file'
+  let failure: string
   try {
     const url = standLaunchUrl(taskPort)
+    diagnostics?.privateValues.push(...url.searchParams.values(), url.hash.slice(1))
+    stage = 'navigate'
     // The signed URL is a top-level navigation, not a document-initiated cross-site request.
     await page.goto(url.href, { waitUntil: 'load', timeout: 20_000 })
+    stage = 'wait for clean origin'
     await page.waitForURL(
       (current) => current.origin === url.origin && !current.search && !current.hash,
       {
@@ -75,14 +84,17 @@ async function signIn(page: Page, taskPort: boolean): Promise<void> {
         timeout: 20_000,
       },
     )
+    stage = 'wait for boot graph'
     await page.waitForFunction(() => window.__DSH_BOOT__ !== undefined, undefined, {
       timeout: 12_000,
     })
-  } catch {
-    // Neither the signed URL nor Playwright's underlying navigation error can be reported.
+    return
+  } catch (error) {
+    failure = browserErrorDetail(error, diagnostics?.privateValues ?? [])
+    // Close before the runner can capture an error snapshot of the sign-in page.
     await page.close().catch(() => undefined)
-    throw new Error('Disposable stand sign-in did not finish on the expected clean origin')
   }
+  throw new Error(`Disposable stand sign-in failed (${stage}): ${failure}`)
 }
 
 test.beforeAll(() => {
@@ -92,34 +104,39 @@ test.beforeAll(() => {
 
 test.beforeEach(({ page }, info) => {
   const pageErrors: string[] = []
-  const consoleErrors: { line: number; column: number }[] = []
+  const consoleErrors: { line: number; column: number; text: string }[] = []
+  const privateValues: string[] = []
   page.on('pageerror', (error) => {
-    pageErrors.push(
-      /^(?:Error|TypeError|ReferenceError|SyntaxError|RangeError)$/.test(error.name)
-        ? error.name
-        : 'Other error',
-    )
+    pageErrors.push(browserErrorDetail(error, privateValues))
   })
   page.on('console', (message) => {
     if (message.type() !== 'error') return
     const { lineNumber: line, columnNumber: column } = message.location()
-    consoleErrors.push({ line, column })
+    consoleErrors.push({ line, column, text: redactBrowserDetail(message.text(), privateValues) })
   })
   info.attachments.push({
     name: 'browser-diagnostics',
     contentType: 'application/json',
     path: info.outputPath('browser-diagnostics.json'),
   })
-  observations.set(page, { pageErrors, consoleErrors })
+  observations.set(page, { pageErrors, consoleErrors, privateValues })
 })
 
-const observations = new WeakMap<Page, { pageErrors: string[]; consoleErrors: object[] }>()
+const observations = new WeakMap<
+  Page,
+  { pageErrors: string[]; consoleErrors: object[]; privateValues: string[] }
+>()
 test.afterEach(({ page }, info) => {
-  const result = observations.get(page)
-  writeFileSync(info.outputPath('browser-diagnostics.json'), JSON.stringify(result), {
-    mode: 0o600,
-  })
-  expect(result?.pageErrors, 'Uncaught page errors').toEqual([])
+  const pageErrors = observations.get(page)?.pageErrors
+  const consoleErrors = observations.get(page)?.consoleErrors
+  writeFileSync(
+    info.outputPath('browser-diagnostics.json'),
+    JSON.stringify({ pageErrors, consoleErrors }),
+    {
+      mode: 0o600,
+    },
+  )
+  expect(pageErrors, 'Uncaught page errors').toEqual([])
 })
 
 async function clickIfVisible(page: Page, name: string): Promise<void> {
