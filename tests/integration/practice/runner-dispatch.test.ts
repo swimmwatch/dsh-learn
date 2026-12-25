@@ -1,0 +1,134 @@
+import { mkdtempDisposable } from 'node:fs/promises'
+import { type ClientRequest, type IncomingMessage, request, type RequestOptions } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { text } from 'node:stream/consumers'
+
+import { expect, test } from 'vitest'
+
+import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
+
+const changeId = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
+const path = `/v1/changes/${changeId}`
+const token = Buffer.alloc(32, 2).toString('base64url')
+const authorization = `Bearer ${token}`
+const reply = {
+  changeId,
+  request: { kind: 'verify' },
+  state: 'running',
+  step: 'verifying-isolation',
+  controlRuns: [],
+  reason: null,
+}
+
+async function call(
+  socketPath: string,
+  options: RequestOptions,
+  send: (req: ClientRequest) => void = (req) => req.end(),
+) {
+  const res = await new Promise<IncomingMessage>((resolve, reject) => {
+    const req = request({ socketPath, path, headers: { authorization }, ...options }, resolve)
+    send(req.on('error', reject))
+  })
+  return { status: res.statusCode, body: await text(res) }
+}
+
+async function withRunner(run: (socketPath: string, seen: unknown[]) => Promise<void>) {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const seen: unknown[] = []
+  const handoff = Readable.from([token])
+  const getStatus = () => Promise.reject(new Error('Unexpected status request'))
+  const handle: NonNullable<Parameters<typeof startRunnerServer>[3]> = (change) => {
+    seen.push(change)
+    return { status: change.operation === 'putChange' ? 202 : 200, body: reply }
+  }
+  const { server, socketPath } = await startRunnerServer(home.path, handoff, getStatus, handle)
+  await using listening = server
+  expect(listening.address()).toBe(socketPath)
+  await run(socketPath, seen)
+}
+
+test('delivers an authenticated PUT over native IPC', async () => {
+  await withRunner(async (socketPath, seen) => {
+    const body = { kind: 'install-profile', languageProfileId: 'python-3.13-r1' }
+    const res = await call(socketPath, { method: 'PUT' }, (req) => req.end(JSON.stringify(body)))
+    expect(res).toEqual({ status: 202, body: JSON.stringify(reply) })
+    expect(seen).toEqual([{ operation: 'putChange', changeId, body }])
+  })
+})
+
+test('dispatches GET and stop, rejecting unrelated paths, methods and authentication', async () => {
+  await withRunner(async (socketPath, seen) => {
+    expect(await call(socketPath, {})).toEqual({ status: 200, body: JSON.stringify(reply) })
+    expect((await call(socketPath, { path: `${path}?waitMs=30000` })).status).toBe(200)
+    expect((await call(socketPath, { path: `${path}/stop`, method: 'POST' })).status).toBe(200)
+    const headers = { authorization, 'content-length': '1' }
+    expect(await call(socketPath, { headers }, (req) => req.end('x'))).toEqual(
+      rejection(400, 'invalid-request'),
+    )
+    for (const options of [
+      { method: 'PUT', headers: {} },
+      { method: 'PUT', headers: { authorization: 'Bearer fixture-only' } },
+      { method: 'PUT', path: '/v1/runs/fixture' },
+      { method: 'GET', path: '/v1/changes/not-a-uuid' },
+      { method: 'PUT', path: `${path}/stop` },
+      { method: 'GET', path: `${path}?waitMs=30001` },
+      { method: 'GET', path: `${path}?waitMs=1&extra=1` },
+      { method: 'POST' },
+    ]) {
+      const code = options.headers ? 'unauthorized' : 'invalid-request'
+      expect(await call(socketPath, options)).toEqual(rejection(options.headers ? 401 : 400, code))
+    }
+    expect(seen).toEqual([
+      { operation: 'getChange', changeId, waitMs: 0 },
+      { operation: 'getChange', changeId, waitMs: 30_000 },
+      { operation: 'stopChange', changeId },
+    ])
+  })
+})
+
+const rejection = (status: number, code: string) => ({
+  status,
+  body: `{"error":{"code":"${code}","message":"Runner request rejected"}}`,
+})
+
+test('rejects malformed UTF-8, JSON and invalid change bodies without echoing input', async () => {
+  await withRunner(async (socketPath, seen) => {
+    for (const body of [
+      Buffer.from('{"kind":"install-profile","languageProfileId":"ÿ"}', 'latin1'),
+      '{"kind":"fixture-only"',
+      '',
+      'null',
+      '"verify"',
+      '{}',
+      '{"kind":"verify","note":"fixture-only"}',
+      '{"kind":"verify","languageProfileId":"fixture-only"}',
+      '{"kind":"install-profile"}',
+      '{"kind":"remove-profile","languageProfileId":10}',
+      '{"kind":"remove-profile","languageProfileId":""}',
+      '{"kind":"install-profile","languageProfileId":"test","note":"fixture-only"}',
+    ]) {
+      const res = await call(socketPath, { method: 'PUT' }, (req) => req.end(body))
+      expect(res).toEqual(rejection(400, 'invalid-request'))
+    }
+    expect(seen).toEqual([])
+  })
+})
+
+test('accepts 16 MiB and rejects declared or streamed overflow before the end', async () => {
+  await withRunner(async (socketPath, seen) => {
+    const bytes = 16_777_216
+    const body = Buffer.from('{"kind":"verify"}'.padEnd(bytes))
+    const put = { method: 'PUT', signal: AbortSignal.timeout(4_000) }
+    expect((await call(socketPath, put, (req) => req.end(body))).status).toBe(202)
+    const headers = { authorization, 'content-length': String(bytes + 1) }
+    expect(await call(socketPath, { ...put, headers })).toEqual(rejection(413, 'too-large'))
+    const streamed = await call(socketPath, put, (req) => {
+      req.write(body)
+      req.write(' ')
+    })
+    expect(streamed).toEqual(rejection(413, 'too-large'))
+    expect(seen).toHaveLength(1)
+  })
+})
