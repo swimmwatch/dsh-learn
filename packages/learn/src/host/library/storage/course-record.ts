@@ -1,6 +1,9 @@
 import { z } from 'zod'
 
+import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
+import type { RecordContract } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
+import { createRecordReader } from '../../storage/record-reader.ts'
 import { activeFields, courseDescription, draftFields } from './course-fields.ts'
 import { courseOrigin } from './course-origin.ts'
 
@@ -44,4 +47,22 @@ const courseRecord = z.union([
 export function parseCourseRecord(key: string, value: unknown) {
   const parsed = courseRecord.safeParse(value)
   return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
+}
+
+/**
+ * @param store The open Learn domain.
+ * @param report The sink for classified courses.
+ * @returns The courses reader for this snapshot.
+ */
+export function bindCourseRecords(
+  store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
+  report: Parameters<typeof createRecordReader>[3],
+) {
+  const contract: RecordContract<z.infer<typeof courseRecord>> = {
+    version: nativeDomain.tables.courses.recordVersion,
+    parse: parseCourseRecord,
+    ownerOf: ({ courseId }) => courseId,
+    ownerFromKey: (key) => (formats.recordId.safeParse(key).success ? key : undefined),
+  }
+  return createRecordReader('courses', store.table('courses'), contract, report)
 }

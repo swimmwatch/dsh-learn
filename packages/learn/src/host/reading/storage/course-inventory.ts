@@ -1,9 +1,9 @@
-import { parseCourseChangeRecord, parsePlanVersionRecord } from '../../authoring/index.ts'
-import { parseCourseRecord } from '../../library/index.ts'
+import { bindCourseChanges, bindPlanVersions } from '../../authoring/index.ts'
+import { bindCourseRecords } from '../../library/index.ts'
 import { createGenerationFence } from '../../storage/generation-fence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
-import { isNativeRowKey, recordId } from '../../storage/record-formats.ts'
+import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { createRecordWriter } from '../../storage/record-writer.ts'
 import { parseModuleCompositionRecord } from './composition-record.ts'
@@ -12,12 +12,9 @@ import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord } from './step-content-record.ts'
 
 const courseParsers = {
-  courses: parseCourseRecord,
-  plan_versions: parsePlanVersionRecord,
   compositions: parseModuleCompositionRecord,
   step_contents: parseStepContentRecord,
   course_files: parseCourseFileRecord,
-  course_changes: parseCourseChangeRecord,
 } as const
 
 type CourseTable = keyof typeof courseParsers
@@ -30,8 +27,7 @@ function courseContract(table: CourseTable): RecordContract<CourseOwned> {
     parse: courseParsers[table],
     ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
     ownerFromKey(key: string) {
-      if (table === 'courses') return recordId.safeParse(key).success ? key : undefined
-      if (key.includes('/') && isNativeRowKey(nativeDomain.tables, table, key))
+      if (isNativeRowKey(nativeDomain.tables, table, key))
         return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
       return undefined
     },
@@ -55,10 +51,14 @@ export function createReadingWriter(
       : { table, problem }
     log(detail)
   }
-  const snapshots = (diagnose: Report) =>
-    (Object.keys(courseParsers) as CourseTable[]).map((table) =>
+  const snapshots = (diagnose: Report) => {
+    const courses = bindCourseRecords(store, diagnose)
+    const plans = bindPlanVersions(store, diagnose)
+    const reading = (Object.keys(courseParsers) as CourseTable[]).map((table) =>
       createRecordReader(table, store.table(table), courseContract(table), diagnose),
     )
+    return [courses, plans, ...reading, bindCourseChanges(store, diagnose)]
+  }
   snapshots(report)
   const lastPlaces = store.table('last_places')
   const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) => [

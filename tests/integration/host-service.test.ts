@@ -233,6 +233,24 @@ async function exerciseSourceInventory(store: Parameters<typeof createReading>[0
       createdAt: value.openedAt,
     },
   })
+  const fileId = 'a4ad7cc2-b5ef-4f66-87de-0e22c14d1911'
+  const files = store.table('course_files')
+  await files.put(`${courseId}/${fileId}`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      fileId,
+      courseId,
+      role: 'icon',
+      audience: 'browser',
+      relativePath: 'images/icon.svg',
+      fileName: 'icon.svg',
+      mediaType: 'image/svg+xml',
+      byteSize: 24,
+      checksum: `sha256:${'a'.repeat(64)}`,
+      createdAt: value.openedAt,
+    },
+  })
   const warn = vi.fn<(message: string, detail: object) => void>()
   const logger = { warn, info: vi.fn() }
   const source = createReading(store, { kind: 'current' }, logger)
@@ -242,11 +260,13 @@ async function exerciseSourceInventory(store: Parameters<typeof createReading>[0
   await store.table('course_changes').put('unknown-owner', null)
   await store.table('course_changes').put('unsafe/owner', null)
   await store.table('course_changes').put(`${courseId}/1`, null)
+  await files.put('malformed-file-key', null)
   createReading(store, { kind: 'current' }, logger)
-  expect(warn.mock.calls).toHaveLength(4)
+  expect(warn.mock.calls).toHaveLength(5)
   for (const detail of [
     { table: 'course_changes', key: `${courseId}/1`, problem: 'damaged' },
     { table: 'courses', problem: 'damaged' },
+    { table: 'course_files', problem: 'damaged' },
   ]) {
     expect(warn.mock.calls).toContainEqual(['Private store %o', detail])
   }
