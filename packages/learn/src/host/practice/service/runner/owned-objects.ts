@@ -4,7 +4,17 @@ export type ObjectRef = Readonly<{
   runId?: string
 }>
 export type OwnedObject = ObjectRef & Readonly<{ installationId: string }>
-export type InventoryObject = ObjectRef & Readonly<{ installationId?: string | undefined }>
+export type DockerExposure = Readonly<{
+  mountsIsolated?: boolean
+  devicesIsolated?: boolean
+  namespacesIsolated?: boolean
+}>
+export type InventoryObject = ObjectRef &
+  Readonly<{
+    installationId?: string | undefined
+    // Effective observations for this exact object only, never requested settings.
+    dockerExposure?: DockerExposure
+  }>
 
 export type ObjectInventory = Readonly<{
   inspect(target: ObjectRef): Promise<InventoryObject | undefined>

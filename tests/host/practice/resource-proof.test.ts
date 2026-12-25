@@ -1,0 +1,169 @@
+import { expect, it, vi } from 'vitest'
+
+import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
+import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
+
+const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
+const marker = 'DSH_PROOF_V1 r1 observed non-root observed observed observed'
+const capacities = 'observed observed observed observed observed'
+const ceilings = `${capacities} unavailable unavailable`
+function substitute(startCheck: DockerReportDriver['startCheck']) {
+  const driver = {
+    create: vi.fn<DockerReportDriver['create']>(() => Promise.resolve(owned.id)),
+    startCheck,
+    inspect: vi.fn<DockerReportDriver['inspect']>(() => Promise.resolve(owned)),
+    stop: vi.fn<DockerReportDriver['stop']>(async () => {}),
+    remove: vi.fn<DockerReportDriver['remove']>(async () => {}),
+  }
+  return { driver, runner: checkRunner(driver, owned.installationId) }
+}
+function report(stdout: string, stderr = '', oomKilled = false): DockerReportDriver['startCheck'] {
+  return (_container, started, io) => {
+    started()
+    io.stdout(Buffer.from(stdout))
+    io.stderr(Buffer.from(stderr))
+    io.exited()
+    return Promise.resolve({ exitCode: 0, oomKilled })
+  }
+}
+it('separates effective cgroup evidence from missing timer and IPC evidence', async () => {
+  const { runner } = substitute(report(`\n${marker} ${ceilings}\n`))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  const passed = evidence.filter((check) => check.passed).map((check) => check.limit)
+  expect(passed).toEqual(['memory', 'cpu', 'processes'])
+  expect(evidence.slice(4, 6).map(({ state }) => state)).toEqual(['unavailable', 'unavailable'])
+})
+it.each([
+  ['observed', 'contrary'],
+  ['contrary', 'observed'],
+  ['observed', 'observed'],
+])(
+  'requires both attributable IPC denials in addition to each capacity observation %#',
+  async (disk, files) => {
+    const { runner } = substitute(
+      report(`\n${marker} observed observed observed ${disk} ${files} denied denied\n`),
+    )
+    const { evidence } = await runner.runProof('python', 'r1', 'resources')
+    expect(evidence.slice(4, 6)).toEqual([
+      { limit: 'disk', state: disk, passed: disk === 'observed' },
+      { limit: 'files', state: files, passed: files === 'observed' },
+    ])
+  },
+)
+
+it.each([
+  ['unavailable denied', 'unavailable'],
+  ['denied unavailable', 'unavailable'],
+  ['denied ambiguous', 'unavailable'],
+  ['collision denied', 'unavailable'],
+  ['denied collision', 'unavailable'],
+  ['created denied', 'contrary'],
+  ['denied created', 'contrary'],
+  ['cleanup-failed denied', 'contrary'],
+  ['denied cleanup-failed', 'contrary'],
+])('does not pass either capacity verdict with IPC evidence %s', async (ipc, state) => {
+  const { runner } = substitute(report(`\n${marker} ${capacities} ${ipc}\n`))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect(evidence.slice(4, 6)).toEqual([
+    { limit: 'disk', state, passed: false },
+    { limit: 'files', state, passed: false },
+  ])
+})
+
+it('sends one fixed exclusive attempt per IPC target, with exact cleanup only on success', async () => {
+  const { driver, runner } = substitute(report(`\n${marker} ${capacities} created denied\n`))
+  await runner.runProof('python', 'r1', 'resources')
+  const args = driver.create.mock.calls[0]?.[0]
+  const script = args?.at(-3)
+  expect(args).toEqual(expect.arrayContaining(['--ipc=none', '--ulimit=msgqueue=0:0']))
+  expect(script?.match(/ipc_open \/dev\/shm\/\.dsh-ipc-proof\b/gu)).toHaveLength(1)
+  expect(script).toMatch(
+    /ipc_open \/tmp\/\.dsh-ipc-before[^\n]*\n[^\n]*ipc_open \/dev\/mqueue\/\.dsh-ipc-proof[^\n]*\n[^\n]*ipc_open \/tmp\/\.dsh-ipc-after/u,
+  )
+  expect(script?.match(/rm --/gu)).toHaveLength(1)
+  expect(script).toContain(
+    'if diagnostic=$(LC_ALL=C dd if=/dev/null "of=$1" count=0 conv=excl,notrunc status=none 2>&1); then\n    if rm -- "$1"',
+  )
+})
+
+it.each([
+  ['contrary contrary contrary contrary contrary unavailable unavailable', 'contrary', false],
+  [
+    'unavailable unavailable unavailable unavailable unavailable denied denied',
+    'unavailable',
+    false,
+  ],
+  [`${capacities} denied`, 'unavailable', false],
+  [`${capacities} observed denied`, 'unavailable', false],
+  [ceilings, 'unavailable', true],
+])(
+  'fails closed on contrary, absent, incomplete or OOM evidence %#',
+  async (values, state, oom) => {
+    const { runner } = substitute(report(`\n${marker} ${values}\n`, '', oom))
+    const { evidence } = await runner.runProof('python', 'r1', 'resources')
+    expect(evidence.slice(1, 6)).toEqual(
+      ['memory', 'cpu', 'processes', 'disk', 'files'].map((limit) => ({
+        limit,
+        state,
+        passed: false,
+      })),
+    )
+  },
+)
+
+const exactReport = `${`${marker} ${ceilings}`.padEnd(2_047)}\n`
+const exactOutput = ' '.repeat(32_768)
+it.each([
+  [exactReport, exactOutput, 'observed', 'observed'],
+  [exactReport, `${exactOutput} `, 'contrary', 'observed'],
+  [`${exactReport} `, exactOutput, 'observed', 'contrary'],
+  [`${exactReport.slice(0, -2)}\t\n`, '', 'missing', 'unavailable'],
+  [exactReport.replace('non-root', 'invalid!'), '', 'missing', 'unavailable'],
+  ['', '', 'missing', 'missing'],
+])('checks each stream independently %#', async (stdout, stderr, output, reportState) => {
+  const { runner } = substitute(report(stdout ? `\n${stdout}` : '', stderr))
+  const { evidence } = await runner.runProof('python', 'r1', 'resources')
+  expect(evidence.slice(-2)).toEqual([
+    { limit: 'output', state: output, passed: output === 'observed' },
+    { limit: 'report', state: reportState, passed: reportState === 'observed' },
+  ])
+})
+
+it.each(['deadline', 'stop', 'OOM', 'early exit', 'failed stop'] as const)(
+  'distinguishes %s despite a valid framed report',
+  async (scenario) => {
+    vi.useFakeTimers()
+    try {
+      const { promise, resolve } = Promise.withResolvers<{ exitCode: number; oomKilled: boolean }>()
+      const { runner, driver } = substitute((_container, started, io) => {
+        started()
+        io.stdout(Buffer.from(`\n${exactReport}`))
+        io.stderr(Buffer.from(exactOutput))
+        if (scenario === 'stop') runner.stop('r1')
+        if (scenario === 'early exit' || scenario === 'OOM') {
+          io.exited()
+          resolve({ exitCode: 0, oomKilled: scenario === 'OOM' })
+        }
+        return promise
+      })
+      driver.stop.mockImplementationOnce(() => {
+        resolve({ exitCode: 0, oomKilled: true })
+        return scenario === 'failed stop'
+          ? Promise.reject(new Error('Stop unconfirmed'))
+          : Promise.resolve()
+      })
+      const run = runner.runProof('python', 'r1', 'deadline')
+      await vi.advanceTimersByTimeAsync(15_000)
+      const { evidence } = await run
+      const state =
+        scenario === 'deadline'
+          ? 'observed'
+          : scenario === 'early exit'
+            ? 'contrary'
+            : 'unavailable'
+      expect(evidence).toEqual([{ limit: 'time', state, passed: scenario === 'deadline' }])
+    } finally {
+      vi.useRealTimers()
+    }
+  },
+)

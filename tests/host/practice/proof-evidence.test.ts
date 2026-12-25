@@ -6,8 +6,22 @@ import type { DockerReportDriver } from '../../../packages/learn/src/host/practi
 const target = { kind: 'container', id: 'c1', runId: 'r1' } as const
 const owned = { ...target, installationId: 'i1' } as const
 const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
-const marker = '\nDSH_PROOF_V1 r1 non-root\n'
-const userResult = (state: string) => ({ evidence: { limit: 'user', state }, failures: [] })
+const userRecord = (user: string, runId = 'r1') =>
+  `\nDSH_PROOF_V1 ${runId} unavailable ${user} unavailable unavailable unavailable\n`
+const marker = userRecord('non-root')
+const userResult = (state: string) => {
+  const other = ['observed', 'contrary'].includes(state) ? 'unavailable' : state
+  return {
+    evidence: [
+      { limit: 'network', state: other, passed: false },
+      { limit: 'user', state, passed: state === 'observed' },
+      { limit: 'privileges', state: other, passed: false },
+      { limit: 'filesystem', state: other, passed: false },
+      { limit: 'docker-access', state: other, passed: false },
+    ],
+    failures: [],
+  }
+}
 
 function substitute(start: DockerReportDriver['startCheck']) {
   const driver = {
@@ -59,13 +73,13 @@ function sendMarker(stdout: string, stderr = ''): DockerReportDriver['startCheck
 }
 
 it.each([
-  ['root', '\nDSH_PROOF_V1 r1 root\n', 'contrary'],
-  ['unavailable', '\nDSH_PROOF_V1 r1 unavailable\n', 'unavailable'],
+  ['root', userRecord('root'), 'contrary'],
+  ['unavailable', userRecord('unavailable'), 'unavailable'],
   ['empty', '', 'missing'],
-  ['unrecognised', '\nDSH_PROOF_V1 r1 unknown\n', 'invalid'],
-  ['mismatched run', '\nDSH_PROOF_V1 r2 non-root\n', 'invalid'],
-  ['incomplete', '\nDSH_PROOF_V1 r1 non-root', 'invalid'],
-  ['unframed', 'xDSH_PROOF_V1 r1 non-root\n', 'invalid'],
+  ['unrecognised', userRecord('unknown'), 'invalid'],
+  ['mismatched run', userRecord('non-root', 'r2'), 'invalid'],
+  ['incomplete', marker.slice(0, -1), 'invalid'],
+  ['unframed', `x${marker.slice(1)}`, 'invalid'],
   ['oversized', marker.padEnd(2_050), 'invalid'],
   ['unexpected diagnostics', marker, 'invalid', 'unrelated diagnostic'],
 ])('classifies %s evidence', async (_label, record, state, stderr?: string) => {
@@ -107,7 +121,7 @@ it('keeps bounded fixture evidence independent of exact removal failure', async 
   const { runner, driver } = substitute(sendMarker(marker))
   driver.remove.mockRejectedValueOnce(new Error('unrelated diagnostic'))
   expect(await runner.runProof('python', owned.runId)).toEqual({
-    evidence: { limit: 'user', state: 'observed' },
+    ...userResult('observed'),
     failures: [{ kind: 'container', operation: 'remove' }],
   })
 })

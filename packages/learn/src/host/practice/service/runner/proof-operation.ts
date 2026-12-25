@@ -1,68 +1,68 @@
+import { boundaryFixture } from './boundary-fixture.ts'
 import { checkOutput } from './check-output.ts'
 import type { ContainerRunner } from './container-run.ts'
 import {
   type DockerCheckDriver,
   type DockerReportDriver,
-  REPORT_FRAME,
   shellContainerArgs,
 } from './docker-engine.ts'
 import type { InventoryObject, OwnedObject } from './owned-objects.ts'
-import { PROOF_MARKER, userEvidence } from './proof-evidence.ts'
+import { boundaryVerdicts } from './proof-evidence.ts'
+import { deadlineFixture, resourceFixture, resourceVerdicts, verdict } from './resource-fixture.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
 export type CheckOperation = Pick<DockerCheckDriver, 'create' | 'start'> &
   Partial<Pick<DockerCheckDriver, 'inspect'>>
-type Execute = (
-  operation: CheckOperation,
-  ...args: Parameters<ContainerRunner['run']>
-) => ReturnType<ContainerRunner['run']>
-
-const PROOF_COMMAND = `uid=$(id -u 2>/dev/null) || uid=
-case "$uid" in
-  0) user=root ;;
-  ''|*[!0-9]*) user=unavailable ;;
-  *) user=non-root ;;
-esac
-printf '%s%s %s %s\\n' '${REPORT_FRAME}' '${PROOF_MARKER}' "$1" "$user"`
+type Run = ContainerRunner['run']
+type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
 const OWNERSHIP = ['kind', 'id', 'installationId', 'runId'] as const
-
+const fixtures = {
+  boundary: () => boundaryFixture(),
+  resources: resourceFixture,
+  deadline: deadlineFixture,
+}
 export const proofRunner =
   (driver: DockerReportDriver, execute: Execute) =>
-  async (language: RunnerLanguage, runId: string) => {
-    let completed:
-      { container: OwnedObject; read: ReturnType<typeof checkOutput>['proof'] } | undefined
-    let inspected: InventoryObject | undefined
+  async (language: RunnerLanguage, runId: string, mode?: 'resources' | 'deadline') => {
+    const observed: { owner?: OwnedObject; inventory: InventoryObject | undefined } = {
+      inventory: undefined,
+    }
+    let completed: ReturnType<typeof checkOutput> | undefined
+    const fixture = fixtures[mode ?? 'boundary']
     const operation: CheckOperation = {
-      create: (args) => driver.create(shellContainerArgs(args, [PROOF_COMMAND, 'proof', runId])),
+      create: (args) =>
+        driver.create(shellContainerArgs(args, [fixture(language), 'proof', runId])),
       start: async (container, bounds, started, exited) => {
         const output = checkOutput(bounds)
-        const confirmed = { started: false, exited: false }
-        const onStarted = () => {
-          confirmed.started = true
+        const notifications = { exited: false }
+        const notify = () => {
+          observed.owner = container
           started()
         }
-        const state = await driver.startCheck(container, onStarted, {
+        const state = await driver.startCheck(container, notify, {
           stdin: [],
           stdout: output.stdout,
           stderr: output.stderr,
           exited: () => {
-            confirmed.exited = confirmed.started
+            notifications.exited = !!observed.owner
             exited()
           },
         })
-        if (confirmed.exited && !state.oomKilled && state.exitCode === 0)
-          completed = { container, read: output.proof }
+        if (notifications.exited && !state.oomKilled && state.exitCode === 0) completed = output
       },
-      // Capture the existing scoped cleanup inspection, not requested settings.
-      inspect: async (target) => {
-        inspected = await driver.inspect(target)
-        return inspected
-      },
+      inspect: async (target) => (observed.inventory = await driver.inspect(target)),
     }
     const { outcome, failures } = await execute(operation, language, runId)
-    const owner = completed?.container
-    const observed = inspected
-    const exact = owner && observed && OWNERSHIP.every((key) => owner[key] === observed[key])
-    const proof = outcome.kind === 'completed' && exact ? completed?.read(runId) : undefined
-    return { evidence: proof ?? userEvidence('unavailable'), failures }
+    const { owner, inventory } = observed
+    const exact = owner && inventory && OWNERSHIP.every((key) => owner[key] === inventory[key])
+    const usable = exact && outcome.kind === 'completed' ? completed : undefined
+    const stopped = failures.every(({ operation }) => operation !== 'stop')
+    const time = exact && outcome.kind === 'limit' && stopped
+    const finish = () => {
+      if (mode === 'resources') return resourceVerdicts(usable?.resources(runId))
+      if (mode !== 'deadline')
+        return boundaryVerdicts(usable?.proof(runId), usable && inventory?.dockerExposure)
+      return [verdict('time', time ? 'observed' : usable ? 'contrary' : 'unavailable')]
+    }
+    return { evidence: finish(), failures }
   }
