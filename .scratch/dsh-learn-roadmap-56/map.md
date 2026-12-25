@@ -4,6 +4,8 @@
 
 **Scope:** [Task 56](../dsh-learn-roadmap/issues/56-closed-container.md#scope) and [specification](spec.md). No owned screen group, state IDs, components or snapshots. The Task stays `claimed`. No shared permission mechanism, new isolation layer, learner execution, new public operation, installer, browser or model. Only ordinary local Docker and the shipped Exercism pins.
 
+**Automatic ticket-plan approval:** 2026-12-25 UTC — Dot read the full plan and all 12 individual tickets at `9ea0e02f3987964912a52a7655164c219a90ed25` and approved them. This instruction authorizes implementation of group 1 only.
+
 ## Groups in execution order
 
 Run only the named group after its predecessors have been merged into the Task branch. Tickets in a group have no dependency on each other and use distinct planned write sets. Each ticket follows the published contract and contributes one independently testable behaviour to the same runner/client; do not build substitute production paths for parallel work.
