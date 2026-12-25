@@ -30,11 +30,11 @@ export const proofRunner =
     const usable = exact && outcome.kind === 'completed' ? completed : undefined
     const stopped = failures.every(({ operation }) => operation !== 'stop')
     const time = exact && outcome.kind === 'limit' && stopped
-    const ipcVerified = ipcReady === true && inventory?.dockerExposure?.ipcNamespaceIsolated === true
+    const ipcVerified =
+      ipcReady === true && inventory?.dockerExposure?.ipcNamespaceIsolated === true
     const finish = () => {
       const exposure = usable && inventory?.dockerExposure
-      if (mode === 'resources')
-        return resourceVerdicts(usable?.resources(runId), ipcVerified)
+      if (mode === 'resources') return resourceVerdicts(usable?.resources(runId), ipcVerified)
       if (mode !== 'deadline') return boundaryVerdicts(usable?.proof(runId), exposure)
       return [verdict('time', time ? 'observed' : usable ? 'contrary' : 'unavailable')]
     }
