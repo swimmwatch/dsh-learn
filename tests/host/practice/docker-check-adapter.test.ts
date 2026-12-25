@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { observeDockerCheck } from '../../../packages/learn/src/host/practice/service/runner/docker-check-adapter.ts'
+import { dockerCheckCreate } from '../../../packages/learn/src/host/practice/service/runner/docker-check-create.ts'
 
 const owned = {
   kind: 'container',
@@ -64,4 +65,93 @@ test('rejects ambiguous runtime state rather than treating it as a stopped check
       Promise.resolve(observation({ status: 'exited', running: true })),
     ),
   ).rejects.toThrow('Invalid Docker check state')
+})
+
+const createArgs = [
+  'create',
+  '--pull=never',
+  '--label=dsh-learn.installation=owner',
+  '--label=dsh-learn.run=run',
+]
+const listArgs = [
+  'container',
+  'ls',
+  '--all',
+  '--quiet',
+  '--no-trunc',
+  '--filter=label=dsh-learn.installation=owner',
+  '--filter=label=dsh-learn.run=run',
+]
+const created = { status: 'created', oomKilled: false }
+
+test('recovers the exact freshly created check after losing the create response', async () => {
+  const steps = [
+    [listArgs, ''],
+    [createArgs, new Error('lost response')],
+    [listArgs, `${owned.id}\n`],
+    [['container', 'inspect', '--format', expect.any(String), owned.id], observation(created)],
+  ] as const
+  let step = 0
+  const create = dockerCheckCreate('owner', (args) => {
+    const [expected, result] = steps[step++] ?? []
+    expect(args).toEqual(expected)
+    return typeof result === 'string'
+      ? Promise.resolve(result)
+      : Promise.reject(result ?? new Error('Unexpected call'))
+  })
+  await expect(create(createArgs)).resolves.toBe(owned.id)
+  expect(step).toBe(steps.length)
+})
+
+const script = (...responses: (string | Error)[]) => {
+  const command = vi.fn((args: string[]) => {
+    expect(args.length).toBeGreaterThan(0)
+    const result = responses.shift()
+    return typeof result === 'string'
+      ? Promise.resolve(result)
+      : Promise.reject(result ?? new Error('Unexpected call'))
+  })
+  return { command, create: dockerCheckCreate('owner', command) }
+}
+
+test('confirms the create ID before returning and admits no concurrent create', async () => {
+  const { command, create } = script('', owned.id, observation(created))
+  const first = create(createArgs)
+  await expect(create(createArgs)).rejects.toThrow('Unresolved Docker create')
+  await expect(first).resolves.toBe(owned.id)
+  expect(command).toHaveBeenCalledTimes(3)
+})
+
+test('never resubmits unknown creation even if the scoped list is temporarily empty', async () => {
+  const { command, create } = script('', new Error('lost'), '', owned.id, observation(created))
+  await expect(create(createArgs)).rejects.toThrow('Unresolved Docker create')
+  await expect(create([...createArgs.slice(0, -1), '--label=dsh-learn.run=other'])).rejects.toThrow(
+    'Unresolved Docker create',
+  )
+  await expect(create(createArgs)).resolves.toBe(owned.id)
+  expect(command.mock.calls.filter(([args]) => args[0] === 'create')).toEqual([[createArgs]])
+})
+
+test.each([
+  [owned.id, observation({ ...created, runId: 'foreign' }), 'Unconfirmed created Docker check'],
+  [`${owned.id}\n${'b'.repeat(64)}`, '', 'Unconfirmed created Docker check'],
+  [owned.id, observation(created), 'Docker check already exists'],
+])(
+  'does not send create for a mismatched, ambiguous or pre-existing candidate',
+  async (ids, state, error) => {
+    const { command, create } = script(ids, state)
+    await expect(create(createArgs)).rejects.toThrow(error)
+    expect(command.mock.calls.every(([args]) => args[0] === 'container')).toBe(true)
+  },
+)
+
+test.each([
+  { args: [] },
+  { args: createArgs.slice(0, -1) },
+  { args: [...createArgs, '--label=dsh-learn.run=extra'] },
+  { args: [...createArgs.slice(0, -1), '--label=dsh-learn.run='] },
+])('rejects invalid server-owned create arguments without calling Docker', async ({ args }) => {
+  const { command, create } = script()
+  await expect(create(args)).rejects.toThrow(/Docker/u)
+  expect(command).not.toHaveBeenCalled()
 })

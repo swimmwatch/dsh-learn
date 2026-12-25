@@ -6,7 +6,7 @@ const inspectFormat =
   '{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "dsh-learn.installation")}},' +
   '"runId":{{json (index .Config.Labels "dsh-learn.run")}},"status":{{json .State.Status}},' +
   '"running":{{json .State.Running}},"oomKilled":{{json .State.OOMKilled}},"exitCode":{{json .State.ExitCode}}}'
-const docker = (args: string[]) => dockerCall('docker', args)
+export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
 
 const ownsCheck = (expected: CheckContainer, data: object) =>
   'id' in data &&
@@ -46,7 +46,10 @@ const checkState = (data: object) => {
   }
 }
 
-export const observeDockerCheck = async (expected: CheckContainer, command = docker) => {
+export const observeDockerCheck = async (
+  expected: CheckContainer,
+  command = runDockerCheckCommand,
+) => {
   if (!/^[a-f0-9]{64}$/u.test(expected.id) || !expected.installationId || !expected.runId) return
   // Engine can fall back to name lookup for a missing ID. Do not project an alias's state.
   const exact = `{{if eq .Id "${expected.id}"}}${inspectFormat}{{end}}`
