@@ -71,6 +71,7 @@ test('isolated launcher profiles gate native consumers and capture pre-open fres
         expect(await releaseProbe(databasePath)).toBe('contended')
         disable()
         await vi.waitFor(() => expect(store.wait()).resolves.toBe('route-missing'))
+        expect(readGate(ctx)).toMatchObject({ databasePath })
         ctx.provide('lateRoute', true)
         await vi.waitFor(() => expect(store.wait()).resolves.toBe('ready'))
         expect(evidence).toEqual([fresh, false])
@@ -172,8 +173,13 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
     const expected = fails ? 'not-open' : 'ready'
     await expect(Promise.all([store.wait(), store.wait()])).resolves.toEqual([expected, expected])
     if (fails) expect(freshnessAfterFailure).toBe(false)
+    const savedGate = readGate(ctx)
     if (!fails) void plugin.dispose()
     await draining.promise
+    if (!fails) {
+      expect(readGate(ctx)).toBeUndefined()
+      expect([savedGate?.takeFreshness(), await store.wait()]).toEqual([false, 'not-open'])
+    }
     expect(await releaseProbe(path)).toBe('contended')
     drained.resolve(undefined)
     vi.useRealTimers()

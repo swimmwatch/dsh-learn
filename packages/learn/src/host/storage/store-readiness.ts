@@ -7,6 +7,7 @@ export class StoreReadiness {
   #waiters = new Set<(result: Result) => void>()
   #retryAt = Infinity
   attempt: (() => void) | undefined
+  gateActive: (() => boolean) | undefined
 
   opened = () => {
     this.report('ready')
@@ -32,6 +33,8 @@ export class StoreReadiness {
   }
 
   async wait(): Promise<Result> {
+    // Cordis hides the gate before asynchronous dependents finish draining.
+    if (this.gateActive?.() === false) return 'not-open'
     if (performance.now() >= this.#retryAt) {
       this.#retryAt = Infinity
       this.attempt?.()
