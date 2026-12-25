@@ -29,23 +29,20 @@ it.each([
   [true, undefined],
   [true, false],
   [true, true],
-])('requires IPC isolation before start and acceptance (%s, %s)', async (before, after) => {
-  const start = vi.fn(report(`\n${marker} ${capacities} denied denied\n`))
+])('requires IPC isolation while running and at acceptance (%s, %s)', async (running, after) => {
+  const start = report(`\n${marker} ${capacities} denied denied\n`, '', false, running === true)
   const { driver, runner } = substitute(start)
   const exposure = (confirmed?: boolean) =>
     confirmed === undefined
       ? owned
       : { ...owned, dockerExposure: { ipcNamespaceIsolated: confirmed } }
-  driver.inspect.mockResolvedValueOnce(exposure(before)).mockResolvedValueOnce(exposure(after))
+  driver.inspect.mockResolvedValueOnce(owned).mockResolvedValueOnce(exposure(after))
   const { evidence } = await runner.runProof('python', 'r1', 'resources')
-  expect([...(start.mock.calls[0]?.[2].stdin ?? [])]).toEqual(
-    before === true ? [Buffer.from('1\n')] : [],
-  )
   expect(evidence.filter(({ passed }) => passed).map(({ limit }) => limit)).toEqual([
     'memory',
     'cpu',
     'processes',
-    ...(before === true && after === true ? ['disk', 'files'] : []),
+    ...(running === true && after === true ? ['disk', 'files'] : []),
   ])
 })
 
@@ -59,13 +56,21 @@ it('does not start or clean up a resource fixture that is not exactly owned', as
   expect(driver.stop).not.toHaveBeenCalled()
   expect(driver.remove).not.toHaveBeenCalled()
 })
-function report(stdout: string, stderr = '', oomKilled = false): DockerReportDriver['startCheck'] {
-  return (_container, started, io) => {
-    started()
+function report(
+  stdout: string,
+  stderr = '',
+  oomKilled = false,
+  running = true,
+): DockerReportDriver['startCheck'] {
+  return async (_container, started, io) => {
+    started(running)
+    for await (const chunk of io.deferredStdin ?? io.stdin) {
+      expect(Buffer.from(chunk).toString()).toBe('1\n')
+    }
     io.stdout(Buffer.from(stdout))
     io.stderr(Buffer.from(stderr))
     io.exited()
-    return Promise.resolve({ exitCode: 0, oomKilled })
+    return { exitCode: 0, oomKilled }
   }
 }
 it('separates effective cgroup evidence from missing timer and IPC evidence', async () => {
