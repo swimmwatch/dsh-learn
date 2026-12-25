@@ -53,6 +53,10 @@ const PROFILES = [
   }),
 ] as const
 
+export type RunnerLanguage = (typeof PROFILES)[number]['language']
+export const runnerProfile = (language: RunnerLanguage) =>
+  PROFILES.find((p) => p.language === language)
+
 export const shippedRunnerProfiles = (
   os: unknown,
   architecture: unknown,

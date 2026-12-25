@@ -1,0 +1,51 @@
+import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
+
+export type CheckCeilings = Readonly<{ timeMs?: number; memoryBytes?: number }>
+const validCeiling = (value: number | undefined) =>
+  value === undefined || (Number.isSafeInteger(value) && value > 0)
+const tmpfs = (path: string, { bytes, inodes }: { bytes: number; inodes: number }) =>
+  `--tmpfs=${path}:rw,size=${String(bytes)},nr_inodes=${String(inodes)},mode=1777`
+
+export const containerSettings = (
+  language: RunnerLanguage,
+  installationId: string,
+  runId: string,
+  ceilings: CheckCeilings,
+) => {
+  const profile = runnerProfile(language)
+  const valid = [ceilings.timeMs, ceilings.memoryBytes].every(validCeiling)
+  if (!profile || !installationId || !runId || !valid) return
+  const { limits, workspace } = profile
+  const memory = Math.min(limits.memoryBytes, ceilings.memoryBytes ?? limits.memoryBytes)
+  return {
+    timeMs: Math.min(limits.timeMs, ceilings.timeMs ?? limits.timeMs),
+    streams: { outputBytes: limits.outputBytes, reportBytes: limits.reportBytes },
+    args: [
+      'create',
+      '--pull=never',
+      `--platform=linux/${profile.architecture}`,
+      `--user=${profile.user}`,
+      '--network=none',
+      '--ipc=none',
+      '--ulimit=msgqueue=0:0',
+      '--cap-drop=ALL',
+      '--security-opt=no-new-privileges',
+      '--read-only',
+      '--log-driver=none',
+      '--no-healthcheck',
+      '--stop-timeout=0',
+      `--memory=${String(memory)}`,
+      `--memory-swap=${String(memory)}`,
+      `--cpus=${String(limits.cpus)}`,
+      `--pids-limit=${String(limits.processes)}`,
+      tmpfs('/solution', workspace.solution),
+      tmpfs('/output', workspace.output),
+      tmpfs('/tmp', workspace.temp),
+      ...Object.entries(profile.env).map(([key, value]) => `--env=${key}=${value}`),
+      `--label=dsh-learn.installation=${installationId}`,
+      `--label=dsh-learn.run=${runId}`,
+      '--entrypoint=/bin/true',
+      profile.image,
+    ],
+  }
+}
