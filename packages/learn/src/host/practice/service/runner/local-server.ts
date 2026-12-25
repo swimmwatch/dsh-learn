@@ -1,6 +1,7 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { Readable } from 'node:stream'
 
+import { type EngineStatusOptions, readEngineStatus } from './engine-status.ts'
 import { bindRunnerListener } from './listener-lifecycle.ts'
 import { authenticates, readRunnerToken } from './private-handoff.ts'
 import { hasRequestBody, readChangeRequest } from './request-body.ts'
@@ -32,17 +33,18 @@ function send(res: ServerResponse, status: number, body: object) {
  * Open the native listener only after receiving the inherited token.
  * @param home Profile directory for the socket.
  * @param handoff Private channel provided by the caller.
- * @param getStatus Server-owned status snapshot provider.
+ * @param status Engine status settings or a server-owned status provider.
  * @param handleChange Server-owned handler for valid change requests.
  * @returns The listening server (async disposal stops it) and its IPC address.
  */
 export async function startRunnerServer(
   home: string,
   handoff: Readable,
-  getStatus: () => RunnerStatus | Promise<RunnerStatus>,
+  status: EngineStatusOptions | (() => RunnerStatus | Promise<RunnerStatus>),
   handleChange?: ChangeHandler,
 ) {
   const token = await readRunnerToken(handoff)
+  const getStatus = typeof status === 'function' ? status : () => readEngineStatus(status)
   const server = createServer((request, response) => {
     const reject = (status: number, code: RunnerError['error']['code']) =>
       send(response, status, rejected(code))
