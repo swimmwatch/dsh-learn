@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-local-status.md) — native IPC, authentication and typed client.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -24,3 +24,13 @@
 - [ ] Authenticated client accepts a valid UUID and declared request through `putChange`; a repeat returns the same change (`200` versus initial `202`), and a different simultaneous change gives `change-in-progress`.
 - [ ] `getChange` waits only within the contract and responds on a transition; unknown ID and invalid wait/body/fields return their typed errors. No request can choose an arbitrary image, command or host path.
 - [ ] `stopChange` and its repeat return current state; preparing work stops, started removal remains `running`. In-scope operation errors are typed and diagnostics omit paths, file contents and tokens. No production placeholder endpoint or submission API.
+
+## Measured continuation
+
+The tested local base `71028e0662c69faf59b618f28ea2387b94fa371e` used 296 changed lines (278 added, 18 removed) across the six planned files. The reported `pnpm run check` passed with 399 main tests, 31 offline stand-helper tests and 320/320 branches. The fake-operation IPC tests cover admission and repeat (`202`/`200`), concurrent rejection, allowlist and operation errors, `getChange` waits and transition, unknown IDs, and repeatable stop without stopping a started removal. Group 1's bounded reader still limits and decodes the JSON bytes, but 05's client leaves the response body `unknown`.
+
+All three criteria remain open until [18](18-decode-change-replies.md) validates success bodies and typed failures on the client, including malformed replies. That slice does not change request admission, server-owned inputs, wait/stop semantics, the listener or the test seam.
+
+## Comments
+
+- 2026-12-25 UTC — Decided by Dot: use the measured 296-line base instead of compressing tests to the 285-line forecast. For full-file reading, the estimate can accommodate a necessary adjacent interface within the hard limit of ten; the initial read attempt exceeded the estimate but not the hard limit and made no changes. The implementation used three full files and reported 26,467 bytes of ticket document inputs. Preserve the checked base and split only reply decoding and its regression into 18. Leave 05 claimed until the unified group check and review.
