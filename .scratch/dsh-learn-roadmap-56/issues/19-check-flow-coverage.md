@@ -4,7 +4,7 @@
 
 **Blocked by:** Dot's direct approval of the [measured remainder](#measured-remainder). Resume only from exact local `51ab4f7cd7c9a653c98ea09936f2b8a828158906`, which retains the exact [07 candidate](07-check-result.md) `b3a53de3b2bf6f2f3eaabfaa8d9dac11de457a08`. Do not merge either candidate before the combined check passes.
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -36,3 +36,8 @@ The test-only slice changed one file (+99/−2), covering 10 input, one output a
 | `docker-engine.ts:47`; LCOV 1339 | The report argument call at `check-run.ts:48` receives settings only from `container-run.ts:28–36` and `container-settings.ts:23–49`; the producer owns the fixed entrypoint and pinned image. Carry that existing fact at the typed producer/driver boundary instead of rediscovering it in an untyped tail. Remove the runtime tail guard only if the unvalidated path is eliminated by construction; otherwise retain it and stop for evidence of a supported caller. | Existing substituted transfer test asserts the exact pinned image, entrypoint, no pull and restricted settings. Preserve all rejection and ownership tests; no malformed internal argv substitute just to reach coverage. |
 
 Proposed cumulative write set for 19, including the 101 already changed test lines: `tests/host/practice/check-run.test.ts`; `packages/learn/src/host/practice/service/runner/check-run.ts`, `check-output.ts`, `docker-engine.ts`, `container-settings.ts`; and `packages/learn/src/host/practice/model/runner-outcome.ts` only if needed for the single classifier boundary. At most 190 additional changed lines (291 cumulative), six files, ten full code reads and 40,000 bytes of actual implementation documents. Read only the cited ranges plus the precise existing definitions/tests needed for the typed boundaries. No new abstraction, parser, route or capability; no coverage configuration, dependency or unrelated edits. Stop if preserving a real guard or its contract cannot be demonstrated within this scope. Pass the original acceptance criteria with all 466 existing tests retained, any new regressions, the unchanged 100% branch gate and the offline helper stage in the same full check before integration.
+
+## Comments
+
+- 2026-12-25 UTC — Decided by Dot: approved the measured remainder after directly reading the map and tickets 07 and 19 at `d65cc46d267cdba121208acc18dcb5f2f5b2bfdd`. Preserve the lifecycle missing-ID error, generic classifier behavior, pinned settings and ownership; remove the argv tail check only by eliminating the unvalidated path.
+- 2026-12-25 UTC — Resolved with `108ccee` (226 changed lines in six files, including the preceding test slice). The combined candidate passed 467 main tests, 31 offline helpers and 557/557 branches before integration. The final group check and targeted reviews are recorded in [the plan](../map.md#group-4-verification-and-review).
