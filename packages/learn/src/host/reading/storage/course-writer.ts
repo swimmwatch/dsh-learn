@@ -13,14 +13,18 @@ type CourseInventory = (report: Report) => Pick<ReturnType<typeof createRecordRe
  * @param generation The established profile generation.
  * @param log The sink for safe native record diagnostics.
  * @param snapshots The Host-composed course inventory.
- * @returns The fenced writer and a safe diagnostic sink for the reading repository.
+ * @returns The fenced writer, required release and safe diagnostic sink for the repository.
  */
 export function createReadingWriter(
   store: Parameters<typeof createRecordWriter>[0],
   generation: Parameters<typeof createGenerationFence>[0],
   log: (metadata: object) => void,
   snapshots: CourseInventory,
-): { writer: ReturnType<typeof createRecordWriter>; report: Report } {
+): {
+  writer: ReturnType<typeof createRecordWriter>
+  report: Report
+  requiredVersion: string | undefined
+} {
   const report: Report = ({ table, key, problem }) => {
     const detail = isNativeRowKey(nativeDomain.tables, table, key)
       ? { table, key, problem }
@@ -29,9 +33,10 @@ export function createReadingWriter(
   }
   snapshots(report)
   const lastPlaces = store.table('last_places')
-  const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) => [
+  const fence = createGenerationFence(generation)
+  const writer = createRecordWriter(store, fence, (courseId) => [
     ...snapshots(() => {}).map((snapshot) => snapshot.course(courseId)),
     createRecordReader('last_places', lastPlaces, lastPlaceContract, () => {}).course(courseId),
   ])
-  return { writer, report }
+  return { writer, report, requiredVersion: fence.requiredVersion }
 }

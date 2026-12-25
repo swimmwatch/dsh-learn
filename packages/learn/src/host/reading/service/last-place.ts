@@ -8,7 +8,7 @@ export type LastPlaceRead =
   | { kind: 'readable'; value: LastPlace }
   | { kind: 'missing' }
   | { kind: 'record-damaged' }
-  | { kind: 'record-newer'; version: number }
+  | { kind: 'record-newer'; version: number; message: string }
   | { kind: 'unavailable'; reason: 'not-open' }
 
 export interface LastPlaceRepository {

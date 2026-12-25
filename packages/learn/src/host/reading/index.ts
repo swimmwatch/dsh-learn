@@ -20,7 +20,7 @@ export function createReading(
   },
   snapshots: Parameters<typeof createReadingWriter>[3],
 ): LastPlaceService {
-  const { writer, report } = createReadingWriter(
+  const { writer, report, requiredVersion } = createReadingWriter(
     store,
     generation,
     (detail) => {
@@ -29,7 +29,7 @@ export function createReading(
     snapshots,
   )
   return new LastPlaceService(
-    createLastPlaceRepository(store, report),
+    createLastPlaceRepository(store, report, requiredVersion),
     createLastPlaceTransactions(writer, logger),
   )
 }

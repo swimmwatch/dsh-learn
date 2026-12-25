@@ -118,7 +118,11 @@ test('distinguishes missing, damaged and newer last places without modifying row
       expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
       expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
       expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
-      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
+      expect(repository.read(newerId)).toStrictEqual({
+        kind: 'record-newer',
+        version: 2,
+        message: 'Обновите DSH Learn до последней версии.',
+      })
       expect(report.mock.calls).toHaveLength(3)
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
       expect(store.table('last_places').get(invalidKey)).toStrictEqual(raw)

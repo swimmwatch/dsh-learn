@@ -32,7 +32,7 @@ test('reads the requested course and returns the last place unchanged', () => {
 const unsuccessful: LastPlaceRead[] = [
   { kind: 'missing' },
   { kind: 'record-damaged' },
-  { kind: 'record-newer', version: 2 },
+  { kind: 'record-newer', version: 2, message: 'Обновите DSH Learn до последней версии.' },
   { kind: 'unavailable', reason: 'not-open' },
 ]
 
