@@ -23,9 +23,11 @@ export function createGenerationFence(generation: StoreGeneration) {
         layoutKnown &&
         owner !== null &&
         !hasUnknownOwners(snapshots) &&
-        snapshots.every(({ records }) =>
+        snapshots.every(({ table, records }) =>
           records.every(
-            ([, record]) => record.kind === 'readable' || record.problem !== 'newer-version',
+            ([, record]) =>
+              record.kind === 'readable' ||
+              (table !== 'courses' && record.problem !== 'newer-version'),
           ),
         )
       )
