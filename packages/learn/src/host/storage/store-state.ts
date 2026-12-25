@@ -3,10 +3,9 @@ import { z } from 'zod'
 
 import { storeGeneration } from './generation-history.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
-import { recordTimestamp, recordVersion } from './record-formats.ts'
+import { profileKey, recordTimestamp, recordVersion } from './record-formats.ts'
 
 export const storeStateVersion = 1
-const profileKey = 'profile'
 const schema = z.strictObject({
   generation: recordVersion,
   pluginVersion: z.string().min(1),

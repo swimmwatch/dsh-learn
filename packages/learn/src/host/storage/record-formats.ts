@@ -6,6 +6,7 @@ export const recordVersion = z.int().positive()
 export const recordCounter = z.int().nonnegative()
 export const recordSessionId = z.string().min(1)
 export const recordChecksum = z.string().regex(/^sha256:[0-9a-fA-F]{64}$/)
+export const profileKey = 'profile'
 
 const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof recordVersion)[]>([
   ['plan_versions', [recordId, recordVersion]],
@@ -23,8 +24,10 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
  */
 export function isNativeRowKey(tables: object, table: string, key: string): boolean {
   if (!Object.hasOwn(tables, table)) return false
+  if (table === 'store_state') return key === profileKey
+  if (['courses', 'last_places', 'set_aside_records'].includes(table))
+    return recordId.safeParse(key).success
   const parts = key.split('/')
-  if (parts.length === 1) return /^[\w-]+$/.test(key)
   const formats = compositeKeyFormats.get(table)
   return (
     formats?.length === parts.length &&

@@ -62,9 +62,50 @@ const futureStamp = {
   owner: '',
   data: { generation: 2, pluginVersion: '5.0.0', updatedAt: value.openedAt },
 }
+const preserved = {
+  v: 1,
+  owner: courseId,
+  data: {
+    setAsideId: courseId,
+    table: 'last_places',
+    key: courseId,
+    raw: 'private fixture value',
+    problem: 'damaged',
+    at: value.openedAt,
+  },
+}
+const preservationRows = [
+  [courseId, preserved],
+  [stepId, preserved],
+  [otherCourse, { ...preserved, v: 2, data: 'unreadable future fixture' }],
+  ['unknown-owner', { ...preserved, v: 2 }],
+] as const
 
-async function seedExistingStore(path: string, incompatible: boolean, future?: boolean) {
-  if (!incompatible && !future) return
+async function seedExistingPreservation(path: string) {
+  await withNativeStore(path, async (facility) => {
+    const store = await facility.open(nativeDomain)
+    await store.table('store_state').put('profile', {
+      v: 1,
+      owner: '',
+      data: { generation: 1, pluginVersion: '0.1.0', updatedAt: value.openedAt },
+    })
+    for (const [key, record] of preservationRows) {
+      await store.table('set_aside_records').put(key, record)
+    }
+    await store.close()
+  })
+}
+
+async function seedExistingStore(
+  path: string,
+  inspectPreservation: boolean,
+  incompatible: boolean,
+  future?: boolean,
+) {
+  if (!incompatible && !future) {
+    if (inspectPreservation) await seedExistingPreservation(path)
+    return
+  }
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(incompatible ? { ...nativeDomain, version: 2 } : nativeDomain)
     if (future) {
@@ -73,6 +114,20 @@ async function seedExistingStore(path: string, incompatible: boolean, future?: b
     }
     await store.close()
   })
+}
+
+function expectPreservationDiagnostics(ctx: Context) {
+  const warnings = ctx.logger.buffer
+    .filter(({ name, type }) => name === 'dsh-learn' && type === 'warn')
+    .map(({ args }): unknown[] => args)
+  expect(warnings).toHaveLength(3)
+  for (const detail of [
+    { table: 'set_aside_records', key: stepId, problem: 'damaged' },
+    { table: 'set_aside_records', key: otherCourse, problem: 'newer-version' },
+    { table: 'set_aside_records', problem: 'damaged' },
+  ]) {
+    expect(warnings).toContainEqual(['Private store %o', detail])
+  }
 }
 
 async function exerciseBuiltReading(
@@ -101,6 +156,10 @@ async function exerciseBuiltReading(
   expect(reading.read(courseId)).toEqual({ kind: 'missing' })
   await expect(reading.replace(value)).resolves.toEqual({ kind: 'confirmed' })
   expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
+  expectPreservationDiagnostics(ctx)
+  expect(new Map(store.table('set_aside_records').entries())).toEqual(
+    new Map<string, unknown>(preservationRows),
+  )
 
   for (const [table, key, owner] of [
     ['courses', courseId, courseId],
@@ -131,7 +190,8 @@ async function exerciseBuiltReading(
   })
 }
 
-async function exerciseSourceInventory(store: Parameters<typeof createReading>[0]) {
+async function exerciseSourceInventory(store: Parameters<typeof createReading>[0], ctx: Context) {
+  expectPreservationDiagnostics(ctx)
   await store.table('courses').put(courseId, {
     v: 1,
     owner: courseId,
@@ -173,7 +233,7 @@ async function exerciseSourceInventory(store: Parameters<typeof createReading>[0
       createdAt: value.openedAt,
     },
   })
-  const warn = vi.fn()
+  const warn = vi.fn<(message: string, detail: object) => void>()
   const logger = { warn, info: vi.fn() }
   const source = createReading(store, { kind: 'current' }, logger)
   expect(warn).not.toHaveBeenCalled()
@@ -185,13 +245,18 @@ async function exerciseSourceInventory(store: Parameters<typeof createReading>[0
   createReading(store, { kind: 'current' }, logger)
   expect(warn.mock.calls).toHaveLength(4)
   for (const detail of [
-    { table: 'courses', key: 'unknown-owner', problem: 'damaged' },
-    { table: 'course_changes', key: 'unknown-owner', problem: 'damaged' },
-    { table: 'course_changes', problem: 'damaged' },
     { table: 'course_changes', key: `${courseId}/1`, problem: 'damaged' },
+    { table: 'courses', problem: 'damaged' },
   ]) {
     expect(warn.mock.calls).toContainEqual(['Private store %o', detail])
   }
+  expect(
+    warn.mock.calls.filter(([, detail]) => 'table' in detail && detail.table === 'course_changes'),
+  ).toEqual([
+    ['Private store %o', { table: 'course_changes', problem: 'damaged' }],
+    ['Private store %o', { table: 'course_changes', problem: 'damaged' }],
+    ['Private store %o', { table: 'course_changes', key: `${courseId}/1`, problem: 'damaged' }],
+  ])
 }
 
 test.each([
@@ -210,7 +275,7 @@ test.each([
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
     const path = await profile(ctx, home, 'reading')
-    await seedExistingStore(path, incompatible, future)
+    await seedExistingStore(path, !stop, incompatible, future)
     const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
     const learn = createRequire(new URL('../../packages/learn/package.json', import.meta.url))
     const storageUrl = pathToFileURL(peers.resolve('@deepseek-ai/dsh-storage')).href
@@ -313,7 +378,7 @@ test.each([
           if (stop === 'open') expect(stamp).toBeUndefined()
           else if (future) expect(stamp).toEqual(futureStamp)
           else expect(stamp).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
-          if (!built && !stop) await exerciseSourceInventory(store)
+          if (!built && !stop) await exerciseSourceInventory(store, ctx)
           await store.close()
         })
     } finally {
