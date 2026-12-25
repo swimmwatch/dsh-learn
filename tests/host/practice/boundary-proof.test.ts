@@ -1,9 +1,39 @@
+import { spawnSync } from 'node:child_process'
+
 import { expect, it } from 'vitest'
 
+import { filesystemMountDecision } from '../../../packages/learn/src/host/practice/service/runner/boundary-fixture.ts'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 
 const isolated = { mountsIsolated: true, devicesIsolated: true, namespacesIsolated: true }
+const mountRows = [
+  '1 0 0:1 / / ro - overlay overlay rw',
+  '2 1 0:2 / /solution rw - tmpfs tmpfs rw',
+  '3 1 0:3 / /output rw - tmpfs tmpfs rw',
+  '4 1 0:4 / /tmp rw - tmpfs tmpfs rw',
+]
+it.skipIf(process.platform === 'win32').each([
+  ['', 'observed'],
+  ['5 1 0:5 / /elsewhere rw - tmpfs tmpfs rw', 'unavailable'],
+  ['5 2 0:5 / /solution/nested rw - tmpfs tmpfs rw', 'unavailable'],
+  ['5 1 0:5 / /dev rw - tmpfs tmpfs rw', 'unavailable'],
+  ['5 1 0:5 / /solution rw - tmpfs tmpfs rw', 'unavailable'],
+  ['rejected record', 'unavailable'],
+])('needs complete coverage of the synthetic mount records %s', (extra, verdict) => {
+  const rows = extra ? [...mountRows, extra] : mountRows
+  const result = spawnSync(
+    'awk',
+    ['-v', 'solution=/solution', '-v', 'output=/output', filesystemMountDecision],
+    {
+      input: `${rows.join('\n')}\n`,
+      encoding: 'utf8',
+    },
+  )
+  expect(result.stderr).toBe('')
+  expect(result.status).toBe(0)
+  expect(result.stdout).toBe(`${verdict}\n`)
+})
 
 function substitute(record: string, inspect?: DockerReportDriver['inspect']) {
   const driver: DockerReportDriver = {

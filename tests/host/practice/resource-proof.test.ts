@@ -71,6 +71,21 @@ it('separates effective cgroup evidence from missing timer and IPC evidence', as
   expect(passed).toEqual(['memory', 'cpu', 'processes'])
   expect(evidence.slice(4, 6).map(({ state }) => state)).toEqual(['unavailable', 'unavailable'])
 })
+it.each(['unavailable', 'contrary'])(
+  'cannot pass capacity with %s writable-area coverage',
+  async (state) => {
+    const { runner } = substitute(
+      report(
+        `\nDSH_PROOF_V1 r1 observed non-root observed ${state} observed ${capacities} denied denied\n`,
+      ),
+    )
+    const { evidence } = await runner.runProof('python', 'r1', 'resources')
+    expect(evidence.slice(4, 6)).toEqual([
+      { limit: 'disk', state, passed: false },
+      { limit: 'files', state, passed: false },
+    ])
+  },
+)
 it.each([
   ['observed', 'contrary'],
   ['contrary', 'observed'],

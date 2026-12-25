@@ -54,15 +54,15 @@ export const verdict = <T extends string>(limit: T, state?: State | null) => ({
 })
 type Streams = ReturnType<ReturnType<typeof checkOutput>['resources']>
 export const resourceVerdicts = (streams: Streams | undefined, ipcReady: boolean) => {
-  const [memory, cpu, processes, disk, files, shm, queue] = streams?.resources ?? []
+  const { filesystem, memory, cpu, processes, disk, files, shm, queue } = streams?.resources ?? {}
   const ipc = ipcReady ? [shm, queue] : [undefined]
   return [
     verdict('time'),
     verdict('memory', memory),
     verdict('cpu', cpu),
     verdict('processes', processes),
-    verdict('disk', ipcWritable(disk, ...ipc)),
-    verdict('files', ipcWritable(files, ...ipc)),
+    verdict('disk', ipcWritable(filesystem, disk, ...ipc)),
+    verdict('files', ipcWritable(filesystem, files, ...ipc)),
     verdict('output', streams?.output),
     verdict('report', streams?.report),
   ]
