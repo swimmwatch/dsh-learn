@@ -89,6 +89,8 @@ export default tseslint.config(
       'coverage/',
       'docs/',
       'lib/',
+      'packages/learn/lib/',
+      'packages/protocol-build-only/',
       'node_modules/',
       '**/*.tgz',
     ],
@@ -123,7 +125,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/host/**', 'scripts/**', 'tests/**', 'eslint.config.js'],
+    files: ['packages/learn/src/host/**', 'scripts/**', 'tests/**', 'eslint.config.js'],
     ...n.configs['flat/recommended-module'],
     rules: {
       ...n.configs['flat/recommended-module'].rules,
@@ -133,7 +135,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/client/**'],
+    files: ['packages/learn/src/client/**'],
     // Declared so that window.fetch and self.fetch count as the restricted globals.
     languageOptions: { globals: { window: 'readonly', self: 'readonly' } },
     plugins: { 'react-hooks': reactHooks, 'no-unsanitized': noUnsanitized },

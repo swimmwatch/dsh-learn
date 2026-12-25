@@ -13,6 +13,7 @@ function packCurrentBuild(directory: string): string {
   const pnpm = process.env.npm_execpath
   if (pnpm === undefined) throw new Error('pass an archive, or run through pnpm run check:package')
   const result = spawnSync(process.execPath, [pnpm, 'pack', '--pack-destination', directory], {
+    cwd: new URL('../packages/learn/', import.meta.url),
     encoding: 'utf8',
   })
   if (result.status !== 0) throw new Error(`pnpm pack failed:\n${result.stderr}`)

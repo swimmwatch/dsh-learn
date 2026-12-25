@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@deepseek-ai/dsh-typert-protocol": ["./packages/protocol-build-only/lib/types/index.d.ts"]
+    }
+  },
+  "files": [],
+  "references": [
+    { "path": "./packages/rpc-fixture/tsconfig.host.json" },
+    { "path": "./packages/protocol-build-only/tsconfig.json" }
+  ]
+}

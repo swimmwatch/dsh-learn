@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 
-import { apply, PANEL_ID } from '../../src/client/index.ts'
+import { apply, PANEL_ID } from '../../packages/learn/src/client/index.ts'
 import { accessibilityViolations } from './axe.ts'
 
 afterEach(cleanup)

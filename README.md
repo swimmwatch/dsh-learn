@@ -17,7 +17,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Safe lint fixes | `pnpm run lint:fix` |
 | Check formatting | `pnpm run format:check` |
 | Apply formatting | `pnpm run format` |
-| Build `lib/index.js` and `lib/client.js` | `pnpm run build` |
+| Build the Host, public types and Web client under `packages/learn/lib/` | `pnpm run build` |
 | Unit, integration and component tests with coverage (need a build) | `pnpm run test` |
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
@@ -25,31 +25,41 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 | Check one commit message from stdin | `pnpm run lint:commit` |
 | Disposable test stand, optionally with model access | `pnpm run stand start [--port N] [--with-model]\|stop\|reset\|status` |
 | Lasting stand of the owner | `pnpm run stand:lasting update [archive]\|start\|stop\|status` |
-| Panel and accessibility check in a headless browser | `pnpm run stand:browser [--lasting] <chrome executable>` |
+| Playwright check of the disposable stand, optionally with its native RPC fixture | `pnpm run stand:browser [--rpc] <chrome executable>` |
 
 `check` runs typecheck, lint, format check, build, tests and offline stand tests, in that order. There are no Bash scripts, so `lint:shell` is not defined; add it with the first maintained Bash script. `check:package` and commit-message linting are not part of `check`; CI runs them as separate jobs.
 
 ## Tests
 
-Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
+Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `packages/learn/src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
 
 ## Layout
 
 | Path | Owner |
 | --- | --- |
-| `src/host/index.ts` | Host half; registers nothing yet |
-| `src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
-| `src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
-| `scripts/build.ts` | esbuild build; wraps the client into the Web module-loader format |
+| `package.json`, `pnpm-workspace.yaml` | Root developer commands and workspace configuration |
+| `packages/learn/package.json` | Installable `dsh-learn` package manifest |
+| `packages/learn/src/host/index.ts` | Registers the Cordis service `dshLearn` with RPC namespace `dsh-learn`, without storage or Remote methods |
+| `packages/learn/src/host/input-limits.ts` | Application-side request and text limits |
+| `packages/learn/src/host/types.ts` | Public Host contract types and typed error details, exported as `dsh-learn/types` |
+| `packages/learn/src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
+| `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
+| `scripts/build.ts` | Native Host generation, declaration emit and bundling; wraps the Web client for the DSH loader |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
-| `scripts/stand-browser.ts` | Panel check of the running stand in a headless Chromium |
-| `cordis.patch.yml`, `locale/`, `icon.svg` | Bundle row, Plugin Manager metadata, icon |
+| `playwright.config.ts`, `tests/e2e/stand.spec.ts` | Live tests of the disposable stand in a headless Chromium |
+| `packages/learn/{cordis.patch.yml,locale/,icon.svg}` | Bundle row, Plugin Manager metadata, icon |
 
 The client bundle requires only `react` and `react/jsx-runtime`, which the Web shell shares with every plugin. It imports no Harness Client package and styles with `--dsw-alias-*` theme tokens.
 
+## Native package build
+
+See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixture growth, archive contents, dependencies and troubleshooting. `pnpm run check:package` builds and verifies the single product archive.
+
 ## Verified host interfaces
 
-Checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
+The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
+
+The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
 
 - The Web client loads `lib/client.js`, which registers `window.__ModuleLoader__.load({ id, factory })` under the package name. `dsh.client.inject` only orders activation.
 - `ctx.locale.register(ns, { en, ru })` and `ctx.locale.bind(ns)` provide product strings. English is the fallback.
@@ -74,7 +84,6 @@ Everything lives under `.local/stand/` (ignored by Git):
 | `packages/` | Packed plugin archives, one per distinct build |
 | `run/` | `state.json`, the private `launch-url` with the login token, `current-archive`, `dump-config.yml` |
 | `logs/`, `evidence/` | One log per start; screenshots and other evidence |
-| `browser/` | Profile of the headless test browser |
 
 Isolation rules:
 
@@ -86,7 +95,7 @@ Isolation rules:
 - `stop` signals the recorded process group, then on Linux finds any process whose environment carries the stand `DSH_HOME` and stops it. It fails if a stand process or the port remains.
 - `reset` refuses while the stand runs. DSH writes a browser-session signing secret to `dsh-home/.credentials.yaml` at first boot, and `--with-model` puts the Gateway key there. The script never reads the file, so `reset` refuses while it exists unless `--discard-credentials` is given. Logs and evidence are kept.
 
-For browser checks use a separate headless browser profile in `.local/stand/browser/`, never a personal browser or its debugging port. `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) does this for a running stand: it signs in with `run/launch-url`, dismisses the first-run dialogs, opens the stand Workspace and the DSH Learn panel, and saves `evidence/panel-light.png` and `evidence/panel-dark.png`. In both themes it runs axe-core on the panel and exits with code 1 on any violation or undecided check, such as contrast it cannot compute. DSH stacks transparent click-through layers over the sidebar, which axe-core counts as overlapping text; the script hides them while axe-core runs. It prints the panel text, colors, accessibility results and page errors, uses a random debugging port and refuses 9222. The theme follows the `system` preference, so emulating `prefers-color-scheme` switches light and dark.
+`pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) uses the installed executable with Chromium sandboxing and a fresh Playwright profile. It signs in privately, opens the disposable stand's Workspace and DSH Learn panel, and saves panel-only light and dark screenshots under a fresh `evidence/playwright-*` directory. It requires zero page errors, axe-core violations and undecided checks. DSH's transparent click-through overlays are hidden only while axe runs. Automatic screenshots, traces and videos are off. Ambient Playwright remote connections and extra reporters are refused before launch. Use `--rpc` only for the [Task 45 fixture recipe](tests/fixtures/rpc/stand-scenarios.md) on port 43182. The live checks are separate from the offline `pnpm run check`. The former `--lasting` browser flag is intentionally unsupported: the browser checker must never read a lasting stand's sign-in data.
 
 ### Lasting stand
 
