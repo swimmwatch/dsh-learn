@@ -4,9 +4,9 @@
 
 **Blocked by:** Integrated [39](39-bound-storage-startup-diagnostics.md) at `7e0b8f20472691af383ff38f74393ea27a71a6c7` and Dot's direct approval of this split.
 
-**Group:** 12, proposed ownership correction; no new full group review.
+**Group:** 12, approved ownership correction; no new full group review.
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Budget:** The formatted ownership draft measured 189 changed lines in nine files as a whole. This first slice measures 82 lines in five files. Both measurements are from unapplied drafts, not tested candidates. The existing document, code-read, edited-line, file-count and production-file limits apply unchanged.
 
@@ -17,5 +17,9 @@
 
 ## Acceptance criteria
 
-- [ ] The actual owning features provide their existing table-specific classification and ownership rules through their feature indexes. Reading does not define the foreign formats or reach into foreign storage internals. No new framework, public endpoint or dependency.
-- [ ] Preserve the native write fence, compatible reads and diagnostics. Verify this exact slice independently with frozen install, full `check`, package, diff and message lint before moving on. Keep the group open through [41](41-compose-owned-course-inventory.md).
+- [x] The actual owning features provide their existing table-specific classification and ownership rules through their feature indexes. Reading does not define the foreign formats or reach into foreign storage internals. No new framework, public endpoint or dependency.
+- [x] Preserve the native write fence, compatible reads and diagnostics. Verify this exact slice independently with frozen install, full `check`, package, diff and message lint before moving on. Keep the group open through [41](41-compose-owned-course-inventory.md).
+
+## Comments
+
+- **Decided by Dot:** Approved the two ownership slices at `bc944f548cd9f5a10bca588a88163caf28dfc8f0`. This slice passed independently at `d33ec09f05e4855d4d53a7c31d93ff02e9b4c721`: 116 lines in six files including the native Host regression, 494 regular and 31 offline tests, 343/343 branches, frozen install, package, diff and message lint. The original Standards reviewer verified feature ownership with the final Host composition in [41](41-compose-owned-course-inventory.md).
