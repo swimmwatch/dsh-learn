@@ -51,6 +51,8 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - 04 is integrated locally at `f9212cf2` retaining `079b2fe`. That merge passed 398 main tests and 31 offline stand-helper tests with 333/333 branches. 05's tested base remains local and unmerged; the reported check passed with 399 main tests and 31 offline stand-helper tests with 320/320 branches. Neither ticket is resolved by publishing this plan.
 - After Dot reads and approves this document-only revision, integrate the exact tested 05 base without rewriting it, then implement [18](issues/18-decode-change-replies.md). 18 requires that slice, not closure of 05; 05 stays `claimed` until 18 proves correct typed success and failure over bounded native IPC. No owner wait after approval. Keep the single Group 2 review from `f6a785f23903902759f153b2f1ac9d6a3f8fc616`, with the same reviewers checking only their findings and changed lines once. Do not start Group 3.
 
+- 2026-12-25 UTC — Automatic approval: Dot directly read the revised map and tickets 05 and 18 at `c5a77c93d1cced699ad3ed79b3ab858122123ccf`. The checked base used 296 changed lines in six files, within the hard cap despite the lower forecast. Approved 18 covers only the strict typed reply decoder and malformed-reply regression; retain the bounded reader and all original criteria.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |
