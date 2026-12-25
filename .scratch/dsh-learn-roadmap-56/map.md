@@ -110,6 +110,21 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - 29 passed locally at `5408f45ad467764cff2239d9e7c8f788c55d4d25` (712 main tests, 31 offline helpers, 979/979 branches). 30 is unmerged at `86ae2d76eca0ca5de60676204ff70a5336362d38`: 299 changed lines; 713 main tests passed but 18 missed branches blocked the full check (989/1007); offline helpers passed separately. Proposed [32](issues/32-complete-profile-qualification.md) is only the finite memory controls, per-profile qualification and measured coverage. Direct approval required; keep all prior commits and logs. 31's independent reason change is saved; serialize its shared install test edits after 32.
 - Do not start Group 7. Use one Group 6 review after the full install sequence is integrated. Product check requires 18 new physical controls (six per pinned language) and every first-language permutation, recording actual OS, architecture and Docker version. Existing archived runs and offline tests do not count as physical controls.
 
+## Final review criterion: compatibility with Task 54
+
+- Decided by Dot: continue implementation without waiting for Task 54. Read-only references for this work: [AGENTS.md, Storage and operation mechanisms](https://github.com/swimmwatch/dsh-learn/blob/79701d9e51447af10bedd0961f7a08ebbbd804dc/AGENTS.md#L110-L117) and [Task 54 adaptation register](https://github.com/swimmwatch/dsh-learn/blob/e9803f63e6333522283051e766fd3da8bf2f8780/.scratch/dsh-learn-roadmap-54/map.md#L46-L73). Do not copy its code or edit its branch or worktree.
+- After Task 54 lands, normally merge current `origin/main` containing it into the Task branch before final Task 56 review and merge to main. Read the merged guidance, actual architecture and adaptation register. Reuse shared abstractions only where responsibilities match; correct concrete deviations with the smallest Task 56 change. Do not cherry-pick or add a separate review cycle. Record the merged SHA and repeat the required full check and authorized product check against that revision.
+
+In the final review record the disposition, actual source and test paths, check results, and reason for each nonapplicable or deferred mechanism. Starting points below refer to `packages/learn/src/host/practice/service/runner/` unless indicated otherwise; recheck them against the final diff.
+
+| Mechanism | Task 56 applicability and evidence to verify |
+| --- | --- |
+| Interfaces and native dependency injection | Trace the typed `DockerReportDriver` in `docker-engine.ts`, injected status/change handlers in `local-server.ts`, and command/stream composition. Verify stubbed behavior through native local IPC, without a second transport. |
+| Ownership, lifecycle and unknown outcomes | Trace `owned-objects.ts`, `owned-cleanup.ts`, `listener-lifecycle.ts` and `change-coordinator.ts`: exact object identity, scoped release, cancellation, and no success on unknown outcomes. Verify startup/stop and ownership regressions; ticket 12 owns execution-server restart and removal. |
+| Typed input, outcomes and diagnostics | Trace `request-body.ts`, `change-contract.ts`, `change-reply.ts` and `private-handoff.ts`; verify input validation, allowlisted typed errors, and diagnostics without tokens, paths or payloads. Keep native Gateway Forms/operation adapters with their actual roadmap Tasks 05/12, not this internal IPC. |
+| Storage and operation ownership | Spec D1 keeps Docker and execution state in the separate Node.js server. Native course SQLite, generation fencing, course repositories and last-place `TransactionManager` govern plugin-side storage, not Docker. No second transaction manager, ORM, or generic framework. Learn store integration stays in roadmap Task 31; ordered operation publication and recovery stay in roadmap Task 60, distinct from this Task's ticket 12. |
+| Fake/native test traceability | Link each applicable mechanism to named fake-port and native-composition cases with independent expected values. Record full stdout, stderr, exit, coverage and the distinct authorized exact-pin product evidence. Temporary SQLite scenarios are not required for the separate runner unless it genuinely owns such a store. |
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |
