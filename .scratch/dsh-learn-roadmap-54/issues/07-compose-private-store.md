@@ -6,7 +6,7 @@
 
 **Group:** 2 (parallel with 12; disjoint files).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,13 +23,17 @@
 
 ## Acceptance criteria
 
-- [ ] Use only a reliable launcher profile under `DSH_HOME`; an unknown profile publishes no backend gate and reports `not-open`. Verify path separation, including spaces and Cyrillic; leave foreign services untouched.
-- [ ] A contender reports `not-open` and the controlled native consumer does not activate. After partial startup failure or orderly unload, release only acquired resources in reverse order; verify the consumer drains/closes before lock release. 01 repeats the gate assertion with the real SQLite row; 11 verifies the complete native lifecycle, WAL and required POSIX modes.
-- [ ] The existing service mounts and disposes with no store; the nested injection does not suppress it. No available SQLite route yields `route-missing`, never JSON fallback or an empty result.
-- [ ] The 4-second wait ends an unresolved call without cancelling late activation; return any known failure reason. Test late activation and the separate minimum 5-second call-triggered lock retry, including no early attempt and no polling.
+- [x] Use only a reliable launcher profile under `DSH_HOME`; an unknown profile publishes no backend gate and reports `not-open`. Verify path separation, including spaces and Cyrillic; leave foreign services untouched.
+- [x] A contender reports `not-open` and the controlled native consumer does not activate. After partial startup failure or orderly unload, release only acquired resources in reverse order; verify the consumer drains/closes before lock release. 01 repeats the gate assertion with the real SQLite row; 11 verifies the complete native lifecycle, WAL and required POSIX modes.
+- [x] The existing service mounts and disposes with no store; the nested injection does not suppress it. No available SQLite route yields `route-missing`, never JSON fallback or an empty result.
+- [x] The 4-second wait ends an unresolved call without cancelling late activation; return any known failure reason. Test late activation and the separate minimum 5-second call-triggered lock retry, including no early attempt and no polling.
 
 ## Pinned references
 
 - [Startup gate](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/startup/checks.go)
 - [Subsystem check results](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/shared/systemchecks/checks.go)
 - [Startup and shutdown ordering](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/shared/lifecycle/lifecycle.go)
+
+## Comments
+
+- 2026-12-25 UTC — Integrated `1008a972a4dba4b7738fb6da1c06bb424e316892`; the bounded review correction is recorded in [27](27-fix-private-store-review-regressions.md). Built-Host and native Cordis tests verify profile isolation, contention, readiness, route changes and drain before unlock. No SQLite activation. Final integrated `check` and `check:package` passed.
