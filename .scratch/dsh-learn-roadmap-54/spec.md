@@ -78,7 +78,7 @@ Use the existing built-Host Cordis composition seam (load through the native Hos
 
 ## Further Notes
 
-- **Owner decision, 2026-12-25 11:35 UTC:** Task 54 also delivers [agent guidance](issues/29-adapt-agent-guidance.md) for the applicable programming and mechanism rules. Adapt the pinned references to feature-first TypeScript and supported DSH mechanisms; link each active, deferred or inapplicable mechanism to its owner in the [adaptation register](map.md#adaptation-register). This documentation acceptance adds no runtime behavior, dependency or deferred implementation. Dot approved the plan at `2fe67b35680a64691ac521e4bf211d1f513e1b96`; Group 5 remains paused pending direct reading of the final guide.
+- **Owner decision, 2026-12-25 11:35 UTC:** Task 54 also delivers [agent guidance](issues/29-adapt-agent-guidance.md) for the applicable programming and mechanism rules. Adapt the pinned references to feature-first TypeScript and supported DSH mechanisms; link each active, deferred or inapplicable mechanism to its owner in the [adaptation register](map.md#adaptation-register). This documentation acceptance adds no runtime behavior, dependency or deferred implementation. Dot approved the plan at `2fe67b35680a64691ac521e4bf211d1f513e1b96` and directly verified the published guide at `79701d9e51447af10bedd0961f7a08ebbbd804dc`, unpausing Group 5.
 
 The Linux fixture establishes feasibility, not verification of the finished plugin, a portable lock implementation, or an end-to-end loading guarantee. Keep real platform outcomes separate from fixture and offline evidence.
 
