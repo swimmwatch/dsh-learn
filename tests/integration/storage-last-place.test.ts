@@ -148,6 +148,14 @@ test('refuses unsafe replacements without changing the existing records', async 
       } finally {
         mint.mockRestore()
       }
+      const plans = store.table('plan_versions')
+      await plans.put(courseId, raw)
+      const decidingPut = vi.spyOn(plans, 'put')
+      const preservationPut = vi.spyOn(store.table('set_aside_records'), 'put')
+      const plan = { ...course, table: 'plan_versions' } as const
+      await expect(writer.write(plan, () => at)).rejects.toMatchObject(damaged)
+      expect(decidingPut).not.toHaveBeenCalled()
+      expect(preservationPut).not.toHaveBeenCalled()
     },
     (store) => {
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)

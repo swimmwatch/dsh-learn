@@ -52,7 +52,7 @@ export function createRecordWriter(
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
       const scope = readConfirmed(() => inspect(courseId))
       refuseNewerCourseWrite(courseId, scope)
-      const at = preservation.requiredTime(intent, previous, replace)
+      const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
       if (!scope || !fence.canMutate(true, owner, scope)) {
         throw new RemoteError('dsh-learn/storage-unavailable', 'Запись недоступна.', {
           reason: 'not-open',

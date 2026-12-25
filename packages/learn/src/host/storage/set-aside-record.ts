@@ -16,13 +16,13 @@ const preserved = z.strictObject({
 
 export const preservation = {
   requiredTime(
-    { table, courseId }: { table: string; courseId: string },
+    { table, key, courseId }: { table: string; key: string; courseId: string },
     previous: OccupiedRecord<unknown> | undefined,
     replacement?: (previous: UnreadableRecord) => string | undefined,
   ) {
     if (previous?.kind !== 'unreadable') return
     const newer = previous.problem === 'newer-version'
-    const at = table === 'courses' ? undefined : replacement?.(previous)
+    const at = table === 'last_places' && key === courseId ? replacement?.(previous) : undefined
     if (newer || at === undefined) throw dependentRecordError('course', courseId, previous)
     return at
   },
