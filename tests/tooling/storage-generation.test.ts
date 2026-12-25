@@ -12,22 +12,25 @@ import {
 } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 
-function recordKinds(checker: ts.TypeChecker, type: ts.Type, path: string): string[] {
-  if (type.isUnion()) return type.types.flatMap((part) => recordKinds(checker, part, path))
-  if (type.isStringLiteral() || type.isNumberLiteral())
-    return [`${path}=${JSON.stringify(type.value)}`]
-  if (!(type.flags & ts.TypeFlags.Object)) return []
+function recordShape(checker: ts.TypeChecker, type: ts.Type): string {
+  if (type.isUnion()) {
+    const variants = type.types.map((part) => recordShape(checker, part)).sort()
+    return `(${variants.join('|')})`
+  }
+  if (!(type.flags & ts.TypeFlags.Object)) return checker.typeToString(type)
   const element = checker.getIndexTypeOfType(type, ts.IndexKind.Number)
-  if (element) return recordKinds(checker, element, `${path}[]`)
-  return type
-    .getProperties()
-    .flatMap((property) =>
-      recordKinds(checker, checker.getTypeOfSymbol(property), `${path}.${property.name}`),
-    )
+  if (element) return `array(${recordShape(checker, element)})`
+  const fields = type.getProperties().map((property) => {
+    const name = JSON.stringify(property.name)
+    const optional = property.flags & ts.SymbolFlags.Optional ? '?' : ''
+    const shape = recordShape(checker, checker.getTypeOfSymbol(property))
+    return `${name}${optional}:${shape}`
+  })
+  return `{${fields.sort().join(',')}}`
 }
 
 // Discover the public parsers of strict feature records, not the native raw JSON descriptors.
-function liveRecordKinds() {
+function liveRecordShapes() {
   const host = resolve('packages/learn/src/host')
   const files = ts.sys.readDirectory(host, ['.ts'], undefined, ['*/storage/*.ts'])
   const program = ts.createProgram(files, {
@@ -37,7 +40,7 @@ function liveRecordKinds() {
     types: [],
   })
   const checker = program.getTypeChecker()
-  const kinds = new Set<string>()
+  const shapes = new Set<string>()
   for (const file of files) {
     const source = program.getSourceFile(file)
     const owner = source && checker.getSymbolAtLocation(source)
@@ -45,13 +48,12 @@ function liveRecordKinds() {
     for (const parser of checker.getExportsOfModule(owner)) {
       if (!/^parse\w+Record$/.test(parser.name)) continue
       for (const signature of checker.getTypeOfSymbol(parser).getCallSignatures()) {
-        kinds.add(parser.name)
-        for (const kind of recordKinds(checker, signature.getReturnType(), parser.name))
-          kinds.add(kind)
+        const shape = recordShape(checker, signature.getReturnType())
+        shapes.add(`${parser.name}:${shape}`)
       }
     }
   }
-  return [...kinds].sort()
+  return [...shapes].sort()
 }
 
 test('requires a new generation for a change to the live storage inventory', () => {
@@ -65,14 +67,14 @@ test('requires a new generation for a change to the live storage inventory', () 
   })
 })
 
-test('requires a new generation when a strict record parser supports a new kind', () => {
+test('requires a new generation when a strict persisted record shape changes', () => {
   // Append a digest for the new generation; keep the published digests unchanged.
   const published = new Map([
-    [1, '75a843c40272262c20909ead6a0c689733a0f9996764dea002cdadddc564b19c'],
+    [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
   ])
   expect([...published.keys()]).toStrictEqual(generationHistory.map(({ generation }) => generation))
-  const digest = createHash('sha256').update(JSON.stringify(liveRecordKinds())).digest('hex')
-  expect(digest, 'Strict record kinds changed: publish a new storage generation').toBe(
+  const digest = createHash('sha256').update(JSON.stringify(liveRecordShapes())).digest('hex')
+  expect(digest, 'Strict record shapes changed: publish a new storage generation').toBe(
     published.get(storeGeneration),
   )
 })
