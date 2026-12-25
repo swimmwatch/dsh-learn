@@ -38,8 +38,8 @@ export const qualifyProfile = async (
   const fixture = fixtures[language]
   const check = async (solution: Supported) => {
     const { solutionPath } = fixture
-    const tests =
-      solution === 'time-limit' && 'timeFiles' in fixture ? fixture.timeFiles : fixture.files
+    const time = solution === 'time-limit'
+    const tests = time && 'timeFiles' in fixture ? fixture.timeFiles : fixture.files
     const sources = { ...tests, [solutionPath]: fixture.solutions[solution] }
     const files = Object.entries(sources).map(([path, text]) => ({
       path,
@@ -49,12 +49,11 @@ export const qualifyProfile = async (
     const stop = () => runner.stop(runId)
     signal.throwIfAborted()
     signal.addEventListener('abort', stop, { once: true })
-    const { outcome, failures } = await runner
-      .run({ language, runId, exerciseSlug: 'probe', solutionPath, files })
-      .finally(() => {
-        signal.removeEventListener('abort', stop)
-      })
-    return !failures.length && matches(solution, outcome)
+    const result = await runner
+      .run({ language, runId, exerciseSlug: 'probe', solutionPath, files }, time)
+      .finally(() => signal.removeEventListener('abort', stop))
+    if (time && !('deadlineStop' in result)) return false
+    return !result.failures.length && matches(solution, result.outcome)
   }
   const runs: Runs = []
   report('control-runs', runs)

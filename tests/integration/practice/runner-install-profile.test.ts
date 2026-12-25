@@ -220,6 +220,7 @@ function proofDocker(
     runId: string
     phase: string
     deadline: string | undefined
+    stopArgs?: string[]
     control: boolean
     observation?: Observation | undefined
     close?: () => void
@@ -243,10 +244,13 @@ function proofDocker(
     create(args) {
       const runId =
         args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
-      const control = args.at(-4) === 'check'
+      const purpose = args.at(-4)
+      const timeControl = purpose === `profile-time:${runId}`
+      const control = purpose === 'check' || timeControl
       const command = args.at(-3)
       const deadline = command && /^sleep \d+$/u.test(command) ? command : undefined
       current = { runId, phase: 'created', deadline, control }
+      if (timeControl) current.stopArgs = ['-c', ...args.slice(-5)]
       return containerId
     },
     inspect() {
@@ -260,13 +264,11 @@ function proofDocker(
         oomKilled: current.observation?.oom ?? false,
         exitCode: finishedAt ? 143 : (current.observation?.exitCode ?? 0),
         ipcMode: 'none',
-        stopEvidence: current.deadline
-          ? [
-              '/bin/sh',
-              ['-c', current.deadline, 'proof', current.runId],
-              new Date(finishedAt).toISOString(),
-            ]
-          : false,
+        stopEvidence: [
+          '/bin/sh',
+          current.deadline ? ['-c', current.deadline, 'proof', current.runId] : current.stopArgs,
+          new Date(finishedAt).toISOString(),
+        ],
         privateIpc: true,
         foreignMount: false,
         deviceControls: devices,
@@ -459,6 +461,40 @@ function controlObservations(ts: boolean, last: Observation) {
   ]
   return { observations, deadline }
 }
+
+test('rejects a late natural exit as evidence for the ordinary time control', async () => {
+  vi.useFakeTimers()
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  try {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const naturalExit = Promise.withResolvers<() => void>()
+    const { observations } = controlObservations(false, { oom: true, exitCode: 137 })
+    observations[4] = { pause: naturalExit.resolve, raw: testReport(3, 'pass') }
+    const { docker, steps, proofDeadline } = proofDocker('observed', false, false, observations)
+    await using runner = await connect(home.path, docker)
+    await client.putChange(...runner.args, id, install)
+    await proofDeadline.promise
+    await vi.advanceTimersByTimeAsync(15_010)
+    const close = await naturalExit.promise
+    await vi.advanceTimersByTimeAsync(30)
+    now.mockReturnValue(15_001)
+    close()
+    await vi.advanceTimersByTimeAsync(30)
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: {
+          state: 'failed',
+          reason: 'control:time-limit',
+          controlRuns: runs('python-3.13-r1', 'time-limit').slice(0, 5),
+        },
+      })
+    })
+    expect(steps.filter((step) => step === 'stop')).toHaveLength(1)
+  } finally {
+    now.mockRestore()
+    vi.useRealTimers()
+  }
+})
 
 test('qualifies only the selected profile after six observations and rejects a language memory error', async () => {
   vi.useFakeTimers()

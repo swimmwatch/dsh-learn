@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
-import { CHECK_PATHS, type ContainerArgs } from './container-settings.ts'
+import type { ContainerArgs } from './container-settings.ts'
+import { CHECK_COMMAND } from './deadline-target.ts'
 import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
 import { STATUS } from './status-contract.ts'
-
 const exec = promisify(execFile)
 const INFO_FORMAT =
   '{"OSType":{{json .OSType}},"Architecture":{{json .Architecture}},"ServerVersion":{{json .ServerVersion}}}'
@@ -42,14 +42,11 @@ export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
   ): Promise<{ oomKilled: boolean; exitCode: number }>
 }
 
-export const REPORT_FRAME = '\n'
-const CHECK_COMMAND = `tar -x -f - -C ${CHECK_PATHS.solution} || exit 90
-"$@" ${CHECK_PATHS.solution}/ ${CHECK_PATHS.output}/ >&2
-report=${CHECK_PATHS.output}/results.json; if [ -f "$report" ]; then printf '%s' '${REPORT_FRAME}'; cat "$report"; fi`
+export { REPORT_FRAME } from './deadline-target.ts'
 export const shellContainerArgs = (args: ContainerArgs, program: readonly string[]) =>
   args.slice(0, -2).concat('--interactive', '--entrypoint=/bin/sh', args.slice(-1), '-c', program)
 export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) =>
-  shellContainerArgs(args, [CHECK_COMMAND, 'check', ...runner])
+  shellContainerArgs(args, [CHECK_COMMAND, ...runner])
 
 export const dockerCall: DockerCall = async (file, args) =>
   (await exec(file, args, INFO_OPTIONS)).stdout
