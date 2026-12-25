@@ -43,7 +43,7 @@ export function createRecordReader<T>(
         if (record.owner === null) unreadableProfileRecords.push(key)
         else if (record.owner.split('/', 1)[0] === courseId) courseRecords.push([key, record])
       }
-      return { records: courseRecords, unreadableProfileRecords }
+      return { table, records: courseRecords, unreadableProfileRecords }
     },
   }
 }

@@ -4,6 +4,8 @@ import { join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
+import { parseCourseRecord } from '../../packages/learn/src/host/library/storage/course-record.ts'
+import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
@@ -129,4 +131,24 @@ test('denies cleanup by classified ownership and mutations by affected layout', 
   expect(fence.cleanupBlock([snapshot()])).toBe('unreadable-course-record')
   rows.set('unknown', null)
   expect(fence.cleanupBlock([snapshot()])).toBe('unknown-ownership')
+})
+
+test('refuses writes over a damaged course record, not over a damaged last place alone', () => {
+  const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+  const rows = new Map([[courseId, { v: 1, owner: courseId, data: {} }]])
+  const snapshot = (table: string, parse: typeof parseCourseRecord | typeof parseLastPlaceRecord) =>
+    createRecordReader<{ courseId: string }>(
+      table,
+      rows,
+      { version: 1, parse, ownerOf: (data) => data.courseId, ownerFromKey: (key) => key },
+      () => {},
+    ).course(courseId)
+  const fence = createGenerationFence({ kind: 'current' })
+  const lastPlace = snapshot('last_places', parseLastPlaceRecord)
+  expect(fence.canMutate(true, courseId, [lastPlace])).toBe(true)
+  const course = snapshot('courses', parseCourseRecord)
+  expect(course.records).toStrictEqual([
+    [courseId, { kind: 'unreadable', problem: 'damaged', owner: courseId }],
+  ])
+  expect(fence.canMutate(true, courseId, [course, lastPlace])).toBe(false)
 })
