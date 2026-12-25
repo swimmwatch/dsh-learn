@@ -10,6 +10,7 @@
 
 - 2026-12-25 UTC — Split only the measured remainder of 01 and 02. The passing local 01A used all 285 planned lines in six files; 02A used 221 lines in three files before adding any pinned-language verdicts and the full archive table. Retain the checked commits, test seams, coverage floors and all original criteria. The Node test project discovers Host tests (`637511b`); the Host declaration build loads Node types (`1f40d24`). These narrow prerequisites do not alter the Client or the scope.
 - Keep `7478a57` (01A), `b4034a5` (02A) and `1fbfd61` (03) as local implementation evidence in their existing branches. They are not integrated or reviewed by publishing this plan; no original ticket is resolved. No new owner question. Stop publication for Dot's direct read; after that, execute the ready residual slices without another owner wait.
+- 2026-12-25 UTC — The first checkpoint integrated those three exact commits locally at `6544886`. Ticket 13 then passed its checks at `be3c147` with 282 changed lines in four files. Attaching its owned address to the real listener needs about 22 more changed lines before tests on the 01A baseline and shares the listener file with 14. Preserve `be3c147`; split only listener wiring and its tests into [17](issues/17-owned-listener-lifecycle.md), after 14 and integration of `be3c147`. Leave 13 unresolved. Dot reviews this revised plan before 17 starts; 14, 15 and the already approved continuation to 16 do not wait. This publication contains documentation only and does not publish the locally integrated code.
 
 ## Groups in execution order
 
@@ -17,7 +18,7 @@ Run only the named group after its predecessors have been merged into the Task b
 
 | Group | Tickets | Behaviour available after this group |
 | --- | --- | --- |
-| 1 | [01 Authenticate local status](issues/01-local-status.md), [02 Classify archived outcomes](issues/02-runner-outcomes.md), [03 Clean up owned objects](issues/03-owned-cleanup.md), with residual tickets 13–16 below | Typed authenticated status and dispatch, offline profile outcomes for the full archive and exact-ownership cleanup. |
+| 1 | [01 Authenticate local status](issues/01-local-status.md), [02 Classify archived outcomes](issues/02-runner-outcomes.md), [03 Clean up owned objects](issues/03-owned-cleanup.md), with residual tickets 13–17 below | Typed authenticated status and dispatch, offline profile outcomes for the full archive and exact-ownership cleanup. |
 | 2 | [04 Report Engine and pin availability](issues/04-engine-profile-status.md), [05 Track one profile change](issues/05-change-protocol.md) | A profile-independent status read and typed change acceptance, observation and stop through native IPC. |
 | 3 | [06 Own one restricted container](issues/06-container-lifecycle.md) | One pinned, limited container completes or is stopped and removed through the substituted Docker boundary. |
 | 4 | [07 Return a bounded check result](issues/07-check-result.md) | A harmless case makes the full files-in, report-out, classified-outcome round trip with substituted Docker. |
@@ -29,11 +30,12 @@ Run only the named group after its predecessors have been merged into the Task b
 
 | Order | Work | Prerequisite and status at publication |
 | --- | --- | --- |
-| 1a | Retain and integrate the exact passing commits 01A, 02A and 03 without rewriting them. | Dot reads the published replan; the commits are local evidence. No ticket is resolved. |
-| 1b | [13 / 01B — Private socket and handoff](issues/13-private-runner-handoff.md), [14 / 01C — Bounded authenticated dispatch](issues/14-bounded-runner-dispatch.md), [15 / 02B — Python and TypeScript reports](issues/15-python-typescript-reports.md) | 13 and 14 each require integrated 01A; 15 requires integrated 02A. These three tickets have disjoint write sets and are `ready-for-agent` after their prerequisites. |
+| 1a | Retain and integrate the exact passing commits 01A, 02A and 03 without rewriting them. | Integrated locally at `6544886`; no ticket is resolved. |
+| 1b | [13 / 01B — Private socket and handoff](issues/13-private-runner-handoff.md), [14 / 01C — Bounded authenticated dispatch](issues/14-bounded-runner-dispatch.md), [15 / 02B — Python and TypeScript reports](issues/15-python-typescript-reports.md) | 13's tested helper/handoff slice is local at `be3c147`; its listener wiring is in 17. 14 and 15 proceed under their existing approvals. |
 | 1c | [16 / 02C — Go reports and archive completion](issues/16-go-runner-reports.md) | Requires 15's common report path and two-language regression coverage; `ready-for-agent` when 15 is integrated. |
+| After 14 | [17 — Connect the owned socket lifecycle](issues/17-owned-listener-lifecycle.md) | Requires the merged 14 listener and the integrated `be3c147` slice, not closure of 13. Once Dot approves these docs, 17 can run independently of 15/16. |
 
-01 and 02 stay `claimed` as original acceptance trackers: 01 closes only after 01A + 13 + 14, and 02 only after 02A + 15 + 16. Ticket 03 remains `ready-for-agent` with a completed local implementation pending integration and review. Groups 2–7 keep their existing blockers and order. The three continuation steps are checkpoints within one review group, not separate review loops. After all of group 1 is integrated, use the fixed point `922e6772e67bb603c5c44aac4f4fd99b3caf00fc` for one complete implementation review (including the supporting test/build changes); use the same reviewers only for targeted corrections. Do not review the plan as if it were implementation.
+01 and 02 stay `claimed` as original acceptance trackers: 01 closes only after 01A + 13 + 14 + 17, and 02 only after 02A + 15 + 16. Ticket 13 stays `claimed` until 17 connects and verifies its helper; ticket 03 remains `ready-for-agent` with code integrated locally and review pending. Groups 2–7 keep their existing blockers and order. The continuation steps are checkpoints within one review group, not separate review loops. After all of group 1 is integrated, use the fixed point `922e6772e67bb603c5c44aac4f4fd99b3caf00fc` for one complete implementation review (including the supporting test/build changes); use the same reviewers only for targeted corrections. Do not review the plan as if it were implementation.
 
 ## Coverage and evidence
 
@@ -42,7 +44,7 @@ Run only the named group after its predecessors have been merged into the Task b
 | 1 — Profile readiness | 04, 05, 10; native IPC with substituted Docker tests per-profile results and independence. | Six controls for Python, six for Go, six for TypeScript; 18 expected outcomes total. |
 | 2 — First-language proof | 06–10; same restricted lifecycle, boundary and resource observations, first failure stops the sequence. | Start with each language first; all 13 restrictions before controls, one controlled unmet restriction stops the flow, shared-memory and message-queue operations refused in all three images. |
 | 3 — Report and limit classification | 02A, 15, 16, 07, 10; table-driven archived fixtures plus the bounded runner path. | Control outcomes include timeout and OOM; the cached Go check with files older than two seconds succeeds. |
-| 4 — Availability and access | 01A, 13, 14, 04–06, 10–11; native IPC with fake credentials and substituted Docker. | Evidence for the actual OS, architecture and Docker version only; no real learner code, network listener or DSH-facing operation. |
+| 4 — Availability and access | 01A, 13, 14, 17, 04–06, 10–11; native IPC with fake credentials and substituted Docker. | Evidence for the actual OS, architecture and Docker version only; no real learner code, network listener or DSH-facing operation. |
 | 5 — Lifecycle and ownership | 03, 05–07, 10, 12; substituted Docker and profile-change persistence. | Interrupt a download and reuse finished layers; verify `remove-all` beside a foreign container and image. Confirm exact ownership and no residual check resources. |
 
 PRD 23 maps to tickets 01, 04, 06–11 (optional local runner and readiness). PRD 30 maps to tickets 01–12 (runner portion only). Preserve the distinct roles of Tasks 31, 32, 33, 35, 37, 51 and 57. Evidence does not extend to an untested OS/CPU pair or to the learner-release gate.
