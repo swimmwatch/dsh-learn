@@ -37,10 +37,31 @@ export function parseRunnerReport(bytes: Uint8Array) {
   const noTests = status === 'error' || version === 1
   const tests: unknown = noTests ? (value.tests ?? []) : value.tests
   if (!Array.isArray(tests) || (noTests && tests.length !== 0)) throw invalid()
-  return {
-    version,
-    status,
-    message: optionalText(value.message),
-    tests: tests.map((test: unknown) => parseTest(test)),
-  }
+  return { version, status, message: optionalText(value.message), tests: tests.map(parseTest) }
+}
+
+const ESC = '\u001B'
+const CSI = String.raw`\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]`
+const OSC = String.raw`\]\P{Cc}*(?:\x07|${ESC}\\)`
+const controls = new RegExp(String.raw`${ESC}(?:${CSI}|${OSC})|[^\P{Cc}\r\n\t]`, 'gu')
+const roots =
+  /<solution>|\.(?:solution|usr\.local\.lib)\.|\/(?:solution|output|tmp|usr\/local\/lib)\//gu
+export const cleanReportText = (text: string | null) =>
+  (text ?? '').replace(controls, '').replace(roots, '')
+
+const TEST_OUTPUT_CHARACTERS = 500
+export const normaliseTest = (
+  test: ReturnType<typeof parseTest>,
+  wrong: (message: string) => boolean,
+) => {
+  const text = cleanReportText(test.message)
+  const message = text || null
+  const failed = test.status === 'fail' && wrong(text)
+  const failure = test.status === 'pass' ? null : failed ? 'wrong-answer' : 'runtime-error'
+  const chars = Array.from(cleanReportText(test.output))
+  const output = chars.slice(0, TEST_OUTPUT_CHARACTERS).join('') || null
+  const name = cleanReportText(test.name)
+  const testCode = cleanReportText(test.testCode) || null
+  const clean = { ...test, name, testCode, message, output, failure }
+  return { clean, truncated: chars.length > TEST_OUTPUT_CHARACTERS }
 }
