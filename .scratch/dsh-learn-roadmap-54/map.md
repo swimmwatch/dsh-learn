@@ -25,7 +25,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | 7 | [09](issues/09-fence-unknown-generations.md); review correction [34](issues/34-fix-generation-inventory-and-write-fence.md) | Resolved: safe generation initialization and write refusal, native SQLite fence evidence and live persisted-shape inventory. |
 | 8 | [10](issues/10-write-confirmed-records.md), preservation slice [35](issues/35-preserve-unreadable-last-place.md), review correction [36](issues/36-fix-last-place-write-boundary.md) | Resolved: guarded single-record writes and last-place-only preservation with native acknowledgement and reopen evidence. |
 | 9 | [13](issues/13-use-last-place-repository.md) | Resolved: internal last-place reads through a narrow repository, verified with a typed fake and native SQLite. |
-| 10 | [14](issues/14-confirm-one-record-write-scope.md); proposed review correction [37](issues/37-read-acknowledged-last-place.md) | Last-place service uses a native acknowledged write scope. Keep the group open until the bounded correction is verified. |
+| 10 | [14](issues/14-confirm-one-record-write-scope.md); review correction [37](issues/37-read-acknowledged-last-place.md) | Resolved: native acknowledged write scope, current reads after acknowledgement, cancellation and quarantine verified on temporary SQLite. |
 | 11 | [15](issues/15-correlate-write-diagnostics.md) | Safe, correlated outcome evidence at the actual write boundary. |
 | 12 | [11](issues/11-wire-and-verify-packed-store.md) | Native composition injects both ports; packed-product acceptance scenarios. |
 

@@ -6,7 +6,7 @@
 
 **Group:** 10
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
@@ -23,10 +23,10 @@
 
 ## Acceptance criteria
 
-- [ ] Constructor-injected `TransactionManager` only prepares one typed intent through a synchronous callback, with optional abort signal and no mutation handle. Fake-port tests confirm service-owned scope and mapping of outcomes; thrown preparation or early abort dispatches nothing. No nested transaction or batch-write API.
-- [ ] In temporary SQLite verify success only after the actual deciding `put` is acknowledged, with the expected native notification and value after reopen. Abort while an already dispatched write is settling cannot change confirmed success into failure. Release operation-local state on success and failure; exercise a later independent invocation.
-- [ ] If the preservation write succeeds but cancellation or ordinary rejection prevents the deciding write, the original is still active and the preserved copy remains. Generation/ownership failures reach no unsafe mutation. No application rollback or second connection.
-- [ ] At the typed fault seam, native `unknown-state` is never committed, never successful rollback and never automatically retried; return `read-failed` until reload. Ticket 15 owns correlation and outcome logging. No application event dispatcher; native observation failure cannot replay or undo the acknowledged write.
+- [x] Constructor-injected `TransactionManager` only prepares one typed intent through a synchronous callback, with optional abort signal and no mutation handle. Fake-port tests confirm service-owned scope and mapping of outcomes; thrown preparation or early abort dispatches nothing. No nested transaction or batch-write API.
+- [x] In temporary SQLite verify success only after the actual deciding `put` is acknowledged, with the expected native notification and value after reopen. Abort while an already dispatched write is settling cannot change confirmed success into failure. Release operation-local state on success and failure; exercise a later independent invocation.
+- [x] If the preservation write succeeds but cancellation or ordinary rejection prevents the deciding write, the original is still active and the preserved copy remains. Generation/ownership failures reach no unsafe mutation. No application rollback or second connection.
+- [x] At the typed fault seam, native `unknown-state` is never committed, never successful rollback and never automatically retried; return `read-failed` until reload. Ticket 15 owns correlation and outcome logging. No application event dispatcher; native observation failure cannot replay or undo the acknowledged write.
 
 ## Pinned references
 
@@ -36,3 +36,8 @@
 - [Scoped native implementation](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager.go)
 - [Scope, cancellation and failure tests](https://github.com/swimmwatch/gpt-assistant/blob/e72804c02a60c8a5d3323b721eb288c070f24b0d/server/internal/db/transaction/manager_test.go)
 - [Review context (not the pin)](https://github.com/swimmwatch/gpt-assistant/pull/1); source links above use its verified immutable head.
+
+## Comments
+
+- **Decided by Dot:** Kept one guarded write sequence by extending the existing record writer and co-locating the adapter with the last-place write. Used the freed path for the native test fixture's public Cordis context. Implemented in `bae7daa7a2d2deb47ea1ddff10284bb4be86d1f4` (261 changed lines in six files). The initial input overrun and bounded verification are retained in the logs.
+- The original reviewers' findings on same-instance reads and native late cancellation were closed in [37](37-read-acknowledged-last-place.md). The final integrated `check` passed 476 regular and 31 offline tests. No production wiring, diagnostic correlation or Group 11 work was added.
