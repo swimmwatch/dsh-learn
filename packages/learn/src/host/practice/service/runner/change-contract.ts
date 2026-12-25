@@ -1,5 +1,4 @@
 import { ISOLATION_LIMITS, RUNNER_ERRORS } from './status-contract.ts'
-
 export type RunnerChangeRequest =
   | { kind: 'install-profile' | 'remove-profile'; languageProfileId: string }
   | { kind: 'verify' | 'remove-all' }
@@ -27,10 +26,8 @@ export type RunnerChangeReply =
 const isReplyErrorCode = (code: unknown): code is ReplyErrorCode =>
   typeof code === 'string' && Object.hasOwn(REPLY_ERRORS, code)
 export const matchChangeError = (code: unknown, status: number | undefined, put: boolean) => {
-  if (!isReplyErrorCode(code)) return
-  const allowed = code === 'change-not-found' ? !put : put || !(code in CHANGE_ERRORS)
-  const expected = REPLY_ERRORS[code]
-  if (allowed && status === expected) return { code, status: expected }
+  if (!isReplyErrorCode(code) || status !== REPLY_ERRORS[code]) return
+  if (code === 'change-not-found' ? !put : put || !(code in CHANGE_ERRORS)) return { code, status }
 }
 export const CHANGE_STATES = ['running', 'finished', 'failed', 'stopped'] as const
 export const CHANGE_STEPS = [
@@ -49,7 +46,10 @@ const READINESS_CONTROLS = [
   'memory-limit',
 ] as const
 export const CONTROL_SOLUTIONS = [...READINESS_CONTROLS, 'trial-run'] as const
+const DOWNLOAD_FAILURES = ['docker-unavailable', 'pinned-digest-not-found', 'no-space'] as const
+export type DownloadFailureReason = (typeof DOWNLOAD_FAILURES)[number]
 const NAMED_FAILURE_REASONS = [
+  ...DOWNLOAD_FAILURES,
   ...ISOLATION_LIMITS.map((limit) => `isolation:${limit}` as const),
   ...READINESS_CONTROLS.map((control) => `control:${control}` as const),
 ]
@@ -65,5 +65,5 @@ export interface RunnerChange {
     solution: (typeof CONTROL_SOLUTIONS)[number]
     passed: boolean
   }>
-  reason: string | null
+  reason: ReturnType<typeof safeChangeFailureReason> | null
 }

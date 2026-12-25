@@ -2,10 +2,17 @@ import { mkdtempDisposable } from 'node:fs/promises'
 import { createServer, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 
 import { expect, test, vi } from 'vitest'
 
+import {
+  coordinateChanges,
+  pinnedDownloadError,
+} from '../../../packages/learn/src/host/practice/service/runner/change-coordinator.ts'
+import { changeRoutes } from '../../../packages/learn/src/host/practice/service/runner/change-routes.ts'
 import { bindRunnerListener } from '../../../packages/learn/src/host/practice/service/runner/listener-lifecycle.ts'
+import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
@@ -44,6 +51,8 @@ async function withFakePeer<T>(send: (res: ServerResponse) => void, run: (path: 
 const get = (path: string) => client.getChange(path, token, id)
 const put = (path: string) => client.putChange(path, token, id, { kind: 'verify' })
 const stop = (path: string) => client.stopChange(path, token, id)
+const putInstall = (path: string) =>
+  client.putChange(path, token, id, { ...change.request, kind: 'install-profile' })
 const reply = (status: number, body: unknown) => (res: ServerResponse) => {
   res.writeHead(status).end(JSON.stringify(body))
 }
@@ -71,16 +80,81 @@ test('allows ten seconds of transport time beyond each requested change wait', a
 test.each([
   ['isolation:docker-access', 'isolation:docker-access'],
   ['control:compile-error', 'control:compile-error'],
+  ['docker-unavailable', 'docker-unavailable'],
+  ['pinned-digest-not-found', 'pinned-digest-not-found'],
+  ['no-space', 'no-space'],
   ['Runner operation failed', 'Runner operation failed'],
   ['isolation:unrecognized', 'Runner operation failed'],
   ['control:trial-run', 'Runner operation failed'],
   ['control:correct /private/path fake file content', 'Runner operation failed'],
+  ['no-space /private/path fake file content', 'Runner operation failed'],
 ])('decodes only exact allowlisted failure reasons (%s)', async (reason, expected) => {
   const body = { ...change, state: 'failed', step: null, reason }
   expect(await withFakePeer(reply(OK, body), get)).toEqual({
     status: OK,
     body: { ...body, reason: expected },
   })
+})
+
+const downloading = { ...change, step: 'downloading', controlRuns: [] }
+async function withDownload(download: () => Promise<void>, use: (path: string) => Promise<void>) {
+  const changes = coordinateChanges([change.request.languageProfileId], () => undefined, download)
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const { server, socketPath } = await startRunnerServer(
+    home.path,
+    Readable.from([token]),
+    () => {
+      throw new Error('Unexpected status request')
+    },
+    changeRoutes(changes),
+  )
+  await using listening = server
+  expect(listening.address()).toBe(socketPath)
+  await use(socketPath)
+}
+
+test.each([
+  [pinnedDownloadError('docker-unavailable'), 'docker-unavailable'],
+  [pinnedDownloadError('pinned-digest-not-found'), 'pinned-digest-not-found'],
+  [pinnedDownloadError('no-space'), 'no-space'],
+  [new Error('no-space'), 'Runner operation failed'],
+  [new Error('write /private/path fake file content'), 'Runner operation failed'],
+])(
+  'returns only a typed late download reason under the accepted ID (%#)',
+  async (error, reason) => {
+    const gate = Promise.withResolvers<undefined>()
+    await withDownload(
+      async () => {
+        await gate.promise
+        throw error
+      },
+      async (path) => {
+        expect(await putInstall(path)).toEqual({ status: ACCEPTED, body: downloading })
+        gate.resolve(undefined)
+        expect(await client.getChange(path, token, id, 1000)).toEqual({
+          status: OK,
+          body: { ...downloading, state: 'failed', step: null, reason },
+        })
+      },
+    )
+  },
+)
+
+test('does not replace a stopped download with a late failure', async () => {
+  const gate = Promise.withResolvers<undefined>()
+  await withDownload(
+    async () => {
+      await gate.promise
+      throw pinnedDownloadError('no-space')
+    },
+    async (path) => {
+      expect(await putInstall(path)).toEqual({ status: ACCEPTED, body: downloading })
+      const stopped = { status: OK, body: { ...downloading, state: 'stopped', step: null } }
+      expect(await stop(path)).toEqual(stopped)
+      gate.resolve(undefined)
+      expect(await get(path)).toEqual(stopped)
+    },
+  )
 })
 
 test.each([
