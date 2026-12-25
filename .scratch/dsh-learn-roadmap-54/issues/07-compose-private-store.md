@@ -24,6 +24,6 @@
 ## Acceptance criteria
 
 - [ ] Use only a reliable launcher profile under `DSH_HOME`; an unknown profile publishes no backend gate and reports `not-open`. Verify path separation, including spaces and Cyrillic; leave foreign services untouched.
-- [ ] A contender reports `not-open` and the controlled native consumer does not activate. On orderly unload, verify the consumer drains/closes before lock release. 01 repeats the gate assertion with the real SQLite row; 11 verifies the complete native lifecycle, WAL and required POSIX modes.
+- [ ] A contender reports `not-open` and the controlled native consumer does not activate. After partial startup failure or orderly unload, release only acquired resources in reverse order; verify the consumer drains/closes before lock release. 01 repeats the gate assertion with the real SQLite row; 11 verifies the complete native lifecycle, WAL and required POSIX modes.
 - [ ] The existing service mounts and disposes with no store; the nested injection does not suppress it. No available SQLite route yields `route-missing`, never JSON fallback or an empty result.
 - [ ] The 4-second wait ends an unresolved call without cancelling late activation; return any known failure reason. Test late activation and the separate minimum 5-second call-triggered lock retry, including no early attempt and no polling.

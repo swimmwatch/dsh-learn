@@ -19,7 +19,7 @@
 
 ## Expected changes
 
-`packages/learn/src/host/storage/record-writer.ts`, `packages/learn/src/host/storage/store-write-errors.ts`, `packages/learn/src/host/storage/native-domain.ts`, `packages/learn/src/host/reading/storage/last-place-write.ts`, `tests/integration/storage-record-writes.test.ts`, `tests/integration/storage-last-place.test.ts`. Keep the guarded last-place write in feature storage for reuse by 13's concrete adapter. Do not put an infrastructure handle in the later service interface or duplicate the write order there.
+`packages/learn/src/host/storage/record-writer.ts`, `packages/learn/src/host/storage/store-write-errors.ts`, `packages/learn/src/host/storage/native-domain.ts`, `packages/learn/src/host/reading/storage/last-place-write.ts`, `tests/integration/storage-record-writes.test.ts`, `tests/integration/storage-last-place.test.ts`. Keep the guarded last-place write in feature storage for 14's real write-scope adapter. No native handle in the later service interface; 14 builds on the same writer instead of duplicating sequencing or exposing a generic transaction.
 
 ## Acceptance criteria
 
