@@ -15,10 +15,24 @@ export interface LastPlaceRepository {
   read(courseId: string): LastPlaceRead
 }
 
+interface LastPlaceWriteIntent {
+  value: LastPlace
+  preserveAt: string | undefined
+}
+
+type LastPlaceWrite = { kind: 'confirmed' } | { kind: 'cancelled' }
+
+export interface TransactionManager {
+  within(prepare: () => LastPlaceWriteIntent, signal?: AbortSignal): Promise<LastPlaceWrite>
+}
+
 export class LastPlaceService {
   readonly read: LastPlaceRepository['read']
+  readonly replace
 
-  constructor(repository: LastPlaceRepository) {
+  constructor(repository: LastPlaceRepository, transactions: TransactionManager) {
     this.read = (courseId) => repository.read(courseId)
+    this.replace = (value: LastPlace, preserveAt?: string, signal?: AbortSignal) =>
+      transactions.within(() => ({ value, preserveAt }), signal)
   }
 }

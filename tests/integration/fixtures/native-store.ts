@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 
 import * as domain from '@deepseek-ai/dsh-storage-domain'
 
-type Context = Parameters<typeof domain.apply>[0]
+export type Context = Parameters<typeof domain.apply>[0]
 
 /**
  * @param path The test-owned database path.
@@ -11,7 +11,7 @@ type Context = Parameters<typeof domain.apply>[0]
  */
 export async function withNativeStore(
   path: string,
-  exercise: (facility: domain.DomainFacility) => Promise<void>,
+  exercise: (facility: domain.DomainFacility, ctx: Context) => Promise<void>,
 ) {
   // Use the domain package's own peers and the plugin's locked SQLite dependency.
   const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
@@ -37,7 +37,7 @@ export async function withNativeStore(
         const facility = ctx.get('storageDomain')
         if (!(facility instanceof domain.DomainFacility))
           throw new Error('Storage domain not mounted')
-        await exercise(facility)
+        await exercise(facility, ctx)
       } finally {
         await domainMount.dispose()
       }

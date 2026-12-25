@@ -3,7 +3,6 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
-import { recordId } from './record-formats.ts'
 import { preservation } from './set-aside-record.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
@@ -16,6 +15,7 @@ interface Write<T> {
   courseId: string
   value: { v: number; owner: string; data: unknown }
   contract: RecordContract<T>
+  signal?: AbortSignal | undefined
 }
 
 function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
@@ -23,7 +23,7 @@ function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   if (
     value.v !== contract.version ||
     record.kind !== 'readable' ||
-    !recordId.safeParse(courseId).success ||
+    !record.owner ||
     record.owner.split('/', 1)[0] !== courseId
   )
     throw new TypeError('Invalid course record write')
@@ -44,9 +44,8 @@ export function createRecordWriter(
   return {
     read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
     async write<T>(intent: Write<T>, replace?: Parameters<typeof preservation.requiredTime>[2]) {
-      const { table, key, courseId, contract } = intent
-      const value = checkedValue(intent)
-      const { owner } = value
+      const { table, key, courseId, contract, signal = { aborted: false } } = intent
+      const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
@@ -60,9 +59,11 @@ export function createRecordWriter(
       }
       if (previous && previous.owner !== owner)
         throw new TypeError('Cannot change record ownership')
-      if (at !== undefined)
+      if (at !== undefined && !signal.aborted)
         await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
-      await putConfirmed(() => rows.put(key, value))
+      if (signal.aborted) return false
+      await putConfirmed(() => rows.put(key, { v, owner, data }))
+      return true
     },
   }
 }

@@ -6,15 +6,19 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
 import { createLastPlaceRepository } from '../../packages/learn/src/host/reading/storage/last-place-repository.ts'
-import { writeLastPlace } from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
+import {
+  createLastPlaceStorage,
+  writeLastPlace,
+} from '../../packages/learn/src/host/reading/storage/last-place-write.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
   nativeDomain,
   openNativeDomain,
 } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
-import { withNativeStore } from './fixtures/native-store.ts'
+import { type Context, withNativeStore } from './fixtures/native-store.ts'
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
@@ -32,18 +36,28 @@ const readFailed = { code: 'dsh-learn/storage-unavailable', details: { reason: '
 
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
 
+function lastPlaceStorage(store: Store) {
+  return createLastPlaceStorage(
+    createRecordWriter(store, current, () => []),
+    createLastPlaceRepository(store, vi.fn()),
+  )
+}
+
 interface FixtureUnit {
   db: { exec(sql: string): void }
   putRecord(table: string, key: string, value: unknown): Promise<void>
 }
 
-async function reopen(exercise: (store: Store) => Promise<void>, verify: (store: Store) => void) {
+async function reopen(
+  exercise: (store: Store, ctx: Context) => Promise<void>,
+  verify: (store: Store) => void,
+) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-last-place-'))
   try {
-    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    await withNativeStore(join(root, 'fixture.sqlite'), async (facility, ctx) => {
       const store = await facility.open(nativeDomain)
       await store.table('last_places').put(courseId, raw)
-      await exercise(store)
+      await exercise(store, ctx)
       await store.close()
       const reopened = await facility.open(nativeDomain)
       verify(reopened)
@@ -167,6 +181,123 @@ test('preserves the original and writes the validated replacement only after ack
   )
 })
 
+test('confirms the native deciding put despite late abort and observer failure', async () => {
+  const later = { ...data, courseId: stepId, openedAt: at }
+  await reopen(
+    async (store, ctx) => {
+      const observed = vi.fn()
+      const unsubscribe = ctx.on('domain/changed', (change) => {
+        if (change.table !== 'last_places') return
+        observed(change)
+        throw new Error('Fixture observer failure')
+      })
+      const rows = store.table('last_places')
+      const put = rows.put.bind(rows)
+      const entered = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const deciding = vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
+        entered.resolve(undefined)
+        await release.promise
+        await put(...args)
+      })
+      const { repository, transactions } = lastPlaceStorage(store)
+      const service = new LastPlaceService(repository, transactions)
+      const abort = new AbortController()
+      const saving = service.replace(data, at, abort.signal)
+      try {
+        await Promise.race([entered.promise, saving])
+        expect(await Promise.race([saving, Promise.resolve('pending')])).toBe('pending')
+        expect(observed).not.toHaveBeenCalled()
+        abort.abort()
+      } finally {
+        release.resolve(undefined)
+        try {
+          await expect(saving).resolves.toStrictEqual({ kind: 'confirmed' })
+        } finally {
+          unsubscribe()
+        }
+      }
+      expect(observed).toHaveBeenCalledTimes(1)
+      expect(observed).toHaveBeenCalledWith({
+        domain: 'dsh_learn',
+        table: 'last_places',
+        key: courseId,
+        operation: 'put',
+        value,
+      })
+      expect(deciding).toHaveBeenCalledTimes(1)
+      await expect(service.replace(later)).resolves.toStrictEqual({ kind: 'confirmed' })
+    },
+    (store) => {
+      const repository = createLastPlaceRepository(store, vi.fn())
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'readable', value: data })
+      expect(repository.read(later.courseId)).toStrictEqual({ kind: 'readable', value: later })
+      preserved(store, raw)
+    },
+  )
+})
+
+test('never dispatches a pre-aborted scope or a thrown preparation', async () => {
+  await reopen(
+    async (store) => {
+      const deciding = vi.spyOn(store.table('last_places'), 'put')
+      const preserving = vi.spyOn(store.table('set_aside_records'), 'put')
+      const { transactions } = lastPlaceStorage(store)
+      const prepare = vi.fn(() => ({ value: data, preserveAt: at }))
+      const abort = new AbortController()
+      abort.abort()
+      await expect(transactions.within(prepare, abort.signal)).resolves.toStrictEqual({
+        kind: 'cancelled',
+      })
+      expect(prepare).not.toHaveBeenCalled()
+      const failure = new Error('Fixture preparation failure')
+      await expect(
+        transactions.within(() => {
+          throw failure
+        }),
+      ).rejects.toBe(failure)
+      const during = new AbortController()
+      await expect(
+        transactions.within(() => {
+          during.abort()
+          return { value: data, preserveAt: at }
+        }, during.signal),
+      ).resolves.toStrictEqual({ kind: 'cancelled' })
+      expect(deciding).not.toHaveBeenCalled()
+      expect(preserving).not.toHaveBeenCalled()
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      expect(store.table('set_aside_records').size).toBe(0)
+    },
+  )
+})
+
+test('cancellation after acknowledged preservation leaves the previous record active', async () => {
+  await reopen(
+    async (store) => {
+      const abort = new AbortController()
+      const preservation = store.table('set_aside_records')
+      const put = preservation.put.bind(preservation)
+      vi.spyOn(preservation, 'put').mockImplementationOnce(async (...args) => {
+        await put(...args)
+        abort.abort()
+      })
+      const deciding = vi.spyOn(store.table('last_places'), 'put')
+      const { repository, transactions } = lastPlaceStorage(store)
+      const service = new LastPlaceService(repository, transactions)
+      await expect(service.replace(data, at, abort.signal)).resolves.toStrictEqual({
+        kind: 'cancelled',
+      })
+      expect(deciding).not.toHaveBeenCalled()
+    },
+    (store) => {
+      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+      preserved(store, raw)
+    },
+  )
+})
+
 test('refuses unsafe replacements without changing the existing records', async () => {
   const newer = { v: 2, owner: stepId, data: false }
   await reopen(
@@ -263,13 +394,15 @@ test.each([
       }
       const fault = vi.spyOn(unit, 'putRecord').mockImplementation(injectFault)
       try {
-        const writer = createRecordWriter(store, current, () => [])
+        const { repository, transactions } = lastPlaceStorage(store)
+        const service = new LastPlaceService(repository, transactions)
         const outcome = unknown ? readFailed : writeFailed
-        await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
+        await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
         if (unknown) {
-          const read = () => writer.read('last_places', courseId)
-          expect(read).toThrow(expect.objectContaining(outcome))
-          await expect(writeLastPlace(writer, courseId, data, at)).rejects.toMatchObject(outcome)
+          expect(() => service.read(courseId)).toThrow(expect.objectContaining(outcome))
+          await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
+        } else {
+          expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
         }
         expect(fault.mock.calls.map(([table]) => table)).toEqual(ordered)
       } finally {
@@ -278,6 +411,9 @@ test.each([
       }
     },
     (store) => {
+      const { repository, transactions } = lastPlaceStorage(store)
+      const service = new LastPlaceService(repository, transactions)
+      expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
       if (failingTable === 'last_places') preserved(store, raw)
       else expect(store.table('set_aside_records').size).toBe(0)
