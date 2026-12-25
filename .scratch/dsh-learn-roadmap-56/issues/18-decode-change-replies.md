@@ -4,7 +4,7 @@
 
 **Blocked by:** Integration of the exact tested 05 base `71028e0662c69faf59b618f28ea2387b94fa371e`, plus Dot's direct approval of this revision. Do not wait for closure of [05](05-change-protocol.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,8 @@
 - [ ] A valid `RunnerChange` is returned only for the operation's permitted success statuses and expected response shape, including nested request and control runs. Preserve `202` for initial put, `200` for repeated put and `200` for get/stop.
 - [ ] Decode the contract's typed errors only for matching status and code. Reject impossible or malformed combinations without reflecting raw reply content, paths or credentials. Existing status requests retain their validation and owned native listener.
 - [ ] Exercise valid and invalid actual replies over native IPC with a fake responder. Malformed success/error shapes and an oversized reply do not yield a successful change. Reuse the same 16 MiB strict UTF-8/JSON reader, preserving existing authentication and response caps; do not call Docker or start any stand. Run `pnpm run check` with unchanged floors.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `5c51de7` and targeted group corrections: the shared reader remains bounded and the typed decoder rejects malformed success and mismatched failure replies. A native fake responder proves the response boundary. See [final check and reviews](../map.md#group-2-verification-and-review).
+- 2026-12-25 UTC — Recorded the Standards process note: the regression matrix for accepted statuses, reply shape, strict UTF-8 and overflow required 291 changed lines instead of the 230-line forecast. The implementation stayed in the five approved files and below the 300-line hard cap, with 35,382 unique document bytes and five full code inputs. No scope or coverage changes.

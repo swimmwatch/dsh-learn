@@ -53,6 +53,12 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 
 - 2026-12-25 UTC — Automatic approval: Dot directly read the revised map and tickets 05 and 18 at `c5a77c93d1cced699ad3ed79b3ab858122123ccf`. The checked base used 296 changed lines in six files, within the hard cap despite the lower forecast. Approved 18 covers only the strict typed reply decoder and malformed-reply regression; retain the bounded reader and all original criteria.
 
+### Group 2 verification and review
+
+- 2026-12-25 UTC — Resolved 04, 05 and 18. The Task remains `claimed`; Group 3 has not started.
+- Full review compared `f6a785f23903902759f153b2f1ac9d6a3f8fc616` to `a1de1eee30cbc0a09295404baeb839bea2f50d58`. Standards found five minor issues; Spec found two major and three minor issues. No critical findings. Both original reviewers checked only their findings and changed lines at `af516e37afe5dc9bea4226868c86bdb882ccc5ee`. All Spec findings and four Standards findings were closed by the correction; the last Standards note is recorded in [18](issues/18-decode-change-replies.md#comments). No open critical or major findings.
+- Final `pnpm run check` on merged code `2ad541f78251212fa11abbadb7f2d66b1f8f970a`: exit 0; 435 Node/Client tests and 31 offline stand-helper tests; branches 100%, type coverage 99.86% / 100%. Complete stdout and stderr are in `.local/task-runs/dsh-learn-roadmap-56/58-group2-final.stdout.log` and `58-group2-final.stderr.log`. No real Docker, live stand, learner code or Windows IPC run.
+
 ## Coverage and evidence
 
 | Task criterion | Tickets and accepted seam | Evidence at the later product check |

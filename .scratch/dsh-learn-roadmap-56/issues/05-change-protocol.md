@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-local-status.md) — native IPC, authentication and typed client.
 
-**Status:** claimed
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -34,3 +34,4 @@ All three criteria remain open until [18](18-decode-change-replies.md) validates
 ## Comments
 
 - 2026-12-25 UTC — Decided by Dot: use the measured 296-line base instead of compressing tests to the 285-line forecast. For full-file reading, the estimate can accommodate a necessary adjacent interface within the hard limit of ten; the initial read attempt exceeded the estimate but not the hard limit and made no changes. The implementation used three full files and reported 26,467 bytes of ticket document inputs. Preserve the checked base and split only reply decoding and its regression into 18. Leave 05 claimed until the unified group check and review.
+- 2026-12-25 UTC — Resolved after 18 and group review verified typed replies, repeat admission, actual transition waits, stop and active change state through the existing IPC. The client allows ten seconds beyond `waitMs`; failed changes do not expose peer diagnostics. See [final check and reviews](../map.md#group-2-verification-and-review).

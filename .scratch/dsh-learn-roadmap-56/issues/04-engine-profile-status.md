@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-local-status.md) — typed status/IPC seam.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -25,3 +25,7 @@
 - [ ] Through native IPC with substituted Docker, an Engine answering with `OSType=linux` is available with zero images; no probe container or pull occurs on status. Non-Linux or unavailable Engine is not ready.
 - [ ] The three shipped profiles bind the exact digests, architecture, user, environment and measured baseline limits; no caller image, command or host path, no silent fallback and no unverified emulation.
 - [ ] `isolationVerifiedAt` is distinct from availability and is `null` for missing, failed or mismatched-version proof. Status never implies an unmeasured platform is supported.
+
+## Comments
+
+- 2026-12-25 UTC — Resolved with `079b2fe` and the group corrections: substituted Engine status makes only the information call, ships the three exact pins and distinguishes valid proof and active change from availability. Five files, 245 changed lines, 31,906 bytes of actual implementation inputs. See [final check and reviews](../map.md#group-2-verification-and-review).
