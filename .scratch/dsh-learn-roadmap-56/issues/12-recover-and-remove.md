@@ -24,3 +24,7 @@
 - [ ] Removal waits for active work; a started removal continues on `stopChange`. Both remove operations affect only the intended owned objects and state using the existing ownership boundary.
 - [ ] After a restart at every applicable change step, interrupted change state is `failed` with a reason; repetition uses a new change ID and reuses finished layers. Recovery does not execute the check again or invent a report.
 - [ ] Native IPC tests with substituted Docker cover known/unknown operations, stop, restart, exact cleanup and unrelated containers, images and volumes remaining intact. Physical interrupted download and foreign-object coexistence are verified only in product check.
+
+## Comments
+
+- 2026-12-25 UTC — The first pass stopped without changes at `ffec8576d4b95e3cadf44d46775743d2b9f9dfce`. `change-coordinator.ts:19–35` and `profile-state.ts:14–26` keep change IDs, profile state and proof in memory; `install-profile.ts:47–68` provides no durable state to those owners. Native cleanup currently acts on exact known containers only, not discovery or image ownership. The pass read seven full code files and 46,216 bytes of implementation documents, above the 40,000-byte cap. No full check was run on the unchanged tree. Keep 12 unresolved; [33](33-runner-restart-state.md) proposes the first bounded prerequisite without moving ownership to the plugin or starting a second recovery system.
