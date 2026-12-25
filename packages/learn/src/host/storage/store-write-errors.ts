@@ -1,22 +1,23 @@
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import type { createGenerationFence } from './generation-fence.ts'
 import { dependentRecordError } from './record-read-errors.ts'
+import { StoreError } from './store-error.ts'
 
 // SQLite's primary result code for a full database (SQLITE_FULL).
 const SQLITE_FULL = 13
 const nativeError = z.object({ code: z.string(), errcode: z.number().optional() })
 
-// Distinguish an uncertain write from an ordinary read failure without changing the wire error.
-const unknownWriteFailures = new WeakSet<object>()
-export const isUnknownWriteFailure = (error: unknown) =>
-  typeof error === 'object' && error !== null && unknownWriteFailures.has(error)
+const READ_FAILURE = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+const UNAVAILABLE_MESSAGE = 'Хранилище недоступно.'
 
-const readFailed = () =>
-  new RemoteError('dsh-learn/storage-unavailable', 'Хранилище недоступно.', {
-    reason: 'read-failed',
-  })
+// The same failure outcome can follow a read error or a write with unknown durability.
+class UnknownWriteError extends StoreError {
+  constructor() {
+    super(READ_FAILURE, UNAVAILABLE_MESSAGE)
+  }
+}
+export const isUnknownWriteFailure = (error: unknown) => error instanceof UnknownWriteError
 
 /**
  * @param read A read of native table state.
@@ -26,7 +27,7 @@ export function readConfirmed<T>(read: () => T): T {
   try {
     return read()
   } catch {
-    throw readFailed()
+    throw new StoreError(READ_FAILURE, UNAVAILABLE_MESSAGE)
   }
 }
 
@@ -38,32 +39,29 @@ export async function putConfirmed(put: () => Promise<void>): Promise<void> {
   try {
     await put()
   } catch (error) {
-    const parsed = nativeError.safeParse(error)
-    if (parsed.success && parsed.data.code === 'unknown-state') {
-      const failure = readFailed()
-      unknownWriteFailures.add(failure)
-      throw failure
-    }
-    const full =
-      parsed.success &&
-      parsed.data.code === 'ERR_SQLITE_ERROR' &&
-      parsed.data.errcode === SQLITE_FULL
-    throw new RemoteError('dsh-learn/write-failed', 'Запись не сохранена.', {
-      reason: full ? 'disk-full' : 'backend-error',
-    })
+    const native = nativeError.safeParse(error).data
+    if (native?.code === 'unknown-state') throw new UnknownWriteError()
+    const full = native?.code === 'ERR_SQLITE_ERROR' && native.errcode === SQLITE_FULL
+    throw new StoreError(
+      { kind: 'write-failed', reason: full ? 'disk-full' : 'backend-error' },
+      'Запись не сохранена.',
+    )
   }
 }
 
 /**
  * @param courseId The owning course of the attempted write.
  * @param scope Its known record inventory, if available.
+ * @param requiredVersion The plugin release from a validated newer generation stamp.
  */
 export function refuseNewerCourseWrite(
   courseId: string,
   scope: Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2] | undefined,
+  requiredVersion: string | undefined,
 ): void {
   const newer = scope
     ?.flatMap(({ records }) => records)
     .find(([, row]) => row.kind === 'unreadable' && row.problem === 'newer-version')?.[1]
-  if (newer?.kind === 'unreadable') throw dependentRecordError('course', courseId, newer)
+  if (newer?.kind === 'unreadable')
+    throw dependentRecordError('course', courseId, newer, () => requiredVersion)
 }

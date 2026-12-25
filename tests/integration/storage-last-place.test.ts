@@ -30,8 +30,8 @@ const current = createGenerationFence({ kind: 'current' })
 const damaged = {
   outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
 }
-const writeFailed = { code: 'dsh-learn/write-failed', details: { reason: 'backend-error' } }
-const readFailed = { code: 'dsh-learn/storage-unavailable', details: { reason: 'read-failed' } }
+const writeFailed = { outcome: { kind: 'write-failed', reason: 'backend-error' } }
+const readFailed = { outcome: { kind: 'storage-unavailable', reason: 'read-failed' } }
 
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
 
@@ -323,8 +323,7 @@ test('refuses unsafe replacements without changing the existing records', async 
       const missing = createGenerationFence({ kind: 'missing' })
       const unknown = createRecordWriter(store, missing, () => [])
       await expect(writeLastPlace(unknown, courseId, data, at)).rejects.toMatchObject({
-        code: 'dsh-learn/storage-unavailable',
-        details: { reason: 'not-open' },
+        outcome: { kind: 'storage-unavailable', reason: 'not-open' },
       })
       const newerData = { ...data, courseId: stepId }
       await expect(writeLastPlace(writer, stepId, newerData, at)).rejects.toMatchObject({

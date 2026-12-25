@@ -1,9 +1,8 @@
-import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-
 import type { createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { preservation } from './set-aside-record.ts'
+import { storageUnavailable } from './store-error.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
 type Scope = Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2]
@@ -50,13 +49,10 @@ export function createRecordWriter(
       const raw = readConfirmed(() => rows.get(key))
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
       const scope = readConfirmed(() => inspect(courseId))
-      refuseNewerCourseWrite(courseId, scope)
+      refuseNewerCourseWrite(courseId, scope, fence.requiredVersion)
       const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
-      if (!scope || !fence.canMutate(true, owner, scope)) {
-        throw new RemoteError('dsh-learn/storage-unavailable', 'Запись недоступна.', {
-          reason: 'not-open',
-        })
-      }
+      if (!scope || !fence.canMutate(true, owner, scope))
+        throw storageUnavailable('not-open', 'Запись недоступна.')
       if (previous && previous.owner !== owner)
         throw new TypeError('Cannot change record ownership')
       if (at !== undefined && !signal.aborted)

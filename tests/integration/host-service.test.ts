@@ -64,6 +64,7 @@ const futureStamp = {
 const damagedStamp = { ...futureStamp, data: 'private stamp fixture' }
 const stamps = { future: futureStamp, missing: undefined, damaged: damagedStamp }
 type StampFixture = keyof typeof stamps | 'fresh'
+const newerLastPlace = { v: 2, owner: otherCourse, data: 'unreadable future fixture' }
 const preserved = {
   v: 1,
   owner: courseId,
@@ -116,6 +117,7 @@ async function seedExistingStore(
       const raw = stamps[stamp]
       if (raw !== undefined) await store.table('store_state').put('profile', raw)
       await store.table('last_places').put(courseId, lastPlace)
+      if (stamp === 'future') await store.table('last_places').put(otherCourse, newerLastPlace)
     }
     await store.close()
   })
@@ -151,12 +153,29 @@ async function exerciseNativeReading(
   if (stamp !== undefined && stamp !== 'fresh') {
     expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
     await expect(reading.replace(replacement)).rejects.toMatchObject({
-      code: 'dsh-learn/storage-unavailable',
-      details: { reason: 'not-open' },
+      outcome: { kind: 'storage-unavailable', reason: 'not-open' },
     })
     expect(store.table('store_state').get('profile')).toEqual(stamps[stamp])
     expect(store.table('last_places').get(courseId)).toEqual(lastPlace)
-    if (stamp !== 'future') {
+    if (stamp === 'future') {
+      expect(reading.read(otherCourse)).toEqual({
+        kind: 'record-newer',
+        version: 2,
+        message: 'Обновите DSH Learn до версии 5.0.0 или новее.',
+      })
+      await expect(
+        reading.replace({ ...replacement, courseId: otherCourse }),
+      ).rejects.toMatchObject({
+        outcome: {
+          kind: 'content-unavailable',
+          entity: 'course',
+          id: otherCourse,
+          reason: 'record-newer',
+        },
+        message: 'Обновите DSH Learn до версии 5.0.0 или новее.',
+      })
+      expect(store.table('last_places').get(otherCourse)).toEqual(newerLastPlace)
+    } else {
       const problem = stamp === 'damaged' ? 'unreadable' : 'missing'
       expect(storeWarnings(ctx)).toEqual([
         ['Private store %o', { table: 'store_state', key: 'profile', problem }],
@@ -200,8 +219,7 @@ async function exerciseNativeReading(
   }
   await store.table('course_changes').put('unknown-owner', { v: 1, owner: courseId, data: null })
   await expect(reading.replace(replacement)).rejects.toMatchObject({
-    code: 'dsh-learn/storage-unavailable',
-    details: { reason: 'not-open' },
+    outcome: { kind: 'storage-unavailable', reason: 'not-open' },
   })
 }
 

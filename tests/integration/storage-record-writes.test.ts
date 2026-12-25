@@ -80,7 +80,7 @@ test('guards strict course writes while leaving unrelated courses writable', asy
       () => [],
     )
     await expect(unestablished.write(intent)).rejects.toMatchObject({
-      code: 'dsh-learn/storage-unavailable',
+      outcome: { kind: 'storage-unavailable', reason: 'not-open' },
     })
     expect(put).not.toHaveBeenCalled()
     const writing = writer.write(intent)
@@ -133,14 +133,12 @@ test('maps native SQLite errors and quarantines an unknown outcome without retry
     const attempt = { ...write, value: { ...previous, data: 'x'.repeat(100_000) } }
     connection.exec('PRAGMA max_page_count = 1')
     await expect(writer.write(attempt)).rejects.toMatchObject({
-      code: 'dsh-learn/write-failed',
-      details: { reason: 'disk-full' },
+      outcome: { kind: 'write-failed', reason: 'disk-full' },
     })
     expect(writer.read('courses', courseId)).toStrictEqual(previous)
     connection.exec('PRAGMA query_only = ON')
     await expect(writer.write(attempt)).rejects.toMatchObject({
-      code: 'dsh-learn/write-failed',
-      details: { reason: 'backend-error' },
+      outcome: { kind: 'write-failed', reason: 'backend-error' },
     })
     expect(writer.read('courses', courseId)).toStrictEqual(previous)
     connection.exec('PRAGMA query_only = OFF')
@@ -153,8 +151,7 @@ test('maps native SQLite errors and quarantines an unknown outcome without retry
     })
     try {
       const unavailable = {
-        code: 'dsh-learn/storage-unavailable',
-        details: { reason: 'read-failed' },
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
       }
       await expect(writer.write(attempt)).rejects.toMatchObject(unavailable)
       expect(() => writer.read('courses', courseId)).toThrow(expect.objectContaining(unavailable))
