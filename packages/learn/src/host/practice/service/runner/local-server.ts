@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream'
 import { bindRunnerListener } from './listener-lifecycle.ts'
 import { authenticates, readRunnerToken } from './private-handoff.ts'
 import { hasRequestBody, readChangeRequest } from './request-body.ts'
+import { MAX_BODY_BYTES } from './runner-json.ts'
 import { type RunnerError, type RunnerStatus, STATUS } from './status-contract.ts'
 
 type ChangeRequest = Exclude<Awaited<ReturnType<typeof readChangeRequest>>, string>
@@ -16,8 +17,14 @@ const TOO_LARGE = 413
 const INTERNAL_ERROR = 500
 
 const HEADERS = { 'content-type': 'application/json; charset=utf-8', connection: 'close' }
+const rejected = (code: RunnerError['error']['code']): RunnerError => ({
+  error: { code, message: 'Runner request rejected' },
+})
 function send(res: ServerResponse, status: number, body: object) {
   const json = JSON.stringify(body)
+  if (Buffer.byteLength(json) > MAX_BODY_BYTES) {
+    return res.writeHead(TOO_LARGE, HEADERS).end(JSON.stringify(rejected('too-large')))
+  }
   return res.writeHead(status, HEADERS).end(json)
 }
 
@@ -37,8 +44,8 @@ export async function startRunnerServer(
 ) {
   const token = await readRunnerToken(handoff)
   const server = createServer((request, response) => {
-    const reject = (status: number, code: RunnerError['error']['code'] | 'too-large') =>
-      send(response, status, { error: { code, message: 'Runner request rejected' } })
+    const reject = (status: number, code: RunnerError['error']['code']) =>
+      send(response, status, rejected(code))
     const serve = async () => {
       if (!authenticates(request.headers.authorization, token)) {
         return reject(UNAUTHORIZED, 'unauthorized')

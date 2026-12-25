@@ -49,5 +49,5 @@ interface RunnerLimits {
 }
 
 export interface RunnerError {
-  error: { code: 'unauthorized' | 'invalid-request' | 'internal'; message: string }
+  error: { code: 'unauthorized' | 'invalid-request' | 'too-large' | 'internal'; message: string }
 }
