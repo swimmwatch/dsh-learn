@@ -10,7 +10,6 @@ import type { TypertClientContextAdapter } from '@deepseek-ai/dsh-typert-protoco
 import { expect, test, vi } from 'vitest'
 
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
-import { createReading } from '../../packages/learn/src/host/reading/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
@@ -92,6 +91,7 @@ async function seedExistingPreservation(path: string) {
     for (const [key, record] of preservationRows) {
       await store.table('set_aside_records').put(key, record)
     }
+    await seedHealthyReading(store)
     await store.close()
   })
 }
@@ -190,8 +190,7 @@ async function exerciseBuiltReading(
   })
 }
 
-async function exerciseSourceInventory(store: Parameters<typeof createReading>[0], ctx: Context) {
-  expectPreservationDiagnostics(ctx)
+async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDomain']['open']>>) {
   await store.table('courses').put(courseId, {
     v: 1,
     owner: courseId,
@@ -233,30 +232,90 @@ async function exerciseSourceInventory(store: Parameters<typeof createReading>[0
       createdAt: value.openedAt,
     },
   })
-  const warn = vi.fn<(message: string, detail: object) => void>()
-  const logger = { warn, info: vi.fn() }
-  const source = createReading(store, { kind: 'current' }, logger)
-  expect(warn).not.toHaveBeenCalled()
-  await expect(source.replace(value)).resolves.toEqual({ kind: 'confirmed' })
-  await store.table('courses').put('unknown-owner', null)
-  await store.table('course_changes').put('unknown-owner', null)
-  await store.table('course_changes').put('unsafe/owner', null)
-  await store.table('course_changes').put(`${courseId}/1`, null)
-  createReading(store, { kind: 'current' }, logger)
-  expect(warn.mock.calls).toHaveLength(4)
+  const fileId = 'a4ad7cc2-b5ef-4f66-87de-0e22c14d1911'
+  const files = store.table('course_files')
+  await files.put(`${courseId}/${fileId}`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      fileId,
+      courseId,
+      role: 'icon',
+      audience: 'browser',
+      relativePath: 'images/icon.svg',
+      fileName: 'icon.svg',
+      mediaType: 'image/svg+xml',
+      byteSize: 24,
+      checksum: `sha256:${'a'.repeat(64)}`,
+      createdAt: value.openedAt,
+    },
+  })
+}
+
+async function exerciseSourceReading(ctx: Context) {
+  expectPreservationDiagnostics(ctx)
+  const reading = ctx.get('dshLearnPrivateStore') as LastPlaceService | undefined
+  assert.ok(reading)
+  await expect(reading.replace(value)).resolves.toEqual({ kind: 'confirmed' })
+  expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
+}
+
+function expectDamagedInventory(ctx: Context, since: number) {
+  const warnings = ctx.logger.buffer
+    .slice(since)
+    .filter(({ name, type }) => name === 'dsh-learn' && type === 'warn')
+    .map(({ args }): unknown[] => args)
+  expect(warnings).toHaveLength(8)
   for (const detail of [
     { table: 'course_changes', key: `${courseId}/1`, problem: 'damaged' },
     { table: 'courses', problem: 'damaged' },
+    { table: 'course_files', problem: 'damaged' },
   ]) {
-    expect(warn.mock.calls).toContainEqual(['Private store %o', detail])
+    expect(warnings).toContainEqual(['Private store %o', detail])
   }
   expect(
-    warn.mock.calls.filter(([, detail]) => 'table' in detail && detail.table === 'course_changes'),
+    warnings.filter(
+      ([, detail]) =>
+        detail !== null &&
+        typeof detail === 'object' &&
+        'table' in detail &&
+        detail.table === 'course_changes',
+    ),
   ).toEqual([
     ['Private store %o', { table: 'course_changes', problem: 'damaged' }],
     ['Private store %o', { table: 'course_changes', problem: 'damaged' }],
     ['Private store %o', { table: 'course_changes', key: `${courseId}/1`, problem: 'damaged' }],
   ])
+}
+
+async function reopenDamagedInventory(
+  ctx: Context,
+  path: string,
+  variant: {
+    built: boolean
+    incompatible: boolean
+    stop: string | undefined
+  },
+) {
+  if (variant.built || variant.incompatible || variant.stop) return
+  await withNativeStore(path, async (facility) => {
+    const store = await facility.open(nativeDomain)
+    await store.table('courses').put('unknown-owner', null)
+    await store.table('course_changes').put('unknown-owner', null)
+    await store.table('course_changes').put('unsafe/owner', null)
+    await store.table('course_changes').put(`${courseId}/1`, null)
+    await store.table('course_files').put('malformed-file-key', null)
+    await store.close()
+  })
+  const since = ctx.logger.buffer.length
+  const plugin = ctx.plugin(sourceHost)
+  try {
+    await plugin
+    await expect(readiness(ctx).wait()).resolves.toBe('ready')
+    expectDamagedInventory(ctx, since)
+  } finally {
+    await plugin.dispose()
+  }
 }
 
 test.each([
@@ -355,6 +414,7 @@ test.each([
         expect(await releaseProbe(path)).toBe('contended')
         expect(ctx.storageDomain.get('dsh_learn')).toBeDefined()
         if (built) await exerciseBuiltReading(ctx, openedTables, future === true)
+        else await exerciseSourceReading(ctx)
       }
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
@@ -378,9 +438,9 @@ test.each([
           if (stop === 'open') expect(stamp).toBeUndefined()
           else if (future) expect(stamp).toEqual(futureStamp)
           else expect(stamp).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
-          if (!built && !stop) await exerciseSourceInventory(store, ctx)
           await store.close()
         })
+      await reopenDamagedInventory(ctx, path, { built, incompatible, stop })
     } finally {
       resume.resolve(undefined)
       await plugin.dispose()

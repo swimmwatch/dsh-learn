@@ -4,4 +4,4 @@ export {
   coursePreferences,
   courseRules,
 } from './storage/course-fields.ts'
-export { parseCourseRecord } from './storage/course-record.ts'
+export { bindCourseRecords, parseCourseRecord } from './storage/course-record.ts'
