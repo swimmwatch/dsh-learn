@@ -54,6 +54,13 @@ test('preserves ordered text and image metadata and exact independent revisions'
   expect(parseStepContentRecord(key, content)?.blocks).toStrictEqual(content.blocks)
 })
 
+test('requires a null origin source for created text', () => {
+  const created = { ...content, origin: { ...origin, origin: 'created', licence: null } }
+  expect(parseStepContentRecord(key, created)).toBeUndefined()
+  const withoutSource = { ...created, origin: { ...created.origin, source: null } }
+  expect(parseStepContentRecord(key, withoutSource)).toStrictEqual(withoutSource)
+})
+
 const inlineText = 'a'.repeat(1999) + '🧩'
 const fileText = { kind: 'file', fileId, length: 2001, checksum, excerpt: '🧩'.repeat(200) }
 
@@ -90,7 +97,7 @@ test.each([
   ['overlong block ID', { blocks: [{ ...image, blockId: 'b'.repeat(65) }] }],
   ['missing transferred source', { origin: { ...origin, origin: 'transferred', source: null } }],
   ['missing adaptation changes', { origin: { ...origin, changes: null } }],
-  ['created content with a licence', { origin: { ...origin, origin: 'created' } }],
+  ['created content with a licence', { origin: { ...origin, origin: 'created', source: null } }],
   ['invalid shared source reference', { origin: { ...origin, source: { ...source, extra: 1 } } }],
 ])('rejects step content with %s', (_description, fields) => {
   expect(parseStepContentRecord(key, { ...content, ...fields })).toBeUndefined()
