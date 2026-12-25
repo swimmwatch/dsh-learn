@@ -12,22 +12,6 @@ const tooLong = (path: string) => Buffer.byteLength(path) > MAX_SOCKET_PATH_BYTE
 const identity = (stat: BigIntStats) => `${stat.dev.toString()}:${stat.ino.toString()}`
 
 /**
- * Allocate a Windows pipe address or a socket in a private Unix directory.
- * @param home Profile directory for the socket.
- * @param platform Platform whose IPC address syntax to use.
- * @returns The random socket or pipe address.
- */
-export async function createSocketPath(home: string, platform = process.platform): Promise<string> {
-  const name = randomName()
-  if (platform === 'win32') return pipePath(name)
-
-  const path = defaultPath(home, name)
-  if (tooLong(path)) throw new Error('Runner socket path too long')
-  await mkdir(dirname(path), { mode: 0o700 })
-  return path
-}
-
-/**
  * Own the private directory for one start. The listener must close its own socket before disposal.
  * @param home Profile directory for the socket.
  * @param platform Platform whose IPC address syntax to use.
