@@ -1,0 +1,26 @@
+# 12: Recover changes and remove only owned profiles
+
+**What to build:** Recover interrupted profile changes honestly on process restart and perform `remove-profile` and `remove-all` through the same typed change API and ownership boundary. Do not remove the execution server program itself.
+
+**Blocked by:** [10](10-profile-readiness.md) — durable profile state and real change integration; exact cleanup from 03 and the typed change protocol from 05 are inherited. No dependency on ticket 11.
+
+**Status:** ready-for-agent
+
+**Design:** N/A — no screen group, state IDs or snapshots.
+
+## Inputs
+
+- `.scratch/dsh-learn-roadmap-56/spec.md:36,40,47–48,58` — D3/D7, T2/T3 and criterion 5. `.scratch/dsh-learn-roadmap/issues/56-closed-container.md:64–79,85–96,132–139` — stop, state, repeat and cleanup.
+- `docs/contracts/exercises.md:2635–2648,2801–2825,2840–2842,3008–3014` — changes, restart and exact ownership; read server-side recovery only, not the submission flow.
+
+## Expected changes
+
+- `packages/learn/src/host/practice/service/runner/remove-profile.ts`, `recover-changes.ts`, `change-state.ts`, `change-coordinator.ts`, `profile-state.ts` (same `runner/` directory); attach removal and restart recovery through the existing coordinator, without changing verification or the listener.
+- `tests/integration/practice/runner-recovery.test.ts`.
+- Budget: 6 files, up to 285 changed lines, at most 9 code files read in full.
+
+## Acceptance criteria
+
+- [ ] Removal waits for active work; a started removal continues on `stopChange`. Both remove operations affect only the intended owned objects and state using the existing ownership boundary.
+- [ ] After a restart at every applicable change step, interrupted change state is `failed` with a reason; repetition uses a new change ID and reuses finished layers. Recovery does not execute the check again or invent a report.
+- [ ] Native IPC tests with substituted Docker cover known/unknown operations, stop, restart, exact cleanup and unrelated containers, images and volumes remaining intact. Physical interrupted download and foreign-object coexistence are verified only in product check.
