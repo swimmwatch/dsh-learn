@@ -1,3 +1,4 @@
+import { OWNERSHIP_LABELS } from './owned-objects.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
 export const CHECK_PATHS = { solution: '/solution', output: '/output' } as const
@@ -48,8 +49,8 @@ export const containerSettings = (
       tmpfs(CHECK_PATHS.output, workspace.output),
       tmpfs(workspace.temp.path, workspace.temp),
       ...Object.entries(profile.env).map(([key, value]) => `--env=${key}=${value}`),
-      `--label=dsh-learn.installation=${installationId}`,
-      `--label=dsh-learn.run=${runId}`,
+      `--label=${OWNERSHIP_LABELS.installation}=${installationId}`,
+      `--label=${OWNERSHIP_LABELS.run}=${runId}`,
       '--entrypoint=/bin/true',
       profile.image,
     ] as const satisfies ContainerArgs,

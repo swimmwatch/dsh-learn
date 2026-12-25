@@ -1,8 +1,8 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
 import type { DockerReportDriver } from './docker-engine.ts'
-
-const INSTALLATION = 'dsh-learn.installation='
-const RUN = 'dsh-learn.run='
+import { OWNERSHIP_LABELS } from './owned-objects.ts'
+const INSTALLATION = `${OWNERSHIP_LABELS.installation}=`
+const RUN = `${OWNERSHIP_LABELS.run}=`
 const LIST = ['container', 'ls', '--all', '--quiet', '--no-trunc']
 const marks = (installationId: string, runId: string) => [
   INSTALLATION + installationId,

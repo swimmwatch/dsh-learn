@@ -1,13 +1,13 @@
 import { fixedDeadlineFixture } from './deadline-target.ts'
 import type { runDockerCheckCommand } from './docker-check-adapter.ts'
-import type { OwnedObject, StopReceipt } from './owned-objects.ts'
+import { type OwnedObject, OWNERSHIP_LABELS, type StopReceipt } from './owned-objects.ts'
 
 const array = (value: unknown): value is readonly unknown[] => Array.isArray(value)
 export { fixedDeadlineFixture } from './deadline-target.ts'
 
 const format =
-  '[{{json .Actor.ID}},{{json (index .Actor.Attributes "dsh-learn.installation")}},' +
-  '{{json (index .Actor.Attributes "dsh-learn.run")}},{{json (printf "%d" .TimeNano)}},' +
+  `[{{json .Actor.ID}},{{json (index .Actor.Attributes "${OWNERSHIP_LABELS.installation}")}},` +
+  `{{json (index .Actor.Attributes "${OWNERSHIP_LABELS.run}")}},{{json (printf "%d" .TimeNano)}},` +
   '{{json .Action}},{{json (index .Actor.Attributes "signal")}},' +
   '{{json (index .Actor.Attributes "exitCode")}}]'
 type Span = readonly [bigint, bigint]

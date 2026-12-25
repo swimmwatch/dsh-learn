@@ -1,3 +1,8 @@
+export const OWNERSHIP_LABELS = {
+  installation: 'dsh-learn.installation',
+  run: 'dsh-learn.run',
+} as const
+
 export type ObjectRef = Readonly<{
   kind: 'container' | 'image' | 'volume' | 'directory'
   id: string
