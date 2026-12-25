@@ -26,6 +26,8 @@ The principles of the code stand in AGENTS.md: one owner per rule, cohesive obje
 
 The product is large for a plugin: about 106 operations in the catalogue, typed RPC for the panel, variants of twenty agent tools, a change stream, HTTP for file content, its own SQLite domain and course files with one deciding record per change (ADR 0001), a processing environment (ADR 0002), an execution server (ADR 0003) and a panel with dozens of screens. The owner asked on 2026-12-25 that it be built like his gateway plugin in structure and in the way code is written, so that little has to be rewritten later. The [research note](../../../docs/research/plugin-code-practices.md) compares that plugin, its reviews and its ESLint with DSH Learn and proposes what to take over, adapt and avoid.
 
+The owner allowed on 2026-12-25 to claim this Task beside Task 45, although `Blocked by` names it. The documents come first and read the package layout from the branch `task-dsh-learn-roadmap-45`; the checks in ESLint, tests and CI follow after Task 45 is merged and its `main` is merged here. This Task is merged only after Task 45.
+
 ## Goal
 
 Every later Task that writes code knows, before it starts, which folder and layer each of its parts goes into, which imports are allowed, and how a full operation looks from the store to the panel, and checks in `pnpm run check` fail when code breaks the structure.
