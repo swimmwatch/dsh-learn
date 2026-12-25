@@ -4,12 +4,10 @@ import { changeRoutes } from './change-routes.ts'
 import { runnerChangeState } from './change-state.ts'
 import type { ChangeState } from './change-state-codec.ts'
 import type { profileInstallation } from './profile-state.ts'
-
 function interrupted(change: RunnerChange): RunnerChange {
   const reason = safeChangeFailureReason(undefined)
   return change.state === 'running' ? { ...change, state: 'failed', step: null, reason } : change
 }
-
 export const restoreRunnerState = async (
   privateHome: string | undefined,
   installationId: string,
@@ -24,12 +22,17 @@ export const restoreRunnerState = async (
   const changes = new Map(
     initial.changes.map((change) => [change.changeId, observeChange(interrupted(change))]),
   )
-  let pending = Promise.resolve()
-  const save = () => {
-    const snapshot = { ...initial, changes: Array.from(changes.values(), (item) => item.current()) }
+  const evidence = { profiles: initial.profiles, proof: initial.proof }
+  const staged = { ...evidence }
+  let pending = Promise.resolve<unknown>(undefined)
+  const save = (invalidate = false) => {
+    if (invalidate) staged.proof = null
+    const next = { ...staged, changes: Array.from(changes.values(), (item) => item.current()) }
     pending = pending.then(async () => {
-      if ((await file.write(snapshot)) === 'confirmed') return undefined
-      throw new Error('Runner state could not be saved')
+      const snapshot = invalidate ? { ...evidence, changes: next.changes, proof: null } : next
+      if ((await file.write(snapshot)) !== 'confirmed')
+        throw new Error('Runner state could not be saved')
+      return Object.assign(evidence, { profiles: snapshot.profiles, proof: snapshot.proof })
     })
     void pending.catch(() => {})
     return pending
@@ -41,11 +44,10 @@ export const restoreRunnerState = async (
     if (before !== after) void save()
     return after
   }
-  return { changes, save, stop, confirmed: () => pending }
+  const stage = (next: typeof staged) => Object.assign(staged, next)
+  return { changes, save, stop, confirmed: () => pending, evidence: () => evidence, stage }
 }
-
 export type RunnerRecovery = Awaited<ReturnType<typeof restoreRunnerState>>
-
 export const recoveryRoutes = (
   install: ReturnType<typeof profileInstallation>,
   recovery: RunnerRecovery,

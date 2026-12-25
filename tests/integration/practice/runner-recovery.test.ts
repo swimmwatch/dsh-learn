@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
@@ -127,4 +127,169 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
   }
   expect(pulls).toEqual([])
   await expect(connect(home.path, docker)).rejects.toThrow('Runner state could not be loaded')
+})
+
+function completingDocker() {
+  const operations: string[] = []
+  const state = { engine: '29.1.3' }
+  const container = 'a'.repeat(64)
+  const ready = (status: string, message?: string) => {
+    const result = { name: 'probe', status, message }
+    return { version: 2, status, tests: [result] }
+  }
+  const controls = [
+    ready('pass'),
+    ready('fail', 'Error: expect(value)'),
+    { version: 1, status: 'error', message: 'probe.ts(2,3): error TS1002: Invalid syntax' },
+    ready('fail', 'TypeError: unexpected value'),
+    undefined,
+    ready('pass'),
+  ]
+  let deadline = Promise.withResolvers<undefined>()
+  let phase = ''
+  let kind = ''
+  let runId = ''
+  let argv: string[] = []
+  let finishedAt = 0
+  let resources = false
+  const oom = () => kind === 'control' && controls.length === 0
+  let close: (() => void) | undefined
+  const exitCode = () => (finishedAt ? 143 : oom() ? 137 : 0)
+  const commands: Record<string, (args: string[]) => string | Promise<string>> = {
+    info: () => `{"OSType":"linux","Architecture":"x86_64","ServerVersion":"${state.engine}"}`,
+    ls: () => (phase ? container : ''),
+    create(args) {
+      runId = args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
+      const time = args.at(-4) === `profile-time:${runId}`
+      kind = time || args.at(-4) === 'check' ? 'control' : 'proof'
+      if (kind === 'proof' && !args.at(-3)?.startsWith('sleep ')) {
+        kind = resources ? 'resources' : 'boundary'
+        resources = !resources
+      }
+      argv = ['-c', ...args.slice(time ? -5 : -3)]
+      phase = 'created'
+      return container
+    },
+    inspect: () => `{
+      "id":"${container}","installationId":"owner","runId":"${runId}","status":"${phase}",
+      "running":${String(phase === 'running')},"oomKilled":${String(oom())},"exitCode":${String(exitCode())},
+      "ipcMode":"none","stopEvidence":${JSON.stringify(['/bin/sh', argv, new Date(finishedAt).toISOString()])},
+      "privateIpc":true,"foreignMount":false,"namespaceModes":[true,true,true,true,true],
+      "deviceControls":{"Privileged":false,"Devices":0,"DeviceRequests":0,"DeviceCgroupRules":0}
+    }`,
+    async stop() {
+      await new Promise<void>((resolve) => setTimeout(resolve, 5))
+      finishedAt = Date.now()
+      close?.()
+      return ''
+    },
+    events() {
+      const identity = [container, 'owner', runId, String(BigInt(finishedAt) * 1_000_000n)]
+      return ['kill 15 ', 'die  143', 'stop  ']
+        .map((facts) => JSON.stringify([...identity, ...facts.split(' ')]))
+        .join('\n')
+    },
+    rm() {
+      phase = ''
+      finishedAt = 0
+      return ''
+    },
+  }
+  const docker: NonNullable<Parameters<typeof startProfileRunnerServer>[3]> = {
+    async command(args) {
+      const cmd = args[0] === 'container' ? args[1] : args[0]
+      if (!cmd || !Object.hasOwn(commands, cmd)) throw new Error('Unexpected Docker command')
+      return commands[cmd]?.(args) ?? ''
+    },
+    launch(args) {
+      const process = child()
+      if (args[0] === 'image') {
+        operations.push('pull')
+        queueMicrotask(() => process.emit('close', 0))
+        return process
+      }
+      operations.push(kind)
+      phase = 'running'
+      const control = kind === 'control' ? controls.shift() : undefined
+      const boundary = `DSH_PROOF_V1 ${runId} observed non-root observed observed observed`
+      const resource = `${boundary} observed observed observed observed observed denied denied`
+      const output =
+        kind === 'boundary' ? boundary : kind === 'resources' ? resource.padEnd(8_191) : ''
+      close = () => {
+        process.stdout.end(control ? `\n${JSON.stringify(control)}` : `\n${output}\n`)
+        process.stderr.end(kind === 'resources' ? ' '.repeat(32_768) : '')
+        phase = 'exited'
+        process.emit('close', exitCode())
+      }
+      process.stdin.resume().once('end', () => {
+        if (kind === 'proof' || (kind === 'control' && !control)) deadline.resolve(undefined)
+        else close?.()
+      })
+      return process
+    },
+  }
+  const expire = async () => {
+    await deadline.promise
+    deadline = Promise.withResolvers<undefined>()
+    await vi.advanceTimersByTimeAsync(40_010)
+  }
+  return { docker, expire, operations, state }
+}
+
+test('restores a qualified profile and durably invalidates proof when the Engine changes', async () => {
+  vi.useFakeTimers()
+  try {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const { docker, expire, operations, state } = completingDocker()
+    type Runner = Awaited<ReturnType<typeof connect>>
+    const finish = (runner: Runner, changeId: string, state = 'finished') =>
+      vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, changeId)).toMatchObject({ body: { state } })
+      })
+    const prepare = { kind: 'install-profile', languageProfileId: 'typescript-r1' } as const
+    const stale = { isolationVerifiedAt: null, profiles: [] }
+    let installed: Awaited<ReturnType<typeof client.getStatus>>
+    {
+      await using runner = await connect(home.path, docker)
+      expect(await client.putChange(...runner.args, id, prepare)).toMatchObject({ status: 202 })
+      await expire()
+      await expire()
+      await finish(runner, id)
+      installed = await client.getStatus(...runner.args)
+      state.engine = ''
+      expect(await client.getStatus(...runner.args)).toMatchObject(stale)
+    }
+    expect(installed.profiles.map(({ state }) => state)).toEqual(['ready'])
+    expect(installed.profiles[0]?.languageProfileId).toBe('typescript-r1')
+    operations.length = 0
+    state.engine = '29.1.3'
+    {
+      await using runner = await connect(home.path, docker)
+      expect(await client.getStatus(...runner.args)).toEqual(installed)
+      expect(operations).toEqual([])
+      await client.putChange(...runner.args, retry, prepare)
+      await expire()
+      await finish(runner, retry, 'failed')
+      expect(await client.getStatus(...runner.args)).toEqual(installed)
+      operations.length = 0
+      state.engine = '29.2.0'
+      const observed = await client.getStatus(...runner.args)
+      expect(observed.docker.engineVersion).toBe('29.2.0')
+      expect(observed).toMatchObject(stale)
+    }
+    state.engine = '29.1.3'
+    await using runner = await connect(home.path, docker)
+    expect(await client.getStatus(...runner.args)).toMatchObject(stale)
+    const renew = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7e'
+    const reply = await client.putChange(...runner.args, renew, { kind: 'verify' })
+    expect(reply).toMatchObject({ status: 202 })
+    await expire()
+    await finish(runner, renew)
+    const renewed = await client.getStatus(...runner.args)
+    expect(renewed.isolationVerifiedAt).not.toBeNull()
+    expect(renewed.profiles).toEqual(installed.profiles)
+    expect(operations).toEqual(['boundary', 'resources', 'proof'])
+  } finally {
+    vi.useRealTimers()
+  }
 })

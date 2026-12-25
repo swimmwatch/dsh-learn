@@ -1,12 +1,45 @@
 import { readDockerEngine } from './docker-engine.ts'
 import { readEngineStatus } from './engine-status.ts'
-import { trackProof } from './profile-proof.ts'
+import { type prove, trackProof } from './profile-proof.ts'
+import type { RunnerRecovery } from './restore-runner-state.ts'
 
-export const profileVerification = (options: Parameters<typeof readEngineStatus>[0]) => {
-  const { observe, generation, current, record } = trackProof()
-  return {
+export const profileVerification = (
+  options: Parameters<typeof readEngineStatus>[0] & { recovery?: RunnerRecovery },
+) => {
+  const { recovery } = options
+  const discard = recovery && (() => void recovery.save(true))
+  const {
+    observe: track,
+    generation,
     current,
     record,
+  } = trackProof(recovery?.evidence().proof ?? null, discard)
+  const usable = (proof: ReturnType<typeof current>) =>
+    proof?.serverVersion === options.serverVersion ? proof : null
+  const observe = (version: string | null, available: boolean) => {
+    const seen = track(version, available)
+    const proof = recovery ? recovery.evidence().proof : seen
+    return seen && proof?.engineVersion === version ? usable(proof) : null
+  }
+  return {
+    record,
+    proveFor: async (
+      engineVersion: string,
+      renew: boolean,
+      confirm: () => Promise<void>,
+      run: () => ReturnType<typeof prove>,
+    ) => {
+      if (renew && !recovery) record(null)
+      const previous = usable(current())
+      if (previous && !renew) return previous
+      const checks = await run()
+      if (typeof checks === 'string') return checks
+      await confirm()
+      const verifiedAt = new Date().toISOString()
+      const proof = { engineVersion, serverVersion: options.serverVersion, verifiedAt, checks }
+      if (!recovery) record(proof)
+      return proof
+    },
     readEngine: async () => {
       const observed = await readDockerEngine(options.callDocker)
       observe(observed?.version ?? null, observed?.os === 'linux')
