@@ -5,6 +5,7 @@ Source: [specification](spec.md) and [Task 54](../dsh-learn-roadmap/issues/54-sa
 ## Decided by Dot
 
 - 2026-12-25 UTC — The original dependency-only ticket passed frozen install and archive checks but failed `pnpm run check`: Knip 5.88.1 attributes dependencies to the importing workspace and its ancestors (`dist/DependencyDeputy.js:131–152`), not to Learn from root archive tests. No implementation was committed or pushed. Keep the failed attempt and full logs local; do not retry that patch, suppress Knip, add a fake import or weaken checks. Verify the portable lock first; prepare its native gate/readiness without SQLite; then ship the exact native package, licence, archive test and first real lock-gated backend row together. Add schema dependencies only where a real schema first consumes them. At that first schema, extend the existing node project's discovery to cover `tests/host` if still missing, without changing coverage floors or CI framework. This corrects sequencing only; no specification, safety rule or acceptance criterion is relaxed.
+- 2026-12-25 UTC — Group 2's integrated 07 used 300 changed lines in five files. With useful review regressions the combined 07 diff measured 323 lines in four files. Keep those tests and track the bounded correction separately in [27](issues/27-fix-private-store-review-regressions.md). No limit or coverage waiver. Group 2 stays open until 07 and 27 are verified; only the original reviewers recheck their findings. Dot reads this residual plan directly before code integration.
 
 ## Execution order
 
@@ -13,7 +14,7 @@ The decisions of 2026-12-25 at 08:26:57 UTC ([repository/service](spec.md#owner-
 | Group | Tickets in parallel | Result at the end of the group |
 | --- | --- | --- |
 | 1 | [02](issues/02-lock-profile-database.md) | Real portable lock before any native SQLite dependency or row. |
-| 2 | [07](issues/07-compose-private-store.md), [12](issues/12-validate-last-place.md) | Native lock gate, profile and readiness behavior; first consuming schema. |
+| 2 | [07](issues/07-compose-private-store.md), [12](issues/12-validate-last-place.md); then targeted correction [27](issues/27-fix-private-store-review-regressions.md) | Native lock gate, profile and readiness behavior; first consuming schema. Close only after verifying the original work and residual correction. |
 | 3 | [01](issues/01-package-native-sqlite.md), [03](issues/03-validate-course-record.md) | Packed native backend with its first gated use; strict authoritative course record. |
 | 4 | [04](issues/04-validate-plan-versions.md), [06](issues/06-validate-course-history-and-metadata.md) | Plan, history and metadata validation. |
 | 5 | [05](issues/05-validate-published-lessons.md) | Strict published lesson records, reusing the plan's source/reference schema. |

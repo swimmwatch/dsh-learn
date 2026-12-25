@@ -10,7 +10,7 @@
 
 **Design:** Screen groups, state IDs, components and snapshots: N/A.
 
-**Budget:** 5 files, about 255 edited lines; at most 8 full code reads.
+**Budget:** 5 files; the integrated original measured 300 edited lines, above the 255-line estimate but within the hard cap. At most 8 full code reads. The separate [review correction](27-fix-private-store-review-regressions.md) must pass before resolving 07.
 
 ## Inputs
 
