@@ -9,11 +9,12 @@ type IsolationProof = {
   checks: readonly Pick<RunnerStatus['isolation'][number], 'limit' | 'passed'>[]
 }
 
-export interface EngineStatusOptions {
+interface EngineStatusOptions {
   serverVersion: string
   callDocker?: Parameters<typeof readDockerEngine>[0]
   host?: Parameters<typeof shippedRunnerProfiles>[2]
   readProof?: () => IsolationProof | null
+  readActiveChangeId?: () => string | null
 }
 
 const verifiedAt = (
@@ -31,7 +32,7 @@ const verifiedAt = (
     : null
 
 export const readEngineStatus = async (options: EngineStatusOptions): Promise<RunnerStatus> => {
-  const { serverVersion, callDocker, host, readProof } = options
+  const { serverVersion, callDocker, host, readProof, readActiveChangeId = () => null } = options
   const engine = await readDockerEngine(callDocker)
   const available = engine?.os === 'linux'
   const engineVersion = engine?.version ?? null
@@ -55,6 +56,6 @@ export const readEngineStatus = async (options: EngineStatusOptions): Promise<Ru
       : null,
     profiles: [],
     activeRuns: 0,
-    changeId: null,
+    changeId: readActiveChangeId(),
   }
 }

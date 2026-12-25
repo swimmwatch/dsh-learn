@@ -1,7 +1,14 @@
+import { RUNNER_ERRORS } from './status-contract.ts'
+
 export type RunnerChangeRequest =
   | { kind: 'install-profile' | 'remove-profile'; languageProfileId: string }
   | { kind: 'verify' | 'remove-all' }
-export const CHANGE = { ok: 200, accepted: 202, path: '/v1/changes', deadlineMs: 32_000 } as const
+export const CHANGE = { ok: 200, accepted: 202, path: '/v1/changes', deadlineMs: 10_000 } as const
+const MAX_CHANGE_WAIT_MS = 30_000
+export const isChangeWait = (ms: number) =>
+  Number.isInteger(ms) && ms >= 0 && ms <= MAX_CHANGE_WAIT_MS
+export const changeDeadlineMs = (waitMs: number) =>
+  CHANGE.deadlineMs + (isChangeWait(waitMs) ? waitMs : 0)
 export const CHANGE_ERRORS = {
   'profile-not-found': 404,
   'change-not-found': 404,
@@ -11,13 +18,7 @@ export const CHANGE_ERRORS = {
 } as const
 export type ChangeErrorCode = keyof typeof CHANGE_ERRORS
 export type AdmissionError = Exclude<ChangeErrorCode, 'change-not-found' | 'change-in-progress'>
-const REPLY_ERRORS = {
-  ...CHANGE_ERRORS,
-  'invalid-request': 400,
-  unauthorized: 401,
-  'too-large': 413,
-  internal: 500,
-} as const
+const REPLY_ERRORS = { ...RUNNER_ERRORS, ...CHANGE_ERRORS } as const
 type ReplyErrorCode = keyof typeof REPLY_ERRORS
 type ReplyError = { error: { code: ReplyErrorCode; message: string } }
 export type RunnerChangeReply =
@@ -33,6 +34,7 @@ export const matchChangeError = (code: unknown, status: number | undefined, put:
 }
 
 export const CHANGE_STATES = ['running', 'finished', 'failed', 'stopped'] as const
+export const CHANGE_FAILED_REASON = 'Runner operation failed'
 export const CHANGE_STEPS = [
   'downloading',
   'verifying-isolation',
@@ -61,9 +63,3 @@ export interface RunnerChange {
   }>
   reason: string | null
 }
-export const admitsRequest = (
-  request: { kind: string; languageProfileId?: string },
-  profiles: readonly string[],
-): request is RunnerChangeRequest =>
-  ['verify', 'remove-all'].includes(request.kind) ||
-  profiles.includes(String(request.languageProfileId))

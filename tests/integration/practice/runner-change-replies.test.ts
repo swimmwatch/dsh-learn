@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { bindRunnerListener } from '../../../packages/learn/src/host/practice/service/runner/listener-lifecycle.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
@@ -55,6 +55,29 @@ const error = (code: unknown, message: unknown = '/private/path fake-token') => 
 test('reads nested change fields from the native peer', async () => {
   expect(await withFakePeer(reply(OK, change), get)).toEqual({ status: OK, body: change })
 })
+
+test('allows ten seconds of transport time beyond each requested change wait', async () => {
+  using timeout = vi.spyOn(AbortSignal, 'timeout')
+  await withFakePeer(reply(OK, change), async (path) => {
+    await put(path)
+    await get(path)
+    await client.getChange(path, token, id, 750)
+    await client.getChange(path, token, id, 30_000)
+    await stop(path)
+  })
+  expect(timeout.mock.calls).toEqual([[10_000], [10_000], [10_750], [40_000], [10_000]])
+})
+
+test.each(['Runner operation failed', 'Synthetic detail from a fake peer'])(
+  'returns a safe failure reason instead of peer diagnostics (%s)',
+  async (reason) => {
+    const body = { ...change, state: 'failed', step: null, reason }
+    expect(await withFakePeer(reply(OK, body), get)).toEqual({
+      status: OK,
+      body: { ...body, reason: 'Runner operation failed' },
+    })
+  },
+)
 
 test.each([
   ['mismatched ID', { changeId: 'other' }],

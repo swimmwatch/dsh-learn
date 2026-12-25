@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { bindRunnerListener } from '../../../packages/learn/src/host/practice/service/runner/listener-lifecycle.ts'
 import { getStatus } from '../../../packages/learn/src/host/practice/service/runner-client.ts'
@@ -20,6 +20,7 @@ const status = {
 }
 const token = Buffer.alloc(32, 1).toString('base64url')
 const OK = 200
+const UNAUTHORIZED = 401
 const BODY_LIMIT = 16_777_216
 
 async function withFakePeer(
@@ -37,6 +38,21 @@ async function withFakePeer(
   expect(listening.address()).toBe(socketPath)
   await run(socketPath)
 }
+
+test('rejects a non-success status without waiting for its body', async () => {
+  await withFakePeer(
+    (res) => {
+      res.writeHead(UNAUTHORIZED).flushHeaders()
+    },
+    async (socketPath) => {
+      const deadline = AbortSignal.timeout(2_000)
+      using timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline)
+      await expect(getStatus(socketPath, token)).rejects.toThrow(/^Runner status request failed$/u)
+      expect(timeout).toHaveBeenCalledWith(2_000)
+      expect(deadline.aborted).toBe(false)
+    },
+  )
+})
 
 test.each([false, true])(
   'rejects a status one byte over the limit (declared: %s)',

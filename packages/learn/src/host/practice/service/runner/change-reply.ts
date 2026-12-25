@@ -1,5 +1,6 @@
 import {
   CHANGE,
+  CHANGE_FAILED_REASON,
   CHANGE_STATES,
   CHANGE_STEPS,
   CONTROL_SOLUTIONS,
@@ -7,6 +8,7 @@ import {
   type RunnerChange,
   type RunnerChangeReply,
 } from './change-contract.ts'
+import { runnerError } from './status-contract.ts'
 
 function hasFields(value: unknown, ...fields: string[]): value is Record<string, unknown> {
   return (
@@ -56,14 +58,12 @@ export const decodeChangeReply = (
   put: boolean,
 ): RunnerChangeReply | undefined => {
   if (status === CHANGE.ok || (put && status === CHANGE.accepted)) {
-    if (isChange(body, id)) return { status, body }
-  } else if (hasFields(body, 'error') && hasFields(body.error, 'code', 'message')) {
-    const error = matchChangeError(body.error.code, status, put)
-    if (error && nonempty(body.error.message)) {
-      return {
-        status: error.status,
-        body: { error: { code: error.code, message: 'Runner request rejected' } },
-      }
-    }
+    if (!isChange(body, id)) return
+    const reason = body.state === 'failed' ? CHANGE_FAILED_REASON : null
+    return { status, body: { ...body, reason } }
   }
+  if (!hasFields(body, 'error') || !hasFields(body.error, 'code', 'message')) return
+  const error = matchChangeError(body.error.code, status, put)
+  if (error && nonempty(body.error.message))
+    return { status: error.status, body: runnerError(error.code) }
 }
