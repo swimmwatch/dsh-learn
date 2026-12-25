@@ -105,10 +105,6 @@ test('distinguishes missing, damaged and newer last places without modifying row
     (store) => {
       const report = vi.fn()
       const repository = createLastPlaceRepository(store, report)
-      expect(repository.read(stepId)).toStrictEqual({ kind: 'missing' })
-      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
-      expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
-      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
       expect(report.mock.calls).toHaveLength(3)
       expect(report.mock.calls).toContainEqual([
         { table: 'last_places', key: courseId, problem: 'damaged' },
@@ -119,6 +115,12 @@ test('distinguishes missing, damaged and newer last places without modifying row
       expect(report.mock.calls).toContainEqual([
         { table: 'last_places', key: newerId, problem: 'newer-version' },
       ])
+      expect(repository.read(stepId)).toStrictEqual({ kind: 'missing' })
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(invalidKey)).toStrictEqual({ kind: 'record-damaged' })
+      expect(repository.read(newerId)).toStrictEqual({ kind: 'record-newer', version: 2 })
+      expect(report.mock.calls).toHaveLength(3)
       expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
       expect(store.table('last_places').get(invalidKey)).toStrictEqual(raw)
       expect(store.table('last_places').get(newerId)).toStrictEqual(newer)

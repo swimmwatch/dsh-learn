@@ -25,13 +25,18 @@ export function createLastPlaceRepository(
   report: Parameters<typeof createRecordReader>[3],
 ): LastPlaceRepository {
   if (!store) return { read: () => ({ kind: 'unavailable', reason: 'not-open' }) }
+  const table = 'last_places'
+  const rows = readConfirmed(() => store.table(table))
+  for (const [key, raw] of readConfirmed(() => rows.entries())) {
+    const record = classifyRecord(key, raw, lastPlaceContract)
+    if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
+  }
   return {
     read(courseId) {
-      const raw = readConfirmed(() => store.table('last_places').get(courseId))
+      const raw = readConfirmed(() => rows.get(courseId))
       if (raw === undefined) return { kind: 'missing' }
       const record = classifyRecord(courseId, raw, lastPlaceContract)
       if (record.kind === 'readable') return { kind: 'readable', value: record.data }
-      report({ table: 'last_places', key: courseId, problem: record.problem })
       return record.problem === 'damaged'
         ? { kind: 'record-damaged' }
         : { kind: 'record-newer', version: record.version }
