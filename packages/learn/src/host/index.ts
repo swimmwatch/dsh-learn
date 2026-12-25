@@ -3,6 +3,9 @@ import {
   TypertRemoteService,
 } from '@deepseek-ai/dsh-typert-protocol'
 
+import { acquireProfileStore, PROFILE_GATE, STORE_OPEN } from './storage/profile-store-lock.ts'
+import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
+
 type Context = NonNullable<Awaited<ReturnType<TypertHostContextResolver>>>
 
 /** Host half of DSH Learn. The Web client half owns the panel. */
@@ -14,10 +17,47 @@ class DshLearnService extends TypertRemoteService {
   }
 }
 
+function prepareGate(ctx: Context, readiness: StoreReadiness): void {
+  let startup: Promise<void> | undefined
+  ctx.effect(() => async () => {
+    readiness.close()
+    await startup
+  })
+  async function attempt(): Promise<void> {
+    const attemptedAt = performance.now()
+    readiness.report('opening')
+    try {
+      const profile: unknown = ctx.get('profileContext')
+      const contended = await acquireProfileStore(profile, (databasePath, fresh, unlock) => {
+        const release = ctx.effect(() => unlock)
+        const gate = ctx.reflect.provide(PROFILE_GATE, {
+          databasePath,
+          fresh,
+          fail() {
+            readiness.report('not-open')
+            const closing = gate().finally(release)
+            void closing.catch(() => {})
+          },
+        })
+      })
+      if (contended) readiness.contended(attemptedAt)
+    } catch {
+      readiness.report('not-open')
+    }
+  }
+  readiness.attempt = () => {
+    startup = attempt()
+  }
+  readiness.attempt()
+}
 /**
- * Start the Host service without requiring storage or exposing Remote methods.
+ * Start the Host without requiring storage or exposing Remote methods.
  * @param ctx - owning Host context.
  */
 export function apply(ctx: Context): void {
   ctx.plugin(DshLearnService)
+  const readiness = new StoreReadiness()
+  ctx.provide(STORE_READINESS, readiness)
+  ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
+  prepareGate(ctx, readiness)
 }

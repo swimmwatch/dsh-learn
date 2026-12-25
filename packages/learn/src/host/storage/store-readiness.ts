@@ -1,0 +1,49 @@
+export const STORE_READINESS = 'dshLearnStoreReadiness'
+const OPEN_WAIT_MS = 4000
+const LOCK_RETRY_MS = 5000
+type Settled = 'ready' | 'not-open'
+type Result = Settled | 'route-missing'
+export class StoreReadiness {
+  #state: Settled | 'opening' = 'not-open'
+  #waiters = new Set<(result: Settled) => void>()
+  #retryAt = Infinity
+  attempt: (() => void) | undefined
+
+  opened = () => {
+    this.report('ready')
+    return this.close
+  }
+
+  contended(attemptedAt: number): void {
+    this.#retryAt = attemptedAt + LOCK_RETRY_MS
+    this.report('not-open')
+  }
+
+  close = (): void => {
+    this.attempt = undefined
+    this.report('not-open')
+  }
+
+  report(state: Settled | 'opening'): void {
+    this.#state = state
+    if (state === 'opening') return
+    for (const resolve of this.#waiters) resolve(state)
+  }
+
+  async wait(): Promise<Result> {
+    if (performance.now() >= this.#retryAt) {
+      this.#retryAt = Infinity
+      this.attempt?.()
+    }
+    if (this.#state !== 'opening') return this.#state
+    return new Promise((resolve) => {
+      const finish = (result: Result): void => {
+        clearTimeout(timer)
+        this.#waiters.delete(finish)
+        resolve(result)
+      }
+      const timer = setTimeout(finish, OPEN_WAIT_MS, 'route-missing')
+      this.#waiters.add(finish)
+    })
+  }
+}
