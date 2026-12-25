@@ -1,7 +1,7 @@
 {
   // Structure of current documents. Paragraphs are one line each, so line length is free.
   "config": { "default": true, "line-length": false },
-  "globs": ["*.md", "docs/**/*.md", ".github/**/*.md"],
+  "globs": ["*.md", "docs/**/*.md", ".github/**/*.md", "packages/learn/README.md"],
   // Historical research and design records, and the generated design package: kept as written.
   "ignores": ["DESIGN.md", "docs/research/**", "docs/design-research/**", "docs/design/**"],
 }

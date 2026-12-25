@@ -4,6 +4,7 @@
 coverage/
 docs/
 lib/
+packages/protocol-build-only/
 node_modules/
 pnpm-lock.yaml
 *.md

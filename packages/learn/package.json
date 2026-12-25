@@ -1,0 +1,49 @@
+{
+  "name": "dsh-learn",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DSH Learn plugin for DeepSeek Harness",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "dsh": "0.3.0-rc.4",
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/types/host/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./types": {
+      "types": "./lib/types/host/types.d.ts",
+      "default": "./lib/host-types.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/host-types.js",
+    "lib/types/host/index.d.ts",
+    "lib/types/host/types.d.ts",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "dsh-better-sidebar"
+      ]
+    }
+  }
+}

@@ -171,7 +171,10 @@ function packCandidate(given?: string): Archive {
   let source = given
   if (source === undefined) {
     run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
-    run('pnpm', ['pack', '--pack-destination', incoming], { cwd: repo, stand: false })
+    run('pnpm', ['pack', '--pack-destination', incoming], {
+      cwd: join(repo, 'packages', 'learn'),
+      stand: false,
+    })
     const packed = readdirSync(incoming).find((file) => file.endsWith('.tgz'))
     if (packed === undefined) throw new Error('pnpm pack produced no archive')
     source = join(incoming, packed)

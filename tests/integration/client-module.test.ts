@@ -21,7 +21,7 @@ interface ClientPlugin {
   apply: (ctx: object) => void
 }
 
-const bundle = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8')
+const bundle = readFileSync(new URL('../../packages/learn/lib/client.js', import.meta.url), 'utf8')
 
 // Run the built bundle the way the Web module loader does and return the registration.
 function loadBundle(): { id: string; factory: (require: (id: string) => unknown) => ClientPlugin } {
@@ -130,7 +130,7 @@ test('disposing the plugin removes the panel and its dictionaries', () => {
 })
 
 test('the Host half exports a plugin entry', async () => {
-  const url = new URL('../../lib/index.js', import.meta.url).href
+  const url = new URL('../../packages/learn/lib/index.js', import.meta.url).href
   const host = (await import(url)) as { name: string; apply: unknown }
   assert.equal(host.name, 'dsh-learn')
   assert.equal(typeof host.apply, 'function')

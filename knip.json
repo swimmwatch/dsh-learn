@@ -1,5 +1,19 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["src/host/index.ts", "src/client/index.ts"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "src/{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!",
+        "tests/fixtures/rpc/packages/rpc-fixture/src/client/index.ts",
+        "tests/fixtures/rpc/packages/rpc-fixture/src/host/index.ts",
+        "tests/fixtures/rpc/packages/rpc-fixture/src/host/types.ts"
+      ],
+      "ignoreUnresolved": ["../../lib/typert.remote-client.js"]
+    },
+    "packages/learn": {
+      "entry": ["src/host/index.ts", "src/host/types.ts", "src/client/index.ts"]
+    }
+  },
   "ignore": [".agents/**", ".scratch/**"]
 }
