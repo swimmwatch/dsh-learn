@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { fstatSync, fsync, openSync, renameSync } from 'node:fs'
 import {
+  appendFileSync,
+  fstatSync,
+  fsync,
+  openSync,
+  read,
+  renameSync,
+  writeFileSync,
+} from 'node:fs'
+import {
+  link,
   mkdir,
   mkdtemp,
   readdir,
@@ -28,6 +37,8 @@ import { nativeDomain } from '../../packages/learn/src/host/storage/native-domai
 import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
+import { readCourseFile } from '../../packages/learn/src/host/storage/read-course-file.ts'
+import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
@@ -699,13 +710,14 @@ const fileDisplay = {
 
 async function withLockedCourseFiles(
   run: (directory: OwnedDirectory, home: string, databasePath: string) => Promise<void>,
+  name = 'fixture',
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn файлы курса ')))
-  const dir = join(home, 'profiles', 'fixture')
+  const dir = join(home, 'profiles', name)
   try {
     await mkdir(dir, { recursive: true })
     let staging: Promise<void> | undefined
-    const identity = { home, dir, name: 'fixture' }
+    const identity = { home, dir, name }
     const contended = await acquireProfileStore(identity, (path, _, release, directory) => {
       staging = run(directory, home, path).finally(release)
     })
@@ -890,4 +902,115 @@ test('rejects course traversal and a directory linked outside the owned course',
     }
     await expect(readdir(foreign)).resolves.toEqual(['sentinel'])
     await expect(readFile(join(foreign, 'sentinel'), 'utf8')).resolves.toBe('keep')
+  }))
+
+const unavailableFile = (id: string, reason: string) => ({
+  outcome: { kind: 'content-unavailable', entity: 'file', id, reason },
+})
+
+async function stageForAccess(store: OwnedDirectory) {
+  const source = Readable.from([Buffer.from('éabc')])
+  const file = await stageCourseFile(store, courseId, source, fileDisplay)
+  const directory = join(store.path, 'course-files', courseId)
+  return { file, directory, path: join(directory, file.relativePath) }
+}
+
+test('reads exact whole and range bytes and checks the recorded size before reading a range', () =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path } = await stageForAccess(store)
+    const whole = readCourseFile(store, courseId, file)
+    await expect(whole).resolves.toEqual(Buffer.from([195, 169, 97, 98, 99]))
+    const readRange = () => readCourseFile(store, courseId, file, { offset: 1, length: 3 })
+    await expect(readRange()).resolves.toEqual(Buffer.from([169, 97, 98]))
+    appendFileSync(path, '!')
+    await expect(readRange()).rejects.toMatchObject(unavailableFile(file.fileId, 'altered'))
+    for (const offset of [-1, 0.5, 6]) {
+      const result = readCourseFile(store, courseId, file, { offset, length: 1 })
+      await expect(result).rejects.toThrow(RangeError)
+    }
+  }))
+
+test('removes only the owned file after the caller confirms current eligibility', () =>
+  withLockedCourseFiles(async (store, home) => {
+    const { file, directory } = await stageForAccess(store)
+    const source = join(home, 'исходный файл.txt')
+    await writeFile(source, 'source')
+    const candidate = { ...file, fileName: source }
+    expect(removeCourseFile(store, courseId, candidate, () => false)).toBe(false)
+    expect(removeCourseFile(store, courseId, candidate, () => true)).toBe(true)
+    await expect(readdir(directory)).resolves.toEqual([])
+    await expect(readFile(source, 'utf8')).resolves.toBe('source')
+  }))
+
+test('reports damage, failed I/O and missing content without returning file bytes', () =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path } = await stageForAccess(store)
+    const readWhole = () => readCourseFile(store, courseId, file)
+    const rejects = (reason: string) =>
+      expect(readWhole()).rejects.toMatchObject(unavailableFile(file.fileId, reason))
+    await writeFile(path, 'wrong')
+    await rejects('altered')
+    for (const [code, reason] of [
+      ['EACCES', 'unreadable'],
+      ['ENOENT', 'missing'],
+    ] as const) {
+      vi.mocked(openSync).mockImplementationOnce(() => {
+        throw Object.assign(new Error('Fixture open failure'), { code })
+      })
+      await rejects(reason)
+    }
+    await rm(path)
+    await rejects('missing')
+  }))
+
+test.each(['short read', 'growth', 'replacement'])('refuses partial bytes after file %s', (fault) =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path } = await stageForAccess(store)
+    if (fault === 'short read')
+      vi.mocked(read).mockImplementationOnce((...args: unknown[]) => {
+        const done = args[5]
+        assert(typeof done === 'function')
+        Reflect.apply(done, undefined, [null, 0, args[1]])
+      })
+    const pending = readCourseFile(store, courseId, file, { offset: 1, length: 3 })
+    if (fault === 'growth') appendFileSync(path, '!')
+    if (fault === 'replacement') {
+      renameSync(path, join(store.path, 'detached'))
+      writeFileSync(path, 'éabc')
+    }
+    await expect(pending).rejects.toMatchObject(unavailableFile(file.fileId, 'altered'))
+  }),
+)
+
+test('rejects escaped or mismatched placements and leaves external bytes untouched', () =>
+  withLockedCourseFiles(async (store, home) => {
+    const { file, directory, path } = await stageForAccess(store)
+    const sentinel = join(home, file.relativePath)
+    await writeFile(sentinel, 'éabc')
+    const refuses = async (
+      target: typeof file,
+      owner = target.courseId,
+      profile = store,
+      reason = 'unreadable',
+    ) => {
+      const expected = unavailableFile(target.fileId, reason)
+      await expect(readCourseFile(profile, owner, target)).rejects.toMatchObject(expected)
+      const remove = () => removeCourseFile(profile, owner, target, () => true)
+      expect(remove).toThrow(expect.objectContaining(expected))
+    }
+    await refuses({ ...file, relativePath: `../../../${file.relativePath}` })
+    await refuses({ ...file, relativePath: `..\\..\\${file.relativePath}` })
+    await refuses({ ...file, courseId: 'invalid' })
+    await refuses(file, otherCourse)
+    await withLockedCourseFiles(
+      (otherStore) => refuses(file, courseId, otherStore, 'missing'),
+      'another profile',
+    )
+    await rm(path)
+    await link(sentinel, path)
+    await refuses(file)
+    await rm(directory, { recursive: true })
+    await symlink(home, directory, 'junction')
+    await refuses(file)
+    await expect(readFile(sentinel, 'utf8')).resolves.toBe('éabc')
   }))

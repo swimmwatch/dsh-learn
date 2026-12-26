@@ -10,9 +10,10 @@ import {
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
-const ROOT_NAME = 'course-files'
+export const ROOT_NAME = 'course-files'
 const TEMPORARY_SUFFIX = '.tmp'
 const FINAL_SUFFIX = '.blob'
+export const finalCourseFileName = (fileId: string) => `${fileId}${FINAL_SUFFIX}`
 export const COURSE_FILE_PLACEMENTS = [
   `${ROOT_NAME}/<course-id>/<file-id>${TEMPORARY_SUFFIX}`,
   `${ROOT_NAME}/<course-id>/<file-id>${FINAL_SUFFIX}`,
@@ -29,7 +30,7 @@ export function ownedCoursePath(store: OwnedDirectory, courseId: string) {
   const course = ownedChild(root, courseId)
   const fileId = randomUUID()
   const temporary = join(course.path, `${fileId}${TEMPORARY_SUFFIX}`)
-  const relativePath = `${fileId}${FINAL_SUFFIX}`
+  const relativePath = finalCourseFileName(fileId)
   const ownTemporary = (expected: BigIntStats) => {
     course.verify()
     const current = identityAt(temporary)

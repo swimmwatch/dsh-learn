@@ -6,7 +6,7 @@ type StoreFailure =
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | {
       kind: 'content-unavailable'
-      reason: 'record-damaged' | 'record-newer'
+      reason: 'record-damaged' | 'record-newer' | 'missing' | 'altered' | 'unreadable'
       entity: EntityKind
       id: string
     }
