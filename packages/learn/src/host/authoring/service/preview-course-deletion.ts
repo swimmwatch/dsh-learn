@@ -29,7 +29,7 @@ export type DeletionRefusal =
   | { kind: 'course-not-found'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
 
-type ProvenCourse = { readonly links: readonly CourseLink[] } & (
+export type ProvenCourse = { readonly links: readonly CourseLink[] } & (
   | { kind: 'readable'; scope: CourseDeletionScope; title: string; changeNumber: number }
   | { kind: 'damaged'; scope: CourseDeletionScope & { authorityChecksum: string } }
 )

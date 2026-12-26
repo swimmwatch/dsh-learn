@@ -16,7 +16,11 @@ import {
   recordId,
 } from '../../storage/record-formats.ts'
 import { readStoreGeneration } from '../../storage/store-state.ts'
-import type { CourseDeletionScope, DeletionRefusal } from '../service/preview-course-deletion.ts'
+import type {
+  CourseDeletionScope,
+  DeletionRefusal,
+  ProvenCourse,
+} from '../service/preview-course-deletion.ts'
 import { parseConfirmationRecord, parseConversationLinkRecord } from './course-agent-records.ts'
 import { inspectPublicationInventory } from './publication-inventory.ts'
 
@@ -296,7 +300,7 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
       const state = readState(courseId)
       return 'scope' in state ? capture(courseId, state) : state
     },
-    previewEvidence(courseId: string) {
+    previewEvidence(courseId: string): ProvenCourse | DeletionRefusal {
       const state = readState(courseId)
       if (!('scope' in state)) return state
       const { course, scope, authority } = state
