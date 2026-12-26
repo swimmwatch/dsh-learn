@@ -44,12 +44,11 @@ export function createCourseFileRepository(
   writer: ReturnType<typeof createRecordWriter>,
 ) {
   return {
-    async confirm(data: CourseFileRecord) {
+    confirm(data: CourseFileRecord, signal?: AbortSignal) {
       const { courseId, fileId } = data
       const key = courseFileKey(courseId, fileId)
       const value = { v: courseFileContract.version, owner: courseId, data }
-      // With no cancellation signal, the guarded writer either acknowledges or throws.
-      await writer.write({ table, key, courseId, value, contract: courseFileContract })
+      return writer.write({ table, key, courseId, value, contract: courseFileContract, signal })
     },
     read(courseId: string, fileId: string) {
       const key = courseFileKey(courseId, fileId)

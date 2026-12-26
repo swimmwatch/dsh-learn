@@ -40,7 +40,7 @@ export function createStoredText(
 ) {
   const files = createCourseFileRepository(directory, writer)
   return {
-    async write(courseId: string, text: string): Promise<StoredText> {
+    async write(courseId: string, text: string, signal?: AbortSignal): Promise<StoredText> {
       const { length, excerpt } = measure(text)
       if (length <= INLINE_CODE_POINT_LIMIT) return { kind: 'inline', text }
       // In Unicode mode, only unpaired surrogate code points match this range.
@@ -48,7 +48,7 @@ export function createStoredText(
       writer.requireCourseMutation(courseId)
       const source = Readable.from([Buffer.from(text, 'utf8')])
       const file = await stageCourseFile(directory, courseId, source, textDisplay)
-      await files.confirm(file)
+      if (!(await files.confirm(file, signal))) signal?.throwIfAborted()
       return { kind: 'file', fileId: file.fileId, length, checksum: file.checksum, excerpt }
     },
     async read(courseId: string, value: StoredText): Promise<string> {

@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,7 +6,9 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { ChangeCourse } from '../../packages/learn/src/host/authoring/service/change-course.ts'
+import { publishCourseContent } from '../../packages/learn/src/host/authoring/service/publish-course-content.ts'
 import { createAuthoredCoursePublication } from '../../packages/learn/src/host/authoring/storage/authored-course-publication.ts'
+import { checkAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/check-authored-course.ts'
 import {
   bindCourseChanges,
   bindPlanVersions,
@@ -258,12 +261,14 @@ test('prepares hidden native dependents without replacing occupied versions', as
   const open = await temporaryDatabase(onTestFinished)
   const id = courseId
   const moduleId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
-  const initial = courseRow(id, 'Geometry', 0)
+  const initial = before
   const text = '🪐'.repeat(2001)
   const reserved = { v: 1, owner: id, data: {} }
+  const interrupted = changeRow(id, 3, 'Interrupted')
   await open(async (store, context, directory) => {
     await store.table('courses').put(id, initial)
     await store.table('courses').put(otherId, other)
+    await store.table('course_changes').put(`${id}/1`, prior)
     await store.table('plan_versions').put(`${id}/7`, reserved)
     await store.table('compositions').put(`${id}/${moduleId}/8`, reserved)
     await store
@@ -276,7 +281,20 @@ test('prepares hidden native dependents without replacing occupied versions', as
       bindPlanVersions(store, ignore).course(course),
       ...bindReadingCourseRecords(store, ignore).map((reader) => reader.course(course)),
     ])
-    const files = createStoredText(captureDirectory(directory), writer)
+    let cancelDuringStaging: AbortController | undefined
+    const staging: { failure?: Error } = {}
+    const owned = captureDirectory(directory)
+    const files = createStoredText(
+      {
+        ...owned,
+        verify() {
+          owned.verify()
+          if (staging.failure) throw staging.failure
+          cancelDuringStaging?.abort()
+        },
+      },
+      writer,
+    )
     const prepare = createAuthoredCoursePublication(
       writer,
       files,
@@ -325,6 +343,7 @@ test('prepares hidden native dependents without replacing occupied versions', as
         planVersion: 8,
         moduleId,
         compositionNumber: 9,
+        stepVersion: 10,
       })
       const order = ['course_files', 'step_contents', 'plan_versions', 'compositions']
       expect(rows).toEqual(order.map((table) => [table, initial]))
@@ -341,6 +360,130 @@ test('prepares hidden native dependents without replacing occupied versions', as
           unsubscribe()
         }
       }
+      const metadata = [...store.table('course_files').entries()]
+      cancelDuringStaging = new AbortController()
+      await expect(
+        queue.within(id, (signal) => prepare(input, signal), cancelDuringStaging.signal),
+      ).resolves.toBeUndefined()
+      expect(cancelDuringStaging.signal.aborted).toBe(true)
+      expect([...store.table('course_files').entries()]).toEqual(metadata)
+      cancelDuringStaging = undefined
+
+      let eligible = false
+      let available = true
+      let handoffs = 0
+      type Prepared = NonNullable<Awaited<ReturnType<typeof prepare>>>
+      const disturbance: { run?: (prepared: Prepared) => Promise<unknown> } = {}
+      const gate = createCoursePublication(
+        writer,
+        { canChangeCourse: () => eligible },
+        () => available,
+      )
+      const admission = checkAuthoredCourse(
+        writer,
+        gate,
+        async (request, signal) => {
+          const prepared = await prepare(request, signal)
+          if (prepared) await disturbance.run?.(prepared)
+          return prepared
+        },
+        files,
+      )
+      const publish = publishCourseContent(admission, queue, ({ course, prepared }) => {
+        handoffs++
+        expect(course).toEqual(initial.data)
+        expect(prepared.moduleId).toBe(moduleId)
+        expect(store.table('courses').get(id)).toEqual(initial)
+        return Promise.resolve()
+      })
+      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      eligible = true
+      const closing = queue.within(id, () => {
+        available = false
+        return Promise.resolve()
+      })
+      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await closing
+      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      available = true
+      for (const absent of ['invalid-uuid', moduleId])
+        await expect(publish({ ...input, courseId: absent })).resolves.toEqual({
+          kind: 'unavailable',
+        })
+      await store.table('courses').put(id, { ...initial, data: {} })
+      await expect(publish(input)).rejects.toMatchObject({ outcome: { reason: 'record-damaged' } })
+      await store.table('courses').put(id, courseRow(id, 'Geometry', Number.MAX_SAFE_INTEGER))
+      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await store.table('courses').put(id, initial)
+      await expect(publish(input, AbortSignal.abort())).resolves.toEqual({ kind: 'cancelled' })
+      cancelDuringStaging = new AbortController()
+      await expect(publish(input, cancelDuringStaging.signal)).resolves.toEqual({
+        kind: 'cancelled',
+      })
+      cancelDuringStaging = undefined
+      staging.failure = new Error('Owned directory proof failed')
+      await expect(publish(input)).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason: 'backend-error' },
+      })
+      delete staging.failure
+      await expect(publish({ ...input, expectedBasis: 0 })).resolves.toEqual({
+        kind: 'course-changed',
+      })
+      await store.table('course_changes').put(`${id}/3`, interrupted)
+      await expect(publish(input)).resolves.toEqual({ kind: 'interrupted-number' })
+      expect(store.table('course_changes').get(`${id}/3`)).toEqual(interrupted)
+      expect(handoffs).toBe(0)
+      expect([...store.table('course_files').entries()]).toEqual(metadata)
+      await store.table('course_changes').delete(`${id}/3`)
+      await expect(publish(input)).resolves.toBeUndefined()
+      expect(handoffs).toBe(1)
+      const knownFiles = new Set([...store.table('course_files').entries()].map(([key]) => key))
+      disturbance.run = () => {
+        const key = [...store.table('course_files').entries()].find(
+          ([key]) => !knownFiles.has(key),
+        )?.[0]
+        const fileId = key?.split('/')[1]
+        if (!fileId) throw new Error('Missing prepared file in fixture')
+        rmSync(join(directory, 'course-files', id, `${fileId}.blob`))
+        return Promise.resolve()
+      }
+      await expect(publish(input)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'file', reason: 'missing' },
+      })
+      disturbance.run = (prepared) =>
+        store.table('plan_versions').delete(`${id}/${String(prepared.planVersion)}`)
+      await expect(publish(input)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'plan-version', reason: 'record-damaged' },
+      })
+      disturbance.run = ({ planVersion }) =>
+        store.table('plan_versions').put(`${id}/${String(planVersion)}`, {
+          ...reserved,
+          data: {
+            ...input.plan,
+            summary: null,
+            limitations: ['Unexpected'],
+            courseId: id,
+            planVersion,
+            createdAt,
+          },
+        })
+      await expect(publish(input)).rejects.toMatchObject({ outcome: { reason: 'record-damaged' } })
+      disturbance.run = ({ stepVersion }) => {
+        const key = `${id}/${moduleId}/${String(stepVersion)}/0`
+        const row = envelopeSchema.parse(store.table('step_contents').get(key))
+        const content = parseStepContentRecord(key, row.data)
+        const block = content?.blocks[0]
+        if (!block) throw new Error('Missing authored step fixture')
+        return store.table('step_contents').put(key, {
+          ...row,
+          data: { ...content, blocks: [block, { ...block, blockId: 'extra' }] },
+        })
+      }
+      await expect(publish(input)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
+      })
+      expect(handoffs).toBe(1)
+      await store.table('course_changes').put(`${id}/3`, interrupted)
     } finally {
       stop()
       await queue.dispose()
@@ -349,6 +492,9 @@ test('prepares hidden native dependents without replacing occupied versions', as
   await open(async (store, _, directory) => {
     expect(store.table('courses').get(otherId)).toEqual(other)
     expect(store.table('courses').get(id)).toEqual(initial)
+    expect(store.table('course_changes').get(`${id}/1`)).toEqual(prior)
+    expect(store.table('course_changes').get(`${id}/3`)).toEqual(interrupted)
+    expect(store.table('course_changes').get(`${id}/2`)).toBeUndefined()
     expect(store.table('plan_versions').get(`${id}/7`)).toEqual(reserved)
     expect(store.table('compositions').get(`${id}/${moduleId}/8`)).toEqual(reserved)
     expect(store.table('plan_versions').get(`${id}/8`)).toMatchObject({

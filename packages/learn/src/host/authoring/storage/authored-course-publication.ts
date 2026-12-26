@@ -53,12 +53,16 @@ export function createAuthoredCoursePublication(
       const row = classifyRecord<{ courseId: string }>(key, value, contract)
       assert(row.kind === 'readable', 'Invalid authored course dependents')
     }
-    const text = await files.write(courseId, admitted.text)
+    const text = await files.write(courseId, admitted.text, signal).catch((error: unknown) => {
+      if (!signal.aborted || error !== signal.reason) throw error
+      return undefined
+    })
+    if (!text) return
     const stepVersion = await steps.prepare({ courseId, stepId, text, createdAt }, signal)
     if (stepVersion === undefined) return
     for (const row of authoredCourseRecords(admitted, { ...versions, stepVersion })) {
       if (!(await writer.write<{ courseId: string }>({ ...row, courseId, signal }))) return
     }
-    return { planVersion, moduleId, compositionNumber }
+    return { planVersion, moduleId, compositionNumber, stepVersion }
   }
 }
