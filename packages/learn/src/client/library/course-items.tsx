@@ -1,4 +1,4 @@
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
 
 import type { Translate } from '../host-types.ts'
@@ -11,6 +11,7 @@ interface CourseItemsProps {
   unreadable: readonly CourseListPage['unreadable'][number][]
   /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
   recentItems?: readonly Item[]
+  onOpen: (item: Item) => void
   t: Translate
 }
 
@@ -68,7 +69,23 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   )
 }
 
-function CourseRow({ item, compact, t }: { item: Item; compact: boolean; t: Translate }) {
+type CourseEntryProps = Pick<CourseItemsProps, 'onOpen' | 't'> & { item: Item }
+
+function CourseTitleButton({ item, onOpen }: Omit<CourseEntryProps, 't'>) {
+  return (
+    <Button
+      className="dsh-learn-course-title-button"
+      type="button"
+      onClick={() => {
+        onOpen(item)
+      }}
+    >
+      {item.title}
+    </Button>
+  )
+}
+
+function CourseRow({ item, compact, t, onOpen }: CourseEntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
     <li
@@ -78,7 +95,9 @@ function CourseRow({ item, compact, t }: { item: Item; compact: boolean; t: Tran
     >
       <div className="dsh-learn-course-item-heading">
         <CourseIcon icon={item.icon} />
-        <Title className="dsh-learn-course-title">{item.title}</Title>
+        <Title className="dsh-learn-course-title">
+          <CourseTitleButton item={item} onOpen={onOpen} />
+        </Title>
       </div>
       <CourseFacts item={item} t={t} />
       {!compact && (
@@ -90,13 +109,15 @@ function CourseRow({ item, compact, t }: { item: Item; compact: boolean; t: Tran
   )
 }
 
-function RecentCard({ item, t }: { item: Item; t: Translate }) {
+function RecentCard({ item, t, onOpen }: CourseEntryProps) {
   const current = item.currentLesson
   const nextLessonTitle = current?.nextLessonTitle
   return (
     <li className="dsh-learn-course-card">
       <div className="dsh-learn-course-item-heading">
-        <h3 className="dsh-learn-course-title">{item.title}</h3>
+        <h3 className="dsh-learn-course-title">
+          <CourseTitleButton item={item} onOpen={onOpen} />
+        </h3>
         <CourseIcon icon={item.icon} />
       </div>
       {current && (
@@ -125,9 +146,10 @@ function RecentCard({ item, t }: { item: Item; t: Translate }) {
  * @param props.unreadable - Unreadable course summaries, separate from the page items.
  * @param props.recentItems - My Learning cards, up to two, omitted for other views.
  * @param props.t - Translator bound to the shared Client locale namespace.
- * @returns The read-only course entries.
+ * @param props.onOpen - Open the course by its title.
+ * @returns The course entries.
  */
-export function CourseItems({ items, unreadable, recentItems, t }: CourseItemsProps) {
+export function CourseItems({ items, unreadable, recentItems, onOpen, t }: CourseItemsProps) {
   const learning = recentItems !== undefined
   const rowsLabel = t(learning ? 'libraryCourseLearningNow' : 'libraryCourseRows')
   return (
@@ -136,7 +158,7 @@ export function CourseItems({ items, unreadable, recentItems, t }: CourseItemsPr
       {recentItems && recentItems.length > 0 && (
         <ul className="dsh-learn-course-cards" role="list" aria-label={t('libraryCourseRecent')}>
           {recentItems.map((item) => (
-            <RecentCard key={item.courseId} item={item} t={t} />
+            <RecentCard key={item.courseId} item={item} onOpen={onOpen} t={t} />
           ))}
         </ul>
       )}
@@ -145,7 +167,7 @@ export function CourseItems({ items, unreadable, recentItems, t }: CourseItemsPr
           {learning && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
           <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
             {items.map((item) => (
-              <CourseRow key={item.courseId} item={item} compact={learning} t={t} />
+              <CourseRow key={item.courseId} item={item} compact={learning} onOpen={onOpen} t={t} />
             ))}
           </ul>
         </>

@@ -23,11 +23,17 @@ function fixture() {
   const page = document.implementation.createHTMLDocument()
   let hidden = false
   Object.defineProperty(page, 'hidden', { get: () => hidden })
-  const library = new LibraryWindow((request, signal) => {
-    const pending = Promise.withResolvers<ListReply>()
-    requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
-    return pending.promise
-  }, page)
+  const library = new LibraryWindow(
+    (request, signal) => {
+      const pending = Promise.withResolvers<ListReply>()
+      requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
+      return pending.promise
+    },
+    page,
+    () => {
+      throw new Error('Unexpected program read')
+    },
+  )
   disposals.push(() => {
     library.dispose()
   })

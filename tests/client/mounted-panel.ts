@@ -1,9 +1,14 @@
 import { expect } from 'vitest'
 
-import type { ClientContext, ListReply } from '../../packages/learn/src/client/host-types.ts'
+import type {
+  ClientContext,
+  ListReply,
+  ProgramReply,
+} from '../../packages/learn/src/client/host-types.ts'
 import type { apply } from '../../packages/learn/src/client/index.ts'
 import type {
   CourseListPage,
+  GetProgramRequest,
   ListCoursesRequest,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
@@ -14,9 +19,18 @@ type Remote = ClientContext['remote']
 type ListResponse = ListReply | Promise<ListReply>
 type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
 
-function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => ListResponse)) {
+type ProgramRead = (
+  request: GetProgramRequest,
+  signal: AbortSignal,
+) => ProgramReply | Promise<ProgramReply>
+
+function standInRemote(
+  reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
+  program: ProgramRead,
+) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
+  const programRequests: GetProgramRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
   let pendingFrame = firstFrame
@@ -51,6 +65,11 @@ function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => L
     }),
   }
   const methods = {
+    getProgram: (request: GetProgramRequest, signal: AbortSignal) => {
+      calls.push('program')
+      programRequests.push(request)
+      return Promise.resolve(program(request, signal))
+    },
     listCourses: (request: ListCoursesRequest) => {
       calls.push('list')
       requests.push(request)
@@ -72,7 +91,7 @@ function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => L
     pendingFrame.resolve({ value, next: next.promise })
     pendingFrame = next
   }
-  return { remote, calls, requests, rawRequests, methods, open }
+  return { remote, calls, requests, programRequests, rawRequests, methods, open }
 }
 
 export const normalPage: CourseListPage = {
@@ -116,6 +135,7 @@ export const noRecentItems: ListReply = {
  * @param applyClient - Source or installed-format Client entry.
  * @param language - Locale selected by the fake service.
  * @param reply - Typed response or request-dependent reply from the fake Remote.
+ * @param program - Program reply at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -123,8 +143,11 @@ export async function mountPlugin(
   language: string,
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse) = (request) =>
     request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
+  program: ProgramRead = () => {
+    throw new Error('Unexpected program read')
+  },
 ) {
-  const standIn = standInRemote(reply)
+  const standIn = standInRemote(reply, program)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []

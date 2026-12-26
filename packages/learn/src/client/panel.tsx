@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
-import { CourseItems } from './library/course-items.tsx'
+import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
 import { LibraryListState } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { useCourseList } from './library/use-course-list.ts'
@@ -9,6 +9,7 @@ import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
+import { ProgramPage } from './reading/program-page.tsx'
 
 const panelStyle = {
   padding: '16px',
@@ -40,10 +41,22 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       showLoading,
       libraryEmpty,
       recentItems,
+      program,
+      primaryCopy,
     } = useCourseList(library, visible)
     const { view, search } = selection
+    const pane = useRef<HTMLElement>(null)
+    const route = program?.target
+      ? `lesson:${program.target.lesson.lessonId}`
+      : program?.course.courseId
+    const previousRoute = useRef(route)
+    useEffect(() => {
+      if (previousRoute.current !== route && primaryCopy) pane.current?.querySelector('h2')?.focus()
+      previousRoute.current = route
+    }, [route, primaryCopy])
     return (
       <section
+        ref={pane}
         className="dsh-learn-library"
         style={panelStyle}
         aria-label={t('libraryTitle')}
@@ -51,60 +64,82 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
-        <div className="dsh-learn-layout">
-          <LibraryNavigation
+        {program ? (
+          <ProgramPage
             t={t}
-            view={view}
-            onSelect={(next) => {
-              library.setView(next)
+            route={program}
+            bookIcon={<LibraryBookIcon />}
+            showLoading={primaryCopy}
+            onReturn={() => {
+              library.returnToLearning()
+            }}
+            onLesson={(moduleId, lessonId) => {
+              library.selectLesson(moduleId, lessonId)
+            }}
+            onRetry={() => {
+              pane.current?.querySelector('h2')?.focus()
+              library.retryProgram()
             }}
           />
-          <div className="dsh-learn-view-content">
-            <LibraryViewHeader
+        ) : (
+          <div className="dsh-learn-layout">
+            <LibraryNavigation
               t={t}
               view={view}
-              total={result.kind === 'ready' ? result.page.total : undefined}
-              search={search}
-              onSearch={(query) => {
-                library.setSearch(query)
+              onSelect={(next) => {
+                library.setView(next)
               }}
             />
-            <div data-dsh-learn-list={result.kind}>
-              <LibraryListState
+            <div className="dsh-learn-view-content">
+              <LibraryViewHeader
                 t={t}
-                effectiveQuery={effectiveQuery}
-                result={result}
-                readIntent={readIntent}
-                showLoading={showLoading}
-                libraryEmpty={libraryEmpty}
-                onRetry={() => {
-                  library.retry()
+                view={view}
+                total={result.kind === 'ready' ? result.page.total : undefined}
+                search={search}
+                onSearch={(query) => {
+                  library.setSearch(query)
                 }}
-                onClearSearch={() => {
-                  library.setSearch('')
-                }}
-              >
-                {result.kind === 'ready' && (
-                  <>
-                    <CourseItems
-                      t={t}
-                      items={result.page.items}
-                      unreadable={result.page.unreadable}
-                      {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
-                    />
-                    <LibraryPager
-                      t={t}
-                      page={result.page}
-                      onPage={(offset) => {
-                        library.setOffset(offset)
-                      }}
-                    />
-                  </>
-                )}
-              </LibraryListState>
+              />
+              <div data-dsh-learn-list={result.kind}>
+                <LibraryListState
+                  t={t}
+                  effectiveQuery={effectiveQuery}
+                  result={result}
+                  readIntent={readIntent}
+                  showLoading={showLoading}
+                  libraryEmpty={libraryEmpty}
+                  onRetry={() => {
+                    library.retry()
+                  }}
+                  onClearSearch={() => {
+                    library.setSearch('')
+                  }}
+                >
+                  {result.kind === 'ready' && (
+                    <>
+                      <CourseItems
+                        t={t}
+                        items={result.page.items}
+                        unreadable={result.page.unreadable}
+                        onOpen={(course) => {
+                          library.openProgram(course)
+                        }}
+                        {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
+                      />
+                      <LibraryPager
+                        t={t}
+                        page={result.page}
+                        onPage={(offset) => {
+                          library.setOffset(offset)
+                        }}
+                      />
+                    </>
+                  )}
+                </LibraryListState>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </section>
     )
   }

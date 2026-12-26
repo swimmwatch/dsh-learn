@@ -2,7 +2,8 @@ import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
-import type { LibraryRemote } from '../host-types.ts'
+import type { LibraryRemote, ProgramRemote } from '../host-types.ts'
+import { type CourseSummary, loadProgram, type ProgramRoute } from '../reading/index.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
@@ -27,6 +28,8 @@ type ListResult = LoadResult | { readonly kind: 'loading' }
 
 type Snapshot = {
   readonly selection: Selection
+  readonly program: ProgramRoute | null
+  readonly outline: { readonly beside: boolean; readonly overlay: boolean }
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
@@ -87,6 +90,8 @@ export class LibraryWindow {
   readonly #visibleCopies = new Set<object>()
   #snapshot: Snapshot = {
     selection: { view: learningView, search: '', offset: 0, courseId: null },
+    program: null,
+    outline: { beside: true, overlay: false },
     result: { kind: 'loading' },
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
@@ -102,15 +107,22 @@ export class LibraryWindow {
   #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
+  #programRead: AbortController | undefined
 
-  constructor(listCourses: LibraryRemote['listCourses'], page: Document) {
+  constructor(
+    listCourses: LibraryRemote['listCourses'],
+    page: Document,
+    getProgram: ProgramRemote['getProgram'],
+  ) {
     this.#read = listCourses
+    this.#getProgram = getProgram
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
   }
 
   readonly #read: LibraryRemote['listCourses']
+  readonly #getProgram: ProgramRemote['getProgram']
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -156,6 +168,77 @@ export class LibraryWindow {
     this.#publish({ selection: { ...this.#snapshot.selection, courseId } })
   }
 
+  /** @param course - Known summary of the selected library course. */
+  openProgram(course: CourseSummary): void {
+    this.#cancelProgramRead()
+    const abort = new AbortController()
+    this.#programRead = abort
+    this.#publish({
+      selection: { ...this.#snapshot.selection, courseId: course.courseId },
+      program: { course, result: { kind: 'loading' }, target: null, explainDiagnostic: false },
+    })
+    void this.#loadProgram(course, abort)
+  }
+
+  returnToLearning(): void {
+    this.#cancelProgramRead()
+    this.#publish({
+      program: null,
+      outline: { ...this.#snapshot.outline, overlay: false },
+      selection: { ...this.#snapshot.selection, courseId: null },
+    })
+    this.setView(learningView)
+  }
+
+  retryProgram(): void {
+    const route = this.#snapshot.program
+    if (route?.result.kind === 'retryable') this.openProgram(route.course)
+  }
+
+  /**
+   * @param moduleId - Stable module identity.
+   * @param lessonId - Stable lesson identity; never a displayed ordinal.
+   */
+  selectLesson(moduleId: string, lessonId: string): void {
+    const { program: route, outline } = this.#snapshot
+    if (route?.result.kind !== 'ready') return
+    const module = route.result.program.modules.find((entry) => entry.moduleId === moduleId)
+    if (module?.readiness !== 'prepared') return
+    const lesson = module.lessons.find((entry) => entry.lessonId === lessonId)
+    if (!lesson) return
+    if (route.result.program.awaitingDiagnostic) {
+      this.#publish({ program: { ...route, explainDiagnostic: true } })
+      return
+    }
+    const first = lesson.steps[0]
+    if (!first) return
+    this.#publish({
+      program: {
+        ...route,
+        target: { moduleId, lesson, stepId: first.stepId },
+        explainDiagnostic: false,
+      },
+      outline: { ...outline, overlay: false },
+    })
+  }
+
+  /** @param stepId - A marker of the lesson held in the current reading frame. */
+  selectStep(stepId: string): void {
+    const route = this.#snapshot.program
+    if (!route?.target) return
+    const { target } = route
+    if (!target.lesson.steps.some((step) => step.stepId === stepId)) return
+    this.#publish({ program: { ...route, target: { ...target, stepId } } })
+  }
+
+  /**
+   * @param layout - Beside-step preference or transient overlay, never persisted.
+   * @param open - Whether to show this form of the outline.
+   */
+  setOutlineOpen(layout: 'beside' | 'overlay', open: boolean): void {
+    this.#publish({ outline: { ...this.#snapshot.outline, [layout]: open } })
+  }
+
   retry(): void {
     if (this.#snapshot.result.kind === 'failed') this.#invalidate()
   }
@@ -194,6 +277,7 @@ export class LibraryWindow {
     this.#opened = false
     this.#cancelRead()
     this.#cancelRecent()
+    this.#cancelProgramRead()
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
@@ -280,6 +364,18 @@ export class LibraryWindow {
   #cancelRecent(): void {
     this.#recentRead?.abort()
     this.#recentRead = undefined
+  }
+
+  #cancelProgramRead(): void {
+    this.#programRead?.abort()
+    this.#programRead = undefined
+  }
+
+  async #loadProgram(course: CourseSummary, abort: AbortController): Promise<void> {
+    const result = await loadProgram(this.#getProgram, { courseId: course.courseId }, abort.signal)
+    if (this.#programRead !== abort) return
+    this.#programRead = undefined
+    this.#publish({ program: { course, result, target: null, explainDiagnostic: false } })
   }
 
   #readIfVisible(): void {
