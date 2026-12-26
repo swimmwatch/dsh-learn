@@ -2,7 +2,7 @@
 
 **Stage:** Stage 3: exercises, scores and attempts
 
-**Blocked by:** 16, 21
+**Blocked by:** 16, 21, 66
 
 **Issue:** #38
 
@@ -138,6 +138,7 @@ Full descriptions, the source of truth: [`listAttempts`](../../../docs/contracts
 
 ## Dependencies
 
+- Blocking: [Accept milestone 3: an own course from own materials](66-accept-own-course.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Answer single and multiple choice exercises](21-choice-exercises.md) supplies accepted submissions, results with a number, the held place and the states of the form.
 - Blocking: [Build a personal plan from the learner's sources](16-plan-from-sources.md) supplies the first rules of a course and the confirmation of a stored proposal.
 - Related, not blocking: [Get help from the AI teacher in the chat](20-teacher-help.md) uses the attempts in an answer.

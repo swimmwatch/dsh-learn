@@ -83,7 +83,7 @@ The behaviour is set by the named rules. Ask only about the look, in the Task th
 - The row «Без пары» in matching (MATCH-10, Task 22).
 - The label that an open work was judged by the agent, and the recipient shown before the first submission (OPEN-33, OPEN-36, Task 27).
 - Practice switched off, in words other than a failure (UNAV-09, Task 33).
-- Sorting, table, fill-in-the-gaps and Parsons exercises (Task 23), formulas and generated conditions (Task 58): sheets C-16 and, for Parsons, C-12 only. Their full boards are drawn in Penpot before the two Tasks start (owner, 2026-12-24).
+- Sorting, table, fill-in-the-gaps and Parsons exercises (Task 23), formulas and generated conditions (Task 58): sheets C-16 and, for Parsons, C-12 only. The frame and the states follow the full boards of the numeric and matching exercises; no further boards are drawn before (owner, 2026-12-26).
 - Data, SQL and HTML/CSS exercises (Tasks 36, 51 and 52): sheet C-12 only.
 - Slides and interactive illustrations (MEDIA, Task 50): sheet C-15 only.
 - The place of the menu «Цитировать» (scenario 20, Task 41): sheets C-07 and C-08 only.

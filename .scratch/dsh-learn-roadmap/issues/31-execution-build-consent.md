@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 14, 63
+**Blocked by:** 14, 63, 67
 
 **Issue:** #51
 
@@ -137,6 +137,7 @@ Full descriptions, the source of truth: [`learn_environment_change:install`](../
 
 ## Dependencies
 
+- Blocking: [Accept milestone 4: exercises, attempts and points](67-accept-exercises.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Stop testing Docker on the learner's computer](63-no-restriction-check-on-computers.md) leaves the execution server of [Task 56](56-closed-container.md) in its final form: the restricted container, three checked profiles with their control runs, and `putChange` without `verify`. It also removes the self-check from this description.
 - Inherited: [Close the open questions of the execution server](03-execution-server-design.md) supplies the installer, the support matrix and the numbers.
 - Blocking: [Onboard a new course in the chat](14-onboarding-profile.md) supplies the question, the stored choice and `learn_profile_read:practice`. This Task reads the choice and does not ask again in every course.

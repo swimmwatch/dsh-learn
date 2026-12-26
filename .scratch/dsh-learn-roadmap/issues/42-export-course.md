@@ -2,7 +2,7 @@
 
 **Stage:** Stage 6: export, import, quoting and the rest
 
-**Blocked by:** 17
+**Blocked by:** 17, 68
 
 **Issue:** #67
 
@@ -142,6 +142,7 @@ Full descriptions, the source of truth: [`learn_preview:export`](../../../docs/c
 
 ## Dependencies
 
+- Blocking: [Accept milestone 5: code and large materials](68-accept-code-large.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies prepared modules with their compositions, checks and the state that says which are missing.
 - Inherited through it: [Decide how course content and learning state are stored](02-course-storage-design.md) for the border between content and personal history, [Build the course knowledge base and search it](47-course-knowledge-base.md) for the record of long operations, [Add course materials in the chat and see what was read](48-add-materials.md) for the decision about a source.
 - Related, not blocking: [Import a course](43-import-course.md) reads the archive; both agree on the format.

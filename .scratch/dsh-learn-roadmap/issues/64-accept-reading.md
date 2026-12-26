@@ -1,0 +1,83 @@
+# 64: Accept milestone 1: open and read a course
+
+**Stage:** Milestone 1: acceptance by the owner
+
+**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 13, 45, 54, 56, 60, 61, 63
+
+**Issue:** #100
+
+**Status:** needs-triage
+
+**Route:** acceptance ([steps](../../../docs/agents/acceptance.md)).
+
+**Sources:** the Tasks of this milestone in the [map](../map.md#order-of-work); [milestones and acceptance](../../../docs/agents/acceptance.md); [WORKFLOW.md](../../../WORKFLOW.md#milestones-and-acceptance)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Tickets:** none planned; one per confirmed correction.
+
+## Context
+
+All Tasks of milestone 1 are merged. The owner has not tried them together yet, and the next milestone builds on them.
+
+## Goal
+
+The owner opens a sample course, reads it in the panel and manages it from the chat.
+
+## Scope
+
+- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
+- **Not visible yet:** Tasks 56, 60 and 63 work inside and show nothing yet. Marks, exercises and own courses come with milestone 2.
+- **For the next milestone the owner is asked for:** Links, files with text and a topic for an own course that the owner really wants to learn.
+
+## Business logic
+
+The script. Dot adapts it to what was really merged, keeps at most ten steps and sends it in Russian.
+
+| Step | The owner does | He should see | Tasks |
+| --- | --- | --- | --- |
+| 1 | Open the DSH Learn tab. Go through the four sections, search for a course, turn a page | The sample courses stand in the right sections, and the search finds them | [05](05-course-library.md) |
+| 2 | Open «О курсе» of one course and go back | Content, prepared part and own standing; the same place in the list afterwards | [06](06-course-about.md) |
+| 3 | Open the course and jump between lessons and modules in any order | Nothing has to be finished first; a module that is not prepared says so | [07](07-course-program.md) |
+| 4 | Read a text step with code and an image, open a source, press «Следующий шаг» | The text is readable at the usual width of the panel, the source opens at the right place | [08](08-text-step.md) |
+| 5 | In a new chat ask for the course by a part of its name and let the agent describe it | The agent finds it, or asks when two fit | [13](13-agent-course-tools.md) |
+| 6 | Ask to rename the course | The open panel shows the new title | [13](13-agent-course-tools.md) |
+| 7 | Ask to delete another sample course, refuse once, then agree with the button | After the refusal nothing changed; after the button only this course is gone | [13](13-agent-course-tools.md) |
+
+**Questions to the owner:**
+
+- Is it clear at first sight where to begin and where one stands?
+- Are text size and density right for longer reading?
+- Does the agent speak about a course the way the owner expects?
+
+## Data
+
+None of its own. Remarks go under `## Remarks` in this file, in the words of the owner, each with its decision and place.
+
+## Contract
+
+This Task owns no operation.
+
+## Dependencies
+
+- Blocking: every Task of milestone 1; the stand shows them only together.
+- Consumers: the first Tasks of milestone 2 start after the owner has accepted.
+
+## Acceptance Criteria
+
+- [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
+- [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
+- [ ] Between the invitation and his confirmed list no Task, ticket, correction or change of the plan was carried out.
+- [ ] Every remark has a decision that he confirmed. Corrections are merged and were shown again; changed and new Tasks are merged with their sources, and the roadmap test passes.
+- [ ] The owner wrote «принято», and the entry quotes it with its time.
+
+## Testing
+
+- The script on the acceptance stand with the build of `origin/main`. It repeats no check of another Task.
+- Corrections are tested as their code requires, with `pnpm run check`.
+
+## Out of Scope
+
+New features that the owner did not confirm, and work of the next milestone.
