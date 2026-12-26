@@ -3,6 +3,7 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 
+export { createProgramService } from './service/program.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
 export { createAuthoredStepContent } from './storage/authored-step-content.ts'
 export {
@@ -10,6 +11,7 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
+export { bindProgramSnapshot } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { createStoredText } from './storage/stored-text.ts'
 

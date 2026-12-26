@@ -8,11 +8,14 @@ import {
   InvalidChangeCursor,
   type LibraryChanges,
 } from './library/index.ts'
+import type { createProgramService } from './reading/index.ts'
 import type { readSidebarAvailability as readAvailability } from './sidebar-availability.ts'
 import type {
   ChangeEvent,
   CourseListPage,
+  GetProgramRequest,
   ListCoursesRequest,
+  ProgramView,
   ValidationIssue,
   WatchChangesRequest,
 } from './types.ts'
@@ -31,6 +34,7 @@ export class DshLearnService extends TypertRemoteService {
   readonly readAuthoredCourse
   readonly readSidebarAvailability
   private readonly library: ReturnType<typeof createLibraryService>
+  private readonly program: ReturnType<typeof createProgramService>
   private readonly changes: Pick<LibraryChanges, 'watch'>
 
   constructor(
@@ -39,16 +43,19 @@ export class DshLearnService extends TypertRemoteService {
       useStore,
       readSidebarAvailability,
       library,
+      program,
       changes,
     }: {
       useStore: UseStore
       readSidebarAvailability: () => ReturnType<typeof readAvailability>
       library: ReturnType<typeof createLibraryService>
+      program: ReturnType<typeof createProgramService>
       changes: Pick<LibraryChanges, 'watch'>
     },
   ) {
     super(ctx, 'dshLearn', { namespace: 'dsh-learn' })
     this.library = library
+    this.program = program
     this.changes = changes
     this.readSidebarAvailability = readSidebarAvailability
     this.publishCourseContent = async (
@@ -67,6 +74,39 @@ export class DshLearnService extends TypertRemoteService {
     throw new RemoteError('dsh-learn/storage-unavailable', 'Course storage is unavailable.', {
       reason: outcome.reason,
     })
+  }
+
+  @Remote
+  async getProgram(request: GetProgramRequest, signal?: AbortSignal): Promise<ProgramView> {
+    checkInputLimits(request)
+    const outcome = await this.program.getProgram(request, signal)
+    switch (outcome.kind) {
+      case 'program':
+        return outcome.program
+      case 'invalid-input':
+        throw new RemoteError('dsh-learn/invalid-input', 'Укажите идентификатор курса.', {
+          issues: outcome.issues,
+        })
+      case 'course-not-found':
+        throw new RemoteError('dsh-learn/course-not-found', 'Курс не найден или уже удалён.', {
+          courseId: outcome.courseId,
+        })
+      case 'course-deleting':
+        throw new RemoteError('dsh-learn/course-deleting', 'Курс удаляется.', {
+          courseId: outcome.courseId,
+          lastFailure: outcome.lastFailure,
+        })
+      case 'content-unavailable':
+        throw new RemoteError('dsh-learn/content-unavailable', 'Программа курса недоступна.', {
+          entity: 'course',
+          id: outcome.courseId,
+          reason: outcome.reason,
+        })
+      case 'storage-unavailable':
+        throw new RemoteError('dsh-learn/storage-unavailable', 'Хранилище курсов недоступно.', {
+          reason: outcome.reason,
+        })
+    }
   }
 
   @Remote({ mode: 'stream' })

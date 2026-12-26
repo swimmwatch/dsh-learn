@@ -1,4 +1,4 @@
-import type { LibrarySection, StorageUnavailableReason } from '../types.ts'
+import type { CourseMetrics, LibrarySection, StorageUnavailableReason } from '../types.ts'
 
 export interface CourseModuleFacts {
   maxPoints: number
@@ -49,10 +49,12 @@ export type CourseListRead =
  * @param diagnostics Classified facts with proven ownership by this course.
  * @returns The course with its wait state, or an unreadable summary if completion cannot be decided.
  */
-export function applyRecipientDiagnostic(
-  course: Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+export function applyRecipientDiagnostic<
+  T extends Pick<ActiveCourseListFacts, 'origin' | 'courseId' | 'title'>,
+>(
+  course: T,
   diagnostics: readonly RecipientDiagnosticFact[] = [],
-): ActiveCourseListFacts | UnreadableCourse {
+): (T & { awaitingDiagnostic: boolean }) | UnreadableCourse {
   if (course.origin === 'created') return { ...course, awaitingDiagnostic: false }
   let problem: UnreadableCourse['problem'] | undefined
   for (const diagnostic of diagnostics) {
@@ -71,10 +73,25 @@ export function applyRecipientDiagnostic(
  * @param facts The current score and configured pass threshold, independent of progress.
  * @returns The course's computed library section.
  */
-export function sectionFor(
-  facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>,
-): LibrarySection {
-  return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
+export function sectionFor(facts: Pick<CourseMetrics, 'score' | 'passThreshold'>): LibrarySection {
+  return hasPassed(facts) ? 'completed' : 'in-progress'
+}
+
+const hasPassed = ({ score, passThreshold }: Pick<CourseMetrics, 'score' | 'passThreshold'>) =>
+  score >= passThreshold
+
+/**
+ * @param facts Course totals and threshold, calculated from the selected snapshot.
+ * @returns Canonical course metrics shared by the library and program.
+ */
+export function courseMetrics(
+  facts: Omit<CourseMetrics, 'passed' | 'thresholdReachable'>,
+): CourseMetrics {
+  return {
+    ...facts,
+    passed: hasPassed(facts),
+    thresholdReachable: facts.passThreshold <= facts.preparedMaxScore,
+  }
 }
 
 /**
@@ -100,8 +117,13 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     counts.preparedLessons += prepared.lessons
     counts.preparedSteps += prepared.steps
   }
-  const section = sectionFor(course)
-  const passed = section === 'completed'
+  const metrics = courseMetrics({
+    score,
+    maxScore,
+    preparedMaxScore,
+    passThreshold,
+    progressPercent,
+  })
   return {
     courseId,
     title,
@@ -111,18 +133,10 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     // The authenticated file route is not yet available to the library.
     icon: null,
     currentLesson: null,
-    section,
+    section: sectionFor(course),
     counts,
-    metrics: {
-      score,
-      maxScore,
-      preparedMaxScore,
-      passThreshold,
-      progressPercent,
-      passed,
-      thresholdReachable: passThreshold <= preparedMaxScore,
-    },
+    metrics,
     awaitingDiagnostic,
-    canContinue: !awaitingDiagnostic && !(passed && progressPercent === 100),
+    canContinue: !awaitingDiagnostic && !(metrics.passed && progressPercent === 100),
   }
 }
