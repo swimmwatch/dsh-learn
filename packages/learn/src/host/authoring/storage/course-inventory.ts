@@ -11,23 +11,20 @@ type Report = Parameters<typeof createRecordReader>[3]
 const planOwnerFromKey = (key: string) =>
   isNativeRowKey(nativeDomain.tables, 'plan_versions', key) ? key.split('/', 1)[0] : undefined
 
+export const planContract = {
+  version: nativeDomain.tables.plan_versions.recordVersion,
+  parse: parsePlanVersionRecord,
+  ownerOf: ({ courseId }: { courseId: string }) => courseId,
+  ownerFromKey: planOwnerFromKey,
+}
+
 /**
  * @param store The open Learn domain.
  * @param report The sink for classified plan versions.
  * @returns The plan versions reader for this snapshot.
  */
 export function bindPlanVersions(store: Store, report: Report) {
-  return createRecordReader(
-    'plan_versions',
-    store.table('plan_versions'),
-    {
-      version: nativeDomain.tables.plan_versions.recordVersion,
-      parse: parsePlanVersionRecord,
-      ownerOf: ({ courseId }) => courseId,
-      ownerFromKey: planOwnerFromKey,
-    },
-    report,
-  )
+  return createRecordReader('plan_versions', store.table('plan_versions'), planContract, report)
 }
 
 /**
