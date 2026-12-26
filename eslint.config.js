@@ -10,6 +10,7 @@ import regexp from 'eslint-plugin-regexp'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import tseslint from 'typescript-eslint'
 
+import complexLogicalOperand from './eslint.expression-readability.js'
 import importBoundaries from './eslint.import-boundaries.js'
 
 // Portability and safety bans for every maintained file (docs/LINTING.md).
@@ -128,6 +129,11 @@ export default tseslint.config(
       'no-restricted-properties': ['error', ...restrictedProperties],
       'no-restricted-syntax': ['error', ...restrictedSyntax],
     },
+  },
+  {
+    files: ['**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
+    plugins: { readability: { rules: { 'complex-logical-operand': complexLogicalOperand } } },
+    rules: { 'readability/complex-logical-operand': 'off' },
   },
   {
     files: ['packages/learn/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
