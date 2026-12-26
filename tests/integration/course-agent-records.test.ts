@@ -164,12 +164,16 @@ test('preserves future versions and holds misaddressed rows outside course owner
   const futureKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YQAvAGIA'
   const miskey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgA'
   const alias = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgB'
+  const futureCourse = 'a37c98b0-f49d-4c86-9062-9fd8b6bdf69b'
+  const conflictingScope = 'de8fa8cb-b03d-43b6-9e55-bf2643a6c798'
+  const profileAnswer = '90f6c465-2349-4bb5-8ac6-e8d40180ba26'
   const future = envelope({ newShape: true }, courseId, 2)
   const rows = {
     conversation_links: new Map([
       [futureKey, future],
       [miskey, envelope(link)],
       [alias, future],
+      [courseId, future],
       [`${futureKey}/suffix`, envelope(link)],
     ]),
     learner_profiles: new Map([
@@ -183,6 +187,9 @@ test('preserves future versions and holds misaddressed rows outside course owner
       [confirmation.confirmationId, envelope({ nextShape: true }, '', 2)],
       [declined.confirmationId, envelope(confirmation)],
       [damagedDecision.confirmationId, envelope({ ...damagedDecision, answers: declined.answers })],
+      [futureCourse, future],
+      [conflictingScope, envelope({}, `${courseId}/${otherCourse}`, 2)],
+      [profileAnswer, envelope({ confirmationId: profileAnswer, courseId: null }, '')],
     ]),
   }
   const before = structuredClone(rows)
@@ -194,6 +201,7 @@ test('preserves future versions and holds misaddressed rows outside course owner
   const unknownOwner = { kind: 'unreadable', owner: null, problem: 'damaged' }
   expect(conversationLinks.read(miskey)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read(alias)).toStrictEqual(unknownOwner)
+  expect(conversationLinks.read(courseId)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read(`${futureKey}/suffix`)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read('absent')).toStrictEqual({ kind: 'missing' })
   expect(learnerProfiles.read(otherCourse)).toStrictEqual(unknownOwner)
@@ -209,6 +217,8 @@ test('preserves future versions and holds misaddressed rows outside course owner
     problem: 'newer-version',
     version: 2,
   })
+  expect(confirmations.read(conflictingScope)).toStrictEqual(unknownOwner)
+  expect(confirmations.read(profileAnswer)).toStrictEqual({ ...unknownOwner, owner: '' })
   const linkScope = conversationLinks.course(courseId)
   const confirmationScope = confirmations.course(courseId)
   expect(linkScope.records).toStrictEqual([
@@ -225,6 +235,12 @@ test('preserves future versions and holds misaddressed rows outside course owner
   expect(confirmationScope.unreadableProfileRecords).toStrictEqual([
     confirmation.confirmationId,
     declined.confirmationId,
+    conflictingScope,
+    profileAnswer,
+  ])
+  expect(confirmationScope.records).toContainEqual([
+    futureCourse,
+    { kind: 'unreadable', owner: courseId, problem: 'newer-version', version: 2 },
   ])
   const fence = createGenerationFence({ kind: 'current' })
   expect(fence.canMutate(true, courseId, [linkScope, confirmationScope])).toBe(false)
@@ -282,6 +298,10 @@ test('does not recognize an unmatched or ambiguous answer as a supported confirm
   const { basis } = damagedDecision.subject
   for (const inventory of [
     { ...basis.inventory, rows: [{ table: 'store_state', key: 'profile', checksum }] },
+    {
+      ...basis.inventory,
+      rows: [{ table: 'confirmations', key: damagedDecision.confirmationId, checksum }],
+    },
     { ...basis.inventory, rows: [...basis.inventory.rows, ...basis.inventory.rows] },
     { ...basis.inventory, files: [{ fileId, name: '../other.blob', checksum }] },
   ]) {
