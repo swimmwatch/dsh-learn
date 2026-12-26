@@ -13,7 +13,13 @@ import {
   CHANGE,
   type RunnerChange,
 } from '../../../packages/learn/src/host/practice/service/runner/change-contract.ts'
-import { runDockerCheckCommand } from '../../../packages/learn/src/host/practice/service/runner/docker-check-adapter.ts'
+import { containerSettings } from '../../../packages/learn/src/host/practice/service/runner/container-settings.ts'
+import {
+  observeDockerCheck,
+  runDockerCheckCommand,
+} from '../../../packages/learn/src/host/practice/service/runner/docker-check-adapter.ts'
+import { dockerCheckCleanup } from '../../../packages/learn/src/host/practice/service/runner/docker-check-cleanup.ts'
+import { dockerCheckCreate } from '../../../packages/learn/src/host/practice/service/runner/docker-check-create.ts'
 import { readEngineStatus } from '../../../packages/learn/src/host/practice/service/runner/engine-status.ts'
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
 import { localDockerArgs } from '../../../packages/learn/src/host/practice/service/runner/local-docker.ts'
@@ -56,6 +62,7 @@ test('requires explicit opt-in and preflight Engine identity before native contr
 
 // The opt-in attests an independent local Engine and disposable-scope preflight.
 const engine = nativePreflight(process.env)
+const removeOnly = process.env.DSH_LEARN_NATIVE_REMOVE_ALL === '1'
 const exec = promisify(execFile)
 async function verifyEngine(expected: Engine) {
   expect([process.platform, process.arch]).toEqual(['linux', 'x64'])
@@ -73,7 +80,9 @@ async function verifyEngine(expected: Engine) {
     ]),
   )
   expect(localDockerArgs([])).toEqual(['--host', endpoint])
-  expect(observed).toEqual([expected.id, expected.version, 'linux', 'x86_64'])
+  const matches =
+    JSON.stringify(observed) === JSON.stringify([expected.id, expected.version, 'linux', 'x86_64'])
+  expect(matches, 'Unexpected Docker Engine identity, version or platform').toBe(true)
 }
 
 const ownedContainers = (installationId: string) =>
@@ -313,7 +322,140 @@ test.each(faults)('handles unclean installation at %s', async (failure, removals
   if (inventoried) expect(observations).toContainEqual({ installationId: 'offline', remaining })
 })
 
-test.skipIf(!engine).each(profiles)(
+const inventoryRows = async (args: string[]) =>
+  (await runDockerCheckCommand(args)).trim().split('\n').filter(Boolean).sort()
+
+async function nativeInventory() {
+  return {
+    containers: await inventoryRows(['container', 'ls', '--all', '--quiet', '--no-trunc']),
+    images: await inventoryRows([
+      'image',
+      'ls',
+      '--all',
+      '--digests',
+      '--no-trunc',
+      '--format',
+      '{{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Digest}}',
+    ]),
+    volumes: await inventoryRows(['volume', 'ls', '--quiet']),
+  }
+}
+
+type Fixture = Awaited<ReturnType<typeof createInertFixture>>
+async function createInertFixture(installationId: string, runId: string) {
+  const settings = containerSettings('go', installationId, runId, {})
+  if (!settings) throw new Error('Missing shipped fixture settings')
+  const id = await dockerCheckCreate(installationId)(settings.args)
+  const fixture = { kind: 'container', id, installationId, runId } as const
+  record({ fixture, observed: 'created' })
+  return fixture
+}
+
+test.skipIf(!engine || !removeOnly)(
+  'remove-all preserves a separately owned inert native fixture on the cached pin',
+  async () => {
+    if (!engine) throw new Error('Native removal requires preflight')
+    await verifyEngine(engine)
+    const pin = PROFILES.find(({ language }) => language === 'go')
+    if (!pin) throw new Error('Missing shipped Go pin')
+    const platform = await runDockerCheckCommand([
+      'image',
+      'inspect',
+      '--format',
+      '[{{json .Os}},{{json .Architecture}},{{json .Config.Volumes}}]',
+      pin.image,
+    ])
+    expect(
+      ['["linux","amd64",null]', '["linux","amd64",{}]'].includes(platform.trim()),
+      'The exact cached pin must be Linux amd64 with no image volumes',
+    ).toBe(true)
+    const baseline = await nativeInventory()
+    const installationId = randomUUID()
+    const separateOwner = randomUUID()
+    const controlRun = randomUUID()
+    const fixtureRun = randomUUID()
+    const changeId = randomUUID()
+    expect(installationId).not.toBe(separateOwner)
+    expect((await ownedContainers(installationId)).trim()).toBe('')
+    expect((await ownedContainers(separateOwner)).trim()).toBe('')
+    record({
+      pin: pin.image,
+      engineVersion: engine.version,
+      installationId,
+      separateOwner,
+      controlRun,
+      fixtureRun,
+      changeId,
+    })
+    const home = await mkdtempDisposable(join(tmpdir(), 'dsh-native-removal-'))
+    const token = randomBytes(32).toString('base64url')
+    let target: Fixture | undefined
+    let foreign: Fixture | undefined
+    let removalUncertain = false
+    try {
+      const { server: opened, socketPath } = await startProfileRunnerServer(
+        home.path,
+        Readable.from([token]),
+        { installationId, serverVersion: 'native-product-test', exclusivePrivateHome: home.path },
+      )
+      await using server = opened
+      expect(server.address()).toBe(socketPath)
+      foreign = await createInertFixture(separateOwner, fixtureRun)
+      target = await createInertFixture(installationId, controlRun)
+      await verifyEngine(engine)
+      const args: Connection = [socketPath, token]
+      const until = performance.now() + cleanupBudgetMs
+      removalUncertain = true
+      const admitted = readChange(await client.putChange(...args, changeId, { kind: 'remove-all' }))
+      const result = await waitForChange(args, admitted, until)
+      removalUncertain = false
+      record({ result })
+      expect(result).toMatchObject({ state: 'finished', reason: null, controlRuns: [] })
+      expect((await ownedContainers(installationId)).trim()).toBe('')
+      target = undefined
+      expect((await ownedContainers(separateOwner)).trim() === foreign.id).toBe(true)
+      const survived = (await observeDockerCheck(foreign))?.status === 'created'
+      record({
+        ownTargetAbsent: true,
+        separateFixtureStillCreated: survived,
+        separateImageTested: false,
+      })
+      expect(survived).toBe(true)
+    } finally {
+      await verifyEngine(engine)
+      // Do not race an unconfirmed typed removal with direct cleanup of its target.
+      const known = [foreign, removalUncertain ? undefined : target].filter(
+        (item) => item !== undefined,
+      )
+      const cleanup = await Promise.allSettled(
+        known.map((item) => dockerCheckCleanup(item.installationId).remove(item)),
+      )
+      const after = await nativeInventory()
+      const sameContainers =
+        JSON.stringify(after.containers) === JSON.stringify(baseline.containers)
+      const sameImages = JSON.stringify(after.images) === JSON.stringify(baseline.images)
+      const sameVolumes = JSON.stringify(after.volumes) === JSON.stringify(baseline.volumes)
+      record({
+        cleanup: cleanup.map(({ status }) => status),
+        removalUncertain,
+        sameContainers,
+        sameImages,
+        sameVolumes,
+      })
+      expect([removalUncertain, sameContainers, sameImages, sameVolumes]).toEqual([
+        false,
+        true,
+        true,
+        true,
+      ])
+      expect(cleanup.every(({ status }) => status === 'fulfilled')).toBe(true)
+      await home.remove()
+    }
+  },
+  cleanupBudgetMs + 2 * waitMs,
+)
+
+test.skipIf(!engine || removeOnly).each(profiles)(
   'qualifies the shipped controls with %s as the first native profile',
   async (languageProfileId, language) => {
     if (!engine) throw new Error('Native control requires preflight')
