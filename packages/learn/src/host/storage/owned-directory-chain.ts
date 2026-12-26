@@ -36,6 +36,18 @@ export function captureDirectory(path: string): OwnedDirectory {
 /**
  * @param parent The retained directory proof, never a caller path.
  * @param name The managed single path segment.
+ * @returns The existing child bound to the same parent proof, without creating any directory.
+ */
+export function existingChild(parent: OwnedDirectory, name: string): OwnedDirectory {
+  parent.verify()
+  const child = retainDirectory(join(parent.path, name), parent)
+  child.verify()
+  return child
+}
+
+/**
+ * @param parent The retained directory proof, never a caller path.
+ * @param name The managed single path segment.
  * @returns The child and its parent's unchanged identities.
  */
 export function ownedChild(parent: OwnedDirectory, name: string): OwnedDirectory {

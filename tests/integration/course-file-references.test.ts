@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
-import { mkdtemp, realpath, rm, unlink, writeFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { existsSync, renameSync } from 'node:fs'
+import { link, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -8,6 +9,7 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { expect, test, type TestContext } from 'vitest'
 
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/storage/course-inventory.ts'
+import { captureCourseLeftoverFiles } from '../../packages/learn/src/host/reading/storage/course-leftover-inventory.ts'
 import { removeCourseLeftover } from '../../packages/learn/src/host/reading/storage/remove-course-leftover.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
@@ -26,6 +28,57 @@ const spec = {
 const row = (data: unknown, owner = courseId, v = 1) => ({ v, owner, data })
 const bytes = 'x'.repeat(2001)
 type RemovalProof = Parameters<typeof removeCourseLeftover>[3]
+
+test.for(['lock-bound directory', 'managed root'] as const)(
+  'does not capture a staged file from a replaced %s',
+  async (ancestor, { onTestFinished }) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-leftover-scope-')))
+    onTestFinished(() => rm(home, { recursive: true, force: true }))
+    const profile = join(home, 'profile')
+    const replacesProfile = ancestor === 'lock-bound directory'
+    const target = replacesProfile ? profile : join(profile, 'course-files')
+    const replacement = join(home, 'replacement')
+    const detached = join(home, 'detached')
+    const course = (base: string) =>
+      join(base, ...(replacesProfile ? ['course-files', courseId] : [courseId]))
+    const temporary = (base: string) => join(course(base), `${stepId}.tmp`)
+    const final = (base: string) => join(course(base), `${stepId}.blob`)
+    for (const [base, content] of [
+      [target, 'original'],
+      [replacement, 'replacement'],
+    ] as const) {
+      await mkdir(course(base), { recursive: true })
+      await writeFile(temporary(base), content)
+      await link(temporary(base), final(base))
+    }
+    const directory = captureDirectory(profile)
+    const replace = () => {
+      renameSync(target, detached)
+      renameSync(replacement, target)
+    }
+    const lockProof = {
+      path: directory.path,
+      verify() {
+        directory.verify()
+        if (replacesProfile) replace()
+      },
+    }
+    const candidates = [
+      ...captureCourseLeftoverFiles(lockProof, () => {
+        if (!replacesProfile) replace()
+        return true
+      }),
+    ]
+    expect(candidates).toHaveLength(0)
+    for (const [base, content] of [
+      [detached, 'original'],
+      [target, 'replacement'],
+    ] as const) {
+      await expect(readFile(temporary(base), 'utf8')).resolves.toBe(content)
+      await expect(readFile(final(base), 'utf8')).resolves.toBe(content)
+    }
+  },
+)
 
 async function candidate(store: Domain<typeof spec>, root: string, ctx: Context) {
   const directory = captureDirectory(root)
@@ -55,7 +108,7 @@ async function candidate(store: Domain<typeof spec>, root: string, ctx: Context)
   }
   const attempt = (changes: Partial<RemovalProof> = {}, { metadata } = { metadata: captured }) =>
     removeCourseLeftover(inventory, directory, { file, metadata }, { ...proof, ...changes })
-  return { file, path, key, rows, attempt, captured, store, ctx }
+  return { file, path, key, rows, attempt, captured, store, ctx, directory, inventory, proof }
 }
 
 async function fixture(
@@ -70,6 +123,31 @@ async function fixture(
     await run(await candidate(store, root, ctx))
   })
 }
+
+test('preserves both staged names when the retained directory fails the final removal check', (context) =>
+  fixture(context, async ({ directory, inventory, proof }) => {
+    const root = join(directory.path, 'course-files')
+    const detached = join(directory.path, 'detached')
+    const temporary = (base: string) => join(base, courseId, `${stepId}.tmp`)
+    const final = (base: string) => join(base, courseId, `${stepId}.blob`)
+    await writeFile(temporary(root), 'interrupted')
+    await link(temporary(root), final(root))
+    const [entry] = captureCourseLeftoverFiles(directory, (id) => id === courseId)
+    assert(entry)
+    await expect(
+      removeCourseLeftover(inventory, directory, entry, {
+        ...proof,
+        provenance: () => {
+          const origin = entry.provenance()
+          renameSync(root, detached)
+          return origin
+        },
+      }),
+    ).resolves.toBe('insufficient-inventory')
+    await expect(readFile(temporary(detached), 'utf8')).resolves.toBe('interrupted')
+    await expect(readFile(final(detached), 'utf8')).resolves.toBe('interrupted')
+    expect(existsSync(root)).toBe(false)
+  }))
 
 test('native extension rows, preserved rows and published history retain referenced files', (context) =>
   fixture(context, async ({ store, file, key, captured, rows, path, attempt, ctx }) => {
