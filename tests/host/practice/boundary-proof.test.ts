@@ -13,7 +13,7 @@ const mountRows = [
   '3 1 0:3 / /output rw - tmpfs tmpfs rw',
   '4 1 0:4 / /tmp rw - tmpfs tmpfs rw',
 ].join('\n')
-const nullIdentity = 'character special file|1:3|9|0:5'
+const nullIdentity = 'character special file|1:3|9|5'
 const nullRow = (id: number, name: string) =>
   `\n${id.toString()} 1 0:5 /null /proc/${name} rw,nosuid - tmpfs tmpfs rw`
 const kcore = nullRow(5, 'kcore')
@@ -22,16 +22,23 @@ const deviceInterfaces =
   '\n11 10 0:6 / /dev/pts rw - devpts devpts rw\n12 10 0:7 / /dev/mqueue rw - mqueue mqueue rw'
 
 const stubMountObservation = `
-reference=$1; target=$2
+reference=$1; target=$2; implementation=$3
 stat() {
-  [ "$#" -eq 4 ] && [ "$1" = -c ] && [ "$2" = '%F|%t:%T|%i|%Hd:%Ld' ] && [ "$3" = -- ] || return 1
+  [ "$#" -eq 4 ] && [ "$1" = -c ] && [ "$3" = -- ] || return 1
   case "$4" in
     /dev/null) value=$reference ;;
     /proc/kcore) value=$target ;;
     /proc/interrupts|/proc/keys|/proc/latency_stats|/proc/timer_list|/proc/other) value=$reference ;;
     *) return 1 ;;
   esac
-  [ -n "$value" ] && printf '%s\\n' "$value"
+  [ -n "$value" ] || return 1
+  case "$2" in
+    '%F|%t:%T|%i|%Hd:%Ld')
+      if [ "$implementation" = busybox ]; then value="\${value%|*}|Hd:Ld"; fi ;;
+    '%F|%t:%T|%i|%d') ;;
+    *) return 1 ;;
+  esac
+  printf '%s\\n' "$value"
 }
 awk() {
   remaining=$#
@@ -49,15 +56,52 @@ awk() {
 ${filesystemMountCheck}
 printf '%s\\n' "$filesystem"`
 
-function observeMounts(rows: string, target = nullIdentity, reference = nullIdentity) {
-  const result = spawnSync('sh', ['-c', stubMountObservation, 'test', reference, target], {
-    input: `${rows}\n`,
-    encoding: 'utf8',
-  })
+function observeMounts(
+  rows: string,
+  target = nullIdentity,
+  reference = nullIdentity,
+  implementation = 'gnu',
+) {
+  const result = spawnSync(
+    'sh',
+    ['-c', stubMountObservation, 'test', reference, target, implementation],
+    {
+      input: `${rows}\n`,
+      encoding: 'utf8',
+    },
+  )
   expect(result.stderr).toBe('')
   expect(result.status).toBe(0)
   return result.stdout.trimEnd()
 }
+
+it.skipIf(process.platform === 'win32')('accepts the measured BusyBox stat identity', () => {
+  const identity = 'character special file|1:3|4|65'
+  const masks =
+    kcore +
+    nullRow(6, 'interrupts') +
+    nullRow(7, 'keys') +
+    nullRow(8, 'latency_stats') +
+    nullRow(9, 'timer_list')
+  const rows = mountRows + (masks + devRows).replaceAll('0:5', '0:65') + deviceInterfaces
+  expect(observeMounts(rows, identity, identity, 'busybox')).toBe('check-dev')
+})
+
+it.skipIf(process.platform === 'win32').each([
+  ['0:256', '1048576', 'observed'],
+  ['8:257', '1050625', 'observed'],
+  ['4095:1048575', '4294967295', 'observed'],
+  ['8:257', '1050624', 'unavailable'],
+  ['4096:0', '1048576', 'unavailable'],
+  ['0:1048576', '4294967296', 'unavailable'],
+  ['8:0257', '1050625', 'unavailable'],
+  ['8:257', '1050625.0', 'unavailable'],
+  ['8:257', '01050625', 'unavailable'],
+  ['0:65', 'Hd:Ld', 'unavailable'],
+])('checks Linux mount device %s against decimal stat device %s', (mount, stat, verdict) => {
+  const identity = `character special file|1:3|4|${stat}`
+  expect(observeMounts(mountRows + kcore.replace('0:5', mount), identity, identity)).toBe(verdict)
+})
 
 it.skipIf(process.platform === 'win32').each([
   ['base layout', '', 'observed'],
@@ -86,11 +130,11 @@ it.skipIf(process.platform === 'win32').each([
 })
 
 it.skipIf(process.platform === 'win32').each([
-  ['different inode', 'character special file|1:3|10|0:5', nullIdentity],
-  ['different device', 'character special file|1:3|9|0:9', nullIdentity],
-  ['different device kind', 'symbolic link|1:3|9|0:5', nullIdentity],
-  ['same non-null device', 'character special file|1:5|9|0:5', 'character special file|1:5|9|0:5'],
-  ['malformed identity', 'character special file|1:3|?|0:5', 'character special file|1:3|?|0:5'],
+  ['different inode', 'character special file|1:3|10|5', nullIdentity],
+  ['different device', 'character special file|1:3|9|9', nullIdentity],
+  ['different device kind', 'symbolic link|1:3|9|5', nullIdentity],
+  ['same non-null device', 'character special file|1:5|9|5', 'character special file|1:5|9|5'],
+  ['malformed identity', 'character special file|1:3|?|5', 'character special file|1:3|?|5'],
   ['missing mask metadata', '', nullIdentity],
   ['missing reference metadata', nullIdentity, ''],
 ])('does not trust a null-looking mount with %s', (_case, target, reference) => {

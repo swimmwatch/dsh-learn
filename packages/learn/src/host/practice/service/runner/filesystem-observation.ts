@@ -2,12 +2,21 @@ import { CHECK_PATHS } from './container-settings.ts'
 
 // Only the confirmed file masks from the ordinary Docker defaults are candidates.
 const NULL_MASKS = '/proc/interrupts /proc/kcore /proc/keys /proc/latency_stats /proc/timer_list'
+// Match stat st_dev via Linux include/linux/kdev_t.h:new_encode_dev (exact 32-bit arithmetic).
 const filesystemMountDecision = `
+  function backingDevice(pair, sep, major, minor) {
+    if (pair !~ /^(0|[1-9][0-9]*):(0|[1-9][0-9]*)$/) return -1
+    sep=index(pair, ":"); major=substr(pair, 1, sep-1)+0; minor=substr(pair, sep+1)+0
+    if (major>4095 || minor>1048575) return -1
+    return major*256 + minor%256 + int(minor/256)*1048576
+  }
   BEGIN { area[solution]=area[output]=area["/tmp"]=1; kernel["/proc"]="proc"; kernel["/dev"]="tmpfs"
     kernel["/dev/pts"]="devpts"; kernel["/dev/mqueue"]="mqueue"
-    if (nullIdentity ~ /^character special file[|]1:3[|][0-9]+[|][0-9]+:[0-9]+$/) {
-      split(nullIdentity, identity, "[|]"); nullBacking=identity[4]
-      n=split(masks, paths, " "); for (j=1; j<=n; j++) verified[paths[j]]=1
+    if (nullIdentity ~ /^character special file[|]1:3[|][0-9]+[|](0|[1-9][0-9]*)$/) {
+      split(nullIdentity, identity, "[|]"); nullBacking=identity[4]+0
+      if (nullBacking<=4294967295) {
+        n=split(masks, paths, " "); for (j=1; j<=n; j++) verified[paths[j]]=1
+      }
     } }
   {
     path=$5; mode="," $6 ","; rw=index(mode, ",rw,")>0; ro=index(mode, ",ro,")>0
@@ -15,7 +24,7 @@ const filesystemMountDecision = `
     if (i!=NF-3 || substr(path,1,1)!="/" || substr($4,1,1)!="/" || $3 !~ /^[0-9]+:[0-9]+$/ || rw==ro || seen[path]++) { incomplete=1; next }
     for (parent in area) if (index(path, parent "/")==1) incomplete=1
     type=$(i+1)
-    nullMask=path in verified && $3==nullBacking && $4=="/null" && type=="tmpfs" && $6=="rw,nosuid"
+    nullMask=path in verified && backingDevice($3)==nullBacking && $4=="/null" && type=="tmpfs" && $6=="rw,nosuid"
     if (path=="/" && rw) contrary=1
     else if (path in area) { if (!rw || type!="tmpfs" || $4!="/" || used[$3]++) contrary=1 }
     else if (rw && !nullMask && (!(path in kernel) || kernel[path]!=type || $4!="/")) incomplete=1
@@ -27,7 +36,7 @@ const filesystemMountDecision = `
     print contrary ? "contrary" : incomplete ? "unavailable" : dev ? "check-dev" : "observed" }`
 
 // Match the exact node, not just its device class. Do not follow symlinks.
-export const filesystemMountCheck = `null_identity() { LC_ALL=C stat -c '%F|%t:%T|%i|%Hd:%Ld' -- "$1" 2>/dev/null; }
+export const filesystemMountCheck = `null_identity() { LC_ALL=C stat -c '%F|%t:%T|%i|%d' -- "$1" 2>/dev/null; }
 null_identity_result=$(null_identity /dev/null) || null_identity_result=
 masks=
 case "$null_identity_result" in
