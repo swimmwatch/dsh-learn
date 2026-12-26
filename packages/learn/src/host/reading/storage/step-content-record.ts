@@ -48,3 +48,17 @@ export function parseStepContentRecord(key: string, value: unknown) {
   const expectedKey = `${courseId}/${stepId}/${String(stepVersion)}/${String(presentationRevision)}`
   return key === expectedKey ? parsed.data : undefined
 }
+
+/**
+ * @param keys Occupied keys, including hidden and unreadable content revisions.
+ * @param owner The course and step identity used in those keys.
+ * @returns The next distinct step version, independent of presentation revisions.
+ */
+export function nextStepVersion(keys: Iterable<string>, owner: string) {
+  let version = 1
+  for (const key of keys) {
+    if (key.startsWith(`${owner}/`)) version = Math.max(version, Number(key.split('/')[2]) + 1)
+  }
+  if (!Number.isSafeInteger(version)) throw new TypeError('Step version exhausted')
+  return version
+}

@@ -27,6 +27,24 @@ export type StoreGeneration =
   | { kind: 'newer'; pluginVersion: string }
   | { kind: 'missing' | 'unreadable' }
 
+function classifyGeneration(raw: unknown, supported: number): StoreGeneration | { kind: 'older' } {
+  if (raw === undefined) return { kind: 'missing' }
+  const row = classifyRecord(profileKey, raw, contract)
+  if (row.kind === 'unreadable') return { kind: 'unreadable' }
+  const { generation, pluginVersion } = row.data
+  if (generation > supported) return { kind: 'newer', pluginVersion }
+  return { kind: generation === supported ? 'current' : 'older' }
+}
+
+/**
+ * @param raw The current native profile row.
+ * @returns The generation without writing a stamp.
+ */
+export function readStoreGeneration(raw: unknown): StoreGeneration {
+  const status = classifyGeneration(raw, storeGeneration)
+  return status.kind === 'older' ? { kind: 'unreadable' } : status
+}
+
 /**
  * Establish the fence after native open and before enabling product writes.
  * @param rows The native store_state table.
@@ -42,16 +60,8 @@ export async function initializeStoreState(
   generation: number = storeGeneration,
 ): Promise<StoreGeneration> {
   const stamp = schema.parse({ ...metadata, generation })
-  const raw = rows.get(profileKey)
-  if (raw === undefined) {
-    if (!confirmedFresh) return { kind: 'missing' }
-  } else {
-    const previous = classifyRecord(profileKey, raw, contract)
-    if (previous.kind === 'unreadable') return { kind: 'unreadable' }
-    if (previous.data.generation > stamp.generation)
-      return { kind: 'newer', pluginVersion: previous.data.pluginVersion }
-    if (previous.data.generation === stamp.generation) return { kind: 'current' }
-  }
+  const status = classifyGeneration(rows.get(profileKey), stamp.generation)
+  if (status.kind !== 'older' && !(status.kind === 'missing' && confirmedFresh)) return status
   await rows.put(profileKey, { v: storeStateVersion, owner: '', data: stamp })
   return { kind: 'current' }
 }

@@ -1,3 +1,20 @@
+import type { publishCourseContent } from './service/publish-course-content.ts'
+import type { VerifiedPublication } from './storage/authored-course-authority.ts'
+import type { bindAuthoredCourseReadback } from './storage/read-authored-course.ts'
+
 export { bindCourseChanges, bindPlanVersions } from './storage/course-inventory.ts'
 export { parsePlanVersionRecord } from './storage/plan-version-record.ts'
 export { sourceRef } from './storage/source-reference.ts'
+
+export interface AuthoredCoursePort {
+  publishCourseContent: ReturnType<
+    typeof publishCourseContent<
+      VerifiedPublication['input'],
+      VerifiedPublication['course'],
+      VerifiedPublication['prepared']
+    >
+  >
+  readAuthoredCourse(
+    courseId: string,
+  ): Promise<Awaited<ReturnType<ReturnType<typeof bindAuthoredCourseReadback>>> | undefined>
+}

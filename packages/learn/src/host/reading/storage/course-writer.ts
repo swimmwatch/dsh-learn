@@ -1,9 +1,9 @@
 import { createGenerationFence } from '../../storage/generation-fence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
-import { createRecordReader } from '../../storage/record-reader.ts'
+import type { createRecordReader } from '../../storage/record-reader.ts'
 import { createRecordWriter } from '../../storage/record-writer.ts'
-import { lastPlaceContract } from './last-place-repository.ts'
+import { bindLastPlaces } from './course-inventory.ts'
 
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseInventory = (report: Report) => Pick<ReturnType<typeof createRecordReader>, 'course'>[]
@@ -32,11 +32,10 @@ export function createReadingWriter(
     log(detail)
   }
   snapshots(report)
-  const lastPlaces = store.table('last_places')
   const fence = createGenerationFence(generation)
   const writer = createRecordWriter(store, fence, (courseId) => [
     ...snapshots(() => {}).map((snapshot) => snapshot.course(courseId)),
-    createRecordReader('last_places', lastPlaces, lastPlaceContract, () => {}).course(courseId),
+    bindLastPlaces(store, () => {}).course(courseId),
   ])
   return { writer, report, requiredVersion: fence.requiredVersion }
 }

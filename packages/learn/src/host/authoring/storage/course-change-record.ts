@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import * as library from '../../library/index.ts'
 import * as formats from '../../storage/record-formats.ts'
+import { courseChangeKey } from './course-change-key.ts'
 
 const changeBasis = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -56,7 +57,6 @@ const courseChangeRecord = z
       change.infoChanges.length > 0,
   )
 /**
- * Validate one keyed course change without looking up other records.
  * @param key The record key in storage.
  * @param value The untrusted record data.
  * @returns The change record, or undefined if its data or key is invalid.
@@ -65,5 +65,5 @@ export function parseCourseChangeRecord(key: string, value: unknown) {
   const parsed = courseChangeRecord.safeParse(value)
   if (!parsed.success) return undefined
   const { courseId, changeNumber } = parsed.data
-  return key === `${courseId}/${String(changeNumber)}` ? parsed.data : undefined
+  return key === courseChangeKey.make(courseId, changeNumber) ? parsed.data : undefined
 }
