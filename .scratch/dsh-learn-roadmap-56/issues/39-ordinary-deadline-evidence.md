@@ -1,6 +1,6 @@
 # 39: Resolve ordinary Docker deadline evidence (D6)
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Blocked by:** Dot's direct reading and approval of this revised plan. The owner answered the semantics question; do not start implementation on this publication alone.
 
@@ -24,5 +24,7 @@
 Implementation delta in this publication: zero code paths and zero code lines. No candidate merge or product validation is authorized by these documents.
 
 ## Comments
+
+- Resolved at `ab004bdad38310f1bc84dd14bb02bda6f1f6ef4c`. The original Spec reviewer confirmed the exact correction: recheck already-known completion before dispatch, retain confirmed report/OOM after the bounded drain, and do not classify unknown stop as time. The saved diff was committed without rewriting `db9c6a1`: 245 changed lines in six paths from the original base, 195 in seven from `db9c6a1` including the separate test-file restoration. Full check passed with 1228 main, 31 offline helpers and 1723/1723 branches. Ordinary D6 has offline evidence; the fixed physical time controls are not ordinary D6 evidence.
 
 - The targeted review withdrew the `204`/`304` objection under the clarified owner answer, but left one blocker in `db9c6a1`: an already-observed exit during asynchronous pre-stop inspection can still use stale deadline eligibility, and confirmed natural results can be lost. That commit is retained with its green offline check. A local uncommitted correction reproduced both symptoms and passed focused tests, but touched seven paths relative to `db9c6a1` (187 changed lines), including reverting one earlier test path; net against `31f2259f` was six paths and 237 lines. Full check stopped at lint. Do not equate this prototype with a passing correction or waive the cap: the residual must preserve existing bounded observation and cleanup and receive a green full check before targeted recheck.

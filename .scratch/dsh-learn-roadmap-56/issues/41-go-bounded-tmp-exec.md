@@ -1,6 +1,6 @@
 # 41: Permit compiled Go execution only in its bounded temporary workspace
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Blocked by:** Dot's direct reading and approval of this plan. The owner has answered the permissions question; this publication does not start implementation or a native run.
 
@@ -19,5 +19,7 @@
 This publication contains zero code. No native run, candidate merge, PR or lasting-stand update is authorized at the plan gate.
 
 ## Comments
+
+- Resolved at `72d1f101628da16791651cfe495f59c6966c2780`: the reviewed settings diff permits execution only in Go `/tmp`. Effective flags and the hard budget were confirmed by the feasibility run below; the combined Go-first qualification is recorded in [42](42-go-fixed-ipc-compatibility.md).
 
 - Feasibility verified at `72d1f101628da16791651cfe495f59c6966c2780`: one fixed compile/run, exit 0, 9.623 of 20 seconds, effective execution only on Go `/tmp`, exact owned cleanup and unchanged baseline. No IPC proof or Go-first result. [42](42-go-fixed-ipc-compatibility.md) scopes the remaining compatibility step for direct approval; do not repeat the feasibility diagnostic.

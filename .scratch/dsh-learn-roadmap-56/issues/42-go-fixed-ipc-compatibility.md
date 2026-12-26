@@ -1,6 +1,6 @@
 # 42: Run the existing fixed IPC proof on the pinned Go image
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Blocked by:** Dot's direct reading and approval of this plan. No code change or native run at this gate. Native Go-first requires the checked D6 and [41](41-go-bounded-tmp-exec.md) corrections in the same tested candidate.
 
@@ -18,3 +18,7 @@
 4. At that gate, run one existing typed Go-first product check on the verified local Engine and exact cached pin, under the approved `/tmp` exception with `/solution` and `/output` still `noexec`. Require 13/13 restrictions, six fixed harmless controls, `ready`, successful typed `remove-all`, exact own objects gone and unchanged inventory. Record full safe logs, actual duration/results and baseline. Stop on failure, no blind retry; do not infer ordinary D6 or rerun Python/TypeScript to count earlier receipts.
 
 Documentation only. No permission change, new physical test, PR, merge or lasting-stand update is part of this publication.
+
+## Comments
+
+- Resolved at `5d6ae032365c7bcdff9a0e00ead91bb16356fc40`, verified on exact combined candidate `a44b82f3750419220a97bcf8a8014d7291376fb5`. Both original reviewers accepted only the changed lines. The single native Go-first passed 13 restrictions and six fixed controls and reached `ready`; typed removal cleaned all nine owned containers and the inventories matched the baseline. The observed pull was for the approved exact pin; layer downloads were not measured. The combined offline check passed with 1247 main tests, 31 offline helpers and 1725/1725 branches. No broader platform or ordinary D6 claim.
