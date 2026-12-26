@@ -530,9 +530,11 @@ test('isolated launcher profiles gate native consumers and capture pre-open fres
       })
       const plugin = ctx.plugin(fresh ? sourceHost : host)
       try {
-        await plugin
-        const store = readiness(ctx)
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await plugin
+        expect(readGate(ctx)).toMatchObject({ databasePath })
+        expect(ctx.get('storageDomain')).toBeUndefined()
+        const store = readiness(ctx)
         const opening = store.wait()
         await vi.advanceTimersByTimeAsync(4000)
         await expect(opening).resolves.toBe('route-missing')

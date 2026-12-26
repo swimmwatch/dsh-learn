@@ -32,7 +32,7 @@ function assembleReading(
 }
 
 /** @param ctx - owning Host context; private storage is optional. */
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<void> {
   ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
   ctx.provide(STORE_READINESS, readiness)
@@ -44,4 +44,6 @@ export function apply(ctx: Context): void {
   })
   readiness.attempt = () => void (startup = attemptProfileStore(ctx, readiness))
   readiness.attempt()
+  // Let Loader settle after the lock attempt, not after the storage route opens.
+  await startup
 }
