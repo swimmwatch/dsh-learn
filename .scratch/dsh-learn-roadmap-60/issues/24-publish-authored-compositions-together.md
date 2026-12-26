@@ -1,0 +1,17 @@
+# 24: Publish grouped prepared compositions under one deciding acknowledgement
+
+**What to build:** Extend the existing typed authored input to its plan modules and an explicit set of prepared text modules. For the real sample shape, two distinct modules have text and one is unprepared. Use one scope and the existing ordered native protocol; no second queue, successive replacement publications presented as atomic, or new record kind. Keep row ownership with Authoring and Reading as it is now.
+
+**Blocked by:** Verified passing [23](23-establish-internal-course-draft.md) on the Task branch ancestry and Dot's direct read of this plan. No dependency on independent 12 or 13.
+
+**Status:** ready-for-agent
+
+**Inputs:** [Spec D2/D3/D4/D7](../spec.md#implementation-decisions), lines 35–37, 40; [publication order](../../../docs/contracts/entities/persistence.md#порядок-записи), lines 166–177; [course authority](../../../docs/contracts/entities/course.md#courserecord), lines 195–215. Code: [typed authored input](../../../packages/learn/src/host/authoring/storage/authored-course-records.ts), lines 4–14, 21–32; [current preparations](../../../packages/learn/src/host/authoring/storage/authored-course-publication.ts), lines 28–67; [verified prerequisites](../../../packages/learn/src/host/authoring/storage/check-authored-course.ts), lines 39–50; [Reading composition](../../../packages/learn/src/host/reading/storage/authored-composition.ts), lines 29–67; [Reading step](../../../packages/learn/src/host/reading/storage/authored-step-content.ts), lines 31–58; [deciding authority](../../../packages/learn/src/host/authoring/storage/authored-course-authority.ts), lines 7–15, 21–45, 54–65. Inspect only the passing 23 handoff and relevant native fixture ranges.
+
+**Design:** N/A — no screens, states or snapshots.
+
+**Expected files (forecast):** `H/authoring/storage/authored-course-records.ts` (grouped input, ~22 changed lines), `H/authoring/storage/authored-course-publication.ts` (scope orchestration, ~35), `H/authoring/storage/prepare-authored-modules.ts` (narrow group mapping using existing Reading ports, ~65), `H/authoring/storage/check-authored-course.ts` (verify each exact dependency, ~18), `H/authoring/storage/authored-course-authority.ts` (single pointer set, ~24), `I/course-metadata-publication.test.ts` (focused native regression, ~115). About 279 changes across six paths; max 69 physical production lines. Premeasure after 23 and before edits; if either count does not fit, propose a measured responsibility split first. Hard caps 300/six, 40 KB unique substantive excerpts and ten full code reads.
+
+- [ ] Validate distinct prepared module identities belonging to the plan before any content writes. Stage and verify complete owned files and native metadata first, then acknowledge dependent rows, change and a single deciding course record. Unprepared plan modules have no current composition. Preserve reservations, prior published history, cancellation and unknown-ACK behavior.
+- [ ] Real temporary SQLite verifies the exact three-module plan, two current compositions, short inline and long file-backed full text after reopen. Before the deciding ACK there is no partial prepared view; a failed check of a later dependency cannot publish an earlier module. Reuse 09/19/21/22 proof rather than repeat their matrices.
+- [ ] Continue to support the existing one-module use without a parallel workflow. No sample content in production, no learning/agent operation, model, public API or actual stand.

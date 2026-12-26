@@ -1,0 +1,17 @@
+# 23: Establish a stable draft for the internal publication path
+
+**What to build:** Allow the existing internal authored operation to establish its minimal draft when the caller supplies a stable course identity and creation key and there is no corresponding course. Use the same queue and guarded native writer. This is the draft prerequisite for the disposable caller, not onboarding, course creation tools, learner profile collection, chat linkage or an alternate publishing path.
+
+**Blocked by:** [20](20-wire-native-course-publication.md) and [11](11-verify-native-outcomes.md) (resolved); Dot's direct read of the [prerequisite plan](../map.md#group-7-prerequisite-plan).
+
+**Status:** ready-for-agent
+
+**Inputs:** [Spec D1/D3/D7](../spec.md#implementation-decisions), lines 34, 36, 40; [course authority](../../../docs/contracts/entities/course.md#courserecord), lines 169–172, 195–215; [write order](../../../docs/contracts/entities/persistence.md#порядок-записи), lines 147–153; [feature boundaries](../../../docs/ARCHITECTURE.md#folder-map-and-imports), lines 9–24. Code: [current admission](../../../packages/learn/src/host/authoring/service/course-admission.ts), lines 25–39; [queued publication](../../../packages/learn/src/host/authoring/service/publish-course-content.ts), lines 40–58; [native authority read](../../../packages/learn/src/host/authoring/storage/check-authored-course.ts), lines 22–41; [draft fields](../../../packages/learn/src/host/library/storage/course-fields.ts), lines 37–42; [owning course contract](../../../packages/learn/src/host/library/storage/course-record.ts), lines 30–57; [guarded writer](../../../packages/learn/src/host/storage/record-writer.ts), lines 38–64. Use bounded ranges of the existing native publication fixture only.
+
+**Design:** N/A — no screens, states or snapshots.
+
+**Expected files (forecast):** `H/library/storage/authored-course-draft.ts` (guarded draft intent and identity check, ~45 changed lines), `H/library/index.ts` (~3), `H/authoring/storage/check-authored-course.ts` (use existing typed admission seam, ~22), `H/authoring/service/publish-course-content.ts` (same-scope selection, ~30; preserve physical cap), `I/course-metadata-publication.test.ts` (native regression, ~100). About 200 changes in five paths; max 69 physical lines per production file. Validate the estimate, ownership and any necessary sixth path before editing; hard caps 300 edits/six files, 40 KB unique substantive excerpts, ten full code reads. These are forecasts, not implementation measurements.
+
+- [ ] With an explicitly admitted stable identity, absence permits the narrow guarded draft write inside the existing queue; the valid `CourseRecord` draft has no active plan/compositions and no invented learner data. Keep the existing fresh generation/ownership/interrupted-number and cancellation checks. If the operation later refuses or stops before publication, do not claim a prepared course exists or silently republish it.
+- [ ] Same identity/key on a subsequent call reuses the established record; conflicting key or invalid/damaged/newer authority refuses without overwrite. Unknown native outcome remains unknown; no retry or rollback. Existing callers without a creation intent keep their current behavior.
+- [ ] Temporary native SQLite proves first establishment, repeated lookup after reopen and refusal without touching unrelated data. Exercise the actual internal workflow, not an unused write port; no actual stand, public operation or packaged fixture data.

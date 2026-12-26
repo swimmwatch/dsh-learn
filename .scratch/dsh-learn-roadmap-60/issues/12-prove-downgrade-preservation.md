@@ -15,5 +15,9 @@
 **Expected files:** `I/course-files-downgrade.test.ts`, `F/storage/course-file-generations.ts`, this record. Estimate: 3 files, 175–245 changed lines, up to 7 full code reads.
 
 - [ ] Use two test builds with genuinely different declared inventories; a file named only by the newer table and its metadata survive older startup, refused change and another start, with no stamp rewrite. Compatible reads still work; no simultaneous second connection.
-- [ ] Repeat preservation under damaged or missing generation on an existing store. Unknown inventory or ownership says `content-unavailable` at deletion eligibility before any confirmation, partial mutation or cleanup. Assert native/file state remains unchanged; do not create a request handler.
+- [ ] Repeat preservation under damaged or missing generation on an existing store. Observe the actual native pre-mutation refusal (`unknown-generation`, `unknown-ownership` or `insufficient-inventory`, as applicable). Assert native and file state, including the stamp, remain unchanged; no partial mutation or cleanup. Do not stub the refusal or create a request handler.
 - [ ] The test distinguishes the downgrade gate from normal reference discovery: 08 already proves a known readable extra table protects a file and 10 proves known-generation cleanup. Don't rerun those matrices here.
+
+## Future consumer handoff
+
+The [native gate](../../../packages/learn/src/host/storage/course-file-references.ts), lines 32–60, refuses unknown generation, inventory or ownership; it does not have a confirmation boundary. The future [roadmap Task 13 deletion consumer](../../dsh-learn-roadmap/issues/13-agent-course-tools.md#contract) owns `dsh-learn/content-unavailable` **before** asking for confirmation (`record-newer`, with known version if available, or `record-damaged` as specified), with no deciding deletion record and no partial cleanup. See the [deletion contract](../../../docs/contracts/entities/persistence.md#удаление-по-просьбе-в-более-новой-базе), lines 64–68. No preservation requirement moves out of 12 and no unconsumed adapter is introduced.

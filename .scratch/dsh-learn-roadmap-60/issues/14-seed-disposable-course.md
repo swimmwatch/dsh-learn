@@ -2,9 +2,9 @@
 
 **What to build:** Install the stand-only sample fixture through the existing disposable installation path. At startup the fixture uses the Learn internal service in the same process, and reads back the existing sample rather than creating another after restart.
 
-**Blocked by:** [09](09-publish-course-content.md), [10](10-clean-startup-leftovers.md).
+**Blocked by:** [09](09-publish-course-content.md), [10](10-clean-startup-leftovers.md) (resolved), and verified passing [25](25-wire-internal-course-bootstrap.md) with [23](23-establish-internal-course-draft.md) and [24](24-publish-authored-compositions-together.md) in ancestry. Shared Group 7 review does not require separate tracker resolution first.
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Kind:** Implementation with offline regressions, D7/T5 (story 14).
 
@@ -17,3 +17,7 @@
 - [ ] Opt-in fixture activation is disposable-only, uses the verified existing profile and native in-process injection, and never opens a second writer. Offline stand tests use stubbed commands and an owned temporary workspace; do not start DSH or a model.
 - [ ] Through the real internal boundary and a controlled seam, create one text-only course with one unprepared and two prepared modules, using both placements. Repeated startup reads back the same course and version, without republishing it. Test exact content/identity; defer installed restart proof to step 6.
 - [ ] No changes to lasting installation, default product behavior or public service methods. Keep the fixture outside the product build entry/dependency graph; 16 verifies the archive.
+
+## Comments
+
+- 2026-12-26 (UTC) — Native requested-shape probe failed (exit 1), diagnostic control passed (exit 0). At `0aa30e3521c0a15730654494c35cf3a58ab60b9c`, the registered service has no publisher; the private publisher refused an absent course (`unavailable`), and a test-seeded draft with three valid plan modules persisted only one current composition. No independently working launcher change: zero tracked edits, no commit. Frozen install and baseline `check` passed (585 node/client + 31 offline), and five existing native tests passed; the requested shape did not pass. Local ticket-run evidence remains intact. Read ledger: seven full code files, 49,779 substantive bytes including the glossary (33,799 without it), 21,837 procedural and 14,585 installed API bytes separately. No retrospective waiver; do not rerun this broad probe. The [prerequisite plan](../map.md#group-7-prerequisite-plan) must be read by Dot before implementation. No stand or model was used.
