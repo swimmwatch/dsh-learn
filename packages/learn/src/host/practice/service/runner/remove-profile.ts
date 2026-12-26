@@ -1,4 +1,6 @@
 import type { RunnerChangeRequest } from './change-contract.ts'
+import type { reportRemoval } from './change-observation.ts'
+import { trackCheckProfiles } from './check-profile-scope.ts'
 import { checkRunner } from './check-run.ts'
 import type { runDockerCheckCommand } from './docker-check-adapter.ts'
 import { dockerCheckCleanup } from './docker-check-cleanup.ts'
@@ -6,7 +8,6 @@ import { dockerCheckCreate } from './docker-check-create.ts'
 import { discoverDockerChecks } from './docker-check-discovery.ts'
 import { dockerCheckStart } from './docker-check-streams.ts'
 import { recoverInterruptedCheck } from './owned-cleanup.ts'
-import { OWNERSHIP_LABELS } from './owned-objects.ts'
 import type { RunnerRecovery } from './restore-runner-state.ts'
 import type { RunnerProfile } from './status-contract.ts'
 
@@ -19,15 +20,9 @@ export const ownedCheckScope = (
   launch: NonNullable<Parameters<typeof dockerCheckStart>[1]>,
   recovery: RunnerRecovery,
 ) => {
-  const cleanup = dockerCheckCleanup(installationId, command)
-  const rawCreate = dockerCheckCreate(installationId, command)
-  const mark = `--label=${OWNERSHIP_LABELS.run}=`
-  const create: typeof rawCreate = recovery
-    ? (args) =>
-        recovery.create(args.find((arg) => arg.startsWith(mark))?.slice(mark.length), () =>
-          rawCreate(args),
-        )
-    : rawCreate
+  const scope = trackCheckProfiles(dockerCheckCleanup(installationId, command), recovery)
+  const cleanup = scope.inventory
+  const create = dockerCheckCreate(installationId, command, scope.invoke)
   const startCheck = dockerCheckStart(command, launch)
   const runner = checkRunner({ ...cleanup, create, startCheck }, installationId)
   const reconcile = async () => {
@@ -43,7 +38,7 @@ export const ownedCheckScope = (
   }
   const remove = async (
     request: Removal,
-    report: (step: 'removing', runs: []) => void,
+    report: ReturnType<typeof reportRemoval>,
     profiles: Map<string, RunnerProfile>,
   ): Promise<undefined> => {
     const keep = [...profiles.values()].filter(
@@ -51,19 +46,20 @@ export const ownedCheckScope = (
     )
     const inactive = await runner.withInactive(async () => {
       report('removing', [])
-      if (request.kind === 'remove-all') {
-        const observed = await discoverDockerChecks(installationId, command)
-        if (observed.kind !== 'known') throw new Error('Unconfirmed Docker check inventory')
-        const result = await recoverInterruptedCheck(cleanup, installationId, observed.containers)
-        if (result.failures.length) throw new Error('Unconfirmed Docker check cleanup')
-      }
-      // Pulled images are not owned. An installation mark alone does not link a check to a profile.
-      recovery?.stage({ profiles: keep })
-      await recovery?.save()
+      if (create.blocked()) throw new Error('Unresolved Docker create')
+      const observed = await discoverDockerChecks(installationId, command)
+      if (observed.kind !== 'known') throw new Error('Unconfirmed Docker check inventory')
+      const owned =
+        request.kind === 'remove-all'
+          ? observed.containers
+          : scope.forProfile(observed.containers, request.languageProfileId)
+      const result = await recoverInterruptedCheck(cleanup, installationId, owned)
+      if (result.failures.length) throw new Error('Unconfirmed Docker check cleanup')
+      await report.confirmRemoval(keep)
       profiles.clear()
       for (const profile of keep) profiles.set(profile.languageProfileId, profile)
     })
     if (!inactive) throw new Error('Unconfirmed check inactivity')
   }
-  return { runner: Object.assign(runner, { remove }), reconcile }
+  return { runner: Object.assign(runner, { remove, select: scope.select }), reconcile }
 }

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempDisposable, writeFile } from 'node:fs/promises'
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -8,6 +8,20 @@ import { expect, test, vi } from 'vitest'
 
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
+
+const replacement = vi.hoisted(() => ({
+  inspect: undefined as ((snapshot: unknown) => void) | undefined,
+}))
+vi.mock(import('node:fs/promises'), async (original) => {
+  const fs = await original()
+  return {
+    ...fs,
+    async rename(source, target) {
+      if (replacement.inspect) replacement.inspect(JSON.parse(await fs.readFile(source, 'utf8')))
+      await fs.rename(source, target)
+    },
+  }
+})
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
 const retry = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7d'
@@ -24,12 +38,58 @@ const child = () =>
     stderr: new PassThrough(),
   })
 
-async function connect(home: string, docker: Parameters<typeof startProfileRunnerServer>[3]) {
+const storedAt = '2026-01-01T00:00:00.000Z'
+const installedPython = {
+  languageProfileId: 'python-3.13-r1',
+  architecture: 'amd64',
+  imageDigest: `sha256:${'a'.repeat(64)}`,
+  limits: {
+    cpus: 1,
+    diskBytes: 1,
+    files: 1,
+    memoryBytes: 1,
+    outputBytes: 1,
+    processes: 1,
+    reportBytes: 1,
+    timeMs: 1,
+  },
+  emulated: false,
+  state: 'ready',
+  reason: null,
+  verifiedAt: storedAt,
+}
+const storedProof = {
+  engineVersion: '29',
+  serverVersion: 'test',
+  verifiedAt: storedAt,
+  checks:
+    'network user privileges filesystem docker-access time memory cpu processes disk files output report'
+      .split(' ')
+      .map((limit) => ({ limit, passed: true })),
+}
+const seed = (home: string, facts: Record<string, unknown>) =>
+  writeFile(
+    join(home, 'change-state.json'),
+    JSON.stringify({
+      version: 1,
+      installationId: 'owner',
+      changes: [],
+      profiles: [],
+      proof: null,
+      ...facts,
+    }),
+  )
+
+async function connect(
+  home: string,
+  docker: Parameters<typeof startProfileRunnerServer>[3],
+  durable = true,
+) {
   const options = {
     installationId: 'owner',
     serverVersion: 'test',
     host: { platform: 'linux', arch: 'x64' },
-    exclusivePrivateHome: home,
+    ...(durable && { exclusivePrivateHome: home }),
   } as const
   const { server, socketPath } = await startProfileRunnerServer(
     home,
@@ -40,12 +100,97 @@ async function connect(home: string, docker: Parameters<typeof startProfileRunne
   return Object.assign(server, { args: [socketPath, token] as const })
 }
 
-test.each(['exact', 'changed', 'unknown'])(
+test('does not restore prior proof after failed explicit verification on the same Engine', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython], proof: storedProof })
+  const docker = {
+    command: (args: string[]) =>
+      args[0] === 'create' ? Promise.reject(new Error('Create failed')) : emptyDocker(args),
+    launch: vi.fn(child),
+  }
+  {
+    await using runner = await connect(home.path, docker)
+    expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
+    expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+      status: 202,
+    })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: { state: 'failed' },
+      })
+    })
+    expect(await client.getStatus(...runner.args)).toMatchObject({
+      isolationVerifiedAt: null,
+      profiles: [],
+    })
+  }
+  await using restarted = await connect(home.path, docker)
+  expect(await client.getStatus(...restarted.args)).toMatchObject({
+    isolationVerifiedAt: null,
+    profiles: [],
+  })
+  expect(docker.launch).not.toHaveBeenCalled()
+})
+
+test('does not revive proof after observing a non-Linux Engine at the same version', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython], proof: storedProof })
+  let os = 'linux'
+  const docker = {
+    command: async (args: string[]) =>
+      args[0] === 'info'
+        ? JSON.stringify({ OSType: os, Architecture: 'x86_64', ServerVersion: '29' })
+        : emptyDocker(args),
+    launch: vi.fn(child),
+  }
+  await using runner = await connect(home.path, docker)
+  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
+  os = 'windows'
+  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: null })
+  os = 'linux'
+  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: null })
+})
+
+test.each([false, true])('renews only a ready installed profile (ready: %s)', async (ready) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const error = { ...installedPython, state: 'error', reason: 'control:correct', verifiedAt: null }
+  const typescript = { ...installedPython, languageProfileId: 'typescript-r1' }
+  await seed(home.path, { profiles: ready ? [error, typescript] : [error] })
+  const created: string[] = []
+  const launch = vi.fn(child)
+  await using runner = await connect(home.path, {
+    command(args) {
+      if (args[0] !== 'create') return emptyDocker(args)
+      created.push(...args.filter((arg) => arg.startsWith('exercism/')))
+      return Promise.reject(new Error('Create failed'))
+    },
+    launch,
+  })
+  const reply = await client.putChange(...runner.args, id, { kind: 'verify' })
+  if (ready) {
+    expect(reply).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: { state: 'failed' },
+      })
+    })
+    expect(created).toEqual([expect.stringMatching(/^exercism\/typescript-test-runner@sha256:/u)])
+  } else {
+    expect(reply).toMatchObject({ status: 404, body: { error: { code: 'profile-not-found' } } })
+    expect(created).toEqual([])
+  }
+  expect(launch).not.toHaveBeenCalled()
+})
+
+test.each(['exact', 'linked', 'changed', 'unknown'])(
   'admits only after exact startup cleanup: %s',
   async (mode) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
     const id64 = 'a'.repeat(64)
-    const owned = { id: id64, installationId: 'owner', runId: 'old' }
+    const owned = { id: id64, installationId: 'owner', runId: id }
+    if (mode === 'linked') {
+      await seed(home.path, { checkProfiles: [[id, 'python-3.13-r1']] })
+    }
     const foreign = { id: 'b'.repeat(64), installationId: 'other', runId: 'foreign' }
     let running = true
     let present = true
@@ -82,8 +227,14 @@ test.each(['exact', 'changed', 'unknown'])(
       },
       launch: child,
     })
-    const exact = mode === 'exact'
+    const exact = mode === 'exact' || mode === 'linked'
     expect(mutations).toEqual(exact ? [`container stop ${id64}`, `container rm ${id64}`] : [])
+    if (mode === 'linked') {
+      const state: unknown = JSON.parse(
+        await readFile(join(home.path, 'change-state.json'), 'utf8'),
+      )
+      expect(state).toMatchObject({ checkProfiles: [] })
+    }
     expect((await client.putChange(...runner.args, id, install)).status).toBe(exact ? 202 : 503)
   },
 )
@@ -161,6 +312,235 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
   },
 )
 
+test.each(['live', 'restart', 'absent'])(
+  'retries exact selected residual cleanup: %s',
+  async (mode) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const other = { ...installedPython, languageProfileId: 'typescript-r1' }
+    await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+    const checks = new Map<
+      string,
+      { id: string; installationId: string; runId: string; status: string }
+    >()
+    const mutations: string[] = []
+    let removeFails = true
+    let visible = true
+    let vanishOnInspection = false
+    const listing = (args: string[], last: string) => {
+      if (last.startsWith('id=')) return checks.has(last.slice(3)) ? last.slice(3) : ''
+      if (!visible || args.includes('--quiet')) return ''
+      return [...checks.values()].map((row) => `${JSON.stringify(row)}\n`).join('')
+    }
+    const inspect = (id: string) => {
+      const row = checks.get(id)
+      if (vanishOnInspection && id === 'a'.repeat(64)) checks.delete(id)
+      return JSON.stringify({ ...row, running: false, oomKilled: false, exitCode: 0 })
+    }
+    const docker: NonNullable<Parameters<typeof startProfileRunnerServer>[3]> = {
+      async command(args) {
+        const last = args.at(-1) ?? ''
+        if (args[0] === 'info') return emptyDocker(args)
+        if (args[0] === 'create') {
+          const runId =
+            args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
+          const id = (checks.size ? 'b' : 'a').repeat(64)
+          checks.set(id, { id, installationId: 'owner', runId, status: 'created' })
+          return id
+        }
+        if (args[1] === 'ls') return listing(args, last)
+        if (args[1] === 'inspect') return inspect(last)
+        expect(args.slice(0, 2)).toEqual(['container', 'rm'])
+        mutations.push(last)
+        if (removeFails) throw new Error('Unconfirmed removal')
+        checks.delete(last)
+        return ''
+      },
+      launch(args) {
+        const process = child()
+        const row = checks.get(args.at(-1) ?? '')
+        if (row) row.status = 'exited'
+        queueMicrotask(() => {
+          process.stdout.end()
+          process.stderr.end()
+          process.emit('close', 0)
+        })
+        return process
+      },
+    }
+    const prepareOther = {
+      kind: 'install-profile',
+      languageProfileId: other.languageProfileId,
+    } as const
+    const remove = {
+      kind: 'remove-profile',
+      languageProfileId: installedPython.languageProfileId,
+    } as const
+    const removeId = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b71'
+    const recoveredId = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b72'
+    type Connection = Awaited<ReturnType<typeof connect>>
+    const change = async (
+      runner: Connection,
+      changeId: string,
+      request: typeof install | typeof prepareOther | typeof remove,
+      state: string,
+    ) => {
+      expect(await client.putChange(...runner.args, changeId, request)).toMatchObject({
+        status: 202,
+      })
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, changeId)).toMatchObject({ body: { state } })
+      })
+    }
+    const finish = async (runner: Connection) => {
+      removeFails = false
+      vanishOnInspection = mode === 'absent'
+      await change(runner, recoveredId, remove, 'finished')
+      expect(mutations).toEqual(
+        Array.from({ length: mode === 'absent' ? 1 : 2 }, () => 'a'.repeat(64)),
+      )
+      expect([...checks.keys()]).toEqual(['b'.repeat(64)])
+      expect((await client.getStatus(...runner.args)).profiles).toEqual([other])
+    }
+    {
+      await using runner = await connect(home.path, docker)
+      await change(runner, id, install, 'failed')
+      await change(runner, retry, prepareOther, 'failed')
+      expect(mutations.splice(0)).toEqual(['a'.repeat(64), 'b'.repeat(64)])
+      await change(runner, removeId, remove, 'failed')
+      expect((await client.getStatus(...runner.args)).profiles).toEqual([installedPython, other])
+      if (mode !== 'restart') {
+        await finish(runner)
+        return
+      }
+    }
+    // An empty startup observation is not proof of cleanup for an unobserved run.
+    visible = false
+    await using restarted = await connect(home.path, docker)
+    visible = true
+    await finish(restarted)
+  },
+)
+
+test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', async (mode) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const other = { ...installedPython, languageProfileId: 'typescript-r1' }
+  await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+  const row = { id: 'a'.repeat(64), installationId: 'other', runId: 'unassociated' }
+  let removing = false
+  const mutations: string[][] = []
+  await using runner = await connect(home.path, {
+    launch: vi.fn(child),
+    async command(args) {
+      if (args[0] === 'info') return emptyDocker(args)
+      if (args[1] === 'ls') {
+        if (removing && mode === 'unknown') return 'unconfirmed inventory'
+        return `${JSON.stringify({ ...row, installationId: removing && mode === 'owned' ? 'owner' : 'other' })}\n`
+      }
+      mutations.push(args)
+      return JSON.stringify({
+        ...row,
+        installationId: 'owner',
+        status: 'exited',
+        running: false,
+        oomKilled: false,
+        exitCode: 0,
+      })
+    },
+  })
+  removing = true
+  const request = { ...install, kind: 'remove-profile' } as const
+  expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, id)).toMatchObject({
+      body: { state: mode === 'foreign' ? 'finished' : 'failed' },
+    })
+  })
+  expect((await client.getStatus(...runner.args)).profiles).toEqual(
+    mode === 'foreign' ? [other] : [installedPython, other],
+  )
+  expect(mutations.map((args) => args[1])).toEqual(mode === 'owned' ? ['inspect'] : [])
+})
+
+test.each([false, true])(
+  'persists removal and its facts together (unconfirmed: %s)',
+  async (unconfirmed) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    await seed(home.path, { profiles: [installedPython], proof: storedProof })
+    await using runner = await connect(home.path, { command: emptyDocker, launch: child })
+    const snapshots: unknown[] = []
+    replacement.inspect = (snapshot) => {
+      snapshots.push(snapshot)
+      if (unconfirmed && snapshots.length === 2) throw new Error('Unconfirmed replacement')
+    }
+    try {
+      const request = { ...install, kind: 'remove-profile' } as const
+      expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, id)).toMatchObject(
+          unconfirmed
+            ? { status: 500, body: { error: { code: 'internal' } } }
+            : { status: 200, body: { state: 'finished' } },
+        )
+      })
+      const accepted = {
+        changes: [expect.objectContaining({ state: 'running' })],
+        profiles: [installedPython],
+      }
+      const finished = {
+        changes: [expect.objectContaining({ state: 'finished', step: null })],
+        profiles: [],
+      }
+      expect(snapshots).toEqual([
+        expect.objectContaining(accepted),
+        expect.objectContaining(finished),
+      ])
+      expect(
+        JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8')),
+      ).toMatchObject(unconfirmed ? accepted : finished)
+    } finally {
+      replacement.inspect = undefined
+    }
+  },
+)
+
+test.each([false, true])(
+  'confirms remove-all without storage only without unknown create: %s',
+  async (unknown) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))
+    const launch = () => {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 0))
+      return process
+    }
+    await using runner = await connect(
+      home.path,
+      {
+        command: (args) => (args[0] === 'create' ? create() : emptyDocker(args)),
+        launch,
+      },
+      false,
+    )
+    if (unknown) {
+      expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, id)).toMatchObject({
+          body: { state: 'failed' },
+        })
+      })
+    }
+    expect(await client.putChange(...runner.args, retry, { kind: 'remove-all' })).toMatchObject({
+      status: 202,
+    })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, retry)).toMatchObject({
+        body: { state: unknown ? 'failed' : 'finished' },
+      })
+    })
+    expect(create).toHaveBeenCalledTimes(unknown ? 1 : 0)
+  },
+)
+
 test('recovers the accepted change by ID without replay and permits an exact pin with a new ID', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pulls: string[][] = []
@@ -201,6 +581,133 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(pulls).toEqual([])
   expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
   expect(pulls).toEqual([pin])
+})
+
+test.each(['verifying-isolation', 'control-runs'] as const)(
+  'restarts an accepted change in %s without inferring a pending create',
+  async (step) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    await seed(home.path, {
+      changes: [
+        { changeId: id, request: install, state: 'running', step, reason: null, controlRuns: [] },
+      ],
+    })
+    const launch = () => {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 1))
+      return process
+    }
+    await using runner = await connect(home.path, { command: emptyDocker, launch })
+    expect(await client.getChange(...runner.args, id)).toMatchObject({ body: { state: 'failed' } })
+    expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, retry)).toMatchObject({
+        body: { state: 'failed' },
+      })
+    })
+  },
+)
+
+test.each([
+  { checkProfiles: 'not-an-array' },
+  { checkProfiles: [false] },
+  { checkProfiles: [[id]] },
+  { checkProfiles: [['not-a-uuid', 'python-3.13-r1']] },
+  { checkProfiles: [[id, 'not-a-shipped-profile']] },
+  {
+    checkProfiles: [
+      [id, 'python-3.13-r1'],
+      [id, 'typescript-r1'],
+    ],
+  },
+])('rejects an invalid persisted run association: %#', async (facts) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, facts)
+  await expect(connect(home.path, { command: emptyDocker, launch: child })).rejects.toThrow(
+    'Runner state could not be loaded',
+  )
+})
+
+test('rejects a pending create mark without a related change', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { pendingRunId: '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b77' })
+  await expect(connect(home.path, { command: emptyDocker, launch: child })).rejects.toThrow(
+    'Runner state could not be loaded',
+  )
+})
+
+test('stopping an accepted proof before dispatch leaves no pending create', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython] })
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<string>()
+  const create = vi.fn(() => Promise.resolve(''))
+  const docker = {
+    command(args: string[]) {
+      if (args[0] === 'create') return create()
+      if (args[1] === 'ls' && args.includes('--quiet')) {
+        entered.resolve(undefined)
+        return release.promise
+      }
+      return emptyDocker(args)
+    },
+    launch() {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 1))
+      return process
+    },
+  }
+  await using runner = await connect(home.path, docker)
+  expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+    status: 202,
+  })
+  await entered.promise
+  try {
+    expect(await client.stopChange(...runner.args, id)).toMatchObject({
+      body: { state: 'stopped' },
+    })
+  } finally {
+    release.resolve('')
+  }
+  await vi.waitFor(async () => {
+    const response = await client.putChange(...runner.args, retry, install)
+    expect(response.status === 202 || response.status === 200).toBe(true)
+  })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, retry)).toMatchObject({
+      body: { state: 'failed' },
+    })
+  })
+  expect(create).not.toHaveBeenCalled()
+})
+
+test('does not dispatch a create when its journal write is unconfirmed', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython] })
+  const create = vi.fn(() => Promise.resolve(''))
+  const docker = {
+    command: (args: string[]) => (args[0] === 'create' ? create() : emptyDocker(args)),
+    launch: vi.fn(child),
+  }
+  await using runner = await connect(home.path, docker)
+  replacement.inspect = (snapshot) => {
+    if (typeof snapshot === 'object' && snapshot !== null && 'pendingRunId' in snapshot)
+      throw new Error('Unconfirmed replacement')
+  }
+  try {
+    expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+      status: 202,
+    })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({ status: 500 })
+    })
+    const stored: unknown = JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8'))
+    expect(stored).not.toHaveProperty('pendingRunId')
+    expect(create).not.toHaveBeenCalled()
+    expect(docker.launch).not.toHaveBeenCalled()
+  } finally {
+    replacement.inspect = undefined
+  }
 })
 
 test('does not reopen admission on an empty inventory after unconfirmed create', async () => {
