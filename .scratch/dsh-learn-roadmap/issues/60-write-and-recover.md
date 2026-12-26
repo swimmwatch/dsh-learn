@@ -6,7 +6,7 @@
 
 **Issue:** #15
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.3.1; [technical design](../../dsh-learn/technical-design.md) §8.1; [course structure](../../../docs/business-logic/course-structure.md#правила-изменение-нескольких-записей): COURSE-38, COURSE-44–COURSE-46, COURSE-86, COURSE-89–COURSE-94; [persistence](../../../docs/contracts/entities/persistence.md): [order at the start](../../../docs/contracts/entities/persistence.md#порядок-при-старте), [start with an unreadable record](../../../docs/contracts/entities/persistence.md#старт-с-нечитаемой-записью); [simultaneous changes](../../../docs/contracts/conventions.md#одновременные-изменения); [`CourseFileRecord`](../../../docs/contracts/entities/course.md#coursefilerecord), [`StoredText`](../../../docs/contracts/entities/common.md#storedtext); [trial of the storage](../../../docs/research/storage-and-lock.md)
 
@@ -138,3 +138,7 @@ This Task owns no operation. It extends the service inside the server that Task 
 ## Out of Scope
 
 The store, its lock, the envelope and the tables belong to [Store courses safely](54-safe-storage.md), the stream and the library to [See the course library in the panel](05-course-library.md), the HTTP route for files to [Read a text step](08-text-step.md), the deletion of a course to [Give the agent tools to read and change courses](13-agent-course-tools.md). The publication of a module is [Prepare a module when the learner starts it](17-prepare-module.md); it uses the change of this Task. A trash can and an undo of a change are not product requirements.
+
+## Comments
+
+- 2026-12-26 — Claimed in `dsh-learn-roadmap-60` on `task-dsh-learn-roadmap-60`.
