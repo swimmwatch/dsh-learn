@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Start from the exact locally checked [11](11-renew-proof.md) merge `3769a37ad71391c1be1085d1b2460083bd38ceab`. This file boundary must be consumed by [33](33-runner-restart-state.md) in the same Group 7 integration; it is not a standalone recovery mechanism.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -16,3 +16,7 @@
 - [ ] A bounded private read validates the record and installation identity without coercion. Distinguish a missing record from invalid, unreadable, unsupported or mismatched state. Preserve original bytes on failure and do not treat uncertain state as an empty store. Store only the runner's necessary typed facts, never credentials, raw diagnostics or fixture data.
 - [ ] A confirmed write leaves a complete record that the same reader can reopen. An unconfirmed write is not reported as durable; tests use temporary state and a controlled failure at the file boundary, verify preservation or explicit uncertainty, and cover bounded reads and corruption. Do not claim guarantees for concurrent processes unless the existing ownership boundary establishes them.
 - [ ] Run the full check without Docker, fixture execution or stand. Preserve the exact passing candidate unmerged until 33 wires this implementation into admission and restart IPC and the combined check passes. Object discovery, cleanup and removal remain in 12.
+
+## Comments
+
+- Resolved with `a0f07c4` and its actual use through 33 in the [reviewed Group 7 integration](../map.md#group-7-verification-and-review). One validated private file and write queue remain; there is no concurrent-process or power-loss claim.

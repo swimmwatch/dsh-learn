@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval and bounded independent verification of the preserved [33](33-runner-restart-state.md) candidate `ced0f913be2234cf534d28f2a3313f3764de447f`. Keep its exact [34](34-runner-private-state-file.md) ancestor and existing IPC regressions. This is the measured remainder of 33, not a second recovery owner.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -17,3 +17,7 @@
 - [ ] Use the single 34 file and 33 write queue to restore validated completed profile facts and proof, and persist their changes. A completed change must not advertise a new profile or proof unless the corresponding snapshot is confirmed. Unconfirmed writes must not appear successful; do not drop previously confirmed facts on a failed or stopped operation. Keep the existing accepted ID, new-ID retry, no replay, and uncertainty regressions.
 - [ ] In sequential native IPC tests using temporary caller-owned state and substituted Docker, finish a profile, restart with the same Engine and observe the qualified profile without rerunning its controls. Observe a changed Engine, suppress stale readiness, persist invalidation, and restart again to show that stale proof cannot revive even if the old version is observed again. A successful explicit `verify` restores proof for the current Engine without downloading or rerunning successful controls. Check the full candidate with unchanged gates, including offline helpers.
 - [ ] Do not turn on production file writes on a bare path, random listener address, or assumed ownership. Roadmap Task 31 owns production process admission and must establish stable private state-directory ownership and serialized lifetimes before enabling the runner boundary. Task 56 owns the data and restoration rules. Do not add a second launcher, change the existing socket API, use course-store records, or assume concurrent-process or power-loss guarantees. No real Docker or stand during implementation.
+
+## Comments
+
+- Resolved with `44136d0` and the [reviewed Group 7 corrections](../map.md#group-7-verification-and-review). Completed facts survive restart, durable invalidation prevents stale proof from returning, and uncertain writes do not publish replacement facts. Production admission stays with roadmap Task 31.

@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval of the revised write set. Resume from the tested partial `c319e5bb369e7af78b96bc4a125482c8e36e9f6b` atop `44136d0d14d48c3e99e2f9b67098c8cc75132e51`; [12](12-recover-and-remove.md) consumes this boundary in the same Group 7 integration. No dependency on [36](36-discover-owned-checks.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -21,3 +21,4 @@
 ## Comments
 
 - The first pass retained only a regression at `c319e5bb369e7af78b96bc4a125482c8e36e9f6b` (+41 lines, one test file, no production changes). Full check exit 0: 791 main tests, 31 offline helpers, 1247/1247 branches. Normal exit and an empty failure list do not prove inactivity; ownership mismatch leaves the object untouched and new work denied. Keep the candidate unmerged and retain this test when implementing the approved remainder.
+- Resolved with `adbd309` and the [reviewed Group 7 integration](../map.md#group-7-verification-and-review). The same check owner confirms inactivity and holds the fence through removal and its terminal publication.

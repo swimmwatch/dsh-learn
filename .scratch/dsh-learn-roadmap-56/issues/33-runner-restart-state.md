@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval of this split and the tested [34](34-runner-private-state-file.md) candidate. The tested [11](11-renew-proof.md) handoff is already available locally at `3769a37ad71391c1be1085d1b2460083bd38ceab`. This is a bounded slice of [12](12-recover-and-remove.md), not a new recovery owner.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -24,3 +24,4 @@
 - Proposed split: [34](34-runner-private-state-file.md) owns the tested codec and file boundary; 33 consumes that exact implementation and proves restart over native IPC with temporary state. Do not claim safe overlapping-process recovery; the transient listener does not establish exclusive ownership of the runner home. Use sequential process lifetimes for these tests; if a production ownership prerequisite is missing, record it before enabling writes. Exact object discovery and removal remain in 12.
 - The second pass is retained unmerged at `ced0f913be2234cf534d28f2a3313f3764de447f` atop 34: five paths, +220/−23, 789 main tests, 31 offline helpers, 1197/1197 branches, full check exit 0 as reported. Sequential native IPC confirms save before acceptance or Docker work, the prior ID returning `failed` without replay, retry with a new ID at the same pin, and refusal on corrupt state or unconfirmed write. The upper estimate for baseline excerpts was 40,610 bytes; compliance with the 40,000-byte cap is unconfirmed. Verify the retained candidate independently within a premeasured budget; do not repeat or rewrite the experiment.
 - [35](35-restore-completed-profile-evidence.md) proposes only completed-profile and Engine-proof persistence, missing at this exact candidate. Keep 33 and 34 unmerged until the combined check passes. The product lifecycle owner and the distinction between an exclusive state directory and the transient socket directory are recorded in the [map](../map.md#group-7-recovery-prerequisite).
+- Resolved with `ced0f913`, 35 and the [reviewed Group 7 corrections](../map.md#group-7-verification-and-review). The exact admitted ID survives restart as failed without replay. Independent bounded verification used 11,637 document bytes and three full source reads; it does not retroactively establish the original read budget.

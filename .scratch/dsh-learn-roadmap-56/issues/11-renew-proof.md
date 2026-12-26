@@ -4,7 +4,7 @@
 
 **Blocked by:** [10](10-profile-readiness.md) — installed profile state and first proof are inputs to verification.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screen group, state IDs or snapshots.
 
@@ -24,3 +24,7 @@
 - [ ] Status acknowledges version change while invalidating proof; protected checks cannot proceed on stale or failed proof. No public run or release gate is added.
 - [ ] `verify` without an installed profile returns `profile-not-found`. With one, successful proof restores readiness evidence for the current Engine, and a failure names the restriction and leaves proof unset.
 - [ ] Native IPC test with substituted Docker observes no download or controls during renewal and no automatic repeat of a failed proof. Sending `verify` from the plugin lifecycle remains Task 31.
+
+## Comments
+
+- Resolved with `cc78ca1` and the [reviewed Group 7 corrections](../map.md#group-7-verification-and-review). Renewal selects a ready installed profile; explicit failure clears proof for the same Engine without a pull or repeated controls. The approved path forecast shifted from 180 lines/four files to 296/five; the hard cap was met.

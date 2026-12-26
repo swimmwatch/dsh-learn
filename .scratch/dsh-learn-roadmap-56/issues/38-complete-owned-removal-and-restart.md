@@ -2,7 +2,7 @@
 
 **Blocked by:** Dot's direct approval. Start from the exact unmerged [12](12-recover-and-remove.md) partial `bc3cb45eeabd52a2d944354bc093babe2a00f5d8` and retain the tested 34 → 33 → 35, 36 and 37 ancestry. This ticket completes the measured 12 remainder; it adds no second recovery owner.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Design:** N/A — no screens or snapshots.
 
@@ -20,3 +20,7 @@
 | Selected or all owned resources (contract:2285,2638–2640,3014; spec D7) | `remove-profile` removes only the selected profile's confirmed state and exact owned resources, leaving other profiles unchanged. Use the existing profile/change facts and run marks when they establish the association; a shared digest, tag, image name or pull is not an ownership or profile link. `remove-all` clears all confirmed installation-owned in-scope resources and corresponding profile facts. Inspect exact kind/full ID and required marks at mutation time. Foreign/shared resources are intentionally retained and do not by themselves prevent success. If an intended owned object cannot be established or its cleanup is uncertain, report a typed failure rather than pretend removal or discard the last confirmed facts. Tests cover success, unrelated objects, changed identity, and uncertain cleanup/write. No force, cascade, pruning, or deletion of server files. |
 | Interrupted creation and retry (Task 56:75,132; contract:2825,3010,3014) | Keep the prior change `failed` with its exact ID and no replay. Preserve the existing pending marker; augment it with the already assigned run identity only as needed to reconcile against exact installation/run marks. Allow a new ID at the same pin once authoritative lifecycle evidence settles the pending operation and its exact owned resources; a bare empty listing or merely looking up an ID is not a completion signal. If the ordinary existing seam cannot distinguish an in-flight create from absence, fail closed for that case and report the exact missing evidence. Native sequential IPC regressions cover restart, positive recovery, uncertainty and no replay. |
 | Verification (Task 56:137–139; spec T2/T3) | Keep all existing change-ID, startup, proof, discovery and fenced-wait tests. Run full `pnpm run check` at unchanged thresholds with substituted Docker and temporary state only. Preserve the exact passing candidate unmerged. Production startup ownership stays with roadmap Task 31; physical Docker, stand and product validation remain separate. |
+
+## Comments
+
+- Resolved with `9968788` and the [reviewed Group 7 corrections](../map.md#group-7-verification-and-review). The exact run-to-profile association remains until confirmed cleanup, including restart; unknown associations never authorize mutation. The implementation uses the existing admission wiring in `install-profile.ts` (+1/−2) instead of changing the forecast `change-coordinator.ts` in this slice. Shared and foreign resources intentionally remain.
