@@ -23,11 +23,9 @@ export const files = (home: string) => join(dirname(database(home)), 'course-fil
 export const publication = (title: string, text: string, expectedBasis: number) =>
   ({
     courseId,
-    stepId,
-    lessonId: stepId,
-    text,
     createdAt,
     expectedBasis,
+    preparedModules: [{ moduleId: stepId, lessonId: stepId, stepId, text }],
     plan: {
       modules: [
         {
