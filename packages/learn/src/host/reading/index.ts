@@ -3,7 +3,7 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 
-export { bindReadingCourseRecords } from './storage/course-inventory.ts'
+export { bindLastPlaces, bindReadingCourseRecords } from './storage/course-inventory.ts'
 
 /**
  * @param store The open Learn domain.
