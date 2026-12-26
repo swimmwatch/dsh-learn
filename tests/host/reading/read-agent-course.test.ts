@@ -1,13 +1,16 @@
 import { expect, test } from 'vitest'
 
 import {
+  type AgentCourseReadFailure,
+  type AgentCourseRequest,
   type AgentCourseSnapshot,
+  projectModuleView,
   readAgentCourse,
 } from '../../../packages/learn/src/host/reading/index.ts'
 
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
 const sessionId = 'fixture-chat'
-const request = { courseId }
+const request: AgentCourseRequest = { courseId }
 const context = { sessionId, chatModelProvider: 'Fixture provider' }
 const draft = {
   courseId,
@@ -75,6 +78,38 @@ test('reads an explicitly named draft with empty public placeholders and no hidd
 const moduleId = '51673b19-052a-4b6a-9c25-000000000002'
 const lessonId = '51673b19-052a-4b6a-9c25-000000000003'
 const stepId = '51673b19-052a-4b6a-9c25-000000000004'
+
+test('exposes the shared module view for an unprepared module in program order', () => {
+  expect(
+    projectModuleView(
+      { moduleId, title: 'Angles', weightPercent: 40, maxPoints: 6, prepared: false },
+      1,
+      [],
+    ),
+  ).toEqual({
+    moduleId,
+    number: '2',
+    title: 'Angles',
+    weightPercent: 40,
+    maxPoints: 6,
+    readiness: 'not-prepared',
+    caption: 'not-prepared',
+    progressPercent: 0,
+    score: 0,
+    completed: false,
+    lessons: [],
+  })
+})
+
+test('returns typed read failures without consulting native conversation metadata', async () => {
+  const failure: AgentCourseReadFailure = { kind: 'storage-unavailable', reason: 'read-failed' }
+  await expect(
+    readAgentCourse(request, context, {
+      readSnapshot: () => failure,
+      readConversations: () => Promise.reject(new Error('Unexpected metadata lookup')),
+    }),
+  ).resolves.toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+})
 
 test('projects one selected module and looks up only the requested conversation page', async () => {
   const snapshot: AgentCourseSnapshot = {
