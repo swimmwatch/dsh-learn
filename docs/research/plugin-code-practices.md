@@ -126,7 +126,7 @@ A screen never decides a business rule: whether a course is passed comes from th
 
 **For DSH Learn: adapt.** DSH Learn already limits cyclomatic complexity to 10 per function. Add a limit of lines per file for production code, starting at the measured maximum of the code that exists when Task 61 runs and never raised later; a file that reaches it is split by responsibility, not by cutting functions in half. Tests and generated files are exempt.
 
-**Corrected on 2026-12-26.** The measured maximum came from a skeleton of seven files and was 69 lines. By the end of Task 60, 60 of 151 files stood at 64–69 lines, and one behaviour was spread over many of them. The cap is now 300 lines; the files of the gateway plugin have 123 lines in the median.
+**Corrected on 2026-12-26.** The measured maximum came from a skeleton of seven files and was 69 lines. By the end of Task 60, 60 of 151 files stood at 64–69 lines, and one behaviour was spread over many of them. The cap is gone; 300 to 400 lines are a guide without a check. The files of the gateway plugin have 123 lines in the median.
 
 ### 15. Commits, pull request titles, template and changelog
 

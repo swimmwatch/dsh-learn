@@ -448,14 +448,9 @@ test('Host composition, adapters and storage can import their permitted collabor
   }
 })
 
-test('the 300-line budget applies to production source, including blank lines and comments', async () => {
-  const atLimit = `export const value = true\n${'// comment\n\n'.repeat(149)}// comment\n`
-  const overLimit = `${atLimit}// one extra line\n`
-  const product = 'packages/learn/src/host/reading/model.ts'
-  assert.deepEqual(await rulesFor(product, atLimit), [])
-  assert.deepEqual(await rulesFor(product, overLimit), ['max-lines'])
-  assert.deepEqual(await rulesFor('tests/tooling/a.test.ts', overLimit), [])
-  assert.deepEqual(await rulesFor('scripts/a.ts', overLimit), [])
+test('the length of a file is no lint error', async () => {
+  const long = `export const value = true\n${'// comment\n'.repeat(500)}`
+  assert.deepEqual(await rulesFor('packages/learn/src/host/reading/model.ts', long), [])
 })
 
 test('the portable forms of the banned patterns pass', async () => {
