@@ -3,7 +3,7 @@ import type { RenameCourse } from '../service/course-publication-port.ts'
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { parseCourseChangeRecord } from './course-change-record.ts'
 
-const contract = {
+export const courseChangeContract = {
   version: nativeDomain.tables[courseChangesTable].recordVersion,
   parse: parseCourseChangeRecord,
   ownerOf: ({ courseId }: { courseId: string }) => courseId,
@@ -17,6 +17,7 @@ const contract = {
  */
 export function renameChange(input: RenameCourse, number: number) {
   const { courseId, title, sessionId, createdAt } = input
+  const contract = courseChangeContract
   return {
     table: courseChangesTable,
     key: courseChangeKey.make(courseId, number),

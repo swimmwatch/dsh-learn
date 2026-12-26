@@ -9,6 +9,7 @@ import { ChangeCourse } from '../../packages/learn/src/host/authoring/service/ch
 import { publishCourseContent } from '../../packages/learn/src/host/authoring/service/publish-course-content.ts'
 import { createAuthoredCoursePublication } from '../../packages/learn/src/host/authoring/storage/authored-course-publication.ts'
 import { checkAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/check-authored-course.ts'
+import { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import {
   bindCourseChanges,
   bindPlanVersions,
@@ -258,6 +259,19 @@ test('refuses stale and interrupted renames and reuses a number only after recov
 test('prepares hidden native dependents without replacing occupied versions', async ({
   onTestFinished,
 }) => {
+  await expect(authoredPublicationFixture(onTestFinished, false)).resolves.toBeUndefined()
+})
+
+test('publishes the whole authored view at the deciding ACK and preserves history on reopen', async ({
+  onTestFinished,
+}) => {
+  await expect(authoredPublicationFixture(onTestFinished, true)).resolves.toBeUndefined()
+})
+
+async function authoredPublicationFixture(
+  onTestFinished: (cleanup: () => Promise<void>) => void,
+  deciding: boolean,
+) {
   const open = await temporaryDatabase(onTestFinished)
   const id = courseId
   const moduleId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
@@ -265,6 +279,7 @@ test('prepares hidden native dependents without replacing occupied versions', as
   const text = '🪐'.repeat(2001)
   const reserved = { v: 1, owner: id, data: {} }
   const interrupted = changeRow(id, 3, 'Interrupted')
+  let checkHistory: ((store: Store, directory: string) => Promise<void>) | undefined
   await open(async (store, context, directory) => {
     await store.table('courses').put(id, initial)
     await store.table('courses').put(otherId, other)
@@ -305,7 +320,7 @@ test('prepares hidden native dependents without replacing occupied versions', as
     const stop = context.on('domain/changed', ({ table }) =>
       rows.push([table, store.table('courses').get(id)]),
     )
-    const input = {
+    const input: Parameters<typeof prepare>[0] = {
       courseId: id,
       lessonId: moduleId,
       stepId: moduleId,
@@ -336,7 +351,121 @@ test('prepares hidden native dependents without replacing occupied versions', as
         coverage: [],
         withoutFullBase: false,
       },
-    } satisfies Parameters<typeof prepare>[0]
+    }
+    const preferences = {
+      language: 'en',
+      detail: null,
+      readingLanguages: [],
+      exampleContext: null,
+      formatLimits: null,
+    }
+    const basis = { kind: 'confirmation', confirmationId: otherId, proposalId: moduleId } as const
+    if (deciding) {
+      stop()
+      input.plan.courseTexts = { title: 'Geometry II', shortDescription: null, description: null }
+      const later: Parameters<typeof prepare>[0] = structuredClone(input)
+      later.text = '🔭'.repeat(2001)
+      later.plan.modules[0].title = 'Topology'
+      later.plan.rules.attemptLimit = 2
+      const authority = (version: number) => ({
+        ...before,
+        data: {
+          ...before.data,
+          state: 'active',
+          title: 'Geometry II',
+          preferences,
+          rules: version === 1 ? input.plan.rules : later.plan.rules,
+          currentPlanVersion: version + 7,
+          currentCompositions: [{ moduleId, compositionNumber: version + 8 }],
+          changeNumber: version + 1,
+        },
+      })
+      async function expectView(store: Store, directory: string, version: number) {
+        const fixture = version === 1 ? input : later
+        const planVersion = version + 7
+        const plan = store.table('plan_versions').get(`${id}/${String(planVersion)}`)
+        const { data } = envelopeSchema.parse(plan)
+        expect(data).toEqual({ ...fixture.plan, courseId: id, planVersion, createdAt })
+        const row = store.table('compositions').get(`${id}/${moduleId}/${String(version + 8)}`)
+        expect(row).toMatchObject({
+          data: {
+            planVersion: version + 7,
+            lessons: [
+              {
+                lessonId: moduleId,
+                title: fixture.plan.modules[0].title,
+                steps: [{ stepId: moduleId, stepVersion: version + 9 }],
+              },
+            ],
+          },
+        })
+        const key = `${courseId}/${moduleId}/${String(version + 9)}/0`
+        const raw = envelopeSchema.parse(store.table('step_contents').get(key))
+        const block = parseStepContentRecord(key, raw.data)?.blocks[0]
+        if (block?.kind !== 'text') throw new Error('Missing published text')
+        const writer = createRecordWriter(store, createGenerationFence(generation), () => undefined)
+        await expect(
+          createStoredText(captureDirectory(directory), writer).read(courseId, block.text),
+        ).resolves.toBe(fixture.text)
+      }
+      const gate = createCoursePublication(writer, { canChangeCourse: () => true }, () => true)
+      const observed: unknown[] = []
+      const controller = new AbortController()
+      const observeAuthority = context.on('domain/changed', ({ table }) => {
+        if (table !== 'course_changes' && table !== 'courses') return
+        observed.push([table, store.table('courses').get(courseId)])
+        if (table === 'courses') controller.abort()
+      })
+      const publish = publishCourseContent(
+        checkAuthoredCourse(writer, gate, prepare, files),
+        queue,
+        createCommitAuthoredCourse(writer),
+        (id, number) =>
+          queue.within(id, () => {
+            observed.push(['confirmed', number])
+            return number === 3 ? Promise.reject(new Error('Observer failed')) : Promise.resolve()
+          }),
+      )
+      try {
+        await expect(publish({ ...input, preferences, basis }, controller.signal)).resolves.toEqual(
+          {
+            kind: 'confirmed',
+            changeNumber: 2,
+          },
+        )
+        await expect(publish({ ...later, preferences, basis, expectedBasis: 2 })).resolves.toEqual({
+          kind: 'confirmed',
+          changeNumber: 3,
+        })
+        expect(observed).toEqual([
+          ['course_changes', before],
+          ['courses', authority(1)],
+          ['confirmed', 2],
+          ['course_changes', authority(1)],
+          ['courses', authority(2)],
+          ['confirmed', 3],
+        ])
+        for (const version of [1, 2]) await expectView(store, directory, version)
+      } finally {
+        observeAuthority()
+        await queue.dispose()
+      }
+      checkHistory = async (store, directory) => {
+        expect(store.table('courses').get(id)).toEqual(authority(2))
+        for (const version of [1, 2]) {
+          expect(store.table('course_changes').get(`${id}/${String(version + 1)}`)).toMatchObject({
+            data: {
+              changeNumber: version + 1,
+              planVersion: version + 7,
+              compositions: [{ moduleId, compositionNumber: version + 8 }],
+              basis,
+            },
+          })
+          await expectView(store, directory, version)
+        }
+      }
+      return
+    }
     try {
       await expect(prepare(input, AbortSignal.abort())).resolves.toBeUndefined()
       await expect(queue.within(id, (signal) => prepare(input, signal))).resolves.toEqual({
@@ -389,13 +518,24 @@ test('prepares hidden native dependents without replacing occupied versions', as
         },
         files,
       )
-      const publish = publishCourseContent(admission, queue, ({ course, prepared }) => {
-        handoffs++
-        expect(course).toEqual(initial.data)
-        expect(prepared.moduleId).toBe(moduleId)
-        expect(store.table('courses').get(id)).toEqual(initial)
-        return Promise.resolve()
-      })
+      const cancelled = new AbortController()
+      const publish = publishCourseContent(
+        admission,
+        queue,
+        (verified, signal) => {
+          const { course, prepared } = verified
+          handoffs++
+          expect(course).toEqual(initial.data)
+          expect(prepared.moduleId).toBe(moduleId)
+          expect(store.table('courses').get(id)).toEqual(initial)
+          cancelled.abort()
+          return createCommitAuthoredCourse(writer)(
+            { ...verified, input: { ...input, preferences, basis } },
+            signal,
+          )
+        },
+        ignore,
+      )
       await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
       eligible = true
       const closing = queue.within(id, () => {
@@ -435,7 +575,7 @@ test('prepares hidden native dependents without replacing occupied versions', as
       expect(handoffs).toBe(0)
       expect([...store.table('course_files').entries()]).toEqual(metadata)
       await store.table('course_changes').delete(`${id}/3`)
-      await expect(publish(input)).resolves.toBeUndefined()
+      await expect(publish(input, cancelled.signal)).resolves.toEqual({ kind: 'cancelled' })
       expect(handoffs).toBe(1)
       const knownFiles = new Set([...store.table('course_files').entries()].map(([key]) => key))
       disturbance.run = () => {
@@ -491,8 +631,9 @@ test('prepares hidden native dependents without replacing occupied versions', as
   })
   await open(async (store, _, directory) => {
     expect(store.table('courses').get(otherId)).toEqual(other)
-    expect(store.table('courses').get(id)).toEqual(initial)
     expect(store.table('course_changes').get(`${id}/1`)).toEqual(prior)
+    if (checkHistory) return checkHistory(store, directory)
+    expect(store.table('courses').get(id)).toEqual(initial)
     expect(store.table('course_changes').get(`${id}/3`)).toEqual(interrupted)
     expect(store.table('course_changes').get(`${id}/2`)).toBeUndefined()
     expect(store.table('plan_versions').get(`${id}/7`)).toEqual(reserved)
@@ -515,4 +656,4 @@ test('prepares hidden native dependents without replacing occupied versions', as
       createStoredText(captureDirectory(directory), writer).read(id, block.text),
     ).resolves.toBe(text)
   })
-})
+}
