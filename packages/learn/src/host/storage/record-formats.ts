@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+
 import { z } from 'zod'
 
 export const recordId = z.uuid().refine((value) => value === value.toLowerCase())
@@ -9,6 +11,15 @@ const checksumPrefix = 'sha256:'
 export const formatChecksum = (hex: string) => `${checksumPrefix}${hex}`
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
+
+// DSH owns the opaque session ID. Encode it without case folding or string normalization.
+export const conversationLinkKey = (courseId: string, sessionId: string) =>
+  `${courseId}/${Buffer.from(sessionId, 'utf16le').toString('base64url')}`
+
+const canonicalSessionSlot = (slot: string) => {
+  const bytes = Buffer.from(slot, 'base64url')
+  return bytes.length > 0 && bytes.length % 2 === 0 && bytes.toString('base64url') === slot
+}
 
 const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof recordVersion)[]>([
   ['plan_versions', [recordId, recordVersion]],
@@ -27,8 +38,25 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
 export function isNativeRowKey(tables: object, table: string, key: string): boolean {
   if (!Object.hasOwn(tables, table)) return false
   if (table === 'store_state') return key === profileKey
-  if (['courses', 'last_places', 'diagnostics', 'set_aside_records'].includes(table))
+  if (
+    [
+      'courses',
+      'last_places',
+      'diagnostics',
+      'set_aside_records',
+      'learner_profiles',
+      'confirmations',
+    ].includes(table)
+  )
     return recordId.safeParse(key).success
+  if (table === 'conversation_links') {
+    const [courseId, sessionSlot, extra] = key.split('/')
+    return (
+      extra === undefined &&
+      recordId.safeParse(courseId).success &&
+      canonicalSessionSlot(sessionSlot ?? '')
+    )
+  }
   const parts = key.split('/')
   const formats = compositeKeyFormats.get(table)
   if (formats?.length !== parts.length) return false

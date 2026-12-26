@@ -22,10 +22,19 @@
 
 ## Acceptance criteria
 
-- [ ] The native store strictly recognizes `conversation_links`, `learner_profiles` with the contracted profile shape and `ownPreferences`, and `confirmations` with the approved damaged-deletion evidence distinguished from ordinary answers. Preserve unknown or damaged rows; never deduce a course owner from a table name or arbitrary native key.
-- [ ] These rows appear in the existing classified inventory and known-layout mutation guard as appropriately course- or profile-scoped. Published generation rows stay unchanged; append the next row from the actual integration base and keep existing file placements/retention guarantees.
-- [ ] Verified course links, preference overrides, ordinary refusal/consent and damaged authority round-trip via the native composition seam. An unverifiable or future row stays unmodified and carries its classification; recognized confirmation shape alone does not grant deletion authority.
+- [x] The native store strictly recognizes `conversation_links`, `learner_profiles` with the contracted profile shape and `ownPreferences`, and `confirmations` with the approved damaged-deletion evidence distinguished from ordinary answers. Preserve unknown or damaged rows; never deduce a course owner from a table name or arbitrary native key.
+- [x] These rows appear in the existing classified inventory and known-layout mutation guard as appropriately course- or profile-scoped. Published generation rows stay unchanged; append the next row from the actual integration base and keep existing file placements/retention guarantees.
+- [x] Verified course links, preference overrides, ordinary refusal/consent and damaged authority round-trip via the native composition seam. An unverifiable or future row stays unmodified and carries its classification; recognized confirmation shape alone does not grant deletion authority.
 
 ## Comments
 
-Plan only; no implementation started.
+- 2026-12-26 UTC — Implementer self-check. Base generation 5; appended generation 6 with the three v1 tables. Later confirmation subjects are not implemented in this slice. An unreadable profile envelope is retained and never assigned to a course. Only later tickets may prove deletion scope, make a deciding write or perform cleanup.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| Spec D4; Task Data; `ConversationLinkRecord`: retain exact opaque chat identity and link time, not role, availability or messages | `conversationLinkKey`, `parseConversationLinkRecord` | `round-trips scoped course agent records through acknowledged native writes`; `rejects derived link fields and incomplete or surplus learner facts` |
+| `LearnerProfileRecord`, `OwnPreferences`, `StudyTime`; D4: keep full course-specific facts, strict nested shape and nullable overrides without filling defaults | `parseLearnerProfileRecord`, `learnerProfileContract` | Native round trip; `rejects derived link fields and incomplete or surplus learner facts` |
+| `ConfirmationRecord`/`ConfirmationAnswer`: exact subject and answer, one main decision, only offered archive selections; refusal is not consent | `parseConfirmationRecord`, `validConfirmation` | Native round trip; `does not recognize an unmatched or ambiguous answer as a supported confirmation` |
+| D6; ADR 0001; persistence refusal and damaged exception: ordinary record is distinct from approved damaged basis; retain proved identity, generation and row/file evidence without a counterfeit change number | `confirmationContract`, `damagedBasis`, `validDamagedBasis`; no decision or cleanup call | Native round trip; ambiguous-answer test rejects foreign basis, profile stamp, duplicate rows and traversal; classification test rejects a damaged refusal |
+| Persistence classification, Task Preparation and cited reader/writer/fence: exact key, envelope and defined identity must agree; preserve damaged/newer rows without substituting defaults, report only metadata, keep unknown owners and profile rows out of course ownership | `isNativeRowKey`, `verifiedAgentRows`, `inspectPublicationInventory` through the existing guarded writer | `preserves future versions and holds misaddressed rows outside course ownership`; native round trip includes the new scopes |
+| StoreStateRecord; D6 and Task Preparation: keep old rows/placements/retention, append the live inventory and strict-shape digest, do not bypass the unknown-generation fence | `nativeDomain`, `generationHistory`; existing `createGenerationFence` untouched | `tests/tooling/storage-generation.test.ts`; locked/opened and downgrade cases in `tests/integration/storage-generation.test.ts` |
