@@ -18,6 +18,7 @@ export interface ActiveCourseListFacts {
   passThreshold: number
   progressPercent: number
   lastActivityAt: string | null
+  awaitingDiagnostic: boolean
 }
 
 export type CourseListFacts =
@@ -49,12 +50,11 @@ export function sectionFor(
 
 /**
  * @param course Facts for one selected active course.
- * @param awaitingDiagnostic Whether the required diagnostic still blocks study.
  * @returns The library item without reading text or any files.
  */
-export function projectCourseListItem(course: ActiveCourseListFacts, awaitingDiagnostic: boolean) {
+export function projectCourseListItem(course: ActiveCourseListFacts) {
   const { courseId, title, shortDescription, createdAt, lastActivityAt, modules } = course
-  const { score, passThreshold, progressPercent } = course
+  const { score, passThreshold, progressPercent, awaitingDiagnostic } = course
   const counts = {
     modules: modules.length,
     preparedModules: 0,

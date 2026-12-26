@@ -19,6 +19,7 @@ const course = {
   score: 0,
   passThreshold: 7,
   progressPercent: 0,
+  awaitingDiagnostic: false,
 } satisfies Extract<CourseListFacts, { state: 'active' }>
 
 test.each([
@@ -32,7 +33,7 @@ test.each([
     const { score, progressPercent, section, passed, canContinue } = value
     const facts = { ...course, score, progressPercent }
     expect(sectionFor(facts)).toBe(section)
-    expect(projectCourseListItem(facts, false)).toMatchObject({
+    expect(projectCourseListItem(facts)).toMatchObject({
       section,
       metrics: { score, progressPercent, passThreshold: 7, passed, thresholdReachable: true },
       canContinue,
@@ -42,15 +43,18 @@ test.each([
 
 test('recomputes a lost pass without resetting points or material progress', () => {
   const changedThreshold = { ...course, score: 7, passThreshold: 8, progressPercent: 35 }
-  expect(projectCourseListItem(changedThreshold, false)).toMatchObject({
+  expect(projectCourseListItem(changedThreshold)).toMatchObject({
     section: 'in-progress',
     metrics: { score: 7, progressPercent: 35, passThreshold: 8, passed: false },
   })
 })
 
-test('uses supplied diagnostic wait without starting study or hiding the course', () => {
-  expect(projectCourseListItem(course, true)).toMatchObject({
-    section: 'in-progress',
+// A failure changes library/model.ts; a passing score is not a diagnostic outcome.
+test('does not use a passing score as a substitute for the diagnostic', () => {
+  expect(
+    projectCourseListItem({ ...course, origin: 'package', score: 9, awaitingDiagnostic: true }),
+  ).toMatchObject({
+    metrics: { passed: true },
     awaitingDiagnostic: true,
     canContinue: false,
   })

@@ -146,7 +146,7 @@ test('reads profile authority and preserves unreadable rows without loading step
       expect(snapshot.courses).toHaveLength(1)
       const [course] = snapshot.courses
       if (course?.state !== 'active') throw new Error('Expected the active course')
-      expect(projectCourseListItem(course, false)).toStrictEqual({
+      expect(projectCourseListItem(course)).toStrictEqual({
         courseId,
         title: 'Geometry',
         shortDescription: 'Shapes and proofs',
@@ -171,6 +171,7 @@ test('reads profile authority and preserves unreadable rows without loading step
       // The course-list adapter owns which tables are read to project a list item.
       expect(accessedTables).not.toContain('step_contents')
       expect(accessedTables).not.toContain('course_files')
+      expect(accessedTables).not.toContain('diagnostics')
 
       const damaged = id(9)
       const newer = id(10)

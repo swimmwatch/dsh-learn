@@ -14,3 +14,4 @@ export {
   courseRecordContract,
   parseCourseRecord,
 } from './storage/course-record.ts'
+export { bindDiagnosticRecords } from './storage/diagnostic-record.ts'
