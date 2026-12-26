@@ -61,7 +61,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                 t={t}
                 items={result.page.items}
                 unreadable={result.page.unreadable}
-                {...(selection.view === 'my-learning' ? { recentItems: [] } : {})}
+                recentItems={[]}
               />
             )}
           </LibraryListState>

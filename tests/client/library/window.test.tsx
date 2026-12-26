@@ -288,6 +288,26 @@ test('windows keep independent selection and only a non-resumed opening refreshe
 })
 
 // Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
+test('a replaced empty section response cannot launch an unfiltered probe', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  opened()
+  library.setView('all')
+  reply(0)
+  reply(1, { ...empty, total: 3 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { view: 'all' },
+      result: { kind: 'ready', page: { total: 3 } },
+    })
+  })
+  expect(requests.map(({ request }) => request)).toEqual([
+    { section: 'in-progress', offset: 0 },
+    { offset: 0 },
+  ])
+})
+
+// Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
 test('a late reply cannot overwrite the latest page and a retry preserves its selection', async () => {
   const { library, requests, opened, reply, showCopy } = fixture()
   showCopy()
