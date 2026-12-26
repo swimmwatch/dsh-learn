@@ -33,6 +33,7 @@ import { expect, test, vi } from 'vitest'
 
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
+import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
@@ -87,10 +88,11 @@ const stepOwner = `${courseId}/${stepId}`
 const otherCourse = 'af81c98b-2d46-404a-86fa-2b4824490533'
 const value = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
 const lastPlace = { v: 1, owner: courseId, data: value }
+const publishedGeneration = Math.max(...generationHistory.map(({ generation }) => generation))
 const futureStamp = {
   v: 1,
   owner: '',
-  data: { generation: 3, pluginVersion: '5.0.0', updatedAt: value.openedAt },
+  data: { generation: publishedGeneration + 1, pluginVersion: '5.0.0', updatedAt: value.openedAt },
 }
 const damagedStamp = { ...futureStamp, data: 'private stamp fixture' }
 const stamps = { future: futureStamp, missing: undefined, damaged: damagedStamp }
@@ -108,11 +110,12 @@ const preserved = {
     at: value.openedAt,
   },
 }
+const futurePreservationVersion = nativeDomain.tables.set_aside_records.recordVersion + 1
 const preservationRows = [
   [courseId, preserved],
   [stepId, preserved],
-  [otherCourse, { ...preserved, v: 2, data: 'unreadable future fixture' }],
-  ['unknown-owner', { ...preserved, v: 2 }],
+  [otherCourse, { ...preserved, v: futurePreservationVersion, data: 'unreadable future fixture' }],
+  ['unknown-owner', { ...preserved, v: futurePreservationVersion }],
 ] as const
 
 async function seedExistingPreservation(path: string) {
@@ -526,7 +529,12 @@ test.each<{
           const persisted = store.table('store_state').get('profile')
           if (stop === 'open') expect(persisted).toBeUndefined()
           else if (stamp && stamp !== 'fresh') expect(persisted).toEqual(stamps[stamp])
-          else expect(persisted).toMatchObject({ v: 1, owner: '', data: { generation: 2 } })
+          else
+            expect(persisted).toMatchObject({
+              v: 1,
+              owner: '',
+              data: { generation: publishedGeneration },
+            })
           await store.close()
         })
       await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp })

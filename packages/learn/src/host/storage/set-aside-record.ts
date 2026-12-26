@@ -1,33 +1,37 @@
 import { z } from 'zod'
 
+import { nativeDomain, rawSchema } from './native-domain.ts'
 import type { OccupiedRecord, RecordContract, UnreadableRecord } from './record-envelope.ts'
-import { recordId, recordTimestamp } from './record-formats.ts'
+import { isNativeRowKey, recordId, recordTimestamp } from './record-formats.ts'
 import { dependentRecordError } from './record-read-errors.ts'
 import { createRecordReader } from './record-reader.ts'
 import { putConfirmed, readConfirmed } from './store-write-errors.ts'
 
 const preserved = z.strictObject({
   setAsideId: recordId,
-  table: z.string().min(1),
+  table: z.enum(['last_places', 'course_changes']),
   key: z.string().min(1),
-  raw: z.json(),
+  raw: rawSchema,
   problem: z.literal('damaged'),
   at: recordTimestamp,
 })
 const isSetAsideId = (key: string) => recordId.safeParse(key).success
+const fromV1 = (data: unknown) =>
+  preserved.safeParse(data).data?.table === 'last_places' ? data : undefined
 const contract: RecordContract<z.infer<typeof preserved>> = {
-  version: 1,
-  parse(key, data) {
-    const parsed = preserved.safeParse(data)
-    if (parsed.success && parsed.data.setAsideId === key && parsed.data.table === 'last_places')
-      return parsed.data
+  version: nativeDomain.tables.set_aside_records.recordVersion,
+  translations: new Map([[1, fromV1]]),
+  parse(id, data) {
+    const source = preserved.safeParse(data).data
+    if (source?.setAsideId !== id) return
+    const { table, key } = source
+    if (table === 'last_places' || isNativeRowKey(nativeDomain.tables, table, key)) return source
   },
-  ownerOf: ({ key }) => key,
+  ownerOf: ({ key, table }) => (table === 'last_places' ? key : key.slice(0, key.indexOf('/'))),
 }
-
 export const preservation = {
-  inspect(rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) {
-    return createRecordReader(
+  inspect: (rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) =>
+    createRecordReader(
       'set_aside_records',
       rows,
       contract,
@@ -35,8 +39,7 @@ export const preservation = {
         report(isSetAsideId(key) ? { ...detail, key } : detail)
       },
       isSetAsideId,
-    )
-  },
+    ),
   requiredTime(
     { table, key, courseId }: { table: string; key: string; courseId: string },
     previous: OccupiedRecord<unknown> | undefined,
@@ -55,10 +58,12 @@ export const preservation = {
   ) {
     const setAsideId = globalThis.crypto.randomUUID()
     const data = { setAsideId, ...source, problem: 'damaged' }
-    // Validate without taking Zod's parsed copy, which may omit fields in raw JSON.
-    if (!preserved.safeParse(data).success) throw new TypeError('Invalid preserved record')
+    const parsed = contract.parse(setAsideId, data)
+    if (!parsed || contract.ownerOf(parsed) !== owner)
+      throw new TypeError('Invalid preserved record')
     if (readConfirmed(() => rows.get(setAsideId)) !== undefined)
       throw new TypeError('Cannot overwrite a preserved record')
-    await putConfirmed(() => rows.put(setAsideId, { v: contract.version, owner, data }))
+    const v = source.table === 'last_places' ? 1 : contract.version
+    await putConfirmed(() => rows.put(setAsideId, { v, owner, data }))
   },
 }

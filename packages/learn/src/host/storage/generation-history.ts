@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './owned-course-path.ts'
 
-export const storeGeneration = 2
+export const storeGeneration = 3
 
 const initialHistory = [
   {
@@ -22,7 +22,7 @@ const initialHistory = [
 ] as const
 
 // Append a new row when the live inventory changes; never edit a published row.
-export const generationHistory = [
+const ownedFileHistory = [
   ...initialHistory,
   {
     ...initialHistory[0],
@@ -31,5 +31,14 @@ export const generationHistory = [
       'course-files/<course-id>/<file-id>.tmp',
       'course-files/<course-id>/<file-id>.blob',
     ],
+  },
+] as const
+
+export const generationHistory = [
+  ...ownedFileHistory,
+  {
+    ...ownedFileHistory[1],
+    generation: 3,
+    tables: { ...ownedFileHistory[1].tables, set_aside_records: 2 },
   },
 ] as const
