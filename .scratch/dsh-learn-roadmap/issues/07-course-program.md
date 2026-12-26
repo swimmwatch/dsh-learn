@@ -6,7 +6,7 @@
 
 **Issue:** #17
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §7.2, §3; PRD §11 scenarios 4; [rules of the program](../../../docs/business-logic/library-and-navigation.md#3-программа-курса-и-переходы): NAV; [library rules](../../../docs/business-logic/library-and-navigation.md#12-правила): LIB-20, LIB-28, LIB-43, LIB-56; [readiness and caption of a module](../../../docs/business-logic/plan-and-modules.md#готовность-и-подпись-модуля); [course structure](../../../docs/business-logic/course-structure.md): COURSE-01, COURSE-15; [progress](../../../docs/business-logic/attempts-scores-progress.md): PROG-01, PROG-08, PROG-13; contract [`getProgram`](../../../docs/contracts/reading.md#getprogram); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -142,3 +142,7 @@ Full description, the source of truth: [`getProgram`](../../../docs/contracts/re
 ## Out of Scope
 
 The content of steps belongs to [Read a text step](08-text-step.md) and [Watch a video step and read formulas](10-media-step.md), the last place and the stored visibility to [Continue where the learner left off](12-continue-where-left.md), the start of a preparation to [Prepare a module when the learner starts it](17-prepare-module.md). Search inside a course and an editor of its structure are not product requirements.
+
+## Comments
+
+- 2026-12-26 — Claimed in `dsh-learn-roadmap-07` on `task-dsh-learn-roadmap-07`, from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5` (`origin/main`).
