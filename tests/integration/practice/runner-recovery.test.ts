@@ -25,6 +25,12 @@ vi.mock(import('node:fs/promises'), async (original) => {
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
 const retry = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7d'
+const OK = 200
+const ACCEPTED = 202
+const NOT_FOUND = 404
+const CONFLICT = 409
+const INTERNAL_ERROR = 500
+const UNAVAILABLE = 503
 const install = { kind: 'install-profile', languageProfileId: 'python-3.13-r1' } as const
 const token = Buffer.alloc(32, 4).toString('base64url')
 const emptyDocker = (args: string[]) =>
@@ -125,7 +131,7 @@ test('does not restore prior proof after failed explicit verification on the sam
     await using runner = await connect(home.path, docker)
     expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
     expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
-      status: 202,
+      status: ACCEPTED,
     })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, id)).toMatchObject({
@@ -188,7 +194,7 @@ test.each([false, true])('renews only a ready installed profile (ready: %s)', as
   })
   const reply = await client.putChange(...runner.args, id, { kind: 'verify' })
   if (ready) {
-    expect(reply).toMatchObject({ status: 202 })
+    expect(reply).toMatchObject({ status: ACCEPTED })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, id)).toMatchObject({
         body: { state: 'failed' },
@@ -196,7 +202,10 @@ test.each([false, true])('renews only a ready installed profile (ready: %s)', as
     })
     expect(created).toEqual([expect.stringMatching(/^exercism\/typescript-test-runner@sha256:/u)])
   } else {
-    expect(reply).toMatchObject({ status: 404, body: { error: { code: 'profile-not-found' } } })
+    expect(reply).toMatchObject({
+      status: NOT_FOUND,
+      body: { error: { code: 'profile-not-found' } },
+    })
     expect(created).toEqual([])
   }
   expect(launch).not.toHaveBeenCalled()
@@ -307,13 +316,15 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
     })
     present = true
     const remove = { kind: 'remove-all' } as const
-    expect(await client.putChange(...runner.args, id, remove)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, id, remove)).toMatchObject({ status: ACCEPTED })
     await entered.promise
     try {
-      const running = { status: 200, body: { changeId: id, state: 'running', step: 'removing' } }
+      const running = { status: OK, body: { changeId: id, state: 'running', step: 'removing' } }
       expect(await client.stopChange(...runner.args, id)).toMatchObject(running)
       expect(await client.putChange(...runner.args, id, install)).toMatchObject(running)
-      expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 409 })
+      expect(await client.putChange(...runner.args, retry, install)).toMatchObject({
+        status: CONFLICT,
+      })
       if (mode === 'write') await writeFile(join(home.path, 'change-state.json'), '{')
     } finally {
       resume.resolve(undefined)
@@ -321,7 +332,10 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
     await vi.waitFor(async () => {
       const change = await client.getChange(...runner.args, id)
       if (mode === 'write')
-        expect(change).toMatchObject({ status: 500, body: { error: { code: 'internal' } } })
+        expect(change).toMatchObject({
+          status: INTERNAL_ERROR,
+          body: { error: { code: 'internal' } },
+        })
       else
         expect(change).toMatchObject({ body: { state: mode === 'exact' ? 'finished' : 'failed' } })
     })
@@ -405,7 +419,7 @@ test.each(['live', 'restart', 'absent'])(
       state: string,
     ) => {
       expect(await client.putChange(...runner.args, changeId, request)).toMatchObject({
-        status: 202,
+        status: ACCEPTED,
       })
       await vi.waitFor(async () => {
         expect(await client.getChange(...runner.args, changeId)).toMatchObject({ body: { state } })
@@ -472,7 +486,7 @@ test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', 
   })
   removing = true
   const request = { ...install, kind: 'remove-profile' } as const
-  expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+  expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: ACCEPTED })
   await vi.waitFor(async () => {
     expect(await client.getChange(...runner.args, id)).toMatchObject({
       body: { state: mode === 'foreign' ? 'finished' : 'failed' },
@@ -497,12 +511,14 @@ test.each([false, true])(
     }
     try {
       const request = { ...install, kind: 'remove-profile' } as const
-      expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+      expect(await client.putChange(...runner.args, id, request)).toMatchObject({
+        status: ACCEPTED,
+      })
       await vi.waitFor(async () => {
         expect(await client.getChange(...runner.args, id)).toMatchObject(
           unconfirmed
-            ? { status: 500, body: { error: { code: 'internal' } } }
-            : { status: 200, body: { state: 'finished' } },
+            ? { status: INTERNAL_ERROR, body: { error: { code: 'internal' } } }
+            : { status: OK, body: { state: 'finished' } },
         )
       })
       const accepted = {
@@ -545,7 +561,9 @@ test.each([false, true])(
       false,
     )
     if (unknown) {
-      expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+      expect(await client.putChange(...runner.args, id, install)).toMatchObject({
+        status: ACCEPTED,
+      })
       await vi.waitFor(async () => {
         expect(await client.getChange(...runner.args, id)).toMatchObject({
           body: { state: 'failed' },
@@ -553,7 +571,7 @@ test.each([false, true])(
       })
     }
     expect(await client.putChange(...runner.args, retry, { kind: 'remove-all' })).toMatchObject({
-      status: 202,
+      status: ACCEPTED,
     })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, retry)).toMatchObject({
@@ -576,7 +594,7 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   }
   {
     await using runner = await connect(home.path, docker)
-    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: ACCEPTED })
   }
   const pin = [
     'image',
@@ -589,7 +607,7 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(pulls.splice(0)).toEqual([pin])
   await using runner = await connect(home.path, docker)
   const failed = {
-    status: 200,
+    status: OK,
     body: {
       changeId: id,
       request: install,
@@ -602,7 +620,7 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(await client.getChange(...runner.args, id)).toEqual(failed)
   expect(await client.putChange(...runner.args, id, install)).toEqual(failed)
   expect(pulls).toEqual([])
-  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: ACCEPTED })
   expect(pulls).toEqual([pin])
 })
 
@@ -622,7 +640,9 @@ test.each(['verifying-isolation', 'control-runs'] as const)(
     }
     await using runner = await connect(home.path, { command: emptyDocker, launch })
     expect(await client.getChange(...runner.args, id)).toMatchObject({ body: { state: 'failed' } })
-    expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, retry, install)).toMatchObject({
+      status: ACCEPTED,
+    })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, retry)).toMatchObject({
         body: { state: 'failed' },
@@ -682,7 +702,7 @@ test('stopping an accepted proof before dispatch leaves no pending create', asyn
   }
   await using runner = await connect(home.path, docker)
   expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
-    status: 202,
+    status: ACCEPTED,
   })
   await entered.promise
   try {
@@ -719,10 +739,10 @@ test('does not dispatch a create when its journal write is unconfirmed', async (
   }
   try {
     expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
-      status: 202,
+      status: ACCEPTED,
     })
     await vi.waitFor(async () => {
-      expect(await client.getChange(...runner.args, id)).toMatchObject({ status: 500 })
+      expect(await client.getChange(...runner.args, id)).toMatchObject({ status: INTERNAL_ERROR })
     })
     const stored: unknown = JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8'))
     expect(stored).not.toHaveProperty('pendingRunId')
@@ -745,10 +765,10 @@ test('does not reopen admission on an empty inventory after unconfirmed create',
     command: (args: string[]) => (args[0] === 'create' ? create() : emptyDocker(args)),
     launch,
   }
-  const failed = { status: 200, body: { state: 'failed', reason: 'Runner operation failed' } }
+  const failed = { status: OK, body: { state: 'failed', reason: 'Runner operation failed' } }
   {
     await using runner = await connect(home.path, docker)
-    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: ACCEPTED })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, id)).toMatchObject({
         body: { state: 'failed' },
@@ -757,7 +777,9 @@ test('does not reopen admission on an empty inventory after unconfirmed create',
   }
   await using runner = await connect(home.path, docker)
   expect(await client.getChange(...runner.args, id)).toMatchObject(failed)
-  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 503 })
+  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({
+    status: UNAVAILABLE,
+  })
   expect(create).toHaveBeenCalledOnce()
   expect(launch).toHaveBeenCalledOnce()
 })
@@ -792,10 +814,10 @@ test('allows a new change only after cleaning the recovered exact create', async
       return ''
     },
   }
-  const failed = { status: 200, body: { changeId: id, state: 'failed', request: install } }
+  const failed = { status: OK, body: { changeId: id, state: 'failed', request: install } }
   {
     await using runner = await connect(home.path, docker)
-    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: ACCEPTED })
     await vi.waitFor(async () => {
       expect(await client.getChange(...runner.args, id)).toMatchObject(failed)
     })
@@ -806,7 +828,7 @@ test('allows a new change only after cleaning the recovered exact create', async
   expect(mutations).toEqual([['container', 'rm', owned.id]])
   expect(create).toHaveBeenCalledOnce()
   expect(launch).toHaveBeenCalledOnce()
-  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: ACCEPTED })
   await vi.waitFor(async () => {
     const reply = await client.getChange(...runner.args, retry)
     expect(reply).toMatchObject({ body: { state: 'failed' } })
@@ -820,10 +842,10 @@ test.each(['failed', 'stopped'] as const)('preserves a completed %s change', asy
     command: emptyDocker,
     launch: () => pull,
   }
-  const terminal = { status: 200, body: { changeId: id, state, step: null, request: install } }
+  const terminal = { status: OK, body: { changeId: id, state, step: null, request: install } }
   {
     await using runner = await connect(home.path, docker)
-    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: ACCEPTED })
     if (state === 'stopped') {
       expect(await client.stopChange(...runner.args, id)).toMatchObject(terminal)
     }
@@ -833,7 +855,7 @@ test.each(['failed', 'stopped'] as const)('preserves a completed %s change', asy
   await using runner = await connect(home.path, docker)
   expect(await client.getChange(...runner.args, id)).toMatchObject(terminal)
   expect(await client.stopChange(...runner.args, id)).toMatchObject(terminal)
-  expect(await client.stopChange(...runner.args, retry)).toMatchObject({ status: 404 })
+  expect(await client.stopChange(...runner.args, retry)).toMatchObject({ status: NOT_FOUND })
 })
 
 test.each([
@@ -869,7 +891,7 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
       return child()
     },
   }
-  const rejected = { status: 500, body: { error: { code: 'internal' } } }
+  const rejected = { status: INTERNAL_ERROR, body: { error: { code: 'internal' } } }
   {
     await using runner = await connect(home.path, docker)
     const state = { version: 1, installationId: 'owner', changes: [], profiles: [], proof: null }
@@ -1038,7 +1060,9 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     let installed: Awaited<ReturnType<typeof client.getStatus>>
     {
       await using runner = await connect(home.path, docker)
-      expect(await client.putChange(...runner.args, id, prepare)).toMatchObject({ status: 202 })
+      expect(await client.putChange(...runner.args, id, prepare)).toMatchObject({
+        status: ACCEPTED,
+      })
       await expire()
       await expire()
       await finish(runner, id)
@@ -1069,7 +1093,7 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     expect(await client.getStatus(...runner.args)).toMatchObject(stale)
     const renew = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7e'
     const reply = await client.putChange(...runner.args, renew, { kind: 'verify' })
-    expect(reply).toMatchObject({ status: 202 })
+    expect(reply).toMatchObject({ status: ACCEPTED })
     await expire()
     await finish(runner, renew)
     const renewed = await client.getStatus(...runner.args)
@@ -1078,7 +1102,9 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     expect(operations).toEqual(['boundary', 'resources', 'proof'])
     const remove = { kind: 'remove-profile', languageProfileId: 'typescript-r1' } as const
     const removal = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7f'
-    expect(await client.putChange(...runner.args, removal, remove)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, removal, remove)).toMatchObject({
+      status: ACCEPTED,
+    })
     await finish(runner, removal)
     expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [] })
     state.failCleanup = true
@@ -1087,7 +1113,9 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     await expire()
     await finish(runner, interrupted, 'failed')
     const denied = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b79'
-    expect(await client.putChange(...runner.args, denied, remove)).toMatchObject({ status: 202 })
+    expect(await client.putChange(...runner.args, denied, remove)).toMatchObject({
+      status: ACCEPTED,
+    })
     await finish(runner, denied, 'failed')
   } finally {
     vi.useRealTimers()

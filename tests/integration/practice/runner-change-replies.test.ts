@@ -181,6 +181,16 @@ test.each([
 })
 
 test.each([
+  ['finished', null],
+  ['failed', 'no-space'],
+  ['stopped', null],
+])('rejects Accepted on PUT with a terminal %s record', async (state, reason) => {
+  const body = { ...change, state, reason, step: null }
+  await expect(withFakePeer(reply(ACCEPTED, body), put)).rejects.toThrow(failed)
+  await expect(withFakePeer(reply(OK, body), put)).resolves.toEqual({ status: OK, body })
+})
+
+test.each([
   [get, CONFLICT, error('change-not-found')],
   [get, NOT_FOUND, error('run-not-found')],
   [get, NOT_FOUND, error('change-not-found', 42)],

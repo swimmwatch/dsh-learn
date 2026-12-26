@@ -1,5 +1,5 @@
-import { CHANGE, type RunnerChange } from './change-contract.ts'
-import { decodeChangeReply } from './change-reply.ts'
+import type { RunnerChange } from './change-contract.ts'
+import { decodeChangeRecord } from './change-record.ts'
 import type { IsolationProof } from './engine-status.ts'
 import {
   envelope,
@@ -19,8 +19,8 @@ const list = <T>(value: unknown, check: (item: unknown) => item is T, key: keyof
   new Set(value.map((item) => item[key])).size === value.length
 const change = (value: unknown): value is RunnerChange => {
   if (!object(value) || !uuid(value.changeId)) return false
-  const reply = decodeChangeReply({ status: CHANGE.ok, body: value }, value.changeId, false)
-  return reply?.status === CHANGE.ok && reply.body.reason === value.reason
+  const record = decodeChangeRecord(value, value.changeId)
+  return record !== undefined && record.reason === value.reason
 }
 const check = (c: unknown) => fields(c, 'limit passed') && c.passed === true && c.limit
 const proof = (value: unknown): value is IsolationProof | null => {
