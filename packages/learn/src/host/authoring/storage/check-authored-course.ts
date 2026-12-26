@@ -1,18 +1,16 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import { courseRecordContract } from '../../library/index.ts'
-import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
+import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import type { EntityKind } from '../../types.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
 import type { VerifiedPublication } from './authored-course-authority.ts'
 import type { createAuthoredCoursePublication } from './authored-course-publication.ts'
-import { authoredCourseRecords } from './authored-course-records.ts'
+import { authoredPlanRow } from './authored-course-records.ts'
 import { verifyAuthoredAuthority } from './commit-authored-course.ts'
 type Writer = ReturnType<typeof createRecordWriter>
 type Admitted = Omit<VerifiedPublication, 'prepared'>
-type Row<T> = { table: Parameters<Writer['read']>[0]; key: string; contract: RecordContract<T> }
 const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
 
 /**
@@ -25,11 +23,6 @@ export function checkAuthoredCourse(
   gate: Pick<CoursePublication, 'available' | 'eligible' | 'freeNumber'>,
   prepare: ReturnType<typeof createAuthoredCoursePublication>,
 ) {
-  function required<T>(entity: EntityKind, { table, key, contract }: Row<T>, expected: unknown) {
-    const row = classifyRecord(key, writer.read(table, key), contract)
-    if (row.kind !== 'readable') throw dependentRecordError(entity, key, row)
-    if (!isDeepStrictEqual(row.data, expected)) throw dependentRecordError(entity, key, damaged)
-  }
   return {
     available: gate.available,
     eligible: gate.eligible,
@@ -46,9 +39,12 @@ export function checkAuthoredCourse(
       const { input } = current
       const prepared = await prepare(input, signal, verifyAuthoredAuthority(current))
       if (!prepared || signal.aborted) return
-      const [plan, composition] = authoredCourseRecords(input, prepared)
-      required('plan-version', plan, plan.value.data)
-      required('composition', composition, composition.value.data)
+      const { table, key, contract, value } = authoredPlanRow(input, prepared.planVersion)
+      const plan = classifyRecord(key, writer.read(table, key), contract)
+      if (plan.kind !== 'readable') throw dependentRecordError('plan-version', key, plan)
+      if (!isDeepStrictEqual(plan.data, value.data))
+        throw dependentRecordError('plan-version', key, damaged)
+      prepared.verifyComposition()
       await prepared.verifyStep()
       return prepared
     },

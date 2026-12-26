@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import type { createRecordWriter } from '../../storage/record-writer.ts'
+import type { createRecordWriter } from './record-writer.ts'
 
 type Writer = ReturnType<typeof createRecordWriter>
 type Scope = NonNullable<ReturnType<Writer['requireCourseMutation']>>
@@ -13,11 +13,11 @@ type Scope = NonNullable<ReturnType<Writer['requireCourseMutation']>>
  */
 export function nextVersion(scope: Scope, table: string, owner: string) {
   const inventory = scope.find((entry) => entry.table === table)
-  assert(inventory, 'Missing authored version inventory')
+  assert(inventory, 'Missing versioned record inventory')
   const highest = inventory.records
     .filter(([key]) => key.startsWith(`${owner}/`))
     .reduce((max, [key]) => Math.max(max, Number(key.split('/').at(-1))), 0)
   const next = highest + 1
-  assert(Number.isSafeInteger(next), 'Authored version exhausted')
+  assert(Number.isSafeInteger(next), 'Record version exhausted')
   return next
 }
