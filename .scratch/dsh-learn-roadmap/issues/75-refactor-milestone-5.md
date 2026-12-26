@@ -10,7 +10,7 @@
 
 **Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
 
-**Sources:** the [checklist](../../../docs/agents/refactoring.md#checklist); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 74](74-refactor-milestone-4.md)
+**Sources:** the [checklist](../../../docs/agents/refactoring-checklist.md); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 74](74-refactor-milestone-4.md)
 
 **Designs:** none: this Task has no panel screen.
 
@@ -29,7 +29,7 @@ The code after milestone 5 is simpler than before it, every item of the checklis
 ## Scope
 
 - **New here:** most processes, downloads and installations of the product.
-- **Look first at** one way to download, verify, install, update and remove a local part, used by Docker images, MinerU, Whisper, FFmpeg and Qdrant (R06, R14); processes, limits and cancellation (R16); the editor and its parts in the panel (R09); places in a source, one form for pages, times and slides (R12).
+- **Look first at** one way to download, verify, install, update and remove a local part, used by Docker images, MinerU, Whisper, FFmpeg and Qdrant (items 8, 11); processes, limits and cancellation (item 26); the editor and its parts in the panel (item 33); places in a source, one form for pages, times and slides (item 7).
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
 
 ## Business logic
@@ -56,7 +56,7 @@ This Task owns no operation.
 - [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
-- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (R24, R25).
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).
 
 ## Testing
 

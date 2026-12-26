@@ -106,6 +106,8 @@ codegraph sync .
 - Explain why in comments when the code cannot. Name complex or reused expressions and multi-stage callbacks without changing evaluation order, count or lifetime. Keep short expressions inline and leave state with its owner; reuse alone does not justify a singleton.
 - Before adding a mechanism, check existing project behavior, the standard library, the public DSH SDK and current dependencies. Justify a new dependency by its actual use, maintenance, adoption, licence and transitive size. When changing source shape, imports or gates, follow [Linting and formatting](docs/LINTING.md) rather than adding a parallel check or compressing code to fit a limit.
 
+The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code rules of this file as items to check. Whoever changes a rule here changes its item in the same commit.
+
 ## Code boundaries
 
 - Before changing a dependency or adapter, check the [allowed imports and adapter placement](docs/ARCHITECTURE.md#folder-map-and-imports).

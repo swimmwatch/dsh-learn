@@ -10,7 +10,7 @@
 
 **Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
 
-**Sources:** the [checklist](../../../docs/agents/refactoring.md#checklist); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work)
+**Sources:** the [checklist](../../../docs/agents/refactoring-checklist.md); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work)
 
 **Designs:** none: this Task has no panel screen.
 
@@ -31,11 +31,11 @@ The code after milestone 1 is simpler than before it, every item of the checklis
 - **All code is read,** because this is the first refactoring and everything later stands on it.
 - **First ticket: `pnpm run measure`,** one Node script without a new dependency. It prints the files and lines of the source and of the tests, the median and the largest file, folders over 20 files, files with one importer in the same folder, exports with one user, types derived with `Parameters<` and `ReturnType<`, functions with more than four parameters, empty `catch` blocks and helpers with the same name in several files. It has no threshold and stands outside `check`.
 - **Known on 2026-12-26, on `65d166e`,** to be verified first:
-  - The cap of 69 lines split the code into 151 files with a median of 57 lines; 27 stand at exactly 69, and 60 files have one importer. The cap is gone; merge what is read together (R01, R02).
-  - `practice/service/runner/` holds 51 files in one folder (R02).
-  - 142 types are derived with `Parameters<` or `ReturnType<` in 65 files, 46 of them by index, for example `ReturnType<Assemble>['steps'][6]` in `bind-course-leftovers.ts`; the steps of the recovery are numbers (R03).
-  - `isRecord` stands in three files, the result `damaged` in three, `closeFile`, `readBytes` and the strict UTF-8 decoder in two each (R07). Copied blocks do not exist: `jscpd` finds 0 %.
-  - 162 of 335 exports have one user, and 109 of these do not even appear in a test (R05).
+  - The cap of 69 lines split the code into 151 files with a median of 57 lines; 27 stand at exactly 69, and 60 files have one importer. The cap is gone; merge what is read together (item 5).
+  - `practice/service/runner/` holds 51 files in one folder (item 5).
+  - 142 types are derived with `Parameters<` or `ReturnType<` in 65 files, 46 of them by index, for example `ReturnType<Assemble>['steps'][6]` in `bind-course-leftovers.ts`; the steps of the recovery are numbers (item 16).
+  - `isRecord` stands in three files, the result `damaged` in three, `closeFile`, `readBytes` and the strict UTF-8 decoder in two each (item 9). Copied blocks do not exist: `jscpd` finds 0 %.
+  - 162 of 335 exports have one user, and 109 of these do not even appear in a test (item 16).
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
 
 ## Business logic
@@ -62,7 +62,7 @@ This Task owns no operation.
 - [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
-- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (R24, R25).
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).
 
 ## Testing
 

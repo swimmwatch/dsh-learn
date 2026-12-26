@@ -10,7 +10,7 @@
 
 **Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
 
-**Sources:** the [checklist](../../../docs/agents/refactoring.md#checklist); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 75](75-refactor-milestone-5.md)
+**Sources:** the [checklist](../../../docs/agents/refactoring-checklist.md); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 75](75-refactor-milestone-5.md)
 
 **Designs:** none: this Task has no panel screen.
 
@@ -29,7 +29,7 @@ The code after milestone 6 is simpler than before it, every item of the checklis
 ## Scope
 
 - **All code is read,** because this is the last refactoring before the release.
-- **Look first at** language profiles, where a new language should need one place (R14); the package of a course against the stored records, so that a rule is not written twice (R11); leftovers of six milestones (R19); documents for a stranger (R20); entry points and logs once more (R18).
+- **Look first at** language profiles, where a new language should need one place (item 11); the package of a course against the stored records, so that a rule is not written twice (item 6); leftovers of six milestones (item 13); documents for a stranger (item 39); entry points and logs once more (items 23, 29).
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
 
 ## Business logic
@@ -56,7 +56,7 @@ This Task owns no operation.
 - [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
-- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (R24, R25).
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).
 
 ## Testing
 

@@ -29,7 +29,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
@@ -118,7 +118,7 @@ After every step of this route and after every ticket group of step 5, Dot sends
 
 ## Route: refactoring Task
 
-Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [checklist](docs/agents/refactoring.md#checklist), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and a choice of findings, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route.
+Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [refactoring checklist](docs/agents/refactoring-checklist.md), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and a choice of findings, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route.
 
 ## Route: small Task
 
