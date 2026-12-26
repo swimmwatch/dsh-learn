@@ -161,6 +161,8 @@ The Session tests the running product; Dot compares the evidence with the Task a
 
 ## Pull request and merge
 
+**CI is off until the owner turns it on again** (owner, 2026-12-26: the free GitHub minutes are used up). The GitHub workflow `check` is disabled, and nothing waits for it. Wherever this file or a Task names CI, its jobs run in the Task worktree instead, on the last commit with `origin/main` merged: [these commands](docs/agents/task-runs.md#checks-while-ci-is-off). All must pass before the merge. The outcome entry and the pull request say `macOS and Windows: not run`; the rules for the three systems stay. The last `main` checked on all three is `9ba4066`. When the workflow is enabled again, the next pull request runs it, its findings are corrected first, and this paragraph and its commands go.
+
 A pull request that changes the package contents adds an entry under `## [Unreleased]` of `CHANGELOG.md`, or carries the label `changelog: skip` with its reason in the body; the CI job checks it. See [PR #91](https://github.com/swimmwatch/dsh-learn/pull/91).
 
 1. `git fetch origin`, merge `origin/main` into the Task branch. A conflict resolved by keeping both sides unchanged is allowed and named in the outcome entry; one that changes behaviour stops the run for the owner. Then the required checks, product check steps 1–3 for the behaviour the update touched, and push. Note `base`, the `origin/main` commit merged. A fix that would change what another Task merged goes to the owner.

@@ -14,7 +14,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 2 | The entry points only compose | `index.ts` or `rpc.ts` decides, filters or waits for a feature |
 | 3 | Orchestration, protocol policy, transformation, metadata, cache invalidation, transport and client save state have separate owners | One module does two of these |
 | 4 | Layers and features meet only at their interface | A feature reaches past another's `index.ts`; a stored record, database handle, Cordis context or transport type leaves its layer |
-| 5 | Low coupling, high cohesion. + One behaviour reads in one place, and a file has one reason to change | Following one flow opens many small files; a file has one importer and says nothing alone; a folder of more than 20 files; names such as `utils` or `bind` |
+| 5 | Low coupling, high cohesion. + One behaviour reads in one place, and a file has one reason to change | Following one flow opens many small files; a file has one importer and says nothing alone; a file of more than 400 lines with several responsibilities; a folder of more than 20 files; names such as `utils` or `bind` |
 
 ## B. DRY and YAGNI
 
