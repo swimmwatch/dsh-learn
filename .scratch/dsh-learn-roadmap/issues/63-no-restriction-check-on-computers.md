@@ -68,7 +68,7 @@ This Task owns no operation. It changes the internal contract of the execution s
 - [x] Another version of Docker changes neither the status nor the availability of a ready language and starts nothing.
 - [x] A test of our own code fails when any option of the container table is missing from the create command, for all three languages.
 - [x] The source, the package and the contracts no longer contain the proof, its probe programs, `verify`, `verifying-isolation` or `isolationVerifiedAt`; Tasks 31, 33, 35, 37 and 62 no longer ask for them.
-- [ ] One existing run with real Docker installs a language, reaches `ready` and removes its own containers.
+- [x] One existing run with real Docker installs a language, reaches `ready` and removes its own containers.
 
 ## Testing
 
@@ -103,11 +103,13 @@ Weaker restrictions, another container runtime, the control runs of a language, 
 
 ## Product check
 
-- **Native Python — unconfirmed at `9b9d140`.** The owner authorized one run of [“qualifies the shipped controls with Python as the first native profile”](../../../tests/integration/practice/runner-native-product.test.ts#L442-L499). The expected path is typed `install-profile` from `downloading` to `control-runs`, six expected outcomes (`correct`, `wrong`, `compile-error`, `runtime-error`, `time-limit`, `memory-limit`), typed `ready` with `verifiedAt`, and exact owned cleanup. The executor failed with `PI_AI_ERROR` and could not recover the job ID, stdout, stderr or exit status. Test execution, outcomes, readiness and cleanup cannot be confirmed. No repeat was attempted; recover the original evidence or obtain an explicit decision before another launch.
+- **Initial attempt at `9b9d140` — no test launch.** The executor failed with `PI_AI_ERROR` after checking the worktree and evidence targets. At the time no native job ID, output or exit status could be recovered. The later call audit found only checkout and evidence-target verification, not a Docker or test launch; no matching native Vitest process remained. There was no admitted install or original cleanup to reconcile.
+- **Decided by Dot, 2026-12-26 — recover without repeating or extending coverage.** After verifying that the initial attempt did not launch, run the existing case once directly from the Task worktree, with an exact name filter and durable, separate stdout, stderr and exit files opened before starting. Change no code and make no additional Docker checks beyond the native case and its required Engine identity preflight.
+- **Native Python — passed at `b9824af1534a8baa982be2c8184fe323cc2ff13c`.** [“qualifies the shipped controls with Python as the first native profile”](../../../tests/integration/practice/runner-native-product.test.ts#L442-L499), Linux x86_64 / Docker 29.1.3: exit 0, one case passed, nine excluded, 29.382 s for the case. Typed `install-profile` was admitted in `downloading` and finished with all six expected controls (`correct`, `wrong`, `compile-error`, `runtime-error`, `time-limit`, `memory-limit`). Typed `getStatus` asserted `ready` and a populated date-time `verifiedAt` for `python-3.13-r1`; cache traffic and the timestamp value were not measured in the log. Typed `remove-all` finished without a failure reason; the inventory filtered to this exact installation was empty, typed status had no profiles or active change, and the temporary test home was disposed. No foreign container or image comparison is claimed. Sanitized complete evidence: `.local/task-runs/dsh-learn-roadmap-63/step6-native-python-recovery.{stdout,stderr,exit}`.
 - **Archive and offline evidence.** `pnpm run check:package` at `225bac2` exited 0; only Markdown differs through `9b9d140`. Inspection of the retained allowlisted build files and runner source found no retired proof markers; no archive was rebuilt. The exact create arguments for all three base languages, the version-only status read, typed changes and recovery remain covered by [ticket 01](../../dsh-learn-roadmap-63/issues/01-qualify-without-self-check.md#ticket-self-check). Evidence: `.local/task-runs/dsh-learn-roadmap-63/`, prefixes `group-2-package` and `step6-packed-identity`.
 - **Disposable stand/panel not applicable.** The execution server is not wired into the packed Host or Web entries; this change adds no panel, chat, mounting or model behavior. Port 43182 was not used. No learner submission, trial run, other native language or Docker restriction matrix was run as part of this step.
 
-**What the owner can try:** Nothing new in the panel or chat. This change only shortens internal profile qualification; it does not activate learner execution under LIMIT-18. The native Python evidence is still unconfirmed.
+**What the owner can try:** Nothing new in the panel or chat. Internal profile qualification is shorter; the native Python case verifies readiness and owned cleanup. Learner execution under LIMIT-18 is not activated.
 
 ## Comments
 
