@@ -3,6 +3,7 @@ import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { type AuthoredCoursePort, bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
 import { publishCourseContent } from './authoring/service/publish-course-content.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
+import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
@@ -20,7 +21,7 @@ export const name = 'dsh-learn'
 const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
 
 const assembleStore =
-  (ctx: Context): Assemble =>
+  (ctx: Context, changes: LibraryChanges): Assemble =>
   (store, generation, logger, { directory, queue }) => {
     const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
       bindCourseRecords(store, diagnose),
@@ -35,8 +36,17 @@ const assembleStore =
         const reading = createReading(store, generation, logger, snapshots)
         const available = () => !queue.signal.aborted
         const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
-        const publish = publishCourseContent(admission, queue, commit, (courseId, changeNumber) =>
-          ctx.parallel(coursePublicationConfirmed, Object.freeze({ courseId, changeNumber })),
+        const publish = publishCourseContent(
+          admission,
+          queue,
+          commit,
+          (courseId, changeNumber, invalidation) => {
+            changes.publish(invalidation)
+            return ctx.parallel(
+              coursePublicationConfirmed,
+              Object.freeze({ courseId, changeNumber }),
+            )
+          },
         )
         return Object.assign(reading, eligibility, {
           publishCourseContent: publish,
@@ -50,6 +60,7 @@ const assembleStore =
 /** @param ctx - owning Host context; private storage is optional. */
 export async function apply(ctx: Context): Promise<void> {
   const readiness = new StoreReadiness()
+  const changes = new LibraryChanges()
   ctx.plugin(DshLearnService, {
     namespace: name,
     readSidebarAvailability: () =>
@@ -57,10 +68,12 @@ export async function apply(ctx: Context): Promise<void> {
     useStore: (use) =>
       readiness.useReady(() => ctx.get(STORE_OPEN) as AuthoredCoursePort | undefined, use),
   })
+  ctx.provide(LIBRARY_CHANGES, changes)
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleStore(ctx))
+  activatePrivateStore(ctx, readiness, assembleStore(ctx, changes))
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
+    changes.dispose()
     readiness.close()
     await startup
   })
