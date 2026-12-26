@@ -26,11 +26,10 @@ interface FixtureUnit {
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
 const createdAt = '2026-01-02T03:04:05.000Z'
+const prepared = { moduleId: stepId, lessonId: stepId, stepId, text: 'First lesson' }
 const first: Input = {
   courseId,
-  lessonId: stepId,
-  stepId,
-  text: 'First lesson',
+  preparedModules: [prepared],
   createdAt,
   plan: {
     modules: [
@@ -70,7 +69,126 @@ const first: Input = {
     proposalId: stepId,
   },
 }
-const replacement = { ...first, expectedBasis: 1, text: '🔭'.repeat(2001) }
+const replacementText = '🔭'.repeat(2001)
+const replacement = {
+  ...first,
+  expectedBasis: 1,
+  preparedModules: [{ ...prepared, text: replacementText }],
+}
+
+test('the injected Learn service reopens the authored course and reads both exact texts', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-learn-authored-service-'))
+  const name = 'test-profile'
+  const dir = join(home, 'profiles', name)
+  const path = join(dir, 'dsh-learn', 'courses.sqlite')
+  const unpreparedId = '93e371c6-5518-4d58-bf62-3b3667e2a41a'
+  const preparedId = '93e371c6-5518-4d58-bf62-3b3667e2a41b'
+  const longStep = '93e371c6-5518-4d58-bf62-3b3667e2a41c'
+  const creationKey = 'authored-adapter-test'
+  const [module] = first.plan.modules
+  assert.ok(module)
+  const input = {
+    ...first,
+    expectedBasis: 0,
+    draft: { creationKey, title: 'Geometry draft' },
+    plan: {
+      ...first.plan,
+      modules: [
+        { ...module, weightPercent: 40 },
+        { ...module, moduleId: unpreparedId, weightPercent: 20 },
+        { ...module, moduleId: preparedId, weightPercent: 40 },
+      ],
+    },
+    preparedModules: [
+      prepared,
+      { moduleId: preparedId, lessonId: preparedId, stepId: longStep, text: replacementText },
+    ],
+  }
+  type Service = {
+    publishCourseContent(request: typeof input): Promise<unknown>
+    readAuthoredCourse(courseId: string): Promise<unknown>
+  }
+  async function withLearn(exercise: (service: Service) => Promise<void>) {
+    await withNativeStore(path, async (_facility, ctx) => {
+      ctx.provide('profileContext', { home, name, dir })
+      const mount = ctx.plugin(host)
+      const injected = Promise.withResolvers<Service>()
+      const stop = ctx.inject(['dshLearn'], (consumer) => {
+        injected.resolve((consumer as Context & { dshLearn: Service }).dshLearn)
+      })
+      try {
+        await mount
+        await exercise(await injected.promise)
+      } finally {
+        await stop.dispose()
+        await mount.dispose()
+      }
+    })
+  }
+  try {
+    let closedService: Service | undefined
+    await mkdir(dirname(path), { recursive: true })
+    await withNativeStore(path, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      try {
+        await initializeStoreState(
+          store.table('store_state'),
+          { pluginVersion: '1.0.0', updatedAt: createdAt },
+          true,
+        )
+      } finally {
+        await store.close()
+      }
+    })
+    await withLearn(async (service) => {
+      closedService = service
+      await expect(service.readAuthoredCourse(courseId)).resolves.toStrictEqual({ kind: 'missing' })
+      await expect(service.publishCourseContent(input)).resolves.toStrictEqual({
+        kind: 'confirmed',
+        changeNumber: 1,
+      })
+    })
+    assert.ok(closedService)
+    await expect(closedService.publishCourseContent(input)).resolves.toStrictEqual({
+      kind: 'unavailable',
+    })
+    await expect(closedService.readAuthoredCourse(courseId)).resolves.toStrictEqual({
+      kind: 'unavailable',
+    })
+    await withLearn(async (service) => {
+      await expect(service.readAuthoredCourse(courseId)).resolves.toStrictEqual({
+        kind: 'readable',
+        courseId,
+        creationKey,
+        changeNumber: 1,
+        planVersion: 1,
+        moduleIds: [stepId, unpreparedId, preparedId],
+        preparedModules: [
+          {
+            moduleId: stepId,
+            compositionNumber: 1,
+            lessonId: stepId,
+            stepId,
+            stepVersion: 1,
+            presentationRevision: 0,
+            text: 'First lesson',
+          },
+          {
+            moduleId: preparedId,
+            compositionNumber: 1,
+            lessonId: preparedId,
+            stepId: longStep,
+            stepVersion: 1,
+            presentationRevision: 0,
+            text: replacementText,
+          },
+        ],
+      })
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
 
 async function seedDraft(store: Store) {
   await store.table('courses').put(courseId, {
@@ -208,7 +326,7 @@ async function expectReplacementDependents(store: Store, path: string) {
   const file = parseCourseFileRecord(fileKey, row.data)
   assert.ok(file)
   const filePath = join(dirname(path), 'course-files', courseId, file.relativePath)
-  expect(await readFile(filePath, 'utf8')).toBe(replacement.text)
+  expect(await readFile(filePath, 'utf8')).toBe(replacementText)
 }
 
 const publicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')

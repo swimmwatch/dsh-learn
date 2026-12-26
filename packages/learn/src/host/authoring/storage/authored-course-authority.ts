@@ -10,7 +10,7 @@ export interface VerifiedPublication {
     basis: Extract<Change['basis'], { kind: 'confirmation' }>
   }
   course: Course
-  prepared: { planVersion: number; moduleId: string; compositionNumber: number }
+  prepared: { planVersion: number; compositions: Course['currentCompositions'] }
   changeNumber: number
 }
 
@@ -21,8 +21,8 @@ export interface VerifiedPublication {
 export function authoredAuthority(verified: VerifiedPublication) {
   const { input, course, prepared, changeNumber } = verified
   const { courseId, createdAt, plan, basis } = input
-  const { planVersion, moduleId, compositionNumber } = prepared
-  const compositions = [{ moduleId, compositionNumber }]
+  const { planVersion, compositions } = prepared
+  const currentModules = new Set(compositions.map(({ moduleId }) => moduleId))
   const first = course.state === 'draft'
   const texts = first ? plan.courseTexts : null
   const preferences = course.preferences ?? input.preferences
@@ -42,7 +42,7 @@ export function authoredAuthority(verified: VerifiedPublication) {
     compositions,
     removedModuleIds: course.currentCompositions
       .map((entry) => entry.moduleId)
-      .filter((id) => id !== moduleId),
+      .filter((id) => !currentModules.has(id)),
     rulesBefore: course.rules,
     rulesAfter: plan.rules,
     regradedSubmissionIds: [],

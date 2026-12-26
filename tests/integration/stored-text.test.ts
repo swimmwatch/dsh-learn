@@ -32,12 +32,21 @@ async function temporaryProfile(onTestFinished: (fn: () => Promise<void>) => voi
   return { home, name, dir }
 }
 
+function prepareStep(author: ReturnType<typeof createAuthoredStepContent>) {
+  return async (...[input, signal]: Parameters<typeof author.stage>) => {
+    const staged = await author.stage(input, signal)
+    return staged?.write(signal)
+  }
+}
+
 async function withText<T>(
   profile: Awaited<ReturnType<typeof temporaryProfile>>,
   exercise: (
     text: ReturnType<typeof createStoredText>,
     store: Awaited<ReturnType<typeof openNativeDomain>>,
-    author: ReturnType<typeof createAuthoredStepContent>,
+    author: ReturnType<typeof createAuthoredStepContent> & {
+      prepare: ReturnType<typeof prepareStep>
+    },
     context: Parameters<Parameters<typeof withNativeStore>[1]>[1],
   ) => Promise<T>,
   generation: Parameters<typeof createReadingWriter>[1] = { kind: 'current' },
@@ -56,7 +65,9 @@ async function withText<T>(
         )
         const text = createStoredText(directory, writer)
         const author = createAuthoredStepContent(writer, text)
-        result = { value: await exercise(text, store, author, context) }
+        result = {
+          value: await exercise(text, store, { ...author, prepare: prepareStep(author) }, context),
+        }
       } finally {
         await store.close()
       }

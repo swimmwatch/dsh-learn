@@ -1,7 +1,7 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
- * `node scripts/stand.ts start [--port N] [--with-model] | stop | reset [--discard-credentials] |
- * status` for the disposable stand under .local/stand, and
+ * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop |
+ * reset [--discard-credentials] | status` for the disposable stand under .local/stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
@@ -49,6 +49,7 @@ import {
   GATEWAY_PACKAGE,
   gatewayArchive,
 } from './stand/model.ts'
+import { type SampleCourseArguments, sampleCourseArguments } from './stand/sample-course.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const cli = process.argv.slice(2)
@@ -190,11 +191,20 @@ function packCandidate(given?: string): Archive {
   return readCandidate(path)
 }
 
-function installArchive(archive: Archive, gateway?: string): void {
-  run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', BETTER_SIDEBAR_SPEC, archive.path], {
-    cwd: layout.workspace,
-    stand: true,
-  })
+function installArchive(archive: Archive, gateway?: string, sample?: SampleCourseArguments): void {
+  run(
+    dsh,
+    [
+      'plugin',
+      '--profile',
+      STAND_PROFILE,
+      'add',
+      BETTER_SIDEBAR_SPEC,
+      archive.path,
+      ...(sample?.install ?? []),
+    ],
+    { cwd: layout.workspace, stand: true },
+  )
   const installedRoot = join(layout.home, 'profiles', STAND_PROFILE, 'node_modules', archive.name)
   const installed = new Map(
     [...archive.files.keys()]
@@ -205,7 +215,7 @@ function installArchive(archive: Archive, gateway?: string): void {
   if (stale.length > 0)
     throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
   if (gateway !== undefined) installGateway(gateway)
-  const dump = run(dsh, ['--profile', STAND_PROFILE, '--dump-config'], {
+  const dump = run(dsh, ['--profile', STAND_PROFILE, '--dump-config', ...(sample?.launch ?? [])], {
     cwd: layout.workspace,
     stand: true,
   })
@@ -289,18 +299,22 @@ function runningPid(): number | undefined {
 }
 
 // serve.ts names its new log in run/current-log; the old pointer is removed before a start.
-function startProcess(port: number): void {
+function startProcess(port: number, patch: string[]): void {
   rmSync(currentLogPath, { force: true })
   if (lasting) {
     systemctlOrThrow('start', unitName)
     return
   }
-  const child = spawn(process.execPath, [servePath, layout.root, '--', dsh, ...dshArgs(port)], {
-    cwd: layout.workspace,
-    env,
-    detached: true,
-    stdio: 'ignore',
-  })
+  const child = spawn(
+    process.execPath,
+    [servePath, layout.root, '--', dsh, ...dshArgs(port), ...patch],
+    {
+      cwd: layout.workspace,
+      env,
+      detached: true,
+      stdio: 'ignore',
+    },
+  )
   child.unref()
   if (child.pid === undefined) throw new Error('the stand did not start')
   writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '' }), { mode: 0o600 })
@@ -323,9 +337,9 @@ async function waitReady(): Promise<string> {
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
-async function launch(port: number): Promise<void> {
+async function launch(port: number, patch: string[] = []): Promise<void> {
   if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
-  startProcess(port)
+  startProcess(port, patch)
   const log = await waitReady()
   await sleep(3000)
   if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
@@ -389,16 +403,20 @@ function installGateway(archive: string): void {
 }
 
 // The disposable stand installs the build just made; the lasting one restarts what it has.
-async function start(port: number, withModel: boolean): Promise<void> {
+async function start(
+  port: number,
+  withModel: boolean,
+  sample?: SampleCourseArguments,
+): Promise<void> {
   if (withModel && !instance.resettable) {
     throw new Error('--with-model is for the disposable stand only; the key never goes elsewhere')
   }
   ensureStopped()
   prepare()
   if (instance.resettable) {
-    installArchive(packCandidate(), withModel ? prepareModel() : undefined)
+    installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
   } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
-  await launch(port)
+  await launch(port, sample?.launch)
 }
 
 function previousArchive(): Archive | undefined {
@@ -513,14 +531,15 @@ const portIndex = options.indexOf('--port')
 const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
 try {
   if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
-  if (command === 'start') await start(port, options.includes('--with-model'))
+  const sample = sampleCourseArguments(repo, command, options, instance.resettable)
+  if (command === 'start') await start(port, options.includes('--with-model'), sample)
   else if (command === 'update') await update(port, flag)
   else if (command === 'stop') await stop()
   else if (command === 'reset') reset(flag === '--discard-credentials')
   else if (command === 'status') status()
   else
     throw new Error(
-      'usage: node scripts/stand.ts start [--port N] [--with-model] | stop | reset [--discard-credentials] | status\n' +
+      'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status\n' +
         '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
     )
 } catch (error) {

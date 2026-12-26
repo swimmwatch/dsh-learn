@@ -432,11 +432,10 @@ async function reopenDamagedInventory(
   }
 }
 
+const authoredText = '🔭'.repeat(2001)
 const authoredRequest: Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]['input'] = {
   courseId,
-  lessonId: stepId,
-  stepId,
-  text: '🔭'.repeat(2001),
+  preparedModules: [{ moduleId: stepId, lessonId: stepId, stepId, text: authoredText }],
   createdAt: value.openedAt,
   plan: {
     modules: [
@@ -578,7 +577,7 @@ async function expectReopenedPublication(store: OpenStore, path: string) {
   assert.ok(file)
   expect(
     await readFile(join(dirname(path), 'course-files', courseId, file.relativePath), 'utf8'),
-  ).toBe(authoredRequest.text)
+  ).toBe(authoredText)
 }
 
 async function prepareTemporaryLeftover(databasePath: string, leftovers?: boolean) {

@@ -28,7 +28,7 @@ export function createAuthoredStepContent(
       if (!contract.ownerFromKey(`${courseId}/${stepId}/1/0`))
         throw new TypeError('Invalid authored step identity')
     },
-    async prepare(input: AuthoredText, signal: AbortSignal) {
+    async stage(input: AuthoredText, signal: AbortSignal) {
       const verifiedInput = { ...input, text: { ...input.text } }
       const { courseId, stepId, text, createdAt } = verifiedInput
       const owner = `${courseId}/${stepId}`
@@ -48,16 +48,18 @@ export function createAuthoredStepContent(
       const data = authoredStepRecord(verifiedInput, stepVersion, full)
       const key = `${owner}/${String(stepVersion)}/0`
       const value = { v: contract.version, owner, data }
-      if (!(await writer.write({ table, key, courseId, contract, value, signal }))) return
-      return Object.freeze({
-        stepVersion,
-        async verify() {
-          const row = classifyRecord(key, writer.read(table, key), contract)
-          if (row.kind !== 'readable') throw dependentRecordError('step-version', key, row)
-          if (!isDeepStrictEqual(row.data, data) || (await files.read(courseId, text)) !== full)
-            throw dependentRecordError('step-version', key, damaged)
+      async function verify() {
+        const row = classifyRecord(key, writer.read(table, key), contract)
+        if (row.kind !== 'readable') throw dependentRecordError('step-version', key, row)
+        if (!isDeepStrictEqual(row.data, data) || (await files.read(courseId, text)) !== full)
+          throw dependentRecordError('step-version', key, damaged)
+      }
+      return {
+        async write(signal: AbortSignal) {
+          if (!(await writer.write({ table, key, courseId, contract, value, signal }))) return
+          return { stepVersion, verify }
         },
-      })
+      }
     },
   }
 }

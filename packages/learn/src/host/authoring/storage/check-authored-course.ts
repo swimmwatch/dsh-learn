@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { courseRecordContract } from '../../library/index.ts'
+import { bindAuthoredCourseDrafts } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
@@ -28,14 +28,7 @@ export function checkAuthoredCourse(
     available: gate.available,
     eligible: gate.eligible,
     freeNumber: gate.freeNumber,
-    read(courseId: string) {
-      if (!courseRecordContract.ownerFromKey(courseId)) return
-      const raw = writer.read('courses', courseId)
-      if (raw === undefined) return
-      const row = classifyRecord(courseId, raw, courseRecordContract)
-      if (row.kind !== 'readable') throw dependentRecordError('course', courseId, row)
-      return row.data
-    },
+    ...bindAuthoredCourseDrafts(writer),
     async prepare(current: Admitted, signal: AbortSignal) {
       const { input } = current
       const prepared = await prepare(input, signal, verifyAuthoredAuthority(current))
@@ -45,8 +38,10 @@ export function checkAuthoredCourse(
       if (plan.kind !== 'readable') throw dependentRecordError('plan-version', key, plan)
       if (!isDeepStrictEqual(plan.data, value.data))
         throw dependentRecordError('plan-version', key, damaged)
-      prepared.verifyComposition()
-      await prepared.verifyStep()
+      for (const { verifyComposition, verifyStep } of prepared.dependencies) {
+        verifyComposition()
+        await verifyStep()
+      }
       return prepared
     },
   }
