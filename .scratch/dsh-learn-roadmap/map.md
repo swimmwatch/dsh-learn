@@ -10,7 +10,7 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–61 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–62 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 | Step | What the owner can do then | Tasks in order |
 | --- | --- | --- |
@@ -19,11 +19,10 @@ Numbers are names, not an order: Tasks 45–61 were added later, and existing nu
 | 3 | Create an own course in the chat from links, files with text and pasted text, prepare a module and study it | 13, 14, 04, 48, 46, 47, 15, 16, 17 |
 | 4 | Use PDF files and scans, follow a long preparation, ask the teacher, watch video, read formulas and diagrams | 49, 18, 20, 06, 10, 09 |
 | 5 | Practise with every exercise type, attempts, scores and open work | 22, 24, 25, 26, 27, 23, 58, 36, 19, 28, 29, 30 |
-| 6 | Run and submit code | 03, 56, 31, 32, 57, 33, 34, 35, 51, 52, 37 |
+| 6 | Run and submit code | 03, 56, 31, 32, 57, 33, 34, 35, 62, 51, 52, 37 |
 | 7 | Use books, recordings and new source versions; see slides, and illustrations if their isolation is proved | 38, 53, 39, 40, 55, 50 |
 | 8 | Quote a step, export a course and install one | 41, 42, 43, 59, 44 |
 
-- Draft queue placement for [Task 62](issues/62-rust-exercises.md): in step 6 after 35 and before 51, pending approval. This leaves the existing order and blockers unchanged; 62 and 51 can run independently once their shared blockers are resolved, subject to the workflow's active Task limit.
 - The sample course of steps 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until step 3. To see the sample, the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of steps 1 and 2 repeats it.
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
 - Tasks 03 and 04 are document Tasks without blockers. They can run beside steps 1 and 2.
@@ -104,7 +103,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 33 | 4 | Handle an unavailable runner and resource limits | 57 | CODE-UNAVAILABLE | 4–5 |
 | 34 | 4 | Generate executable exercises with checked tests | 17, 30, 33 | — | 4 |
 | 35 | 4 | Add and remove languages through the agent | 31, 33 | — | 5 |
-| 62 | 4 | Solve Rust programming exercises | 34, 35 | CODE, CODE-UNAVAILABLE, CODE-RUN (conditional), C-12 | 4–5 |
+| 62 | 4 | [Solve Rust programming exercises](issues/62-rust-exercises.md) | 34, 35 | CODE, CODE-UNAVAILABLE, CODE-RUN (conditional), C-12 | 4–5 |
 | 51 | 4 | Solve SQL exercises | 34, 35 | C-12 | 4–5 |
 | 52 | 4 | Solve HTML and CSS exercises | 23, 30, 32 | C-12 | 4–5 |
 | 37 | 4 | Run the execution build on macOS, Linux and Windows | 33, 35, 51 | — | 5–6 |
