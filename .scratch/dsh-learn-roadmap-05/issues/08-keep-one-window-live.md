@@ -6,7 +6,7 @@
 
 **Group:** 4
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -50,3 +50,4 @@
 - 2026-12-26 — Full `check`: 1,300 Node/Client tests passed, three skipped, 46 offline stand-helper tests passed, 2,301/2,301 branches, exit 0. The normal native library test ran; no new native carrier or running product/browser check was added. Frozen install, lint (including the commit message) and `check:package` passed. The full logs and earlier failed attempts are kept separately in the ticket worktree under `.local/task-runs/dsh-learn-roadmap-05/08/`. Ready for Group 4 review; the parent owns resolution. macOS and Windows: not run.
 
 - 2026-12-26 — Review correction: the query and state regressions reproduced four and three failures respectively before the fixes. The first composed build exposed missing shared declarations in the Host TypeScript project, and the next surfaced jsdom URL rewriting in the moved loader; the narrowed rerun passed both. The test-only Node type reference is needed for that loader, as shown by a nonpassing probe without it; the Client source import restrictions are unchanged. Final focused suite: 71 passed. Full `pnpm run check`: 1,308 passed, three skipped, 2,331/2,331 branches and 46 offline stand-helper tests passed. `pnpm run check:package`, commit message lint and whitespace checks passed. Correction stdout, stderr and exit statuses are separate under `.local/task-runs/dsh-learn-roadmap-05/08/correction-*`. No stand process, browser, CI, or live shell verification; the parent owns review and integration.
+- 2026-12-26 — Resolved with `d3ebc3a6abca3de133a15831e39a55d8ce3b5f02` and `6413824fe78464d3bd288316311aacc179fb6525`. The original reviewers closed all three Standards minors and both Spec majors plus one minor on the correction. No new or open findings. The activation launcher was interrupted; the parent separately confirmed owned readiness, HTTP 401 and safe stop, without a second launch. See [Group 4 outcome](../map.md#group-4-outcome) for limitations and logs.

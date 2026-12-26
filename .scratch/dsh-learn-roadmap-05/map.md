@@ -61,6 +61,14 @@ Run the independent tickets of each group together once approved. The numbers in
 - CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step. macOS and Windows: not run
 - Stop after Group 3; Group 4 awaits Dot's instruction.
 
+## Group 4 outcome
+
+- 2026-12-26 — [08](issues/08-keep-one-window-live.md#comments) resolved. The fixed range was `2a9af48523c833f49ffe2dbd132a3d2534995f94...d3ebc3a6abca3de133a15831e39a55d8ce3b5f02`. Standards: three minors; Spec: two majors and one minor. The same reviewers closed all six on `6413824fe78464d3bd288316311aacc179fb6525`; no second full review or open findings. The fetched main `dd2d4211fabdbd5f545de3b88f5261b7bf5fadf4` changed only the roadmap relative to the already merged rules/source baseline; take the fresh main at the later PR step.
+- Initial frozen install passed. Corrected worker `check`: 1,308 Node/Client passed, three skipped, 46 offline passed and 2,331/2,331 branches; focused 71/71. `check:package`, message lint and whitespace checks passed. The built offline Client test mounts the real generated contribution with real React and native primitive, and verifies acceptance before the first read. Keep initial/corrected stdout, stderr and exits in ticket worktree `.local/task-runs/dsh-learn-roadmap-05/08/`.
+- Ordinary activation on port 43180: the only start attempt at `d3ebc3a6abca3de133a15831e39a55d8ce3b5f02` was interrupted by a subagent failure; the launcher reported `ELIFECYCLE` and its actual exit code was not captured. The parent verified the Task-owned running process, one redacted readiness record, no inactive-entry warnings, and HTTP 401. `stand stop` exited 0 and released 43180; no repeat, reset, model, sample or browser. The correction did not change mount wiring. Evidence under `.local/task-runs/dsh-learn-roadmap-05/group-4-mount/`; browser activation and theme verification remain for the later product run.
+- CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step. macOS and Windows: not run
+- Stop after Group 4; Group 5 awaits Dot's instruction.
+
 ## Group 5 handoff from 08
 
 - [Ticket 08](issues/08-keep-one-window-live.md#comments) owns the single window lifetime and existing built-in module gates. Use `src/client/library/use-course-list.ts` to observe `selection` and `result`; do not open another stream, mount the contribution again, own another window state, or patch the build gates for the same public primitive.
