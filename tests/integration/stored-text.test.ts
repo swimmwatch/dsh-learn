@@ -353,6 +353,9 @@ test('refuses invalid identities, exhausted versions and cancelled dependent wri
     try {
       const prepare = (candidate: typeof input, requested?: AbortSignal) =>
         queue.within(courseId, (signal) => author.prepare(candidate, signal), requested)
+      expect(() => {
+        author.assertIdentity(courseId, 'invalid')
+      }).toThrow('Invalid authored step identity')
       await expect(prepare({ ...input, stepId: 'invalid' })).rejects.toThrow(TypeError)
       await expect(prepare({ ...input, createdAt: 'invalid' })).rejects.toThrow(TypeError)
       const abort = new AbortController()
