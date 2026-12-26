@@ -312,6 +312,108 @@ test('windows keep independent selection and only a non-resumed opening refreshe
   expect(right.requests).toHaveLength(1)
 })
 
+// Failure changes library/window.ts: resumed readiness must finish an interrupted visible read.
+test.each([
+  { stage: 'list', resultFirst: false, terminal: true, hidden: true },
+  { stage: 'list', resultFirst: true, terminal: false, hidden: false },
+  { stage: 'probe', resultFirst: false, terminal: false, hidden: false },
+  { stage: 'probe', resultFirst: true, terminal: true, hidden: false },
+])(
+  'resumes an interrupted $stage once (result first: $resultFirst, terminal: $terminal, hidden: $hidden)',
+  async ({ stage, resultFirst, terminal, hidden }) => {
+    const { library, requests, opened, reply, showCopy, setPageHidden } = fixture()
+    showCopy()
+    library.setView('completed')
+    opened()
+    if (stage === 'probe') {
+      reply(0)
+      await vi.waitFor(() => {
+        expect(requests[1]?.request).toEqual({ limit: 1 })
+      })
+    }
+    const count = requests.length
+    const failRead = () => {
+      requests[count - 1]?.reply({ ok: false, error: { code: 'gateway/internal' } })
+    }
+    if (resultFirst) {
+      failRead()
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
+      })
+    }
+    library.onChange({ kind: 'waiting' })
+    if (terminal) {
+      library.onChange({ kind: 'failed' })
+      expect(library.getSnapshot().result.kind).toBe('watch-failed')
+    }
+    if (!resultFirst) {
+      failRead()
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    setPageHidden(hidden)
+    expect(requests).toHaveLength(count)
+    opened(true)
+    if (hidden) expect(requests).toHaveLength(count)
+    setPageHidden(false)
+    expect(requests.slice(count).map(({ request }) => request)).toEqual([
+      { section: 'completed', offset: 0 },
+    ])
+    const page = { ...empty, total: 3 }
+    reply(count, page)
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+    })
+    library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(requests).toHaveLength(count + 1)
+  },
+)
+
+test.each([
+  { resultFirst: false, code: 'dsh-learn/storage-unavailable', reason: 'storage-unavailable' },
+  { resultFirst: true, code: 'dsh-learn/storage-unavailable', reason: 'storage-unavailable' },
+  { resultFirst: true, code: 'dsh-learn/invalid-input', reason: 'unavailable' },
+])(
+  'a known failure is repeated only on intent ($code, result first: $resultFirst)',
+  async ({ resultFirst, code, reason }) => {
+    const { library, requests, opened, showCopy } = fixture()
+    showCopy()
+    library.setView('completed')
+    opened()
+    if (!resultFirst) library.onChange({ kind: 'waiting' })
+    requests[0]?.reply({ ok: false, error: { code } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason })
+    })
+    if (resultFirst) library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(requests).toHaveLength(1)
+    expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason })
+    library.retry()
+    expect(requests[1]?.request).toEqual({ section: 'completed', offset: 0 })
+  },
+)
+
+test('a view intent during watch failure waits for acceptance and reads only the new view', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  const page = { ...empty, total: 3 }
+  reply(0, page)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+  })
+  library.onChange({ kind: 'failed' })
+  library.setView('completed')
+  expect(library.getSnapshot().result.kind).toBe('watch-failed')
+  expect(requests).toHaveLength(1)
+  opened(true)
+  expect(library.getSnapshot().result.kind).toBe('loading')
+  expect(requests[1]?.request).toEqual({ section: 'completed', offset: 0 })
+})
+
 // Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
 test('a replaced empty section response cannot launch an unfiltered probe', async () => {
   const { library, requests, opened, reply, showCopy } = fixture()
@@ -427,12 +529,35 @@ test('returning to page one preserves page intent on failure and retry', async (
   expect(library.getSnapshot().readIntent).toEqual({ kind: 'initial' })
 })
 
+// Failure changes library/window.ts: only the current read can publish a fatal outcome.
+test('a stale list rejection allows a new read whose current rejection remains fatal', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  library.onChange({ kind: 'invalidated' })
+  requests[0]?.reject(new Error('Superseded list invocation rejected'))
+  await vi.waitFor(() => {
+    expect(requests[1]?.request).toEqual({ offset: 0 })
+    expect(library.getSnapshot().result.kind).toBe('loading')
+  })
+  const page = { ...empty, total: 3 }
+  reply(1, page)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+  })
+  library.onChange({ kind: 'invalidated' })
+  requests[2]?.reject(new Error('Current list invocation rejected'))
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  })
+})
+
 // Failure changes library/api.ts or window.ts: rejection is not an ordinary, retryable RPC reply.
 test('a rejected Remote call exposes a fatal outcome and is not retried in that window', async () => {
   const { library, requests, opened, showCopy } = fixture()
   showCopy()
   opened()
-  library.onChange({ kind: 'invalidated' })
   requests[0]?.reject(new Error('Missing Client Context adapter'))
   await vi.waitFor(() => {
     expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })

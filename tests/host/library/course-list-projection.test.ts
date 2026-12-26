@@ -11,7 +11,6 @@ const course = {
   courseId: '51673b19-052a-4b6a-9c25-000000000001',
   title: 'Geometry',
   shortDescription: null,
-  iconFileId: null,
   createdAt: '2026-01-02T03:04:05.000Z',
   origin: 'created',
   lastActivityAt: null,

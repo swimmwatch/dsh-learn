@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
+import {
+  CHANGE_CURSOR_FIELDS,
+  changeSequenceProblem,
+  FIRST_CHANGE_SEQUENCE,
+  validChangeEpoch,
+} from '../../../shared/change-cursor.ts'
 import type { ChangeCursor, ChangeEvent, Invalidation, ValidationIssue } from '../../types.ts'
 
 export type { ChangeCursor, ChangeEvent, Invalidation } from '../../types.ts'
@@ -23,10 +29,17 @@ function snapshotCursor(after: ChangeCursor | null): ChangeCursor | null {
   if (after === null) return null
   const { epoch, sequence } = after
   const issues: ValidationIssue[] = []
-  if (!epoch.trim()) issues.push({ path: 'after.epoch', reason: 'empty', limit: null })
-  if (!Number.isInteger(sequence))
-    issues.push({ path: 'after.sequence', reason: 'not-integer', limit: null })
-  else if (sequence < 0) issues.push({ path: 'after.sequence', reason: 'too-small', limit: 0 })
+  if (!validChangeEpoch(epoch)) {
+    issues.push({ path: CHANGE_CURSOR_FIELDS.epoch, reason: 'empty', limit: null })
+  }
+  const reason = changeSequenceProblem(sequence)
+  if (reason) {
+    issues.push({
+      path: CHANGE_CURSOR_FIELDS.sequence,
+      reason,
+      limit: reason === 'too-small' ? FIRST_CHANGE_SEQUENCE : null,
+    })
+  }
   if (issues.length) throw new InvalidChangeCursor(issues)
   return { epoch, sequence }
 }

@@ -10,7 +10,6 @@ export interface ActiveCourseListFacts {
   courseId: string
   title: string
   shortDescription: string | null
-  iconFileId: string | null
   createdAt: string
   origin: 'created' | 'package'
   modules: readonly CourseModuleFacts[]

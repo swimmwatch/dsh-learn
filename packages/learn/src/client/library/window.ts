@@ -4,8 +4,7 @@ import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { LibraryRemote } from '../host-types.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
-import type { LoadResult } from './api.ts'
-import { loadCourseList } from './api.ts'
+import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
 import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
@@ -24,10 +23,11 @@ interface Selection {
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
+type ListResult = LoadResult | { readonly kind: 'loading' }
 
 type Snapshot = {
   readonly selection: Selection
-  readonly result: LoadResult | { readonly kind: 'loading' } | { readonly kind: 'watch-failed' }
+  readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
@@ -69,11 +69,16 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
 interface PendingRead {
   abort: AbortController
   revision: number
+  interrupted: boolean
   emptySection?: CourseListPage
 }
 
 function isEmpty(page: CourseListPage): boolean {
   return page.total === 0 && page.unreadable.length === 0
+}
+
+function listResult(result: Snapshot['result']): ListResult {
+  return result.kind === 'watch-failed' ? result.previous : result
 }
 
 /** Window-local selection and read lifetime, shared by every mounted copy. */
@@ -94,6 +99,7 @@ export class LibraryWindow {
   #dirty = true
   #revision = 0
   #pending: PendingRead | undefined
+  #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
 
@@ -156,19 +162,22 @@ export class LibraryWindow {
 
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
   readonly onChange = (notice: ChangeNotice): void => {
-    if (this.#snapshot.result.kind === 'fatal') return
+    const { result } = this.#snapshot
+    if (result.kind === 'fatal') return
     switch (notice.kind) {
       case 'waiting':
-        this.#opened = false
+        this.#waitForOpening()
         break
       case 'failed':
         this.#opened = false
+        if (this.#pending) this.#dirty = true
         this.#cancelRead()
         this.#cancelRecent()
-        this.#publish({ result: { kind: 'watch-failed' } })
+        this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
         break
       case 'opened':
         this.#opened = true
+        if (result.kind === 'watch-failed') this.#publish({ result: result.previous })
         if (notice.resumed) this.#readIfVisible()
         else {
           this.#cancelRead()
@@ -176,9 +185,7 @@ export class LibraryWindow {
         }
         break
       case 'invalidated':
-        if (notice.removed !== undefined && notice.removed === this.#snapshot.selection.courseId) {
-          this.setCourse(null)
-        }
+        if (notice.removed !== undefined) this.#forgetRemovedCourse(notice.removed)
         this.#invalidateContents()
     }
   }
@@ -190,6 +197,15 @@ export class LibraryWindow {
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
+  }
+
+  #waitForOpening(): void {
+    this.#opened = false
+    if (this.#pending) this.#pending.interrupted = true
+    if (this.#possibleCarrierFailure) {
+      this.#dirty = true
+      this.#possibleCarrierFailure = false
+    }
   }
 
   readonly #updatePageVisibility = (): void => {
@@ -208,14 +224,11 @@ export class LibraryWindow {
     const selection = { ...current, ...patch }
     const request = listRequest(selection)
     const effectiveQuery = displayQuery(request)
-    const { result } = this.#snapshot
+    const displayed = this.#snapshot.result
+    const result = listResult(displayed)
     const { kind } = result
     if (selection.view !== learningView) this.#cancelRecent()
-    if (
-      kind === 'fatal' ||
-      kind === 'watch-failed' ||
-      equalRequests(listRequest(current), request)
-    ) {
+    if (kind === 'fatal' || equalRequests(listRequest(current), request)) {
       const readIntent =
         intent === 'view' ? ({ kind: 'initial' } as const) : this.#snapshot.readIntent
       this.#publish({ selection, effectiveQuery, readIntent })
@@ -223,6 +236,7 @@ export class LibraryWindow {
       return
     }
     this.#cancelRead()
+    const loading = { kind: 'loading' } as const
     this.#publish({
       selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
       effectiveQuery,
@@ -231,7 +245,7 @@ export class LibraryWindow {
         selection.offset,
         kind === 'ready' ? result.page.limit : undefined,
       ),
-      result: { kind: 'loading' },
+      result: displayed.kind === 'watch-failed' ? { ...displayed, previous: loading } : loading,
     })
     this.#invalidate()
   }
@@ -246,6 +260,16 @@ export class LibraryWindow {
     this.#cancelRecent()
     this.#recentDirty = true
     this.#invalidate()
+  }
+
+  #forgetRemovedCourse(courseId: string): void {
+    const { selection, recentItems } = this.#snapshot
+    const remaining = recentItems?.filter((item) => item.courseId !== courseId)
+    if (selection.courseId !== courseId && remaining?.length === recentItems?.length) return
+    this.#publish({
+      selection: selection.courseId === courseId ? { ...selection, courseId: null } : selection,
+      recentItems: remaining,
+    })
   }
 
   #cancelRead(): void {
@@ -270,6 +294,7 @@ export class LibraryWindow {
       if (pending.revision === this.#revision) {
         const page = pending.emptySection
         delete pending.emptySection
+        pending.interrupted = false
         void this.#classifySection(pending, page)
         return
       }
@@ -305,9 +330,10 @@ export class LibraryWindow {
   }
 
   #startRead(): void {
-    const pending = { abort: new AbortController(), revision: this.#revision }
+    const pending = { abort: new AbortController(), revision: this.#revision, interrupted: false }
     this.#pending = pending
     this.#dirty = false
+    this.#possibleCarrierFailure = false
     if (this.#snapshot.result.kind === 'failed') this.#publish({ result: { kind: 'loading' } })
     void this.#performRead(listRequest(this.#snapshot.selection), pending)
   }
@@ -333,18 +359,23 @@ export class LibraryWindow {
 
   async #classifySection(pending: PendingRead, page: CourseListPage): Promise<void> {
     const probe = await loadCourseList(this.#read, { limit: 1 }, pending.abort.signal)
-    // The classification belongs to that section snapshot, even if its invocation rejects.
-    if (pending.revision !== this.#revision) this.#finish(pending, undefined)
-    else if (probe.kind === 'ready') {
+    if (probe.kind === 'ready') {
       const sectionPage = { ...page, unreadable: probe.page.unreadable }
       this.#finish(pending, { kind: 'ready', page: sectionPage }, isEmpty(probe.page))
     } else this.#finish(pending, probe)
   }
 
-  #finish(pending: PendingRead, result: LoadResult | undefined, libraryEmpty = false): void {
+  #finish(pending: PendingRead, outcome: ReadOutcome, libraryEmpty = false): void {
     if (this.#pending !== pending) return
     this.#pending = undefined
-    if (result && (result.kind === 'fatal' || pending.revision === this.#revision)) {
+    if (pending.revision === this.#revision) {
+      const carrierPossible = outcome.kind === 'carrier-possible'
+      // The unary reply and the native waiting notice can arrive in either order.
+      if (carrierPossible && pending.interrupted) this.#dirty = true
+      this.#possibleCarrierFailure = carrierPossible && !pending.interrupted
+      const result = carrierPossible
+        ? ({ kind: 'failed', reason: 'unavailable' } as const)
+        : outcome
       const { selection, readIntent } = this.#snapshot
       const offset = result.kind === 'ready' ? result.page.offset : selection.offset
       this.#publish({

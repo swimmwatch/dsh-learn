@@ -24,7 +24,6 @@ const course = (courseId: string, facts: Partial<ActiveCourse> = {}): ActiveCour
   courseId,
   title: 'Geometry',
   shortDescription: null,
-  iconFileId: null,
   createdAt: '2026-03-01T04:00:00.000Z',
   lastActivityAt: null,
   origin: 'created',

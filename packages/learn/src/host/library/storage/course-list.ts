@@ -1,7 +1,7 @@
 import type { readPlanVersion } from '../../authoring/index.ts'
 import type { readModuleComposition } from '../../reading/index.ts'
 import type { nativeDomain } from '../../storage/native-domain.ts'
-import type { createRecordReader } from '../../storage/record-reader.ts'
+import type { RecordDiagnostic, RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import {
   applyRecipientDiagnostic,
   type CourseListFacts,
@@ -13,13 +13,13 @@ import {
 import { bindCourseRecords, type courseRecordContract } from './course-record.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
+type TableName = keyof typeof nativeDomain.tables
 type Store = {
-  table(name: keyof typeof nativeDomain.tables): {
+  table(name: TableName): {
     entries(): Iterable<[string, unknown]>
     get(key: string): unknown
   }
 }
-type Report = Parameters<typeof createRecordReader>[3]
 type AuthorityReaders = { plan: typeof readPlanVersion; composition: typeof readModuleComposition }
 type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
@@ -27,7 +27,7 @@ type ActiveCourse = Extract<
     state: 'active'
   }
 >
-type PlanRead = { modules: CourseModuleFacts[] } | Parameters<Report>[0]
+type PlanRead = { modules: CourseModuleFacts[] } | RecordDiagnostic
 type Composition = Extract<
   ReturnType<typeof readModuleComposition>['record'],
   { kind: 'readable' }
@@ -53,7 +53,7 @@ function prepareCounts(
 
 function readModules(store: Store, course: ActiveCourse, readers: AuthorityReaders): PlanRead {
   const { courseId, currentPlanVersion, currentCompositions } = course
-  const read = (table: Parameters<Store['table']>[0], key: string) => store.table(table).get(key)
+  const read = (table: TableName, key: string) => store.table(table).get(key)
   const {
     table: planTable,
     key: planKey,
@@ -84,7 +84,7 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
   }
 }
 
-function readRecipientDiagnostics(store: Store, report: Report) {
+function readRecipientDiagnostics(store: Store, report: RecordDiagnosticSink) {
   const diagnostics = new Map<string, RecipientDiagnosticFact[]>()
   for (const [, record] of bindDiagnosticRecords(store, report).entries()) {
     if (!record.owner) continue
@@ -99,7 +99,11 @@ function readRecipientDiagnostics(store: Store, report: Report) {
   return diagnostics
 }
 
-function capture(store: Store, report: Report, readers: AuthorityReaders): CourseListRead {
+function capture(
+  store: Store,
+  report: RecordDiagnosticSink,
+  readers: AuthorityReaders,
+): CourseListRead {
   const records = bindCourseRecords(store, report)
   const courses: CourseListFacts[] = []
   const unreadable: UnreadableCourse[] = []
@@ -110,7 +114,7 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
       unreadable.push({ courseId, title: null, problem: row.problem })
       continue
     }
-    const { state, title, shortDescription, iconFileId, createdAt, origin, rules } = row.data
+    const { state, title, shortDescription, createdAt, origin, rules } = row.data
     if (state !== 'active') {
       courses.push({ courseId, state })
       continue
@@ -129,7 +133,6 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
         courseId,
         title,
         shortDescription,
-        iconFileId,
         createdAt,
         origin: origin.kind,
         modules: authority.modules,
@@ -155,7 +158,7 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
  */
 export function bindCourseListSnapshot(
   store: Store | undefined,
-  report: Report,
+  report: RecordDiagnosticSink,
   readers: AuthorityReaders,
 ) {
   return function readCourseListSnapshot(): Promise<CourseListRead> {

@@ -150,6 +150,57 @@ test('My Learning holds its recent cards until the refreshed activity result arr
   }
 })
 
+// Failure changes window.ts: confirmed removal updates just that card before the ordinary refresh.
+test('My Learning immediately drops only the removed recent card', async () => {
+  const refreshedList = Promise.withResolvers<ListReply>()
+  const refreshedCards = Promise.withResolvers<ListReply>()
+  let refreshing = false
+  const mounted = await mountPlugin(apply, 'en', (request) => {
+    if (refreshing) return request.hasActivity ? refreshedCards.promise : refreshedList.promise
+    return {
+      ok: true,
+      value: { ...normalPage, items: request.hasActivity ? [recent, other] : [third] },
+    }
+  })
+  const { component: Copy } = mounted.tab
+  const { unmount } = render(<Copy visible />)
+  const cards = () => within(screen.getByRole('list', { name: 'Recent courses' }))
+  try {
+    await ready(mounted)
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    expect(cards().getByText('Карты')).toBeDefined()
+    refreshing = true
+    await act(async () => {
+      mounted.open({
+        topic: 'course-removed',
+        cursor: { epoch: 'one', sequence: 1 },
+        courseId: 'maps',
+      })
+      await Promise.resolve()
+    })
+    expect(cards().queryByText('Карты')).toBeNull()
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    expect(mounted.requests.filter((request) => request.hasActivity)).toHaveLength(1)
+    expect(mounted.requests.filter((request) => !request.hasActivity)).toHaveLength(2)
+
+    await act(async () => {
+      refreshedList.resolve({ ok: true, value: { ...normalPage, items: [third] } })
+      await Promise.resolve()
+    })
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    expect(mounted.requests.filter((request) => request.hasActivity)).toHaveLength(2)
+    await act(async () => {
+      refreshedCards.resolve({ ok: true, value: { ...normalPage, items: [third] } })
+      await Promise.resolve()
+    })
+    expect(cards().queryByText('Геометрия')).toBeNull()
+    expect(cards().getByText('Растения')).toBeDefined()
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes pager intent, returned page projection, or the shared window.
 test('paging uses the returned limit and corrected offset, never calling current or disabled controls', async () => {
   const pending = Promise.withResolvers<ListReply>()

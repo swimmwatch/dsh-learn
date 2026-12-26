@@ -4,7 +4,7 @@ import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordId, recordTimestamp } from '../../storage/record-formats.ts'
-import { createRecordReader } from '../../storage/record-reader.ts'
+import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { diagnosticKinds, diagnosticStates } from '../model.ts'
 
 const localId = z.string().min(1).max(64)
@@ -114,7 +114,7 @@ const contract = {
  */
 export function bindDiagnosticRecords(
   store: { table(name: typeof table): { entries(): Iterable<[string, unknown]> } },
-  report: Parameters<typeof createRecordReader>[3],
+  report: RecordDiagnosticSink,
 ) {
   return createRecordReader(table, store.table(table), contract, report, (key) =>
     isNativeRowKey(nativeDomain.tables, table, key),

@@ -1,5 +1,10 @@
 import type { ChangeCursor, ChangeEvent } from 'dsh-learn/types'
 
+import {
+  CHANGE_CURSOR_FIELDS,
+  changeSequenceProblem,
+  validChangeEpoch,
+} from '../shared/change-cursor.ts'
 import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts'
 
 export type ChangeNotice =
@@ -27,10 +32,9 @@ function isCursor(value: unknown): value is ChangeCursor {
   return (
     isRecord(value) &&
     typeof value.epoch === 'string' &&
-    value.epoch.trim() !== '' &&
+    validChangeEpoch(value.epoch) &&
     typeof value.sequence === 'number' &&
-    Number.isInteger(value.sequence) &&
-    value.sequence >= 0
+    changeSequenceProblem(value.sequence) === undefined
   )
 }
 
@@ -46,7 +50,8 @@ function isInvalidCursor(error: unknown): boolean {
     isArray(details.issues) &&
     details.issues.some(
       (issue: unknown) =>
-        isRecord(issue) && (issue.path === 'after.epoch' || issue.path === 'after.sequence'),
+        isRecord(issue) &&
+        (issue.path === CHANGE_CURSOR_FIELDS.epoch || issue.path === CHANGE_CURSOR_FIELDS.sequence),
     )
   )
 }
