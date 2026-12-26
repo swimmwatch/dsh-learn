@@ -66,12 +66,16 @@ const seed = (home: string, facts: Record<string, unknown>) =>
     }),
   )
 
-async function connect(home: string, docker: Parameters<typeof startProfileRunnerServer>[3]) {
+async function connect(
+  home: string,
+  docker: Parameters<typeof startProfileRunnerServer>[3],
+  durable = true,
+) {
   const options = {
     installationId: 'owner',
     serverVersion: 'test',
     host: { platform: 'linux', arch: 'x64' },
-    exclusivePrivateHome: home,
+    ...(durable && { exclusivePrivateHome: home }),
   } as const
   const { server, socketPath } = await startProfileRunnerServer(
     home,
@@ -284,6 +288,79 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
     expect(launch).not.toHaveBeenCalled()
   },
 )
+
+test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', async (mode) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const other = { ...installedPython, languageProfileId: 'typescript-r1' }
+  await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+  const row = { id: 'a'.repeat(64), installationId: 'other', runId: 'unassociated' }
+  let removing = false
+  const mutations: string[][] = []
+  await using runner = await connect(home.path, {
+    launch: vi.fn(child),
+    async command(args) {
+      if (args[0] === 'info') return emptyDocker(args)
+      if (args[1] === 'ls') {
+        if (removing && mode === 'unknown') return 'unconfirmed inventory'
+        return `${JSON.stringify({ ...row, installationId: removing && mode === 'owned' ? 'owner' : 'other' })}\n`
+      }
+      mutations.push(args)
+      return JSON.stringify({
+        ...row,
+        installationId: 'owner',
+        status: 'exited',
+        running: false,
+        oomKilled: false,
+        exitCode: 0,
+      })
+    },
+  })
+  removing = true
+  const request = { ...install, kind: 'remove-profile' } as const
+  expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, id)).toMatchObject({
+      body: { state: mode === 'foreign' ? 'finished' : 'failed' },
+    })
+  })
+  expect((await client.getStatus(...runner.args)).profiles).toEqual(
+    mode === 'foreign' ? [other] : [installedPython, other],
+  )
+  expect(mutations.map((args) => args[1])).toEqual(mode === 'owned' ? ['inspect'] : [])
+})
+
+test('does not confirm remove-all after a dispatched unknown create without storage', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const create = vi.fn(async () => {
+    throw new Error('Unconfirmed create')
+  })
+  const launch = () => {
+    const process = child()
+    queueMicrotask(() => process.emit('close', 0))
+    return process
+  }
+  await using runner = await connect(
+    home.path,
+    {
+      command: (args) => (args[0] === 'create' ? create() : emptyDocker(args)),
+      launch,
+    },
+    false,
+  )
+  expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, id)).toMatchObject({ body: { state: 'failed' } })
+  })
+  expect(await client.putChange(...runner.args, retry, { kind: 'remove-all' })).toMatchObject({
+    status: 202,
+  })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, retry)).toMatchObject({
+      body: { state: 'failed' },
+    })
+  })
+  expect(create).toHaveBeenCalledOnce()
+})
 
 test('recovers the accepted change by ID without replay and permits an exact pin with a new ID', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))

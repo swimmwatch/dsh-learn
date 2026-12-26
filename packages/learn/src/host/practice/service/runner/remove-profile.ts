@@ -43,13 +43,16 @@ export const ownedCheckScope = (
     )
     const inactive = await runner.withInactive(async () => {
       report('removing', [])
+      if (create.blocked()) throw new Error('Unresolved Docker create')
+      const observed = await discoverDockerChecks(installationId, command)
+      if (observed.kind !== 'known') throw new Error('Unconfirmed Docker check inventory')
       if (request.kind === 'remove-all') {
-        const observed = await discoverDockerChecks(installationId, command)
-        if (observed.kind !== 'known') throw new Error('Unconfirmed Docker check inventory')
         const result = await recoverInterruptedCheck(cleanup, installationId, observed.containers)
         if (result.failures.length) throw new Error('Unconfirmed Docker check cleanup')
+      } else if (observed.containers.length) {
+        // Existing check labels do not establish profile association. Keep both objects and facts.
+        throw new Error('Unconfirmed Docker check profile association')
       }
-      // Pulled images are not owned. An installation mark alone does not link a check to a profile.
       recovery?.stage({ profiles: keep })
       await recovery?.save()
       profiles.clear()
