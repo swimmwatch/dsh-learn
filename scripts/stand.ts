@@ -1,14 +1,14 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
  * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop |
- * reset [--discard-credentials] | status` for the disposable stand under .local/stand, and
+ * reset [--discard-credentials] | status | change-sample` for the disposable stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
  * from it (scripts/stand/model.ts).
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   cpSync,
   existsSync,
@@ -50,6 +50,15 @@ import {
   gatewayArchive,
 } from './stand/model.ts'
 import { type SampleCourseArguments, sampleCourseArguments } from './stand/sample-course.ts'
+import {
+  assertPrivateSampleRun,
+  changeSampleCourse,
+  deliverSampleRequest,
+  ownsSampleProcess,
+  readSampleState,
+  removeSampleSocket,
+  sampleRunArguments,
+} from './stand/sample-course-command.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const cli = process.argv.slice(2)
@@ -70,6 +79,7 @@ interface State {
   pid: number
   port: number
   log: string
+  sampleRun?: string
 }
 
 interface Archive {
@@ -299,7 +309,7 @@ function runningPid(): number | undefined {
 }
 
 // serve.ts names its new log in run/current-log; the old pointer is removed before a start.
-function startProcess(port: number, patch: string[]): void {
+function startProcess(port: number, patch: string[], sampleRun?: string): void {
   rmSync(currentLogPath, { force: true })
   if (lasting) {
     systemctlOrThrow('start', unitName)
@@ -307,7 +317,15 @@ function startProcess(port: number, patch: string[]): void {
   }
   const child = spawn(
     process.execPath,
-    [servePath, layout.root, '--', dsh, ...dshArgs(port), ...patch],
+    [
+      servePath,
+      layout.root,
+      ...sampleRunArguments(sampleRun),
+      '--',
+      dsh,
+      ...dshArgs(port),
+      ...patch,
+    ],
     {
       cwd: layout.workspace,
       env,
@@ -317,7 +335,9 @@ function startProcess(port: number, patch: string[]): void {
   )
   child.unref()
   if (child.pid === undefined) throw new Error('the stand did not start')
-  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '' }), { mode: 0o600 })
+  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '', sampleRun }), {
+    mode: 0o600,
+  })
 }
 
 async function waitReady(): Promise<string> {
@@ -337,9 +357,9 @@ async function waitReady(): Promise<string> {
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
-async function launch(port: number, patch: string[] = []): Promise<void> {
+async function launch(port: number, patch: string[] = [], sampleRun?: string): Promise<void> {
   if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
-  startProcess(port, patch)
+  startProcess(port, patch, sampleRun)
   const log = await waitReady()
   await sleep(3000)
   if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
@@ -416,7 +436,9 @@ async function start(
   if (instance.resettable) {
     installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
   } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
-  await launch(port, sample?.launch)
+  const sampleRun = sample && process.platform === 'linux' ? randomUUID() : undefined
+  if (sampleRun) assertPrivateSampleRun(layout.run)
+  await launch(port, sample?.launch, sampleRun)
 }
 
 function previousArchive(): Archive | undefined {
@@ -483,6 +505,7 @@ async function stop(): Promise<void> {
   await stopLeftovers()
   if (!(await portFree(state?.port ?? instance.port)))
     throw new Error(`port ${String(state?.port ?? instance.port)} still in use`)
+  removeSampleSocket(instance.resettable, layout.run, state?.sampleRun)
   rmSync(statePath, { force: true })
   rmSync(launchUrlPath, { force: true })
   console.log('stand stopped; no stand processes remain')
@@ -537,9 +560,18 @@ try {
   else if (command === 'stop') await stop()
   else if (command === 'reset') reset(flag === '--discard-credentials')
   else if (command === 'status') status()
-  else
+  else if (command === 'change-sample') {
+    console.log(
+      await changeSampleCourse(instance.resettable, options, {
+        find: () => readSampleState(layout.run, statePath),
+        alive,
+        owns: (pid, run) => ownsSampleProcess(pid, servePath, layout.root, run),
+        send: (run) => deliverSampleRequest(layout.run, run),
+      }),
+    )
+  } else
     throw new Error(
-      'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status\n' +
+      'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
         '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
     )
 } catch (error) {

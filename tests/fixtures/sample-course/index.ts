@@ -1,46 +1,38 @@
-import { isDeepStrictEqual } from 'node:util'
+import { dirname } from 'node:path'
 
-import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
-import { sampleCourse } from './sample.ts'
+import { SAMPLE_RUN_ENV, standLayout } from '../../../scripts/stand/layout.ts'
+import {
+  assertPrivateSampleRun,
+  isSampleRun,
+} from '../../../scripts/stand/sample-course-command.ts'
+import { listenSampleCommand, sampleEndpoint } from '../../../scripts/stand/sample-course-ipc.ts'
+import { createSampleChange, initializeSample, type Learn } from './publication.ts'
 
-type Learn = Pick<DshLearnService, 'publishCourseContent' | 'readAuthoredCourse'>
-
-const expected = {
-  kind: 'readable',
-  courseId: sampleCourse.courseId,
-  creationKey: sampleCourse.draft.creationKey,
-  changeNumber: 1,
-  planVersion: 1,
-  moduleIds: sampleCourse.plan.modules.map(({ moduleId }) => moduleId),
-  preparedModules: sampleCourse.preparedModules.map((module) => ({
-    ...module,
-    compositionNumber: 1,
-    stepVersion: 1,
-    presentationRevision: 0,
-  })),
-} satisfies Extract<Awaited<ReturnType<Learn['readAuthoredCourse']>>, { kind: 'readable' }>
+interface Context {
+  dshLearn: Learn
+  effect(register: () => () => void): unknown
+}
 
 /**
  * @param ctx The disposable stand's Host context.
- * @param ctx.dshLearn The in-process Learn service.
+ * @returns Readiness of the sample and any opted-in command listener.
  */
-export async function apply(ctx: { dshLearn: Learn }): Promise<void> {
-  const { dshLearn } = ctx
-  const { courseId } = sampleCourse
-  const current = await dshLearn.readAuthoredCourse(courseId)
-  if (current.kind !== 'missing') {
-    if (!isDeepStrictEqual(current, expected))
-      throw new Error(
-        `Disposable sample course does not match the initial publication (${current.kind})`,
-      )
-    return
-  }
-
-  const published = await dshLearn.publishCourseContent(sampleCourse)
-  if (published.kind !== 'confirmed' || published.changeNumber !== expected.changeNumber)
-    throw new Error(
-      `Disposable sample course publication was not confirmed at the initial version (${published.kind})`,
-    )
-  if (!isDeepStrictEqual(await dshLearn.readAuthoredCourse(courseId), expected))
-    throw new Error('Disposable sample course readback does not match the initial publication')
+export async function apply(ctx: Context): Promise<void> {
+  const run = process.env[SAMPLE_RUN_ENV]
+  if (run === undefined) return initializeSample(ctx.dshLearn)
+  const home = process.env.DSH_HOME
+  if (!home || !isSampleRun(run)) throw new Error('Invalid disposable sample run')
+  const directory = standLayout(dirname(home)).run
+  assertPrivateSampleRun(directory)
+  const lifetime = new AbortController()
+  ctx.effect(() => () => {
+    lifetime.abort()
+  })
+  await initializeSample(ctx.dshLearn)
+  if (lifetime.signal.aborted) return
+  await listenSampleCommand(
+    sampleEndpoint(directory, run),
+    createSampleChange(ctx.dshLearn),
+    lifetime,
+  )
 }

@@ -97,6 +97,19 @@ Isolation rules:
 
 `pnpm run stand:browser <chrome>` (or `DSH_LEARN_CHROME`) uses the installed executable with Chromium sandboxing and a fresh Playwright profile. It signs in privately, opens the disposable stand's Workspace and DSH Learn panel, and saves panel-only light and dark screenshots under a fresh `evidence/playwright-*` directory. It requires zero page errors, axe-core violations and undecided checks. DSH's transparent click-through overlays are hidden only while axe runs. Automatic screenshots, traces and videos are off. Ambient Playwright remote connections and extra reporters are refused before launch. Use `--rpc` only for the [Task 45 fixture recipe](tests/fixtures/rpc/stand-scenarios.md) on port 43182. The live checks are separate from the offline `pnpm run check`. The former `--lasting` browser flag is intentionally unsupported: the browser checker must never read a lasting stand's sign-in data.
 
+### Disposable sample course
+
+1. On the stand host, from the checkout you want to test, run `pnpm run stand start --with-sample-course`. This opts the Linux disposable stand into the text-only **Чтение карты** course; no model is needed. Wait for `stand ready`.
+2. From another computer, open a loopback SSH tunnel and keep it open:
+
+   ```bash
+   ssh -N -L 127.0.0.1:43180:127.0.0.1:43180 user@stand-host
+   ```
+
+   Use the same port on both sides if you started the stand with `--port N`. In the browser, open `http://127.0.0.1:43180/`, open the stand Workspace and select **DSH Learn**. If the browser needs first-time sign-in, use the stand's private sign-in link from the file named in the readiness message. Keep the link out of terminal output, chat, logs and screenshots; the tunnel command never reads it.
+3. Leave the panel open. In a separate shell on the stand host, from the same checkout run `pnpm run stand change-sample` (no arguments). The fixture publishes one change to the short lesson about orienting a map. The command does not touch the database or sign-in data; it connects only to the fixture for that disposable start. If confirmation is lost, inspect the course before making another request; the command never retries.
+4. Run `pnpm run stand stop`, then start again with `--with-sample-course` and the same port. Reopen the course in the panel: the fixture reads the same course and preserves its confirmed change rather than publishing it again. Do not reset the stand when checking persistence.
+
 ### Lasting stand
 
 The lasting stand lives in `~/.local/share/dsh-learn-preview/` (mode 700, the same layout as above), outside every checkout, so removing a worktree or resetting the disposable stand never touches it. It listens on `127.0.0.1:43181`; no other address reaches it.
