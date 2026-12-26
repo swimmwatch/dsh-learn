@@ -54,8 +54,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
-    if (!renew && (!reason || !recovery || !profiles.has(id)))
-      profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
+    if (!renew) profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })
     return reason

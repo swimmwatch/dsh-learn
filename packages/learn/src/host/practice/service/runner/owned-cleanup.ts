@@ -39,6 +39,7 @@ export async function cleanupOwnedObjects<T>(
       await inventory.remove(expected)
     } catch {
       failures.push({ kind: expected.kind, operation })
+      console.warn('Runner cleanup failed: %s %s', operation, expected.kind)
     }
   }
   return { outcome, failures }

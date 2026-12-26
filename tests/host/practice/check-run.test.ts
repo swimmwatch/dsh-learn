@@ -256,6 +256,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
     return Promise.resolve(exited)
   })
   expect(await runner.run({ ...request, files })).toEqual({
+    confirmed: true,
     outcome: { ...passed, error: null, environmentOutput: '', outputTruncated: false },
     failures: [],
   })
@@ -264,6 +265,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
 })
 
 it('keeps the check slot reserved until the exact container is confirmed stopped', async () => {
+  using warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const ready = Promise.withResolvers<undefined>()
   const attachment = Promise.withResolvers<typeof exited>()
   const start = vi.fn<DockerReportDriver['startCheck']>((container, started) => {
@@ -282,6 +284,7 @@ it('keeps the check slot reserved until the exact container is confirmed stopped
   const busy = { outcome: { kind: 'busy' }, failures: [] }
   expect(await overlapping).toEqual(busy)
   expect(await first).toEqual({
+    confirmed: false,
     outcome: { kind: 'failed', reason: 'interrupted', detail: 'No report' },
     failures: [{ kind: 'container', operation: 'stop' }],
   })
@@ -290,4 +293,5 @@ it('keeps the check slot reserved until the exact container is confirmed stopped
   expect(start).toHaveBeenCalledTimes(1)
   expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
   expect(driver.remove).not.toHaveBeenCalled()
+  expect(warn).toHaveBeenCalledExactlyOnceWith('Runner cleanup failed: %s %s', 'stop', 'container')
 })

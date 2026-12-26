@@ -46,5 +46,6 @@ export const checkReport =
     const kind =
       done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
     const completed = kind === 'completed' ? observation : undefined
-    return { ...done, outcome: output.result(completed, kind, paths) }
+    const confirmed = completed !== undefined || kind === 'limit'
+    return { ...done, confirmed, outcome: output.result(completed, kind, paths) }
   }

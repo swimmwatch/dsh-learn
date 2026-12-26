@@ -42,22 +42,35 @@ const storedAt = '2026-01-01T00:00:00.000Z'
 const installedPython = {
   languageProfileId: 'python-3.13-r1',
   architecture: 'amd64',
-  imageDigest: `sha256:${'a'.repeat(64)}`,
+  imageDigest: 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
   limits: {
     cpus: 1,
-    diskBytes: 1,
-    files: 1,
-    memoryBytes: 1,
-    outputBytes: 1,
-    processes: 1,
-    reportBytes: 1,
-    timeMs: 1,
+    diskBytes: 620_756_992,
+    files: 41_000,
+    memoryBytes: 536_870_912,
+    outputBytes: 32_768,
+    processes: 256,
+    reportBytes: 2_048,
+    timeMs: 15_000,
   },
   emulated: false,
   state: 'ready',
   reason: null,
   verifiedAt: storedAt,
 }
+const installedTypescript = {
+  ...installedPython,
+  languageProfileId: 'typescript-r1',
+  imageDigest: 'sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4',
+  limits: {
+    ...installedPython.limits,
+    diskBytes: 956_301_312,
+    memoryBytes: 1_073_741_824,
+    reportBytes: 8_192,
+    timeMs: 40_000,
+  },
+}
+const rejectedControl = { state: 'error', reason: 'control:correct', verifiedAt: null }
 const storedProof = {
   engineVersion: '29',
   serverVersion: 'test',
@@ -153,9 +166,8 @@ test('does not revive proof after observing a non-Linux Engine at the same versi
 
 test.each([false, true])('renews only a ready installed profile (ready: %s)', async (ready) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const error = { ...installedPython, state: 'error', reason: 'control:correct', verifiedAt: null }
-  const typescript = { ...installedPython, languageProfileId: 'typescript-r1' }
-  await seed(home.path, { profiles: ready ? [error, typescript] : [error] })
+  const error = { ...installedPython, ...rejectedControl }
+  await seed(home.path, { profiles: ready ? [error, installedTypescript] : [error] })
   const created: string[] = []
   const launch = vi.fn(child)
   await using runner = await connect(home.path, {
@@ -316,8 +328,8 @@ test.each(['live', 'restart', 'absent'])(
   'retries exact selected residual cleanup: %s',
   async (mode) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-    const other = { ...installedPython, languageProfileId: 'typescript-r1' }
-    await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+    const other = { ...installedTypescript, ...rejectedControl }
+    await seed(home.path, { profiles: [installedPython, installedTypescript], proof: storedProof })
     const checks = new Map<
       string,
       { id: string; installationId: string; runId: string; status: string }
@@ -407,7 +419,10 @@ test.each(['live', 'restart', 'absent'])(
       await change(runner, retry, prepareOther, 'failed')
       expect(mutations.splice(0)).toEqual(['a'.repeat(64), 'b'.repeat(64)])
       await change(runner, removeId, remove, 'failed')
-      expect((await client.getStatus(...runner.args)).profiles).toEqual([installedPython, other])
+      expect((await client.getStatus(...runner.args)).profiles).toEqual([
+        { ...installedPython, ...rejectedControl },
+        other,
+      ])
       if (mode !== 'restart') {
         await finish(runner)
         return
@@ -423,7 +438,7 @@ test.each(['live', 'restart', 'absent'])(
 
 test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', async (mode) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const other = { ...installedPython, languageProfileId: 'typescript-r1' }
+  const other = installedTypescript
   await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
   const row = { id: 'a'.repeat(64), installationId: 'other', runId: 'unassociated' }
   let removing = false
@@ -839,7 +854,7 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
 
 function completingDocker() {
   const operations: string[] = []
-  const state = { engine: '29.1.3', failCleanup: false }
+  const state = { engine: '29.1.3', failCleanup: false, mismatch: false }
   const container = 'a'.repeat(64)
   const ready = (status: string, message?: string) => {
     const result = { name: 'probe', status, message }
@@ -919,7 +934,8 @@ function completingDocker() {
       }
       operations.push(kind)
       phase = 'running'
-      const control = kind === 'control' ? controls.shift() : undefined
+      const control =
+        kind === 'control' ? (state.mismatch ? ready('fail') : controls.shift()) : undefined
       const boundary = `DSH_PROOF_V1 ${runId} observed non-root observed observed observed`
       const resource = `${boundary} observed observed observed observed observed denied denied`
       const output =
@@ -944,6 +960,38 @@ function completingDocker() {
   }
   return { docker, expire, operations, state }
 }
+
+test.each([true, false])(
+  'updates durable readiness only for a confirmed control mismatch: %s',
+  async (confirmed) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const { docker, state } = completingDocker()
+    state.engine = '29'
+    state.mismatch = true
+    state.failCleanup = !confirmed
+    await seed(home.path, { profiles: [installedPython, installedTypescript], proof: storedProof })
+    const request = { ...install, languageProfileId: installedTypescript.languageProfileId }
+    const expected = confirmed
+      ? { ...installedTypescript, ...rejectedControl }
+      : installedTypescript
+    const status = { isolationVerifiedAt: storedAt, profiles: [installedPython, expected] }
+    {
+      await using runner = await connect(home.path, docker)
+      await client.putChange(...runner.args, id, request)
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, id)).toMatchObject({
+          body: {
+            state: 'failed',
+            reason: confirmed ? 'control:correct' : 'Runner operation failed',
+          },
+        })
+      })
+      expect(await client.getStatus(...runner.args)).toMatchObject(status)
+    }
+    await using restarted = await connect(home.path, { command: emptyDocker, launch: vi.fn(child) })
+    expect(await client.getStatus(...restarted.args)).toMatchObject(status)
+  },
+)
 
 test('restores a qualified profile and durably invalidates proof when the Engine changes', async () => {
   vi.useFakeTimers()

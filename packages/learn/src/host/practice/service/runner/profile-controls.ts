@@ -52,8 +52,8 @@ export const qualifyProfile = async (
     const result = await runner
       .run({ language, runId, exerciseSlug: 'probe', solutionPath, files }, time)
       .finally(signal.removeEventListener.bind(signal, 'abort', stop))
-    if (time && !('deadlineStop' in result)) return false
-    return !result.failures.length && matches(solution, result.outcome)
+    if (!('confirmed' in result && result.confirmed)) throw new Error('Unconfirmed control outcome')
+    return matches(solution, result.outcome)
   }
   const runs: Runs = []
   report('control-runs', runs)
