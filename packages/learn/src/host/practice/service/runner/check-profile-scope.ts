@@ -14,7 +14,7 @@ type Journal = { create: Dispatch; checkProfiles: Map<string, ProfileId> }
 export const trackCheckProfiles = (cleanup: ObjectInventory, journal?: Journal) => {
   const links = journal?.checkProfiles ?? new Map<string, ProfileId>()
   let selected: ProfileId | undefined
-  const forget = ({ runId }: ObjectRef) => links.delete(runId ?? '')
+  const forget = ({ runId }: ObjectRef) => links.delete(String(runId))
   const invoke: Dispatch = async (id, create) => {
     assert(selected, 'A check requires a selected shipped profile')
     links.set(id, selected)

@@ -182,12 +182,15 @@ test.each([false, true])('renews only a ready installed profile (ready: %s)', as
   expect(launch).not.toHaveBeenCalled()
 })
 
-test.each(['exact', 'changed', 'unknown'])(
+test.each(['exact', 'linked', 'changed', 'unknown'])(
   'admits only after exact startup cleanup: %s',
   async (mode) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
     const id64 = 'a'.repeat(64)
-    const owned = { id: id64, installationId: 'owner', runId: 'old' }
+    const owned = { id: id64, installationId: 'owner', runId: id }
+    if (mode === 'linked') {
+      await seed(home.path, { checkProfiles: [[id, 'python-3.13-r1']] })
+    }
     const foreign = { id: 'b'.repeat(64), installationId: 'other', runId: 'foreign' }
     let running = true
     let present = true
@@ -224,8 +227,14 @@ test.each(['exact', 'changed', 'unknown'])(
       },
       launch: child,
     })
-    const exact = mode === 'exact'
+    const exact = mode === 'exact' || mode === 'linked'
     expect(mutations).toEqual(exact ? [`container stop ${id64}`, `container rm ${id64}`] : [])
+    if (mode === 'linked') {
+      const state: unknown = JSON.parse(
+        await readFile(join(home.path, 'change-state.json'), 'utf8'),
+      )
+      expect(state).toMatchObject({ checkProfiles: [] })
+    }
     expect((await client.putChange(...runner.args, id, install)).status).toBe(exact ? 202 : 503)
   },
 )
@@ -303,9 +312,9 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
   },
 )
 
-test.each([false, true])(
-  'retries exact selected residual cleanup (restarted: %s)',
-  async (restart) => {
+test.each(['live', 'restart', 'absent'])(
+  'retries exact selected residual cleanup: %s',
+  async (mode) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
     const other = { ...installedPython, languageProfileId: 'typescript-r1' }
     await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
@@ -316,10 +325,16 @@ test.each([false, true])(
     const mutations: string[] = []
     let removeFails = true
     let visible = true
+    let vanishOnInspection = false
     const listing = (args: string[], last: string) => {
       if (last.startsWith('id=')) return checks.has(last.slice(3)) ? last.slice(3) : ''
       if (!visible || args.includes('--quiet')) return ''
       return [...checks.values()].map((row) => `${JSON.stringify(row)}\n`).join('')
+    }
+    const inspect = (id: string) => {
+      const row = checks.get(id)
+      if (vanishOnInspection && id === 'a'.repeat(64)) checks.delete(id)
+      return JSON.stringify({ ...row, running: false, oomKilled: false, exitCode: 0 })
     }
     const docker: NonNullable<Parameters<typeof startProfileRunnerServer>[3]> = {
       async command(args) {
@@ -333,14 +348,7 @@ test.each([false, true])(
           return id
         }
         if (args[1] === 'ls') return listing(args, last)
-        if (args[1] === 'inspect') {
-          return JSON.stringify({
-            ...checks.get(last),
-            running: false,
-            oomKilled: false,
-            exitCode: 0,
-          })
-        }
+        if (args[1] === 'inspect') return inspect(last)
         expect(args.slice(0, 2)).toEqual(['container', 'rm'])
         mutations.push(last)
         if (removeFails) throw new Error('Unconfirmed removal')
@@ -385,8 +393,11 @@ test.each([false, true])(
     }
     const finish = async (runner: Connection) => {
       removeFails = false
+      vanishOnInspection = mode === 'absent'
       await change(runner, recoveredId, remove, 'finished')
-      expect(mutations).toEqual(['a'.repeat(64), 'a'.repeat(64)])
+      expect(mutations).toEqual(
+        Array.from({ length: mode === 'absent' ? 1 : 2 }, () => 'a'.repeat(64)),
+      )
       expect([...checks.keys()]).toEqual(['b'.repeat(64)])
       expect((await client.getStatus(...runner.args)).profiles).toEqual([other])
     }
@@ -397,7 +408,7 @@ test.each([false, true])(
       expect(mutations.splice(0)).toEqual(['a'.repeat(64), 'b'.repeat(64)])
       await change(runner, removeId, remove, 'failed')
       expect((await client.getStatus(...runner.args)).profiles).toEqual([installedPython, other])
-      if (!restart) {
+      if (mode !== 'restart') {
         await finish(runner)
         return
       }
@@ -596,6 +607,26 @@ test.each(['verifying-isolation', 'control-runs'] as const)(
     })
   },
 )
+
+test.each([
+  { checkProfiles: 'not-an-array' },
+  { checkProfiles: [false] },
+  { checkProfiles: [[id]] },
+  { checkProfiles: [['not-a-uuid', 'python-3.13-r1']] },
+  { checkProfiles: [[id, 'not-a-shipped-profile']] },
+  {
+    checkProfiles: [
+      [id, 'python-3.13-r1'],
+      [id, 'typescript-r1'],
+    ],
+  },
+])('rejects an invalid persisted run association: %#', async (facts) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, facts)
+  await expect(connect(home.path, { command: emptyDocker, launch: child })).rejects.toThrow(
+    'Runner state could not be loaded',
+  )
+})
 
 test('rejects a pending create mark without a related change', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))

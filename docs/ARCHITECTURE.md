@@ -54,9 +54,10 @@ and mutation are not atomic against external administration.
 incompatible Engine or a failed explicit verification invalidates proof. An unavailable Engine
 hides readiness until it can be checked; stored profile facts are not proof for the current Engine.
 `pending-check-state.ts` validates that a stored run mark has exactly one active create-capable
-change. `restore-runner-state.ts` serializes writes, including the terminal removal and its
-profile facts in one snapshot. For selected removal, an installation/run mark alone cannot link
-a retained check to a profile. Without that link, the runner retains the object and profile facts.
+change. `check-profile-scope.ts` records the selected shipped profile before dispatch and retains
+the run association until exact cleanup. `restore-runner-state.ts` uses the same durable queue for
+these links and the terminal removal with its profile facts. An installation/run mark alone is not
+a profile link. Without a recorded association, selected removal retains the object and profile facts.
 `profile-controls.ts` requires the existing exact, corroborated stop receipt for the fixed ordinary
 time control; a late natural exit keeps the ordinary result semantics but does not qualify the profile.
 `deadline-target.ts` identifies the fixed report wrapper and check command without adding a payload;
