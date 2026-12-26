@@ -78,6 +78,10 @@ const finished = {
   premises: [premise],
   questions: [question],
 }
+const finishedWithAnswer = (text: string) => ({
+  ...finished,
+  questions: [{ ...question, answer: { ...question.answer, text } }],
+})
 
 function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [courseId]) {
   const rows = new Map(diagnostics)
@@ -189,10 +193,31 @@ test('preserves bounded local premise and question IDs without coercion', () => 
   ).toBeUndefined()
 })
 
+// Failure changes library/storage/diagnostic-record.ts: valid answers keep their exact text.
+test.each([
+  ['one character', '?'],
+  ['2,000 code points', ` ${'🌱'.repeat(1998)} `],
+])('preserves a required answer of %s without coercion', (_label, text) => {
+  const data = finishedWithAnswer(text)
+  expect(parseDiagnosticRecord(diagnosticId, data)).toStrictEqual(data)
+})
+
 // These cases change library/storage/{diagnostic-record,course-list}.ts, not the native medium.
 test.each([
+  ['finished required without startedAt', { ...finished, startedAt: null }],
   ['finished without finishedAt', { ...finished, finishedAt: null }],
   ['unfinished with finishedAt', { ...finished, state: 'in-progress' }],
+  ['finished with an empty required answer', finishedWithAnswer('')],
+  ['finished with a blank required answer', finishedWithAnswer(' \t\n')],
+  ['finished with an oversized required answer', finishedWithAnswer('🌱'.repeat(2001))],
+  [
+    'in-progress required without an unanswered question',
+    { ...finished, state: 'in-progress', finishedAt: null },
+  ],
+  [
+    'in-progress required without any question',
+    { ...finished, state: 'in-progress', finishedAt: null, questions: [] },
+  ],
   [
     'required with an unanswered question',
     { ...finished, questions: [{ ...question, answer: null }] },
@@ -257,7 +282,16 @@ test.each([
     'finished optional',
     row({ ...finished, kind: 'optional', questions: [{ ...question, answer: null }] }),
   ],
-  ['unfinished required', row({ ...finished, state: 'in-progress', finishedAt: null })],
+  [
+    'unfinished required',
+    row({
+      ...finished,
+      state: 'in-progress',
+      finishedAt: null,
+      premises: [{ ...premise, outcome: null }],
+      questions: [question, { ...question, questionId: 'second', answer: null }],
+    }),
+  ],
   [
     'not started',
     row({ ...finished, state: 'not-started', startedAt: null, finishedAt: null, questions: [] }),

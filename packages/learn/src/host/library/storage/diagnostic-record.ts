@@ -1,9 +1,11 @@
 import { z } from 'zod'
 
+import { exceedsCharacterLimit } from '../../input-limits.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordId, recordTimestamp } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
+import { diagnosticKinds, diagnosticStates } from '../model.ts'
 
 const localId = z.string().min(1).max(64)
 const observation = z.strictObject({
@@ -33,8 +35,8 @@ const question = z.strictObject({
 const diagnostic = z.strictObject({
   diagnosticId: recordId,
   courseId: recordId,
-  kind: z.enum(['required', 'optional']),
-  state: z.enum(['not-started', 'in-progress', 'finished']),
+  kind: z.enum(diagnosticKinds),
+  state: z.enum(diagnosticStates),
   startedAt: recordTimestamp.nullable(),
   finishedAt: recordTimestamp.nullable(),
   usedObservations: z.array(observation),
@@ -43,7 +45,19 @@ const diagnostic = z.strictObject({
 })
 
 const table = 'diagnostics'
+const MAX_ANSWER_CHARACTERS = 2000
 type DiagnosticRecord = z.infer<typeof diagnostic>
+
+function validRequiredProgress({ state, startedAt, questions }: DiagnosticRecord): boolean {
+  if (state !== 'not-started' && startedAt === null) return false
+  // The final answer and finishedAt are written together.
+  if (state === 'in-progress' && !questions.some(({ answer }) => answer === null)) return false
+  return questions.every(
+    ({ answer }) =>
+      answer === null ||
+      (!exceedsCharacterLimit(answer.text, MAX_ANSWER_CHARACTERS) && answer.text.trim() !== ''),
+  )
+}
 
 function validFinished({ kind, premises, questions }: DiagnosticRecord): boolean {
   if (
@@ -63,9 +77,10 @@ function validFinished({ kind, premises, questions }: DiagnosticRecord): boolean
 }
 
 function validRecord(data: DiagnosticRecord): boolean {
-  const { state, finishedAt, premises, questions } = data
+  const { kind, state, finishedAt, premises, questions } = data
   const finished = state === 'finished'
   if (finished !== (finishedAt !== null)) return false
+  if (kind === 'required' && !validRequiredProgress(data)) return false
   const premiseIds = new Set(premises.map(({ premiseId }) => premiseId))
   const questionIds = new Set(questions.map(({ questionId }) => questionId))
   if (premiseIds.size !== premises.length || questionIds.size !== questions.length) return false

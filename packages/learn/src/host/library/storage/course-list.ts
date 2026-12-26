@@ -2,11 +2,13 @@ import type { readPlanVersion } from '../../authoring/index.ts'
 import type { readModuleComposition } from '../../reading/index.ts'
 import type { nativeDomain } from '../../storage/native-domain.ts'
 import type { createRecordReader } from '../../storage/record-reader.ts'
-import type {
-  CourseListFacts,
-  CourseListRead,
-  CourseModuleFacts,
-  UnreadableCourse,
+import {
+  applyRecipientDiagnostic,
+  type CourseListFacts,
+  type CourseListRead,
+  type CourseModuleFacts,
+  type RecipientDiagnosticFact,
+  type UnreadableCourse,
 } from '../model.ts'
 import { bindCourseRecords, type courseRecordContract } from './course-record.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
@@ -82,30 +84,26 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
   }
 }
 
-type DiagnosticStatus = 'finished' | UnreadableCourse['problem']
-
-function readRecipientDiagnostics(store: Store, report: Report): Map<string, DiagnosticStatus> {
-  const statuses = new Map<string, DiagnosticStatus>()
+function readRecipientDiagnostics(store: Store, report: Report) {
+  const diagnostics = new Map<string, RecipientDiagnosticFact[]>()
   for (const [, record] of bindDiagnosticRecords(store, report).entries()) {
     if (!record.owner) continue
-    if (record.kind === 'readable') {
-      if (record.data.kind === 'required' && record.data.state === 'finished')
-        statuses.set(record.owner, 'finished')
-      continue
-    }
-    const previous = statuses.get(record.owner)
-    // Unknown rows matter only when no readable required completion establishes the result.
-    if (previous !== 'finished' && previous !== 'newer-version')
-      statuses.set(record.owner, record.problem)
+    const fact: RecipientDiagnosticFact =
+      record.kind === 'readable'
+        ? { kind: record.data.kind, state: record.data.state }
+        : { kind: record.kind, problem: record.problem }
+    const owned = diagnostics.get(record.owner)
+    if (owned) owned.push(fact)
+    else diagnostics.set(record.owner, [fact])
   }
-  return statuses
+  return diagnostics
 }
 
 function capture(store: Store, report: Report, readers: AuthorityReaders): CourseListRead {
   const records = bindCourseRecords(store, report)
   const courses: CourseListFacts[] = []
   const unreadable: UnreadableCourse[] = []
-  let diagnostics: Map<string, DiagnosticStatus> | undefined
+  let diagnostics: ReturnType<typeof readRecipientDiagnostics> | undefined
   for (const [courseId, row] of records.entries()) {
     if (row.owner === null) continue
     if (row.kind === 'unreadable') {
@@ -123,30 +121,28 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
       unreadable.push({ courseId, title, problem: authority.problem })
       continue
     }
-    const diagnostic =
-      origin.kind === 'created'
-        ? 'finished'
-        : (diagnostics ??= readRecipientDiagnostics(store, report)).get(courseId)
-    if (diagnostic && diagnostic !== 'finished') {
-      unreadable.push({ courseId, title, problem: diagnostic })
-      continue
-    }
-    courses.push({
-      state,
-      courseId,
-      title,
-      shortDescription,
-      iconFileId,
-      createdAt,
-      origin: origin.kind,
-      awaitingDiagnostic: diagnostic !== 'finished',
-      modules: authority.modules,
-      passThreshold: rules.passThreshold,
-      // Scores and study activity have no persisted writer at this boundary yet.
-      score: 0,
-      progressPercent: 0,
-      lastActivityAt: null,
-    })
+    // A snapshot of only created courses does not need to touch the diagnostics table.
+    if (origin.kind === 'package') diagnostics ??= readRecipientDiagnostics(store, report)
+    const course = applyRecipientDiagnostic(
+      {
+        state,
+        courseId,
+        title,
+        shortDescription,
+        iconFileId,
+        createdAt,
+        origin: origin.kind,
+        modules: authority.modules,
+        passThreshold: rules.passThreshold,
+        // Scores and study activity have no persisted writer at this boundary yet.
+        score: 0,
+        progressPercent: 0,
+        lastActivityAt: null,
+      },
+      diagnostics?.get(courseId),
+    )
+    if ('problem' in course) unreadable.push(course)
+    else courses.push(course)
   }
   return { kind: 'snapshot', courses, unreadable }
 }

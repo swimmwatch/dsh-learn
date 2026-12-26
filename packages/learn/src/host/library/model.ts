@@ -30,6 +30,13 @@ export interface UnreadableCourse {
   problem: 'damaged' | 'newer-version'
 }
 
+export const diagnosticKinds = ['required', 'optional'] as const
+export const diagnosticStates = ['not-started', 'in-progress', 'finished'] as const
+
+export type RecipientDiagnosticFact =
+  | { kind: (typeof diagnosticKinds)[number]; state: (typeof diagnosticStates)[number] }
+  | { kind: 'unreadable'; problem: UnreadableCourse['problem'] }
+
 export type CourseListRead =
   | {
       kind: 'snapshot'
@@ -37,6 +44,29 @@ export type CourseListRead =
       unreadable: readonly UnreadableCourse[]
     }
   | { kind: 'storage-unavailable'; reason: 'not-open' | 'read-failed' }
+
+/**
+ * @param course Readable course facts before evaluating the recipient diagnostic wait.
+ * @param diagnostics Classified facts with proven ownership by this course.
+ * @returns The course with its wait state, or an unreadable summary if completion cannot be decided.
+ */
+export function applyRecipientDiagnostic(
+  course: Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+  diagnostics: readonly RecipientDiagnosticFact[] = [],
+): ActiveCourseListFacts | UnreadableCourse {
+  if (course.origin === 'created') return { ...course, awaitingDiagnostic: false }
+  let problem: UnreadableCourse['problem'] | undefined
+  for (const diagnostic of diagnostics) {
+    // A readable required completion establishes the result even if other rows cannot be read.
+    if (diagnostic.kind === 'required' && diagnostic.state === 'finished')
+      return { ...course, awaitingDiagnostic: false }
+    if (diagnostic.kind === 'unreadable' && problem !== 'newer-version')
+      problem = diagnostic.problem
+  }
+  return problem
+    ? { courseId: course.courseId, title: course.title, problem }
+    : { ...course, awaitingDiagnostic: true }
+}
 
 /**
  * @param facts The current score and configured pass threshold, independent of progress.
