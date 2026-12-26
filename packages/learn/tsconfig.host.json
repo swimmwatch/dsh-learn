@@ -2,7 +2,6 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
-    "types": ["node"],
     "strict": true,
     "skipLibCheck": true,
     "types": ["node"],
