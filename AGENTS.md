@@ -57,6 +57,14 @@ The standard commands, once the corresponding package scripts exist, are:
 - A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states, and keep the axe-core checks of the component tests and `stand:browser` free of violations.
 - Before writing a commit, pull request or changelog entry, read [Contributing](docs/CONTRIBUTING.md). `lint:commit` checks one message from stdin and never creates a commit; the CI `commits` job checks every non-merge commit of a pull request. Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
 
+## End of a turn in a Task Session
+
+Every end of a turn of a Task Session wakes Dot, so it has to mean something (owner, 2026-12-26).
+
+- End the turn when the step is finished, or when you need Dot or the owner: a decision, an approval, a blocker. Then end it at once, also while other subagents still work.
+- While only subagents or jobs work for you, wait inside the turn: `wait_agent` with `timeout_ms: 3600000`, handle what arrived, wait again. This replaces the general rule of the Host to end the turn while waiting.
+- Subagents are not Task Sessions. They finish their assignment and end as usual.
+
 ## What to test
 
 Test the code of this repository; take the tools it uses as working (owner, 2026-12-26).

@@ -59,6 +59,8 @@ Task Sessions and subagents use `openai-codex`. Dot selects the provider and mod
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. One Task has one Session, named `<id>`, for all its steps and ticket groups (owner, 2026-12-25); DSH compacts a long history itself. Dot opens another one, `<id> 2`, only when the Session cannot go on: it is lost, or stuck as `stuck` defines ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
 
+**Turns and prompts.** A Task Session waits for its subagents inside its turn and ends it only when the step is finished or it needs Dot ([rule](AGENTS.md#end-of-a-turn-in-a-task-session)). Every prompt of a step with subagents says so. A prompt sent with `mode: "queue"` is read only after the turn; what a running Session must take in at once, such as a word of the owner or a correction, goes with `mode: "steer"`. When a turn ended although subagents still work and nothing is asked, Dot reads the status once and does nothing else.
+
 ## Decisions
 
 Approved by the owner on 2026-12-24:
