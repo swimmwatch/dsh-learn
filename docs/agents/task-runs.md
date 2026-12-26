@@ -66,6 +66,20 @@ pnpm run stand reset --discard-credentials
 test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
 ```
 
+## Checks while CI is off
+
+The three jobs of `.github/workflows/check.yml`, on Linux, for the pull request `<number>`; every command has to exit 0:
+
+```sh
+set -eo pipefail
+git fetch origin && test -z "$(git status --porcelain)" && git merge-base --is-ancestor origin/main HEAD
+pnpm install --frozen-lockfile && pnpm run check && pnpm run check:package
+for sha in $(git rev-list --no-merges origin/main..HEAD); do git log -1 --format=%B "$sha" | pnpm run -s lint:commit; done
+mkdir -p .local && gh api "repos/swimmwatch/dsh-learn/pulls/<number>" --jq '{number, title, body, labels: [.labels[].name]}' > .local/pr.json
+gh api "repos/swimmwatch/dsh-learn/pulls/<number>" --jq .title | pnpm run -s lint:commit
+node scripts/check-changelog.ts "$(git rev-parse origin/main)" "$(git rev-parse HEAD)" < .local/pr.json
+```
+
 ## Merge
 
 From the Task worktree, with `base` the `origin/main` commit last merged into the Task branch and `head` the pushed Task branch commit:

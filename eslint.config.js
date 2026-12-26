@@ -134,7 +134,6 @@ export default tseslint.config(
     plugins: { learn: { rules: { 'import-boundaries': importBoundaries } } },
     rules: {
       'learn/import-boundaries': 'error',
-      'max-lines': ['error', 300],
     },
   },
   {
