@@ -262,6 +262,12 @@ test('advertises only the closed read branches and the scoped set of update fiel
     additionalProperties: false,
     required: ['request'],
   })
+  expect(Reflect.ownKeys(courseRequests.read.parameters).sort()).toEqual([
+    'additionalProperties',
+    'properties',
+    'required',
+    'type',
+  ])
   expect(readKeys).toEqual([
     ['view', 'state', 'search', 'sort', 'offset', 'limit'],
     ['view', 'courseId', 'moduleId', 'conversationsOffset'],
@@ -280,6 +286,11 @@ test('advertises only the closed read branches and the scoped set of update fiel
     ],
     ['kind', 'courseId', 'sessionId', 'role'],
   ])
+  expect(typeof writes === 'object' && writes.oneOf?.[0]).toMatchObject({
+    properties: {
+      language: { oneOf: [{ type: 'string' }, { type: 'null' }] },
+    },
+  })
   expect(discards).toEqual({
     additionalProperties: false,
     properties: { kind: { const: 'course', type: 'string' }, courseId: { type: 'string' } },

@@ -107,8 +107,8 @@ function valueReason(value: unknown): ValidationReason {
 }
 
 function variantReason({ input, discriminator }: z.core.$ZodIssueInvalidUnion): ValidationReason {
-  if (typeof input !== 'object' || input === null || discriminator === undefined) return 'format'
-  const value: unknown = Object.getOwnPropertyDescriptor(input, discriminator)?.value
+  // These DTOs only have discriminated unions, which emit this issue on object input.
+  const value: unknown = Object.getOwnPropertyDescriptor(input, String(discriminator))?.value
   return valueReason(value)
 }
 
@@ -161,7 +161,7 @@ function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
 }
 
 function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
-  const parameters = z.toJSONSchema(schema, {
+  const modelSchema = z.toJSONSchema(schema, {
     target: 'draft-07',
     override({ jsonSchema }) {
       // DSH's wire schema describes shape; the operation enforces formats and bounds.
@@ -173,6 +173,8 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
       }
     },
   })
+  // Keep only enumerable JSON keywords, not the validator's hidden metadata.
+  const parameters = { ...modelSchema }
   delete parameters.$schema
 
   return {
