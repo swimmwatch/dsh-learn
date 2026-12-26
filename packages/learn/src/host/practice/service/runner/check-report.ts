@@ -5,6 +5,7 @@ import type { CheckCeilings } from './container-settings.ts'
 import { reportCommand } from './deadline-target.ts'
 import { type DockerReportDriver, reportContainerArgs } from './docker-engine.ts'
 import type { CheckOperation } from './proof-operation.ts'
+import { reportStop } from './report-stop.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
 type Request = Readonly<{
@@ -24,14 +25,19 @@ const finishReport = (
   output: ReturnType<typeof checkOutput> | undefined,
   observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined,
   paths: Parameters<ReturnType<typeof checkOutput>['result']>[2],
+  unconfirmedDeadline: 'completed' | 'failed',
+  timeControl?: boolean,
 ) => {
-  if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
-  if (!output || done.outcome.kind === 'busy') return done
+  const { ordinaryDeadline, ...result } = { ordinaryDeadline: undefined, ...done }
+  if (!output || done.outcome.kind === 'busy')
+    return done.outcome.kind === 'failed' ? { ...result, outcome: NOT_STARTED } : result
+  const deadlineConfirmed = timeControl ? 'deadlineStop' in done : ordinaryDeadline
   const kind =
-    done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
+    done.outcome.kind === 'limit' && !deadlineConfirmed ? unconfirmedDeadline : done.outcome.kind
   const completed = kind === 'completed' ? observation : undefined
-  const confirmed = completed !== undefined || kind === 'limit'
-  return { ...done, confirmed, outcome: output.result(completed, kind, paths) }
+  // Qualification accepts a completed control or a fixed time-control receipt.
+  const confirmed = completed !== undefined || (timeControl === true && kind === 'limit')
+  return { ...result, confirmed, outcome: output.result(completed, kind, paths) }
 }
 
 export const checkReport =
@@ -45,15 +51,18 @@ export const checkReport =
     const command = reportCommand(profile.command, exerciseSlug, timeControl ? runId : undefined)
     let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
     let output: ReturnType<typeof checkOutput> | undefined
+    const exit = reportStop(driver)
     const operation: CheckOperation = {
       create: (base) => driver.create(reportContainerArgs(base, command)),
       start: async (container, bounds, started, exited) => {
         output = checkOutput(bounds)
         const io = { stdin: input.stdin, stdout: output.stdout, stderr: output.stderr, exited }
-        observation = await driver.startCheck(container, started, io)
+        observation = await exit.start(container, started, io)
       },
     }
-    const done = await execute(operation, language, runId, ceilings)
+    const options = timeControl ? ceilings : { ...ceilings, deadlineInventory: exit.inventory }
+    const done = await execute(operation, language, runId, options)
     const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
-    return finishReport(done, output, observation, paths)
+    const unconfirmed = exit.natural() ? 'completed' : 'failed'
+    return finishReport(done, output, observation, paths, unconfirmed, timeControl)
   }

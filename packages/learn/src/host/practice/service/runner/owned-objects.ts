@@ -41,17 +41,29 @@ export type StopReceipt = Readonly<{
   termination: 'signal' | 'normal' | 'unknown'
   oomKilled?: boolean
 }>
+type StopEvidence = StopReceipt | Readonly<{ ordinaryStop: OwnedObject }>
 export const confirmsSignalStop = (expected: OwnedObject, receipt?: StopReceipt) =>
   receipt?.termination === 'signal' &&
   receipt.oomKilled === false &&
   matchesOwnership(expected, receipt.container)
 
+export const deadlineEvidence = (owner: OwnedObject, evidence: StopEvidence) => {
+  if ('ordinaryStop' in evidence)
+    return matchesOwnership(owner, evidence.ordinaryStop) ? { ordinaryDeadline: true as const } : {}
+  return confirmsSignalStop(owner, evidence) ? { deadlineStop: evidence } : {}
+}
+
+type BeforeStop = (running: boolean) => Promise<undefined> | undefined
+export const stopDrain = (before: { state: { running: boolean } } | undefined, hook?: BeforeStop) =>
+  before && hook?.(before.state.running)
+export const ordinaryStop = (owner: OwnedObject, hook?: BeforeStop) =>
+  hook && { ordinaryStop: owner }
 export type ObjectInventory = Readonly<{
   inspect(target: ObjectRef): Promise<InventoryObject | undefined>
   // Mutations must check the same exact identity and marks at action time. No aliases,
   // name reuse, force or cascades. Missing objects and already stopped checks are no-ops.
-  // Only return a receipt for verified termination caused by this stop of this exact object.
-  // An ACK, a no-op, or an exit code alone is not a receipt.
-  stop(expected: OwnedObject): Promise<void> | Promise<StopReceipt | undefined>
+  // Ordinary stop evidence requires a running exact check, successful stop and terminal state.
+  // A fixed signal receipt additionally attributes termination to that stop.
+  stop(expected: OwnedObject, hook?: BeforeStop): Promise<void> | Promise<StopEvidence | undefined>
   remove(expected: OwnedObject): Promise<void>
 }>

@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 
 import { classifyRunnerEvidence } from '../../../packages/learn/src/host/practice/model/runner-outcome.ts'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
+import { dockerCheckCleanup } from '../../../packages/learn/src/host/practice/service/runner/docker-check-cleanup.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 
 const owned = { kind: 'container', id: 'c1', runId: 'r1', installationId: 'i1' } as const
@@ -68,7 +69,9 @@ it.each([
   ['OOM', { kind: 'limit', limit: 'memory' }],
   ['stop', { kind: 'stopped' }],
   ['deadline', { kind: 'failed', reason: 'interrupted' }],
-  ['confirmed deadline', { kind: 'limit', limit: 'time' }],
+  ['confirmed fixed deadline', { kind: 'limit', limit: 'time' }],
+  ['ordinary native deadline', { kind: 'limit', limit: 'time' }],
+  ['different owner at deadline', { kind: 'failed', reason: 'interrupted' }],
   ['attach error', { kind: 'failed', reason: 'interrupted' }],
 ] as const)('handles %s through exact owned cleanup', async (scenario, outcome) => {
   const pending = Promise.withResolvers<typeof exited>()
@@ -102,12 +105,24 @@ it.each([
   })
   driver.stop.mockImplementationOnce(() => {
     pending.resolve(exited)
-    if (scenario === 'confirmed deadline')
+    if (scenario === 'confirmed fixed deadline')
       return Promise.resolve({ container: owned, termination: 'signal', oomKilled: false } as const)
+    if (scenario === 'ordinary native deadline' || scenario === 'stop')
+      return Promise.resolve({ ordinaryStop: owned })
+    if (scenario === 'different owner at deadline')
+      return Promise.resolve({ ordinaryStop: { ...owned, installationId: 'other' } })
     return Promise.resolve()
   })
   const ceilings = scenario.endsWith('deadline') ? { timeMs: 1 } : {}
-  expect(await runner.run({ ...request, ceilings })).toMatchObject({ outcome, failures: [] })
+  const timeControl = scenario === 'confirmed fixed deadline'
+  const result = await runner.run({ ...request, ceilings }, timeControl)
+  expect(result).toMatchObject({ outcome, failures: [] })
+  if (scenario === 'ordinary native deadline')
+    expect(result).toEqual({
+      confirmed: false,
+      outcome: { ...outcome, stdout: '', stderr: environmentOutput, outputTruncated: false },
+      failures: [],
+    })
   const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
   expect(driver.create).toHaveBeenCalledExactlyOnceWith(
     expect.arrayContaining([
@@ -129,13 +144,15 @@ it.each([
     `exercism/python-test-runner@${pin}`,
     '-c',
     expect.any(String),
-    'check',
+    timeControl ? 'profile-time:r1' : 'check',
     'sh',
     '/opt/test-runner/bin/run.sh',
     'probe',
   ])
-  for (const action of [driver.stop, driver.remove])
-    expect(action).toHaveBeenCalledExactlyOnceWith(owned)
+  if (!timeControl && scenario.endsWith('deadline'))
+    expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned, expect.any(Function))
+  else expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
+  expect(driver.remove).toHaveBeenCalledExactlyOnceWith(owned)
 })
 
 it('retains the report when natural exit is confirmed before the deadline callback runs', async () => {
@@ -149,6 +166,100 @@ it('retains the report when natural exit is confirmed before the deadline callba
   })
   expect(await runner.run({ ...request, ceilings: { timeMs: 1 } })).toMatchObject({
     outcome: passed,
+    failures: [],
+  })
+})
+
+it.each([
+  ['exit notified during a running preinspect', passed],
+  ['exited preinspect', passed],
+  ['exited preinspect with OOM', { kind: 'limit', limit: 'memory' }],
+  ['active at dispatch', { kind: 'limit', limit: 'time' }],
+  ['unconfirmed natural drain', { kind: 'failed', reason: 'interrupted' }],
+] as const)('reconciles an ordinary deadline with %s', async (scenario, outcome) => {
+  const target = { ...owned, id: 'a'.repeat(64) }
+  const ready = Promise.withResolvers<undefined>()
+  const drain = Promise.withResolvers<undefined>()
+  const sampled = Promise.withResolvers<undefined>()
+  const dispatched = Promise.withResolvers<undefined>()
+  let notifyExit: () => void = () => {}
+  let inspectCount = 0
+  let removed = false
+  const notifiedDuringSample = scenario === 'exit notified during a running preinspect'
+  const runningAtSecondSample = notifiedDuringSample || scenario === 'active at dispatch'
+  const command = vi.fn((args: string[]) => {
+    expect(args.at(-1)).toContain(target.id)
+    if (args[1] === 'ls') return Promise.resolve(removed ? '' : target.id)
+    if (args[1] === 'stop') {
+      dispatched.resolve(undefined)
+      return Promise.resolve('')
+    }
+    if (args[1] === 'rm') {
+      removed = true
+      return Promise.resolve('')
+    }
+    expect(args[1]).toBe('inspect')
+    const sample = ++inspectCount
+    if (sample === 2) {
+      if (notifiedDuringSample) notifyExit()
+      sampled.resolve(undefined)
+    }
+    const running = sample === 1 || (sample === 2 && runningAtSecondSample)
+    return Promise.resolve(
+      JSON.stringify({
+        ...target,
+        status: running ? 'running' : 'exited',
+        running,
+        ...exited,
+      }),
+    )
+  })
+  const runner = checkRunner(
+    {
+      ...dockerCheckCleanup(owned.installationId, command),
+      create: () => Promise.resolve(target.id),
+      async startCheck(_owner, started, io) {
+        notifyExit = () => {
+          io.exited()
+        }
+        started()
+        ready.resolve(undefined)
+        await drain.promise
+        if (scenario === 'unconfirmed natural drain') throw new Error('Unconfirmed drain')
+        expect(removed).toBe(false)
+        io.exited()
+        io.stdout(exactReport)
+        return { ...exited, oomKilled: scenario === 'exited preinspect with OOM' }
+      },
+    },
+    owned.installationId,
+  )
+  const result = runner.run({ ...request, ceilings: { timeMs: 1 } })
+  await ready.promise
+  await sampled.promise
+  if (scenario === 'active at dispatch') await dispatched.promise
+  drain.resolve(undefined)
+  expect(await result).toMatchObject({ outcome, failures: [] })
+  expect(command.mock.calls.filter(([args]) => args[1] === 'stop')).toHaveLength(
+    scenario === 'active at dispatch' ? 1 : 0,
+  )
+  expect(removed).toBe(true)
+})
+
+it('does not substitute ordinary stop evidence for the fixed deadline control receipt', async () => {
+  const pending = Promise.withResolvers<typeof exited>()
+  const { driver, runner } = fixture((_container, started, io) => {
+    started()
+    io.stdout(exactReport)
+    return pending.promise
+  })
+  driver.stop.mockImplementationOnce(() => {
+    pending.resolve(exited)
+    return Promise.resolve({ ordinaryStop: owned })
+  })
+  expect(await runner.run({ ...request, ceilings: { timeMs: 1 } }, true)).toMatchObject({
+    confirmed: false,
+    outcome: { kind: 'failed', reason: 'interrupted' },
     failures: [],
   })
 })
