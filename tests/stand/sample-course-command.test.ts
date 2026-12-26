@@ -98,7 +98,11 @@ test.skipIf(process.platform !== 'linux')(
     const statePath = join(directory, 'state.json')
     const publishCourseContent =
       vi.fn<Parameters<typeof apply>[0]['dshLearn']['publishCourseContent']>()
-    publishCourseContent.mockResolvedValue({ kind: 'confirmed', changeNumber: 2 })
+    let version = 1
+    publishCourseContent.mockImplementation(() => {
+      version = 2
+      return Promise.resolve({ kind: 'confirmed', changeNumber: 2 })
+    })
     let dispose: (() => void) | undefined
     vi.stubEnv('DSH_HOME', join(root, 'dsh-home'))
     vi.stubEnv('DSH_LEARN_SAMPLE_RUN', run)
@@ -116,14 +120,18 @@ test.skipIf(process.platform !== 'linux')(
               kind: 'readable',
               courseId: sampleCourse.courseId,
               creationKey: sampleCourse.draft.creationKey,
-              changeNumber: 1,
-              planVersion: 1,
+              changeNumber: version,
+              planVersion: version,
               moduleIds: sampleCourse.plan.modules.map(({ moduleId }) => moduleId),
-              preparedModules: sampleCourse.preparedModules.map((module) => ({
+              preparedModules: sampleCourse.preparedModules.map((module, index) => ({
                 ...module,
-                compositionNumber: 1,
-                stepVersion: 1,
+                compositionNumber: version,
+                stepVersion: version,
                 presentationRevision: 0,
+                text:
+                  version === 2 && index === 0
+                    ? 'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.'
+                    : module.text,
               })),
             }),
         },

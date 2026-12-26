@@ -58,16 +58,19 @@ function isChanged(current: Readback): boolean {
   )
 }
 
-/** @param dshLearn The in-process Learn service owned by the disposable fixture. */
-export async function initializeSample(dshLearn: Learn): Promise<void> {
+/**
+ * @param dshLearn The in-process Learn service owned by the disposable fixture.
+ * @returns The sample state verified by exact readback.
+ */
+export async function initializeSample(dshLearn: Learn): Promise<'initial' | 'changed'> {
   const { courseId } = sampleCourse
   const current = await dshLearn.readAuthoredCourse(courseId)
   if (current.kind !== 'missing') {
-    if (!isDeepStrictEqual(current, initial) && !isChanged(current))
-      throw new Error(
-        `Disposable sample course does not match the initial publication or its change (${current.kind})`,
-      )
-    return
+    if (isDeepStrictEqual(current, initial)) return 'initial'
+    if (isChanged(current)) return 'changed'
+    throw new Error(
+      `Disposable sample course does not match the initial publication or its change (${current.kind})`,
+    )
   }
   const published = await dshLearn.publishCourseContent(sampleCourse)
   if (published.kind !== 'confirmed' || published.changeNumber !== initial.changeNumber)
@@ -76,6 +79,7 @@ export async function initializeSample(dshLearn: Learn): Promise<void> {
     )
   if (!isDeepStrictEqual(await dshLearn.readAuthoredCourse(courseId), initial))
     throw new Error('Disposable sample course readback does not match the initial publication')
+  return 'initial'
 }
 
 /**
@@ -112,8 +116,12 @@ export function createSampleChange(dshLearn: Learn) {
       },
       signal,
     )
-    return result.kind === 'confirmed' && result.changeNumber === changedNumber
-      ? sampleReply.changed
-      : sampleReply.refused
+    if (result.kind !== 'confirmed') return sampleReply.refused
+    signal.throwIfAborted()
+    const stored = await dshLearn.readAuthoredCourse(courseId)
+    signal.throwIfAborted()
+    if (result.changeNumber !== changedNumber || !isChanged(stored))
+      throw new Error('Disposable sample readback did not confirm the changed course')
+    return sampleReply.changed
   }
 }

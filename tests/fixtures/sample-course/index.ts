@@ -13,13 +13,18 @@ interface Context {
   effect(register: () => () => void): unknown
 }
 
+async function initializeAndReportSample(dshLearn: Learn): Promise<void> {
+  const state = await initializeSample(dshLearn)
+  process.stdout.write(`dsh-learn sample readback: ${state}\n`)
+}
+
 /**
  * @param ctx The disposable stand's Host context.
  * @returns Readiness of the sample and any opted-in command listener.
  */
 export async function apply(ctx: Context): Promise<void> {
   const run = process.env[SAMPLE_RUN_ENV]
-  if (run === undefined) return initializeSample(ctx.dshLearn)
+  if (run === undefined) return initializeAndReportSample(ctx.dshLearn)
   const home = process.env.DSH_HOME
   if (!home || !isSampleRun(run)) throw new Error('Invalid disposable sample run')
   const directory = standLayout(dirname(home)).run
@@ -28,7 +33,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  await initializeSample(ctx.dshLearn)
+  await initializeAndReportSample(ctx.dshLearn)
   if (lifetime.signal.aborted) return
   await listenSampleCommand(
     sampleEndpoint(directory, run),

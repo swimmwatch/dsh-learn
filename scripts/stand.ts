@@ -49,7 +49,12 @@ import {
   GATEWAY_PACKAGE,
   gatewayArchive,
 } from './stand/model.ts'
-import { type SampleCourseArguments, sampleCourseArguments } from './stand/sample-course.ts'
+import {
+  type SampleCourseArguments,
+  sampleCourseArguments,
+  standProfileArguments,
+  standWebArguments,
+} from './stand/sample-course.ts'
 import {
   assertPrivateSampleRun,
   changeSampleCourse,
@@ -225,7 +230,7 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
   if (stale.length > 0)
     throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
   if (gateway !== undefined) installGateway(gateway)
-  const dump = run(dsh, ['--profile', STAND_PROFILE, '--dump-config', ...(sample?.launch ?? [])], {
+  const dump = run(dsh, [...standProfileArguments(sample), '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
   })
@@ -240,15 +245,6 @@ const servePath = fileURLToPath(new URL('stand/serve.ts', import.meta.url))
 const unitName = 'dsh-learn-preview.service'
 const unitPath = join(homedir(), '.config', 'systemd', 'user', unitName)
 const currentLogPath = join(layout.run, 'current-log')
-const dshArgs = (port: number): string[] => [
-  '--profile',
-  STAND_PROFILE,
-  '--no-open',
-  '--host',
-  '127.0.0.1',
-  '--port',
-  String(port),
-]
 
 // A DSH Session or a service lacks XDG_RUNTIME_DIR, which systemctl --user needs.
 const systemdEnv = {
@@ -309,7 +305,7 @@ function runningPid(): number | undefined {
 }
 
 // serve.ts names its new log in run/current-log; the old pointer is removed before a start.
-function startProcess(port: number, patch: string[], sampleRun?: string): void {
+function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string): void {
   rmSync(currentLogPath, { force: true })
   if (lasting) {
     systemctlOrThrow('start', unitName)
@@ -323,8 +319,7 @@ function startProcess(port: number, patch: string[], sampleRun?: string): void {
       ...sampleRunArguments(sampleRun),
       '--',
       dsh,
-      ...dshArgs(port),
-      ...patch,
+      ...standWebArguments(port, sample),
     ],
     {
       cwd: layout.workspace,
@@ -357,9 +352,13 @@ async function waitReady(): Promise<string> {
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
-async function launch(port: number, patch: string[] = [], sampleRun?: string): Promise<void> {
+async function launch(
+  port: number,
+  sample?: SampleCourseArguments,
+  sampleRun?: string,
+): Promise<void> {
   if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
-  startProcess(port, patch, sampleRun)
+  startProcess(port, sample, sampleRun)
   const log = await waitReady()
   await sleep(3000)
   if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
@@ -438,7 +437,7 @@ async function start(
   } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
   const sampleRun = sample && process.platform === 'linux' ? randomUUID() : undefined
   if (sampleRun) assertPrivateSampleRun(layout.run)
-  await launch(port, sample?.launch, sampleRun)
+  await launch(port, sample, sampleRun)
 }
 
 function previousArchive(): Archive | undefined {

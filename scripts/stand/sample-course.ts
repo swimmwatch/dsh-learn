@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 
+import { STAND_PROFILE } from './layout.ts'
+
 export interface SampleCourseArguments {
   install: string[]
-  launch: string[]
+  patch: string
 }
 
 /**
@@ -24,6 +26,32 @@ export function sampleCourseArguments(
   const fixture = join(repo, 'tests', 'fixtures', 'sample-course')
   return {
     install: [`link:${fixture}`],
-    launch: ['--patch', join(fixture, 'enable.patch.yml')],
+    patch: join(fixture, 'enable.patch.yml'),
   }
+}
+
+/**
+ * @param sample The optional disposable fixture activation.
+ * @returns The launcher arguments shared by the config dump and Web start.
+ */
+export function standProfileArguments(sample?: SampleCourseArguments): string[] {
+  const profile = ['--profile', STAND_PROFILE]
+  return sample === undefined ? profile : [...profile, '--patch', sample.patch]
+}
+
+/**
+ * @param port The loopback port of the disposable stand.
+ * @param sample The optional disposable fixture activation.
+ * @returns The DSH launcher and Web app arguments.
+ */
+export function standWebArguments(port: number, sample?: SampleCourseArguments): string[] {
+  return [
+    // DSH forwards everything after the first Web flag to the app, including misplaced overlays.
+    ...standProfileArguments(sample),
+    '--no-open',
+    '--host',
+    '127.0.0.1',
+    '--port',
+    String(port),
+  ]
 }
