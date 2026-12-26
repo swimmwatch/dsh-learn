@@ -10,8 +10,10 @@
 
 **Design:** N/A — no screens, states or snapshots.
 
-**Expected files (forecast):** `H/index.ts` (delegate existing service assembly, ~32 changed lines), `H/internal-learn-service.ts` (typed in-process delegation only, ~48), `H/reading/storage/read-authored-course.ts` (read and validate exact Reading pointers/text, ~60), `H/reading/index.ts` (~6), `H/authoring/storage/read-authored-plan.ts` (owning plan read, ~30), `I/host-service.test.ts` (existing composed native fixture, ~100). About 276 changes across six paths; max 69 physical production lines. Premeasure against passing 24; hard caps 300/six, 40 KB unique substantive excerpts, ten full code reads. No extra production abstraction just to meet the cap.
+**Expected files (guide):** Existing Learn registration/assembly, narrow internal service and feature-owned readback, and the composed fixture test. No second registration, runtime or abstraction just to meet a count. Keep required repository lint and coverage checks.
 
 - [ ] The actual same-process injected service delegates publication and readback to the current ready store under the existing verified profile lock. It cannot reach a stale or closed store or create a second writer. Preserve the existing readiness and shutdown behavior.
-- [ ] Native composition test calls through `ctx.dshLearn` and reopens the same temporary SQLite database: exact stable course identity/key and authoritative pointers, full inline/file content and both prepared modules. A damaged or mismatched required row does not look like course absence or authorize a new publication. Leave repeated fixture startup itself to 14.
+- [ ] One real integration test of the new `ctx.dshLearn` adapter reopens the same temporary SQLite database and checks stable identity, exact authoritative pointers, both prepared modules and full text. A failure points to our Learn delegation or feature readback. Use substitutes for damaged/mismatched rows and readiness refusals as needed; do not test Cordis or SQLite itself. Leave repeated fixture startup to 14.
 - [ ] No Remote registration, product/fixture endpoint, generic library or learning operation, configuration/dependency change, packed fixture content, real stand or model. The real 14 consumer will use the same path without access to raw storage.
+
+**Decided by Dot:** 2026-12-26 12:42 MSK — retain one composed application test for the new connection; use the [standing test rule](../map.md#decided-by-dot-test-scope) for all other cases. Existing verified locking/lifetime tests are not repeated.

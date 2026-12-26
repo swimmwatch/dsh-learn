@@ -1,6 +1,6 @@
 # 13: Kill a real writer and prove restart does not duplicate a change
 
-**What to build:** Add the offline, owned process-termination matrix at real durable boundaries. Use one bounded child fixture and the existing process-test pattern. This is measured crash evidence, not an exception-only replay or a live stand test.
+**What to build:** Prove our publication visibility across an owned process stop before the deciding write and after its ACK. Reuse the passing checkpoint fixture and established recovery tests. This is application evidence, not an OS, SQLite or live stand test.
 
 **Blocked by:** [09](09-publish-course-content.md), [10](10-clean-startup-leftovers.md).
 
@@ -12,9 +12,13 @@
 
 **Design:** N/A — no screen, state ID or snapshot.
 
-**Expected files:** `F/storage/course-writer-child.ts`, `I/course-publication-crash.test.ts`, this record. Estimate: 3 files, 225–290 changed lines, up to 8 full code reads. Reuse 09's real fixture and typed record setup where possible; split matrix evidence rather than adding production kill hooks.
+**Actual local evidence:** `567f195e74508aa4a69459a78a9429f5fe8ae27b` includes `F/storage/{course-crash-profile,course-writer-child}.ts` and `I/course-publication-crash.test.ts`; no production hooks or endpoint.
 
-- [ ] Synchronize through the test fixture, kill the owned writer after a finalized file before metadata, after metadata and each dependent/change record, at the deciding-write boundary, after acknowledgement, and during cleanup. Wait for actual child exit before reopen; do not simulate these boundaries by merely throwing.
-- [ ] Before the deciding record require the previous complete view; at the boundary allow only old or new, never mixed; after acknowledgement require the exact new view. Evidence must distinguish the boundary actually reached from an uncontrolled timing race.
-- [ ] After safe recovery, verify absence of proven orphan files and out-of-force change rows, retention of hidden version keys and published files, then another change and repeated reopen. The next valid change may reuse the cleared change number only once; it never reuses a reserved version or reapplies the interrupted change.
-- [ ] Run through the portable offline matrix where supported and report actual per-OS results. No power-failure or Linux packed DSH claim; no duplicate SQLite fault-injection cases from 11.
+- [ ] Reuse the actual stop before the deciding write and after its ACK: wait for child exit and compare the old/new complete view after reopen. Product sources implicated on failure are `H/authoring/storage/commit-authored-course.ts` and `H/authoring/storage/authored-course-authority.ts`. Do not add more process-kill cases.
+- [ ] Reuse [startup order/cancellation](../../../tests/integration/startup-recovery.test.ts), [record retention and reopen](../../../tests/integration/recover-course-changes.test.ts), [number reuse and reservation](../../../tests/integration/course-metadata-publication.test.ts) and [candidate cleanup](../../../tests/integration/course-file-references.test.ts). These test our sequencing, retention and next-write behavior without another end-to-end crash matrix. A new substituted case is justified only by an uncovered project-code defect or contract gap; no new cleanup-kill or repeated-reopen scenario.
+- [ ] Keep required offline checks and CI. Report platform results actually observed; no power-loss or live DSH claim.
+
+## Decided by Dot
+
+- 2026-12-26 12:42 MSK — Two application crash checkpoints suffice. This replaces separate proof at every OS/SQLite checkpoint, including a new cleanup-stop trial, with the retained application evidence and existing recovery/next-write tests. Do not split off another ticket because of size or rerun already proven scenarios separately from the required full gate.
+- Retained commit passed eight actual stops on Linux x86_64, including pre-decision and post-ACK; 8/8 focused, 593 node/client + 31 offline, 751/751 branches, exit 0. No macOS/Windows/CI or power-failure claim from that local run. The previously recorded read overage (48,965 substantive bytes against the then-applicable limit) remains historical; not waived retroactively. No new implementation is required for 13 under this decision; tracker resolution follows the shared review.
