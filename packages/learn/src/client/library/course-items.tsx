@@ -1,0 +1,170 @@
+import { Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { CourseListPage } from 'dsh-learn/types'
+
+import type { Translate } from '../host-types.ts'
+import { courseItemStyles } from './course-items-style.ts'
+
+type Item = CourseListPage['items'][number]
+
+interface CourseItemsProps {
+  items: readonly Item[]
+  unreadable: readonly CourseListPage['unreadable'][number][]
+  /** Omit outside My Learning; otherwise pass its up to two canonical recent items. */
+  recentItems?: readonly Item[]
+  t: Translate
+}
+
+function CourseIcon({ icon }: { icon: Item['icon'] }) {
+  return (
+    <span className="dsh-learn-course-icon">
+      {icon ? (
+        <img src={icon.url} alt="" />
+      ) : (
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path
+            fill="currentColor"
+            d="M1 3a6 6 0 0 1 6.5 0v11A6 6 0 0 0 1 14zm14 0a6 6 0 0 0-6.5 0v11a6 6 0 0 1 6.5 0z"
+          />
+        </svg>
+      )}
+    </span>
+  )
+}
+
+function CourseFacts({ item, t }: { item: Item; t: Translate }) {
+  const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
+  return (
+    <>
+      <div className="dsh-learn-course-facts">
+        <span>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</span>
+        <span>
+          {t('libraryCoursePoints')
+            .replace('{score}', String(score))
+            .replace('{maximum}', String(maxScore))}
+        </span>
+        {passed ? (
+          <Tag tone="success">{t('libraryCoursePassed')}</Tag>
+        ) : (
+          progressPercent === 100 && (
+            <>
+              <Tag tone="warning">{t('libraryCourseBelowThreshold')}</Tag>
+              <span>
+                {t('libraryCourseThreshold').replace('{threshold}', String(passThreshold))}
+              </span>
+            </>
+          )
+        )}
+        {item.awaitingDiagnostic && <Tag tone="warning">{t('libraryCourseDiagnosticWait')}</Tag>}
+      </div>
+      {item.awaitingDiagnostic && (
+        <p className="dsh-learn-course-note">
+          {t('libraryCourseDiagnosticInstruction').replace('{title}', () => item.title)}
+        </p>
+      )}
+    </>
+  )
+}
+
+function CourseRow({ item, compact, t }: { item: Item; compact: boolean; t: Translate }) {
+  const Title = compact ? 'h4' : 'h3'
+  return (
+    <li
+      className={
+        compact ? 'dsh-learn-course-row dsh-learn-course-row--compact' : 'dsh-learn-course-row'
+      }
+    >
+      <div className="dsh-learn-course-item-heading">
+        <CourseIcon icon={item.icon} />
+        <Title className="dsh-learn-course-title">{item.title}</Title>
+      </div>
+      <CourseFacts item={item} t={t} />
+      {!compact && (
+        <div className="dsh-learn-course-progress" aria-hidden="true">
+          <span style={{ inlineSize: `${String(item.metrics.progressPercent)}%` }} />
+        </div>
+      )}
+    </li>
+  )
+}
+
+function RecentCard({ item, t }: { item: Item; t: Translate }) {
+  const current = item.currentLesson
+  const nextLessonTitle = current?.nextLessonTitle
+  return (
+    <li className="dsh-learn-course-card">
+      <div className="dsh-learn-course-item-heading">
+        <h3 className="dsh-learn-course-title">{item.title}</h3>
+        <CourseIcon icon={item.icon} />
+      </div>
+      {current && (
+        <p className="dsh-learn-course-lesson">
+          {current.lesson.number} {current.lesson.title}
+        </p>
+      )}
+      <CourseFacts item={item} t={t} />
+      {current && (
+        <p className="dsh-learn-course-note">
+          {nextLessonTitle
+            ? t('libraryCourseNextLesson').replace('{title}', () => nextLessonTitle)
+            : t('libraryCourseLessonSteps')
+                .replace('{done}', String(current.completedSteps))
+                .replace('{total}', String(current.totalSteps))}
+        </p>
+      )}
+    </li>
+  )
+}
+
+/**
+ * Render the successful library page without adding navigation or deriving results.
+ * @param props - Read-only library data and copy.
+ * @param props.items - Healthy items from the current successful page, in order.
+ * @param props.unreadable - Unreadable course summaries, separate from the page items.
+ * @param props.recentItems - My Learning cards, up to two, omitted for other views.
+ * @param props.t - Translator bound to the shared Client locale namespace.
+ * @returns The read-only course entries.
+ */
+export function CourseItems({ items, unreadable, recentItems, t }: CourseItemsProps) {
+  const learning = recentItems !== undefined
+  const rowsLabel = t(learning ? 'libraryCourseLearningNow' : 'libraryCourseRows')
+  return (
+    <>
+      <style>{courseItemStyles}</style>
+      {recentItems && recentItems.length > 0 && (
+        <ul className="dsh-learn-course-cards" role="list" aria-label={t('libraryCourseRecent')}>
+          {recentItems.map((item) => (
+            <RecentCard key={item.courseId} item={item} t={t} />
+          ))}
+        </ul>
+      )}
+      {items.length > 0 && (
+        <>
+          {learning && <h3 className="dsh-learn-course-list-heading">{rowsLabel}</h3>}
+          <ul className="dsh-learn-course-rows" role="list" aria-label={rowsLabel}>
+            {items.map((item) => (
+              <CourseRow key={item.courseId} item={item} compact={learning} t={t} />
+            ))}
+          </ul>
+        </>
+      )}
+      {unreadable.length > 0 && (
+        <ul
+          className="dsh-learn-course-rows dsh-learn-course-unreadable"
+          role="list"
+          aria-label={t('libraryCourseUnreadable')}
+        >
+          {unreadable.map(({ courseId, title, problem }) => (
+            <li key={courseId} className="dsh-learn-course-row">
+              {title !== null && <h3 className="dsh-learn-course-title">{title}</h3>}
+              {problem === 'newer-version' ? (
+                <Tag tone="warning">{t('libraryCourseNewer')}</Tag>
+              ) : (
+                <Tag tone="danger">{t('libraryCourseDamaged')}</Tag>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
