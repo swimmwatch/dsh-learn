@@ -1,11 +1,10 @@
 import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import { safeCourseFieldPath } from './course-requests.ts'
 
 const MAX_ERROR = 4_000
 const NATIVE_ERROR_PREFIX = 'Error: '
-const MAX_FIELD_PATH = 160
 const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
-const FIELD_PATH = /^[a-zA-Z][\w-]{0,31}(?:\.[a-zA-Z][\w-]{0,31}|\[\d{1,8}\])*$/u
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 const CLEANUP_FAILURES = new Map([
@@ -48,13 +47,19 @@ type Failure =
   DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
-const safeFieldPath = (path: string) =>
-  path.length <= MAX_FIELD_PATH && FIELD_PATH.test(path) ? path : REDACTED
+
+function safeIssues(issues: readonly ValidationIssue[]) {
+  const distinct = new Map<string, ValidationIssue>()
+  for (const { path, reason, limit } of issues) {
+    const item = { path: safeCourseFieldPath(path), reason, limit }
+    distinct.set(JSON.stringify(item), item)
+  }
+  return [...distinct.values()]
+}
 
 function boundedIssues(issues: readonly ValidationIssue[], budget: number) {
   const visible: ValidationIssue[] = []
-  for (const { path, reason, limit } of issues) {
-    const item = { path: safeFieldPath(path), reason, limit }
+  for (const item of issues) {
     const pending = {
       issues: [...visible, item],
       issuesOmitted: issues.length - visible.length - 1,
@@ -176,11 +181,12 @@ function courseError(code: string, failure: CourseFailure) {
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
     case 'invalid-input': {
-      const count = failure.issues.length
+      const issues = safeIssues(failure.issues)
+      const count = issues.length
       const problem = count === 1 ? '1 field is wrong' : `${count.toString()} fields are wrong`
       const prefix = errorLine(code, problem, 'fix the named fields and call again')
       const remaining = MAX_ERROR - NATIVE_ERROR_PREFIX.length - prefix.length
-      return { prefix, details: boundedIssues(failure.issues, remaining) }
+      return { prefix, details: boundedIssues(issues, remaining) }
     }
     case 'storage-unavailable':
     case 'write-failed':

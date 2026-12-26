@@ -42,3 +42,12 @@
 Red/green and gate receipts are in `.local/task-runs/dsh-learn-roadmap-13/01/` with separate stdout, stderr and status. Tests cover our DTO and dispatch seam, not a dependency, native question, live model or running stand. The final exact-head aggregate check receipt is recorded locally after integration is merged into the ticket branch.
 
 Self-check correction: the red schema test caught non-enumerable validator metadata on the native-facing root; project only the enumerable JSON shape. The first aggregate reached tests and failed the branch floor (99.96%); removed the unreachable generic-union case from the discriminated DTO mapper rather than adding a vendor-only test.
+
+2026-12-26 UTC — Group 1 review corrections (D2/T2, tool input and diagnostic boundary). Gateway stays unchanged.
+
+| Rule | Code | Regression in `course-tool-requests.test.ts` |
+| --- | --- | --- |
+| Missing, ill-typed or unknown discriminator does not suppress independently provable surplus fields; no undeclared branch constraints are inferred and dispatch stays closed | `course-requests.ts`: `readFields`, `writeFields`, `validationIssues` | `%s rejects %j without dispatch`: unknown `view` with declared branch fields plus surplus; missing `kind` with mixed branch fields and spoofed dotted key |
+| Remote details preserve actual wire paths and coalesce foreign keys per container; request values and arbitrary key names never become diagnostics | `course-requests.ts`: `containerFields`, `unknownFields` | `discards neither a course nor a conversation when the request includes forged consent`; both aggregation tests and known cross-branch `cursor`/`courseId` controls |
+
+Keep the UUID checks at their respective boundaries: reusing the persisted schema from a tool would cross the storage import boundary, and the diagnostic identifier grammar is not the request validator. No grammar changed.

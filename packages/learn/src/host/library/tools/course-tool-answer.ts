@@ -37,7 +37,11 @@ const DISCARD_OUTCOME = {
     'not applied',
   ),
 } as const
-type DiscardAnswer = { result: keyof typeof DISCARD_OUTCOME; failedSessions: readonly object[] }
+type FailedSession = { sessionId: string; title: string; reason: string }
+type DiscardAnswer = {
+  result: keyof typeof DISCARD_OUTCOME
+  failedSessions: readonly FailedSession[]
+}
 
 const sampleMarker = '0'.repeat(MARKER_BYTES * 2)
 const sampleCursor = '0'.repeat(CURSOR_LENGTH)
@@ -144,27 +148,41 @@ export class CourseToolAnswers {
     return this.#split(conversation, listPage(page, minimum), LIST, true)
   }
 
-  // Accept only authorized workflow projections; a write never creates a more cursor.
-  write<T extends object>(
-    ...[variant, answer]:
-      | [variant: 'discard', answer: T & DiscardAnswer]
-      | [variant: 'update' | 'link-conversation', answer: T]
-  ) {
-    const lead =
-      variant === 'discard'
-        ? DISCARD_OUTCOME[answer.result]
-        : outcome(WRITE_TOOL[variant], NOTHING_REQUIRED)
+  write<T extends object>(variant: 'update' | 'link-conversation', answer: T) {
+    const lead = outcome(WRITE_TOOL[variant], NOTHING_REQUIRED)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
       return this.#result(answer, json, lead, null)
     }
-    if (variant === 'discard') {
-      const summary = { truncated: true, failedSessionCount: answer.failedSessions.length }
-      return this.#result(summary, jsonLine(summary), lead, null)
-    }
     const summary = { truncated: true }
     const readback = outcome(WRITE_TOOL[variant], 'read the course with learn_course_read:course')
     return this.#result(summary, jsonLine(summary), readback, null)
+  }
+
+  discard<T extends DiscardAnswer>(conversation: string, answer: T) {
+    const lead = DISCARD_OUTCOME[answer.result]
+    const json = jsonLine(answer)
+    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
+      return this.#result(answer, json, lead, null)
+    }
+    const summary = { truncated: true, failedSessionCount: answer.failedSessions.length }
+    if (answer.result !== 'applied') return this.#result(summary, jsonLine(summary), lead, null)
+
+    // Nothing left to reread can reconstruct these failures. Retain the report, not a write.
+    const failedSessions = answer.failedSessions.map(({ sessionId, title, reason }) => ({
+      sessionId,
+      title,
+      reason,
+    }))
+    const report = splitAnswer({ failedSessions })
+    const nextCursor = this.#snapshots.save(conversation, report, false)
+    const applied = { result: answer.result, ...summary }
+    const next = outcome(
+      WRITE_TOOL.discard,
+      'read archive failures with learn_course_read:more',
+      'applied',
+    )
+    return this.#result(applied, jsonLine(applied), next, nextCursor)
   }
 
   more(conversation: string, cursor: string) {

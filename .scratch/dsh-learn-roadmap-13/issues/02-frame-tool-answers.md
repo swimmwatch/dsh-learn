@@ -42,3 +42,12 @@ Plan only; no implementation started.
 | Tools 96–115, Conventions 395–405/422–424: safe specific next steps; newer storage asks for upgrade; unknown writes read first; `write-failed` preserves earlier acknowledgements | `course-tool-error.ts`: `contentNext`, `courseError`, `durability` | `gives task-specific next steps with only allowlisted details`; `gives distinct recovery for absence, damaged content, a changed icon, and unavailable learner`; `distinguishes known rejection and unknown durability without claiming rollback` |
 
 The paired red/green outputs and complete aggregate stdout, stderr, status and checked head are under `.local/task-runs/dsh-learn-roadmap-13/02/`. Native `HarnessError` construction, registration and their measurement belong to the native-delivery ticket; the existing RPC cursor/errors are untouched.
+
+2026-12-26 UTC — Group 1 review corrections. The earlier no-write-continuation rule still applies to executing writes; the exception below is a read of an already authorized report, not a resumption of a write.
+
+| Rule | Code | Regression in `course-tool-answer.test.ts` |
+| --- | --- | --- |
+| D2, Tools 77–98, Integrations 31–36: allow only actual course wire paths even in independently supplied error details; redact unknown segments to a container placeholder and keep known reports within the original cap | `course-tool-error.ts`: `safeIssues`, `boundedIssues`; request owner supplies the same path allowlist | `allows only course wire paths in independently supplied error details`; `projects field diagnostics as one bounded line without exposing supplied values` |
+| D6 and COURSE-97: after acknowledged deletion report each selected archive failure and its reason; a normal post-delete read cannot reconstruct these details. Tools 125–129: short applied outcome and bounded frames for the retained report in `learn_course_read:more`, scoped to the same conversation and existing lifetime, without a new variant or a write replay | `course-tool-answer.ts`: `discard`, existing `splitAnswer`, `more` and `CourseAnswerSnapshots` | `reports all selected archive failures after deletion through bounded same-chat reads`; existing course/list snapshot and denial controls; `describes unapplied deletion outcomes without substituting consent` |
+
+The composed adapter calls `answers.discard(conversation, answer)` with the already selected workflow result. `answers.write` retains the ordinary update/link behavior.

@@ -30,16 +30,15 @@ function invalidInput(issues: Issue[]): unknown {
 
 test('discards neither a course nor a conversation when the request includes forged consent', () => {
   const { dispatch, run } = invocation('discard', {
-    decision: 'approved',
-    request: { kind: 'course', confirmed: true, preview: 'safe' },
+    SyntheticRootKey: 'approved',
+    request: { kind: 'course', confirmed: true, SyntheticRequestKey: 'safe' },
   })
 
   expect(run).toThrow(
     invalidInput([
       ['request.courseId', 'required'],
-      ['request.confirmed', 'unknown-value'],
-      ['request.preview', 'unknown-value'],
-      ['decision', 'unknown-value'],
+      ['request.*', 'unknown-value'],
+      ['*', 'unknown-value'],
     ]),
   )
   expect(dispatch).not.toHaveBeenCalled()
@@ -65,7 +64,7 @@ test('aggregates wrong list filters without normalizing or dispatching invalid i
       ['request.sort', 'format'],
       ['request.offset', 'not-integer'],
       ['request.limit', 'too-small', 1],
-      ['request.confirmed', 'unknown-value'],
+      ['request.*', 'unknown-value'],
     ]),
   )
   expect(dispatch).not.toHaveBeenCalled()
@@ -83,7 +82,7 @@ test('aggregates invalid update sections with other bad fields and makes no edit
         outcomes: 'o'.repeat(2001),
         prerequisites: 'None',
         learningFlow: true,
-        topics: 'Not part of the description',
+        SyntheticSectionKey: 'Not part of the description',
       },
       iconPath: null,
       language: 'en_US',
@@ -99,7 +98,7 @@ test('aggregates invalid update sections with other bad fields and makes no edit
       ['request.description.outcomes', 'too-long', 2000],
       ['request.description.audience', 'required'],
       ['request.description.learningFlow', 'format'],
-      ['request.description.topics', 'unknown-value'],
+      ['request.description.*', 'unknown-value'],
       ['request.iconPath', 'format'],
       ['request.language', 'format'],
       ['request.detail', 'too-long', 500],
@@ -115,12 +114,27 @@ const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
     { preview: true },
     [
       ['request', 'required'],
-      ['preview', 'unknown-value'],
+      ['*', 'unknown-value'],
     ],
   ],
   ['discard', { request: null }, [['request', 'format']]],
   ['read', { request: {} }, [['request.view', 'required']]],
-  ['read', { request: { view: 'plan' } }, [['request.view', 'unknown-value']]],
+  [
+    'read',
+    { request: { view: 'plan', cursor: 9, limit: 0, confirmed: true } },
+    [
+      ['request.view', 'unknown-value'],
+      ['request.*', 'unknown-value'],
+    ],
+  ],
+  [
+    'write',
+    { request: { role: 9, title: null, confirmed: true, 'description.about': 'spoof' } },
+    [
+      ['request.kind', 'required'],
+      ['request.*', 'unknown-value'],
+    ],
+  ],
   ['read', { request: { view: 'list', limit: '1' } }, [['request.limit', 'format']]],
   [
     'read',
@@ -171,7 +185,7 @@ const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
     [
       ['request.sessionId', 'empty'],
       ['request.role', 'required'],
-      ['request.main', 'unknown-value'],
+      ['request.*', 'unknown-value'],
     ],
   ],
   [

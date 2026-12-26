@@ -93,13 +93,43 @@ const link = z.strictObject({
   role: z.enum(['main', 'additional']),
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
+const readBranches = [list, course, more] as const
+const writeBranches = [update, link] as const
 const variants = {
-  read: z.discriminatedUnion('view', [list, course, more]),
-  write: z.discriminatedUnion('kind', [update, link]),
+  read: z.discriminatedUnion('view', readBranches),
+  write: z.discriminatedUnion('kind', writeBranches),
   discard,
 }
 
 export type CourseRequest<Tool extends keyof typeof variants> = z.output<(typeof variants)[Tool]>
+
+const fields = (branches: readonly { shape: object }[]) =>
+  new Set(branches.flatMap(({ shape }) => Object.keys(shape)))
+const readFields = fields(readBranches)
+const writeFields = fields(writeBranches)
+const containerFields = new Map<string, ReadonlySet<string>>([
+  ['', new Set(['request'])],
+  ['request', new Set([...readFields, ...writeFields, ...fields([discard])])],
+  ['request.description', fields([description])],
+])
+const childPath = (container: string, field: string) =>
+  container ? `${container}.${field}` : field
+const knownPaths = new Set(
+  [...containerFields].flatMap(([container, keys]) =>
+    [...keys].map((key) => childPath(container, key)),
+  ),
+)
+
+/**
+ * @param path The path in a supplied tool validation issue.
+ * @returns An allowlisted wire path or the nearest safe container placeholder.
+ */
+export function safeCourseFieldPath(path: string): string {
+  if (knownPaths.has(path)) return path
+  if (path.startsWith('request.description.')) return 'request.description.*'
+  if (path.startsWith('request.')) return 'request.*'
+  return '*'
+}
 
 function valueReason(value: unknown): ValidationReason {
   if (value === undefined) return 'required'
@@ -148,16 +178,29 @@ function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
   }
 }
 
+function unknownFields(container: string, keys: readonly string[]): ValidationIssue[] {
+  const known = containerFields.get(container)
+  const paths = keys.map((key) => childPath(container, known?.has(key) ? key : '*'))
+  return [...new Set(paths)].map((path) => ({ path, reason: 'unknown-value', limit: null }))
+}
+
 function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
   const path = issue.path.join('.')
-  if (issue.code === 'unrecognized_keys') {
-    return issue.keys.map((key) => ({
-      path: path === '' ? key : `${path}.${key}`,
-      reason: 'unknown-value',
-      limit: null,
-    }))
+  if (issue.code === 'unrecognized_keys') return unknownFields(path, issue.keys)
+  const field = fieldIssue(path || 'request', issue)
+  if (issue.code === 'invalid_union') {
+    // No branch matched. Only surplus fields that no branch declares can be reported.
+    const possible = issue.discriminator === 'view' ? readFields : writeFields
+    const keys = Object.keys(Object.getOwnPropertyDescriptors(issue.input))
+    return [
+      field,
+      ...unknownFields(
+        'request',
+        keys.filter((key) => !possible.has(key)),
+      ),
+    ]
   }
-  return [fieldIssue(path || 'request', issue)]
+  return [field]
 }
 
 function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
