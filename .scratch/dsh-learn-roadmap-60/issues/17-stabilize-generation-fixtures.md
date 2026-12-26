@@ -4,7 +4,7 @@
 
 **Blocked by:** [02](02-clear-interrupted-change.md). Adoption and integration require Dot's direct approval of the [split](../map.md#group-2-split-awaiting-approval).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** Proposed independent offline test prerequisite to 04; passing local candidate, not integrated and not resolved.
 
@@ -22,3 +22,4 @@
 
 - 2026-12-26 — Local candidate: actual focused 38/38 and full `pnpm run check` 526 node/client + 31 offline, exit 0; frozen install and diff/commit lint passed. Isolated future-stamp probe: old tests 8 failed/30 passed, candidate 38/38; future preservation probe: old tests 5 failed/26 passed, candidate 38/38. The first isolated probe build refused linked dependencies; separate frozen install/rebuild passed. These were fixture probes, not a shipped generation or preservation change.
 - 2026-12-26 — Separate coordinator probe of the unchanged tooling gate: baseline passed; setting the copied native `set_aside_records` descriptor to v2 without changing the published ledger caused the actual live-inventory assertion to fail (exit 1). Evidence under `.local/task-runs/dsh-learn-roadmap-60/group-2-plan/`; candidate logs in its own worktree's task-run directory. No tracked production file was changed.
+- 2026-12-26 — Dot approved adoption of exact commit `3de5c58aee9fceebbd2f925075cb9efb149803bd` in Group 2. Its measured write set above was unchanged: 26 lines (+20/−6) in 2 fixture files, no production changes and no correction. The 38 focused and 526 node/client + 31 offline tests passed (exit 0). Verified that live expectations come from the digest-pinned ledger, not the writer; literal generation-2 and genuinely newer cases remain distinct. The descriptor-only negative probe above verifies inventory independently of 04's shape-only negative probe. This resolves the fixture prerequisite once; it is not evidence that 04 was completed by this patch. See the [Group 2 outcome](../map.md#group-2-outcome) for the review disposition and final integration checks.

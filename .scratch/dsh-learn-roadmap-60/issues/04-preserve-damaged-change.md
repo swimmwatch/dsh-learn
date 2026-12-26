@@ -4,7 +4,7 @@
 
 **Blocked by:** [02](02-clear-interrupted-change.md); proposed [17](17-stabilize-generation-fixtures.md) and Dot's approval of the [group 2 split](../map.md#group-2-split-awaiting-approval).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** Implementation, D5/T4 (COURSE-91, 101, 103; adaptation 21).
 
@@ -22,3 +22,6 @@
 ## Comments
 
 - 2026-12-26 — Original estimate rose to eight code/test paths when the required fixtures and generation gates were accounted for. The locally passing two-file preparation is proposed as [17](17-stabilize-generation-fixtures.md). The first executor reported a document-input overage (72,845 bytes vs 40 KB); continuation uses the narrowed inputs above. 04 is not implemented or resolved.
+- 2026-12-26 — With the split approved, remaining implementation `d9e9fb4f83b82b108b027777f14af63811fe6f64` changed the 6 forecast paths, 298 lines (+241/−57) versus 195–285 forecast, within the 300-line/6-file ceiling. Write set: `H/authoring/storage/recover-course-changes.ts`, `H/storage/{set-aside-record,native-domain,generation-history}.ts`, `I/recover-course-changes.test.ts`, `tests/tooling/storage-generation.test.ts` (path abbreviations from the [map](../map.md#boundaries-and-budgets)). Remaining-slice document inputs totaled 15,005 bytes; the original overage was not waived. Focused 35/35; earlier aggregate runs failed with three lint findings and 99.04% branch coverage, respectively. Fixed rerun: 531 node/client + 31 offline tests, 100% branches, exit 0; diff and full-message lint passed.
+- 2026-12-26 — Shape-gate correction `677f770f2a2ae37cd9780e7d7b17db144bea744d`: 2 files, 16 changed lines (+9/−7), within the correction ceiling; `H/storage/set-aside-record.ts` and `tests/tooling/storage-generation.test.ts`. The strict input shape is included in generation 3's shape digest; the native descriptor, inventory ledger and historical digests stay unchanged. An isolated strict-to-nonstrict change with the same descriptor passed all 3 old checks (exit 0) and passed 2/3 corrected checks (exit 1): only the shape digest failed. This is not 17's descriptor-only probe.
+- 2026-12-26 — Standards and Spec closed the original findings on the corrected tip, including the defensive preservation-ID collision regression: the existing copy was not overwritten and the source was not deleted. Minor recovery fixture duplication was deferred as a non-blocking judgement. See the [Group 2 outcome](../map.md#group-2-outcome) for the aggregate and final integration checks and the separate correction document-input overage.
