@@ -38,6 +38,15 @@ function CourseIcon({ icon }: { icon: Item['icon'] }) {
 
 function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
+  const belowThreshold = () => (
+    <>
+      <Tag tone="warning">{t('libraryCourseBelowThreshold')}</Tag>
+      <span>{t('libraryCourseThreshold').replace('{threshold}', String(passThreshold))}</span>
+    </>
+  )
+  const diagnosticInstruction = () => (
+    <p className="dsh-learn-course-note">{courseDiagnosticInstruction(t, item.title)}</p>
+  )
   return (
     <>
       <div className="dsh-learn-course-facts">
@@ -50,20 +59,11 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
         {passed ? (
           <Tag tone="success">{t('libraryCoursePassed')}</Tag>
         ) : (
-          progressPercent === 100 && (
-            <>
-              <Tag tone="warning">{t('libraryCourseBelowThreshold')}</Tag>
-              <span>
-                {t('libraryCourseThreshold').replace('{threshold}', String(passThreshold))}
-              </span>
-            </>
-          )
+          progressPercent === 100 && belowThreshold()
         )}
         {item.awaitingDiagnostic && <Tag tone="warning">{t('libraryCourseDiagnosticWait')}</Tag>}
       </div>
-      {item.awaitingDiagnostic && (
-        <p className="dsh-learn-course-note">{courseDiagnosticInstruction(t, item.title)}</p>
-      )}
+      {item.awaitingDiagnostic && diagnosticInstruction()}
     </>
   )
 }
@@ -111,6 +111,15 @@ function CourseRow({ item, compact, t, onOpen }: CourseEntryProps & { compact: b
 function RecentCard({ item, t, onOpen }: CourseEntryProps) {
   const current = item.currentLesson
   const nextLessonTitle = current?.nextLessonTitle
+  const lessonNote = (lesson: NonNullable<typeof current>) => (
+    <p className="dsh-learn-course-note">
+      {nextLessonTitle
+        ? t('libraryCourseNextLesson').replace('{title}', () => nextLessonTitle)
+        : t('libraryCourseLessonSteps')
+            .replace('{done}', String(lesson.completedSteps))
+            .replace('{total}', String(lesson.totalSteps))}
+    </p>
+  )
   return (
     <li className="dsh-learn-course-card">
       <div className="dsh-learn-course-item-heading">
@@ -125,15 +134,7 @@ function RecentCard({ item, t, onOpen }: CourseEntryProps) {
         </p>
       )}
       <CourseFacts item={item} t={t} />
-      {current && (
-        <p className="dsh-learn-course-note">
-          {nextLessonTitle
-            ? t('libraryCourseNextLesson').replace('{title}', () => nextLessonTitle)
-            : t('libraryCourseLessonSteps')
-                .replace('{done}', String(current.completedSteps))
-                .replace('{total}', String(current.totalSteps))}
-        </p>
-      )}
+      {current && lessonNote(current)}
     </li>
   )
 }

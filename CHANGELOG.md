@@ -14,6 +14,7 @@ Notable changes for learners and package users are recorded here. This changelog
 ### Changed
 
 - Qualify local language profiles without a separate Docker restriction self-check; keep every container restriction (#110).
+- Make complex source expressions easier to read without changing plugin behaviour (#127).
 
 ### Deprecated
 

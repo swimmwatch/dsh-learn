@@ -135,7 +135,10 @@ function nameProblems(text: string, catalogue: Catalogue): string[] {
       .filter((name) => CONTRACT_NAME.test(name) && !catalogue.names.has(name))
       .map((name) => `names unknown ${name}`),
     ...ruleIds(text)
-      .filter((id) => groups.has(group(id)) && !catalogue.rules.has(id))
+      .filter((id) => {
+        const knownGroup = groups.has(group(id))
+        return knownGroup && !catalogue.rules.has(id)
+      })
       .map((id) => `cites unknown rule ${id}`),
   ]
 }

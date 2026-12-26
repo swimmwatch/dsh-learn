@@ -42,12 +42,13 @@ function selectCourses(
   needle: string,
 ) {
   const active = courses.filter((course) => course.state === 'active')
-  return active.filter(
-    (course) =>
-      (section === undefined || sectionFor(course) === section) &&
-      (hasActivity === undefined || (course.lastActivityAt !== null) === hasActivity) &&
-      (needle === '' || foldTitle(course.title).includes(needle)),
-  )
+  return active.filter((course) => {
+    if (section !== undefined && sectionFor(course) !== section) return false
+    if (hasActivity !== undefined && (course.lastActivityAt !== null) !== hasActivity) return false
+    if (needle === '') return true
+    const title = foldTitle(course.title)
+    return title.includes(needle)
+  })
 }
 
 function orderCourses(

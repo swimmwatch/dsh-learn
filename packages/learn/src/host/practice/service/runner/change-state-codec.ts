@@ -3,10 +3,15 @@ import { decodeChangeRecord } from './change-record.ts'
 import { envelope, object, uuid, validPendingCheck } from './pending-check-state.ts'
 import { isSavedQualification } from './qualification-codec.ts'
 export const STATE_VERSION = 1
-const list = <T>(value: unknown, check: (item: unknown) => item is T, key: keyof T): value is T[] =>
-  Array.isArray(value) &&
-  value.every(check) &&
-  new Set(value.map((item) => item[key])).size === value.length
+const list = <T>(
+  value: unknown,
+  check: (item: unknown) => item is T,
+  key: keyof T,
+): value is T[] => {
+  if (!Array.isArray(value) || !value.every(check)) return false
+  const uniqueKeys = new Set(value.map((item) => item[key]))
+  return uniqueKeys.size === value.length
+}
 const change = (value: unknown): value is RunnerChange => {
   if (!object(value) || !uuid(value.changeId)) return false
   const record = decodeChangeRecord(value, value.changeId)

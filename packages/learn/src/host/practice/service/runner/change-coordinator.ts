@@ -26,8 +26,12 @@ export const coordinateChanges = (
   const changes = recovery?.changes ?? new Map<string, ReturnType<typeof observeChange>>()
   let activeId: string | null = null
   return {
-    activeChangeId: () =>
-      activeId !== null && changes.get(activeId)?.current().state === 'running' ? activeId : null,
+    activeChangeId: () => {
+      if (activeId === null) return null
+      const active = changes.get(activeId)
+      const state = active?.current().state
+      return state === 'running' ? activeId : null
+    },
     put(changeId: string, request: RunnerChangeRequest) {
       const known = changes.get(changeId)
       if (known) return { change: known.current(), fresh: false }
