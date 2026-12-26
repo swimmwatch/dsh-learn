@@ -39,6 +39,8 @@ const courseFileRecord = z
   })
   .refine(({ audience, role }) => audience === 'server' || !serverOnlyRoles.has(role))
 
+export const courseFileKey = (courseId: string, fileId: string) => `${courseId}/${fileId}`
+
 /**
  * Validate one keyed file metadata record without accessing its path.
  * @param key The record key in storage.
@@ -49,5 +51,5 @@ export function parseCourseFileRecord(key: string, value: unknown) {
   const parsed = courseFileRecord.safeParse(value)
   if (!parsed.success) return undefined
   const { courseId, fileId } = parsed.data
-  return key === `${courseId}/${fileId}` ? parsed.data : undefined
+  return key === courseFileKey(courseId, fileId) ? parsed.data : undefined
 }

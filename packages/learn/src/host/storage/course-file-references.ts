@@ -15,7 +15,7 @@ export type LeftoverProof = {
   scope(): Snapshots | undefined
   isLeftover(table: string, key: string, raw: unknown): boolean
 }
-type Candidate = { courseId: string; fileId: string; metadata: unknown }
+type Candidate = { key: string; fileId: string; metadata: unknown }
 
 function namesFile(value: unknown, id: string): boolean {
   if (value === id) return true
@@ -25,7 +25,7 @@ function namesFile(value: unknown, id: string): boolean {
 
 /**
  * @param inventory The table registry used to open this native domain and its handles.
- * @param candidate The file identity and exact captured metadata, if there was a row.
+ * @param candidate The canonical file key, file identity and exact captured metadata, if any.
  * @param proof Current ownership, classified affected scope and independent leftover evidence.
  * @returns A typed refusal, or undefined when the native reference gate permits cleanup.
  */
@@ -34,14 +34,13 @@ export function courseFileCleanupBlock<T extends string>(
   candidate: Candidate,
   proof: LeftoverProof,
 ) {
-  const { courseId, fileId, metadata } = candidate
+  const { key: keyOfFile, fileId, metadata } = candidate
   try {
     const rawStamp = inventory.table('store_state').get(profileKey)
     const fence = createGenerationFence(readStoreGeneration(rawStamp))
     const generationBlock = fence.cleanupBlock([])
     if (generationBlock) return generationBlock
     if (!proof.ownsCandidate()) return 'unknown-ownership'
-    const keyOfFile = `${courseId}/${fileId}`
     if (inventory.table('course_files').get(keyOfFile) !== metadata) return 'insufficient-inventory'
     const snapshots = proof.scope()
     if (!snapshots) return 'insufficient-inventory'

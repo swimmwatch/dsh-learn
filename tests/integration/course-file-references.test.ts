@@ -9,7 +9,6 @@ import { expect, test, type TestContext } from 'vitest'
 
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { removeCourseLeftover } from '../../packages/learn/src/host/reading/storage/remove-course-leftover.ts'
-import type { LeftoverProof } from '../../packages/learn/src/host/storage/course-file-references.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { preservation } from '../../packages/learn/src/host/storage/set-aside-record.ts'
@@ -26,6 +25,7 @@ const spec = {
 }
 const row = (data: unknown, owner = courseId, v = 1) => ({ v, owner, data })
 const bytes = 'x'.repeat(2001)
+type RemovalProof = Parameters<typeof removeCourseLeftover>[3]
 
 async function candidate(store: Domain<typeof spec>, root: string, ctx: Context) {
   const directory = captureDirectory(root)
@@ -46,8 +46,14 @@ async function candidate(store: Domain<typeof spec>, root: string, ctx: Context)
       ...bindReadingCourseRecords(store, () => {}),
       preservation.inspect(store.table('set_aside_records'), () => {}),
     ].map((reader) => reader.course(courseId))
-  const proof: LeftoverProof = { ownsCandidate: () => true, scope, isLeftover: () => false }
-  const attempt = (changes: Partial<LeftoverProof> = {}, { metadata } = { metadata: captured }) =>
+  const proof: RemovalProof = {
+    ownsCandidate: () => true,
+    scope,
+    isLeftover: () => false,
+    provenance: (target) =>
+      target.file === file && target.metadata === captured ? 'interrupted' : undefined,
+  }
+  const attempt = (changes: Partial<RemovalProof> = {}, { metadata } = { metadata: captured }) =>
     removeCourseLeftover(inventory, directory, { file, metadata }, { ...proof, ...changes })
   return { file, path, key, rows, attempt, captured, store, ctx }
 }
@@ -107,7 +113,7 @@ test('native extension rows, preserved rows and published history retain referen
     }
     await extra.put(key, row({ [fileId]: 'abandoned' }))
     const abandoned = extra.get(key)
-    const isLeftover: LeftoverProof['isLeftover'] = (table, slot, raw) =>
+    const isLeftover: RemovalProof['isLeftover'] = (table, slot, raw) =>
       table === 'extra_records' && slot === key && raw === abandoned
     let checks = 0
     await expect(attempt({ isLeftover, ownsCandidate: () => ++checks === 1 })).resolves.toBe(
@@ -121,6 +127,28 @@ test('native extension rows, preserved rows and published history retain referen
     await expect(attempt({ isLeftover })).resolves.toBe('removed')
     expect(fileAtAck).toBe(false)
     expect(rows.get(key)).toBeUndefined()
+  }))
+
+test('preserves an intact unreferenced file without live provenance for that candidate', (context) =>
+  fixture(context, async ({ key, captured, rows, path, attempt }) => {
+    await expect(attempt({ provenance: () => undefined })).resolves.toBe('insufficient-inventory')
+    expect(existsSync(path)).toBe(true)
+    expect(rows.get(key)).toBe(captured)
+
+    let checks = 0
+    await expect(
+      attempt({ provenance: () => (++checks === 1 ? 'interrupted' : undefined) }),
+    ).resolves.toBe('insufficient-inventory')
+    expect(checks).toBe(2)
+    expect(existsSync(path)).toBe(true)
+    expect(rows.get(key)).toBe(captured)
+
+    const provenance = () => {
+      throw new Error('Cannot read captured provenance')
+    }
+    await expect(attempt({ provenance })).resolves.toBe('insufficient-inventory')
+    expect(existsSync(path)).toBe(true)
+    expect(rows.get(key)).toBe(captured)
   }))
 
 test('preserves files and records when current eligibility cannot be verified', (context) =>
@@ -156,7 +184,12 @@ test('preserves files and records when current eligibility cannot be verified', 
     expect(rows.get(key)).toBe(captured)
     await rows.delete(key)
     await writeFile(path, bytes)
-    await expect(attempt({}, { metadata: undefined })).resolves.toBe('removed')
+    await expect(
+      attempt(
+        { provenance: (target) => (target.file === file ? 'temporary' : undefined) },
+        { metadata: undefined },
+      ),
+    ).resolves.toBe('removed')
     await store.close()
     await expect(attempt()).resolves.toBe('insufficient-inventory')
   }))

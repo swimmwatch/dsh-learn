@@ -5,42 +5,48 @@ import {
 } from '../../storage/course-file-references.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { readCourseFile } from '../../storage/read-course-file.ts'
-import { classifyRecord } from '../../storage/record-envelope.ts'
 import { removeCourseFile } from '../../storage/remove-course-file.ts'
 import { writeConfirmed } from '../../storage/store-write-errors.ts'
-import { courseFileContract } from './course-file-repository.ts'
+import { courseFileKey } from './course-file-record.ts'
+import { matchesCourseFileMetadata } from './course-file-repository.ts'
 
 type Candidate = { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
-
-function matchesMetadata({ file, metadata }: Candidate, key: string): boolean {
-  if (metadata === undefined) return true
-  const row = classifyRecord(key, metadata, courseFileContract)
-  if (row.kind !== 'readable') return false
-  return (['relativePath', 'checksum', 'byteSize'] as const).every(
-    (field) => row.data[field] === file[field],
-  )
+type RemovalProof = LeftoverProof & {
+  provenance(candidate: Readonly<Candidate>): 'interrupted' | 'temporary' | undefined
 }
 
 /**
  * @param inventory The native inventory for the locked profile.
  * @param directory Proof from that profile's held lock.
  * @param candidate A captured candidate, not an instruction to discover new leftovers.
- * @param proof Current eligibility facts supplied by the recovery owner.
+ * @param proof Current eligibility and candidate provenance from the recovery owner.
  * @returns The refusal or completion status, after metadata acknowledgement when applicable.
  */
 export async function removeCourseLeftover<T extends string>(
   inventory: NativeFileInventory<T>,
   directory: OwnedDirectory,
   candidate: Candidate,
-  proof: LeftoverProof,
+  proof: RemovalProof,
 ) {
   const { file, metadata } = candidate
+  const captured = { file, metadata }
   const { courseId, fileId } = file
-  const key = `${courseId}/${fileId}`
-  const check = () => courseFileCleanupBlock(inventory, { courseId, fileId, metadata }, proof)
+  const key = courseFileKey(courseId, fileId)
+  const check = () => {
+    const blocked = courseFileCleanupBlock(inventory, { key, fileId, metadata }, proof)
+    if (blocked) return blocked
+    try {
+      const origin = proof.provenance(captured)
+      return origin === 'interrupted' || origin === 'temporary'
+        ? undefined
+        : 'insufficient-inventory'
+    } catch {
+      return 'insufficient-inventory'
+    }
+  }
   const blocked = check()
   if (blocked) return blocked
-  if (!matchesMetadata(candidate, key)) return 'insufficient-inventory'
+  if (!matchesCourseFileMetadata(key, metadata, file)) return 'insufficient-inventory'
   // Missing or damaged content does not authorize metadata deletion.
   await readCourseFile(directory, courseId, file)
   let refusal: ReturnType<typeof check>
