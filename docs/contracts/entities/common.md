@@ -787,7 +787,7 @@ type PracticeChoice =
 type EnvironmentState =
   | 'not-installed' // Не установлена
   | 'installing' // Устанавливается
-  | 'verifying' // Проверяется
+  | 'verifying' // Идут контрольные запуски профилей при установке или восстановлении
   | 'awaiting-continuation' // Ждёт продолжения после перезагрузки ОС или перезапуска DSH
   | 'halted' // Остановлена: практику отключили во время установки
   | 'error' // Ошибка
@@ -824,7 +824,7 @@ type PracticeUnavailableReason =
   | 'server-not-responding' // Среда установлена, но сервер выполнения не отвечает
   | 'language-removed' // Язык удалён или удаляется
   | 'language-profile-broken' // Профиль языка сломан
-  | 'limits-not-verified' // Ограничения окружения не подтверждены, LIMIT-13, LIMIT-15
+  | 'limits-not-verified' // Закрыт общий запрет выпуска на отправку и пробный запуск, LIMIT-13, LIMIT-18
   | 'environment-not-installed' // Среда не установлена
   | 'language-not-installed' // Язык ещё не ставили, например после установки пакета
 ```
