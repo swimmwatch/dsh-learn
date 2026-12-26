@@ -1804,7 +1804,7 @@ flowchart TD
 
 ### learn_preview:preparation
 
-**Назначение.** Показать, какие модули и что именно будет подготовлено, до подготовки, продолжения, повтора, начала заново, замены или небольшой правки. Задача 17. MOD-05, MOD-12, MOD-40, OP-24, OP-30, ADAPT-26, GENX-01.
+**Назначение.** Показать, какие модули и что именно будет подготовлено, до подготовки, продолжения, повтора, начала заново, замены или небольшой правки. Задача 17. MOD-05, MOD-12, MOD-40, MOD-49–MOD-51, OP-24, OP-30, ADAPT-26, GENX-01.
 
 **Механизм и вызывающий.** `learn_preview`, класс «читает». Делает `learn_module_write` видимым в беседе. Перед ним агент уже знает, какой модуль просит ученик, MOD-08.
 
@@ -1815,6 +1815,7 @@ flowchart TD
 | `courseId` | `CourseId` | да | действующий курс | — |
 | `moduleIds` | `ModuleId[]` | да | не меньше одного, без повторов. Порядок — порядок запуска, OP-17 | — |
 | `action` | перечень | да | о чём попросил ученик, одно на все модули. Задача 17 принимает `prepare` и `resume`, `restart` открывает Задача 18, `replace` и `edit` — 19. До этого — `invalid-input` с `unknown-value` | — |
+| `agreed` | список `{ moduleId, text }` | нет | модули из `moduleIds`, без повторов; `text` — 1–2 000 знаков. Не с `resume` и `edit`: у продолжения действуют прежние. Иначе `invalid-input` | договорённостей нет |
 
 **Настоящее действие** сервер определяет по состоянию модуля и пишет в `items[].action`:
 
@@ -1846,7 +1847,7 @@ flowchart TD
 
 **Подтверждение.** Не нужно, AGENT-10.
 
-**После изменения.** Событий нет. По просьбе о подготовке агент сразу вызывает `learn_work_start` без второго вопроса, MOD-06. Для `edit` переходит к `learn_module_write:step`.
+**После изменения.** Событий нет. Вопросы MOD-49 агент задаёт в чате до показа и передаёт ответы в `agreed`. После показа он сразу вызывает `learn_work_start` без отдельного подтверждения, MOD-06. Для `edit` переходит к `learn_module_write:step`.
 
 **Статус.** Показ утверждён, MOD-05. Таблица действий — предложение по [запуску](../business-logic/plan-and-modules.md#запуск-по-просьбе) и [замене](../business-logic/plan-and-modules.md#замена-содержания-готового-модуля).
 
@@ -1877,6 +1878,7 @@ flowchart TD
         "topics": ["Среднее и медиана"],
         "expectedPractice": "Расчёты по таблице",
         "workload": { "minHours": 4, "maxHours": 6 },
+        "agreed": null,
         "unfinished": null,
         "queuePosition": null
       }
@@ -1938,11 +1940,11 @@ flowchart TD
 
 **Повтор и одновременность.** Ключ — `previewId`. Он лежит в `starts` операции и в месте очереди и переживает перезапуск и следующие продолжения. Показ запускает работу один раз: после остановки прежний показ её не начнёт, нужны новая просьба и новый показ, MOD-02, OP-30. У показа на несколько модулей повтор возвращает идущую операцию, а если её нет — последнюю начатую. Второй операции у модуля не бывает, OP-16.
 
-**Подтверждение.** Не нужно: достаточно просьбы, MOD-06, OP-30.
+**Подтверждение.** Не нужно: достаточно просьбы, MOD-06, OP-30. Договорённости показа записываются в `subject.agreed` новой операции или в место очереди, MOD-51.
 
 **После изменения.** Событие `preparation` с подписью `preparing`. У замены подпись не меняется: открыт прежний состав. Агент сразу продолжает `learn_module_write:step` в этом же ходе: когда ход закончится, сервер остановит операцию с `executor-lost`.
 
-**Статус.** Запуск без второго вопроса утверждён.
+**Статус.** Запуск без отдельного подтверждения и вопросы до него утверждены.
 
 Запрос:
 
@@ -1967,7 +1969,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "running",
@@ -2538,7 +2541,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "done",
@@ -2693,7 +2697,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "failed",
@@ -2860,7 +2865,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "stopped",
@@ -2980,7 +2986,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "stopped",
@@ -3197,7 +3204,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "running",
@@ -3295,7 +3303,8 @@ flowchart TD
       "subject": {
         "kind": "module-preparation",
         "moduleId": "7468a142-551a-5fb0-8128-debc0f2a8341",
-        "purpose": "first"
+        "purpose": "first",
+        "agreed": null
       },
       "title": "Описание данных",
       "state": "stopped",

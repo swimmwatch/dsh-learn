@@ -316,7 +316,7 @@ interface OperationRecord {
 ```ts
 type OperationSubject =
   | { kind: 'material-processing'; materials: MaterialVersionRef[]; processors: ProcessorAssignment[]; scope: string }
-  | { kind: 'module-preparation'; moduleId: ModuleId; purpose: PreparationPurpose }
+  | { kind: 'module-preparation'; moduleId: ModuleId; purpose: PreparationPurpose; agreed: string | null } // agreed — договорённости с учеником, MOD-51
   | { kind: 'knowledge-base'; model: SearchModel; materials: MaterialVersionRef[]; scope: string }
   | { kind: 'attempt-recheck'; stepId: StepId; stepVersion: number; draftId: StepDraftId }
   | { kind: 'course-export'; changeNumber: ChangeNumber; basisChecksum: Checksum }
@@ -516,6 +516,7 @@ interface QueueItem {
   moduleId: ModuleId // Модуль
   action: 'prepare' | 'resume' | 'restart' | 'replace' // Что будет запущено
   operationId: OperationId | null // Продолжаемая операция
+  agreed: string | null // Договорённости о модуле для новой операции. У продолжения null: они уже в предмете операции
   request: OperationRequest // Просьба и показ
 }
 ```
@@ -941,6 +942,7 @@ interface PreparationPreviewItem {
   topics: string[] // Темы
   expectedPractice: string // Предполагаемая практика
   workload: WorkloadRange // Трудоёмкость
+  agreed: string | null // = Договорённости о модуле: названные сейчас, у продолжения — прежние, MOD-51
   unfinished: string | null // = Незавершённая часть
   queuePosition: number | null // = Место в очереди. null — начнётся сразу
 }
