@@ -11,7 +11,7 @@ Run only the next group after Dot reads and approves this plan. A group's ticket
 | 1 | [01](issues/01-stage-owned-files.md), [02](issues/02-clear-interrupted-change.md) | Owned streamed file; verified numbered recovery for readable interrupted changes. |
 | 2 | [03](issues/03-read-remove-owned-files.md) independently of prerequisite [17](issues/17-stabilize-generation-fixtures.md), then remaining [04](issues/04-preserve-damaged-change.md) | Dot approved the split; all three tickets are resolved after a single group integration and review. |
 | 3 | [05](issues/05-round-trip-stored-text.md), [06](issues/06-order-startup-recovery.md) | Resolved: inline/file text round-trip; numbered recovery before readiness. See the [Group 3 outcome](#group-3-outcome). |
-| 4 | [07](issues/07-queue-and-publish-course-change.md), [08](issues/08-protect-referenced-files.md) | Real queued metadata change; all-table reference fence exercised at a removal boundary. Not started; pending Dot's verification and approval. |
+| 4 | [07](issues/07-queue-and-publish-course-change.md) with its native completion [18](issues/18-adapt-native-course-publication.md); independent [08](issues/08-protect-referenced-files.md) | 07's passing queue/service slice is preserved locally; 18 needs Dot's direct read before work starts. Integrate and review the whole group once. |
 | 5 | [09](issues/09-publish-course-content.md) | Complete content publication through the composed internal service. |
 | 6 | [10](issues/10-clean-startup-leftovers.md), [11](issues/11-verify-native-outcomes.md) | Startup captures and rechecks owned leftovers; native rejection and uncertainty tested. |
 | 7 | [12](issues/12-prove-downgrade-preservation.md), [13](issues/13-prove-crash-recovery.md), [14](issues/14-seed-disposable-course.md) | Distinct downgrade and crash evidence; sample startup wired in the disposable fixture. |
@@ -19,11 +19,9 @@ Run only the next group after Dot reads and approves this plan. A group's ticket
 
 ## Boundaries and budgets
 
-- The approved plan has 17 actionable tickets, 7 resolved. Estimate code/test changes independently of the separate tracker-only status commit. All tickets use bounded source ranges (40 KB hard ceiling), at most 10 full code reads, at most 300 changed lines in six code/test files, and at most 69 physical lines per production file. Split before work if an estimate does not fit; don't weaken tests or pack production files to fit. Apply the existing import and coverage gates.
+- The plan has 18 tickets after the Group 4 split, 7 resolved. Estimate code/test changes independently of the separate tracker-only status commit. All tickets use bounded source ranges (40 KB hard ceiling), at most 10 full code reads, at most 300 changed lines in six code/test files, and at most 69 physical lines per production file. Split before work if an estimate does not fit; don't weaken tests or pack production files to fit. Apply the existing import and coverage gates.
 - Expected-path abbreviations: `H` = `packages/learn/src/host`; `I` = `tests/integration`; `F` = `tests/fixtures`; `S` = `scripts/stand`; `O` = `tests/stand`. Earlier estimates listed the tracker record conservatively; the separate status commit does not count towards the implementation write set. New filenames are proposed responsibility locations, not existing APIs. No schema or generation change without an actual changed placement, record kind or preservation reason. Ticket 01 introduces the file placement; later changes to the generation append, never rewrite, history. When a previously published inventory record changes, update the existing gate in the same slice.
 - Use one real consumer when introducing each port. Use Task 54's validated profile gate, guarded intents, narrow constructor-injected repositories and native acknowledgement; feature storage owns row rules, common Host storage coordinates, Host composition injects. Confirm with typed fakes for service decisions, temporary native stores for persistence, real child processes for restart and the existing archive/stand checks. No extra production endpoint, test transport, framework or worker. No Task 60 screens, states, snapshots or components; see [spec trace](spec.md#prd-and-design-trace), lines 65–85.
-
-<a name="group-2-split-awaiting-approval"></a>
 
 ## Group 2 outcome
 
@@ -39,11 +37,17 @@ Run only the next group after Dot reads and approves this plan. A group's ticket
 - The first correction check failed on JSDoc lint. The saved `check-rerun` passed 551 node/client + 31 offline tests with 516/516 branches. Correction input was 62,844 document bytes (59,215 excluding skill text), above the 40 KB cap. Dot retained the exact tested commits; the overage was not waived retrospectively.
 - The final integrator reviewed the diff and found no blocker. Substantive document input was 26,848 bytes; including the read procedural material, it was 43,718 bytes. On corrected tip `932db55b91c2f13fb76a9fde3c9d835ea8f34c8d`, the fresh `pnpm run check` passed 551 node/client + 31 offline tests with 516/516 branches; `pnpm run check:package` and `git diff --check` also passed. All exited 0; separate sanitized stdout, stderr and exit evidence is in `.local/task-runs/dsh-learn-roadmap-60/group-3-final/`. No live product check was run.
 
+## Group 4 bounded split
+
+- 2026-12-26 — Dot verified Group 3 and approved Group 4. The first 07 draft measured 358 changed lines before the cancellation matrix and included production files of 81 and 86 lines. Dot retained exact local candidate `f19beba134b446b36d07e16528a65abdb939cec6` (300 lines in four files; 556 node/client + 31 offline, 555/555 branches) and approved recording the native remainder as [18](issues/18-adapt-native-course-publication.md). This is a plan-only publication, not integration. Do not start 18 until Dot directly reads the published plan; 08 continues independently.
+- 07 remains open: the queue/workflow proof with typed fakes is not proof of guarded SQLite publication. Ticket 18 consumes the preserved commit, not the `resolved` status of 07. After the native remainder and 08 pass, integrate together, run one group review, then close 07/08/18 only against their actual evidence. Group 5 remains gated on Group 4 verification.
+- The original 07 read was 39,348 bytes of targeted sources plus 6,676 bytes of neighboring ranges (46,024 bytes conservatively charged against 40 KB). Procedural/tool sources were 51,456 bytes separately; installed API excerpts were 2,301 bytes, and source reads were seven full plus three near-full. Keep this history without retrospective waiver. The new slice has its own narrow source ranges and must measure before reading more.
+
 ## Acceptance trace
 
 | Spec | Implementation and home of the distinct proof |
 | --- | --- |
-| D1/D3/D4, T1 | 07 owns queue, stale/no basis, independent courses, cancellation/disposal and confirmed announcement under typed ports; 09 adds complete content; 11 proves actual native error and late acknowledgement semantics. |
+| D1/D3/D4, T1 | 07 owns queue, stale/no basis, independent courses, cancellation/disposal and confirmed announcement under typed ports; 18 proves native metadata publication, refusal and reopen; 09 adds complete content; 11 proves actual native error and late acknowledgement semantics. |
 | D2, T3 | 01 owns staging and broken/full-write cases; 03 owns file reads, range integrity and confinement; 05 owns exact Unicode placement, guarded file metadata and reopen. |
 | D5/D6, T4 | 02/04 own numbered cleanup and preservation; 17 only stabilizes the existing live-generation fixtures; 06 owns startup ordering and the readiness barrier; 08/10 own references, known-generation removal and race; 12 owns the two-build downgrade and pre-confirmation refusal. |
 | T2 | 11 owns native error propagation; 13 owns the real kill/reopen matrix and non-duplication, not another fault-injection suite. |

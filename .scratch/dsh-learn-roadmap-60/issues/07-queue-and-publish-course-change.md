@@ -4,7 +4,7 @@
 
 **Blocked by:** [06](06-order-startup-recovery.md).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Kind:** Implementation, D1/D3/D4/T1 (COURSE-49, 89–94; adaptations 21/22).
 
@@ -12,8 +12,12 @@
 
 **Design:** N/A — no screen, state ID or snapshot.
 
-**Expected files:** `H/storage/course-write-queue.ts`, `H/authoring/service/change-course.ts`, `H/authoring/storage/course-publication.ts`, `I/course-metadata-publication.test.ts`, `tests/host/authoring/change-course.test.ts`, this record. Estimate: 6 files, 255–295 changed lines, up to 9 full code reads. Native composition of the complete operation lands in 09; this slice exercises real injected adapters in a temporary native store.
+**Actual local slice:** `H/storage/course-write-queue.ts` (38 lines), `H/authoring/service/change-course.ts` (57), `H/authoring/service/course-publication-port.ts` (28), `tests/host/authoring/change-course.test.ts` (177): four files, 300 added lines. Candidate `f19beba134b446b36d07e16528a65abdb939cec6` at base `452897852e5621694f0cca1266d801174007c2bc` is not published. Native completion and temporary SQLite evidence are now [18](18-adapt-native-course-publication.md); full Host composition still lands in 09. All original acceptance remains open pending combined evidence and group review.
 
 - [ ] Two operations on the same course cannot interleave. A stale basis refuses before writes; a permitted unbased operation sees the prior applied result. A different course progresses while one waits in an operation; learner waiting is outside the queue.
 - [ ] Reject unavailable or unsafe state before dispatching a publication. In the queue clear a known interrupted number before reuse or refuse; never overwrite a still-occupied higher key. Acknowledged change plus deciding row results in the new visible number; unrelated records and previous visible history remain unchanged.
 - [ ] Queued or between-write cancellation stops the next dispatch; late abort awaits the deciding acknowledgement. Scope releases on refusal, cancellation, error and disposal. A confirmed-only internal announcement is after scope release; a failing observer does not reverse success. Verify dispatch/order through typed fakes; leave SQLite fault classification to 11.
+
+## Comments
+
+- 2026-12-26 — Preserved exact passing local slice: `pnpm run check` 556 node/client + 31 offline, branches 555/555, exit 0; frozen install, diff check and full commit message lint also passed. Earlier full runs failed at TS1294, lint and 99.45% branch coverage, then passed without changing gates. Historical inputs were 39,348 targeted document bytes plus 6,676 neighboring bytes (46,024 if all counted, over 40 KB; no waiver), 51,456 procedural bytes separately, 2,301 installed API bytes and seven full plus three near-full code reads. The uncommitted native draft is not gated evidence. See [split and remaining approval](../map.md#group-4-bounded-split).
