@@ -173,3 +173,4 @@ The content of steps belongs to [Read a text step](08-text-step.md) and [Watch a
 - 2026-12-26 — Preparation recorded. Await the next workflow step; no specification, tickets, implementation or stand work started.
 - 2026-12-26 — [Specification](../../dsh-learn-roadmap-07/spec.md) recorded with the approved test seams and the corrected `getProgram` error table. Await approval before planning tickets.
 - 2026-12-26 — [Ticket map](../../dsh-learn-roadmap-07/map.md#groups-and-blocking-edges) published after specification approval: four tickets in three groups. Await approval of the plan before starting implementation.
+- 2026-12-26 — Reserved disposable port `43180` at the first Group 1 Host activation. It was free and not reserved by another active Task; retain it for this run. No model or sample fixture.
