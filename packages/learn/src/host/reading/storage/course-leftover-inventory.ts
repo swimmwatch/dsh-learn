@@ -7,7 +7,7 @@ import {
   temporaryCourseFileId,
 } from '../../storage/owned-course-path.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
-import { captureDirectory, identityAt, sameIdentity } from '../../storage/owned-directory-chain.ts'
+import { existingChild, identityAt, sameIdentity } from '../../storage/owned-directory-chain.ts'
 import { recordId } from '../../storage/record-formats.ts'
 
 /**
@@ -20,11 +20,10 @@ export function* captureCourseLeftoverFiles(
   known: (id: string) => boolean,
 ) {
   try {
-    directory.verify()
-    const root = captureDirectory(join(directory.path, ROOT_NAME))
+    const root = existingChild(directory, ROOT_NAME)
     for (const courseId of readdirSync(root.path).filter((id) => recordId.safeParse(id).success)) {
       if (!known(courseId)) continue
-      const folder = captureDirectory(join(root.path, courseId))
+      const folder = existingChild(root, courseId)
       for (const name of readdirSync(folder.path)) {
         const fileId = temporaryCourseFileId(name)
         if (!fileId) continue
@@ -49,9 +48,15 @@ export function* captureCourseLeftoverFiles(
           metadata: undefined,
           provenance,
           remove() {
+            try {
+              folder.verify()
+            } catch {
+              return false
+            }
             // Staging publishes by hard link. Leave the temporary name until the final is gone.
             if (initial.nlink === 2n) unlinkSync(final)
             unlinkSync(path)
+            return true
           },
         }
       }

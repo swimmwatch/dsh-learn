@@ -12,7 +12,7 @@ import { matchesCourseFileMetadata } from './course-file-repository.ts'
 
 type Candidate =
   | { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
-  | { file: { courseId: string; fileId: string }; metadata: undefined; remove(): void }
+  | { file: { courseId: string; fileId: string }; metadata: undefined; remove(): boolean }
 type RemovalProof = LeftoverProof & {
   provenance(candidate: Readonly<Candidate>): 'interrupted' | 'temporary' | undefined
 }
@@ -47,10 +47,7 @@ export async function removeCourseLeftover<T extends string>(
   }
   const blocked = check()
   if (blocked) return blocked
-  if ('remove' in candidate) {
-    candidate.remove()
-    return 'removed'
-  }
+  if ('remove' in candidate) return candidate.remove() ? 'removed' : 'insufficient-inventory'
   if (!matchesCourseFileMetadata(key, metadata, candidate.file)) return 'insufficient-inventory'
   // Missing or damaged content does not authorize metadata deletion.
   await readCourseFile(directory, courseId, candidate.file)
