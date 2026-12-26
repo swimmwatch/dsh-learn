@@ -4,9 +4,8 @@ import { type RunnerChange, safeChangeFailureReason } from './change-contract.ts
 import { observeChange } from './change-observation.ts'
 import { runnerChangeState } from './change-state.ts'
 import type { ChangeState } from './change-state-codec.ts'
-const reason = safeChangeFailureReason(undefined)
-const interrupted = (c: RunnerChange): RunnerChange =>
-  c.state === 'running' ? { ...c, state: 'failed', step: null, reason } : c
+const failed = { state: 'failed', step: null, reason: safeChangeFailureReason(undefined) } as const
+const interrupted = (c: RunnerChange) => (c.state === 'running' ? { ...c, ...failed } : c)
 export const restoreRunnerState = async (home: string | undefined, installationId: string) => {
   if (home === undefined) return
   const file = runnerChangeState(home, installationId)
@@ -17,18 +16,20 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const changes = new Map(initial.changes.map((c) => [c.changeId, observeChange(interrupted(c))]))
   const evidence = { profiles: initial.profiles, proof: initial.proof }
   const staged = { ...evidence }
-  const current = () => Array.from(changes.values(), (item) => item.current())
   let pendingRunId = initial.pendingRunId
   let creating = pendingRunId ? initial.changes.find((c) => c.state === 'running') : undefined
   let pending = Promise.resolve<unknown>(undefined)
-  const save = (invalidate = false) => {
+  const save = (invalidate = false, terminal?: RunnerChange, publish?: () => void) => {
     if (invalidate) staged.proof = null
-    const trail = current().map((c) => (creating?.changeId === c.changeId ? creating : c)) // Keep the pending fence durable.
-    const next = { ...staged, changes: trail, ...(pendingRunId && { pendingRunId }) }
+    const held = terminal ?? creating
+    const next = { ...staged, ...(pendingRunId && { pendingRunId }) }
     pending = pending.then(async () => {
-      const snapshot = invalidate ? { ...next, ...evidence, proof: null } : next
+      const trail = Array.from(changes, ([id, c]) => (held?.changeId === id ? held : c.current()))
+      const profiles = invalidate ? evidence.profiles : next.profiles
+      const snapshot = { ...next, profiles, changes: trail }
       assert((await file.write(snapshot)) === 'confirmed', 'Runner state could not be saved')
-      return Object.assign(evidence, { profiles: snapshot.profiles, proof: snapshot.proof })
+      publish?.()
+      return Object.assign(evidence, { profiles, proof: next.proof })
     })
     void pending.catch(() => {})
     return pending
@@ -36,7 +37,6 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const stop = (changeId: string) => {
     const item = changes.get(changeId)
     const before = item?.current()
-    if (before?.request.kind.startsWith('remove-')) return before
     const after = item?.stop()
     if (before !== after) void save()
     return after

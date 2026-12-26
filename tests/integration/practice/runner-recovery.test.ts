@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempDisposable, writeFile } from 'node:fs/promises'
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -8,6 +8,20 @@ import { expect, test, vi } from 'vitest'
 
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
+
+const replacement = vi.hoisted(() => ({
+  inspect: undefined as ((snapshot: unknown) => void) | undefined,
+}))
+vi.mock(import('node:fs/promises'), async (original) => {
+  const fs = await original()
+  return {
+    ...fs,
+    async rename(source, target) {
+      if (replacement.inspect) replacement.inspect(JSON.parse(await fs.readFile(source, 'utf8')))
+      await fs.rename(source, target)
+    },
+  }
+})
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
 const retry = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7d'
@@ -329,11 +343,51 @@ test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', 
   expect(mutations.map((args) => args[1])).toEqual(mode === 'owned' ? ['inspect'] : [])
 })
 
+test.each([false, true])(
+  'persists removal and its facts together (unconfirmed: %s)',
+  async (unconfirmed) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    await seed(home.path, { profiles: [installedPython], proof: storedProof })
+    await using runner = await connect(home.path, { command: emptyDocker, launch: child })
+    const snapshots: unknown[] = []
+    replacement.inspect = (snapshot) => {
+      snapshots.push(snapshot)
+      if (unconfirmed && snapshots.length === 2) throw new Error('Unconfirmed replacement')
+    }
+    try {
+      const request = { ...install, kind: 'remove-profile' } as const
+      expect(await client.putChange(...runner.args, id, request)).toMatchObject({ status: 202 })
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, id)).toMatchObject(
+          unconfirmed
+            ? { status: 500, body: { error: { code: 'internal' } } }
+            : { status: 200, body: { state: 'finished' } },
+        )
+      })
+      const accepted = {
+        changes: [expect.objectContaining({ state: 'running' })],
+        profiles: [installedPython],
+      }
+      const finished = {
+        changes: [expect.objectContaining({ state: 'finished', step: null })],
+        profiles: [],
+      }
+      expect(snapshots).toEqual([
+        expect.objectContaining(accepted),
+        expect.objectContaining(finished),
+      ])
+      expect(
+        JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8')),
+      ).toMatchObject(unconfirmed ? accepted : finished)
+    } finally {
+      replacement.inspect = undefined
+    }
+  },
+)
+
 test('does not confirm remove-all after a dispatched unknown create without storage', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const create = vi.fn(async () => {
-    throw new Error('Unconfirmed create')
-  })
+  const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))
   const launch = () => {
     const process = child()
     queueMicrotask(() => process.emit('close', 0))
@@ -442,7 +496,7 @@ test('stopping an accepted proof before dispatch leaves no pending create', asyn
   await seed(home.path, { profiles: [installedPython] })
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<string>()
-  const create = vi.fn(async () => '')
+  const create = vi.fn(() => Promise.resolve(''))
   const docker = {
     command(args: string[]) {
       if (args[0] === 'create') return create()

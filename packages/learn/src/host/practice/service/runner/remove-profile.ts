@@ -1,4 +1,5 @@
 import type { RunnerChangeRequest } from './change-contract.ts'
+import type { reportRemoval } from './change-observation.ts'
 import { checkRunner } from './check-run.ts'
 import type { runDockerCheckCommand } from './docker-check-adapter.ts'
 import { dockerCheckCleanup } from './docker-check-cleanup.ts'
@@ -35,7 +36,7 @@ export const ownedCheckScope = (
   }
   const remove = async (
     request: Removal,
-    report: (step: 'removing', runs: []) => void,
+    report: ReturnType<typeof reportRemoval>,
     profiles: Map<string, RunnerProfile>,
   ): Promise<undefined> => {
     const keep = [...profiles.values()].filter(
@@ -53,8 +54,7 @@ export const ownedCheckScope = (
         // Existing check labels do not establish profile association. Keep both objects and facts.
         throw new Error('Unconfirmed Docker check profile association')
       }
-      recovery?.stage({ profiles: keep })
-      await recovery?.save()
+      await report.confirmRemoval(keep)
       profiles.clear()
       for (const profile of keep) profiles.set(profile.languageProfileId, profile)
     })

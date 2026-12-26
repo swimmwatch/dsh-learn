@@ -4,7 +4,7 @@ import {
   type RunnerChangeRequest,
   safeChangeFailureReason,
 } from './change-contract.ts'
-import { observeChange } from './change-observation.ts'
+import { observeChange, reportRemoval } from './change-observation.ts'
 import { PinnedDownloadError } from './pinned-download-error.ts'
 import type { RunnerRecovery } from './restore-runner-state.ts'
 export { pinnedDownloadError } from './pinned-download-error.ts'
@@ -15,7 +15,7 @@ const FIRST_STEP = {
   'remove-all': 'waiting-for-runs',
 } as const
 const START = { state: 'running' as const, controlRuns: [], reason: null }
-type Report = ReturnType<typeof observeChange>['report']
+type Report = ReturnType<typeof reportRemoval>
 type RunResult = Promise<void> | Promise<undefined | ReturnType<typeof safeChangeFailureReason>>
 type Run = (req: RunnerChangeRequest, signal: AbortSignal, report: Report) => RunResult
 export const coordinateChanges = (
@@ -41,7 +41,8 @@ export const coordinateChanges = (
       const observation = observeChange(change)
       changes.set(changeId, observation)
       activeId = changeId
-      const { signal, update, report } = observation
+      const { signal, update } = observation
+      const report = reportRemoval(observation, recovery)
       const execute = async () => {
         try {
           if (recovery) await recovery.save()
@@ -52,7 +53,7 @@ export const coordinateChanges = (
           const reason = error instanceof PinnedDownloadError ? error.reason : undefined
           update({ state: 'failed', step: null, reason: safeChangeFailureReason(reason) })
         } finally {
-          if (recovery) await recovery.save()
+          if (recovery && !report.removed()) await recovery.save()
           activeId = null
         }
       }

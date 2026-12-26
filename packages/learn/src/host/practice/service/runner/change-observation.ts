@@ -1,4 +1,6 @@
 import type { RunnerChange } from './change-contract.ts'
+import type { RunnerRecovery } from './restore-runner-state.ts'
+import type { RunnerProfile } from './status-contract.ts'
 
 type Runs = RunnerChange['controlRuns']
 const sameRuns = (left: Runs, right: Runs) =>
@@ -30,7 +32,7 @@ export const observeChange = (initial: RunnerChange) => {
       update({ step, controlRuns: structuredClone(controlRuns) })
     },
     stop() {
-      if (current.state === 'running' && current.step !== 'removing') {
+      if (current.state === 'running' && !current.request.kind.startsWith('remove-')) {
         update({ state: 'stopped', step: null })
         controller.abort()
       }
@@ -49,4 +51,19 @@ export const observeChange = (initial: RunnerChange) => {
       })
     },
   }
+}
+
+export const reportRemoval = (item: ReturnType<typeof observeChange>, recovery: RunnerRecovery) => {
+  let removed = false
+  const confirmRemoval = async (profiles: RunnerProfile[]) => {
+    const finished = { state: 'finished', step: null } as const
+    const publish = () => {
+      item.update(finished)
+      removed = true
+    }
+    recovery?.stage({ profiles })
+    if (recovery) await recovery.save(false, { ...item.current(), ...finished }, publish)
+    else publish()
+  }
+  return Object.assign(item.report, { confirmRemoval, removed: () => removed })
 }
