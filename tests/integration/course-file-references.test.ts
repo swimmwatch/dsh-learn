@@ -172,9 +172,18 @@ test('preserves files and records when current eligibility cannot be verified', 
     await rows.put(key, row(null))
     const malformed = { metadata: rows.get(key) }
     await expect(attempt({}, malformed)).resolves.toBe('unreadable-course-record')
-    await expect(attempt({ scope: () => [] }, malformed)).resolves.toBe('insufficient-inventory')
+    const proven = (metadata: unknown): Partial<RemovalProof> => ({
+      provenance: (target) =>
+        target.file === file && target.metadata === metadata ? 'interrupted' : undefined,
+    })
+    await expect(
+      attempt({ ...proven(malformed.metadata), scope: () => [] }, malformed),
+    ).resolves.toBe('insufficient-inventory')
     await rows.put(key, row({ ...file, byteSize: file.byteSize + 1 }))
-    await expect(attempt({}, { metadata: rows.get(key) })).resolves.toBe('insufficient-inventory')
+    const mismatched = { metadata: rows.get(key) }
+    await expect(attempt(proven(mismatched.metadata), mismatched)).resolves.toBe(
+      'insufficient-inventory',
+    )
     await expect(attempt()).resolves.toBe('insufficient-inventory')
     await rows.put(key, captured)
     await writeFile(path, 'z'.repeat(file.byteSize))
