@@ -134,6 +134,10 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 - The single full group review compared `ffec8576d4b95e3cadf44d46775743d2b9f9dfce` to `464d48aac8e58568666ac185ee819bdfa5b9ec6d`. Spec: five major; Standards: three major, two minor; no critical. Both original reviewers rechecked their findings at `8ae31c0`. Standards closed all major findings. The last Spec finding was closed by a coordinator check of only the relevant changes and live/restart/absence substituted IPC regressions at `3bb4160`; no new review cycle. Historical forecast/read-budget deviations are retained in 11, 12, 33 and 36 and do not change the test result.
 - Final `pnpm run check` on `acd5008a3301ccf888f21e8a2a91660235f227d3`: exit 0, 847 main tests, 31 offline helpers, 1355/1355 branches. Separate command/stdout/stderr/exit: `.local/task-runs/dsh-learn-roadmap-56/147-group7-final-THdoChRT/`. No real Docker, stand or learner execution. Unconfirmed creates or ownership remain fail-closed; Task 31 owns production admission.
 
+### Final review remainder: ordinary deadline attribution
+
+- The verified, unmerged correction `3c64c70239264038722753fcc8f01830072859c1` passed 1146 main tests, 31 offline helpers and 1701/1701 branches. D4 is accepted. [39](issues/39-ordinary-deadline-evidence.md) records the remaining D6 blocker, pinned native evidence and the exact boundary between a supported correction and a contract change. This publication carries documentation only; do not merge the candidate or start physical verification on the strength of the plan.
+
 ## Final review criterion: compatibility with Task 54
 
 - Decided by Dot: continue implementation without waiting for Task 54. Read-only references for this work: [AGENTS.md, Storage and operation mechanisms](https://github.com/swimmwatch/dsh-learn/blob/79701d9e51447af10bedd0961f7a08ebbbd804dc/AGENTS.md#L110-L117) and [Task 54 adaptation register](https://github.com/swimmwatch/dsh-learn/blob/e9803f63e6333522283051e766fd3da8bf2f8780/.scratch/dsh-learn-roadmap-54/map.md#L46-L73). Do not copy its code or edit its branch or worktree.
