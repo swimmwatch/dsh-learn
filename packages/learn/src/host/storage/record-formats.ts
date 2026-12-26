@@ -30,6 +30,27 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
 ])
+const courseIdKeyTables = new Set(['courses', 'last_places', 'learner_profiles'])
+const opaqueIdKeyTables = new Set(['diagnostics', 'set_aside_records', 'confirmations'])
+
+/**
+ * @param table The native table of a previously validated slot.
+ * @param key The previously validated native row key.
+ * @returns The encoded course scope, if the table's key includes one.
+ */
+export function courseAtNativeKey(table: string, key: string): string | undefined {
+  if (courseIdKeyTables.has(table)) return key
+  if (table === 'conversation_links' || compositeKeyFormats.has(table)) return key.split('/', 1)[0]
+}
+
+function isConversationLinkKey(key: string) {
+  const [courseId, sessionSlot, extra] = key.split('/')
+  return (
+    extra === undefined &&
+    recordId.safeParse(courseId).success &&
+    canonicalSessionSlot(sessionSlot ?? '')
+  )
+}
 
 /**
  * @param tables The tables registered in the native domain.
@@ -40,25 +61,9 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
 export function isNativeRowKey(tables: object, table: string, key: string): boolean {
   if (!Object.hasOwn(tables, table)) return false
   if (table === 'store_state') return key === profileKey
-  if (
-    [
-      'courses',
-      'last_places',
-      'diagnostics',
-      'set_aside_records',
-      'learner_profiles',
-      'confirmations',
-    ].includes(table)
-  )
+  if (courseIdKeyTables.has(table) || opaqueIdKeyTables.has(table))
     return recordId.safeParse(key).success
-  if (table === 'conversation_links') {
-    const [courseId, sessionSlot, extra] = key.split('/')
-    return (
-      extra === undefined &&
-      recordId.safeParse(courseId).success &&
-      canonicalSessionSlot(sessionSlot ?? '')
-    )
-  }
+  if (table === 'conversation_links') return isConversationLinkKey(key)
   const parts = key.split('/')
   const formats = compositeKeyFormats.get(table)
   if (formats?.length !== parts.length) return false

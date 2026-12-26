@@ -16,6 +16,11 @@ export interface RecordContract<T> {
   parse: (key: string, data: unknown) => T | undefined
   ownerOf: (data: T) => string
   ownerFromKey?: (key: string) => string | undefined
+  verifyOwner?: (
+    key: string,
+    raw: unknown,
+    envelope: z.output<typeof envelopeSchema> | undefined,
+  ) => boolean
   translations?: ReadonlyMap<number, (data: unknown) => unknown>
 }
 
@@ -40,6 +45,23 @@ function translate<T>(envelope: { v: number; data: unknown }, contract: RecordCo
   return data
 }
 
+function classifyEnvelope<T>(
+  key: string,
+  envelope: z.output<typeof envelopeSchema>,
+  contract: RecordContract<T>,
+  keyOwner: string | undefined,
+): OccupiedRecord<T> {
+  const { owner, v } = envelope
+  if (v > contract.version)
+    return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
+  const data = contract.parse(key, translate(envelope, contract))
+  if (data === undefined) return { kind: 'unreadable', owner, problem: 'damaged' }
+  if (contract.ownerOf(data) !== owner) {
+    return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
+  }
+  return { kind: 'readable', owner, data }
+}
+
 /**
  * Classify one occupied key without rewriting the native row.
  * @param key The occupied key.
@@ -53,17 +75,12 @@ export function classifyRecord<T>(
   contract: RecordContract<T>,
 ): OccupiedRecord<T> {
   const parsed = envelopeSchema.safeParse(raw)
+  if (contract.verifyOwner?.(key, raw, parsed.data) === false) {
+    return { kind: 'unreadable', owner: null, problem: 'damaged' }
+  }
   const keyOwner = contract.ownerFromKey?.(key)
   if (!parsed.success || (contract.ownerFromKey && keyOwner !== parsed.data.owner)) {
     return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
   }
-  const { owner, v } = parsed.data
-  if (v > contract.version)
-    return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
-  const data = contract.parse(key, translate(parsed.data, contract))
-  if (data === undefined) return { kind: 'unreadable', owner, problem: 'damaged' }
-  if (contract.ownerOf(data) !== owner) {
-    return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
-  }
-  return { kind: 'readable', owner, data }
+  return classifyEnvelope(key, parsed.data, contract, keyOwner)
 }

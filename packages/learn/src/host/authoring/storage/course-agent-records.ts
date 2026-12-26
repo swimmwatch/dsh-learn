@@ -6,7 +6,7 @@ import {
   temporaryCourseFileName,
 } from '../../storage/course-file-names.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
-import { envelopeSchema, type RecordContract } from '../../storage/record-envelope.ts'
+import type { RecordContract } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 
@@ -15,6 +15,52 @@ export { conversationLinkKey } from '../../storage/record-formats.ts'
 const LINK_TABLE = 'conversation_links'
 const PROFILE_TABLE = 'learner_profiles'
 const CONFIRMATION_TABLE = 'confirmations'
+type AgentTable = typeof LINK_TABLE | typeof PROFILE_TABLE | typeof CONFIRMATION_TABLE
+type Store = { table(name: AgentTable): { entries(): Iterable<[string, unknown]> } }
+
+const validKey = (table: AgentTable, key: string) =>
+  formats.isNativeRowKey(nativeDomain.tables, table, key)
+const ownValue = (raw: unknown, key: string): unknown =>
+  Object.getOwnPropertyDescriptor(raw ?? {}, key)?.value
+
+function agreesWithCourseAddress(table: AgentTable, key: string, courseId: string, data: unknown) {
+  const statedCourse = ownValue(data, 'courseId')
+  if (statedCourse !== undefined && statedCourse !== courseId) return false
+  if (table !== LINK_TABLE) return true
+  const sessionId = ownValue(data, 'sessionId')
+  return (
+    sessionId === undefined ||
+    (typeof sessionId === 'string' && key === formats.conversationLinkKey(courseId, sessionId))
+  )
+}
+
+function courseOwnership(
+  table: typeof LINK_TABLE | typeof PROFILE_TABLE,
+): Pick<RecordContract<unknown>, 'ownerFromKey' | 'verifyOwner'> {
+  const ownerFromKey = (key: string) =>
+    validKey(table, key) ? formats.courseAtNativeKey(table, key) : undefined
+  return {
+    ownerFromKey,
+    verifyOwner(key, raw, envelope) {
+      const owner = ownerFromKey(key)
+      if (owner === undefined) return false
+      if (!envelope) {
+        const statedOwner = ownValue(raw, 'owner')
+        return (
+          (statedOwner === undefined || statedOwner === owner) &&
+          agreesWithCourseAddress(table, key, owner, ownValue(raw, 'data'))
+        )
+      }
+      // Future data is opaque, but its stable owner must still agree with the address.
+      return (
+        envelope.owner === owner &&
+        (envelope.v > nativeDomain.tables[table].recordVersion ||
+          agreesWithCourseAddress(table, key, owner, envelope.data))
+      )
+    },
+  }
+}
+
 const linkIdentity = z.object({ courseId: formats.recordId, sessionId: formats.recordSessionId })
 const link = z.strictObject({ ...linkIdentity.shape, linkedAt: formats.recordTimestamp })
 
@@ -32,14 +78,8 @@ export const conversationLinkContract = {
   version: nativeDomain.tables[LINK_TABLE].recordVersion,
   parse: parseConversationLinkRecord,
   ownerOf: ({ courseId }) => courseId,
+  ...courseOwnership(LINK_TABLE),
 } satisfies RecordContract<z.infer<typeof link>>
-
-const linkOwnerAt = (key: string, data: unknown) => {
-  const row = linkIdentity.safeParse(data).data
-  return row && key === formats.conversationLinkKey(row.courseId, row.sessionId)
-    ? row.courseId
-    : null
-}
 
 const contextFact = z.enum([
   'age',
@@ -91,6 +131,7 @@ export const learnerProfileContract = {
   version: nativeDomain.tables[PROFILE_TABLE].recordVersion,
   parse: parseLearnerProfileRecord,
   ownerOf: ({ courseId }) => courseId,
+  ...courseOwnership(PROFILE_TABLE),
 } satisfies RecordContract<z.infer<typeof profile>>
 
 const rowEvidence = z
@@ -174,9 +215,12 @@ const confirmation = z.strictObject({
 function validDamagedBasis(basis: DamagedDeletionBasis, courseId: string, confirmationId: string) {
   return (
     basis.courseId === courseId &&
-    basis.inventory.rows.every(
-      ({ table, key }) => table !== CONFIRMATION_TABLE || key !== confirmationId,
-    )
+    basis.inventory.rows.every(({ table, key }) => {
+      if (table === CONFIRMATION_TABLE && key === confirmationId) return false
+      const addressedCourse = formats.courseAtNativeKey(table, key)
+      // Opaque identifiers prove no ownership here. Exact row/file proof is separate.
+      return addressedCourse === undefined || addressedCourse === courseId
+    })
   )
 }
 
@@ -208,47 +252,15 @@ export const confirmationContract = {
   version: nativeDomain.tables[CONFIRMATION_TABLE].recordVersion,
   parse: parseConfirmationRecord,
   ownerOf: ({ courseId }) => courseId,
-} satisfies RecordContract<z.infer<typeof confirmation>>
-
-const ownerAt = {
-  [LINK_TABLE]: linkOwnerAt,
-  [PROFILE_TABLE]: (key: string, data: unknown) =>
-    profileIdentity.safeParse(data).data?.courseId === key ? key : null,
-  [CONFIRMATION_TABLE]: (key: string, data: unknown) => {
+  verifyOwner(key, _raw, envelope) {
+    if (!envelope) return true // A confirmation key alone cannot identify its owner.
+    const { owner, v, data } = envelope
+    if (v > nativeDomain.tables[CONFIRMATION_TABLE].recordVersion)
+      return owner === '' || formats.recordId.safeParse(owner).success
     const identity = confirmationIdentity.safeParse(data).data
-    return identity?.confirmationId === key ? (identity.courseId ?? '') : null
+    return identity?.confirmationId === key && (identity.courseId ?? '') === owner
   },
-}
-type AgentTable = keyof typeof ownerAt
-type Store = { table(name: AgentTable): { entries(): Iterable<[string, unknown]> } }
-
-const futureOwnerAt = (table: AgentTable, key: string, owner: string) => {
-  // Confirmation IDs do not encode a course; trust only the stable envelope's scope.
-  if (table === CONFIRMATION_TABLE)
-    return owner === '' || formats.recordId.safeParse(owner).success ? owner : null
-  return key.split('/', 1)[0]
-}
-
-function verifiedAgentRows(store: Store, table: AgentTable) {
-  return {
-    *entries(): Iterable<[string, unknown]> {
-      for (const [key, raw] of store.table(table).entries()) {
-        const envelope = envelopeSchema.safeParse(raw).data
-        if (!envelope || !formats.isNativeRowKey(nativeDomain.tables, table, key)) {
-          yield [key, null]
-          continue
-        }
-        // A key alone never assigns an owner. Future data is opaque, but retains its
-        // stable envelope owner when the complete address agrees.
-        const owner =
-          envelope.v > nativeDomain.tables[table].recordVersion
-            ? futureOwnerAt(table, key, envelope.owner)
-            : ownerAt[table](key, envelope.data)
-        yield [key, owner === envelope.owner ? raw : null]
-      }
-    },
-  }
-}
+} satisfies RecordContract<z.infer<typeof confirmation>>
 
 /**
  * @param store The existing Learn domain or its classified-reader test substitute.
@@ -256,24 +268,11 @@ function verifiedAgentRows(store: Store, table: AgentTable) {
  * @returns Snapshots retaining unreadable rows and distinguishing course and profile scope.
  */
 export function bindCourseAgentRecords(store: Store, report: RecordDiagnosticSink) {
+  const bind = <T>(table: AgentTable, contract: RecordContract<T>) =>
+    createRecordReader(table, store.table(table), contract, report, (key) => validKey(table, key))
   return {
-    conversationLinks: createRecordReader(
-      LINK_TABLE,
-      verifiedAgentRows(store, LINK_TABLE),
-      conversationLinkContract,
-      report,
-    ),
-    learnerProfiles: createRecordReader(
-      PROFILE_TABLE,
-      verifiedAgentRows(store, PROFILE_TABLE),
-      learnerProfileContract,
-      report,
-    ),
-    confirmations: createRecordReader(
-      CONFIRMATION_TABLE,
-      verifiedAgentRows(store, CONFIRMATION_TABLE),
-      confirmationContract,
-      report,
-    ),
+    conversationLinks: bind(LINK_TABLE, conversationLinkContract),
+    learnerProfiles: bind(PROFILE_TABLE, learnerProfileContract),
+    confirmations: bind(CONFIRMATION_TABLE, confirmationContract),
   }
 }

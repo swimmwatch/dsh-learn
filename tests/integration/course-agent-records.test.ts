@@ -101,6 +101,15 @@ test('round-trips scoped course agent records through acknowledged native writes
     await expect(
       writer.write({
         table: 'conversation_links',
+        key: `${courseId}/YgB`,
+        courseId,
+        value: { v: 1, owner: courseId, data: link },
+        contract: conversationLinkContract,
+      }),
+    ).rejects.toThrow('Invalid course record write')
+    await expect(
+      writer.write({
+        table: 'conversation_links',
         key,
         courseId,
         value: { v: 1, owner: courseId, data: link },
@@ -164,6 +173,7 @@ test('preserves future versions and holds misaddressed rows outside course owner
   const futureKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YQAvAGIA'
   const miskey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgA'
   const alias = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgB'
+  const invalidKey = '/synthetic/private/course.sqlite'
   const futureCourse = 'a37c98b0-f49d-4c86-9062-9fd8b6bdf69b'
   const conflictingScope = 'de8fa8cb-b03d-43b6-9e55-bf2643a6c798'
   const profileAnswer = '90f6c465-2349-4bb5-8ac6-e8d40180ba26'
@@ -173,6 +183,7 @@ test('preserves future versions and holds misaddressed rows outside course owner
       [futureKey, future],
       [miskey, envelope(link)],
       [alias, future],
+      [invalidKey, envelope(link)],
       [courseId, future],
       [`${futureKey}/suffix`, envelope(link)],
     ]),
@@ -201,6 +212,7 @@ test('preserves future versions and holds misaddressed rows outside course owner
   const unknownOwner = { kind: 'unreadable', owner: null, problem: 'damaged' }
   expect(conversationLinks.read(miskey)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read(alias)).toStrictEqual(unknownOwner)
+  expect(conversationLinks.read(invalidKey)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read(courseId)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read(`${futureKey}/suffix`)).toStrictEqual(unknownOwner)
   expect(conversationLinks.read('absent')).toStrictEqual({ kind: 'missing' })
@@ -233,10 +245,8 @@ test('preserves future versions and holds misaddressed rows outside course owner
     ],
   ])
   expect(confirmationScope.unreadableProfileRecords).toStrictEqual([
-    confirmation.confirmationId,
     declined.confirmationId,
     conflictingScope,
-    profileAnswer,
   ])
   expect(confirmationScope.records).toContainEqual([
     futureCourse,
@@ -250,7 +260,85 @@ test('preserves future versions and holds misaddressed rows outside course owner
     key: futureKey,
     problem: 'newer-version',
   })
+  expect(diagnostics).toContainEqual({
+    table: 'conversation_links',
+    key: '[invalid-key]',
+    problem: 'damaged',
+  })
+  expect(JSON.stringify(diagnostics)).not.toContain(invalidKey)
   expect(rows).toStrictEqual(before)
+})
+
+test('uses canonical addresses to scope unreadable rows without blocking unrelated courses', () => {
+  const linkKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YQAvAGIA'
+  const unreadableDataKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgA'
+  const partialLinkKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YwA'
+  const profileAnswer = envelope(
+    { confirmationId: confirmation.confirmationId, courseId: null },
+    '',
+  )
+  const rows = {
+    conversation_links: new Map<string, unknown>([
+      [linkKey, null],
+      [unreadableDataKey, envelope(null)],
+      [partialLinkKey, { data: { courseId, sessionId: 'c' } }],
+    ]),
+    learner_profiles: new Map([[courseId, { v: 'damaged', owner: courseId }]]),
+    confirmations: new Map([[confirmation.confirmationId, profileAnswer]]),
+  }
+  const { conversationLinks, learnerProfiles, confirmations } = bindCourseAgentRecords(
+    { table: (name) => rows[name] },
+    noReport,
+  )
+  const fence = createGenerationFence({ kind: 'current' })
+  const forCourse = (id: string) =>
+    [conversationLinks, learnerProfiles, confirmations].map((r) => r.course(id))
+  const courseDamage = { kind: 'unreadable', problem: 'damaged', owner: courseId }
+
+  expect(conversationLinks.read(linkKey)).toStrictEqual(courseDamage)
+  expect(conversationLinks.read(unreadableDataKey)).toStrictEqual(courseDamage)
+  expect(conversationLinks.read(partialLinkKey)).toStrictEqual(courseDamage)
+  expect(learnerProfiles.read(courseId)).toStrictEqual(courseDamage)
+  expect(confirmations.course('').records).toStrictEqual([
+    [confirmation.confirmationId, { ...courseDamage, owner: '' }],
+  ])
+  expect(fence.cleanupBlock(forCourse(''))).toBe('unreadable-course-record')
+  expect(fence.cleanupBlock(forCourse(courseId))).toBe('unreadable-course-record')
+  expect(fence.cleanupBlock(forCourse(otherCourse))).toBeUndefined()
+  expect(fence.canMutate(true, otherCourse, forCourse(otherCourse))).toBe(true)
+})
+
+test('does not recover a course owner when a damaged envelope contradicts its address', () => {
+  const linkKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YQAvAGIA'
+  const anotherLink = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgA'
+  const wrongOwner = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YwA'
+  const wrongSlot = '93e371c6-5518-4d58-bf62-3b3667e2a41f/ZAA'
+  const rows = {
+    conversation_links: new Map<string, unknown>([
+      [linkKey, { data: { courseId: otherCourse } }],
+      [anotherLink, { data: { sessionId: 'a/b' } }],
+      [wrongOwner, envelope({}, otherCourse, 2)],
+      [wrongSlot, { data: { sessionId: 7 } }],
+    ]),
+    learner_profiles: new Map<string, unknown>([
+      [courseId, { v: 'damaged', owner: otherCourse }],
+      [otherCourse, { v: 1, owner: 7 }],
+    ]),
+    confirmations: new Map([[confirmation.confirmationId, null]]),
+  }
+  const { conversationLinks, learnerProfiles, confirmations } = bindCourseAgentRecords(
+    { table: (name) => rows[name] },
+    noReport,
+  )
+  const unknownOwner = { kind: 'unreadable', problem: 'damaged', owner: null }
+
+  expect(conversationLinks.read(linkKey)).toStrictEqual(unknownOwner)
+  expect(conversationLinks.read(anotherLink)).toStrictEqual(unknownOwner)
+  expect(conversationLinks.read(wrongOwner)).toStrictEqual(unknownOwner)
+  expect(conversationLinks.read(wrongSlot)).toStrictEqual(unknownOwner)
+  expect(learnerProfiles.read(courseId)).toStrictEqual(unknownOwner)
+  expect(learnerProfiles.read(otherCourse)).toStrictEqual(unknownOwner)
+  expect(confirmations.read(confirmation.confirmationId)).toStrictEqual(unknownOwner)
 })
 
 test('rejects derived link fields and incomplete or surplus learner facts', () => {
@@ -296,6 +384,17 @@ test('does not recognize an unmatched or ambiguous answer as a supported confirm
     }),
   ).toBeUndefined()
   const { basis } = damagedDecision.subject
+  const opaque = { table: 'diagnostics', key: otherCourse, checksum }
+  const withOpaqueAddress = {
+    ...damagedDecision,
+    subject: {
+      ...damagedDecision.subject,
+      basis: { ...basis, inventory: { ...basis.inventory, rows: [opaque] } },
+    },
+  }
+  expect(parseConfirmationRecord(damagedDecision.confirmationId, withOpaqueAddress)).toStrictEqual(
+    withOpaqueAddress,
+  )
   for (const inventory of [
     { ...basis.inventory, rows: [{ table: 'store_state', key: 'profile', checksum }] },
     {
@@ -303,7 +402,17 @@ test('does not recognize an unmatched or ambiguous answer as a supported confirm
       rows: [{ table: 'confirmations', key: damagedDecision.confirmationId, checksum }],
     },
     { ...basis.inventory, rows: [...basis.inventory.rows, ...basis.inventory.rows] },
+    { ...basis.inventory, rows: [{ table: 'learner_profiles', key: otherCourse, checksum }] },
+    { ...basis.inventory, rows: [{ table: 'plan_versions', key: `${otherCourse}/1`, checksum }] },
+    {
+      ...basis.inventory,
+      rows: [{ table: 'conversation_links', key: `${otherCourse}/YgA`, checksum }],
+    },
     { ...basis.inventory, files: [{ fileId, name: '../other.blob', checksum }] },
+    {
+      ...basis.inventory,
+      files: [{ fileId, name: `course-files/${otherCourse}/${fileId}.blob`, checksum }],
+    },
   ]) {
     const subject = { ...damagedDecision.subject, basis: { ...basis, inventory } }
     expect(

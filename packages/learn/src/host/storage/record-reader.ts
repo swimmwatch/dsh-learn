@@ -20,7 +20,7 @@ export type RecordDiagnosticSink = (diagnostic: RecordDiagnostic) => void
  * @param rows.entries Gets its occupied keys and raw values.
  * @param contract The injected table-specific record contract.
  * @param report The sink for diagnostics containing only metadata.
- * @param validKey For tables whose key proves format, but not ownership.
+ * @param validKey Validates a native address before classification and reporting.
  * @returns Key and course reads over this snapshot.
  */
 export function createRecordReader<T>(
@@ -31,13 +31,16 @@ export function createRecordReader<T>(
   validKey?: (key: string) => boolean,
 ) {
   const records = new Map<string, OccupiedRecord<T>>()
+  const unknownOwnerKeys: string[] = []
   for (const [key, raw] of rows.entries()) {
-    const record: OccupiedRecord<T> =
-      validKey?.(key) === false
-        ? { kind: 'unreadable', owner: null, problem: 'damaged' }
-        : classifyRecord(key, raw, contract)
+    const invalidKey = validKey?.(key) === false
+    const record: OccupiedRecord<T> = invalidKey
+      ? { kind: 'unreadable', owner: null, problem: 'damaged' }
+      : classifyRecord(key, raw, contract)
+    const diagnosticKey = invalidKey ? '[invalid-key]' : key
     records.set(key, record)
-    if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
+    if (record.owner === null) unknownOwnerKeys.push(diagnosticKey)
+    if (record.kind === 'unreadable') report({ table, key: diagnosticKey, problem: record.problem })
   }
   return {
     entries() {
@@ -54,12 +57,11 @@ export function createRecordReader<T>(
     },
     course(courseId: string) {
       const courseRecords: [string, OccupiedRecord<T>][] = []
-      const unreadableProfileRecords: string[] = []
       for (const [key, record] of records) {
-        if (!record.owner) unreadableProfileRecords.push(key)
-        else if (record.owner.split('/', 1)[0] === courseId) courseRecords.push([key, record])
+        if (record.owner?.split('/', 1)[0] === courseId) courseRecords.push([key, record])
       }
-      return { table, records: courseRecords, unreadableProfileRecords }
+      // The empty owner is profile scope, not an unknown owner that blocks every course.
+      return { table, records: courseRecords, unreadableProfileRecords: [...unknownOwnerKeys] }
     },
   }
 }
