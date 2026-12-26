@@ -28,6 +28,18 @@ export type StoreGeneration =
   | { kind: 'missing' | 'unreadable' }
 
 /**
+ * @param raw The current native profile row.
+ * @returns The generation without writing a stamp.
+ */
+export function readStoreGeneration(raw: unknown): StoreGeneration {
+  const row = classifyRecord(profileKey, raw, contract)
+  if (row.kind === 'unreadable') return { kind: raw === undefined ? 'missing' : 'unreadable' }
+  const { generation, pluginVersion } = row.data
+  if (generation > storeGeneration) return { kind: 'newer', pluginVersion }
+  return { kind: generation === storeGeneration ? 'current' : 'unreadable' }
+}
+
+/**
  * Establish the fence after native open and before enabling product writes.
  * @param rows The native store_state table.
  * @param metadata The version and timestamp used if a stamp is written.

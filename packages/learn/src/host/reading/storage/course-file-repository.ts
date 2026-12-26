@@ -9,7 +9,7 @@ import { parseCourseFileRecord } from './course-file-record.ts'
 const table = 'course_files'
 type CourseFileRecord = NonNullable<ReturnType<typeof parseCourseFileRecord>>
 
-const courseFileContract: RecordContract<CourseFileRecord> = {
+export const courseFileContract: RecordContract<CourseFileRecord> = {
   version: nativeDomain.tables[table].recordVersion,
   parse: parseCourseFileRecord,
   ownerOf: ({ courseId }) => courseId,
