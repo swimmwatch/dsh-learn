@@ -17,6 +17,7 @@ function fixture() {
   const writes: string[] = []
   const queue = new CourseWriteQueue()
   const repository: CoursePublication = {
+    available: () => true,
     eligible: () => true,
     read: (id) => ({
       changeNumber: numbers.get(id) ?? 0,
@@ -70,6 +71,51 @@ test('serializes one course, checks a fresh basis, and does not block another co
     'change:math:2',
     'course:math:2',
   ])
+})
+
+test('uses the admitted identity, basis, title and metadata while the caller mutates its request', async () => {
+  const { repository, writes, queue } = fixture()
+  const held = Promise.withResolvers<undefined>()
+  const blocker = queue.within('math', () => held.promise)
+  const changed: unknown[] = []
+  const titles: string[] = []
+  const notices: string[] = []
+  const write = repository.writeChange.bind(repository)
+  const read = repository.read.bind(repository)
+  repository.writeChange = (input, number, signal) => {
+    changed.push({ ...input })
+    return write(input, number, signal)
+  }
+  repository.read = (id) => {
+    const course = read(id)
+    if (!course) return
+    return {
+      ...course,
+      writeTitle(title, number, signal) {
+        titles.push(title)
+        return course.writeTitle(title, number, signal)
+      },
+    }
+  }
+  const service = new ChangeCourse(repository, queue, (id, number) => {
+    notices.push(`${id}/${String(number)}`)
+  })
+  const input = { ...request, expectedBasis: 0 }
+  const pending = service.rename(input)
+  Object.assign(input, {
+    courseId: 'other',
+    title: 'Algebra',
+    expectedBasis: 99,
+    sessionId: 'other-session',
+    createdAt: '2026-03-04T00:00:00.000Z',
+  })
+  held.resolve(undefined)
+  await blocker
+  await expect(pending).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+  expect(changed).toEqual([{ ...request, expectedBasis: 0 }])
+  expect(titles).toEqual(['Geometry'])
+  expect(writes).toEqual(['change:math:1', 'course:math:1'])
+  expect(notices).toEqual(['math/1'])
 })
 
 test('cancels a queued request and stops between acknowledged writes', async () => {
@@ -135,6 +181,40 @@ test('waits for the deciding acknowledgement on disposal and releases before not
   await expect(queued).resolves.toEqual({ kind: 'cancelled' })
   await expect(service.rename(request)).resolves.toEqual({ kind: 'cancelled' })
   expect(notices).toEqual([1])
+})
+
+test('refuses a known unavailable store before admission and rechecks after waiting', async () => {
+  const { repository, writes, queue } = fixture()
+  let available = false
+  repository.available = () => available
+  const admits: string[] = []
+  const reads: string[] = []
+  const read = repository.read.bind(repository)
+  repository.read = (id) => {
+    reads.push(id)
+    return read(id)
+  }
+  const scope = {
+    within<T>(id: string, work: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) {
+      admits.push(id)
+      return queue.within(id, work, signal)
+    },
+  }
+  const service = new ChangeCourse(repository, scope, () => {})
+  await expect(service.rename(request)).resolves.toEqual({ kind: 'unavailable' })
+  expect(admits).toEqual([])
+
+  const held = Promise.withResolvers<undefined>()
+  const blocker = queue.within('math', () => held.promise)
+  available = true
+  const pending = service.rename(request)
+  expect(admits).toEqual(['math'])
+  available = false
+  held.resolve(undefined)
+  await blocker
+  await expect(pending).resolves.toEqual({ kind: 'unavailable' })
+  expect(reads).toEqual([])
+  expect(writes).toEqual([])
 })
 
 test('refuses unsafe state and releases after an ordinary write failure', async () => {

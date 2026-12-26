@@ -94,7 +94,7 @@ function publication(store: Store, mayChange = true) {
     bindCourseRecords(store, ignore).course(id),
     bindCourseChanges(store, ignore).course(id),
   ])
-  return createCoursePublication(writer, { canChangeCourse: () => mayChange })
+  return createCoursePublication(writer, { canChangeCourse: () => mayChange }, () => true)
 }
 
 test('publishes the deciding course after its change and keeps history on SQLite reopen', async ({

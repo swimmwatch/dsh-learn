@@ -10,11 +10,19 @@ export class ChangeCourse {
 
   constructor(repository: CoursePublication, queue: CourseScope, announce: Announcement) {
     this.rename = async (input, signal) => {
-      if (!input.title.trim()) return { kind: 'invalid-title' }
-      const { courseId } = input
+      const { courseId, title, createdAt, sessionId, expectedBasis } = input
+      if (!title.trim()) return { kind: 'invalid-title' }
+      if (!repository.available()) return { kind: 'unavailable' }
+      const admitted = {
+        courseId,
+        title,
+        createdAt,
+        sessionId,
+        ...(expectedBasis === undefined ? {} : { expectedBasis }),
+      }
       const result = await queue.within(
         courseId,
-        (active) => publish(repository, input, active),
+        (active) => publish(repository, admitted, active),
         signal,
       )
       if (result?.kind === 'confirmed') {
@@ -52,6 +60,7 @@ async function publish(
 }
 
 function readEligibleCourse(repository: CoursePublication, courseId: string) {
+  if (!repository.available()) return
   const course = repository.read(courseId)
   if (course && course.state !== 'deleting' && repository.eligible(courseId)) return course
 }

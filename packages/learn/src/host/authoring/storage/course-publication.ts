@@ -8,25 +8,25 @@ import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
 import { changeKey, renameChange } from './course-rename-records.ts'
 
-type Writer = ReturnType<typeof createRecordWriter>
-const version = nativeDomain.tables.courses.recordVersion
 const contract = {
-  version,
+  version: nativeDomain.tables.courses.recordVersion,
   parse: parseCourseRecord,
   ownerOf: (course: { courseId: string }) => course.courseId,
 }
 
 /**
- * Connect metadata publication to an open, generation-fenced store.
  * @param writer The guarded writer for this store opening.
  * @param eligibility The existing recovery gate for course changes.
- * @returns The native port used only under the course's write queue.
+ * @param available Whether the store is currently available for admission.
+ * @returns The native port for admission and queued publication.
  */
 export function createCoursePublication(
-  writer: Writer,
+  writer: ReturnType<typeof createRecordWriter>,
   eligibility: CourseChangeEligibility,
+  available: () => boolean,
 ): CoursePublication {
   return {
+    available,
     read(courseId) {
       if (!recordId.safeParse(courseId).success) return
       const raw = writer.read('courses', courseId)
@@ -43,7 +43,7 @@ export function createCoursePublication(
             key: courseId,
             courseId,
             value: {
-              v: version,
+              v: contract.version,
               owner: courseId,
               data: { ...course, title, changeNumber: number },
             },

@@ -7,6 +7,7 @@ export interface RenameCourse {
 }
 
 export interface CoursePublication {
+  available(): boolean
   eligible(courseId: string): boolean
   read(courseId: string):
     | {
