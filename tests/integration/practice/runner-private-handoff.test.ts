@@ -69,6 +69,20 @@ test.skipIf(windows)('preserves replacements and unrelated contents', async () =
   expect((await stat(directory)).isDirectory()).toBe(true)
 })
 
+test('prepares and idempotently releases an owned Unix address without binding', async () => {
+  // Use a short relative home so address selection is independent of CI's temp path.
+  await using home = await mkdtempDisposable('rh-')
+  await mkdir(join(home.path, 'unrelated'))
+  await using socket = await prepareRunnerSocket(home.path, 'linux')
+  const directory = dirname(socket.path)
+  expect(dirname(directory)).toBe(home.path)
+  expect(await readdir(directory)).toEqual([])
+  await socket[Symbol.asyncDispose]()
+  await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' })
+  await socket[Symbol.asyncDispose]()
+  expect(await readdir(home.path)).toEqual(['unrelated'])
+})
+
 test('preserves the Windows pipe address without creating a Unix fallback', async () => {
   await using pipe = await prepareRunnerSocket(longHome, 'win32', longHome)
   expect(pipe.path).toMatch(/^\\\\\.\\pipe\\dsh-learn-[\w-]{8}$/u)
