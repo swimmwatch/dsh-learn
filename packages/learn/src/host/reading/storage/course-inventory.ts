@@ -1,0 +1,44 @@
+import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
+import type { RecordContract } from '../../storage/record-envelope.ts'
+import { isNativeRowKey } from '../../storage/record-formats.ts'
+import { createRecordReader } from '../../storage/record-reader.ts'
+import { parseModuleCompositionRecord } from './composition-record.ts'
+import { parseCourseFileRecord } from './course-file-record.ts'
+import { parseStepContentRecord } from './step-content-record.ts'
+
+const courseParsers = {
+  compositions: parseModuleCompositionRecord,
+  step_contents: parseStepContentRecord,
+  course_files: parseCourseFileRecord,
+} as const
+
+type CourseTable = keyof typeof courseParsers
+type Report = Parameters<typeof createRecordReader>[3]
+type CourseOwned = { courseId: string; stepId?: string }
+
+function courseContract(table: CourseTable): RecordContract<CourseOwned> {
+  return {
+    version: nativeDomain.tables[table].recordVersion,
+    parse: courseParsers[table],
+    ownerOf: ({ courseId, stepId }) => (stepId === undefined ? courseId : `${courseId}/${stepId}`),
+    ownerFromKey(key: string) {
+      if (isNativeRowKey(nativeDomain.tables, table, key))
+        return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
+      return undefined
+    },
+  }
+}
+
+/**
+ * @param store The open Learn domain.
+ * @param report The sink for classified lesson data.
+ * @returns The readers for Reading's course metadata and content.
+ */
+export function bindReadingCourseRecords(
+  store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
+  report: Report,
+) {
+  return (Object.keys(courseParsers) as CourseTable[]).map((table) =>
+    createRecordReader(table, store.table(table), courseContract(table), report),
+  )
+}

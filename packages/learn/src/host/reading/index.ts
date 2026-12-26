@@ -1,0 +1,35 @@
+import { LastPlaceService } from './service/last-place.ts'
+import { createReadingWriter } from './storage/course-writer.ts'
+import { createLastPlaceRepository } from './storage/last-place-repository.ts'
+import { createLastPlaceTransactions } from './storage/last-place-write.ts'
+
+export { bindReadingCourseRecords } from './storage/course-inventory.ts'
+
+/**
+ * @param store The open Learn domain.
+ * @param generation The established profile generation.
+ * @param logger The private metadata-only log sink.
+ * @param snapshots The course inventory bound by Host composition.
+ * @returns The internal reading workflow for this opening.
+ */
+export function createReading(
+  store: Parameters<typeof createReadingWriter>[0],
+  generation: Parameters<typeof createReadingWriter>[1],
+  logger: Required<Parameters<typeof createLastPlaceTransactions>>[1] & {
+    warn(format: string, metadata: object): void
+  },
+  snapshots: Parameters<typeof createReadingWriter>[3],
+): LastPlaceService {
+  const { writer, report, requiredVersion } = createReadingWriter(
+    store,
+    generation,
+    (detail) => {
+      logger.warn('Private store %o', detail)
+    },
+    snapshots,
+  )
+  return new LastPlaceService(
+    createLastPlaceRepository(store, report, requiredVersion),
+    createLastPlaceTransactions(writer, logger),
+  )
+}

@@ -85,6 +85,8 @@ codegraph sync .
 - Use small pure functions for MapReduce, filtering and data transformation, with explicit inputs/outputs and immutable results. Keep I/O and mutable business state outside them; a pure transformation needs no class without a business responsibility.
 - Keep vendor identity, wire protocol, authentication, capabilities and billing/access mode separate. Subscription versus API billing does not determine protocol; use explicit metadata and verified contracts rather than model-name heuristics.
 - Reuse host facilities at the smallest integration boundary. Preserve existing behavior, native tools and history. Document and test extension points without promising unimplemented APIs, login flows or hosted tools.
+- Explain why in comments when the code cannot. Name complex or reused expressions and multi-stage callbacks without changing evaluation order, count or lifetime. Keep short expressions inline and leave state with its owner; reuse alone does not justify a singleton.
+- Before adding a mechanism, check existing project behavior, the standard library, the public DSH SDK and current dependencies. Justify a new dependency by its actual use, maintenance, adoption, licence and transitive size. When changing source shape, imports or gates, follow [Linting and formatting](docs/LINTING.md) rather than adding a parallel check or compressing code to fit a limit.
 
 ## Code boundaries
 
@@ -104,6 +106,15 @@ codegraph sync .
 ## Model and protocol integrations
 
 Before implementing or changing providers, request construction, model catalogs, conversation replay or credentials, read [Integration contracts](docs/INTEGRATIONS.md). It defines request/session identity, capability validation, cache invalidation, host ownership and diagnostic boundaries.
+
+## Storage and operation mechanisms
+
+- When changing storage, Gateway inputs, dispatch, recovery or the checks for these boundaries, start with the [adaptation register](.scratch/dsh-learn-roadmap-54/map.md#adaptation-register). Follow the linked mechanism owner; leave deferred work to its task. Read [Architecture](docs/ARCHITECTURE.md#folder-map-and-imports) for owner, import and dependency direction, and [Integration contracts](docs/INTEGRATIONS.md#credentials-files-and-diagnostics) before adding request diagnostics.
+- When opening a store, keep the profile lock and readiness in common Host storage; Host composition only wires native adapters. Use validated config and release acquired resources in reverse order. Services take typed repository ports, not raw database handles. Validate persisted records strictly without coercion and preserve unreadable or newer records. Before cleanup or a schema change, check the generation fence: unknown generation forbids cleanup or stamping; bump generation for a new table, record kind or preservation reason.
+- For a durable operation with a deciding record, follow the [native write scope](docs/ARCHITECTURE.md#native-write-scopes) for cancellation, acknowledgement and unknown outcomes. Use the adaptation register's owners for post-confirmation events, ordered publication and recovery.
+- When adding Gateway Forms (first in roadmap Tasks 05/12), keep transport DTOs separate from persisted schemas. In contrast to the pinned Forms reference, native Gateway silently drops surplus object fields before invoking the handler; keep that contract, without a strict replacement decoder. A string `limit` fails transport decoding as `gateway/input-invalid`; a numeric `limit: 0` fails the operation rule as `dsh-learn/invalid-input`. Validate typed service input before repository calls or writes, distinguish omitted, null and invalid where the contract does, and report typed field or nonfield errors with paths where specified.
+- When listing or filtering (Task 05), use typed allowlisted input, service-owned scope and the repository snapshot, with stable order and the canonical response. Extract pure typed predicates only on demonstrated reuse. Use the owning task's lifecycle for operation context (Task 17 preparation; Task 60 queue and recovery).
+- When testing these boundaries, link requirements to named cases: typed fake ports for service behavior, temporary stores for repository behavior, and native composition for adapter behavior. Assert independent reason/code/path literals where the contract defines them. Keep import rules in existing tooling and coverage gates in [Linting and formatting](docs/LINTING.md). Use owned fixtures and keep sanitized full stdout, stderr and actual exit status separately for first failures and reruns.
 
 ## Agent skills
 

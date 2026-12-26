@@ -1,0 +1,94 @@
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
+
+import ts from 'typescript'
+import { expect, test } from 'vitest'
+
+import { cleanupReasons } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import {
+  generationHistory,
+  managedFilePlacements,
+  storeGeneration,
+} from '../../packages/learn/src/host/storage/generation-history.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+
+function recordShape(checker: ts.TypeChecker, type: ts.Type): string {
+  if (type.isUnion()) {
+    const variants = type.types.map((part) => recordShape(checker, part)).sort()
+    return `(${variants.join('|')})`
+  }
+  if (!(type.flags & ts.TypeFlags.Object)) return checker.typeToString(type)
+  const element = checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+  if (element) return `array(${recordShape(checker, element)})`
+  const fields = type.getProperties().map((property) => {
+    const name = JSON.stringify(property.name)
+    const optional = property.flags & ts.SymbolFlags.Optional ? '?' : ''
+    const shape = recordShape(checker, checker.getTypeOfSymbol(property))
+    return `${name}${optional}:${shape}`
+  })
+  return `{${fields.sort().join(',')}}`
+}
+
+// Discover the public parsers of strict feature records, not the native raw JSON descriptors.
+function liveRecordShapes() {
+  const host = resolve('packages/learn/src/host')
+  const files = ts.sys.readDirectory(host, ['.ts'], undefined, ['*/storage/*.ts'])
+  const program = ts.createProgram(files, {
+    module: ts.ModuleKind.NodeNext,
+    strict: true,
+    lib: ['lib.es2024.d.ts'],
+    types: [],
+  })
+  const checker = program.getTypeChecker()
+  const shapes = new Set<string>()
+  for (const file of files) {
+    const source = program.getSourceFile(file)
+    const owner = source && checker.getSymbolAtLocation(source)
+    if (!owner) throw new Error(`Missing strict storage module: ${file}`)
+    for (const parser of checker.getExportsOfModule(owner)) {
+      if (!/^parse\w+Record$/.test(parser.name)) continue
+      for (const signature of checker.getTypeOfSymbol(parser).getCallSignatures()) {
+        const shape = recordShape(checker, signature.getReturnType())
+        shapes.add(`${parser.name}:${shape}`)
+      }
+    }
+  }
+  return [...shapes].sort()
+}
+
+test('requires a new generation for a change to the live storage inventory', () => {
+  const entries = Object.entries(nativeDomain.tables)
+  const tables = entries.map(([name, spec]) => [name, spec.recordVersion] as const)
+  expect(generationHistory.at(-1)).toStrictEqual({
+    generation: storeGeneration,
+    tables: Object.fromEntries(tables),
+    filePlacements: managedFilePlacements,
+    retentionReasons: Object.values(cleanupReasons),
+  })
+})
+
+test('requires a new generation when a strict persisted record shape changes', () => {
+  // Append a digest for the new generation; keep the published digests unchanged.
+  const published = new Map([
+    [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
+  ])
+  expect([...published.keys()]).toStrictEqual(generationHistory.map(({ generation }) => generation))
+  const digest = createHash('sha256').update(JSON.stringify(liveRecordShapes())).digest('hex')
+  expect(digest, 'Strict record shapes changed: publish a new storage generation').toBe(
+    published.get(storeGeneration),
+  )
+})
+
+test('keeps published generation entries append-only', () => {
+  expect(
+    generationHistory.every(
+      ({ generation }, i) => generation > (generationHistory[i - 1]?.generation ?? 0),
+    ),
+  ).toBe(true)
+  const digests = generationHistory.map((entry) =>
+    createHash('sha256').update(JSON.stringify(entry)).digest('hex'),
+  )
+  expect(digests).toStrictEqual([
+    '2844d65a9d2e8b91f2483771a48023ecb63cf0bd1b342ee2853ec2d590c95d14',
+  ])
+})
