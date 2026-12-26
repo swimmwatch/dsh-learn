@@ -34,3 +34,9 @@ Whole-Task correction A — self-check:
 | D6 and COURSE-87: do not unlink a replacement or the only owned copy | `course-file-placement.ts`: retire only the original inode when both canonical names still agree; failed retirement does not affect a durable reference | `host-service.test.ts`: `retires only the paired staging name and keeps a failed retirement readable` |
 
 Generation is unchanged: both placements and the paired interrupted-file proof already exist. The fix extends their lifetime; it adds no file location, row kind, table or preservation reason.
+
+Step 7 CI correction — self-check:
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D2/T3 and COURSE-38/87: reject a missing or replaced locked ancestor before staging; write no bytes if the course root changes after open | `owned-directory-chain.ts`, `owned-course-path.ts`, and `staged-course-bytes.ts` are unchanged. Fixtures substitute the directory observation, not the guard or write. | [Host service tests](../../../tests/integration/host-service.test.ts) exercise a missing store, replaced store/profile, and replacement before the first byte without renaming directories that contain open files. The staged file stays empty, sentinels stay intact, and real pre-open replacement and junction tests are retained. |

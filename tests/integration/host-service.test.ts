@@ -4,6 +4,7 @@ import {
   appendFileSync,
   fstatSync,
   fsync,
+  lstatSync,
   openSync,
   read,
   renameSync,
@@ -1412,32 +1413,61 @@ test.each(stagingFaults)(
     }),
 )
 
-test.each(['missing store', 'replaced course root'])(
+async function observeDirectoryChange(
+  path: string,
+  replacement: string | undefined,
+  run: (change: () => void) => Promise<void>,
+) {
+  // Windows may refuse to move a directory containing an open lock or staging file.
+  const { lstatSync: actual } = await vi.importActual<typeof import('node:fs')>('node:fs')
+  const observed = replacement === undefined ? undefined : actual(replacement, { bigint: true })
+  let changed = false
+  await vi.mocked(lstatSync).withImplementation(
+    (candidate, options) =>
+      changed && candidate === path && options?.bigint ? observed : actual(candidate, options),
+    () =>
+      run(() => {
+        changed = true
+      }),
+  )
+}
+
+test.each(['missing store', 'replaced course root'] as const)(
   'does not open a temporary file with a %s before the open',
   (fault) =>
     withLockedCourseFiles(async (storeDirectory, home) => {
       const store = storeDirectory.path
       const root = join(store, 'course-files')
-      const detached = join(home, 'detached')
       const replacement = join(home, 'replacement')
       await mkdir(join(replacement, courseId), { recursive: true })
       await writeFile(join(replacement, courseId, 'sentinel'), 'keep')
-      const replace = (path: string) => {
-        renameSync(path, detached)
-        renameSync(replacement, path)
+      const stage = async () => {
+        vi.mocked(openSync).mockClear()
+        await expect(
+          stageCourseFile(
+            storeDirectory,
+            courseId,
+            Readable.from([Buffer.from('abc')]),
+            fileDisplay,
+          ),
+        ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+        expect(openSync).not.toHaveBeenCalled()
       }
-      if (fault === 'missing store') await rename(store, detached)
-      if (fault === 'replaced course root') {
+      if (fault === 'missing store') {
+        const before = await readdir(store)
+        await observeDirectoryChange(store, undefined, async (change) => {
+          change()
+          await stage()
+        })
+        await expect(readdir(store)).resolves.toEqual(before)
+      } else {
         vi.mocked(randomUUID).mockImplementationOnce(() => {
-          replace(root)
+          renameSync(root, join(home, 'detached'))
+          renameSync(replacement, root)
           return randomUUID()
         })
+        await stage()
       }
-      vi.mocked(openSync).mockClear()
-      await expect(
-        stageCourseFile(storeDirectory, courseId, Readable.from([Buffer.from('abc')]), fileDisplay),
-      ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
-      expect(openSync).not.toHaveBeenCalled()
       const sentinelDir = join(fault === 'missing store' ? replacement : root, courseId)
       await expect(readdir(sentinelDir)).resolves.toEqual(['sentinel'])
       await expect(readFile(join(sentinelDir, 'sentinel'), 'utf8')).resolves.toBe('keep')
@@ -1448,19 +1478,24 @@ test.each(['store', 'profile'])(
   'rejects a replaced locked %s before creating course paths',
   (ancestor) =>
     withLockedCourseFiles(async (storeDirectory, home) => {
-      const profile = join(home, 'profiles', 'fixture')
-      const store = join(profile, 'dsh-learn')
-      const detached = join(home, 'detached')
-      const replaced = ancestor === 'store' ? store : profile
-      await rename(replaced, detached)
-      await mkdir(replaced)
-      if (ancestor === 'profile') await rename(join(detached, 'dsh-learn'), store)
+      const store = storeDirectory.path
+      const replaced = ancestor === 'store' ? store : dirname(store)
+      const replacement = join(home, 'replacement')
+      await mkdir(replacement)
       const sentinel = join(store, 'sentinel')
       await writeFile(sentinel, 'keep')
       const before = await readdir(store)
-      await expect(
-        stageCourseFile(storeDirectory, courseId, Readable.from([Buffer.from('abc')]), fileDisplay),
-      ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+      await observeDirectoryChange(replaced, replacement, async (change) => {
+        change()
+        await expect(
+          stageCourseFile(
+            storeDirectory,
+            courseId,
+            Readable.from([Buffer.from('abc')]),
+            fileDisplay,
+          ),
+        ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+      })
       await expect(readdir(store)).resolves.toEqual(before)
       await expect(readFile(sentinel, 'utf8')).resolves.toBe('keep')
     }),
@@ -1468,26 +1503,33 @@ test.each(['store', 'profile'])(
 
 test('does not write the first bytes after the course root is replaced', () =>
   withLockedCourseFiles(async (storeDirectory, home) => {
-    const root = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files')
-    const detached = join(home, 'detached')
+    const root = join(storeDirectory.path, 'course-files')
     const foreign = join(home, 'foreign')
     await mkdir(join(foreign, courseId), { recursive: true })
     const sentinel = join(foreign, courseId, 'sentinel')
     await writeFile(sentinel, 'keep')
-    async function* replaceBeforeFirstByte() {
-      await rename(root, detached)
-      await symlink(foreign, root, 'junction')
-      yield Buffer.from('must not be written')
-    }
-    vi.mocked(openSync).mockClear()
-    const staging = stageCourseFile(storeDirectory, courseId, replaceBeforeFirstByte(), fileDisplay)
-    expect(openSync).toHaveBeenCalledTimes(1)
-    await expect(staging).rejects.toMatchObject({
-      outcome: { kind: 'write-failed', reason: 'backend-error' },
+    await observeDirectoryChange(root, foreign, async (change) => {
+      function* replaceBeforeFirstByte() {
+        change()
+        yield Buffer.from('must not be written')
+      }
+      vi.mocked(openSync).mockClear()
+      const staging = stageCourseFile(
+        storeDirectory,
+        courseId,
+        Readable.from(replaceBeforeFirstByte()),
+        fileDisplay,
+      )
+      expect(openSync).toHaveBeenCalledTimes(1)
+      await expect(staging).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason: 'backend-error' },
+      })
     })
-    const [temporary] = await readdir(join(detached, courseId))
+    const staged = await readdir(join(root, courseId))
+    expect(staged).toHaveLength(1)
+    const [temporary] = staged
     assert(temporary && temporary.endsWith('.tmp'))
-    await expect(readFile(join(detached, courseId, temporary), 'utf8')).resolves.toBe('')
+    await expect(readFile(join(root, courseId, temporary), 'utf8')).resolves.toBe('')
     await expect(readdir(join(foreign, courseId))).resolves.toEqual(['sentinel'])
     await expect(readFile(sentinel, 'utf8')).resolves.toBe('keep')
   }))

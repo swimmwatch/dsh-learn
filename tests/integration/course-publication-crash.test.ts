@@ -1,5 +1,5 @@
 import { fork } from 'node:child_process'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -96,8 +96,9 @@ function history(store: Store) {
 
 for (const stage of stages) {
   test(`recovers the exact course view after stopping at ${stage}`, async ({ onTestFinished }) => {
-    const home = await mkdtemp(join(tmpdir(), 'dsh-learn-crash-'))
-    onTestFinished(() => rm(home, { recursive: true, force: true }))
+    const root = await mkdtemp(join(tmpdir(), 'dsh-learn-crash-'))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const home = join(root, 'home')
     await initializeProfile(home)
     let prior: unknown
     await withCrashProfile(home, async (store, publish) => {
@@ -108,7 +109,9 @@ for (const stage of stages) {
       prior = history(store)
     })
     const published = await readdir(files(home))
-    await stopWriter(home, stage)
+    const writerHome = stage === 'file' ? join(root, 'alias') : home
+    if (stage === 'file') await symlink(home, writerHome, 'junction')
+    await stopWriter(writerHome, stage)
     await withCrashProfile(home, async (store) => {
       const { data } = envelopeSchema.parse(store.table('courses').get(courseId))
       const course = parseCourseRecord(courseId, data)

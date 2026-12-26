@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 
 import { courseId, files, publication, withCrashProfile } from './course-crash-profile.ts'
 
 const [, , home, stage] = process.argv
 assert.ok(home && stage)
-const folder = files(home)
 const marker = join(home, 'checkpoint')
 function reached(checkpoint: string): never {
   fs.writeFileSync(marker, checkpoint)
@@ -17,10 +16,14 @@ function reached(checkpoint: string): never {
 }
 
 if (stage === 'file') {
+  // The host resolves the profile path before writing; the writer's argument may name an alias.
+  const folder = fs.realpathSync.native(files(home))
   const link = fs.linkSync.bind(fs)
   fs.linkSync = (source, target) => {
     link(source, target)
-    if (typeof target === 'string' && dirname(target) === folder) reached('file')
+    if (typeof target !== 'string') return
+    const targetFolder = fs.realpathSync.native(dirname(target))
+    if (relative(folder, targetFolder) === '') reached('file')
   }
 }
 syncBuiltinESMExports()

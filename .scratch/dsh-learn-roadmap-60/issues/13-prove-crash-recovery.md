@@ -26,3 +26,9 @@
 ## Comments
 
 - 2026-12-26 (UTC) — Resolved with exact `567f195e74508aa4a69459a78a9429f5fe8ae27b` and its saved Linux-only evidence above. The two approved checkpoints suffice with existing recovery tests. Integrated `458ff3eb41dbae26fd1262db3bce3d468a1baff8` only adapts the crash fixture's input shape to `preparedModules`; no scenario or assertion changed. Earlier focused red and lint failures remain separate from the passing reruns. No new stops at close. See the [Group 7 outcome](../map.md#group-7-outcome).
+
+Step 7 CI correction — self-check:
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| T2/T5, COURSE-44 and COURSE-89–90: stop after file finalization and reopen the complete former view; no added kill case | [Writer fixture](../../../tests/fixtures/storage/course-writer-child.ts) matches the canonical destination directory after the real link returns. Product code is unchanged. | [Crash recovery](../../../tests/integration/course-publication-crash.test.ts): `recovers the exact course view after stopping at file` passes an aliased home to the existing writer; the raw comparison reproduced the CI failure on Linux. Other checkpoints and assertions are unchanged. |
