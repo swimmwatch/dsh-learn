@@ -378,6 +378,31 @@ test.each([
   },
 )
 
+test('blocks a different image after named first-proof failure and retries proof on the same pin', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const { docker, steps, info } = proofDocker('contrary', false)
+  await using runner = await connect(home.path, docker)
+  const fail = async (
+    changeId: string,
+    request: typeof install | { kind: 'install-profile'; languageProfileId: 'typescript-r1' },
+  ) => {
+    await client.putChange(...runner.args, changeId, request)
+    expect(await client.getChange(...runner.args, changeId, 1_000)).toMatchObject({
+      body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
+    })
+  }
+  await fail(id, install)
+  const other = { ...install, languageProfileId: 'typescript-r1' } as const
+  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bb', other)
+  expect(steps).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
+  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bc', install)
+  expect(steps.filter((step) => step === 'boundary')).toHaveLength(2)
+  info.version = '29.2.0'
+  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bd', other)
+  expect(steps.filter((step) => step === 'pull')).toHaveLength(3)
+  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+})
+
 async function checkControl(stopped: boolean) {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const { docker, steps, info, control, removed } = proofDocker('observed', false, stopped)

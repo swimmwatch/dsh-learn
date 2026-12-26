@@ -1,6 +1,7 @@
 import { coordinateChanges } from './change-coordinator.ts'
 import { shippedProfileIds as ids } from './check-profile-scope.ts'
 import { qualifyProfile as qualify } from './profile-controls.ts'
+import { firstProofGate } from './first-proof-gate.ts'
 import { prove } from './profile-proof.ts'
 import { isRemoval, type ownedCheckScope } from './remove-profile.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
@@ -15,8 +16,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
-  const mayReplace = (renew: boolean, id: string, reason?: string) =>
-    !renew && (!reason || !recovery || !profiles.has(id))
+  const gate = firstProofGate()
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
     if (req.kind === 'verify' && ![...profiles.values()].some((p) => p.state === 'ready'))
@@ -38,6 +38,8 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     const assertCurrent = fence(version, arch, signal)
     const confirm = () => readEngine().then(assertCurrent)
     const renew = request.kind === 'verify'
+    const blocked = gate.blocked(selected, renew)
+    if (blocked) return blocked
     if (!renew) await pull(pin, signal).then(confirm)
     const { language, imageDigest, architecture, emulated, limits } = pin
     const id = ids[language]
@@ -46,12 +48,13 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
       report('verifying-isolation', [])
       return prove(runner, language, signal)
     })
-    if (typeof proof === 'string') return proof
+    if (typeof proof === 'string') return gate.reject(selected, renew, proof, confirm)
+    gate.clear()
     const reason = renew ? undefined : await qualify(runner, language, id, signal, report, confirm)
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
-    if (mayReplace(renew, id, reason))
+    if (!renew && (!reason || !recovery || !profiles.has(id)))
       profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })
