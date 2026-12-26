@@ -163,6 +163,22 @@ test('round-trips scoped course agent records through acknowledged native writes
         { kind: 'readable', owner: courseId, data },
       ]),
     )
+
+    // Neither of these course-only tables can prove scope from an empty envelope owner.
+    const diagnostic = envelope(null, '')
+    const setAside = envelope({ future: true }, '', 3)
+    await reopened.table('diagnostics').put(fileId, diagnostic)
+    await reopened.table('set_aside_records').put(fileId, setAside)
+    const { scope } = inspectPublicationInventory(reopened).course(otherCourse)
+    for (const table of ['diagnostics', 'set_aside_records']) {
+      expect(scope.find((entry) => entry.table === table)?.unreadableProfileRecords).toStrictEqual([
+        fileId,
+      ])
+    }
+    expect(fence.canMutate(true, otherCourse, scope)).toBe(false)
+    expect(fence.cleanupBlock(scope)).toBe('unknown-ownership')
+    expect(reopened.table('diagnostics').get(fileId)).toStrictEqual(diagnostic)
+    expect(reopened.table('set_aside_records').get(fileId)).toStrictEqual(setAside)
     await reopened.close()
   })
 })
@@ -273,6 +289,7 @@ test('uses canonical addresses to scope unreadable rows without blocking unrelat
   const linkKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YQAvAGIA'
   const unreadableDataKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YgA'
   const partialLinkKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/YwA'
+  const agreesKey = '93e371c6-5518-4d58-bf62-3b3667e2a41f/ZAA'
   const profileAnswer = envelope(
     { confirmationId: confirmation.confirmationId, courseId: null },
     '',
@@ -281,9 +298,10 @@ test('uses canonical addresses to scope unreadable rows without blocking unrelat
     conversation_links: new Map<string, unknown>([
       [linkKey, null],
       [unreadableDataKey, envelope(null)],
-      [partialLinkKey, { data: { courseId, sessionId: 'c' } }],
+      [partialLinkKey, { owner: 'not-a-native-owner', data: { courseId, sessionId: 'c' } }],
+      [agreesKey, { owner: courseId }],
     ]),
-    learner_profiles: new Map([[courseId, { v: 'damaged', owner: courseId }]]),
+    learner_profiles: new Map([[courseId, { v: 1, owner: 7 }]]),
     confirmations: new Map([[confirmation.confirmationId, profileAnswer]]),
   }
   const { conversationLinks, learnerProfiles, confirmations } = bindCourseAgentRecords(
@@ -298,6 +316,7 @@ test('uses canonical addresses to scope unreadable rows without blocking unrelat
   expect(conversationLinks.read(linkKey)).toStrictEqual(courseDamage)
   expect(conversationLinks.read(unreadableDataKey)).toStrictEqual(courseDamage)
   expect(conversationLinks.read(partialLinkKey)).toStrictEqual(courseDamage)
+  expect(conversationLinks.read(agreesKey)).toStrictEqual(courseDamage)
   expect(learnerProfiles.read(courseId)).toStrictEqual(courseDamage)
   expect(confirmations.course('').records).toStrictEqual([
     [confirmation.confirmationId, { ...courseDamage, owner: '' }],
@@ -315,14 +334,14 @@ test('does not recover a course owner when a damaged envelope contradicts its ad
   const wrongSlot = '93e371c6-5518-4d58-bf62-3b3667e2a41f/ZAA'
   const rows = {
     conversation_links: new Map<string, unknown>([
-      [linkKey, { data: { courseId: otherCourse } }],
+      [linkKey, { owner: 7, data: { courseId: otherCourse } }],
       [anotherLink, { data: { sessionId: 'a/b' } }],
       [wrongOwner, envelope({}, otherCourse, 2)],
       [wrongSlot, { data: { sessionId: 7 } }],
     ]),
     learner_profiles: new Map<string, unknown>([
       [courseId, { v: 'damaged', owner: otherCourse }],
-      [otherCourse, { v: 1, owner: 7 }],
+      [otherCourse, { v: 'damaged', owner: '' }],
     ]),
     confirmations: new Map([[confirmation.confirmationId, null]]),
   }

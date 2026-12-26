@@ -51,3 +51,12 @@
 | D6, ADR 0001 and Persistence 108: reject a damaged basis that explicitly addresses another course, including encoded course-addressed rows or an out-of-scope file path; acceptance of an opaque key does not establish ownership or permit cleanup | `course-agent-records.ts`: `validDamagedBasis`, `fileEvidence`; `record-formats.ts`: `courseAtNativeKey` | `does not recognize an unmatched or ambiguous answer as a supported confirmation`; native round-trip control |
 
 Group 1 evidence is in `.local/task-runs/dsh-learn-roadmap-13/group-1-fixes/` (stdout, stderr and status separately). The first aggregate stopped on JSDoc and complexity. The second passed all tests but missed four branches. The scoped fixtures now cover malformed write addresses, a contradictory envelope owner, an unreadable payload and an ordinary compact write response without changing any floor or timeout.
+
+2026-12-26 UTC — Targeted recheck corrections; no schema or generation change.
+
+| Rule | Code | Regression |
+| --- | --- | --- |
+| Persistence 29, 34–36/64–68: an empty owner on an opaque key is profile ownership only where the record contract permits it. Unproved owners in course-only diagnostics or preservation rows still fence unrelated courses, including newer rows | `record-envelope.ts`: `classifyEnvelope`, `allowsProfileOwner`; `course-agent-records.ts`: opt-in for confirmations with `verifyOwner` | `course-agent-records.test.ts`: `round-trips scoped course agent records through acknowledged native writes` checks both course-only tables and the unrelated course fence; `preserves future versions and holds misaddressed rows outside course ownership` preserves the known profile case |
+| Persistence 34–36: an invalid owner representation is not a contrary ownership claim. Recover the exact canonical scope only for course-addressed tables without a valid contradictory owner or misaddressed payload | `course-agent-records.ts`: `courseOwnership` checks the same `recordOwnerSchema` used by the envelope | `uses canonical addresses to scope unreadable rows without blocking unrelated courses`; `does not recover a course owner when a damaged envelope contradicts its address` |
+
+The focused red run reproduced both findings. The first focused rerun also found a downgrade fixture using a profile-owned `courses` row as its readable control; the fixture now uses a canonical course slot and owner, preserving its compatible-read and byte-preservation assertions. Receipts are prefixed `recheck-` in the same evidence directory.

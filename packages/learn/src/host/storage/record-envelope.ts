@@ -3,11 +3,12 @@ import { z } from 'zod'
 import { recordId, recordVersion } from './record-formats.ts'
 
 const ownerParts = z.array(recordId).min(1).max(2)
+export const recordOwnerSchema = z
+  .string()
+  .refine((owner) => owner === '' || ownerParts.safeParse(owner.split('/')).success)
 export const envelopeSchema = z.strictObject({
   v: recordVersion,
-  owner: z
-    .string()
-    .refine((owner) => owner === '' || ownerParts.safeParse(owner.split('/')).success),
+  owner: recordOwnerSchema,
   data: z.unknown().refine((value) => value !== undefined),
 })
 
@@ -16,6 +17,8 @@ export interface RecordContract<T> {
   parse: (key: string, data: unknown) => T | undefined
   ownerOf: (data: T) => string
   ownerFromKey?: (key: string) => string | undefined
+  /** Opaque keys may carry a profile owner only where the table's contract permits it. */
+  allowsProfileOwner?: true
   verifyOwner?: (
     key: string,
     raw: unknown,
@@ -51,7 +54,9 @@ function classifyEnvelope<T>(
   contract: RecordContract<T>,
   keyOwner: string | undefined,
 ): OccupiedRecord<T> {
-  const { owner, v } = envelope
+  const { v } = envelope
+  const owner =
+    envelope.owner === '' && keyOwner !== '' && !contract.allowsProfileOwner ? null : envelope.owner
   if (v > contract.version)
     return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
   const data = contract.parse(key, translate(envelope, contract))

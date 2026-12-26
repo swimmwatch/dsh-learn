@@ -60,7 +60,7 @@ export function createRecordReader<T>(
       for (const [key, record] of records) {
         if (record.owner?.split('/', 1)[0] === courseId) courseRecords.push([key, record])
       }
-      // The empty owner is profile scope, not an unknown owner that blocks every course.
+      // Classification keeps an empty owner only for tables that establish profile scope.
       return { table, records: courseRecords, unreadableProfileRecords: [...unknownOwnerKeys] }
     },
   }

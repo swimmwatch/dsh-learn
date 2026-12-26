@@ -6,7 +6,7 @@ import {
   temporaryCourseFileName,
 } from '../../storage/course-file-names.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
-import type { RecordContract } from '../../storage/record-envelope.ts'
+import { type RecordContract, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 
@@ -45,7 +45,7 @@ function courseOwnership(
       const owner = ownerFromKey(key)
       if (owner === undefined) return false
       if (!envelope) {
-        const statedOwner = ownValue(raw, 'owner')
+        const statedOwner = recordOwnerSchema.safeParse(ownValue(raw, 'owner')).data
         return (
           (statedOwner === undefined || statedOwner === owner) &&
           agreesWithCourseAddress(table, key, owner, ownValue(raw, 'data'))
@@ -252,6 +252,7 @@ export const confirmationContract = {
   version: nativeDomain.tables[CONFIRMATION_TABLE].recordVersion,
   parse: parseConfirmationRecord,
   ownerOf: ({ courseId }) => courseId,
+  allowsProfileOwner: true,
   verifyOwner(key, _raw, envelope) {
     if (!envelope) return true // A confirmation key alone cannot identify its owner.
     const { owner, v, data } = envelope
