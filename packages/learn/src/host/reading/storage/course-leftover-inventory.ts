@@ -9,6 +9,7 @@ import {
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { existingChild, identityAt, sameIdentity } from '../../storage/owned-directory-chain.ts'
 import { recordId } from '../../storage/record-formats.ts'
+import { inspectLocalLeftover, listCourseFiles } from './course-leftover-traversal.ts'
 
 /**
  * @param directory Proof from the existing profile lock.
@@ -22,14 +23,15 @@ export function* captureCourseLeftoverFiles(
   try {
     const root = existingChild(directory, ROOT_NAME)
     for (const courseId of readdirSync(root.path).filter((id) => recordId.safeParse(id).success)) {
-      if (!known(courseId)) continue
-      const folder = existingChild(root, courseId)
-      for (const name of readdirSync(folder.path)) {
+      const listing = listCourseFiles(root, courseId, known)
+      if (!listing) continue
+      const { folder, names } = listing
+      for (const name of names) {
         const fileId = temporaryCourseFileId(name)
         if (!fileId) continue
         const path = join(folder.path, name)
         const final = join(folder.path, finalCourseFileName(fileId))
-        const initial = identityAt(path)
+        const initial = inspectLocalLeftover(root, () => identityAt(path))
         if (!initial?.isFile()) continue
         const provenance = () => {
           folder.verify()
@@ -42,7 +44,7 @@ export function* captureCourseLeftoverFiles(
           accessSync(path, constants.R_OK)
           return interrupted ? 'interrupted' : 'temporary'
         }
-        if (!provenance()) continue
+        if (!inspectLocalLeftover(root, provenance)) continue
         yield {
           file: { courseId, fileId },
           metadata: undefined,

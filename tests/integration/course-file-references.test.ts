@@ -124,6 +124,32 @@ async function fixture(
   })
 }
 
+test('captures independent leftovers when one course lookup fails', (context) =>
+  fixture(context, async ({ directory }) => {
+    const folder = (id: string) => join(directory.path, 'course-files', id)
+    const temporary = (id: string) => join(folder(id), `${stepId}.tmp`)
+    for (const id of [courseId, stepId]) {
+      await mkdir(folder(id), { recursive: true })
+      await writeFile(temporary(id), id)
+    }
+
+    let unavailable: string | undefined
+    const candidates = [
+      ...captureCourseLeftoverFiles(directory, (id) => {
+        if (unavailable === undefined) {
+          unavailable = id
+          throw new Error('Course lookup failed')
+        }
+        return true
+      }),
+    ]
+
+    assert(unavailable)
+    const independent = unavailable === courseId ? stepId : courseId
+    expect(candidates.map(({ file }) => file)).toEqual([{ courseId: independent, fileId: stepId }])
+    await expect(readFile(temporary(unavailable), 'utf8')).resolves.toBe(unavailable)
+  }))
+
 test('preserves both staged names when the retained directory fails the final removal check', (context) =>
   fixture(context, async ({ directory, inventory, proof }) => {
     const root = join(directory.path, 'course-files')

@@ -1,3 +1,4 @@
+import { hasStoredCourse } from '../../library/index.ts'
 import { courseFileCleanupBlock } from '../../storage/course-file-references.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { Assemble } from '../../storage/private-store.ts'
@@ -16,7 +17,7 @@ export const bindCourseLeftovers =
   ): NonNullable<ReturnType<Assemble>['steps'][6]> =>
   (eligibility) => {
     const inventory = { tables: nativeDomain.tables, table: store.table.bind(store) }
-    const known = (id: string) => Boolean(store.table('courses').get(id))
+    const known = (id: string) => hasStoredCourse(store, id)
     const jobs: (() => Promise<unknown>)[] = []
     for (const candidate of captureCourseLeftoverFiles(directory, known)) {
       const { courseId, fileId } = candidate.file
@@ -32,14 +33,21 @@ export const bindCourseLeftovers =
         provenance: candidate.provenance,
       }
       const entry = { fileId, key: courseFileKey(courseId, fileId), metadata: undefined }
-      if (!courseFileCleanupBlock(inventory, entry, proof))
-        jobs.push(() =>
+      let blocked: ReturnType<typeof courseFileCleanupBlock>
+      try {
+        blocked = courseFileCleanupBlock(inventory, entry, proof)
+      } catch {
+        // An unavailable candidate has no proof for removal.
+        continue
+      }
+      if (!blocked)
+        jobs.push(async () =>
           queue.within(courseId, () =>
             removeCourseLeftover(inventory, directory, candidate, proof),
           ),
         )
     }
     return Promise.resolve(async () => {
-      for (const remove of jobs) await remove()
+      for (const remove of jobs) await remove().catch(() => undefined)
     })
   }
