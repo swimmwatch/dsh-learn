@@ -3,6 +3,7 @@
  * contracts of DSH 0.3.0-rc.4 (`dsh-client-locale`) and dsh-better-sidebar 0.36.0
  * (`TabDescriptor`); only the members this plugin uses are declared.
  */
+import type { CourseListPage, ListCoursesRequest, WatchChangesRequest } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
 
 export type Translate = (key: string) => string
@@ -19,15 +20,63 @@ interface TabDescriptor {
   title: () => string
   description: () => string
   single: boolean
-  component: () => ReactNode
+  component: (props: { visible: boolean }) => ReactNode
 }
 
-export interface BetterSidebarService {
+interface BetterSidebarService {
   registerTab: (descriptor: TabDescriptor) => () => void
 }
 
-export interface ClientContext {
-  effect: (create: () => () => void) => void
+interface PanelContext {
+  effect: (create: () => () => void | Promise<void>) => void
   locale: LocaleService
   betterSidebar: BetterSidebarService
+}
+
+export type ListReply =
+  | { readonly ok: true; readonly value: CourseListPage }
+  | { readonly ok: false; readonly error: { readonly code: string } }
+
+export interface LibraryRemote {
+  listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
+  watchChanges: (request: WatchChangesRequest, signal: AbortSignal) => AsyncIterable<unknown>
+}
+
+interface StreamItem {
+  readonly value: unknown
+  readonly generation: number
+  readonly signal: AbortSignal
+  accept(): void
+}
+
+interface StreamOptions {
+  readonly name: string
+  open(signal: AbortSignal): AsyncIterable<unknown>
+  ended(accepted: boolean): Error
+  carrierFailed(): void
+}
+
+export interface RemoteStream extends AsyncIterable<StreamItem> {
+  restart(): void
+  dispose(): Promise<void>
+}
+
+interface RemoteService {
+  $mount: (
+    contribution: typeof import('dsh-learn/remote').default,
+  ) => Promise<() => void | Promise<void>>
+  $stream: (options: StreamOptions) => RemoteStream
+}
+
+interface ScopedPanelContext extends PanelContext {
+  remote: RemoteService
+  get(key: 'remote.dsh-learn'): LibraryRemote
+}
+
+export interface ClientContext extends PanelContext {
+  remote: RemoteService
+  inject: (
+    deps: string[],
+    bind: (scope: ScopedPanelContext) => void,
+  ) => { dispose: () => Promise<void> }
 }

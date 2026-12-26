@@ -75,7 +75,7 @@ const restrictedSyntax = [
 ]
 const clientImportPatterns = [
   {
-    group: ['@deepseek-ai/*'],
+    regex: '^@deepseek-ai/(?!dsh-client-ui-primitives/client$)',
     message: 'Do not load Harness Client packages; use services from ctx.',
   },
 ]

@@ -148,6 +148,22 @@ test('a bundle that inlines a module the host shares is reported', () => {
   assert.deepEqual(problems(files), ['lib/client.js inlines the host module react'])
 })
 
+test('only the generated descriptor factory may travel with the Client contribution', () => {
+  const factory = '// node_modules/@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js\n'
+  const files: Record<string, string> = {
+    ...goodPackage(),
+    'package/lib/client.js': `${client}${factory}`,
+  }
+  assert.deepEqual(problems(files), [])
+  files['package/lib/client.js'] =
+    `${client}${factory}// node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/client.js\n`
+  files['package/lib/index.js'] = factory
+  assert.deepEqual(problems(files), [
+    'lib/index.js inlines the host module @deepseek-ai/dsh-typert-protocol',
+    'lib/client.js inlines the host module @deepseek-ai/dsh-client-ui-primitives',
+  ])
+})
+
 test('a host module inlined from the pnpm store is reported', () => {
   const comment = '// node_modules/.pnpm/react-dom@19.3.1/node_modules/react-dom/cjs/client.js\n'
   const files = { ...goodPackage(), 'package/lib/client.js': `${client}${comment}` }

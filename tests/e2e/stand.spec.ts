@@ -186,7 +186,7 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
 
   const panel = page.locator(panelSelector)
   if (process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1') {
-    await test.step('Confirm one sample change while the placeholder remains open', async () => {
+    await test.step('Confirm one sample change while the library remains open', async () => {
       const result = spawnSync('pnpm', ['run', 'stand', 'change-sample'], {
         cwd: resolve('.'),
         encoding: 'utf8',
@@ -198,7 +198,7 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
           'Sample course was already changed; no write dispatched.',
         ].includes(result.stdout.trim()),
       ).toBe(true)
-      await expect(panel.getByRole('heading', { name: 'DSH Learn' })).toBeVisible()
+      await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
     })
   }
   await page.addScriptTag({ content: axe.source })
@@ -206,10 +206,7 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
   for (const scheme of ['light', 'dark'] as const) {
     await test.step(`Check ${scheme} text, theme and accessibility`, async () => {
       await page.emulateMedia({ colorScheme: scheme })
-      await expect(panel.getByRole('heading', { name: 'DSH Learn' })).toBeVisible()
-      await expect(
-        panel.getByText('DSH Learn is installed. Courses will appear here.'),
-      ).toBeVisible()
+      await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
       const colors = () => panel.evaluate((element) => getComputedStyle(element).backgroundColor)
       if (light !== undefined) await expect.poll(colors).not.toBe(light)
       else light = await colors()

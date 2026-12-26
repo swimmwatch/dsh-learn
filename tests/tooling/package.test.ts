@@ -36,7 +36,7 @@ const manifest = JSON.parse(read('package.json', plugin)) as {
   engines: { dsh: string; node: string }
   exports: unknown
   files: string[]
-  dsh: { bundle: { patch: string }; client: { platform: string } }
+  dsh: { bundle: { patch: string }; client: { platform: string; inject: string[] } }
 }
 
 // Read `engines.node` of each block in the `packages:` section of a pnpm v9 lockfile.
@@ -492,6 +492,10 @@ test('native SQLite opens only with the Learn lock and preserves pre-open eviden
 
 test('the product declares its Host, public types, Web client and bundle metadata', () => {
   assert.equal(manifest.dsh.client.platform, 'web')
+  assert.deepEqual(manifest.dsh.client.inject, [
+    'dsh-better-sidebar',
+    '@deepseek-ai/dsh-api-gateway',
+  ])
   assert.deepEqual(manifest.exports, {
     '.': { types: './lib/types/host/index.d.ts', default: './lib/index.js' },
     './client': './lib/client.js',

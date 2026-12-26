@@ -4,7 +4,9 @@ export const LOCALE_NS = 'dsh-learn'
 const en = {
   panelTitle: 'DSH Learn',
   panelDescription: 'Course library and lessons',
-  panelBody: 'DSH Learn is installed. Courses will appear here.',
+  libraryTitle: 'Courses',
+  libraryLoading: 'Loading courses…',
+  libraryUnavailable: 'Could not load courses.',
 }
 
 type MessageKey = keyof typeof en
@@ -12,7 +14,9 @@ type MessageKey = keyof typeof en
 const ru: Record<MessageKey, string> = {
   panelTitle: 'DSH Learn',
   panelDescription: 'Библиотека курсов и уроки',
-  panelBody: 'DSH Learn установлен. Здесь появятся курсы.',
+  libraryTitle: 'Курсы',
+  libraryLoading: 'Загрузка курсов…',
+  libraryUnavailable: 'Не удалось загрузить курсы.',
 }
 
 export const dictionaries = { en, ru }

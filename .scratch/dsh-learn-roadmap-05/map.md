@@ -61,6 +61,12 @@ Run the independent tickets of each group together once approved. The numbers in
 - CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step. macOS and Windows: not run
 - Stop after Group 3; Group 4 awaits Dot's instruction.
 
+## Group 5 handoff from 08
+
+- [Ticket 08](issues/08-keep-one-window-live.md#comments) owns the single window lifetime and existing built-in module gates. Use `src/client/library/use-course-list.ts` to observe `selection` and `result`; do not open another stream, mount the contribution again, own another window state, or patch the build gates for the same public primitive.
+- 09 owns rows/cards: consume the canonical page items and unreadable summaries, keep course actions guarded by available destinations. 10 owns list-state presentation: distinguish `loading`, `ready` and `failed`; use the controller's `retry()` for the same request and map localized copy from outcome categories. Replace the first-list shell's minimal placeholders, keep the parent panel composition singular, and integrate the shared entry point once. The existing component test loader supplies the real pinned primitive bundle and React.
+- 11 owns visible view/search/pager controls and the product scenario. `LibraryWindow` already owns `setView`, `setSearch`, `setOffset`, `setCourse`, accepted canonical offset, and same-identity request joining. Do not place those values in a per-copy hook or pass chat identity into the library request. The controller reads the main list only in 08; do not infer that activity cards, fallback reads or the full UI already exist.
+
 ## Light state inventory
 
 The PNG filename is the exact board ID. Paths below are relative to the documented capture root; an index-only entry lists its ID and has no captured PNG. This is a path inventory, not a visual pass. Keep the 2295/2345 page-2 caveat and the accepted nearest-reference rule; full Dark screenshots do not exist. Boards specify reference widths, not hard breakpoints.

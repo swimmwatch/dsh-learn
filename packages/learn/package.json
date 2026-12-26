@@ -56,7 +56,8 @@
     "client": {
       "platform": "web",
       "inject": [
-        "dsh-better-sidebar"
+        "dsh-better-sidebar",
+        "@deepseek-ai/dsh-api-gateway"
       ]
     }
   },

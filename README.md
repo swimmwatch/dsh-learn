@@ -1,6 +1,6 @@
 # DSH Learn
 
-DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it loads in DSH 0.3.0-rc.4 and shows one placeholder panel through Better Sidebar. It has no course features yet.
+DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab reads the profile's course library and keeps the open list current as courses change. The first list shows course titles; the full course-card, navigation and reading interfaces are not part of this slice.
 
 ## Requirements
 
@@ -44,14 +44,15 @@ To include the native Plugin Manager integration, set `DSH_LEARN_PLUGIN_MANAGER_
 | `packages/learn/src/host/index.ts` | Composes private profile storage and the native Cordis service `dshLearn` in the RPC namespace `dsh-learn` |
 | `packages/learn/src/host/input-limits.ts` | Application-side request and text limits |
 | `packages/learn/src/host/types.ts` | Public Host contract types and typed error details, exported as `dsh-learn/types` |
-| `packages/learn/src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
+| `packages/learn/src/client/index.ts` | Web composition: generated Remote mount, locale and Better Sidebar tab registration |
+| `packages/learn/src/client/watch-changes.ts`, `packages/learn/src/client/library/` | Change cursor, shared library selection, visible requests and React subscription |
 | `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | Native Host generation, declaration emit and bundling; wraps the Web client for the DSH loader |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
 | `playwright.config.ts`, `tests/e2e/stand.spec.ts` | Live tests of the disposable stand in a headless Chromium |
 | `packages/learn/{cordis.patch.yml,locale/,icon.svg}` | Bundle row, Plugin Manager metadata, icon |
 
-The client bundle requires only `react` and `react/jsx-runtime`, which the Web shell shares with every plugin. It imports no Harness Client package and styles with `--dsw-alias-*` theme tokens.
+The Web bundle uses React, Zod and the public `@deepseek-ai/dsh-client-ui-primitives/client` module from the shell. Its only inlined Harness code is the generated Remote descriptor's pure factory, not Gateway or any Client runtime. The panel styles with `--dsw-alias-*` theme tokens.
 
 ## Native package build
 
@@ -61,15 +62,15 @@ See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixtu
 
 The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
 
-The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses` and `watchChanges` operations. Listing reads the recovered private profile store; the change stream needs no store. The Web plugin does not mount the contribution yet.
+The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses` and `watchChanges` operations. Listing reads the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar to see the library. One Web window mounts the generated contribution, shares its change cursor and list data across tab copies, and reads only while a copy is visible and the stream is ready. This state is not saved across a page reload.
 
-The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
+The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types. The existing sidebar registration was also verified on the stand; the library composition has offline evidence and awaits the Task 05 product check.
 
 - The Web client loads `lib/client.js`, which registers `window.__ModuleLoader__.load({ id, factory })` under the package name. `dsh.client.inject` only orders activation.
 - `ctx.locale.register(ns, { en, ru })` and `ctx.locale.bind(ns)` provide product strings. English is the fallback.
 - Better Sidebar publishes the Client service `ctx.betterSidebar` (inject `betterSidebar`). It offers `registerTab`, `registerFileViewer`, `registerFileIcon`, `registerFileAction`, `registerTabAction`, `registerTreeToolbarAction`, `registerTreeDock`, and the `clues` and `windows` faces. Each register call returns a disposer.
 - A tab registered with `registerTab` (without `bottomOnly`) also becomes a tab type of the DSH right sidebar. On the stand, "DSH Learn" appeared on the right sidebar start page and opened as a tab.
-- A tab component receives `scope` (the session) and lives in that session's sidebar. Plugin-owned settings persist in Better Sidebar's preferences under `pluginSettings[<tab id>]`.
+- The library tab uses Better Sidebar's `visible` prop, not its `scope` (the session). The first list indicator uses the shell's `@deepseek-ai/dsh-client-ui-primitives/client`; the pinned workspace development dependency provides types and the published bundle for offline tests, not a second UI runtime.
 
 ## Test stand
 
@@ -111,7 +112,7 @@ Isolation rules:
    ```
 
    In the browser, open `http://127.0.0.1:43180/`, open the stand Workspace and select **DSH Learn**. If you started the stand with `--port N`, replace `43180` in both SSH tunnel endpoints and the browser address with your chosen port. If the browser needs first-time sign-in, use the private sign-in file named in the readiness message. Keep its contents out of terminal output, chat, logs and screenshots; the tunnel command never reads it.
-3. Leave the panel open. In a separate shell on the stand host, from the same checkout run `pnpm run stand change-sample` (no arguments). The fixture publishes one change to the short lesson about orienting a map and confirms only after exact internal readback. The command does not touch the database or sign-in data; it connects only to the fixture for that disposable start. If confirmation is lost, the outcome is unknown: do not retry blindly. The command never retries, and the placeholder panel cannot show whether the change took effect.
+3. Leave the panel open. In a separate shell on the stand host, from the same checkout run `pnpm run stand change-sample` (no arguments). The fixture publishes one change to the short lesson about orienting a map and confirms only after exact internal readback. The command does not touch the database or sign-in data; it connects only to the fixture for that disposable start. If confirmation is lost, the outcome is unknown: do not retry blindly. The command never retries. The library refreshes, but a list of titles cannot confirm the exact lesson edit.
 4. Run `pnpm run stand stop`, then start again with `--with-sample-course` and the same port. Return to the **DSH Learn** panel. The fixture reopens both courses internally and does not republish a matching course. After exact readback of both, it records `dsh-learn sample readback: initial` or `dsh-learn sample readback: changed` for **Чтение карты**, without course text or identifiers. Use that line for the [Step 6 product check](WORKFLOW.md#product-check), including after an interrupted change; `stand ready` and the panel do not distinguish the states. Do not reset the stand when checking persistence.
 
 ### Lasting stand

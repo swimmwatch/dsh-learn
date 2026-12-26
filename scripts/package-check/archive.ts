@@ -6,7 +6,9 @@ const BLOCK = 512
 const ALWAYS_PACKED = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i
 // Modules the Web shell and Host provide; a bundle must leave them external.
 // esbuild names each inlined module in a comment, also under the pnpm store path.
-const HOST_MODULE = /\/\/ (?:\S*\/)?node_modules\/(react-dom|react|@deepseek-ai\/[^/]+)\//
+const HOST_MODULE = /^\/\/ (?:\S*\/)?node_modules\/(react-dom|react|@deepseek-ai\/[^/]+)\/(\S+)$/gm
+// Only the generated descriptor's pure factory, not the protocol runtime or Gateway, travels with it.
+const GENERATED_DESCRIPTOR_FACTORY = '@deepseek-ai/dsh-typert-protocol/lib/types/remote-info.js'
 
 interface Manifest {
   name?: string
@@ -115,8 +117,18 @@ export function packageProblems(files: Map<string, Buffer>): string[] {
 function bundleProblems(files: Map<string, Buffer>, manifest: Manifest): string[] {
   const problems = registrationProblems(files, manifest)
   for (const [path, body] of files) {
-    const inlined = path.endsWith('.js') ? HOST_MODULE.exec(body.toString('utf8'))?.[1] : undefined
-    if (inlined !== undefined) problems.push(`${path} inlines the host module ${inlined}`)
+    if (!path.endsWith('.js')) continue
+    const inlined = new Set<string>()
+    const productClient = manifest.name === 'dsh-learn' && path === 'lib/client.js'
+    for (const [, module, file] of body.toString('utf8').matchAll(HOST_MODULE)) {
+      if (
+        module === undefined ||
+        (productClient && `${module}/${String(file)}` === GENERATED_DESCRIPTOR_FACTORY)
+      )
+        continue
+      inlined.add(module)
+    }
+    for (const module of inlined) problems.push(`${path} inlines the host module ${module}`)
   }
   return problems
 }
