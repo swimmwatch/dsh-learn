@@ -19,6 +19,20 @@ type Run = ContainerRunner['run']
 type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
 const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
 const invalid = () => ({ outcome: { ...NOT_STARTED, detail: 'Bad input' }, failures: [] })
+const finishReport = (
+  done: Awaited<ReturnType<Run>>,
+  output: ReturnType<typeof checkOutput> | undefined,
+  observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined,
+  paths: Parameters<ReturnType<typeof checkOutput>['result']>[2],
+) => {
+  if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
+  if (!output || done.outcome.kind === 'busy') return done
+  const kind =
+    done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
+  const completed = kind === 'completed' ? observation : undefined
+  const confirmed = completed !== undefined || kind === 'limit'
+  return { ...done, confirmed, outcome: output.result(completed, kind, paths) }
+}
 
 export const checkReport =
   (driver: DockerReportDriver, execute: Execute) =>
@@ -40,12 +54,6 @@ export const checkReport =
       },
     }
     const done = await execute(operation, language, runId, ceilings)
-    if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
-    if (!output || done.outcome.kind === 'busy') return done
     const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
-    const kind =
-      done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
-    const completed = kind === 'completed' ? observation : undefined
-    const confirmed = completed !== undefined || kind === 'limit'
-    return { ...done, confirmed, outcome: output.result(completed, kind, paths) }
+    return finishReport(done, output, observation, paths)
   }

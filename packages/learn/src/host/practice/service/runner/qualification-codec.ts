@@ -5,6 +5,21 @@ import { PROFILES } from './runner-profiles.ts'
 import type { RunnerProfile } from './status-contract.ts'
 
 const PROFILE = 'architecture emulated imageDigest languageProfileId limits reason state verifiedAt'
+export const profileQualification = (
+  { language, imageDigest, architecture, emulated, limits }: (typeof PROFILES)[number],
+  reason: RunnerProfile['reason'] | undefined,
+): RunnerProfile => {
+  const identity = {
+    languageProfileId: shippedProfileIds[language],
+    imageDigest,
+    architecture,
+    emulated,
+    limits,
+  }
+  return reason
+    ? { ...identity, state: 'error', reason, verifiedAt: null }
+    : { ...identity, state: 'ready', reason: null, verifiedAt: new Date().toISOString() }
+}
 
 const matchesPin = (value: Record<string, unknown>) => {
   const pin = PROFILES.find(

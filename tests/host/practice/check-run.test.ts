@@ -103,7 +103,7 @@ it.each([
   driver.stop.mockImplementationOnce(() => {
     pending.resolve(exited)
     if (scenario === 'confirmed deadline')
-      return Promise.resolve({ container: owned, termination: 'signal', oomKilled: false })
+      return Promise.resolve({ container: owned, termination: 'signal', oomKilled: false } as const)
     return Promise.resolve()
   })
   const ceilings = scenario.endsWith('deadline') ? { timeMs: 1 } : {}
@@ -265,7 +265,7 @@ it('transfers nested empty and block-aligned files with their exact TAR boundari
 })
 
 it('keeps the check slot reserved until the exact container is confirmed stopped', async () => {
-  using warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  using stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   const ready = Promise.withResolvers<undefined>()
   const attachment = Promise.withResolvers<typeof exited>()
   const start = vi.fn<DockerReportDriver['startCheck']>((container, started) => {
@@ -293,5 +293,7 @@ it('keeps the check slot reserved until the exact container is confirmed stopped
   expect(start).toHaveBeenCalledTimes(1)
   expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
   expect(driver.remove).not.toHaveBeenCalled()
-  expect(warn).toHaveBeenCalledExactlyOnceWith('Runner cleanup failed: %s %s', 'stop', 'container')
+  expect(stderr.mock.calls.map(([message]) => message)).toEqual([
+    'Runner cleanup failed: stop container\n',
+  ])
 })
