@@ -239,8 +239,9 @@ export function bindAgentCourseListSnapshot(
   readers: AgentReaders,
 ) {
   return bindSnapshot(store, (ready): AgentSnapshot => {
-    const reportAgent: RecordDiagnosticSink = ({ table, key, problem }) =>
+    const reportAgent: RecordDiagnosticSink = ({ table, key, problem }) => {
       report({ table, key: safeProfileKey(table, key), problem })
+    }
     const captured = capture(ready, reportAgent, readers, () => undefined)
     const { unreadableProfileRecords } = captured
     const agentRecords = readers.agentRecords(ready, reportAgent)
