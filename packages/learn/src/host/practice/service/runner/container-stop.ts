@@ -57,9 +57,7 @@ export class ContainerStop {
 
   finish<T>(outcome: T): T | Interruption {
     this.closed = true
-    // At confirmed exit a late deadline can affect the outcome, but not abort collection.
     this.notify = undefined
-    if (performance.now() >= this.deadline) this.interrupt(TIMEOUT)
     this.deadline = Infinity
     return this.interruption ?? outcome
   }

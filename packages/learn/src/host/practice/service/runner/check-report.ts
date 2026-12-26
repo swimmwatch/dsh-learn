@@ -43,5 +43,8 @@ export const checkReport =
     if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
     if (!output || done.outcome.kind === 'busy') return done
     const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
-    return { ...done, outcome: output.result(observation, done.outcome.kind, paths) }
+    const kind =
+      done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
+    const completed = kind === 'completed' ? observation : undefined
+    return { ...done, outcome: output.result(completed, kind, paths) }
   }

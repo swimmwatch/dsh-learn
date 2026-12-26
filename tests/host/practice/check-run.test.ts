@@ -67,7 +67,8 @@ it.each([
   ['malformed', { kind: 'failed', reason: 'report-invalid' }],
   ['OOM', { kind: 'limit', limit: 'memory' }],
   ['stop', { kind: 'stopped' }],
-  ['deadline', { kind: 'limit', limit: 'time' }],
+  ['deadline', { kind: 'failed', reason: 'interrupted' }],
+  ['confirmed deadline', { kind: 'limit', limit: 'time' }],
   ['attach error', { kind: 'failed', reason: 'interrupted' }],
 ] as const)('handles %s through exact owned cleanup', async (scenario, outcome) => {
   const pending = Promise.withResolvers<typeof exited>()
@@ -95,15 +96,17 @@ it.each([
     }
     if (scenario === 'stop') expect(runner.stop(owned.runId)).toBe(true)
     if (scenario === 'attach error') return Promise.reject(new Error('Lost attachment'))
-    if (scenario === 'deadline' || scenario === 'stop') return pending.promise
+    if (scenario.endsWith('deadline') || scenario === 'stop') return pending.promise
     io.exited()
     return Promise.resolve({ ...exited, oomKilled: scenario === 'OOM' })
   })
   driver.stop.mockImplementationOnce(() => {
     pending.resolve(exited)
+    if (scenario === 'confirmed deadline')
+      return Promise.resolve({ container: owned, termination: 'signal', oomKilled: false })
     return Promise.resolve()
   })
-  const ceilings = scenario === 'deadline' ? { timeMs: 1 } : {}
+  const ceilings = scenario.endsWith('deadline') ? { timeMs: 1 } : {}
   expect(await runner.run({ ...request, ceilings })).toMatchObject({ outcome, failures: [] })
   const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
   expect(driver.create).toHaveBeenCalledExactlyOnceWith(
@@ -133,6 +136,21 @@ it.each([
   ])
   for (const action of [driver.stop, driver.remove])
     expect(action).toHaveBeenCalledExactlyOnceWith(owned)
+})
+
+it('retains the report when natural exit is confirmed before the deadline callback runs', async () => {
+  using now = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const { runner } = fixture((_container, started, io) => {
+    started()
+    io.stdout(exactReport)
+    now.mockReturnValue(2)
+    io.exited()
+    return Promise.resolve(exited)
+  })
+  expect(await runner.run({ ...request, ceilings: { timeMs: 1 } })).toMatchObject({
+    outcome: passed,
+    failures: [],
+  })
 })
 
 it.each([

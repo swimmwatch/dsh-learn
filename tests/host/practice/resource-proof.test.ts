@@ -223,7 +223,7 @@ it.each([
   ['late stop request', 'unavailable'],
   ['OOM', 'unavailable'],
   ['early exit', 'contrary'],
-  ['late natural exit', 'unavailable'],
+  ['late natural exit', 'contrary'],
   ['natural exit before stop', 'unavailable'],
   ['no-op', 'unavailable'],
   ['normal termination', 'unavailable'],
