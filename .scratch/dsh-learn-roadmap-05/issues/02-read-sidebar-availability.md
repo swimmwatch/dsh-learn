@@ -25,3 +25,20 @@
 - [ ] The normal in-process call passes exactly the Better Sidebar bundle name to native inventory and reports the supported version when a readable, enabled bundle is present.
 - [ ] Missing, disabled, errored or catalog-only results mean unavailable; another readable enabled version means present but unchecked. A lookup rejection is not reported as proof of absence.
 - [ ] A loaded profile entry can be reported before a Client tab becomes visible or active; the sign contains no profile or install paths, credentials, notices, tab inspection, or new public transport.
+
+## Comments
+
+Implementation self-check (all cases in `tests/integration/library/sidebar-availability.test.ts`):
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D9, native filter, criterion 1: look up only `dsh-better-sidebar` with the public named inventory; a readable, enabled bundle at `0.36.0` is checked. An installation-provided bundle need not be a declared profile dependency. | `sidebar-availability.ts`: `readSidebarAvailability`, `signFor` | `reads the supported version through native Plugin Manager` (one real lookup); `reads the enabled bundle by exact name before Client activation` (literal filter, `installed: false`) |
+| D9, inventory fields, criterion 2: no matching row or an unrelated row does not establish availability. | `sidebar-availability.ts`: exact name filter and `signFor` | `reports unavailable for absent inventory`; `reports unavailable for an unrelated bundle inventory` |
+| D9, inventory fields, criterion 2: disabled, errored and catalog-only (`availability: missing`) rows are unavailable even if other fields look usable. | `sidebar-availability.ts`: `signFor` | `reports unavailable for disabled inventory`; `reports unavailable for errored inventory`; `reports unavailable for catalog-only inventory` |
+| D9, AGENT-32, notice contract: another readable enabled version is unchecked, not absent; a missing/empty version is unconfirmed. Keep an unrecognized manifest label out of the sign. | `sidebar-availability.ts`: `signFor` | `distinguishes an unchecked or unreadable version` (other release, prerelease, omitted, empty, path-like value) |
+| D9, preparation, notice contract: optional service is resolved on each call; rejection is unconfirmed, not absence. Do not retry within the call or retain an old answer. | `index.ts`: Host service composition; `sidebar-availability.ts`: `readSidebarAvailability` | `reads optional inventory per call and distinguishes rejection from absence` (missing service, rejection, later success, removed service) |
+| LIB-57/58, Panel platform, criterion 3: report the Host inventory without a Client or ready store; no tab opening or inspection and no new Remote path. | `index.ts`: independent reader; `rpc.ts`: undecorated `readSidebarAvailability` | `reads the enabled bundle by exact name before Client activation` (no Client or store, no Remote marker) |
+| AGENT-32, diagnostic boundary, criterion 3: report only sign/version. Do not emit a notice, return diagnostics/paths, or change profile setup. Task 14 owns communication. | `sidebar-availability.ts`: single read-only port and fresh projected outcomes; `rpc.ts`: Host-only method | `reads the enabled bundle by exact name before Client activation`; `reads optional inventory per call and distinguishes rejection from absence`; path-like version case |
+| T2 and preparation: use one native normal case in an isolated synthetic inventory and typed substitutes for the variants. Do not mount a stand, install a package or inspect the owner's profile. | Test fixture's explicit `DSH_LEARN_PLUGIN_MANAGER_ANCHOR` loads the verified public native package; `index.ts` uses the same port for both fixtures. | `reads the supported version through native Plugin Manager`; substituted cases above |
+
+Focused anchored run: 13 passed, including the native case, with Plugin Manager `0.3.0-rc.4` and no Client or Gateway activation. This verifies our read through a synthetic inventory, not the owner's configured instance or the visibility of a tab.

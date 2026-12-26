@@ -33,6 +33,8 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). This version is a skeleton: it
 
 Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `packages/learn/src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
 
+To include the native Plugin Manager integration, set `DSH_LEARN_PLUGIN_MANAGER_ANCHOR` to the installed DSH 0.3.0-rc.4 application's `package.json` when running the tests. The test uses that anchor only to resolve the public package; it composes a separate temporary inventory without starting a stand or using the installed profile. Without the anchor, that one test is skipped and the substituted inventory cases still run.
+
 ## Layout
 
 | Path | Owner |
