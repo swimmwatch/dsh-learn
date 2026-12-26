@@ -1,36 +1,46 @@
 import { type BigIntStats, lstatSync, mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+export interface OwnedDirectory {
+  readonly path: string
+  verify(): void
+}
 
 export const identityAt = (path: string) => lstatSync(path, { bigint: true, throwIfNoEntry: false })
 export const sameIdentity = (left: BigIntStats, right: BigIntStats) =>
   left.ino !== 0n && left.ino === right.ino && left.dev === right.dev
 
-function readOrCreateChild(path: string) {
+function retainDirectory(path: string, parent?: OwnedDirectory): OwnedDirectory {
   const identity = identityAt(path)
-  if (identity) return identity
-  // The profile lock and synchronous checks exclude other managed creators here.
-  mkdirSync(path, { mode: 0o700 })
-  return identityAt(path)
+  if (!identity?.isDirectory()) throw new Error('Storage directory is not owned')
+  return {
+    path,
+    verify() {
+      parent?.verify()
+      const current = identityAt(path)
+      if (!current?.isDirectory() || !sameIdentity(identity, current))
+        throw new Error('Storage directory changed')
+    },
+  }
 }
 
 /**
- * @param store The verified profile store directory.
- * @param children The managed directories, from parent to child.
- * @returns A proof check for the original directory chain.
+ * @param path The launcher-verified canonical profile directory.
+ * @returns The profile and ancestor identities captured during lock acquisition.
  */
-export function captureDirectoryChain(store: string, children: readonly string[]) {
-  const storeIdentity = identityAt(store)
-  if (!storeIdentity?.isDirectory()) throw new Error('Profile store directory is not owned')
-  const directories = [{ path: store, identity: storeIdentity }]
-  const isCurrent = () =>
-    directories.every(({ path, identity }) => {
-      const current = identityAt(path)
-      return current?.isDirectory() && sameIdentity(identity, current)
-    })
-  for (const path of children) {
-    if (!isCurrent()) throw new Error('Course storage directory changed')
-    const identity = readOrCreateChild(path)
-    if (!identity?.isDirectory()) throw new Error('Course storage directory is not owned')
-    directories.push({ path, identity })
-  }
-  return isCurrent
+export function captureDirectory(path: string): OwnedDirectory {
+  const parent = dirname(path)
+  return retainDirectory(path, parent === path ? undefined : captureDirectory(parent))
+}
+
+/**
+ * @param parent The retained directory proof, never a caller path.
+ * @param name The managed single path segment.
+ * @returns The child and its parent's unchanged identities.
+ */
+export function ownedChild(parent: OwnedDirectory, name: string): OwnedDirectory {
+  const path = join(parent.path, name)
+  parent.verify()
+  if (!identityAt(path)) mkdirSync(path, { mode: 0o700 })
+  return retainDirectory(path, parent)
 }

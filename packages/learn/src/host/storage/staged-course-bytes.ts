@@ -1,15 +1,19 @@
 import { createHash } from 'node:crypto'
-import type { FileHandle } from 'node:fs/promises'
+import { fsync, read, writeFile } from 'node:fs'
+import { promisify } from 'node:util'
 
 const VERIFY_BUFFER_SIZE = 64 * 1024
+const readBytes = promisify(read)
+const writeBytes = promisify(writeFile)
+const flush = promisify(fsync)
 
-async function matchesWrittenBytes(file: FileHandle, size: number, digest: string) {
+async function matchesWrittenBytes(file: number, size: number, digest: string) {
   const hash = createHash('sha256')
   const buffer = Buffer.alloc(VERIFY_BUFFER_SIZE)
   let position = 0
   while (position <= size) {
     const length = Math.min(buffer.length, size - position + 1)
-    const { bytesRead } = await file.read(buffer, { length, position })
+    const { bytesRead } = await readBytes(file, buffer, 0, length, position)
     if (bytesRead === 0) return position === size && hash.digest('hex') === digest
     hash.update(buffer.subarray(0, bytesRead))
     position += bytesRead
@@ -24,7 +28,7 @@ async function matchesWrittenBytes(file: FileHandle, size: number, digest: strin
  * @returns The size and digest shared by the source and the completely written bytes.
  */
 export async function writeVerifiedCourseBytes(
-  file: FileHandle,
+  file: number,
   source: AsyncIterable<Uint8Array>,
   assertWritable: () => void,
 ) {
@@ -33,12 +37,12 @@ export async function writeVerifiedCourseBytes(
   for await (const chunk of source) {
     const bytes = Buffer.from(chunk)
     assertWritable()
-    await file.writeFile(bytes)
+    await writeBytes(file, bytes)
     hash.update(bytes)
     byteSize += bytes.byteLength
   }
   assertWritable()
-  await file.sync()
+  await flush(file)
   const digest = hash.digest('hex')
   if (!(await matchesWrittenBytes(file, byteSize, digest)))
     throw new Error('Staged course file differs from the stream')

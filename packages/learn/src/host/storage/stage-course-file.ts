@@ -1,8 +1,12 @@
-import type { BigIntStats } from 'node:fs'
+import { type BigIntStats, close, fstatSync } from 'node:fs'
+import { promisify } from 'node:util'
 
 import { ownedCoursePath } from './owned-course-path.ts'
+import type { OwnedDirectory } from './owned-directory-chain.ts'
 import { writeVerifiedCourseBytes } from './staged-course-bytes.ts'
 import { StoreError } from './store-error.ts'
+
+const closeFile = promisify(close)
 
 type DisplayMetadata<Role extends string> = {
   role: Role
@@ -12,25 +16,25 @@ type DisplayMetadata<Role extends string> = {
 }
 
 /**
- * @param databasePath The locked profile's verified database path, not a caller source path.
+ * @param store The directory identity retained by the profile lock acquisition.
  * @param courseId The owning course UUID.
  * @param source The byte stream supplied by the caller.
  * @param display Descriptive attributes, never used for placement.
  * @returns Complete immutable metadata without writing a row.
  */
 export async function stageCourseFile<Role extends string>(
-  databasePath: string,
+  store: OwnedDirectory,
   courseId: string,
   source: AsyncIterable<Uint8Array>,
   display: DisplayMetadata<Role>,
 ) {
   const { role, audience, fileName, mediaType } = display
   try {
-    const placement = ownedCoursePath(databasePath, courseId)
-    const file = await placement.openTemporary()
+    const placement = ownedCoursePath(store, courseId)
+    const file = placement.openTemporary()
     let identity: BigIntStats | undefined
     try {
-      const opened = await file.stat({ bigint: true })
+      const opened = fstatSync(file, { bigint: true })
       identity = opened
       placement.assertWritable(opened)
       const { byteSize, checksum } = await writeVerifiedCourseBytes(file, source, () => {
@@ -48,7 +52,7 @@ export async function stageCourseFile<Role extends string>(
       } catch {
         // An ambiguous or inaccessible temporary file is left for fenced recovery.
       }
-      await file.close().catch(() => {})
+      await closeFile(file).catch(() => {})
     }
   } catch (error) {
     const full = error instanceof Error && 'code' in error && error.code === 'ENOSPC'
