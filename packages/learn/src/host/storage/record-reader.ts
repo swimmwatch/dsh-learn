@@ -38,6 +38,9 @@ export function createRecordReader<T>(
     if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
   }
   return {
+    entries() {
+      return records.entries()
+    },
     read(key: string) {
       return records.get(key) ?? { kind: 'missing' as const }
     },

@@ -3,8 +3,6 @@ import type { compositionRecordContract } from '../../reading/index.ts'
 import type { openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
 import type { createRecordReader } from '../../storage/record-reader.ts'
-import { StoreError } from '../../storage/store-error.ts'
-import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type {
   CourseListFacts,
   CourseListRead,
@@ -35,23 +33,19 @@ function readPointer<T>(
   key: string,
   contract: RecordContract<T>,
 ) {
-  return classifyRecord(
-    key,
-    readConfirmed(() => rows.get(key)),
-    contract,
-  )
+  return classifyRecord(key, rows.get(key), contract)
 }
 
 function readModules(store: Store, course: ActiveCourse, contracts: Contracts): PlanRead {
   const { courseId, currentPlanVersion, currentCompositions } = course
   const planKey = `${courseId}/${String(currentPlanVersion)}`
-  const plans = readConfirmed(() => store.table('plan_versions'))
+  const plans = store.table('plan_versions')
   const plan = readPointer(plans, planKey, contracts.plan)
   if (plan.kind === 'unreadable')
     return { table: 'plan_versions', key: planKey, problem: plan.problem }
 
   const table = 'compositions'
-  const compositions = readConfirmed(() => store.table(table))
+  const compositions = store.table(table)
   const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
   const prepared = new Map<string, NonNullable<CourseModuleFacts['prepared']>>()
   for (const { moduleId, compositionNumber } of currentCompositions) {
@@ -76,12 +70,11 @@ function readModules(store: Store, course: ActiveCourse, contracts: Contracts): 
 }
 
 function capture(store: Store, report: Report, contracts: Contracts): CourseListRead {
-  const records = readConfirmed(() => bindCourseRecords(store, report))
+  const records = bindCourseRecords(store, report)
   const courses: CourseListFacts[] = []
   const unreadable: UnreadableCourse[] = []
-  for (const courseId of records.courseIds()) {
-    const row = records.read(courseId)
-    if (row.kind === 'missing') continue
+  for (const [courseId, row] of records.entries()) {
+    if (row.owner === null) continue
     if (row.kind === 'unreadable') {
       unreadable.push({ courseId, title: null, problem: row.problem })
       continue
@@ -131,12 +124,8 @@ export function bindCourseListSnapshot(
     if (!store) return Promise.resolve({ kind: 'storage-unavailable', reason: 'not-open' })
     try {
       return Promise.resolve(capture(store, report, contracts))
-    } catch (error) {
-      if (error instanceof StoreError && error.outcome.kind === 'storage-unavailable')
-        return Promise.resolve(error.outcome)
-      return Promise.reject(
-        error instanceof Error ? error : new Error('Unexpected snapshot failure'),
-      )
+    } catch {
+      return Promise.resolve({ kind: 'storage-unavailable', reason: 'read-failed' })
     }
   }
 }
