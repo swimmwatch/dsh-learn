@@ -1,27 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { type BigIntStats, linkSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs'
+import { type BigIntStats, linkSync, unlinkSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 
+import { captureDirectoryChain, identityAt, sameIdentity } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
-const rootName = 'course-files'
-const temporarySuffix = '.tmp'
-const finalSuffix = '.blob'
-export const courseFilePlacements = [
-  `${rootName}/<course-id>/<file-id>${temporarySuffix}`,
-  `${rootName}/<course-id>/<file-id>${finalSuffix}`,
+const ROOT_NAME = 'course-files'
+const TEMPORARY_SUFFIX = '.tmp'
+const FINAL_SUFFIX = '.blob'
+export const COURSE_FILE_PLACEMENTS = [
+  `${ROOT_NAME}/<course-id>/<file-id>${TEMPORARY_SUFFIX}`,
+  `${ROOT_NAME}/<course-id>/<file-id>${FINAL_SUFFIX}`,
 ] as const
-
-const identityAt = (path: string) => lstatSync(path, { bigint: true, throwIfNoEntry: false })
-const same = (left: BigIntStats, right: BigIntStats) =>
-  left.ino !== 0n && left.ino === right.ino && left.dev === right.dev
-
-function directoryIdentity(path: string, create: boolean) {
-  if (create) mkdirSync(path, { recursive: true, mode: 0o700 })
-  const identity = identityAt(path)
-  if (!identity?.isDirectory()) throw new Error('Course storage directory is not owned')
-  return identity
-}
 
 /**
  * @param databasePath The verified database path borrowed from the held profile gate.
@@ -32,30 +23,30 @@ export function ownedCoursePath(databasePath: string, courseId: string) {
   if (!isAbsolute(databasePath) || !recordId.safeParse(courseId).success)
     throw new Error('Invalid owned course placement')
   const store = dirname(databasePath)
-  const root = join(store, rootName)
+  const root = join(store, ROOT_NAME)
   const course = join(root, courseId)
-  const directories = [
-    [store, directoryIdentity(store, false)],
-    [root, directoryIdentity(root, true)],
-    [course, directoryIdentity(course, true)],
-  ] as const
+  const originalDirectories = captureDirectoryChain(store, [root, course])
   const fileId = randomUUID()
-  const temporary = join(course, `${fileId}${temporarySuffix}`)
-  const relativePath = `${fileId}${finalSuffix}`
+  const temporary = join(course, `${fileId}${TEMPORARY_SUFFIX}`)
+  const relativePath = `${fileId}${FINAL_SUFFIX}`
   const ownTemporary = (expected: BigIntStats) => {
-    for (const [path, original] of directories) {
-      const current = identityAt(path)
-      if (!current?.isDirectory() || !same(original, current)) return undefined
-    }
+    if (!originalDirectories()) return undefined
     const current = identityAt(temporary)
-    return current?.isFile() && same(expected, current) ? current : undefined
+    return current?.isFile() && sameIdentity(expected, current) ? current : undefined
+  }
+  const assertWritable = (expected: BigIntStats) => {
+    if (ownTemporary(expected)?.nlink !== 1n) throw new Error('Temporary course file changed')
   }
   return {
     fileId,
     relativePath,
-    temporary,
+    openTemporary() {
+      if (!originalDirectories()) throw new Error('Course storage directory changed')
+      return open(temporary, 'wx+', 0o600)
+    },
+    assertWritable,
     publish(expected: BigIntStats) {
-      if (ownTemporary(expected)?.nlink !== 1n) throw new Error('Temporary course file changed')
+      assertWritable(expected)
       // Link publishes the complete inode without overwriting even a colliding destination.
       linkSync(temporary, join(course, relativePath))
     },

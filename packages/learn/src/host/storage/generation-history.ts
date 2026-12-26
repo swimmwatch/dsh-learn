@@ -1,4 +1,4 @@
-export { courseFilePlacements as managedFilePlacements } from './owned-course-path.ts'
+export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './owned-course-path.ts'
 
 export const storeGeneration = 2
 

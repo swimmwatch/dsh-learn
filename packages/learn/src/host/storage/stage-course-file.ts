@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { open } from 'node:fs/promises'
 
 import { ownedCoursePath } from './owned-course-path.ts'
+import { writeVerifiedCourseBytes } from './staged-course-bytes.ts'
 import { StoreError } from './store-error.ts'
 
 type DisplayMetadata<Role extends string> = {
@@ -28,23 +27,16 @@ export async function stageCourseFile<Role extends string>(
   const { role, audience, fileName, mediaType } = display
   try {
     const placement = ownedCoursePath(databasePath, courseId)
-    const file = await open(placement.temporary, 'wx', 0o600)
+    const file = await placement.openTemporary()
     let identity: BigIntStats | undefined
     try {
-      identity = await file.stat({ bigint: true })
-      const hash = createHash('sha256')
-      let byteSize = 0
-      for await (const chunk of source) {
-        const bytes = Buffer.from(chunk)
-        await file.writeFile(bytes)
-        hash.update(bytes)
-        byteSize += bytes.byteLength
-      }
-      await file.sync()
-      if ((await file.stat({ bigint: true })).size !== BigInt(byteSize))
-        throw new Error('Staged course file size differs from the stream')
+      const opened = await file.stat({ bigint: true })
+      identity = opened
+      placement.assertWritable(opened)
+      const { byteSize, checksum } = await writeVerifiedCourseBytes(file, source, () => {
+        placement.assertWritable(opened)
+      })
       const { fileId, relativePath } = placement
-      const checksum = `sha256:${hash.digest('hex')}`
       const createdAt = new Date().toISOString()
       const verified = { fileId, courseId, relativePath, byteSize, checksum, createdAt }
       placement.publish(identity)

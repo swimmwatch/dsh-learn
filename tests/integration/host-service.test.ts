@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { lstatSync, renameSync } from 'node:fs'
 import {
   mkdir,
   mkdtemp,
@@ -6,13 +8,14 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
@@ -28,6 +31,8 @@ import { acquireProfileStore } from '../../packages/learn/src/host/storage/profi
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
+vi.mock('node:crypto', { spy: true })
+vi.mock('node:fs', { spy: true })
 vi.mock('node:fs/promises', { spy: true })
 
 type Context = Parameters<TypertClientContextAdapter['identity']>[0]
@@ -693,7 +698,7 @@ const fileDisplay = {
 } as const
 
 async function withLockedCourseFiles(run: (databasePath: string, home: string) => Promise<void>) {
-  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn owned files ')))
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn файлы курса ')))
   const dir = join(home, 'profiles', 'fixture')
   try {
     await mkdir(dir, { recursive: true })
@@ -730,8 +735,18 @@ test('stages complete measured course bytes without trusting the display path or
     })
   }))
 
-test.each(['stream', 'disk-full', 'unproven', 'directory-changed', 'replaced', 'size-changed'])(
-  'does not publish or remove foreign files after a %s staging failure',
+const stagingFaults = [
+  'stream',
+  'disk-full',
+  'unproven',
+  'directory-changed',
+  'replaced',
+  'size-changed',
+  'same-length corruption',
+] as const
+
+test.each(stagingFaults)(
+  'does not publish a final file or remove any foreign file after a %s staging failure',
   (fault) =>
     withLockedCourseFiles(async (databasePath, home) => {
       const directory = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
@@ -764,6 +779,7 @@ test.each(['stream', 'disk-full', 'unproven', 'directory-changed', 'replaced', '
         }
         if (fault === 'replaced') await rm(path)
         if (fault === 'replaced' || fault === 'size-changed') await writeFile(path, 'changed bytes')
+        if (fault === 'same-length corruption') await writeFile(path, 'altered')
         if (fault === 'stream') throw new Error('Broken stream fixture')
         if (fault === 'disk-full') yield Buffer.from('never completed')
       }
@@ -781,6 +797,72 @@ test.each(['stream', 'disk-full', 'unproven', 'directory-changed', 'replaced', '
     }),
 )
 
+test.each(['missing store', 'replaced store', 'replaced course root'])(
+  'does not open a temporary file with a %s before the open',
+  (fault) =>
+    withLockedCourseFiles(async (databasePath, home) => {
+      const store = dirname(databasePath)
+      const root = join(store, 'course-files')
+      const detached = join(home, 'detached')
+      const replacement = join(home, 'replacement')
+      await mkdir(join(replacement, courseId), { recursive: true })
+      await writeFile(join(replacement, courseId, 'sentinel'), 'keep')
+      const replace = (path: string) => {
+        renameSync(path, detached)
+        renameSync(replacement, path)
+      }
+      if (fault === 'missing store') await rename(store, detached)
+      if (fault === 'replaced store') {
+        vi.mocked(lstatSync).mockImplementationOnce((path, options) => {
+          const identity = lstatSync(path, options)
+          assert.equal(path, store)
+          replace(store)
+          return identity
+        })
+      }
+      if (fault === 'replaced course root') {
+        vi.mocked(randomUUID).mockImplementationOnce(() => {
+          replace(root)
+          return randomUUID()
+        })
+      }
+      vi.mocked(open).mockClear()
+      await expect(
+        stageCourseFile(databasePath, courseId, Readable.from([Buffer.from('abc')]), fileDisplay),
+      ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+      expect(open).not.toHaveBeenCalled()
+      const sentinelDir = join(
+        fault === 'missing store' ? replacement : fault === 'replaced store' ? store : root,
+        courseId,
+      )
+      await expect(readdir(sentinelDir)).resolves.toEqual(['sentinel'])
+      await expect(readFile(join(sentinelDir, 'sentinel'), 'utf8')).resolves.toBe('keep')
+    }),
+)
+
+test('does not write the first bytes after the course root is replaced', () =>
+  withLockedCourseFiles(async (databasePath, home) => {
+    const root = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files')
+    const detached = join(home, 'detached')
+    const foreign = join(home, 'foreign')
+    await mkdir(join(foreign, courseId), { recursive: true })
+    const sentinel = join(foreign, courseId, 'sentinel')
+    await writeFile(sentinel, 'keep')
+    async function* replaceBeforeFirstByte() {
+      await rename(root, detached)
+      await symlink(foreign, root, 'junction')
+      yield Buffer.from('must not be written')
+    }
+    await expect(
+      stageCourseFile(databasePath, courseId, replaceBeforeFirstByte(), fileDisplay),
+    ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+    const [temporary] = await readdir(join(detached, courseId))
+    assert(temporary && temporary.endsWith('.tmp'))
+    await expect(readFile(join(detached, courseId, temporary), 'utf8')).resolves.toBe('')
+    await expect(readdir(join(foreign, courseId))).resolves.toEqual(['sentinel'])
+    await expect(readFile(sentinel, 'utf8')).resolves.toBe('keep')
+  }))
+
 test('rejects course traversal and a directory linked outside the owned course', () =>
   withLockedCourseFiles(async (databasePath, home) => {
     const root = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files')
@@ -788,7 +870,7 @@ test('rejects course traversal and a directory linked outside the owned course',
     await Promise.all([mkdir(root, { recursive: true }), mkdir(foreign)])
     await writeFile(join(foreign, 'sentinel'), 'keep')
     await symlink(foreign, join(root, courseId), 'junction')
-    for (const id of ['../foreign', courseId]) {
+    for (const id of ['../foreign', '..\\foreign', courseId]) {
       const bytes = Readable.from([Buffer.from('abc')])
       await expect(stageCourseFile(databasePath, id, bytes, fileDisplay)).rejects.toMatchObject({
         outcome: { kind: 'write-failed', reason: 'backend-error' },
