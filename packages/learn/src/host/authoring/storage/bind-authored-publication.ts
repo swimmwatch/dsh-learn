@@ -39,9 +39,8 @@ export function bindAuthoredPublication(
       admission: ReturnType<typeof checkAuthoredCourse>
       commit: ReturnType<typeof createCommitAuthoredCourse>
     } {
-      const inventory = snapshots(() => {})
       const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) =>
-        inventory.map((reader) => reader.course(courseId)),
+        snapshots(() => {}).map((reader) => reader.course(courseId)),
       )
       const files = createStoredText(directory, writer)
       const steps = createAuthoredStepContent(writer, files)
