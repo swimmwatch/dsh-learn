@@ -1,3 +1,4 @@
+import { DEFAULT_COURSE_PAGE_SIZE } from '../../shared/course-page.ts'
 import { courseSearch, foldTitle } from '../../shared/course-search.ts'
 import type { CourseListPage, ListCoursesRequest, ValidationIssue } from '../types.ts'
 import {
@@ -8,7 +9,6 @@ import {
 } from './model.ts'
 
 const FIRST_OFFSET = 0
-const DEFAULT_LIMIT = 5
 const MIN_LIMIT = 1
 const MAX_LIMIT = 50
 const LIBRARY_ORDER = 'library'
@@ -93,7 +93,7 @@ export function createLibraryService(
       request: ListCoursesRequest,
       signal?: AbortSignal,
     ): Promise<ListCoursesOutcome> {
-      const { offset: requestedOffset = FIRST_OFFSET, limit = DEFAULT_LIMIT } = request
+      const { offset: requestedOffset = FIRST_OFFSET, limit = DEFAULT_COURSE_PAGE_SIZE } = request
       const search = courseSearch(request.search)
       const issues = validatePaging(requestedOffset, limit)
       if (search.kind === 'too-long') {

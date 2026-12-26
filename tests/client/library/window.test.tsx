@@ -57,6 +57,73 @@ afterEach(() => {
   })
 })
 
+// Failure changes library/window.ts: distinguish an empty section from an empty library.
+test.each([
+  { libraryPage: empty, libraryEmpty: true },
+  { libraryPage: { ...empty, total: 1 }, libraryEmpty: false },
+  {
+    libraryPage: {
+      ...empty,
+      unreadable: [{ courseId: 'damaged', title: null, problem: 'damaged' as const }],
+    },
+    libraryEmpty: false,
+  },
+])(
+  'classifies a searchless empty section via one visible unfiltered read: $libraryEmpty',
+  async ({ libraryPage, libraryEmpty }) => {
+    const { library, requests, opened, reply, showCopy } = fixture()
+    showCopy()
+    showCopy()
+    library.setView('completed')
+    opened()
+    reply(0)
+    await vi.waitFor(() => {
+      expect(requests.map(({ request }) => request)).toEqual([
+        { section: 'completed', offset: 0 },
+        { limit: 1 },
+      ])
+    })
+    reply(1, libraryPage)
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({
+        result: { kind: 'ready', page: empty },
+        libraryEmpty,
+      })
+    })
+  },
+)
+
+// Failure changes library/window.ts: stop hidden reads without losing the requested page.
+test.each([false, true])(
+  'defers empty-section classification while hidden (invalidated: %s)',
+  async (invalidated) => {
+    const { library, requests, opened, reply, showCopy, setPageHidden } = fixture()
+    showCopy()
+    opened()
+    setPageHidden(true)
+    reply(0)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(requests).toHaveLength(1)
+    if (invalidated) library.onChange({ kind: 'invalidated' })
+    setPageHidden(false)
+    await vi.waitFor(() => {
+      expect(requests[1]?.request).toEqual(
+        invalidated ? { section: 'in-progress', offset: 0 } : { limit: 1 },
+      )
+    })
+    requests[1]?.reply({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({
+        libraryEmpty: false,
+        result: { kind: 'failed' },
+      })
+    })
+    library.retry()
+    expect(requests[2]?.request).toEqual({ section: 'in-progress', offset: 0 })
+  },
+)
+
 // Failure changes library/window.ts: visible copy/request joining and selection lifetime.
 test('copies share a view, query, selected course, canonical offset and one in-flight request after remount', async () => {
   const { library, requests, opened, reply, showCopy } = fixture()
@@ -161,7 +228,8 @@ test('one visible copy reads; hiding everything retains the subscription and col
   const closeFirst = showCopy()
   const closeSecond = showCopy()
   opened()
-  reply(0)
+  const initial = { ...empty, total: 7 }
+  reply(0, initial)
   await vi.waitFor(() => {
     expect(library.getSnapshot().result.kind).toBe('ready')
   })
@@ -177,7 +245,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   reply(1, { ...empty, total: 8 })
   closeSecond()
   await Promise.resolve()
-  expect(library.getSnapshot().result).toEqual({ kind: 'ready', page: empty })
+  expect(library.getSnapshot().result).toEqual({ kind: 'ready', page: initial })
   showCopy()
   expect(requests).toHaveLength(2)
   setPageHidden(false)
@@ -205,7 +273,7 @@ test('windows keep independent selection and only a non-resumed opening refreshe
   left.opened()
   right.opened()
   left.reply(0)
-  right.reply(0)
+  right.reply(0, { ...empty, total: 1 })
   await vi.waitFor(() => {
     expect(left.library.getSnapshot().result.kind).toBe('ready')
   })

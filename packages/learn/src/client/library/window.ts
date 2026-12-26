@@ -1,4 +1,4 @@
-import type { ListCoursesRequest } from 'dsh-learn/types'
+import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
@@ -21,6 +21,7 @@ type Snapshot = {
   readonly selection: Selection
   readonly result: LoadResult | { readonly kind: 'loading' }
   readonly loadingCopy: object | undefined
+  readonly libraryEmpty: boolean
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -48,6 +49,11 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
 interface PendingRead {
   abort: AbortController
   revision: number
+  emptySection?: CourseListPage
+}
+
+function isEmpty(page: CourseListPage): boolean {
+  return page.total === 0 && page.unreadable.length === 0
 }
 
 /** Window-local selection and read lifetime, shared by every mounted copy. */
@@ -58,6 +64,7 @@ export class LibraryWindow {
     selection: { view: INITIAL_VIEW, search: '', offset: 0, courseId: null },
     result: { kind: 'loading' },
     loadingCopy: undefined,
+    libraryEmpty: false,
   }
   #opened = false
   #pageVisible: boolean
@@ -202,11 +209,24 @@ export class LibraryWindow {
     if (
       !this.#opened ||
       this.#snapshot.loadingCopy === undefined ||
-      !this.#dirty ||
-      this.#pending ||
       this.#snapshot.result.kind === 'fatal'
     )
       return
+    const pending = this.#pending
+    if (pending?.emptySection !== undefined) {
+      if (pending.revision === this.#revision) {
+        const page = pending.emptySection
+        delete pending.emptySection
+        void this.#classifySection(pending, page)
+        return
+      }
+      this.#cancelRead()
+    }
+    if (!this.#dirty || this.#pending) return
+    this.#startRead()
+  }
+
+  #startRead(): void {
     const pending = { abort: new AbortController(), revision: this.#revision }
     this.#pending = pending
     this.#dirty = false
@@ -215,10 +235,31 @@ export class LibraryWindow {
   }
 
   async #performRead(request: ListCoursesRequest, pending: PendingRead): Promise<void> {
-    this.#finish(pending, await loadCourseList(this.#read, request, pending.abort.signal))
+    const result = await loadCourseList(this.#read, request, pending.abort.signal)
+    if (result.kind !== 'ready') {
+      this.#finish(pending, result)
+      return
+    }
+    const emptyWithoutSearch = isEmpty(result.page) && !request.search?.trim()
+    if (emptyWithoutSearch && request.section !== undefined) {
+      if (this.#pending !== pending || pending.revision !== this.#revision) {
+        this.#finish(pending, result)
+        return
+      }
+      pending.emptySection = result.page
+      this.#readIfVisible()
+      return
+    }
+    this.#finish(pending, result, emptyWithoutSearch)
   }
 
-  #finish(pending: PendingRead, result: LoadResult): void {
+  async #classifySection(pending: PendingRead, page: CourseListPage): Promise<void> {
+    const probe = await loadCourseList(this.#read, { limit: 1 }, pending.abort.signal)
+    if (probe.kind === 'ready') this.#finish(pending, { kind: 'ready', page }, isEmpty(probe.page))
+    else this.#finish(pending, probe)
+  }
+
+  #finish(pending: PendingRead, result: LoadResult, libraryEmpty = false): void {
     if (this.#pending !== pending) return
     this.#pending = undefined
     if (result.kind === 'fatal' || pending.revision === this.#revision) {
@@ -227,6 +268,7 @@ export class LibraryWindow {
         selection:
           result.kind === 'ready' ? { ...selection, offset: result.page.offset } : selection,
         result,
+        libraryEmpty,
       })
     }
     this.#readIfVisible()

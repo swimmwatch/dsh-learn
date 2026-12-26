@@ -1,0 +1,1 @@
+export const DEFAULT_COURSE_PAGE_SIZE = 5
