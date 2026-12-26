@@ -21,3 +21,10 @@
 ## Comments
 
 - 2026-12-26 (UTC) — Resolved with exact `4709589f1123173b9352d8da4b6c1936e420878e` via `6a67e907b498f06c13a09292793cb97616011b76`, which merged the approved docs without changing the implementation or tests. The guarded draft and reuse/refusal cases passed 7/7 focused; full 586 node/client + 31 offline, 766/766 branches, exit 0. Earlier cancellation red and type, lint and unused-export failures remain recorded separately. Draft-policy placement and changing the already passing native cases to substitutes were deferred, not changed. See the [Group 7 outcome](../map.md#group-7-outcome).
+
+Whole-Task correction B — self-check:
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D5/COURSE-103: numbered recovery and the guarded writer classify the same fresh owned records, including last places and preservation; inventory includes owners without readable authority | `publication-inventory.ts`, `bind-authored-publication.ts`, `recover-course-changes.ts` reuse Library, Reading and preservation readers; `record-reader.ts` derives course IDs from classified owners | `course-metadata-publication.test.ts`: `shares the fresh draft and numbered-recovery fences and reports newer content` includes orphan last-place and preservation owners in step 2 |
+| 23 draft acceptance and COURSE-103: absence of authority does not permit a draft over newer data or unknown ownership; do not change an existing authority | `bind-authored-publication.ts`: inspect the full course scope in the existing writer before `establish`; `course-publication.ts` keeps mutation refusal nonwriting | The same case substitutes preparation and asserts newer last-place, newer preservation and unknown owner refusal with zero mutations; a readable authority with a newer step survives unchanged. Existing guarded draft replay still succeeds with compatible inventory |

@@ -82,12 +82,18 @@ test.for(['lock-bound directory', 'managed root'] as const)(
 
 async function candidate(store: Domain<typeof spec>, root: string, ctx: Context) {
   const directory = captureDirectory(root)
-  const file = await stageCourseFile(directory, courseId, Readable.from([Buffer.from(bytes)]), {
-    role: 'step-text',
-    audience: 'server',
-    fileName: 'lesson.txt',
-    mediaType: 'text/plain',
-  })
+  const { file, retire } = await stageCourseFile(
+    directory,
+    courseId,
+    Readable.from([Buffer.from(bytes)]),
+    {
+      role: 'step-text',
+      audience: 'server',
+      fileName: 'lesson.txt',
+      mediaType: 'text/plain',
+    },
+  )
+  retire() // This fixture substitutes provenance for an already finalized standalone file.
   const path = join(root, 'course-files', courseId, file.relativePath)
   const rows = store.table('course_files')
   const key = `${courseId}/${file.fileId}`
@@ -150,30 +156,45 @@ test('captures independent leftovers when one course lookup fails', (context) =>
     await expect(readFile(temporary(unavailable), 'utf8')).resolves.toBe(unavailable)
   }))
 
-test('preserves both staged names when the retained directory fails the final removal check', (context) =>
-  fixture(context, async ({ directory, inventory, proof }) => {
-    const root = join(directory.path, 'course-files')
-    const detached = join(directory.path, 'detached')
-    const temporary = (base: string) => join(base, courseId, `${stepId}.tmp`)
-    const final = (base: string) => join(base, courseId, `${stepId}.blob`)
-    await writeFile(temporary(root), 'interrupted')
-    await link(temporary(root), final(root))
-    const [entry] = captureCourseLeftoverFiles(directory, (id) => id === courseId)
-    assert(entry)
-    await expect(
-      removeCourseLeftover(inventory, directory, entry, {
-        ...proof,
-        provenance: () => {
-          const origin = entry.provenance()
-          renameSync(root, detached)
-          return origin
-        },
-      }),
-    ).resolves.toBe('insufficient-inventory')
-    await expect(readFile(temporary(detached), 'utf8')).resolves.toBe('interrupted')
-    await expect(readFile(final(detached), 'utf8')).resolves.toBe('interrupted')
-    expect(existsSync(root)).toBe(false)
-  }))
+test.for(['directory', 'file'] as const)(
+  'preserves captured staging when the retained %s fails the final removal check',
+  (replaced, context) =>
+    fixture(context, async ({ directory, inventory, proof }) => {
+      const root = join(directory.path, 'course-files')
+      const detached = join(directory.path, 'detached')
+      const temporary = (base: string) => join(base, courseId, `${stepId}.tmp`)
+      const final = (base: string) => join(base, courseId, `${stepId}.blob`)
+      await writeFile(temporary(root), 'interrupted')
+      await link(temporary(root), final(root))
+      const [entry] = captureCourseLeftoverFiles(directory, (id) => id === courseId)
+      assert(entry)
+      let checks = 0
+      await expect(
+        removeCourseLeftover(
+          inventory,
+          directory,
+          { ...entry, metadata: undefined },
+          {
+            ...proof,
+            provenance: () => {
+              const origin = entry.provenance()
+              if (++checks === 2) {
+                if (replaced === 'directory') renameSync(root, detached)
+                else renameSync(final(root), detached)
+              }
+              return origin
+            },
+          },
+        ),
+      ).resolves.toBe('insufficient-inventory')
+      const rootAfter = replaced === 'directory' ? detached : root
+      await expect(readFile(temporary(rootAfter), 'utf8')).resolves.toBe('interrupted')
+      await expect(
+        readFile(replaced === 'directory' ? final(detached) : detached, 'utf8'),
+      ).resolves.toBe('interrupted')
+      expect(existsSync(final(root))).toBe(false)
+    }),
+)
 
 test('native extension rows, preserved rows and published history retain referenced files', (context) =>
   fixture(context, async ({ store, file, key, captured, rows, path, attempt, ctx }) => {
@@ -271,53 +292,72 @@ test('preserves a file and its matching metadata when proof is only temporary', 
   }))
 
 test('preserves files and records when current eligibility cannot be verified', (context) =>
-  fixture(context, async ({ store, file, key, captured, rows, path, attempt }) => {
-    const state = store.table('store_state')
-    const current = state.get('profile')
-    await state.delete('profile')
-    await expect(attempt()).resolves.toBe('unknown-generation')
-    for (const generation of [999, 1, 'damaged']) {
-      await state.put('profile', row({ ...stamp, generation }, ''))
+  fixture(
+    context,
+    async ({ store, file, key, captured, rows, path, attempt, inventory, directory, proof }) => {
+      const state = store.table('store_state')
+      const current = state.get('profile')
+      await state.delete('profile')
       await expect(attempt()).resolves.toBe('unknown-generation')
-    }
-    await state.put('profile', current)
-    await expect(attempt({ scope: () => undefined })).resolves.toBe('insufficient-inventory')
-    const extra = store.table('extra_records')
-    await extra.put(key, row('future', courseId, 2))
-    await expect(attempt()).resolves.toBe('insufficient-inventory')
-    await extra.put(key, null)
-    await expect(attempt()).resolves.toBe('unknown-ownership')
-    await extra.delete(key)
-    await rows.put(key, row(null))
-    const malformed = { metadata: rows.get(key) }
-    await expect(attempt({}, malformed)).resolves.toBe('unreadable-course-record')
-    const proven = (metadata: unknown): Partial<RemovalProof> => ({
-      provenance: (target) =>
-        target.file === file && target.metadata === metadata ? 'interrupted' : undefined,
-    })
-    await expect(
-      attempt({ ...proven(malformed.metadata), scope: () => [] }, malformed),
-    ).resolves.toBe('insufficient-inventory')
-    await rows.put(key, row({ ...file, byteSize: file.byteSize + 1 }))
-    const mismatched = { metadata: rows.get(key) }
-    await expect(attempt(proven(mismatched.metadata), mismatched)).resolves.toBe(
-      'insufficient-inventory',
-    )
-    await expect(attempt()).resolves.toBe('insufficient-inventory')
-    await rows.put(key, captured)
-    await writeFile(path, 'z'.repeat(file.byteSize))
-    await expect(attempt()).rejects.toMatchObject({ outcome: { reason: 'altered' } })
-    await unlink(path)
-    await expect(attempt()).rejects.toMatchObject({ outcome: { reason: 'missing' } })
-    expect(rows.get(key)).toBe(captured)
-    await rows.delete(key)
-    await writeFile(path, bytes)
-    await expect(
-      attempt(
-        { provenance: (target) => (target.file === file ? 'temporary' : undefined) },
-        { metadata: undefined },
-      ),
-    ).resolves.toBe('removed')
-    await store.close()
-    await expect(attempt()).resolves.toBe('insufficient-inventory')
-  }))
+      for (const generation of [999, 1, 'damaged']) {
+        await state.put('profile', row({ ...stamp, generation }, ''))
+        await expect(attempt()).resolves.toBe('unknown-generation')
+      }
+      await state.put('profile', current)
+      await expect(attempt({ scope: () => undefined })).resolves.toBe('insufficient-inventory')
+      const extra = store.table('extra_records')
+      await extra.put(key, row('future', courseId, 2))
+      await expect(attempt()).resolves.toBe('insufficient-inventory')
+      await extra.put(key, null)
+      await expect(attempt()).resolves.toBe('unknown-ownership')
+      await extra.delete(key)
+      await rows.put(key, row(null))
+      const malformed = { metadata: rows.get(key) }
+      await expect(attempt({}, malformed)).resolves.toBe('unreadable-course-record')
+      const proven = (metadata: unknown): Partial<RemovalProof> => ({
+        provenance: (target) =>
+          target.file === file && target.metadata === metadata ? 'interrupted' : undefined,
+      })
+      await expect(
+        attempt({ ...proven(malformed.metadata), scope: () => [] }, malformed),
+      ).resolves.toBe('insufficient-inventory')
+      await expect(
+        removeCourseLeftover(
+          inventory,
+          directory,
+          {
+            file,
+            metadata: malformed.metadata,
+            remove() {
+              throw new Error('Malformed metadata does not authorize removal')
+            },
+          },
+          { ...proof, scope: () => [], provenance: () => 'interrupted' },
+        ),
+      ).resolves.toBe('insufficient-inventory')
+      expect(rows.get(key)).toBe(malformed.metadata)
+      expect(existsSync(path)).toBe(true)
+      await rows.put(key, row({ ...file, byteSize: file.byteSize + 1 }))
+      const mismatched = { metadata: rows.get(key) }
+      await expect(attempt(proven(mismatched.metadata), mismatched)).resolves.toBe(
+        'insufficient-inventory',
+      )
+      await expect(attempt()).resolves.toBe('insufficient-inventory')
+      await rows.put(key, captured)
+      await writeFile(path, 'z'.repeat(file.byteSize))
+      await expect(attempt()).rejects.toMatchObject({ outcome: { reason: 'altered' } })
+      await unlink(path)
+      await expect(attempt()).rejects.toMatchObject({ outcome: { reason: 'missing' } })
+      expect(rows.get(key)).toBe(captured)
+      await rows.delete(key)
+      await writeFile(path, bytes)
+      await expect(
+        attempt(
+          { provenance: (target) => (target.file === file ? 'temporary' : undefined) },
+          { metadata: undefined },
+        ),
+      ).resolves.toBe('removed')
+      await store.close()
+      await expect(attempt()).resolves.toBe('insufficient-inventory')
+    },
+  ))

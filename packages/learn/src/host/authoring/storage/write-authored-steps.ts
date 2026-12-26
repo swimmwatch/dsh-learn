@@ -39,14 +39,15 @@ export async function writeAuthoredSteps(
   for (const { stepId, text, composition } of modules) {
     const stored = await stageText(files, courseId, text, signal)
     if (!stored) return
-    const step = await steps.stage({ courseId, stepId, text: stored, createdAt }, signal)
+    const step = await steps.stage({ courseId, stepId, text: stored.value, createdAt }, signal)
     if (!step || signal.aborted) return
-    staged.push({ composition, step })
+    staged.push({ composition, step, retire: stored.retire })
   }
   const acknowledged = []
-  for (const { step, ...module } of staged) {
+  for (const { step, retire, ...module } of staged) {
     const written = await step.write(signal)
     if (!written) return
+    retire?.()
     acknowledged.push({ ...module, ...written })
   }
   return acknowledged

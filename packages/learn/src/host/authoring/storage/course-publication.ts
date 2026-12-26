@@ -3,6 +3,7 @@ import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
+import { StoreError } from '../../storage/store-error.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { renameChange } from './course-rename-records.ts'
@@ -21,15 +22,13 @@ export function createCoursePublication(
   return {
     available,
     read(courseId) {
-      if (!courseRecordContract.ownerFromKey(courseId)) return
-      const raw = writer.read('courses', courseId)
+      const raw = courseRecordContract.ownerFromKey(courseId) && writer.read('courses', courseId)
       if (raw === undefined) return
       const record = classifyRecord(courseId, raw, courseRecordContract)
       if (record.kind !== 'readable') throw dependentRecordError('course', courseId, record)
-      const course = record.data
       return {
-        state: course.state,
-        changeNumber: course.changeNumber,
+        state: record.data.state,
+        changeNumber: record.data.changeNumber,
         writeTitle(title, number, signal) {
           return writer.write({
             table: 'courses',
@@ -38,7 +37,7 @@ export function createCoursePublication(
             value: {
               v: courseRecordContract.version,
               owner: courseId,
-              data: { ...course, title, changeNumber: number },
+              data: { ...record.data, title, changeNumber: number },
             },
             contract: courseRecordContract,
             signal,
@@ -47,9 +46,15 @@ export function createCoursePublication(
       }
     },
     eligible(courseId) {
-      if (!eligibility.canChangeCourse(courseId)) return false
-      writer.requireCourseMutation(courseId)
-      return true
+      const allowed = eligibility.canChangeCourse(courseId)
+      try {
+        writer.requireCourseMutation(courseId)
+      } catch (error) {
+        // A numbered-recovery refusal must not hide a currently known newer record.
+        if (allowed || (error instanceof StoreError && error.outcome.reason === 'record-newer'))
+          throw error
+      }
+      return allowed
     },
     freeNumber(courseId, number) {
       const scope = writer.requireCourseMutation(courseId)

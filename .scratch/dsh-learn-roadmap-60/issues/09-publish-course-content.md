@@ -22,3 +22,9 @@
 
 - 2026-12-26 (UTC) — Exact passing local slice retained by Dot. Focused native tests 11/11; `pnpm run check` 569 node/client and 31 offline tests, 638/638 branches, exit 0; frozen install, diff and full-message lint also passed. Initial lint and coverage failures (99.06% and 99.84%) were fixed without altering gates; earlier red tests reproduced the missing adapter and the substituted file identity. Inputs: at most 37,851 substantive bytes, 16,614 procedural and 8,501 skill bytes separately, 0 additional API-document bytes and 10 full source reads. Full sanitized stdout/stderr/exit logs are under `.local/task-runs/dsh-learn-roadmap-60/09-*` in the local ticket worktree. No code is published by the split; see [Group 5 bounded split](../map.md#group-5-bounded-split).
 - 2026-12-26 (UTC) — The original slice is ancestral to the final Group 5 tip. The checked criteria reflect the full chain: exact step and owned-file verification, deciding visibility before and after the ACK, retained history on reopen, and the internal composition call. See [Group 5 outcome](../map.md#group-5-outcome) for fresh evidence.
+
+Whole-Task correction A — self-check:
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D3/D4/D6, Task 60:78,124: metadata alone does not establish a durable reference; retire the owned staging name only after the step referencing it is acknowledged, even when a later write is cancelled | `write-authored-steps.ts`: carry the retirement function with the staged step; invoke it after the acknowledged step, not on cancellation before dispatch | `grouped-authored-publication.test.ts`: `publishes the three-module plan and both text placements with one deciding write` and `cancellation after one step acknowledgement prevents dispatching the next step` (typed writer substitute) |

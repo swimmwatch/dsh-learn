@@ -87,8 +87,8 @@ test('parses persisted 2,000-point inline and 2,001-point file text on native re
   const owner = `${courseId}/${stepId}`
   const key = `${owner}/1/0`
   await withText(profile, async (text, store) => {
-    const inline = await text.write(courseId, textAtLimit)
-    const file = await text.write(courseId, textOverLimit)
+    const { value: inline } = await text.write(courseId, textAtLimit)
+    const { value: file, retire } = await text.write(courseId, textOverLimit)
     await store.table('step_contents').put(key, {
       v: 1,
       owner,
@@ -112,6 +112,7 @@ test('parses persisted 2,000-point inline and 2,001-point file text on native re
         createdAt: '2026-12-24T10:15:30.001Z',
       },
     })
+    retire?.()
   })
 
   await withText(profile, async (text, store) => {
@@ -141,7 +142,7 @@ test('requires both the reference checksum and exact code point length on full r
   onTestFinished,
 }) => {
   const profile = await temporaryProfile(onTestFinished)
-  const value = await withText(profile, (text) => text.write(courseId, textOverLimit))
+  const { value } = await withText(profile, (text) => text.write(courseId, textOverLimit))
   assert(value.kind === 'file')
   await withText(profile, async (text, store) => {
     await expect(text.read(courseId, { ...value, length: 2002 })).rejects.toMatchObject(
@@ -188,7 +189,7 @@ test.for(['missing', 'altered'] as const)(
   'returns a typed whole-text error for %s bytes instead of the excerpt',
   async (reason, { onTestFinished }) => {
     const profile = await temporaryProfile(onTestFinished)
-    const value = await withText(profile, (text) => text.write(courseId, textOverLimit))
+    const { value } = await withText(profile, (text) => text.write(courseId, textOverLimit))
     assert(value.kind === 'file')
     const path = filePath(profile, value.fileId)
     if (reason === 'missing') await rm(path)
@@ -217,21 +218,25 @@ test.for([true, false])(
         await nativePut(key, row)
       })
       const writing = text.write(courseId, textOverLimit)
+      let temporary: string
       try {
         const key = await Promise.race([dispatched.promise, writing.then(() => '')])
         const [owner, fileId] = key.split('/')
         expect(owner).toBe(courseId)
         assert(fileId)
         await expect(readFile(filePath(profile, fileId), 'utf8')).resolves.toBe(textOverLimit)
+        temporary = join(profile.dir, 'dsh-learn', 'course-files', courseId, `${fileId}.tmp`)
+        await expect(readFile(temporary, 'utf8')).resolves.toBe(textOverLimit)
         await expect(Promise.race([writing, Promise.resolve('pending')])).resolves.toBe('pending')
       } finally {
         release.resolve(undefined)
       }
-      if (acknowledged) await expect(writing).resolves.toMatchObject({ kind: 'file' })
+      if (acknowledged) await expect(writing).resolves.toMatchObject({ value: { kind: 'file' } })
       else
         await expect(writing).rejects.toMatchObject({
           outcome: { kind: 'write-failed', reason: 'backend-error' },
         })
+      await expect(readFile(temporary, 'utf8')).resolves.toBe(textOverLimit)
     })
   },
 )
@@ -255,8 +260,10 @@ test('prepares immutable authored step content after confirming its owned full t
     const queue = new CourseWriteQueue()
     const prepare = (body: string) =>
       queue.within(courseId, async (signal) => {
-        const content = await text.write(courseId, body)
-        return author.prepare({ ...input, text: content }, signal)
+        const { value, retire } = await text.write(courseId, body)
+        const written = await author.prepare({ ...input, text: value }, signal)
+        if (written) retire?.()
+        return written
       })
     try {
       const first = prepare(textOverLimit)
@@ -300,7 +307,7 @@ test('does not acknowledge step content after the finalized text is lost', async
 }) => {
   const profile = await temporaryProfile(onTestFinished)
   await withText(profile, async (text, store, author) => {
-    const stored = await text.write(courseId, textOverLimit)
+    const { value: stored } = await text.write(courseId, textOverLimit)
     assert(stored.kind === 'file')
     await rm(filePath(profile, stored.fileId))
     const queue = new CourseWriteQueue()
@@ -328,7 +335,7 @@ test('does not acknowledge step content after the finalized text is lost', async
 test('stores the exact reference verified during preparation', async ({ onTestFinished }) => {
   const profile = await temporaryProfile(onTestFinished)
   await withText(profile, async (text, store, author) => {
-    const stored = await text.write(courseId, textOverLimit)
+    const { value: stored } = await text.write(courseId, textOverLimit)
     assert(stored.kind === 'file')
     const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
     const verifiedId = stored.fileId
@@ -356,7 +363,7 @@ test('refuses invalid identities, exhausted versions and cancelled dependent wri
 }) => {
   const profile = await temporaryProfile(onTestFinished)
   await withText(profile, async (text, store, author) => {
-    const stored = await text.write(courseId, textOverLimit)
+    const { value: stored } = await text.write(courseId, textOverLimit)
     const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
     const input = { courseId, stepId, text: stored, createdAt: '2026-12-24T10:15:30.001Z' }
     const rows = store.table('step_contents')

@@ -132,8 +132,14 @@ function fixture({
   }
   const texts: ReturnType<typeof createStoredText> = {
     write(_courseId, text) {
-      if (text === longText) events.push('course_files')
-      return Promise.resolve(text === longText ? file : inline)
+      if (text !== longText) return Promise.resolve({ value: inline })
+      events.push('course_files')
+      return Promise.resolve({
+        value: file,
+        retire: () => {
+          events.push('retire')
+        },
+      })
     },
     read(_courseId, value) {
       if (value.kind === 'file') events.push('verify-file')
@@ -197,6 +203,7 @@ test('publishes the three-module plan and both text placements with one deciding
     'verify-file',
     'step_contents',
     'step_contents',
+    'retire',
     'plan_versions',
     'compositions',
     'compositions',

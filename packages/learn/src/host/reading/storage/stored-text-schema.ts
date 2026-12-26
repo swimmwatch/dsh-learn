@@ -3,7 +3,21 @@ import { z } from 'zod'
 import { recordChecksum, recordId } from '../../storage/record-formats.ts'
 
 export const INLINE_CODE_POINT_LIMIT = 2_000
-export const EXCERPT_CODE_POINT_LIMIT = 200
+const EXCERPT_CODE_POINT_LIMIT = 200
+
+/**
+ * @param text The complete text, before storage placement.
+ * @returns Its Unicode code-point length and bounded excerpt.
+ */
+export function measureStoredText(text: string) {
+  let length = 0
+  let excerpt = ''
+  for (const point of text) {
+    if (length < EXCERPT_CODE_POINT_LIMIT) excerpt += point
+    length += 1
+  }
+  return { length, excerpt }
+}
 
 function withinCodePointLimit(text: string, limit: number) {
   const points = text[Symbol.iterator]()

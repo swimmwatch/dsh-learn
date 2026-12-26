@@ -41,11 +41,17 @@ export function createRecordReader<T>(
     read(key: string) {
       return records.get(key) ?? { kind: 'missing' as const }
     },
+    *courseIds() {
+      for (const { owner } of records.values()) {
+        const [id] = (owner ?? '').split('/', 1)
+        if (id) yield id
+      }
+    },
     course(courseId: string) {
       const courseRecords: [string, OccupiedRecord<T>][] = []
       const unreadableProfileRecords: string[] = []
       for (const [key, record] of records) {
-        if (record.owner === null) unreadableProfileRecords.push(key)
+        if (!record.owner) unreadableProfileRecords.push(key)
         else if (record.owner.split('/', 1)[0] === courseId) courseRecords.push([key, record])
       }
       return { table, records: courseRecords, unreadableProfileRecords }

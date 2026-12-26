@@ -22,3 +22,9 @@
 
 - 2026-12-26 (UTC) — Original `09e0cf08dd3c1005b5f07fa69fc4f4358964211c`: 295 changed lines in three code/test files; seven focused tests and full 558 node/client + 31 offline passed, with 563/563 branches. Substantive input was 39,632 document bytes including the broad search output, and nine full code reads.
 - 2026-12-26 (UTC) — Resolved. Refuse all out-of-force higher rows, including a higher row across a gap, until numbered recovery permits reuse. Native regressions assert refusal without writes or announcements, no removal under an ambiguous plan key, and the exact deciding row, change history and untouched other course after SQLite reopen. This is native publication proof; [07](07-queue-and-publish-course-change.md) owns the scheduling and cancellation matrix. See [Group 4 outcome](../map.md#group-4-outcome) for review and fresh verification.
+
+Whole-Task correction C — self-check:
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D4/D5 and Task 60:113: a readable authority with a newer stored step must refuse with `content-unavailable`, `entity: course`, the course ID and `record-newer`, even when startup also refused mutation | `course-publication.ts`: surface the fresh writer's typed newer-record refusal; keep the startup gate and its usual outcome for other startup refusals | `course-metadata-publication.test.ts`: `shares the fresh draft and numbered-recovery fences and reports newer content`; existing higher-number refusal cases keep their original result |

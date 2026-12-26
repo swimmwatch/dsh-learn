@@ -1,8 +1,6 @@
-import { listStoredCourseIds } from '../../library/index.ts'
 import {
   bindAuthoredModuleReadback,
   createAuthoredStepContent,
-  type createReading,
   createStoredText,
 } from '../../reading/index.ts'
 import { createGenerationFence } from '../../storage/generation-fence.ts'
@@ -11,6 +9,7 @@ import { createAuthoredCoursePublication } from './authored-course-publication.t
 import { checkAuthoredCourse } from './check-authored-course.ts'
 import { createCommitAuthoredCourse } from './commit-authored-course.ts'
 import { createCoursePublication } from './course-publication.ts'
+import { inspectPublicationInventory } from './publication-inventory.ts'
 import { bindAuthoredCourseReadback } from './read-authored-course.ts'
 import { recoverCourseChanges } from './recover-course-changes.ts'
 
@@ -18,19 +17,17 @@ import { recoverCourseChanges } from './recover-course-changes.ts'
  * @param store The open Learn domain.
  * @param generation The established profile generation.
  * @param directory Proof from the held profile lock.
- * @param snapshots The Host's bound course inventory.
  * @returns Numbered recovery and the guarded adapters for ready authoring.
  */
 export function bindAuthoredPublication(
   store: Parameters<typeof recoverCourseChanges>[0],
   generation: Parameters<typeof createGenerationFence>[0],
   directory: Parameters<typeof createStoredText>[0],
-  snapshots: Parameters<typeof createReading>[3],
 ) {
   return {
     steps: {
       2: {
-        courses: () => listStoredCourseIds(store),
+        courses: () => inspectPublicationInventory(store).courseIds(),
         recover: (id: string) => recoverCourseChanges(store, generation, id),
       },
     },
@@ -42,8 +39,10 @@ export function bindAuthoredPublication(
       commit: ReturnType<typeof createCommitAuthoredCourse>
       readAuthoredCourse: ReturnType<typeof bindAuthoredCourseReadback>
     } {
-      const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) =>
-        snapshots(() => {}).map((reader) => reader.course(courseId)),
+      const writer = createRecordWriter(
+        store,
+        createGenerationFence(generation),
+        (courseId) => inspectPublicationInventory(store).course(courseId).scope,
       )
       const files = createStoredText(directory, writer)
       const steps = createAuthoredStepContent(writer, files)

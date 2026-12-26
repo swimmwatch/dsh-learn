@@ -1,8 +1,9 @@
 import { unlinkSync } from 'node:fs'
 
+import { fileAccessError } from './course-file-errors.ts'
 import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
-import { fileAccessError, ownedFinalFile } from './verified-course-file.ts'
+import { ownedFinalFile } from './verified-course-file.ts'
 
 /**
  * @param store Directory proof from the selected profile's held store lock.

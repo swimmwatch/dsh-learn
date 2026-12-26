@@ -21,7 +21,7 @@ type DisplayMetadata<Role extends string> = {
  * @param courseId The owning course UUID.
  * @param source The byte stream supplied by the caller.
  * @param display Descriptive attributes, never used for placement.
- * @returns Complete immutable metadata without writing a row.
+ * @returns Immutable metadata and the staging proof to retire after a durable reference.
  */
 export async function stageCourseFile<Role extends string>(
   store: OwnedDirectory,
@@ -33,10 +33,10 @@ export async function stageCourseFile<Role extends string>(
   try {
     const placement = ownedCoursePath(store, courseId)
     const file = placement.openTemporary()
-    let identity: BigIntStats | undefined
+    let unpublished: BigIntStats | undefined
     try {
       const opened = fstatSync(file, { bigint: true })
-      identity = opened
+      unpublished = opened
       placement.assertWritable(opened)
       const { byteSize, checksum } = await writeVerifiedCourseBytes(file, source, () => {
         placement.assertWritable(opened)
@@ -46,12 +46,13 @@ export async function stageCourseFile<Role extends string>(
       const verified = { fileId, courseId, relativePath, byteSize, checksum, createdAt }
       const metadata = { ...verified, role, audience, fileName, mediaType }
       const bound = bindCourseFilePlacement(store, metadata)
-      placement.publish(identity)
-      return bound
+      const retire = placement.publish(opened)
+      unpublished = undefined
+      return { file: bound, retire }
     } finally {
       try {
         // Keep the handle open while checking ownership so its inode cannot be reused.
-        if (identity) placement.removeTemporary(identity)
+        if (unpublished) placement.removeTemporary(unpublished)
       } catch {
         // An ambiguous or inaccessible temporary file is left for fenced recovery.
       }

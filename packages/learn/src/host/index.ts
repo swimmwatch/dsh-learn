@@ -27,7 +27,7 @@ const assembleStore =
       ...bindReadingCourseRecords(store, diagnose),
       bindCourseChanges(store, diagnose),
     ]
-    const authored = bindAuthoredPublication(store, generation, directory, snapshots)
+    const authored = bindAuthoredPublication(store, generation, directory)
     return {
       steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
       service(eligibility) {

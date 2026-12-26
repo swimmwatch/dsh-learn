@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { type BigIntStats, linkSync, openSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { retireCourseFilePair } from './course-file-placement.ts'
 import {
   identityAt,
   ownedChild,
@@ -14,6 +15,7 @@ export const ROOT_NAME = 'course-files'
 const TEMPORARY_SUFFIX = '.tmp'
 const FINAL_SUFFIX = '.blob'
 export const finalCourseFileName = (fileId: string) => `${fileId}${FINAL_SUFFIX}`
+export const temporaryCourseFileName = (fileId: string) => `${fileId}${TEMPORARY_SUFFIX}`
 export const temporaryCourseFileId = (name: string) =>
   name.endsWith(TEMPORARY_SUFFIX)
     ? recordId.safeParse(name.slice(0, -TEMPORARY_SUFFIX.length)).data
@@ -22,7 +24,6 @@ export const COURSE_FILE_PLACEMENTS = [
   `${ROOT_NAME}/<course-id>/<file-id>${TEMPORARY_SUFFIX}`,
   `${ROOT_NAME}/<course-id>/<file-id>${FINAL_SUFFIX}`,
 ] as const
-
 /**
  * @param store The retained directory proof from the held profile gate.
  * @param courseId The owning course UUID, never a path.
@@ -33,8 +34,9 @@ export function ownedCoursePath(store: OwnedDirectory, courseId: string) {
   const root = ownedChild(store, ROOT_NAME)
   const course = ownedChild(root, courseId)
   const fileId = randomUUID()
-  const temporary = join(course.path, `${fileId}${TEMPORARY_SUFFIX}`)
+  const temporary = join(course.path, temporaryCourseFileName(fileId))
   const relativePath = finalCourseFileName(fileId)
+  const final = join(course.path, relativePath)
   const ownTemporary = (expected: BigIntStats) => {
     course.verify()
     const current = identityAt(temporary)
@@ -55,7 +57,10 @@ export function ownedCoursePath(store: OwnedDirectory, courseId: string) {
     publish(expected: BigIntStats) {
       assertWritable(expected)
       // Link publishes the complete inode without overwriting even a colliding destination.
-      linkSync(temporary, join(course.path, relativePath))
+      linkSync(temporary, final)
+      return () => {
+        retireCourseFilePair(course, temporary, final, expected)
+      }
     },
     removeTemporary(expected: BigIntStats) {
       if (ownTemporary(expected)) unlinkSync(temporary)

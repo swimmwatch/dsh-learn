@@ -32,20 +32,18 @@ export const bindCourseLeftovers =
         isLeftover: () => false,
         provenance: candidate.provenance,
       }
-      const entry = { fileId, key: courseFileKey(courseId, fileId), metadata: undefined }
-      let blocked: ReturnType<typeof courseFileCleanupBlock>
+      const key = courseFileKey(courseId, fileId)
       try {
-        blocked = courseFileCleanupBlock(inventory, entry, proof)
-      } catch {
-        // An unavailable candidate has no proof for removal.
-        continue
-      }
-      if (!blocked)
+        const metadata = inventory.table('course_files').get(key)
+        if (courseFileCleanupBlock(inventory, { fileId, key, metadata }, proof)) continue
         jobs.push(async () =>
           queue.within(courseId, () =>
-            removeCourseLeftover(inventory, directory, candidate, proof),
+            removeCourseLeftover(inventory, directory, { ...candidate, metadata }, proof),
           ),
         )
+      } catch {
+        // An unavailable candidate has no proof for removal.
+      }
     }
     return Promise.resolve(async () => {
       for (const remove of jobs) await remove().catch(() => undefined)

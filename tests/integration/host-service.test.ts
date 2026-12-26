@@ -7,6 +7,7 @@ import {
   openSync,
   read,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import {
@@ -1024,12 +1025,33 @@ test('startup checks captured temporary files against live native references and
         await writeFile(join(coursePath, `${other}.blob`), 'finalized without proof')
         const final = join(coursePath, `${linked}.blob`)
         await link(temp(linked), final)
+        const { file: acknowledged } = await stageCourseFile(
+          directory,
+          courseId,
+          Readable.from([Buffer.from('metadata without a step')]),
+          fileDisplay,
+        )
+        const metadata = store.table('course_files')
+        const acknowledgedKey = `${courseId}/${acknowledged.fileId}`
+        const acknowledgedPath = join(coursePath, acknowledged.relativePath)
+        await metadata.put(acknowledgedKey, { v: 1, owner: courseId, data: acknowledged })
+        const removeMetadata = metadata.delete.bind(metadata)
+        const confirmedRemoval = vi.spyOn(metadata, 'delete').mockImplementation(async (key) => {
+          if (key === acknowledgedKey) {
+            await expect(readFile(acknowledgedPath)).rejects.toMatchObject({ code: 'ENOENT' })
+            await expect(readFile(temp(acknowledged.fileId))).rejects.toMatchObject({
+              code: 'ENOENT',
+            })
+          }
+          return removeMetadata(key)
+        })
         const poisoned = { collision: randomUUID(), mismatch: randomUUID(), foreign: randomUUID() }
         for (const id of Object.values(poisoned)) await writeFile(temp(id), 'retain')
         for (const id of [poisoned.collision, poisoned.mismatch]) {
           await writeFile(join(coursePath, `${id}.blob`), 'different inode')
         }
         await link(temp(poisoned.mismatch), join(coursePath, 'manual-link'))
+        await link(join(coursePath, `${poisoned.mismatch}.blob`), join(coursePath, 'other-link'))
         await link(temp(poisoned.foreign), join(coursePath, 'another-manual-link'))
 
         const records = store.table('set_aside_records')
@@ -1074,6 +1096,8 @@ test('startup checks captured temporary files against live native references and
         }
         await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.tmp`)
         await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.blob`)
+        expect(confirmedRemoval).toHaveBeenCalledExactlyOnceWith(acknowledgedKey)
+        expect(metadata.get(acknowledgedKey)).toBeUndefined()
         await expect(readFile(join(coursePath, `${other}.blob`), 'utf8')).resolves.toBe(
           'finalized without proof',
         )
@@ -1094,7 +1118,7 @@ test('stages complete measured course bytes without trusting the display path or
   withLockedCourseFiles(async (directory, home, databasePath) => {
     const courseDir = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
     const bytes = Readable.from([Buffer.from('a'), Buffer.from('bc')])
-    const staged = await stageCourseFile(directory, courseId, bytes, fileDisplay)
+    const { file: staged } = await stageCourseFile(directory, courseId, bytes, fileDisplay)
     expect(staged).toMatchObject({
       ...fileDisplay,
       courseId,
@@ -1103,12 +1127,41 @@ test('stages complete measured course bytes without trusting the display path or
       checksum: 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     })
     await expect(readFile(join(courseDir, staged.relativePath), 'utf8')).resolves.toBe('abc')
-    await expect(readdir(courseDir)).resolves.toEqual([staged.relativePath])
+    const names = new Set(await readdir(courseDir))
+    expect(names).toEqual(new Set([staged.relativePath, `${staged.fileId}.tmp`]))
     await withNativeStore(databasePath, async (facility) => {
       const store = await facility.open(nativeDomain)
       expect(store.table('course_files').get(`${courseId}/${staged.fileId}`)).toBeUndefined()
       await store.close()
     })
+  }))
+
+test('retires only the paired staging name and keeps a failed retirement readable', () =>
+  withLockedCourseFiles(async (directory) => {
+    const bytes = Buffer.from('retained text')
+    const { file, retire } = await stageCourseFile(
+      directory,
+      courseId,
+      Readable.from([bytes]),
+      fileDisplay,
+    )
+    const folder = join(directory.path, 'course-files', courseId)
+    const temporary = join(folder, `${file.fileId}.tmp`)
+    const final = join(folder, file.relativePath)
+    vi.mocked(unlinkSync).mockImplementationOnce(() => {
+      throw new Error('Fixture unlink failed')
+    })
+    expect(retire).not.toThrow()
+    await expect(readCourseFile(directory, courseId, file)).resolves.toEqual(bytes)
+    await rm(final)
+    retire()
+    await expect(readFile(temporary)).resolves.toEqual(bytes)
+    const detached = join(folder, 'detached-staging')
+    await rename(temporary, detached)
+    retire()
+    await writeFile(temporary, 'replacement')
+    retire()
+    await expect(readFile(temporary, 'utf8')).resolves.toBe('replacement')
   }))
 
 const stagingFaults = [
@@ -1342,7 +1395,8 @@ test('rejects placement from another locked profile even when all file IDs and b
 
 async function stageForAccess(store: OwnedDirectory) {
   const source = Readable.from([Buffer.from('éabc')])
-  const file = await stageCourseFile(store, courseId, source, fileDisplay)
+  const { file, retire } = await stageCourseFile(store, courseId, source, fileDisplay)
+  retire()
   const directory = join(store.path, 'course-files', courseId)
   return { file, directory, path: join(directory, file.relativePath) }
 }

@@ -5,7 +5,7 @@ export {
   coursePreferences,
   courseRules,
 } from './storage/course-fields.ts'
-export { hasStoredCourse, listStoredCourseIds } from './storage/course-ids.ts'
+export { hasStoredCourse } from './storage/course-ids.ts'
 export {
   bindCourseRecords,
   courseRecordContract,

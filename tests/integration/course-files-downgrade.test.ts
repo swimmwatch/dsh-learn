@@ -78,12 +78,17 @@ async function seed(
   directory: ReturnType<typeof captureDirectory>,
   stampKind: (typeof cases)[number]['kind'],
 ) {
-  const file = await stageCourseFile(directory, courseId, Readable.from([Buffer.from(content)]), {
-    role: 'step-text',
-    audience: 'server',
-    fileName: 'lesson.txt',
-    mediaType: 'text/plain',
-  })
+  const { file, retire } = await stageCourseFile(
+    directory,
+    courseId,
+    Readable.from([Buffer.from(content)]),
+    {
+      role: 'step-text',
+      audience: 'server',
+      fileName: 'lesson.txt',
+      mediaType: 'text/plain',
+    },
+  )
   const key = courseFileKey(courseId, file.fileId)
   const metadata = { v: 1, owner: courseId, data: file }
   const reference = { v: 1, owner: courseId, data: { lesson: { fileId: file.fileId } } }
@@ -106,6 +111,7 @@ async function seed(
       await store.table('courses').put(courseId, course)
       await store.table('course_files').put(key, metadata)
       await store.table('future_references').put(courseId, reference)
+      retire()
       if (stamp === undefined) await state.delete('profile')
       else if (stampKind === 'unreadable') await state.put('profile', stamp)
       expect(state.get('profile')).toStrictEqual(stamp)

@@ -30,6 +30,7 @@ import { nativeDomain } from '../../packages/learn/src/host/storage/native-domai
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { envelopeSchema } from '../../packages/learn/src/host/storage/record-envelope.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { type Context, withNativeStore } from './fixtures/native-store.ts'
 
 type Store = Parameters<typeof recoverCourseChanges>[0]
@@ -145,6 +146,71 @@ test('publishes the deciding course after its change and keeps history on SQLite
     expect(store.table('course_changes').get(`${courseId}/2`)).toEqual(
       changeRow(courseId, 2, 'Topology'),
     )
+  })
+})
+
+test('shares the fresh draft and numbered-recovery fences and reports newer content', async ({
+  onTestFinished,
+}) => {
+  const open = await temporaryDatabase(onTestFinished)
+  await open(async (store, context, directory) => {
+    await store.table('courses').put(courseId, before)
+    const bound = bindAuthoredPublication(store, generation, captureDirectory(directory))
+    const queue = new CourseWriteQueue()
+    const request = {
+      courseId: otherId,
+      createdAt,
+      draft: { creationKey: 'fixture-draft', title: 'Geometry draft' },
+    }
+    const changes: string[] = []
+    const unlisten = context.on('domain/changed', ({ table }) => changes.push(table))
+    const check = (eligible: () => boolean) => {
+      const { admission } = bound.ready({ canChangeCourse: eligible }, () => true)
+      return publishCourseContent(
+        { ...admission, prepare: vi.fn<() => Promise<undefined>>().mockResolvedValue(undefined) },
+        queue,
+        () => Promise.resolve(false),
+        () => {},
+      )
+    }
+    const newer = (id: string) => ({
+      outcome: { kind: 'content-unavailable', entity: 'course', id, reason: 'record-newer' },
+    })
+    try {
+      for (const [table, key, row] of [
+        ['last_places', otherId, { v: 2, owner: otherId, data: {} }],
+        ['set_aside_records', otherId, { v: 3, owner: otherId, data: {} }],
+        ['set_aside_records', otherId, { v: 2, owner: 'unknown', data: {} }],
+      ] as const) {
+        const rows = store.table(table)
+        await rows.put(key, row)
+        changes.length = 0
+        await expect(check(() => true)(request)).rejects.toMatchObject(
+          row.owner === otherId
+            ? newer(otherId)
+            : { outcome: { kind: 'storage-unavailable', reason: 'not-open' } },
+        )
+        expect(store.table('courses').get(otherId)).toBeUndefined()
+        expect(changes).toEqual([])
+        if (row.owner === otherId) expect([...bound.steps[2].courses()]).toContain(otherId)
+        else await expect(check(() => false)(request)).resolves.toEqual({ kind: 'unavailable' })
+        await rows.delete(key)
+      }
+      const owner = `${courseId}/${otherId}`
+      await store.table('step_contents').put(`${owner}/1/0`, { v: 2, owner, data: {} })
+      const startup = await prepareStartupRecovery(bound.steps, 'current', queue.signal)
+      expect(startup.eligibility.canChangeCourse(courseId)).toBe(false)
+      changes.length = 0
+      const existing = { courseId, createdAt }
+      await expect(
+        check(() => startup.eligibility.canChangeCourse(courseId))(existing),
+      ).rejects.toMatchObject(newer(courseId))
+      expect(store.table('courses').get(courseId)).toEqual(before)
+      expect(changes).toEqual([])
+    } finally {
+      unlisten()
+      await queue.dispose()
+    }
   })
 })
 
@@ -392,7 +458,6 @@ async function authoredPublicationFixture(
           store,
           generation,
           captureDirectory(directory),
-          (report) => snapshots(store, report),
         ).ready({ canChangeCourse: guard }, () => true)
         return publishCourseContent(admission, scope, commit, ignore)
       }
@@ -850,7 +915,7 @@ async function authoredPublicationFixture(
       await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
       })
-      const substitute = await files.write(id, preparedModule.text)
+      const { value: substitute } = await files.write(id, preparedModule.text)
       disturbance.run = (prepared) => {
         const { stepVersion } = preparedFixtureModule(prepared)
         const key = `${id}/${moduleId}/${String(stepVersion)}/0`

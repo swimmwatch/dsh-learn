@@ -1,9 +1,9 @@
+import { courseFileError } from '../../storage/course-file-errors.ts'
 import { bindCourseFilePlacement } from '../../storage/course-file-placement.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { courseFileError } from '../../storage/verified-course-file.ts'
 import { courseFileKey, parseCourseFileRecord } from './course-file-record.ts'
 
 const table = 'course_files'
@@ -13,6 +13,10 @@ const courseFileContract: RecordContract<CourseFileRecord> = {
   version: nativeDomain.tables[table].recordVersion,
   parse: parseCourseFileRecord,
   ownerOf: ({ courseId }) => courseId,
+}
+export const readCourseFileMetadata = (key: string, raw: unknown) => {
+  const row = classifyRecord(key, raw, courseFileContract)
+  return row.kind === 'readable' ? row.data : undefined
 }
 
 /**
@@ -27,10 +31,10 @@ export function matchesCourseFileMetadata(
   file: Pick<CourseFileRecord, 'relativePath' | 'checksum' | 'byteSize'>,
 ): boolean {
   if (metadata === undefined) return true
-  const row = classifyRecord(key, metadata, courseFileContract)
-  if (row.kind !== 'readable') return false
+  const data = readCourseFileMetadata(key, metadata)
+  if (!data) return false
   return (['relativePath', 'checksum', 'byteSize'] as const).every(
-    (field) => row.data[field] === file[field],
+    (field) => data[field] === file[field],
   )
 }
 
@@ -54,9 +58,9 @@ export function createCourseFileRepository(
       const key = courseFileKey(courseId, fileId)
       const raw = writer.read(table, key)
       if (raw === undefined) throw courseFileError(fileId, 'missing')
-      const record = classifyRecord(key, raw, courseFileContract)
-      if (record.kind !== 'readable') throw courseFileError(fileId, 'unreadable')
-      return bindCourseFilePlacement(directory, record.data)
+      const data = readCourseFileMetadata(key, raw)
+      if (!data) throw courseFileError(fileId, 'unreadable')
+      return bindCourseFilePlacement(directory, data)
     },
   }
 }

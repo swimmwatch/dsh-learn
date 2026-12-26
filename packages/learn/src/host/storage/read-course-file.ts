@@ -2,10 +2,11 @@ import { createHash, type Hash } from 'node:crypto'
 import { close, constants, fstatSync, openSync, read } from 'node:fs'
 import { promisify } from 'node:util'
 
+import { courseFileError, fileAccessError } from './course-file-errors.ts'
 import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
 import { formatChecksum } from './record-formats.ts'
-import * as owned from './verified-course-file.ts'
+import { ownedFinalFile } from './verified-course-file.ts'
 
 const readBytes = promisify(read)
 const closeFile = promisify(close)
@@ -48,22 +49,21 @@ export async function readCourseFile(
   if (range && !inBounds(range, byteSize))
     throw new RangeError('Course file range is outside the recorded size')
   try {
-    const placement = owned.ownedFinalFile(store, courseId, file)
+    const placement = ownedFinalFile(store, courseId, file)
     const descriptor = openSync(placement.path, READ_FLAGS)
     try {
       const opened = fstatSync(descriptor, { bigint: true })
       const size = BigInt(byteSize)
-      if (placement.verify(opened).size !== size) throw owned.courseFileError(fileId, 'altered')
+      if (placement.verify(opened).size !== size) throw courseFileError(fileId, 'altered')
       const hash = range ? undefined : createHash('sha256')
       const bytes = await readExact(descriptor, range ?? { offset: 0, length: byteSize }, hash)
-      if (!bytes || placement.verify(opened).size !== size)
-        throw owned.courseFileError(fileId, 'altered')
-      if (!matchesChecksum(hash, checksum)) throw owned.courseFileError(fileId, 'altered')
+      if (!bytes || placement.verify(opened).size !== size) throw courseFileError(fileId, 'altered')
+      if (!matchesChecksum(hash, checksum)) throw courseFileError(fileId, 'altered')
       return bytes
     } finally {
       await closeFile(descriptor)
     }
   } catch (error) {
-    throw owned.fileAccessError(fileId, error)
+    throw fileAccessError(fileId, error)
   }
 }

@@ -1,19 +1,16 @@
-import {
-  courseFileCleanupBlock,
-  type LeftoverProof,
-  type NativeFileInventory,
-} from '../../storage/course-file-references.ts'
+import { bindCourseFilePlacement } from '../../storage/course-file-placement.ts'
+import * as references from '../../storage/course-file-references.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { readCourseFile } from '../../storage/read-course-file.ts'
 import { removeCourseFile } from '../../storage/remove-course-file.ts'
 import { writeConfirmed } from '../../storage/store-write-errors.ts'
 import { courseFileKey } from './course-file-record.ts'
-import { matchesCourseFileMetadata } from './course-file-repository.ts'
+import { matchesCourseFileMetadata, readCourseFileMetadata } from './course-file-repository.ts'
 
 type Candidate =
   | { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
-  | { file: { courseId: string; fileId: string }; metadata: undefined; remove(): boolean }
-type RemovalProof = LeftoverProof & {
+  | { file: { courseId: string; fileId: string }; metadata: unknown; remove(): boolean }
+type RemovalProof = references.LeftoverProof & {
   provenance(candidate: Readonly<Candidate>): 'interrupted' | 'temporary' | undefined
 }
 
@@ -25,7 +22,7 @@ type RemovalProof = LeftoverProof & {
  * @returns The refusal or completion status, after metadata acknowledgement when applicable.
  */
 export async function removeCourseLeftover<T extends string>(
-  inventory: NativeFileInventory<T>,
+  inventory: references.NativeFileInventory<T>,
   directory: OwnedDirectory,
   candidate: Candidate,
   proof: RemovalProof,
@@ -34,7 +31,7 @@ export async function removeCourseLeftover<T extends string>(
   const { courseId, fileId } = file
   const key = courseFileKey(courseId, fileId)
   const check = () => {
-    const blocked = courseFileCleanupBlock(inventory, { key, fileId, metadata }, proof)
+    const blocked = references.courseFileCleanupBlock(inventory, { key, fileId, metadata }, proof)
     if (blocked) return blocked
     try {
       const origin = proof.provenance(candidate)
@@ -47,16 +44,23 @@ export async function removeCourseLeftover<T extends string>(
   }
   const blocked = check()
   if (blocked) return blocked
-  if ('remove' in candidate) return candidate.remove() ? 'removed' : 'insufficient-inventory'
-  if (!matchesCourseFileMetadata(key, metadata, candidate.file)) return 'insufficient-inventory'
-  // Missing or damaged content does not authorize metadata deletion.
-  await readCourseFile(directory, courseId, candidate.file)
-  let refusal: ReturnType<typeof check>
-  const removed = removeCourseFile(directory, courseId, candidate.file, () => {
-    refusal = check()
-    return refusal === undefined
-  })
-  if (!removed) return refusal
+  let remove: () => boolean
+  if ('remove' in candidate) {
+    if (metadata !== undefined) {
+      const current = readCourseFileMetadata(key, metadata)
+      if (!current) return 'insufficient-inventory'
+      // Missing or damaged content does not authorize metadata deletion.
+      await readCourseFile(directory, courseId, bindCourseFilePlacement(directory, current))
+    }
+    remove = () => candidate.remove()
+  } else {
+    if (!matchesCourseFileMetadata(key, metadata, candidate.file)) return 'insufficient-inventory'
+    await readCourseFile(directory, courseId, candidate.file)
+    remove = () => removeCourseFile(directory, courseId, candidate.file, () => true)
+  }
+  const refusal = check()
+  if (refusal) return refusal
+  if (!remove()) return 'insufficient-inventory'
   if (metadata !== undefined)
     await writeConfirmed(() => inventory.table('course_files').delete(key))
   return 'removed'
