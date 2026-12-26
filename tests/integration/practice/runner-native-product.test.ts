@@ -4,6 +4,7 @@ import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
 import { expect, test } from 'vitest'
@@ -11,7 +12,6 @@ import { expect, test } from 'vitest'
 import {
   CHANGE,
   type RunnerChange,
-  type RunnerChangeRequest,
 } from '../../../packages/learn/src/host/practice/service/runner/change-contract.ts'
 import { runDockerCheckCommand } from '../../../packages/learn/src/host/practice/service/runner/docker-check-adapter.ts'
 import { readEngineStatus } from '../../../packages/learn/src/host/practice/service/runner/engine-status.ts'
@@ -36,6 +36,7 @@ const proofs =
 const waitMs = 30_000
 const installBudgetMs = 10 * 60_000
 const cleanupBudgetMs = 60_000
+const removalAdmission = { attempts: 5, pauseMs: 500 }
 
 type Engine = { id: string; version: string }
 function nativePreflight(env: NodeJS.ProcessEnv): Engine | undefined {
@@ -100,28 +101,20 @@ function availableWait(until: number) {
   return Math.min(waitMs, remaining)
 }
 
-async function waitForChange(
-  args: Connection,
-  body: RunnerChange,
-  until: number,
-  observe?: (running: RunnerChange) => void,
-) {
+type Observe = (body: RunnerChange) => void
+async function waitForChange(args: Connection, body: RunnerChange, until: number, note?: Observe) {
   let current = body
   while (current.state === 'running') {
-    observe?.(current)
+    note?.(current)
     current = readChange(await client.getChange(...args, body.changeId, availableWait(until)))
   }
   return current
 }
 
-async function runChange(
-  args: Connection,
-  id: string,
-  request: RunnerChangeRequest,
-  until: number,
-) {
+async function install(args: Connection, id: string, languageProfileId: string) {
+  const until = performance.now() + installBudgetMs
+  const request = { kind: 'install-profile', languageProfileId } as const
   let sawProof = false
-  availableWait(until)
   const admitted = readChange(await client.putChange(...args, id, request))
   const body = await waitForChange(args, admitted, until, (running) => {
     if (running.step === 'verifying-isolation') {
@@ -132,12 +125,20 @@ async function runChange(
   return { body, sawProof }
 }
 
-async function stopAndConfirm(
-  args: Connection,
-  id: string,
-  until: number,
-  observe: (body: RunnerChange) => void,
-) {
+async function removeAll(args: Connection, id: string, until: number, report: Scope['report']) {
+  for (let attempt = 1; ; attempt++) {
+    availableWait(until)
+    const reply = await client.putChange(...args, id, { kind: 'remove-all' })
+    // A terminal stop can precede release of the change slot. Only a definite rejection is safe to retry.
+    const busy = 'error' in reply.body && reply.body.error.code === 'change-in-progress'
+    if (busy) report({ removalChangeId: id, admission: 'change-in-progress', attempt })
+    if (!busy || attempt === removalAdmission.attempts)
+      return waitForChange(args, readChange(reply), until)
+    await delay(Math.min(removalAdmission.pauseMs, availableWait(until)))
+  }
+}
+
+async function stopAndConfirm(args: Connection, id: string, until: number, observe: Observe) {
   availableWait(until)
   // A lost or refused stop reply is not proof of quiescence. Read the same change.
   const stopped = await client
@@ -147,7 +148,7 @@ async function stopAndConfirm(
   observe(await waitForChange(args, stopped, until, observe))
 }
 
-type Installation = Awaited<ReturnType<typeof runChange>>
+type Installation = Awaited<ReturnType<typeof install>>
 type Scope = Awaited<ReturnType<typeof startProfileRunnerServer>> & {
   home: Awaited<ReturnType<typeof mkdtempDisposable>>
   token: string
@@ -171,23 +172,14 @@ async function qualifyAndClean(scope: Scope) {
       await using server = opened
       expect(server.address()).toBe(socketPath)
       const args: Connection = [socketPath, token]
-      if (scope.engineVersion) {
-        const initial = await client.getStatus(...args)
-        expect(initial.docker).toEqual({
-          available: true,
-          engineVersion: scope.engineVersion,
-          reason: null,
+      if (scope.engineVersion)
+        expect(await client.getStatus(...args)).toMatchObject({
+          docker: { available: true, engineVersion: scope.engineVersion, reason: null },
+          profiles: [],
+          isolationVerifiedAt: null,
         })
-        expect(initial.profiles).toEqual([])
-        expect(initial.isolationVerifiedAt).toBeNull()
-      }
       try {
-        const request = {
-          kind: 'install-profile',
-          languageProfileId: scope.languageProfileId,
-        } as const
-        const until = performance.now() + installBudgetMs
-        const installation = await runChange(args, installChangeId, request, until)
+        const installation = await install(args, installChangeId, scope.languageProfileId)
         terminal = true
         await scope.assertInstallation(installation, args)
       } catch (error) {
@@ -203,9 +195,9 @@ async function qualifyAndClean(scope: Scope) {
         })
       }
       stage = 'remove-all'
-      const removal = await runChange(args, removalChangeId, { kind: 'remove-all' }, until)
-      report({ installationId, removal: removal.body })
-      expect(removal.body).toMatchObject({ state: 'finished', reason: null })
+      const removal = await removeAll(args, removalChangeId, until, report)
+      report({ installationId, removal })
+      expect(removal).toMatchObject({ state: 'finished', reason: null })
       stage = 'inventory'
       const remaining = (await scope.inventory()).trim()
       report({ installationId, remaining })
@@ -222,99 +214,104 @@ async function qualifyAndClean(scope: Scope) {
   if (failure) throw failure.error
 }
 
-test.each(['put', 'poll', 'stop', 'inventory'] as const)(
-  'handles unclean installation at %s',
-  async (failure) => {
-    await using scratch = await mkdtempDisposable(join(tmpdir(), 'runner-cleanup-'))
-    const home = await mkdtempDisposable(join(scratch.path, 'private-'))
-    const marker = join(home.path, 'evidence')
-    await writeFile(marker, 'offline evidence')
-    const token = Buffer.alloc(32, 4).toString('base64url')
-    const [languageProfileId] = profiles[0]
-    const request = { kind: 'install-profile', languageProfileId } as const
-    const calls: string[] = []
-    const observations: object[] = []
-    let installId: string | undefined
-    let stopping = false
-    const remaining = failure === 'inventory' ? 'a'.repeat(64) : ''
-    const runner = await startRunnerServer(
-      home.path,
-      Readable.from([token]),
-      () => readEngineStatus({ serverVersion: 'offline', callDocker: () => Promise.resolve('{}') }),
-      (input) => {
-        const { operation, changeId } = input
-        calls.push(operation === 'putChange' ? input.body.kind : operation)
-        const body: RunnerChange = {
-          changeId,
-          request,
-          state: 'stopped',
-          step: null,
-          reason: null,
-          controlRuns: [],
-        }
-        const running = { ...body, state: 'running', step: 'downloading' } as const
-        if (operation === 'putChange') {
-          if (input.body.kind === 'remove-all' && changeId !== installId)
-            return { status: 200, body: { ...body, request: input.body, state: 'finished' } }
-          expect(input.body).toEqual(request)
-          installId = changeId
-          if (failure === 'put') throw new Error('Simulated lost installation reply')
-          return { status: 202, body: running }
-        }
-        expect(changeId).toBe(installId)
-        if (operation === 'stopChange') {
-          stopping = true
-          return { status: 200, body: failure === 'put' ? body : running }
-        }
-        if (stopping) {
-          if (failure === 'stop')
-            return {
-              status: 404,
-              body: { error: { code: 'change-not-found', message: 'Not found' } },
-            }
-          return { status: 200, body }
-        }
-        throw new Error('Simulated failed installation poll')
+const faults = [
+  ['put', [200], ''],
+  ['poll', [200], ''],
+  ['stop', [], 'stop'],
+  ['inventory', [200], 'inventory'],
+  ['release', [409, 200], ''],
+  ['stuck', [409, 409, 409, 409, 409], 'remove-all'],
+  ['unknown', [409, 500], 'remove-all'],
+] as const
+test.each(faults)('handles unclean installation at %s', async (failure, removals, stage) => {
+  await using scratch = await mkdtempDisposable(join(tmpdir(), 'runner-cleanup-'))
+  const home = await mkdtempDisposable(join(scratch.path, 'private-'))
+  const marker = join(home.path, 'evidence')
+  await writeFile(marker, 'offline evidence')
+  const token = Buffer.alloc(32, 4).toString('base64url')
+  const [languageProfileId] = profiles[0]
+  const request = { kind: 'install-profile', languageProfileId } as const
+  const calls: string[] = []
+  const observations: object[] = []
+  const removeIds: string[] = []
+  let installId: string | undefined
+  const remaining = failure === 'inventory' ? 'a'.repeat(64) : ''
+  const waitForStop = ['poll', 'stop', 'inventory'].includes(failure)
+  function remove(body: RunnerChange) {
+    const status = removals[removeIds.length]
+    removeIds.push(body.changeId)
+    if (status === 409)
+      return { status, body: { error: { code: 'change-in-progress', message: 'Busy' } } }
+    if (status !== 200) return { status: 500, body: {} } as const
+    return { status, body: { ...body, request: { kind: 'remove-all' }, state: 'finished' } }
+  }
+  const runner = await startRunnerServer(
+    home.path,
+    Readable.from([token]),
+    () => readEngineStatus({ serverVersion: 'offline', callDocker: () => Promise.resolve('{}') }),
+    (input) => {
+      const { operation, changeId } = input
+      calls.push(operation === 'putChange' ? input.body.kind : operation)
+      const common = { changeId, request, reason: null, controlRuns: [] }
+      const body: RunnerChange = { ...common, state: 'stopped', step: null }
+      const running = { ...body, state: 'running', step: 'downloading' } as const
+      if (operation === 'putChange') {
+        if (input.body.kind === 'remove-all') return remove(body)
+        expect(input.body).toEqual(request)
+        installId = changeId
+        if (failure === 'put') throw new Error('Simulated lost installation reply')
+        return { status: 202, body: running }
+      }
+      expect(changeId).toBe(installId)
+      if (operation === 'stopChange') return { status: 200, body: waitForStop ? running : body }
+      if (calls.includes('stopChange')) {
+        const missing = { error: { code: 'change-not-found', message: 'Not found' } }
+        if (failure === 'stop') return { status: 404, body: missing }
+        return { status: 200, body }
+      }
+      throw new Error('Simulated failed installation poll')
+    },
+  )
+  await expect(
+    qualifyAndClean({
+      ...runner,
+      token,
+      home,
+      installationId: 'offline',
+      languageProfileId,
+      recheckEngine: () => Promise.resolve(),
+      inventory: () => {
+        calls.push('inventory')
+        return Promise.resolve(remaining)
       },
-    )
-    await expect(
-      qualifyAndClean({
-        ...runner,
-        token,
-        home,
-        installationId: 'offline',
-        languageProfileId,
-        recheckEngine: () => Promise.resolve(),
-        inventory: () => {
-          calls.push('inventory')
-          return Promise.resolve(remaining)
-        },
-        report: (observation) => observations.push(observation),
-        assertInstallation: () => Promise.reject(new Error('Installation was not qualified')),
-      }),
-    ).rejects.toThrow('Runner refused change: internal')
-    const installCalls =
-      failure === 'put'
-        ? ['install-profile', 'stopChange']
-        : ['install-profile', 'getChange', 'stopChange', 'getChange']
-    expect(runner.server.listening).toBe(false)
-    if (failure === 'stop' || failure === 'inventory') {
-      expect(observations).toContainEqual(
-        expect.objectContaining({ cleanup: 'unconfirmed', stage: failure }),
-      )
-      await expect(readFile(marker, 'utf8')).resolves.toBe('offline evidence')
-    } else {
-      await expect(readFile(marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-    }
-    expect(calls).toEqual(
-      failure === 'stop' ? installCalls : [...installCalls, 'remove-all', 'inventory'],
-    )
-    const state = failure === 'stop' ? 'running' : 'stopped'
-    expect(observations.filter((item) => 'stop' in item).at(-1)).toMatchObject({ stop: { state } })
-    if (failure !== 'stop')
-      expect(observations).toContainEqual({ installationId: 'offline', remaining })
-  },
-)
+      report: (observation) => observations.push(observation),
+      assertInstallation: () => Promise.reject(new Error('Installation was not qualified')),
+    }),
+  ).rejects.toThrow('Runner refused change: internal')
+  const installCalls = ['install-profile']
+  if (failure !== 'put') installCalls.push('getChange')
+  installCalls.push('stopChange')
+  if (waitForStop) installCalls.push('getChange')
+  const inventoried = removals.at(-1) === 200
+  expect(runner.server.listening).toBe(false)
+  if (stage) {
+    expect(observations.at(-1)).toMatchObject({ cleanup: 'unconfirmed', stage })
+    await expect(readFile(marker, 'utf8')).resolves.toBe('offline evidence')
+  } else await expect(readFile(marker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(calls).toEqual([
+    ...installCalls,
+    ...removals.map(() => 'remove-all'),
+    ...(inventoried ? ['inventory'] : []),
+  ])
+  expect(new Set(removeIds).size).toBe(removals.length ? 1 : 0)
+  expect(removeIds).not.toContain(installId)
+  expect(observations.filter((item) => 'admission' in item)).toHaveLength(
+    removals.filter((n) => n === 409).length,
+  )
+  const state = failure === 'stop' ? 'running' : 'stopped'
+  expect(observations.filter((item) => 'stop' in item).at(-1)).toMatchObject({ stop: { state } })
+  if (inventoried) expect(observations).toContainEqual({ installationId: 'offline', remaining })
+})
 
 test.skipIf(!engine).each(profiles)(
   'qualifies the shipped controls with %s as the first native profile',
