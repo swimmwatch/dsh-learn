@@ -65,7 +65,7 @@ Test the code of this repository; take the tools it uses as working (owner, 2026
 - Working as documented: Docker, SQLite, DSH, Cordis, the Exercism Test Runners, Node, the operating system and every library.
 - One integration test per adapter shows that our call reaches the real tool and that we read its normal answer. Every further case uses a substitute at the adapter.
 - Before a test or an experiment, name the file of ours that changes if it fails. Without such a file, leave it out.
-- When a real call fails, compare our call with the documentation of the tool first. Read the source of the tool only when the documentation leaves open how our call must look.
+- Reading the documentation, the types and the source of a dependency is welcome when it helps to write our code correctly. Testing the dependency itself is not (owner, 2026-12-26). When a real call fails, look for the mistake in our call first.
 
 ## Code navigation with CodeGraph
 
