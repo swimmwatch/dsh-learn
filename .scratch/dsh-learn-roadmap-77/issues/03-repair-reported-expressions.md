@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — Diagnose complex logical operands](02-diagnose-logical-operands.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs and PRD §11:** N/A — no screen group, state name or ID, snapshot path or product scenario.
 
@@ -23,10 +23,10 @@
 
 ## Acceptance criteria
 
-- [ ] Inventory findings using the real rule on maintained repository files with exclusions intact. Every source edit traces to a finding. Reuse an existing mechanism with the same responsibility before adding anything; leave simple inline expressions and unrelated code alone.
-- [ ] Preserve the exact selected operand, not just its truthiness, and preserve short-circuiting, evaluation order and count, null handling, side effects, lifetime, cancellation and deferred execution. No read moves above a guard. At affected seams compare behaviour before/after: where applicable, a falsy `0` with `&&` or truthy `'cached'` with `||` skips the other operand and returns the original value; the taken path reads then validates once. Check null, cancelled and deferred paths where touched, using project behaviour rather than standalone language tests.
-- [ ] Enable the rule as an error in ordinary lint and remove temporary fixture activation. The existing scope and exclusions still hold; the diagnostic fixtures use the normal setting. The exact integrated diff passes the required local checks without suppressions, new exclusions or reduced floors.
-- [ ] Diff and behavioural evidence confirm no product behaviour, UI, public or internal application contract, or stored data change.
+- [x] Inventory findings using the real rule on maintained repository files with exclusions intact. Every source edit traces to a finding. Reuse an existing mechanism with the same responsibility before adding anything; leave simple inline expressions and unrelated code alone.
+- [x] Preserve the exact selected operand, not just its truthiness, and preserve short-circuiting, evaluation order and count, null handling, side effects, lifetime, cancellation and deferred execution. No read moves above a guard. At affected seams compare behaviour before/after: where applicable, a falsy `0` with `&&` or truthy `'cached'` with `||` skips the other operand and returns the original value; the taken path reads then validates once. Check null, cancelled and deferred paths where touched, using project behaviour rather than standalone language tests.
+- [x] Enable the rule as an error in ordinary lint and remove temporary fixture activation. The existing scope and exclusions still hold; the diagnostic fixtures use the normal setting. The exact integrated diff passes the required local checks without suppressions, new exclusions or reduced floors.
+- [x] Diff and behavioural evidence confirm no product behaviour, UI, public or internal application contract, or stored data change.
 
 ## Comments
 
@@ -85,4 +85,7 @@ The reviewed range was `afc13d0...ea73849`; the correction starts at `ea73849894
 | Criterion 2 and D4: preserve the selected owner value. | [Record writer](../../../packages/learn/src/host/storage/record-writer.ts#L19-L26) still reuses the captured owner. This leaves one fewer `record.owner` read on the truthy path than the original. `classifyRecord` returns a fresh object literal with an own data property in every branch; no callback can intervene between those reads. Repeating the read solely for an unsupported accessor/proxy return would obscure which value is checked. | `storage-record-writes.test.ts` covers exact and rejected ownership and unavailable writes. Inspect the literal return sites in `classifyRecord` and the unchanged null/empty fallback. |
 | Criteria 3–4 and D3: retain enforcement and product compatibility. | No change to the rule, configuration, exclusions, fixtures' assertions, coverage floors, UI, contracts or storage formats. | The original activation evidence still applies. The exact `pnpm run check` runs normal lint and the existing coverage and offline stand gates. |
 
-Frozen install, baseline build and the seven existing focused suites passed at the reviewed tip (100 tests). The correction uses the same focused suites and adds no test seam. Outputs and process exit statuses for all correction checks are stored under `.local/task-runs/dsh-learn-roadmap-77/03-correction/` in the correction worktree.
+Frozen install, baseline build and the seven existing focused suites passed at the reviewed tip (100 tests). The correction uses the same focused suites and adds no test seam. Outputs and process exit statuses are retained under `.local/task-runs/dsh-learn-roadmap-77/03-correction/` in the Task worktree.
+
+- 2026-12-26 — Resolved. Reviewed `afc13d0474b47990512a865fe76aafff98f1d160...ea7384989477bcac8d86c6334e23075fa6f336fe`: no critical or major findings. Standards found two minors on guarded naming and two judgement-call smells; Spec found a minor on method selection and read order. The same reviewers checked only the correction `8dff90f8efb24cc6b962bbd58d3159b5f3db57b8` and closed their findings. The genuinely distinct uniqueness validators remain separate as recorded above.
+- 2026-12-26 — The inventory covered 307 authored files and found 58 target diagnostics in 38 files and no other diagnostic. After the failed first coverage run, ordinary `pnpm run check` passed at `ea7384989477bcac8d86c6334e23075fa6f336fe` and `8dff90f8efb24cc6b962bbd58d3159b5f3db57b8`: 1,378 passed, 3 skipped and 47 offline stand regressions passed. Corrected branch coverage: 2,509/2,509. `check:package` passed at `ea7384989477bcac8d86c6334e23075fa6f336fe`. No gate, timeout or floor changed. Full evidence: `.local/task-runs/dsh-learn-roadmap-77/03/` and `03-correction/` under the same evidence directory.
