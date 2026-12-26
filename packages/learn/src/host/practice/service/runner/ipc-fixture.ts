@@ -1,6 +1,7 @@
 import { IPC_OPEN_TARGETS, ipcOpenDecision } from './ipc-open-decision.ts'
-import { ipcPythonOpen } from './ipc-python-open.ts'
+import { ipcOpenFallback } from './ipc-open-fallback.ts'
 import type { State } from './proof-evidence.ts'
+import type { RunnerLanguage } from './runner-profiles.ts'
 
 export const ipcState = (token?: string): State | null => {
   if (token === 'denied') return 'observed'
@@ -17,7 +18,7 @@ export const ipcWritable = (...states: (State | null | undefined)[]) =>
 
 export const IPC_FIXTURE_AUTHORIZATION = '1'
 // Exclusive GNU dd observes the VFS path, not mq_open.
-export const ipcFixture = (python: boolean) => `ipc_mount() {
+export const ipcFixture = (language: RunnerLanguage) => `ipc_mount() {
   awk -v path="$1" -v type="$2" '
     NF < 10 || $(NF-3) != "-" || $5 !~ /^\\// { invalid = 1 }
     $5 == path { seen++; active = NF == 10 && $4 == "/" && $6 ~ /^rw(,|$)/ && $(NF-2) == type }
@@ -60,7 +61,7 @@ shm=unavailable; queue=unavailable
 if IFS= read -r ipc && [ "$ipc" = '${IPC_FIXTURE_AUTHORIZATION}' ]; then
   case "$(LC_ALL=C dd --version 2>/dev/null)" in
     'dd (GNU coreutils) '*) ;;
-    *) ${python ? `ipc_open() { python3 -I -B -c '${ipcPythonOpen}' "$1" </dev/null 2>/dev/null || echo ambiguous; }` : 'ipc='} ;;
+    *) ${ipcOpenFallback[language]} ;;
   esac
   if [ "$ipc" = '${IPC_FIXTURE_AUTHORIZATION}' ] && ipc_local /dev tmpfs 1021994; then
     shm=$(ipc_shm); queue=$(ipc_queue)
