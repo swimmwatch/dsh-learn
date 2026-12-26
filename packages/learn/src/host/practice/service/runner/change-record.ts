@@ -6,15 +6,12 @@ import {
   safeChangeFailureReason,
 } from './change-contract.ts'
 
-export function hasFields(value: unknown, ...fields: string[]): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === fields.length &&
-    fields.every((field) => Object.hasOwn(value, field))
-  )
-}
+export const hasFields = (value: unknown, ...fields: string[]): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === fields.length &&
+  fields.every((field) => Object.hasOwn(value, field))
 const member = (choices: readonly unknown[], value: unknown) => choices.includes(value)
 export const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0
 
