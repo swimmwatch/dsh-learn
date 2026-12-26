@@ -141,10 +141,11 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 ### Go bounded execution exception
 
 - The owner answered at 2026-12-26 07:45 UTC: explicit execution permission only for existing Go `/tmp`, with all other mounts, limits and protections unchanged. Both owner decisions are answered; the Task stays `claimed` and resumes on the board. [41](issues/41-go-bounded-tmp-exec.md) is a plan for direct reading by Dot, not an implementation or physical pass. Retain the Python/TypeScript receipts and do not start Go before approval of the plan.
+- [41](issues/41-go-bounded-tmp-exec.md#comments) now records verified feasibility at `72d1f10`: exit 0, 9.623 seconds total, exact Go `/tmp` execution exception and unchanged baseline. No IPC proof or Go-first result. [42](issues/42-go-fixed-ipc-compatibility.md) is the smallest proposed fixed compatibility slice for direct approval; no rerun of feasibility and no Go-first until the checked IPC, D6 and mount changes are on one verified candidate.
 
 ### Product check: independent evidence and remaining runner entry
 
-- On `3c64c70239264038722753fcc8f01830072859c1`, disposable 43182 passed the stock panel (1/1) and RPC (2/2) Playwright checks without a model; native storage subset 62/62 and actual private SQLite reopen passed, not the full Task 54 packed lifecycle matrix. The owned stand was stopped and evidence preserved. No Docker was called: physical controls 0/18, first-language orders 0/3. [40](issues/40-native-product-control-test.md) proposes the explicit test-only entry through existing native IPC and the default local adapter. D6's owner decision remains open; neither positive ordinary D6 nor step 6 completion is claimed.
+- On `3c64c70239264038722753fcc8f01830072859c1`, disposable 43182 passed the stock panel (1/1) and RPC (2/2) Playwright checks without a model; native storage subset 62/62 and actual private SQLite reopen passed, not the full Task 54 packed lifecycle matrix. The owned stand was stopped and evidence preserved. That pass did not run Docker. [40](issues/40-native-product-control-test.md#retained-results-and-cleanup-review) records the later 12/18 physical controls and 2/3 first-language orders, and the reviewed test cleanup correction. Both owner decisions are recorded above; neither ordinary D6 physical success nor step 6 completion is claimed.
 
 ## Final review criterion: compatibility with Task 54
 

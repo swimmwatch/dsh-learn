@@ -17,3 +17,7 @@
 4. Then, only on the verified candidate and when the existing fixed IPC proof has a supported, bounded equivalent under unchanged checks (or on a separately scoped and approved residual if needed), run the exact native Go-first product check through the existing typed route. Require 13/13 restrictions with the measured Go-only exception, six fixed finite harmless control results, `ready`, successful typed `remove-all`, exact own objects gone and unchanged pre/post baseline. Stop on failure; do not weaken a check, infer IPC success, or count substituted or archival results. Keep earlier Python/TypeScript receipts separate by SHA. Record exact Engine/OS/architecture/pin and actual outcomes; no broader platform or ordinary D6 claim.
 
 This publication contains zero code. No native run, candidate merge, PR or lasting-stand update is authorized at the plan gate.
+
+## Comments
+
+- Feasibility verified at `72d1f101628da16791651cfe495f59c6966c2780`: one fixed compile/run, exit 0, 9.623 of 20 seconds, effective execution only on Go `/tmp`, exact owned cleanup and unchanged baseline. No IPC proof or Go-first result. [42](42-go-fixed-ipc-compatibility.md) scopes the remaining compatibility step for direct approval; do not repeat the feasibility diagnostic.
