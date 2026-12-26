@@ -2,12 +2,13 @@ import { type CheckCeilings, containerSettings } from './container-settings.ts'
 import { ContainerStop, type Interruption } from './container-stop.ts'
 import type { DockerCheckDriver } from './docker-engine.ts'
 import { cleanupOwnedObjects } from './owned-cleanup.ts'
-import type { ObjectRef, OwnedObject, StopReceipt } from './owned-objects.ts'
-import { confirmsSignalStop, matchesOwnership } from './owned-objects.ts'
+import type { ObjectInventory, ObjectRef, OwnedObject } from './owned-objects.ts'
+import { deadlineEvidence } from './owned-objects.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
 const FAILED = { kind: 'failed', reason: 'interrupted' } as const
 const COMPLETED = { kind: 'completed' } as const
+type RunOptions = CheckCeilings & { deadlineInventory?: ObjectInventory }
 
 /** Owns the check slot for one runner installation. */
 export class ContainerRunner {
@@ -25,21 +26,21 @@ export class ContainerRunner {
     return this.active?.runId === runId && this.active.stop.request()
   }
 
-  async run(language: RunnerLanguage, runId: string, ceilings: CheckCeilings = {}) {
+  async run(language: RunnerLanguage, runId: string, options: RunOptions = {}) {
     if (this.active) return { outcome: { kind: 'busy' } as const, failures: [] }
+    const { deadlineInventory, ...ceilings } = options
     const settings = containerSettings(language, this.installationId, runId, ceilings)
     if (!settings) return { outcome: FAILED, failures: [] }
     const stop = new ContainerStop()
     this.active = { runId, stop }
     const targets: ObjectRef[] = []
-    const cleanup: { inactive: boolean; deadlineStop?: StopReceipt; ordinaryDeadline?: true } = {
-      inactive: true,
-    }
+    let inactive = true
+    let deadline: ReturnType<typeof deadlineEvidence> = {}
     let outcome: typeof FAILED | typeof COMPLETED | Interruption
     let owner: OwnedObject | undefined
     try {
       const id = await this.driver.create(settings.args)
-      cleanup.inactive = false
+      inactive = false
       if (!id) throw new Error('Missing container ID')
       const container = { kind: 'container', id, runId } as const
       targets.push(container)
@@ -51,18 +52,15 @@ export class ContainerRunner {
       outcome = FAILED
     }
     outcome = stop.finish(outcome)
-    const result = await cleanupOwnedObjects(this.driver, this.installationId, targets, outcome, {
+    const inventory = outcome.kind === 'limit' ? (deadlineInventory ?? this.driver) : this.driver
+    const result = await cleanupOwnedObjects(inventory, this.installationId, targets, outcome, {
       deadlinePending: stop.deadlinePending.bind(stop),
       onInactive(evidence, eligible) {
-        cleanup.inactive = true
-        if (!eligible || !evidence || !owner) return
-        if ('ordinaryStop' in evidence) {
-          if (matchesOwnership(owner, evidence.ordinaryStop)) cleanup.ordinaryDeadline = true
-        } else if (confirmsSignalStop(owner, evidence)) cleanup.deadlineStop = evidence
+        inactive = true
+        if (eligible && evidence && owner) deadline = deadlineEvidence(owner, evidence)
       },
     })
     // Admission depends on termination, not removal.
-    const { inactive, ...deadline } = cleanup
     if (inactive) this.active = undefined
     return { ...result, ...deadline }
   }

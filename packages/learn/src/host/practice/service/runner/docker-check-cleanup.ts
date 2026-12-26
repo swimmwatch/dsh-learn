@@ -1,6 +1,6 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
 import { fixedDeadlineFixture, observeDeadlineStop } from './docker-check-stop-evidence.ts'
-import type { ObjectInventory, ObjectRef } from './owned-objects.ts'
+import { type ObjectInventory, type ObjectRef, ordinaryStop, stopDrain } from './owned-objects.ts'
 export const dockerCheckCleanup = (
   installationId: string,
   command = runDockerCheckCommand,
@@ -44,17 +44,18 @@ export const dockerCheckCleanup = (
       const { dockerExposure } = observed.state
       return dockerExposure ? { ...observed.container, dockerExposure } : observed.container
     },
-    async stop(expected) {
+    async stop(expected, beforeStop) {
       if (expected.installationId !== installationId) return
       const before = await stopCandidate(expected)
-      if (!before?.state.running) return
+      const drain = stopDrain(before, beforeStop)
+      if (drain || !before?.state.running) return drain
       const { container, state } = before
       const since = fixedDeadlineFixture(state.stopEvidence, container.runId) && Date.now()
       await command(['container', 'stop', container.id])
       const until = Date.now()
       const after = await observeDockerCheck(container, command)
       if (after?.status !== 'exited') throw new Error('Unconfirmed Docker check inactivity')
-      if (since === undefined) return { ordinaryStop: container }
+      if (since === undefined) return ordinaryStop(container, beforeStop)
       if (!after.oomKilled) return observeDeadlineStop(command, container, after, { since, until })
     },
     async remove(expected) {
