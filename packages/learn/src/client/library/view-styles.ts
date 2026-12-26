@@ -3,8 +3,13 @@ export const libraryViewStyles = `
 .dsh-learn-library {
   container-type: inline-size;
 }
+.dsh-learn-library:focus-visible,
+.dsh-learn-library :is(button:focus-visible, .dsh-learn-search-input:has(input:focus-visible)) {
+  /* The primary label role contrasts with the pane and navigation surfaces in both themes. */
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
 .dsh-learn-library:focus-visible {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }
 .dsh-learn-layout {
@@ -81,10 +86,6 @@ export const libraryViewStyles = `
 .dsh-learn-page-buttons button[aria-current] {
   opacity: 1;
   cursor: default;
-}
-.dsh-learn-library :is(button:focus-visible, .dsh-learn-search-input:has(input:focus-visible)) {
-  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
 }
 @container (max-width: 22rem) {
   .dsh-learn-search { flex-direction: column; }

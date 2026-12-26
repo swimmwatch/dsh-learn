@@ -177,21 +177,40 @@ async function checkAxe(panel: Locator) {
   expect(accessibility).toEqual({ violations: [], incomplete: [] })
 }
 
+function measurePane(panel: Locator) {
+  // The host updates the handle after a ResizeObserver notification and animation frame.
+  return panel.evaluate(
+    (element) =>
+      new Promise<number>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve(element.getBoundingClientRect().width)
+          })
+        })
+      }),
+  )
+}
+
 async function resizePane(panel: Locator, splitter: Locator, width: number) {
-  const actual = await panel.boundingBox()
-  const handle = await splitter.boundingBox()
-  if (!actual || !handle) return
-  const x = handle.x + handle.width / 2
-  const y = handle.y + handle.height / 2
+  const before = await measurePane(panel)
   const mouse = panel.page().mouse
-  await mouse.move(x, y)
-  await mouse.down()
-  try {
-    await mouse.move(x + actual.width - width, y)
-  } finally {
-    await mouse.up()
+  // Allow one new grab only if the first gesture left the pane unchanged.
+  for (let attempt = 0; attempt < 2 && before !== width; attempt++) {
+    const handle = await splitter.boundingBox()
+    if (!handle) break
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await mouse.move(x, y)
+    await mouse.down()
+    try {
+      await mouse.move(x + before - width, y)
+    } finally {
+      await mouse.up()
+    }
+    const actual = await measurePane(panel)
+    if (actual !== before) return actual
   }
-  return (await panel.boundingBox())?.width
+  return before
 }
 
 async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
@@ -200,25 +219,23 @@ async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
   const original = await panel.boundingBox()
   if (!viewport || !original) throw new Error('Cannot measure the library pane before capture')
   const splitter = page.locator('div[data-side="rightbar"]:visible')
-  const sizes: { target: number; actual?: number; image?: string }[] = []
+  const targets = [300, 480, 640, 1440]
+  const sizes: { target: number; actual: number; matched: boolean; image?: string }[] = []
   if ((await splitter.count()) === 1) {
     await page.setViewportSize({ width: 2300, height: viewport.height })
     try {
-      for (const target of [300, 480, 640, 1440]) {
-        const width = await resizePane(panel, splitter, target)
-        if (width === undefined) {
-          sizes.push({ target })
-          continue
-        }
-        const actual = Math.round(width)
+      for (const target of targets) {
+        const actual = await resizePane(panel, splitter, target)
         const image = `panel-${mode}-target-${String(target)}-actual-${String(actual)}.png`
         await panel.screenshot({ path: info.outputPath(image) })
-        sizes.push({ target, actual, image })
+        sizes.push({ target, actual, matched: actual === target, image })
       }
     } finally {
       await resizePane(panel, splitter, original.width)
       await page.setViewportSize(viewport)
     }
+  } else {
+    for (const target of targets) sizes.push({ target, actual: original.width, matched: false })
   }
   await info.attach(`pane-widths-${mode}`, {
     body: JSON.stringify({ sizes }),
