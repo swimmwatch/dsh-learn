@@ -2,7 +2,6 @@ import type { createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { preservation } from './set-aside-record.ts'
-import { storageUnavailable } from './store-error.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
 type Scope = Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2]
@@ -19,12 +18,8 @@ interface Write<T> {
 
 function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   const record = classifyRecord(key, value, contract)
-  if (
-    value.v !== contract.version ||
-    record.kind !== 'readable' ||
-    !record.owner ||
-    record.owner.split('/', 1)[0] !== courseId
-  )
+  const ownerMatchesCourse = record.owner && record.owner.split('/', 1)[0] === courseId
+  if (value.v !== contract.version || record.kind !== 'readable' || !ownerMatchesCourse)
     throw new TypeError('Invalid course record write')
   return { v: contract.version, owner: record.owner, data: record.data }
 }
@@ -40,19 +35,26 @@ export function createRecordWriter(
   fence: ReturnType<typeof createGenerationFence>,
   inspect: (courseId: string) => Scope | undefined,
 ) {
+  function inspectCourse(courseId: string) {
+    const scope = readConfirmed(() => inspect(courseId))
+    refuseNewerCourseWrite(courseId, scope, fence.requiredVersion)
+    return scope
+  }
+
   return {
     read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
+    requireCourseMutation(courseId: string) {
+      fence.requireMutation(courseId, inspectCourse(courseId))
+    },
     async write<T>(intent: Write<T>, replace?: Parameters<typeof preservation.requiredTime>[2]) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))
       const previous = raw === undefined ? undefined : classifyRecord(key, raw, contract)
-      const scope = readConfirmed(() => inspect(courseId))
-      refuseNewerCourseWrite(courseId, scope, fence.requiredVersion)
+      const scope = inspectCourse(courseId)
       const at = preservation.requiredTime({ table, key, courseId }, previous, replace)
-      if (!scope || !fence.canMutate(true, owner, scope))
-        throw storageUnavailable('not-open', 'Запись недоступна.')
+      fence.requireMutation(owner, scope)
       if (previous && previous.owner !== owner)
         throw new TypeError('Cannot change record ownership')
       if (at !== undefined && !signal.aborted)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -7,6 +7,7 @@ import { expect, test, vi } from 'vitest'
 
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { createReadingWriter } from '../../packages/learn/src/host/reading/storage/course-writer.ts'
+import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { createStoredText } from '../../packages/learn/src/host/reading/storage/stored-text.ts'
 import {
   nativeDomain,
@@ -35,6 +36,7 @@ async function withText<T>(
     text: ReturnType<typeof createStoredText>,
     store: Awaited<ReturnType<typeof openNativeDomain>>,
   ) => Promise<T>,
+  generation: Parameters<typeof createReadingWriter>[1] = { kind: 'current' },
 ) {
   let opening: Promise<void> | undefined
   let result: { value: T } | undefined
@@ -44,7 +46,7 @@ async function withText<T>(
       try {
         const { writer } = createReadingWriter(
           store,
-          { kind: 'current' },
+          generation,
           () => {},
           (report) => bindReadingCourseRecords(store, report),
         )
@@ -60,30 +62,56 @@ async function withText<T>(
   return result.value
 }
 
-test('keeps exactly 2,000 Unicode code points inline and reads them after reopen', async ({
+test('parses persisted 2,000-point inline and 2,001-point file text on native reopen', async ({
   onTestFinished,
 }) => {
   const profile = await temporaryProfile(onTestFinished)
-  const value = await withText(profile, (text) => text.write(courseId, textAtLimit))
-  expect(value).toEqual({ kind: 'inline', text: textAtLimit })
-  await withText(profile, async (text) => {
-    await expect(text.read(courseId, value)).resolves.toBe(textAtLimit)
+  const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+  const owner = `${courseId}/${stepId}`
+  const key = `${owner}/1/0`
+  await withText(profile, async (text, store) => {
+    const inline = await text.write(courseId, textAtLimit)
+    const file = await text.write(courseId, textOverLimit)
+    await store.table('step_contents').put(key, {
+      v: 1,
+      owner,
+      data: {
+        courseId,
+        stepId,
+        kind: 'text',
+        stepVersion: 1,
+        presentationRevision: 0,
+        blocks: [inline, file].map((value, index) => ({
+          blockId: `body-${String(index)}`,
+          kind: 'text',
+          modelSupplement: false,
+          sources: [],
+          text: value,
+        })),
+        video: null,
+        exercise: null,
+        origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
+        checksum: `sha256:${'ab'.repeat(32)}`,
+        createdAt: '2026-12-24T10:15:30.001Z',
+      },
+    })
   })
-})
 
-test('stores 2,001 code points as full UTF-8 bytes and reads them after reopen', async ({
-  onTestFinished,
-}) => {
-  const profile = await temporaryProfile(onTestFinished)
-  const value = await withText(profile, (text) => text.write(courseId, textOverLimit))
-  expect(value).toMatchObject({
-    kind: 'file',
-    length: 2001,
-    checksum: `sha256:${utf8Digest.toString(16).padStart(64, '0')}`,
-    excerpt: '\ufeff' + '🪐'.repeat(199),
-  })
-  await withText(profile, async (text) => {
-    await expect(text.read(courseId, value)).resolves.toBe(textOverLimit)
+  await withText(profile, async (text, store) => {
+    const raw = store.table('step_contents').get(key)
+    assert(raw && typeof raw === 'object' && 'data' in raw)
+    const parsed = parseStepContentRecord(key, raw.data)
+    const [inline, file] = parsed?.blocks ?? []
+    assert(inline?.kind === 'text' && file?.kind === 'text')
+    expect(inline.text).toEqual({ kind: 'inline', text: textAtLimit })
+    expect(file.text).toMatchObject({
+      kind: 'file',
+      length: 2001,
+      checksum: `sha256:${utf8Digest.toString(16).padStart(64, '0')}`,
+      excerpt: '\ufeff' + '🪐'.repeat(199),
+    })
+    await expect(text.read(courseId, inline.text)).resolves.toBe(textAtLimit)
+    await expect(text.read(courseId, file.text)).resolves.toBe(textOverLimit)
     await expect(text.write(courseId, textOverLimit + '\uD800')).rejects.toThrow(TypeError)
   })
 })
@@ -117,6 +145,27 @@ test('requires both the reference checksum and exact code point length on full r
 
 const filePath = (profile: { dir: string }, fileId: string) =>
   join(profile.dir, 'dsh-learn', 'course-files', courseId, `${fileId}.blob`)
+
+test('refuses file-backed text before staging when the store generation is unknown', async ({
+  onTestFinished,
+}) => {
+  const profile = await temporaryProfile(onTestFinished)
+  await withText(
+    profile,
+    async (text, store) => {
+      await expect(text.write(courseId, textOverLimit)).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'not-open' },
+      })
+      expect([...store.table('course_files').entries()]).toEqual([])
+      await expect(
+        readdir(join(profile.dir, 'dsh-learn', 'course-files', courseId)),
+      ).rejects.toMatchObject({
+        code: 'ENOENT',
+      })
+    },
+    { kind: 'missing' },
+  )
+})
 
 test.for(['missing', 'altered'] as const)(
   'returns a typed whole-text error for %s bytes instead of the excerpt',

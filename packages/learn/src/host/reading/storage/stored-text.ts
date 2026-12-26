@@ -6,9 +6,12 @@ import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { stageCourseFile } from '../../storage/stage-course-file.ts'
 import { courseFileError, fileAccessError } from '../../storage/verified-course-file.ts'
 import { createCourseFileRepository } from './course-file-repository.ts'
+import {
+  EXCERPT_CODE_POINT_LIMIT,
+  INLINE_CODE_POINT_LIMIT,
+  type StoredText,
+} from './stored-text-schema.ts'
 
-const INLINE_LIMIT = 2_000
-const EXCERPT_LIMIT = 200
 const textDisplay = {
   role: 'record-text',
   audience: 'server',
@@ -16,15 +19,11 @@ const textDisplay = {
   mediaType: 'text/plain',
 } as const
 
-type StoredText =
-  | { kind: 'inline'; text: string }
-  | { kind: 'file'; fileId: string; length: number; checksum: string; excerpt: string }
-
 function measure(text: string) {
   let length = 0
   let excerpt = ''
   for (const point of text) {
-    if (length < EXCERPT_LIMIT) excerpt += point
+    if (length < EXCERPT_CODE_POINT_LIMIT) excerpt += point
     length += 1
   }
   return { length, excerpt }
@@ -43,9 +42,10 @@ export function createStoredText(
   return {
     async write(courseId: string, text: string): Promise<StoredText> {
       const { length, excerpt } = measure(text)
-      if (length <= INLINE_LIMIT) return { kind: 'inline', text }
+      if (length <= INLINE_CODE_POINT_LIMIT) return { kind: 'inline', text }
       // In Unicode mode, only unpaired surrogate code points match this range.
       if (/[\uD800-\uDFFF]/u.test(text)) throw new TypeError('Stored text must be valid Unicode')
+      writer.requireCourseMutation(courseId)
       const source = Readable.from([Buffer.from(text, 'utf8')])
       const file = await stageCourseFile(directory, courseId, source, textDisplay)
       await files.confirm(file)
