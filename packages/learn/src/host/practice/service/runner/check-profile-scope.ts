@@ -7,11 +7,12 @@ export const shippedProfileIds = {
   go: 'go-1.27-r1',
   typescript: 'typescript-r1',
 } as const
-type ProfileId = (typeof shippedProfileIds)[keyof typeof shippedProfileIds]
+export type ProfileId = (typeof shippedProfileIds)[keyof typeof shippedProfileIds]
 type Dispatch = (runId: string, send: () => Promise<string>) => Promise<string>
+type Journal = { create: Dispatch; checkProfiles: Map<string, ProfileId> }
 
-export const trackCheckProfiles = (cleanup: ObjectInventory, persist?: Dispatch) => {
-  const links = new Map<string, ProfileId>()
+export const trackCheckProfiles = (cleanup: ObjectInventory, journal?: Journal) => {
+  const links = journal?.checkProfiles ?? new Map<string, ProfileId>()
   let selected: ProfileId | undefined
   const forget = ({ runId }: ObjectRef) => links.delete(runId ?? '')
   const invoke: Dispatch = async (id, create) => {
@@ -23,7 +24,7 @@ export const trackCheckProfiles = (cleanup: ObjectInventory, persist?: Dispatch)
       return create()
     }
     try {
-      return await (persist ? persist(id, send) : send())
+      return await (journal ? journal.create(id, send) : send())
     } finally {
       if (!state.dispatched) links.delete(id)
     }

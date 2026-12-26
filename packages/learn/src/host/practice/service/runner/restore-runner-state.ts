@@ -13,6 +13,7 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const initial: ChangeState =
     loaded.status === 'loaded' ? loaded.state : { changes: [], profiles: [], proof: null }
   const changes = new Map(initial.changes.map((c) => [c.changeId, observeChange(interrupted(c))]))
+  const links = new Map(initial.checkProfiles)
   const evidence = { profiles: initial.profiles, proof: initial.proof }
   const staged = { ...evidence }
   let pendingRunId = initial.pendingRunId
@@ -21,7 +22,7 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const save = (invalidate = false, terminal?: RunnerChange, publish?: () => void) => {
     if (invalidate) staged.proof = null
     const held = terminal ?? creating
-    const next = { ...staged, ...(pendingRunId && { pendingRunId }) }
+    const next = { ...staged, checkProfiles: [...links], ...(pendingRunId && { pendingRunId }) }
     pending = pending.then(async () => {
       const trail = Array.from(changes, ([id, c]) => (held?.changeId === id ? held : c.current()))
       const profiles = invalidate ? evidence.profiles : next.profiles
@@ -52,12 +53,12 @@ export const restoreRunnerState = async (home: string | undefined, installationI
     return result
   }
   const settle = (runs: readonly string[]) => {
-    if (!pendingRunId || !runs.includes(pendingRunId)) return
-    creating = pendingRunId = undefined
-    return save()
+    const seen = pendingRunId && runs.includes(pendingRunId)
+    if (seen) creating = pendingRunId = undefined
+    if (seen || links.size !== (initial.checkProfiles?.length ?? 0)) return save()
   }
   const reads = { confirmed: () => pending, evidence: () => evidence, blocked: () => !!creating }
-  return { ...reads, changes, save, stop, stage, create, settle }
+  return { ...reads, changes, save, stop, stage, create, settle, checkProfiles: links }
 }
 export type RunnerRecovery = Awaited<ReturnType<typeof restoreRunnerState>>
 export const confirmRecovery = <T>(recovery: RunnerRecovery, run: () => T | Promise<T>) =>

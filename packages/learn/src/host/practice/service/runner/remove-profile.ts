@@ -20,7 +20,7 @@ export const ownedCheckScope = (
   launch: NonNullable<Parameters<typeof dockerCheckStart>[1]>,
   recovery: RunnerRecovery,
 ) => {
-  const scope = trackCheckProfiles(dockerCheckCleanup(installationId, command), recovery?.create)
+  const scope = trackCheckProfiles(dockerCheckCleanup(installationId, command), recovery)
   const cleanup = scope.inventory
   const create = dockerCheckCreate(installationId, command, scope.invoke)
   const startCheck = dockerCheckStart(command, launch)

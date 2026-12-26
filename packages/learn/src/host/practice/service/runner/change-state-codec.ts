@@ -1,24 +1,14 @@
 import { CHANGE, type RunnerChange, safeChangeFailureReason } from './change-contract.ts'
 import { decodeChangeReply } from './change-reply.ts'
 import type { IsolationProof } from './engine-status.ts'
-import { validPendingCheck } from './pending-check-state.ts'
+import { envelope, fields, object, text, uuid, validPendingCheck } from './pending-check-state.ts'
 import { ISOLATION_LIMITS, type RunnerProfile } from './status-contract.ts'
 export const STATE_VERSION = 1
-const object = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
-const fields = (value: unknown, keys: string): value is Record<string, unknown> => {
-  const names = keys.split(' ')
-  if (!object(value) || Object.keys(value).length !== names.length) return false
-  return names.every((key) => Object.hasOwn(value, key))
-}
-const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 const time = (value: unknown) => text(value) && Number.isFinite(Date.parse(value))
 const list = <T>(value: unknown, check: (item: unknown) => item is T, key: keyof T): value is T[] =>
   Array.isArray(value) &&
   value.every(check) &&
   new Set(value.map((item) => item[key])).size === value.length
-const uuid = (value: unknown): value is string =>
-  typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value)
 const change = (value: unknown): value is RunnerChange => {
   if (!object(value) || !uuid(value.changeId)) return false
   const reply = decodeChangeReply({ status: CHANGE.ok, body: value }, value.changeId, false)
@@ -47,21 +37,22 @@ const proof = (value: unknown): value is IsolationProof | null => {
   const result = new Set(checks.map(check))
   return ISOLATION_LIMITS.every((limit) => result.has(limit))
 }
-const envelope = (v: unknown): v is Record<string, unknown> & { pendingRunId?: string } => {
-  const keys = 'changes installationId profiles proof version'
-  const shaped = fields(v, keys) || (fields(v, `${keys} pendingRunId`) && uuid(v.pendingRunId))
-  return shaped && text(v.installationId) && Number.isSafeInteger(v.version)
-}
 export const decodeChangeState = (v: unknown, owner: string) => {
   const invalid = { status: 'invalid' } as const
   if (!envelope(v)) return invalid
   if (v.version !== STATE_VERSION) return { status: 'unsupported' } as const
   if (v.installationId !== owner) return { status: 'mismatched' } as const
-  const { changes, profiles, proof: storedProof, pendingRunId } = v
+  const { changes, profiles, proof: storedProof, pendingRunId, checkProfiles } = v
   if (!list(changes, change, 'changeId') || !list(profiles, profile, 'languageProfileId'))
     return invalid
   if (!validPendingCheck(changes, pendingRunId) || !proof(storedProof)) return invalid
-  const state = { changes, profiles, proof: storedProof, ...(pendingRunId && { pendingRunId }) }
+  const state = {
+    changes,
+    profiles,
+    proof: storedProof,
+    ...(pendingRunId && { pendingRunId }),
+    ...(checkProfiles && { checkProfiles }),
+  }
   return { status: 'loaded', state } as const
 }
 export type ChangeState = (ReturnType<typeof decodeChangeState> & { status: 'loaded' })['state']
