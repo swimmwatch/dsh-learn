@@ -1,4 +1,12 @@
-import { mkdir, mkdtempDisposable, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  rename,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -6,9 +14,9 @@ import { expect, test, vi } from 'vitest'
 
 import { runnerChangeState } from '../../../packages/learn/src/host/practice/service/runner/change-state.ts'
 
-vi.mock(import('node:fs/promises'), async (original) => {
-  const fs = await original()
-  return { ...fs, rename: vi.fn(fs.rename) }
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return { ...fs, lstat: vi.fn(fs.lstat), rename: vi.fn(fs.rename) }
 })
 
 const tempHome = () => mkdtempDisposable(join(tmpdir(), 'runner-state-'))
@@ -155,6 +163,17 @@ test('distinguishes unreadable records and rejects them as write targets', async
   const nonDirectory = join(home.path, 'not-a-directory')
   await writeFile(nonDirectory, '')
   await expect(open(nonDirectory).read()).resolves.toEqual({ status: 'unreadable' })
+})
+test('does not interpret a missing child lookup under a file as an empty runner store', async () => {
+  await using home = await tempHome()
+  const nonDirectory = join(home.path, 'not-a-directory')
+  await writeFile(nonDirectory, 'owner data')
+  const childMissing = Object.assign(new Error('Child state lookup failed'), { code: 'ENOENT' })
+  vi.mocked(lstat).mockRejectedValueOnce(childMissing)
+  await expect(open(nonDirectory).read()).resolves.toEqual({ status: 'unreadable' })
+  vi.mocked(lstat).mockRejectedValueOnce(childMissing)
+  await expect(open(nonDirectory).write(empty)).resolves.toBe('unconfirmed')
+  await expect(readFile(nonDirectory, 'utf8')).resolves.toBe('owner data')
 })
 test('reports uncertainty if replacement fails or readback does not match', async () => {
   await using home = await tempHome()

@@ -8,9 +8,9 @@ const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const missing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 
-async function boundedRead(file: string) {
-  const info = await lstat(file).catch((error: unknown) => {
-    if (!missing(error)) throw error
+async function boundedRead(file: string, privateHome: string) {
+  const info = await lstat(file).catch(async (error: unknown) => {
+    if (!missing(error) || !(await lstat(privateHome)).isDirectory()) throw error
   })
   if (!info) return { status: 'missing' } as const
   if (!info.isFile()) return { status: 'unreadable' } as const
@@ -39,7 +39,7 @@ export const runnerChangeState = (privateHome: string, installationId: string) =
   const file = join(privateHome, 'change-state.json')
   const read = async () => {
     try {
-      const read = await boundedRead(file)
+      const read = await boundedRead(file, privateHome)
       return read.status === 'read' ? parse(read.bytes, installationId) : read
     } catch {
       return { status: 'unreadable' } as const
@@ -58,7 +58,7 @@ export const runnerChangeState = (privateHome: string, installationId: string) =
       const staged = join(stage.path, 'record')
       await writeFile(staged, bytes, { flag: 'wx', mode: 0o600, flush: true })
       await rename(staged, file)
-      const stored = await boundedRead(file)
+      const stored = await boundedRead(file, privateHome)
       if (stored.status === 'read' && stored.bytes.equals(bytes)) return 'confirmed' as const
     } catch {
       return 'unconfirmed' as const
