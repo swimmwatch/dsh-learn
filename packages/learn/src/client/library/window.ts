@@ -3,7 +3,12 @@ import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { LibraryRemote, ProgramRemote } from '../host-types.ts'
-import { type CourseSummary, loadProgram, type ProgramRoute } from '../reading/index.ts'
+import {
+  type CourseSummary,
+  loadProgram,
+  type ProgramNotice,
+  type ProgramRoute,
+} from '../reading/index.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
@@ -29,6 +34,7 @@ type ListResult = LoadResult | { readonly kind: 'loading' }
 type Snapshot = {
   readonly selection: Selection
   readonly program: ProgramRoute | null
+  readonly programNotice?: ProgramNotice
   readonly outline: { readonly beside: boolean; readonly overlay: boolean }
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string

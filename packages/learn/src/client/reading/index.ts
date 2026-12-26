@@ -6,9 +6,13 @@ export { loadProgram } from './api.ts'
 
 export type CourseSummary = Pick<ProgramView, 'courseId' | 'title' | 'metrics'>
 
+export type OutlineRead = 'loading' | 'retryable' | 'unreadable' | 'failed'
+export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable'
+
 export interface ProgramRoute {
   readonly course: Omit<CourseSummary, 'courseId'>
   readonly result: ProgramLoadResult | { readonly kind: 'loading' }
+  readonly outlineRead?: OutlineRead
   readonly target: {
     readonly moduleId: string
     readonly lesson: ModuleView['lessons'][number]
