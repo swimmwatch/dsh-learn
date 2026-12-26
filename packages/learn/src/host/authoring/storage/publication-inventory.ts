@@ -1,4 +1,4 @@
-import { bindCourseRecords } from '../../library/index.ts'
+import { bindCourseRecords, bindDiagnosticRecords } from '../../library/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
@@ -17,6 +17,7 @@ export function inspectPublicationInventory(store: Parameters<typeof createRecor
   const content = [
     bindPlanVersions(store, ignoreDiagnostic),
     ...bindReadingCourseRecords(store, ignoreDiagnostic),
+    bindDiagnosticRecords(store, ignoreDiagnostic),
   ]
   const places = bindLastPlaces(store, ignoreDiagnostic)
   return {

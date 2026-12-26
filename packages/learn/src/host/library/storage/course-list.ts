@@ -9,6 +9,7 @@ import type {
   UnreadableCourse,
 } from '../model.ts'
 import { bindCourseRecords, type courseRecordContract } from './course-record.ts'
+import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type Store = {
   table(name: keyof typeof nativeDomain.tables): {
@@ -81,10 +82,30 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
   }
 }
 
+type DiagnosticStatus = 'finished' | UnreadableCourse['problem']
+
+function readRecipientDiagnostics(store: Store, report: Report): Map<string, DiagnosticStatus> {
+  const statuses = new Map<string, DiagnosticStatus>()
+  for (const [, record] of bindDiagnosticRecords(store, report).entries()) {
+    if (!record.owner) continue
+    if (record.kind === 'readable') {
+      if (record.data.kind === 'required' && record.data.state === 'finished')
+        statuses.set(record.owner, 'finished')
+      continue
+    }
+    const previous = statuses.get(record.owner)
+    // Unknown rows matter only when no readable required completion establishes the result.
+    if (previous !== 'finished' && previous !== 'newer-version')
+      statuses.set(record.owner, record.problem)
+  }
+  return statuses
+}
+
 function capture(store: Store, report: Report, readers: AuthorityReaders): CourseListRead {
   const records = bindCourseRecords(store, report)
   const courses: CourseListFacts[] = []
   const unreadable: UnreadableCourse[] = []
+  let diagnostics: Map<string, DiagnosticStatus> | undefined
   for (const [courseId, row] of records.entries()) {
     if (row.owner === null) continue
     if (row.kind === 'unreadable') {
@@ -102,6 +123,14 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
       unreadable.push({ courseId, title, problem: authority.problem })
       continue
     }
+    const diagnostic =
+      origin.kind === 'created'
+        ? 'finished'
+        : (diagnostics ??= readRecipientDiagnostics(store, report)).get(courseId)
+    if (diagnostic && diagnostic !== 'finished') {
+      unreadable.push({ courseId, title, problem: diagnostic })
+      continue
+    }
     courses.push({
       state,
       courseId,
@@ -110,6 +139,7 @@ function capture(store: Store, report: Report, readers: AuthorityReaders): Cours
       iconFileId,
       createdAt,
       origin: origin.kind,
+      awaitingDiagnostic: diagnostic !== 'finished',
       modules: authority.modules,
       passThreshold: rules.passThreshold,
       // Scores and study activity have no persisted writer at this boundary yet.

@@ -771,6 +771,7 @@ test.each<{
             'course_files',
             'course_changes',
             'last_places',
+            'diagnostics',
             'set_aside_records',
             'store_state',
           ])

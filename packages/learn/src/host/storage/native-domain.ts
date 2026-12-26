@@ -31,6 +31,7 @@ export const nativeDomain = {
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,
+    diagnostics: rawRecord,
     set_aside_records: { ...rawRecord, recordVersion: 2 },
     store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
