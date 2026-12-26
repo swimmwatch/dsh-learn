@@ -1,42 +1,61 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
-import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
-import { bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
+import { type AuthoredCoursePort, bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
+import { publishCourseContent } from './authoring/service/publish-course-content.ts'
+import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
-import { activatePrivateStore } from './storage/private-store.ts'
+import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
+import { DshLearnService } from './rpc.ts'
+import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
+import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
 export const name = 'dsh-learn'
-class DshLearnService extends TypertRemoteService {
-  constructor(ctx: Context) {
-    super(ctx, 'dshLearn', { namespace: name })
+
+// In-process Cordis observers only; this is not a Remote stream or a journal.
+const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
+
+const assembleStore =
+  (ctx: Context): Assemble =>
+  (store, generation, logger, { directory, queue }) => {
+    const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
+      bindCourseRecords(store, diagnose),
+      bindPlanVersions(store, diagnose),
+      ...bindReadingCourseRecords(store, diagnose),
+      bindCourseChanges(store, diagnose),
+    ]
+    const authored = bindAuthoredPublication(store, generation, directory)
+    return {
+      steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
+      service(eligibility) {
+        const reading = createReading(store, generation, logger, snapshots)
+        const available = () => !queue.signal.aborted
+        const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
+        const publish = publishCourseContent(admission, queue, commit, (courseId, changeNumber) =>
+          ctx.parallel(coursePublicationConfirmed, Object.freeze({ courseId, changeNumber })),
+        )
+        return Object.assign(reading, eligibility, {
+          publishCourseContent: publish,
+          // Keep the lock through complete-text reads, including during shutdown.
+          readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
+        } satisfies AuthoredCoursePort)
+      },
+    }
   }
-}
-
-type ReadingInputs = Parameters<typeof createReading>
-
-function assembleReading(
-  store: ReadingInputs[0],
-  generation: ReadingInputs[1],
-  logger: ReadingInputs[2],
-) {
-  return createReading(store, generation, logger, (diagnose) => [
-    bindCourseRecords(store, diagnose),
-    bindPlanVersions(store, diagnose),
-    ...bindReadingCourseRecords(store, diagnose),
-    bindCourseChanges(store, diagnose),
-  ])
-}
 
 /** @param ctx - owning Host context; private storage is optional. */
 export async function apply(ctx: Context): Promise<void> {
-  ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
+  ctx.plugin(DshLearnService, {
+    namespace: name,
+    useStore: (use) =>
+      readiness.useReady(() => ctx.get(STORE_OPEN) as AuthoredCoursePort | undefined, use),
+  })
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleReading)
+  activatePrivateStore(ctx, readiness, assembleStore(ctx))
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     readiness.close()

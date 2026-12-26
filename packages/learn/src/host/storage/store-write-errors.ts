@@ -32,12 +32,12 @@ export function readConfirmed<T>(read: () => T): T {
 }
 
 /**
- * @param put A single native put.
- * @returns Completion after the native acknowledgement.
+ * @param write A single native write.
+ * @returns Its result after the native acknowledgement.
  */
-export async function putConfirmed(put: () => Promise<void>): Promise<void> {
+export async function writeConfirmed<T>(write: () => Promise<T>): Promise<T> {
   try {
-    await put()
+    return await write()
   } catch (error) {
     const native = nativeError.safeParse(error).data
     if (native?.code === 'unknown-state') throw new UnknownWriteError()
@@ -48,6 +48,8 @@ export async function putConfirmed(put: () => Promise<void>): Promise<void> {
     )
   }
 }
+
+export const putConfirmed = writeConfirmed<void>
 
 /**
  * @param courseId The owning course of the attempted write.

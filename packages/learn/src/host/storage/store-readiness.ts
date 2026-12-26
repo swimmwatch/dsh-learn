@@ -50,4 +50,20 @@ export class StoreReadiness {
       this.#waiters.add(finish)
     })
   }
+
+  /**
+   * @param getStore Look up the current private binding without retaining it.
+   * @param use Dispatch to that binding while readiness and ownership still hold.
+   * @returns The delegated result, or undefined if the store is unavailable.
+   */
+  async useReady<Store, T>(
+    getStore: () => Store | undefined,
+    use: (store: Store) => Promise<T>,
+  ): Promise<T | undefined> {
+    if ((await this.wait()) !== 'ready') return
+    // Readiness and the route may have changed while the caller was suspended.
+    if (this.#state !== 'ready' || this.gateActive?.() !== true) return
+    const store = getStore()
+    if (store !== undefined) return use(store)
+  }
 }

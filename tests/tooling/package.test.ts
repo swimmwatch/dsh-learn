@@ -184,7 +184,7 @@ test('the Learn bundle uses unique IDs in the shared Loader entry tree', () => {
   )
 })
 
-test('the archive ships only the private, lock-gated native SQLite route', () => {
+test('the archive keeps the SQLite route private and the disposable sample out', () => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-learn-archive-'))
   try {
     const pnpm = process.env.npm_execpath
@@ -226,6 +226,36 @@ test('the archive ships only the private, lock-gated native SQLite route', () =>
     assert.ok(metadata)
     const { dependencies } = JSON.parse(metadata) as { dependencies: Record<string, string> }
     assert.equal(dependencies['@deepseek-ai/dsh-storage-sqlite'], '0.3.0-rc.4')
+
+    const sampleMarkers = [
+      'dsh-learn-sample-course-fixture',
+      'change-sample',
+      'disposable-map-reading-sample',
+      'f5b0d12e-bc67-4a81-b800-000000000001',
+      'Чтение карты',
+      'Север на карте помогает сопоставить направление улицы с направлением движения.',
+      'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.',
+      'Представьте прогулку от библиотеки до парка в незнакомом районе.',
+    ]
+    for (const [path, bytes] of archive) {
+      assert.ok(!path.includes('sample-course'), `Disposable fixture file shipped: ${path}`)
+      // The JavaScript bundle can escape Cyrillic literals instead of preserving UTF-8 text.
+      const text = bytes
+        .toString('utf8')
+        .replaceAll(/\\u([\da-f]{4})/gi, (_, code: string) =>
+          String.fromCharCode(parseInt(code, 16)),
+        )
+      for (const marker of sampleMarkers) {
+        assert.ok(!text.includes(marker), `${path} contains disposable sample marker: ${marker}`)
+      }
+      if (path === 'lib/client.js' || path.endsWith('.d.ts')) {
+        assert.doesNotMatch(
+          text,
+          /publishCourseContent|readAuthoredCourse/,
+          `${path} exposes an internal operation`,
+        )
+      }
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

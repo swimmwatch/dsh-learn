@@ -15,18 +15,19 @@ export async function attemptProfileStore(
   readiness.report('opening')
   try {
     const profile: unknown = ctx.get('profileContext')
-    const contended = await acquireProfileStore(profile, (databasePath, takeFresh, unlock) => {
+    const contended = await acquireProfileStore(profile, (path, takeFresh, unlock, directory) => {
       let failed = false
       let fresh: boolean | undefined
       const release = ctx.effect(() => unlock)
       const gateActive = (): boolean => !failed && ctx.get(PROFILE_GATE) === provider
       const provider = {
-        databasePath,
+        databasePath: path,
+        directory,
         sqliteConfig(): SqliteConfig {
           if (!gateActive()) throw new Error('Private store gate is closed')
           fresh = false
           fresh = takeFresh(provider.fail)
-          return { path: databasePath }
+          return { path }
         },
         takeFreshness() {
           const observed = gateActive() && (fresh ?? takeFresh())

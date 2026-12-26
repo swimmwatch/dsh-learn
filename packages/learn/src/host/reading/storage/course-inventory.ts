@@ -4,6 +4,7 @@ import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
 import { parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
+import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord } from './step-content-record.ts'
 
 const courseParsers = {
@@ -16,7 +17,16 @@ type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 
-function courseContract(table: CourseTable): RecordContract<CourseOwned> {
+/**
+ * @param table The native Reading table.
+ * @returns The shared read and write validation for rows of that table.
+ */
+export function courseContract<T extends CourseTable>(
+  table: T,
+): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf'> & {
+  parse: (typeof courseParsers)[T]
+  ownerFromKey(key: string): string | undefined
+} {
   return {
     version: nativeDomain.tables[table].recordVersion,
     parse: courseParsers[table],
@@ -41,4 +51,16 @@ export function bindReadingCourseRecords(
   return (Object.keys(courseParsers) as CourseTable[]).map((table) =>
     createRecordReader(table, store.table(table), courseContract(table), report),
   )
+}
+
+/**
+ * @param store The open Learn domain.
+ * @param report The sink for classified last places.
+ * @returns The last places reader for this snapshot.
+ */
+export function bindLastPlaces(
+  store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
+  report: Report,
+) {
+  return createRecordReader('last_places', store.table('last_places'), lastPlaceContract, report)
 }

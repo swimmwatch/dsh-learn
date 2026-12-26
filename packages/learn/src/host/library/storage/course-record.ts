@@ -49,6 +49,13 @@ export function parseCourseRecord(key: string, value: unknown) {
   return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
 }
 
+export const courseRecordContract = {
+  version: nativeDomain.tables.courses.recordVersion,
+  parse: parseCourseRecord,
+  ownerOf: ({ courseId }) => courseId,
+  ownerFromKey: (key) => (formats.recordId.safeParse(key).success ? key : undefined),
+} satisfies RecordContract<z.infer<typeof courseRecord>>
+
 /**
  * @param store The open Learn domain.
  * @param report The sink for classified courses.
@@ -58,11 +65,5 @@ export function bindCourseRecords(
   store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
   report: Parameters<typeof createRecordReader>[3],
 ) {
-  const contract: RecordContract<z.infer<typeof courseRecord>> = {
-    version: nativeDomain.tables.courses.recordVersion,
-    parse: parseCourseRecord,
-    ownerOf: ({ courseId }) => courseId,
-    ownerFromKey: (key) => (formats.recordId.safeParse(key).success ? key : undefined),
-  }
-  return createRecordReader('courses', store.table('courses'), contract, report)
+  return createRecordReader('courses', store.table('courses'), courseRecordContract, report)
 }

@@ -1,7 +1,8 @@
 import { lstatSync } from 'node:fs'
-import { mkdir, realpath } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 
+import { captureDirectory, ownedChild, type OwnedDirectory } from './owned-directory-chain.ts'
 import { tryAcquireProfileLock } from './profile-lock.ts'
 
 export const PROFILE_GATE = 'dshLearnProfileStoreLock'
@@ -10,13 +11,13 @@ const STORE_DIRECTORY = 'dsh-learn'
 const DATABASE_FILENAME = 'courses.sqlite'
 const SQLITE_FILE_SUFFIXES = ['', '-wal', '-shm', '-journal']
 type TakeFresh = (onAlias?: () => void) => boolean
-type Activate = (path: string, takeFresh: TakeFresh, release: () => Promise<void>) => void
+type Activate = (...args: [string, TakeFresh, () => Promise<void>, OwnedDirectory]) => void
 function isProfileName(name: unknown): name is string {
   if (typeof name !== 'string') return false
   return name.trim() !== '' && !/[/\\]/u.test(name) && name !== 'node_modules'
 }
 
-async function storeDirectory(profile: unknown): Promise<string> {
+async function storeDirectory(profile: unknown): Promise<OwnedDirectory> {
   const { home, dir, name } = Object(profile) as Record<string, unknown>
   if (!isProfileName(name) || typeof home !== 'string' || typeof dir !== 'string')
     throw new Error('No launcher profile identity')
@@ -26,10 +27,7 @@ async function storeDirectory(profile: unknown): Promise<string> {
     throw new Error('Launcher profile does not match DSH_HOME and name')
   const [actualHome, actualDir] = await Promise.all([realpath(home), realpath(dir)])
   if (relative(actualHome, actualDir) !== expected) throw new Error('Launcher profile is aliased')
-  const directory = join(actualDir, STORE_DIRECTORY)
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-  if (!lstatSync(directory).isDirectory()) throw new Error('Private store directory is not owned')
-  return directory
+  return ownedChild(captureDirectory(actualDir), STORE_DIRECTORY)
 }
 
 /**
@@ -38,7 +36,8 @@ async function storeDirectory(profile: unknown): Promise<string> {
  * @returns Whether lock acquisition was contended.
  */
 export async function acquireProfileStore(profile: unknown, activate: Activate): Promise<boolean> {
-  const databasePath = join(await storeDirectory(profile), DATABASE_FILENAME)
+  const directory = await storeDirectory(profile)
+  const databasePath = join(directory.path, DATABASE_FILENAME)
   const lock = await tryAcquireProfileLock(databasePath)
   if (lock.status === 'contended') return true
   let firstStart = true
@@ -59,8 +58,9 @@ export async function acquireProfileStore(profile: unknown, activate: Activate):
     return lock.release()
   }
   try {
+    directory.verify()
     inspectFiles()
-    activate(databasePath, takeFreshness, release)
+    activate(databasePath, takeFreshness, release, directory)
     return false
   } catch (error) {
     await release()
