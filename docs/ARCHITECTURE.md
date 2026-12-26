@@ -79,6 +79,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Deliver confirmed invalidations during one Host mount | `library/events/index.ts`; writers select the topic after confirmation and scope release |
 | Check the size and shape of input | `input-limits.ts` adapts `shared/input-limits.ts` to typed Host errors |
 | Fold and bound the effective library title query | `shared/course-search.ts` |
+| Share course read error codes and record unreadability reasons | `shared/course-read-errors.ts` |
 | Validate the change cursor's semantic fields and identify its wire issue paths | `shared/change-cursor.ts`; the Host and Client check shape at their own boundaries |
 | Talk to the execution server | `practice/service/runner-client.ts` |
 
@@ -128,7 +129,7 @@ Root tests mirror the Host seams: [course-list projection](../tests/host/library
 
 `src/host/reading/service/program.ts` computes the canonical `ModuleView` and `ProgramView` from that snapshot. Task 13 shares the module projector, not the panel transport. The [native RPC test](../tests/integration/library/native-rpc.test.ts) exercises one normal generated call; [snapshot](../tests/host/reading/program-snapshot.test.ts), [projection](../tests/host/reading/program.test.ts) and [RPC handling](../tests/host/library/rpc-errors.test.ts) tests substitute variant inputs or outcomes.
 
-The tab's course-title intent opens the `ProgramRoute` in the same `LibraryWindow` that owns the list. `src/client/reading/api.ts` maps `getProgram` replies without showing Remote diagnostics. `program-page.tsx` renders the program and forwards the selected IDs; the window selects the lesson's first step and keeps the outline intents in memory. Selecting a lesson performs no content read or progress write. The [mounted program tests](../tests/client/program-page.test.tsx) cover the page and its native read intent through `apply(ctx)` and the existing window seam.
+The tab's course-title intent opens the `ProgramRoute` in the same `LibraryWindow` that owns the list and the selected course ID. `src/client/reading/api.ts` maps `getProgram` replies, preserving only recognized unreadability reasons in Client state and discarding Remote diagnostics. `program-page.tsx` renders the program and forwards the selected IDs; the window selects the lesson's first step and keeps the outline intents in memory. For a diagnostic refusal, the initiating panel places the explanation at the chosen row. Route navigation is shared, but focus belongs to the initiating copy and does not follow the loading indicator to another copy. Selecting a lesson performs no content read or progress write. The [mounted program tests](../tests/client/program-page.test.tsx) cover the page and its native read intent through `apply(ctx)` and the existing window seam.
 
 ## Code rules and enforcement
 

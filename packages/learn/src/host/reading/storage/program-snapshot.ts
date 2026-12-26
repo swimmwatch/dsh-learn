@@ -1,3 +1,4 @@
+import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import {
   applyRecipientDiagnostic,
   courseRecordContract,
@@ -17,7 +18,7 @@ function unreadable(courseId: string, problem: UnreadableRecord['problem']): Pro
   return {
     kind: 'content-unavailable',
     courseId,
-    reason: problem === 'damaged' ? 'record-damaged' : 'record-newer',
+    reason: problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
   }
 }
 

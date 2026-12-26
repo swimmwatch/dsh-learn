@@ -1,6 +1,7 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
+import { COURSE_READ_ERROR } from '../shared/course-read-errors.ts'
 import type { AuthoredCoursePort } from './authoring/index.ts'
 import { checkInputLimits } from './input-limits.ts'
 import {
@@ -71,7 +72,7 @@ export class DshLearnService extends TypertRemoteService {
     const outcome = await this.library.listCourses(request, signal)
     if (outcome.kind === 'page') return outcome.page
     if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
-    throw new RemoteError('dsh-learn/storage-unavailable', 'Course storage is unavailable.', {
+    throw new RemoteError(COURSE_READ_ERROR.storageUnavailable, 'Course storage is unavailable.', {
       reason: outcome.reason,
     })
   }
@@ -88,24 +89,28 @@ export class DshLearnService extends TypertRemoteService {
           issues: outcome.issues,
         })
       case 'course-not-found':
-        throw new RemoteError('dsh-learn/course-not-found', 'Курс не найден или уже удалён.', {
+        throw new RemoteError(COURSE_READ_ERROR.missing, 'Курс не найден или уже удалён.', {
           courseId: outcome.courseId,
         })
       case 'course-deleting':
-        throw new RemoteError('dsh-learn/course-deleting', 'Курс удаляется.', {
+        throw new RemoteError(COURSE_READ_ERROR.deleting, 'Курс удаляется.', {
           courseId: outcome.courseId,
           lastFailure: outcome.cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
         })
       case 'content-unavailable':
-        throw new RemoteError('dsh-learn/content-unavailable', 'Программа курса недоступна.', {
+        throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Программа курса недоступна.', {
           entity: 'course',
           id: outcome.courseId,
           reason: outcome.reason,
         })
       case 'storage-unavailable':
-        throw new RemoteError('dsh-learn/storage-unavailable', 'Хранилище курсов недоступно.', {
-          reason: outcome.reason,
-        })
+        throw new RemoteError(
+          COURSE_READ_ERROR.storageUnavailable,
+          'Хранилище курсов недоступно.',
+          {
+            reason: outcome.reason,
+          },
+        )
     }
   }
 

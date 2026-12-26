@@ -1,8 +1,10 @@
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ModuleView } from 'dsh-learn/types'
-import type { ReactNode } from 'react'
+import type { ModuleView, ProgramView } from 'dsh-learn/types'
+import { type ReactNode, useState } from 'react'
 
+import { RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
 import type { Translate } from '../host-types.ts'
+import { courseDiagnosticInstruction } from '../library/index.ts'
 import type { ProgramRoute } from './index.ts'
 import { programStyles } from './program-style.ts'
 
@@ -10,36 +12,44 @@ interface Props {
   t: Translate
   route: ProgramRoute
   bookIcon: ReactNode
-  showLoading: boolean
+  loading: ReactNode
   onReturn: () => void
-  onLesson: (moduleId: string, lessonId: string) => void
+  onLesson: (moduleId: string, lessonId: string) => 'diagnostic-required' | undefined
   onRetry: () => void
 }
 
-type ProgramFailureKind = Exclude<Props['route']['result']['kind'], 'ready' | 'loading'>
-const programErrors: Record<ProgramFailureKind, { heading: string; detail?: string }> = {
+type ProgramReadFailure = Exclude<Props['route']['result'], { kind: 'ready' | 'loading' }>
+const programErrors: Record<ProgramReadFailure['kind'], { heading: string; detail?: string }> = {
   retryable: { heading: 'programLoadFailed', detail: 'programLoadFailedHint' },
   unreadable: { heading: 'programUnreadable', detail: 'programUnreadableHint' },
   missing: { heading: 'programCourseMissing' },
   deleting: { heading: 'programCourseDeleting' },
   failed: { heading: 'programLoadFailed', detail: 'programLoadFailedHint' },
 }
+const unreadableHints = {
+  [RECORD_READ_REASON.damaged]: 'programDamagedHint',
+  [RECORD_READ_REASON.newer]: 'programNewerHint',
+}
 
 function ProgramFailure({
   t,
-  kind,
+  failure,
   onRetry,
-}: Pick<Props, 't' | 'onRetry'> & { kind: ProgramFailureKind }) {
-  const { heading, detail } = programErrors[kind]
+}: Pick<Props, 't' | 'onRetry'> & { failure: ProgramReadFailure }) {
+  const { heading, detail } = programErrors[failure.kind]
+  const hint =
+    failure.kind === 'unreadable' && failure.reason !== null
+      ? unreadableHints[failure.reason]
+      : detail
   return (
     <div className="dsh-learn-program-failure">
       <div role="alert">
         <h3>
           <StateDot state="error" /> {t(heading)}
         </h3>
-        {detail && <p>{t(detail)}</p>}
+        {hint && <p>{t(hint)}</p>}
       </div>
-      {kind === 'retryable' && (
+      {failure.kind === 'retryable' && (
         <Button type="button" variant="outline" onClick={onRetry}>
           {t('libraryRetry')}
         </Button>
@@ -48,11 +58,22 @@ function ProgramFailure({
   )
 }
 
+function focusNotice(notice: HTMLParagraphElement | null): void {
+  notice?.focus()
+}
+
 function ProgramModule({
   module,
   t,
   onLesson,
-}: Pick<Props, 't' | 'onLesson'> & { module: ModuleView }) {
+  diagnostic,
+  hasPreparedModules,
+}: Pick<Props, 't'> & {
+  module: ModuleView
+  onLesson: (moduleId: string, lessonId: string) => void
+  diagnostic: { lessonId: string; message: string } | undefined
+  hasPreparedModules: boolean
+}) {
   return (
     <li className="dsh-learn-program-module">
       <div className="dsh-learn-program-row">
@@ -65,6 +86,9 @@ function ProgramModule({
             .replace('{max}', String(module.maxPoints))}
           {module.readiness === 'not-prepared' && <p>{t('programUnprepared')}</p>}
         </div>
+        {module.readiness === 'not-prepared' && hasPreparedModules && (
+          <p className="dsh-learn-program-preparation-hint">{t('programPreparationHint')}</p>
+        )}
       </div>
       {module.readiness === 'prepared' && (
         <ol role="list" className="dsh-learn-program-lessons">
@@ -87,6 +111,11 @@ function ProgramModule({
                   .replace('{score}', String(lesson.score))
                   .replace('{max}', String(lesson.maxPoints))}
               </p>
+              {diagnostic?.lessonId === lesson.lessonId && (
+                <p className="dsh-learn-program-note" tabIndex={-1} ref={focusNotice}>
+                  {diagnostic.message}
+                </p>
+              )}
             </li>
           ))}
         </ol>
@@ -95,40 +124,40 @@ function ProgramModule({
   )
 }
 
-function Loading({ message }: { message: string }) {
-  return (
-    <div role="status" className="dsh-learn-program-loading">
-      {message}
-      <div aria-hidden="true">
-        {[1, 2, 3].map((row) => (
-          <div key={row}>
-            <span />
-            <span />
-            <span />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function ProgramModules({
   t,
-  modules,
+  program,
   onLesson,
-}: Pick<Props, 't' | 'onLesson'> & { modules: ModuleView[] }) {
+}: Pick<Props, 't' | 'onLesson'> & { program: ProgramView }) {
+  const [diagnosticLesson, setDiagnosticLesson] = useState<string>()
+  const { awaitingDiagnostic, modules, title } = program
+  const hasPreparedModules = modules.some((module) => module.readiness === 'prepared')
+  const diagnostic =
+    awaitingDiagnostic && diagnosticLesson !== undefined
+      ? { lessonId: diagnosticLesson, message: courseDiagnosticInstruction(t, title) }
+      : undefined
+  function chooseLesson(moduleId: string, lessonId: string) {
+    if (onLesson(moduleId, lessonId) === 'diagnostic-required') setDiagnosticLesson(lessonId)
+  }
   return (
     <>
-      {!modules.some((module) => module.readiness === 'prepared') && (
+      {!hasPreparedModules && (
         <div className="dsh-learn-program-empty">
           <h3>{t('programEmpty')}</h3>
-          <p className="dsh-learn-program-metrics">{t('programEmptyHint')}</p>
+          <p className="dsh-learn-program-metrics">{t('programPreparationHint')}</p>
         </div>
       )}
       {modules.length > 0 && (
         <ol role="list" className="dsh-learn-program-modules">
           {modules.map((module) => (
-            <ProgramModule key={module.moduleId} module={module} t={t} onLesson={onLesson} />
+            <ProgramModule
+              key={module.moduleId}
+              module={module}
+              t={t}
+              onLesson={chooseLesson}
+              diagnostic={diagnostic}
+              hasPreparedModules={hasPreparedModules}
+            />
           ))}
         </ol>
       )}
@@ -141,22 +170,14 @@ function ProgramModules({
  * @param props.t - Translate the program labels.
  * @param props.route - The selected course, read result and optional lesson target.
  * @param props.bookIcon - The decorative book icon shown beside the course summary.
- * @param props.showLoading - Whether this copy owns the loading indicator.
+ * @param props.loading - Loading presentation, supplied by only one visible copy.
  * @param props.onReturn - Return to My Learning.
  * @param props.onLesson - Select a lesson by module and lesson ID.
  * @param props.onRetry - Retry a transient program read failure.
  * @returns The course program in the mounted Learn tab.
  */
-export function ProgramPage({
-  t,
-  route,
-  bookIcon,
-  showLoading,
-  onReturn,
-  onLesson,
-  onRetry,
-}: Props) {
-  const { course, result, target, explainDiagnostic } = route
+export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
+  const { course, result, target } = route
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   return (
     <div className="dsh-learn-program">
@@ -191,17 +212,12 @@ export function ProgramPage({
       </header>
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{target ? target.lesson.title : t('programTitle')}</h2>
-        {result.kind === 'loading' && showLoading && <Loading message={t('programLoading')} />}
-        {explainDiagnostic && (
-          <p className="dsh-learn-program-note" role="status">
-            {t('libraryCourseDiagnosticInstruction').replace('{title}', () => title)}
-          </p>
-        )}
+        {result.kind === 'loading' && loading}
         {!target && result.kind === 'ready' && (
-          <ProgramModules t={t} modules={result.program.modules} onLesson={onLesson} />
+          <ProgramModules t={t} program={result.program} onLesson={onLesson} />
         )}
         {result.kind !== 'ready' && result.kind !== 'loading' && (
-          <ProgramFailure t={t} kind={result.kind} onRetry={onRetry} />
+          <ProgramFailure t={t} failure={result} onRetry={onRetry} />
         )}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
+import { COURSE_READ_ERROR } from '../../shared/course-read-errors.ts'
 import type { LibraryRemote, ListReply } from '../host-types.ts'
 
 export type LoadResult =
@@ -34,6 +35,8 @@ export async function loadCourseList(
   return {
     kind: 'failed',
     reason:
-      reply.error.code === 'dsh-learn/storage-unavailable' ? 'storage-unavailable' : 'unavailable',
+      reply.error.code === COURSE_READ_ERROR.storageUnavailable
+        ? 'storage-unavailable'
+        : 'unavailable',
   }
 }

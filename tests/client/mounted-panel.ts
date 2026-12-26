@@ -19,7 +19,7 @@ type Remote = ClientContext['remote']
 type ListResponse = ListReply | Promise<ListReply>
 type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
 
-type ProgramRead = (
+export type ProgramRead = (
   request: GetProgramRequest,
   signal: AbortSignal,
 ) => ProgramReply | Promise<ProgramReply>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
-import { LibraryListState } from './library/list-state.tsx'
+import { LibraryListSkeleton, LibraryListState } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
@@ -20,6 +20,16 @@ const panelStyle = {
   boxSizing: 'border-box',
 } as const
 
+function headingRoute({
+  program,
+  selection,
+}: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection'>) {
+  if (!program || selection.courseId === null) return 'library'
+  return program.target
+    ? `lesson:${program.target.lesson.lessonId}`
+    : `course:${selection.courseId}`
+}
+
 /**
  * Build the tab component bound to the locale and window state.
  * @param locale - Client locale service.
@@ -33,6 +43,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
+    const state = useCourseList(library, visible)
     const {
       selection,
       result,
@@ -43,17 +54,23 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       recentItems,
       program,
       primaryCopy,
-    } = useCourseList(library, visible)
+    } = state
     const { view, search } = selection
     const pane = useRef<HTMLElement>(null)
-    const route = program?.target
-      ? `lesson:${program.target.lesson.lessonId}`
-      : program?.course.courseId
-    const previousRoute = useRef(route)
+    const focusRoute = useRef<string>(undefined)
+    const route = headingRoute(state)
     useEffect(() => {
-      if (previousRoute.current !== route && primaryCopy) pane.current?.querySelector('h2')?.focus()
-      previousRoute.current = route
-    }, [route, primaryCopy])
+      const requested = focusRoute.current
+      focusRoute.current = undefined
+      if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
+    }, [route, visible])
+    function navigate<T>(action: () => T): T {
+      const before = headingRoute(library.getSnapshot())
+      const outcome = action()
+      const after = headingRoute(library.getSnapshot())
+      if (after !== before) focusRoute.current = after
+      return outcome
+    }
     return (
       <section
         ref={pane}
@@ -69,13 +86,15 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
-            showLoading={primaryCopy}
+            loading={primaryCopy && <LibraryListSkeleton message={t('programLoading')} />}
             onReturn={() => {
-              library.returnToLearning()
+              navigate(() => {
+                library.returnToLearning()
+              })
             }}
-            onLesson={(moduleId, lessonId) => {
-              library.selectLesson(moduleId, lessonId)
-            }}
+            onLesson={(moduleId, lessonId) =>
+              navigate(() => library.selectLesson(moduleId, lessonId))
+            }
             onRetry={() => {
               pane.current?.querySelector('h2')?.focus()
               library.retryProgram()
@@ -122,7 +141,9 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                         items={result.page.items}
                         unreadable={result.page.unreadable}
                         onOpen={(course) => {
-                          library.openProgram(course)
+                          navigate(() => {
+                            library.openProgram(course)
+                          })
                         }}
                         {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                       />

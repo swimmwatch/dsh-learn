@@ -1,18 +1,24 @@
 import type { GetProgramRequest, ProgramView } from 'dsh-learn/types'
 
+import {
+  COURSE_READ_ERROR,
+  RECORD_READ_REASON,
+  type RecordReadReason,
+} from '../../shared/course-read-errors.ts'
 import type { ProgramRemote } from '../host-types.ts'
 
-type ProgramFailureKind = 'retryable' | 'unreadable' | 'missing' | 'deleting' | 'failed'
-
 export type ProgramLoadResult =
-  { readonly kind: 'ready'; readonly program: ProgramView } | { readonly kind: ProgramFailureKind }
+  | { readonly kind: 'ready'; readonly program: ProgramView }
+  | { readonly kind: 'unreadable'; readonly reason: RecordReadReason | null }
+  | { readonly kind: 'retryable' | 'missing' | 'deleting' | 'failed' }
 
-const programErrors = new Map<string, ProgramFailureKind>([
-  ['dsh-learn/storage-unavailable', 'retryable'],
-  ['dsh-learn/content-unavailable', 'unreadable'],
-  ['dsh-learn/course-not-found', 'missing'],
-  ['dsh-learn/course-deleting', 'deleting'],
-])
+function unreadableReason(details: unknown): RecordReadReason | null {
+  if (typeof details !== 'object' || details === null || !('reason' in details)) return null
+  const { reason } = details
+  return reason === RECORD_READ_REASON.damaged || reason === RECORD_READ_REASON.newer
+    ? reason
+    : null
+}
 
 /**
  * @param remote - Scoped program read.
@@ -27,9 +33,19 @@ export async function loadProgram(
 ): Promise<ProgramLoadResult> {
   try {
     const reply = await remote(request, signal)
-    return reply.ok
-      ? { kind: 'ready', program: reply.value }
-      : { kind: programErrors.get(reply.error.code) ?? 'failed' }
+    if (reply.ok) return { kind: 'ready', program: reply.value }
+    switch (reply.error.code) {
+      case COURSE_READ_ERROR.storageUnavailable:
+        return { kind: 'retryable' }
+      case COURSE_READ_ERROR.unreadable:
+        return { kind: 'unreadable', reason: unreadableReason(reply.error.details) }
+      case COURSE_READ_ERROR.missing:
+        return { kind: 'missing' }
+      case COURSE_READ_ERROR.deleting:
+        return { kind: 'deleting' }
+      default:
+        return { kind: 'failed' }
+    }
   } catch {
     return { kind: 'failed' }
   }

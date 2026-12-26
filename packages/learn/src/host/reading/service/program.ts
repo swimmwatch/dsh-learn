@@ -1,3 +1,4 @@
+import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { courseMaxima, courseMetrics, isCourseId } from '../../library/index.ts'
 import type {
   CourseId,
@@ -41,7 +42,7 @@ type ReadFailure =
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
   | { kind: 'course-not-found'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
-  | { kind: 'content-unavailable'; courseId: string; reason: 'record-damaged' | 'record-newer' }
+  | { kind: 'content-unavailable'; courseId: string; reason: RecordReadReason }
 
 export type ProgramRead = { kind: 'snapshot'; course: CourseFact } | ReadFailure
 type ProgramOutcome =

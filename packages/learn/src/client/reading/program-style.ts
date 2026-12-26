@@ -6,22 +6,18 @@ export const programStyles = `
 .dsh-learn-program-course-title { margin: 0; font-size: 20px; font-weight: 700; }
 .dsh-learn-program-main { min-inline-size: 0; }
 .dsh-learn-program-main > h2 { margin: 0 0 32px; font-size: 24px; font-weight: 500; }
-.dsh-learn-program-metrics, .dsh-learn-program-loading {
+.dsh-learn-program-metrics, .dsh-learn-program-preparation-hint {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
   font-size: 14px;
 }
-.dsh-learn-program-loading > div { display: grid; gap: 48px; padding: 24px 16px; }
-.dsh-learn-program-loading > div > div { display: grid; gap: 8px; }
-.dsh-learn-program-loading span { block-size: 14px; background: var(--dsw-alias-bg-layer-2); }
-.dsh-learn-program-loading span:nth-child(2) { inline-size: 84%; }
-.dsh-learn-program-loading span:nth-child(3) { inline-size: 60%; }
 .dsh-learn-program-empty, .dsh-learn-program-note {
   margin: 0 0 24px;
   padding: 12px;
   border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
 }
+.dsh-learn-program-note, .dsh-learn-program-preparation-hint { grid-column: 1 / -1; }
 .dsh-learn-program-empty > h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
 .dsh-learn-program-failure { --dsh-button-outline-color: var(--dsw-alias-label-secondary); }
 .dsh-learn-program-failure h3 {

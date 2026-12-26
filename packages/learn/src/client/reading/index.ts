@@ -7,12 +7,11 @@ export { loadProgram } from './api.ts'
 export type CourseSummary = Pick<ProgramView, 'courseId' | 'title' | 'metrics'>
 
 export interface ProgramRoute {
-  readonly course: CourseSummary
+  readonly course: Omit<CourseSummary, 'courseId'>
   readonly result: ProgramLoadResult | { readonly kind: 'loading' }
   readonly target: {
     readonly moduleId: string
     readonly lesson: ModuleView['lessons'][number]
     readonly stepId: string
   } | null
-  readonly explainDiagnostic: boolean
 }

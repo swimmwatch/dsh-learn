@@ -165,61 +165,56 @@ export class LibraryWindow {
 
   /** @param courseId - Selected course, independently of the active conversation. */
   setCourse(courseId: string | null): void {
-    this.#publish({ selection: { ...this.#snapshot.selection, courseId } })
-  }
-
-  /** @param course - Known summary of the selected library course. */
-  openProgram(course: CourseSummary): void {
-    this.#cancelProgramRead()
-    const abort = new AbortController()
-    this.#programRead = abort
-    this.#publish({
-      selection: { ...this.#snapshot.selection, courseId: course.courseId },
-      program: { course, result: { kind: 'loading' }, target: null, explainDiagnostic: false },
-    })
-    void this.#loadProgram(course, abort)
-  }
-
-  returnToLearning(): void {
+    if (this.#snapshot.selection.courseId === courseId) return
     this.#cancelProgramRead()
     this.#publish({
       program: null,
       outline: { ...this.#snapshot.outline, overlay: false },
-      selection: { ...this.#snapshot.selection, courseId: null },
+      selection: { ...this.#snapshot.selection, courseId },
     })
+  }
+
+  /** @param course - Known summary of the selected library course. */
+  openProgram(course: CourseSummary): void {
+    const { courseId, title, metrics } = course
+    this.#startProgram(courseId, { title, metrics })
+  }
+
+  returnToLearning(): void {
+    this.setCourse(null)
     this.setView(learningView)
   }
 
   retryProgram(): void {
-    const route = this.#snapshot.program
-    if (route?.result.kind === 'retryable') this.openProgram(route.course)
+    const { program, selection } = this.#snapshot
+    if (program?.result.kind === 'retryable' && selection.courseId !== null) {
+      this.#startProgram(selection.courseId, program.course)
+    }
   }
 
   /**
    * @param moduleId - Stable module identity.
    * @param lessonId - Stable lesson identity; never a displayed ordinal.
+   * @returns A diagnostic refusal for the initiating copy to explain.
    */
-  selectLesson(moduleId: string, lessonId: string): void {
+  selectLesson(moduleId: string, lessonId: string): 'diagnostic-required' | undefined {
     const { program: route, outline } = this.#snapshot
-    if (route?.result.kind !== 'ready') return
+    if (route?.result.kind !== 'ready') return undefined
     const module = route.result.program.modules.find((entry) => entry.moduleId === moduleId)
-    if (module?.readiness !== 'prepared') return
+    if (module?.readiness !== 'prepared') return undefined
     const lesson = module.lessons.find((entry) => entry.lessonId === lessonId)
-    if (!lesson) return
-    if (route.result.program.awaitingDiagnostic) {
-      this.#publish({ program: { ...route, explainDiagnostic: true } })
-      return
-    }
+    if (!lesson) return undefined
+    if (route.result.program.awaitingDiagnostic) return 'diagnostic-required'
     const first = lesson.steps[0]
-    if (!first) return
+    if (!first) return undefined
     this.#publish({
       program: {
         ...route,
         target: { moduleId, lesson, stepId: first.stepId },
-        explainDiagnostic: false,
       },
       outline: { ...outline, overlay: false },
     })
+    return undefined
   }
 
   /** @param stepId - A marker of the lesson held in the current reading frame. */
@@ -347,11 +342,13 @@ export class LibraryWindow {
   }
 
   #forgetRemovedCourse(courseId: string): void {
-    const { selection, recentItems } = this.#snapshot
+    const { program, selection, recentItems } = this.#snapshot
     const remaining = recentItems?.filter((item) => item.courseId !== courseId)
-    if (selection.courseId !== courseId && remaining?.length === recentItems?.length) return
+    // The existing library cleanup does not yet close or refresh an open program.
+    const forgetSelection = program === null && selection.courseId === courseId
+    if (!forgetSelection && remaining?.length === recentItems?.length) return
     this.#publish({
-      selection: selection.courseId === courseId ? { ...selection, courseId: null } : selection,
+      selection: forgetSelection ? { ...selection, courseId: null } : selection,
       recentItems: remaining,
     })
   }
@@ -371,11 +368,23 @@ export class LibraryWindow {
     this.#programRead = undefined
   }
 
-  async #loadProgram(course: CourseSummary, abort: AbortController): Promise<void> {
-    const result = await loadProgram(this.#getProgram, { courseId: course.courseId }, abort.signal)
-    if (this.#programRead !== abort) return
+  #startProgram(courseId: string, course: ProgramRoute['course']): void {
+    this.#cancelProgramRead()
+    const abort = new AbortController()
+    this.#programRead = abort
+    this.#publish({
+      selection: { ...this.#snapshot.selection, courseId },
+      program: { course, result: { kind: 'loading' }, target: null },
+    })
+    void this.#loadProgram(courseId, abort)
+  }
+
+  async #loadProgram(courseId: string, abort: AbortController): Promise<void> {
+    const result = await loadProgram(this.#getProgram, { courseId }, abort.signal)
+    const { program } = this.#snapshot
+    if (this.#programRead !== abort || program === null) return
     this.#programRead = undefined
-    this.#publish({ program: { course, result, target: null, explainDiagnostic: false } })
+    this.#publish({ program: { ...program, result } })
   }
 
   #readIfVisible(): void {

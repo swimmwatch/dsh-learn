@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { ProgramReply } from '../../packages/learn/src/client/host-types.ts'
+import type { ProgramRemote, ProgramReply } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
 import type { ProgramView } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
-import { mountPlugin } from './mounted-panel.ts'
+import { mountPlugin, type ProgramRead } from './mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
@@ -116,7 +116,7 @@ const publishedProgram: ProgramView = {
   modules: [firstModule, laterModule, unprepared],
 }
 
-async function openLibrary(program: NonNullable<Parameters<typeof mountPlugin>[3]>) {
+async function openLibrary(program: ProgramRead) {
   const mounted = await mountPlugin(apply, 'ru', undefined, program)
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
@@ -156,6 +156,37 @@ test('the course title opens one pending program with the known summary and retu
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Моё обучение' }))
 })
 
+// Failure changes panel.tsx: the initiating copy receives focus without taking over loading.
+test('keyboard navigation focuses the initiating copy, not the loading copy', async () => {
+  const pending = Promise.withResolvers<ProgramReply>()
+  const mounted = await openLibrary(() => pending.promise)
+  const Copy = mounted.tab.component
+  const first = within(mounted.view.container)
+  const second = within(render(<Copy visible />).container)
+  const activate = (button: HTMLElement) => {
+    button.focus()
+    fireEvent.click(button, { detail: 0 })
+  }
+
+  activate(second.getByRole('button', { name: 'Concurrency in Python' }))
+  expect(first.getByRole('status').textContent).toBe('Загрузка программы…')
+  expect(second.queryByRole('status')).toBeNull()
+  expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Программа курса' }))
+  await act(() => {
+    pending.resolve({ ok: true, value: publishedProgram })
+    return Promise.resolve()
+  })
+
+  activate(second.getByRole('button', { name: '2.1 Несколько задач' }))
+  expect(first.getByRole('heading', { name: 'Несколько задач' })).toBeDefined()
+  expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Несколько задач' }))
+
+  activate(second.getByRole('button', { name: 'Моё обучение' }))
+  expect(first.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
+  expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Моё обучение' }))
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+})
+
 // Failure changes reading/program-page.tsx, library/window.ts or panel.tsx: the later lesson opens without a write.
 test('ordered modules and metrics give access to a later prepared lesson even with unfinished work', async () => {
   const mounted = await openLibrary(() => ({ ok: true, value: publishedProgram }))
@@ -167,6 +198,9 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   ])
   expect(screen.getByText('30% · максимум 30 баллов')).toBeDefined()
   expect(screen.getByText('Не подготовлен')).toBeDefined()
+  expect(screen.getByText('Подготовку уроков запускают в чате DSH.').closest('li')).toBe(
+    screen.getByRole('heading', { name: '3. Проект' }).closest('li'),
+  )
   expect(screen.queryByRole('button', { name: /Проект/u })).toBeNull()
   expect(screen.getByText('Материал 25% · Баллы 3 / 100')).toBeDefined()
   expect(screen.getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
@@ -201,14 +235,22 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
     value: { ...publishedProgram, awaitingDiagnostic: true },
   }))
   await openCourse()
-  expect(screen.queryByRole('status')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '2.1 Несколько задач' }))
+  const Copy = mounted.tab.component
+  const other = within(render(<Copy visible />).container)
+  const panel = within(mounted.view.container)
+  const lesson = other.getByRole('button', { name: '2.1 Несколько задач' })
+  expect(other.queryByText(/Чтобы открыть уроки/u)).toBeNull()
+  lesson.focus()
+  fireEvent.click(lesson, { detail: 0 })
 
-  expect(screen.getByRole('status').textContent).toBe(
+  const notice = other.getByText(
     'Чтобы открыть уроки, ответьте на короткие вопросы в чате DSH. „Не знаю“ — тоже ответ. Напишите агенту: „Продолжи диагностику курса Concurrency in Python“',
   )
-  expect(screen.getByRole('heading', { name: 'Программа курса' })).toBeDefined()
-  expect(screen.getAllByRole('button')).toHaveLength(3)
+  expect(notice.closest('li')).toBe(lesson.closest('li'))
+  expect(document.activeElement).toBe(notice)
+  expect(panel.queryByText(/Чтобы открыть уроки/u)).toBeNull()
+  expect(other.getByRole('heading', { name: 'Программа курса' })).toBeDefined()
+  expect(other.getAllByRole('button')).toHaveLength(3)
   expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program'])
 })
 
@@ -216,7 +258,7 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
 test('transient failure retains the known summary and retries the same course', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
   const read = vi
-    .fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+    .fn<ProgramRead>()
     .mockReturnValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
     .mockReturnValueOnce(pending.promise)
   const mounted = await openLibrary(read)
@@ -239,16 +281,31 @@ test('transient failure retains the known summary and retries the same course', 
   expect(screen.getByRole('button', { name: '2.1 Несколько задач' })).toBeDefined()
 })
 
-// Failure changes reading/api.ts or program-page.tsx: an unreadable data refusal is not transient or empty.
-test('an unreadable program is not an empty program and offers no automatic retry', async () => {
-  const error = { code: 'dsh-learn/content-unavailable', message: 'Operator read failure' }
-  await openLibrary(() => ({ ok: false, error }))
-  await openCourse()
-  expect(screen.getByRole('alert').textContent).toContain('Программа курса недоступна')
-  expect(screen.queryByText(error.message)).toBeNull()
-  expect(screen.queryByText('Пока нет уроков')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull()
-})
+// Failure changes reading/api.ts, program-page.tsx or program-copy.ts: only known reasons guide recovery.
+test.each([
+  ['record-damaged', 'Откройте программу снова после восстановления данных.'],
+  ['record-newer', 'Обновите DSH Learn, затем откройте программу снова.'],
+  ['unexpected backend reason', 'Не удалось прочитать программу.'],
+  [undefined, 'Не удалось прочитать программу.'],
+])(
+  'an unreadable program (%s) gives safe guidance without Retry or empty data',
+  async (reason, guidance) => {
+    const error = {
+      code: 'dsh-learn/content-unavailable',
+      message: 'Operator read failure',
+      details: reason === undefined ? undefined : { entity: 'course', id: 'course-a', reason },
+    }
+    await openLibrary(() => ({ ok: false, error }))
+    await openCourse()
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toContain('Программа курса недоступна')
+    expect(within(alert).getByText(guidance)).toBeDefined()
+    expect(alert.textContent).not.toContain(error.message)
+    if (reason !== undefined) expect(alert.textContent).not.toContain(reason)
+    expect(screen.queryByText('Пока нет уроков')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull()
+  },
+)
 
 // Failure changes reading/api.ts: only a typed transient failure is actionable.
 test.each([
@@ -270,7 +327,7 @@ test.each([
 // Failure changes use-course-list.ts, library/window.ts or panel.tsx: the single read and indicator belong to the window.
 test('one visible copy presents the pending structure and returning abandons that read', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
-  const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>(() => pending.promise)
+  const read = vi.fn<ProgramRead>(() => pending.promise)
   const mounted = await openLibrary(read)
   await openCourse()
   const Copy = mounted.tab.component
@@ -288,6 +345,38 @@ test('one visible copy presents the pending structure and returning abandons tha
   expect(screen.queryByRole('heading', { name: 'Программа курса' })).toBeNull()
   expect(screen.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
+})
+
+// Failure changes library/window.ts: the selected course and active program cannot diverge.
+test('changing the selected course abandons the previous program read', async () => {
+  const pending = Promise.withResolvers<ProgramReply>()
+  const getProgram = vi.fn<ProgramRemote['getProgram']>(() => pending.promise)
+  const library = new LibraryWindow(
+    () => {
+      throw new Error('No library read expected')
+    },
+    document,
+    getProgram,
+  )
+  disposals.push(() => {
+    library.dispose()
+    return Promise.resolve()
+  })
+
+  library.openProgram(emptyProgram)
+  library.setCourse('course-a')
+  expect(library.getSnapshot().program?.result.kind).toBe('loading')
+  library.setCourse('course-b')
+  expect(getProgram.mock.calls[0]?.[1].aborted).toBe(true)
+  await act(() => {
+    pending.resolve({ ok: true, value: publishedProgram })
+    return Promise.resolve()
+  })
+  expect(library.getSnapshot()).toMatchObject({
+    selection: { courseId: 'course-b' },
+    program: null,
+  })
+  expect(getProgram).toHaveBeenCalledTimes(1)
 })
 
 // Failure changes library/window.ts: opening a lesson selects its exact first ID in memory only.

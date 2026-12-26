@@ -45,7 +45,7 @@ export type ListReply =
 
 export type ProgramReply =
   | { readonly ok: true; readonly value: ProgramView }
-  | { readonly ok: false; readonly error: { readonly code: string } }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly details?: unknown } }
 
 export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
