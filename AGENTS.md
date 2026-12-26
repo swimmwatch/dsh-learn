@@ -103,10 +103,52 @@ codegraph sync .
 - Use small pure functions for MapReduce, filtering and data transformation, with explicit inputs/outputs and immutable results. Keep I/O and mutable business state outside them; a pure transformation needs no class without a business responsibility.
 - Keep vendor identity, wire protocol, authentication, capabilities and billing/access mode separate. Subscription versus API billing does not determine protocol; use explicit metadata and verified contracts rather than model-name heuristics.
 - Reuse host facilities at the smallest integration boundary. Preserve existing behavior, native tools and history. Document and test extension points without promising unimplemented APIs, login flows or hosted tools.
-- Explain why in comments when the code cannot. Name complex or reused expressions and multi-stage callbacks without changing evaluation order, count or lifetime. Keep short expressions inline and leave state with its owner; reuse alone does not justify a singleton.
+- Explain why in comments when the code cannot. When naming expressions or callbacks, follow [Expression readability](#expression-readability).
 - Before adding a mechanism, check existing project behavior, the standard library, the public DSH SDK and current dependencies. Justify a new dependency by its actual use, maintenance, adoption, licence and transitive size. When changing source shape, imports or gates, follow [Linting and formatting](docs/LINTING.md) rather than adding a parallel check or compressing code to fit a limit.
 
 The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code rules of this file as items to check. Whoever changes a rule here changes its item in the same commit.
+
+### Expression readability
+
+- Name intermediate results of complex or reused expressions. Separate retrieval, parsing, validation, normalization and use when those stages do different jobs and the reader needs to see each result or decision. Name multi-stage callbacks when a name clarifies their responsibility. Keep names local and state with its owner; naming a value calls for no helper, singleton or new layer.
+- Leave clear guards, dotted properties, a single read-only lookup, short builder chains and deferred callbacks inline when they read clearly. This review judgment is broader than the [lint boundary for `&&` and `||`](docs/LINTING.md#expression-readability). Source readability is about work and decisions, not UI wrapping, formatting or the [soft file-length guide](docs/ARCHITECTURE.md#code-rules-and-enforcement).
+- Preserve the exact selected operand, not its boolean coercion. Keep left-to-right order, evaluation count, short-circuiting, null safety, side effects and lifetime. Place named work behind its original guard, within the same cancellation boundary or deferred callback as applicable.
+
+The examples below use fixed function bindings. A guarded return can name each stage without making retrieval or parsing eager:
+
+```ts
+// Before
+const source = session?.source
+return source && normalize(requireValid(parse(read(source))))
+
+// After
+const source = session?.source
+if (!source) return source
+const raw = read(source)
+const parsed = parse(raw)
+const validated = requireValid(parsed)
+const normalized = normalize(validated)
+return normalized
+```
+
+The optional lookup runs once. The falsy path returns the original value, including `undefined` if the session is absent. The taken path reads, parses, validates and normalizes once in that order, then returns the normalized result.
+
+When a callback runs later, name the stages inside it:
+
+```ts
+// Before
+register(() => cached || accepts(read()))
+
+// After
+register(() => {
+  const cachedEntry = cached
+  if (cachedEntry) return cachedEntry
+  const entry = read()
+  return accepts(entry)
+})
+```
+
+The cache is read at callback invocation, not registration. A truthy cached value is returned unchanged; otherwise the callback reads once, then validates once.
 
 ## Code boundaries
 

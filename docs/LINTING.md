@@ -47,6 +47,14 @@ These commands do not create commits or change history. Commit linting is not pa
 - Exclude `.local/`, dependency trees, generated output, coverage reports, package archives and installed `.agents/skills/` bundles from formatting and linting. Exclude generated lockfiles from formatting. Preserve third-party examples and templates rather than rewriting them to satisfy local style.
 - Add tooling regressions when introducing exclusions, browser boundaries or runtime compatibility checks. Keep adversarial-secret fixtures and deliberate invalid inputs scoped to tests.
 
+### Expression readability
+
+Review [expression readability](../AGENTS.md#expression-readability) separately from lint. Name distinct results where they clarify retrieval, parsing, validation, normalization or use. Retain clear guards, dotted properties, a single read-only lookup, short builder chains and deferred callbacks where they read clearly. Keep the original value and evaluation boundaries when naming a result. UI wrapping, formatting and the [soft file-length guide](ARCHITECTURE.md#code-rules-and-enforcement) are separate concerns.
+
+The logical-operand rule targets only `&&` and `||`, including in initializers and returns. Its diagnostic covers nested call or constructor work and member or indexed lookups chained from a call result or computed lookup. Negation and optional chaining do not hide those shapes. A standalone guard without either operator is out of scope. Within an operand, plain dotted access, a single call or a single terminal lookup is not enough for a finding. Builder names confer no exception. The enclosing operand does not include work inside a deferred callback body; compound expressions inside that body are checked on their own.
+
+The rule has no automatic rewrite or length limit. Its intended scope is maintained TypeScript, TSX and JavaScript in Host, Client and shared code, tests and scripts, with existing exclusions intact. Registration alone does not enable the rule in ordinary `pnpm run lint`; it becomes an error there only after the reported expressions are repaired.
+
 ## Project adaptations
 
 - ESLint applies typed TypeScript rules, regular-expression, promise, JSDoc, complexity, import-order, Node and secret-detection checks everywhere. It also bans, in every maintained file: `exec`/`execSync` and a `shell` spawn option, `path.posix`/`path.win32`, the `chmod` family, a `new URL(…, import.meta.url).pathname` file path, signals other than `SIGINT`, `SIGTERM` and `SIGKILL`, path strings built by concatenation (`n/no-path-concat`, Host, scripts and tests), `Math.random`, disabled TLS verification, `eval`, `new Function`, `javascript:` URLs and `dangerouslySetInnerHTML`. Unused `eslint-disable` directives are errors.

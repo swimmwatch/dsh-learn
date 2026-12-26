@@ -36,7 +36,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 14 | A cohesive object owns a workflow, its state, policy or lifecycle, and gets narrow typed collaborators | State shared by closures or passed around; a concrete class where a narrow interface would do; an object changed from outside |
 | 15 | Mapping, filtering and transformation are small pure functions with immutable results. I/O and changing state stay outside | A calculation that reads a file, the clock or a store; a class without state |
 | 16 | + Our interfaces have names, values that travel together are one value, and exports have users | `Parameters<…>[3]`, `ReturnType<…>['steps'][6]`, numbered steps; more than four parameters; an export with one user |
-| 17 | Complex or reused expressions and long callbacks have names; short ones stay inline. Reuse alone makes no singleton | Code squeezed to fit a limit; nested callbacks; a global instance |
+| 17 | [Expression readability](../../AGENTS.md#expression-readability): name meaningful intermediate results and multi-stage callbacks where names clarify their role; keep clear short work inline and preserve the selected value and evaluation boundaries | Retrieval and validation hidden in a decision; blanket extraction of clear guards or builders; coercion, repeated reads or work moved past a guard, cancellation check or callback; a new layer just to name a value |
 | 18 | Comments say why, and are true | A comment that repeats the code, tells history or names a Task |
 | 19 | One word per concept, the one of the [glossary](../../GLOSSARY.md), and the [naming forms](../ARCHITECTURE.md#code-rules-and-enforcement) | Two names for one thing; one name for two |
 
