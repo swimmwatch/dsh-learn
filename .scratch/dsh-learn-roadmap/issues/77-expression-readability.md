@@ -10,7 +10,7 @@
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); tooling and behaviour-preserving refactoring, not a document Task or the milestone-wide refactoring route.
 
-**Sources:** [AGENTS.md: Architecture and programming style](../../../AGENTS.md#architecture-and-programming-style), [Linting: tool configuration](../../../docs/LINTING.md#tool-configuration), [Architecture: code rules and enforcement](../../../docs/ARCHITECTURE.md#code-rules-and-enforcement), [refactoring checklist](../../../docs/agents/refactoring-checklist.md); owner-read GPT Assistant reference: `swimmwatch/gpt-assistant`, home laptop, working branch `build/backend-foundation`, HEAD `e72804c`; `AGENTS.md` §Expressions, conditions and constants; `Makefile` targets `readability-check` and `script-readability`; `docs/engineering/development.md` §Verification commands; `scripts/ci/check-js-readability.py` and `scripts/ci/test_js_readability.py`.
+**Sources:** [AGENTS.md: Architecture and programming style](../../../AGENTS.md#architecture-and-programming-style), [Linting: tool configuration](../../../docs/LINTING.md#tool-configuration), [Architecture: code rules and enforcement](../../../docs/ARCHITECTURE.md#code-rules-and-enforcement), [refactoring checklist](../../../docs/agents/refactoring-checklist.md); GPT Assistant reference read by Dot at the owner's request: `swimmwatch/gpt-assistant`, home laptop, working branch `build/backend-foundation`, HEAD `e72804c`; `AGENTS.md` §Expressions, conditions and constants; `Makefile` targets `readability-check` and `script-readability`; `docs/engineering/development.md` §Verification commands; `scripts/ci/check-js-readability.py` and `scripts/ci/test_js_readability.py`.
 
 **Designs:** none: this Task has no panel screen.
 
@@ -22,7 +22,7 @@
 
 ## Context
 
-DSH Learn already asks authors to name complex expressions without changing evaluation order, count or lifetime. It has no focused gate for nested work and chained lookups inside logical expressions. The owner read the GPT Assistant reference on 2026-12-26. The relevant changes are local, including unstaged and untracked files, and are not published at the cited HEAD. Before implementation, reread the current reference where authorised or obtain the relevant content from Dot. Do not copy secrets, change GPT Assistant or treat the commit as evidence that the files are published.
+DSH Learn already asks authors to name complex expressions without changing evaluation order, count or lifetime. It has no focused gate for nested work and chained lookups inside logical expressions. Dot read the GPT Assistant reference on 2026-12-26 at the owner's request. The relevant changes are local, including unstaged and untracked files, and are not published at the cited HEAD. Before implementation, reread the current reference where authorised or obtain the relevant content from Dot. Do not copy secrets, change GPT Assistant or treat the commit as evidence that the files are published.
 
 ## Goal
 
