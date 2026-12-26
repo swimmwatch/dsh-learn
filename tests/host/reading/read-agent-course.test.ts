@@ -134,7 +134,7 @@ test('projects one selected module and looks up only the requested conversation 
     links: [
       ...Array.from({ length: 10 }, (_, index) => ({
         sessionId: `additional-${String(index)}`,
-        linkedAt: `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
+        linkedAt: `2026-01-${String(index === 8 ? 10 : index + 1).padStart(2, '0')}T00:00:00.000Z`,
         otherCourseTitles: [],
       })),
       { sessionId: 'older-main', linkedAt: '2025-01-01T00:00:00.000Z', otherCourseTitles: [] },
@@ -196,8 +196,8 @@ test('projects one selected module and looks up only the requested conversation 
       readConversations(ids) {
         expect(ids).toEqual([
           'older-main',
-          'additional-9',
           'additional-8',
+          'additional-9',
           'additional-7',
           'additional-6',
           'additional-5',

@@ -40,6 +40,14 @@ const course = {
   creationKey: 'Private creation sentinel',
   deletion: null,
 }
+const draft = {
+  ...course,
+  state: 'draft',
+  currentPlanVersion: null,
+  currentCompositions: [],
+  preferences: null,
+  rules: null,
+}
 const plan = {
   ...fixture.plan,
   courseId,
@@ -191,6 +199,127 @@ test('does not render a partial program from damaged or newer current pointers',
     ...failure,
     reason: 'record-newer',
   })
+  expect(
+    read(
+      row({
+        ...plan,
+        modules: plan.modules.map((item) =>
+          item.moduleId === unpreparedId ? { ...item, moduleId: id(20) } : item,
+        ),
+      }),
+      new Map([[compositionKey, row(composition)]]),
+    ),
+  ).toEqual({ ...failure, reason: 'record-damaged' })
+  expect(
+    read(
+      row(plan),
+      new Map([
+        [compositionKey, row(composition)],
+        [nextCompositionKey, row({ ...composition, moduleId: unpreparedId })],
+      ]),
+    ),
+  ).toEqual({ ...failure, reason: 'record-damaged' })
+})
+
+test('declines unsupported exercise metadata only when that module is expanded', () => {
+  const withCheck = {
+    ...composition,
+    lessons: composition.lessons.map((lesson) => ({
+      ...lesson,
+      steps: lesson.steps.map((step) => ({ ...step, checkVersion: 1 })),
+    })),
+  }
+  const read = bindAgentCourseSnapshot(
+    storeFixture({
+      courses: new Map([[courseId, row(course)]]),
+      plan_versions: new Map([[planKey, row(plan)]]),
+      compositions: new Map([[compositionKey, row(withCheck)]]),
+    }),
+    () => [],
+  )
+  expect(read({ courseId }, 'fixture-chat')).toMatchObject({
+    kind: 'snapshot',
+    selectedLessons: [],
+  })
+  expect(read({ courseId, moduleId }, 'fixture-chat')).toEqual({
+    kind: 'content-unavailable',
+    entity: 'course',
+    id: courseId,
+    reason: 'unreadable',
+  })
+})
+
+test('reads drafts without a plan and does not treat an unavailable store as empty', () => {
+  const request = { courseId }
+  const read = bindAgentCourseSnapshot(
+    storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
+    () => [],
+  )
+  expect(read(request, 'fixture-chat')).toMatchObject({
+    kind: 'snapshot',
+    metrics: null,
+    modules: [],
+  })
+  expect(read({ ...request, moduleId }, 'fixture-chat')).toEqual({
+    kind: 'entity-not-found',
+    entity: 'module',
+    id: moduleId,
+  })
+  expect(bindAgentCourseSnapshot(undefined, () => [])(request, 'fixture-chat')).toEqual({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  const broken = bindAgentCourseSnapshot(
+    {
+      table() {
+        throw new Error('Private failure')
+      },
+    },
+    () => [],
+  )
+  expect(broken(request, 'fixture-chat')).toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})
+
+test('keeps main-link diagnostics separate from readable last place and shared titles', () => {
+  const mainKey = `${courseId}/bQA` // Canonical key for native session ID "m".
+  const peer = id(52)
+  const sibling = id(53)
+  const unknown = id(54)
+  const last_places = new Map([[courseId, row({ courseId, stepId, openedAt: createdAt })]])
+  const courses = new Map([
+    [courseId, row({ ...draft, mainSessionId: 'm' })],
+    [peer, row({ ...draft, courseId: peer, mainSessionId: 'm', title: 'Geometry' }, 1, peer)],
+    [sibling, row({ ...draft, courseId: sibling, title: 'Algebra' }, 1, sibling)],
+  ])
+  const link = (owner: string) => ({
+    kind: 'readable' as const,
+    owner,
+    data: { courseId: owner, sessionId: 'm', linkedAt: createdAt },
+  })
+  const call = (links: ReturnType<SnapshotInputs[1]>) =>
+    bindAgentCourseSnapshot(storeFixture({ courses, last_places }), () => links)({ courseId }, 'm')
+  expect(call([])).toMatchObject({
+    kind: 'snapshot',
+    links: [],
+    unreadable: [{ table: 'conversation_links', key: mainKey, problem: 'damaged' }],
+  })
+  expect(
+    call([
+      [mainKey, link(courseId)],
+      ['peer-link', link(peer)],
+      ['sibling-link', link(sibling)],
+      ['stale-link', link(unknown)],
+    ]),
+  ).toMatchObject({
+    kind: 'snapshot',
+    unreadable: [],
+    links: [{ sessionId: 'm', otherCourseTitles: ['Algebra', 'Geometry'] }],
+  })
+  courses.set(courseId, row(draft))
+  expect(call([])).toMatchObject({ kind: 'snapshot', callingConversationMainElsewhere: true })
 })
 
 test('excludes acknowledged-deleting courses from shared conversation metadata', () => {
