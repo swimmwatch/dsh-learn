@@ -5,9 +5,12 @@ import { recordId, recordVersion } from './record-formats.ts'
 const ownerParts = z.array(recordId).min(1).max(2)
 export const envelopeSchema = z.strictObject({
   v: recordVersion,
-  owner: z
-    .string()
-    .refine((owner) => owner === '' || ownerParts.safeParse(owner.split('/')).success),
+  owner: z.string().refine((owner) => {
+    if (owner === '') return true
+    const parts = owner.split('/')
+    const parsed = ownerParts.safeParse(parts)
+    return parsed.success
+  }),
   data: z.unknown().refine((value) => value !== undefined),
 })
 

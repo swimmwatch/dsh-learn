@@ -2,7 +2,11 @@ import { join } from 'node:path'
 
 import { courseFileError } from './course-file-errors.ts'
 import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './course-file-names.ts'
-import { type FinalPlacement, isCourseFilePair, isPlacementFrom } from './course-file-placement.ts'
+import {
+  type FinalPlacement,
+  isCourseFilePairAt,
+  isPlacementFrom,
+} from './course-file-placement.ts'
 import {
   captureDirectory,
   identityAt,
@@ -14,10 +18,8 @@ import { recordId } from './record-formats.ts'
 function fileIdentity(path: string, id: string, sibling: string) {
   const current = identityAt(path)
   if (!current) throw courseFileError(id, 'missing')
-  if (
-    !current.isFile() ||
-    (current.nlink !== 1n && !isCourseFilePair(current, identityAt(sibling)))
-  )
+  if (!current.isFile()) throw courseFileError(id, 'unreadable')
+  if (current.nlink !== 1n && !isCourseFilePairAt(current, sibling))
     throw courseFileError(id, 'unreadable')
   return current
 }

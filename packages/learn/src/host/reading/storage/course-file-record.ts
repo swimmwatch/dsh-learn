@@ -15,14 +15,11 @@ const fileRole = z.enum([
   'answer',
 ])
 
-const relativePath = z
-  .string()
-  .refine(
-    (value) =>
-      !/[\\:]/.test(value) &&
-      !value.includes('\0') &&
-      value.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
-  )
+const relativePath = z.string().refine((value) => {
+  if (/[\\:]/.test(value) || value.includes('\0')) return false
+  const parts = value.split('/')
+  return parts.every((part) => part !== '' && part !== '.' && part !== '..')
+})
 
 const courseFileRecord = z
   .strictObject({

@@ -1,6 +1,6 @@
 import { accessSync, constants, unlinkSync } from 'node:fs'
 
-import { isCourseFilePair } from '../../storage/course-file-placement.ts'
+import { isCourseFilePair, isCourseFilePairAt } from '../../storage/course-file-placement.ts'
 import { identityAt, sameIdentity } from '../../storage/owned-directory-chain.ts'
 import {
   bindOwnedLeftoverCleanup,
@@ -37,7 +37,7 @@ export function captureOwnedCourseStage(names: ReturnType<typeof leftoverCleanup
     provenance,
     authorize(metadata: unknown) {
       const live = ownedTemporary()
-      if (!live || !isCourseFilePair(live, identityAt(final))) return
+      if (!live || !isCourseFilePairAt(live, final)) return
       const proof = receipt.write(metadata, courseBytesFingerprint(live))
       if (proof) return bindOwnedLeftoverCleanup(names, proof)
     },

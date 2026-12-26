@@ -29,6 +29,11 @@ export const isPlacementFrom = (file: FinalPlacement, store: OwnedDirectory) =>
 export const isCourseFilePair = (file: BigIntStats, sibling: BigIntStats | undefined) =>
   file.nlink === 2n && sibling?.nlink === 2n && sameIdentity(file, sibling)
 
+export const isCourseFilePairAt = (file: BigIntStats, siblingPath: string) => {
+  const sibling = identityAt(siblingPath)
+  return isCourseFilePair(file, sibling)
+}
+
 /**
  * @param course The retained directory from the original placement.
  * @param temporary The staging name supplying ownership evidence.
@@ -44,7 +49,7 @@ export function retireCourseFilePair(
   try {
     course.verify()
     const live = identityAt(temporary)
-    if (live && sameIdentity(expected, live) && isCourseFilePair(live, identityAt(final)))
+    if (live && sameIdentity(expected, live) && isCourseFilePairAt(live, final))
       unlinkSync(temporary)
   } catch {
     // A durable reference protects the file even if the redundant name remains.

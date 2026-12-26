@@ -133,7 +133,7 @@ export default tseslint.config(
   {
     files: ['**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
     plugins: { readability: { rules: { 'complex-logical-operand': complexLogicalOperand } } },
-    rules: { 'readability/complex-logical-operand': 'off' },
+    rules: { 'readability/complex-logical-operand': 'error' },
   },
   {
     files: ['packages/learn/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],

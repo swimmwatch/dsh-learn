@@ -13,8 +13,8 @@ const error = (text: string, paths: ReportPaths, version: number) => {
   const solution = diagnostics.filter(({ path }) => path === paths.solutionPath)
   const tests = diagnostics.some(({ path }) => paths.otherPaths.includes(path))
   const source = solution.length ? 'solution' : tests ? 'tests' : 'unknown'
-  const solutionText = solution.map(({ line }) => line).join('\n') || null
-  return { phase, source, solutionText }
+  const solutionText = solution.map(({ line }) => line).join('\n')
+  return { phase, source, solutionText: solutionText || null }
 }
 
 export const TYPESCRIPT_REPORT = {

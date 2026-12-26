@@ -22,17 +22,9 @@ async function rulesFor(filePath: string, code: string): Promise<(string | null)
 }
 
 const READABILITY_RULE_ID = 'readability/complex-logical-operand'
-const readabilityEslint = new ESLint({
-  cwd: root,
-  // Temporary severity override; the repository config still owns registration and file matching.
-  overrideConfig: [
-    tseslint.configs.disableTypeChecked,
-    { rules: { [READABILITY_RULE_ID]: 'error' } },
-  ],
-})
 
 async function readabilityFindings(filePath: string, code: string) {
-  const [result] = await readabilityEslint.lintText(code, { filePath })
+  const [result] = await eslint.lintText(code, { filePath })
   assert.ok(result, filePath)
   assert.equal(result.fatalErrorCount, 0, filePath)
   return result.messages.filter(({ ruleId }) => ruleId === READABILITY_RULE_ID)
@@ -50,6 +42,7 @@ test('reports the nested call operand without offering a rewrite', async () => {
     'Name the complex logical operand or its intermediate result without moving guarded work.',
   )
   assert.deepEqual([finding.line, finding.column, finding.endColumn], [1, 14, 29])
+  assert.equal(finding.severity, 2)
   assert.equal(finding.fix, undefined)
   assert.equal(finding.suggestions, undefined)
 })
@@ -617,15 +610,13 @@ test('private state, generated output, dependencies and installed skills are not
     'node_modules/vendor/index.js',
     'packages/learn/node_modules/vendor/index.js',
   ]) {
-    assert.ok(await readabilityEslint.isPathIgnored(path), path)
+    assert.ok(await eslint.isPathIgnored(path), path)
   }
   assert.equal(await eslint.isPathIgnored('scripts/a.ts'), false)
 })
 
 test('ESLint ignores the generated protocol declarations but not maintained code', async () => {
-  assert.ok(
-    await readabilityEslint.isPathIgnored('packages/protocol-build-only/lib/types/index.d.ts'),
-  )
+  assert.ok(await eslint.isPathIgnored('packages/protocol-build-only/lib/types/index.d.ts'))
   for (const path of [
     'scripts/prepare-rpc-protocol.ts',
     'packages/learn/src/host/a.ts',

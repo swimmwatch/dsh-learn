@@ -27,13 +27,16 @@ const matchesPin = (value: Record<string, unknown>) => {
   )
   if (!pin) return false
   const { architecture, imageDigest, emulated, limits } = value
-  return (
-    architecture === pin.architecture &&
-    imageDigest === pin.imageDigest &&
-    emulated === pin.emulated &&
-    fields(limits, Object.keys(pin.limits).join(' ')) &&
-    Object.entries(pin.limits).every(([key, expected]) => limits[key] === expected)
+  if (
+    architecture !== pin.architecture ||
+    imageDigest !== pin.imageDigest ||
+    emulated !== pin.emulated
   )
+    return false
+  const limitKeys = Object.keys(pin.limits).join(' ')
+  if (!fields(limits, limitKeys)) return false
+  const expectedLimits = Object.entries(pin.limits)
+  return expectedLimits.every(([key, expected]) => limits[key] === expected)
 }
 
 export const isSavedQualification = (value: unknown): value is RunnerProfile => {

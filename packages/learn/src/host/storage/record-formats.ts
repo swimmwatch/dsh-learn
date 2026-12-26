@@ -35,7 +35,9 @@ export function isNativeRowKey(tables: object, table: string, key: string): bool
   return formats.every((format, index) => {
     const part = parts[index]
     const value = format === recordId ? part : Number(part)
-    return String(value) === part && format.safeParse(value).success
+    if (String(value) !== part) return false
+    const parsed = format.safeParse(value)
+    return parsed.success
   })
 }
 

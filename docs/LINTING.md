@@ -53,7 +53,7 @@ Review [expression readability](../AGENTS.md#expression-readability) separately 
 
 The logical-operand rule targets only `&&` and `||`, including in initializers and returns. Its diagnostic covers nested call or constructor work and member or indexed lookups chained from a call result or computed lookup. Negation and optional chaining do not hide those shapes. A standalone guard without either operator is out of scope. Within an operand, plain dotted access, a single call or a single terminal lookup is not enough for a finding. Builder names confer no exception. The enclosing operand does not include work inside a deferred callback body; compound expressions inside that body are checked on their own.
 
-The rule has no automatic rewrite or length limit. Its intended scope is maintained TypeScript, TSX and JavaScript in Host, Client and shared code, tests and scripts, with existing exclusions intact. Registration alone does not enable the rule in ordinary `pnpm run lint`; it becomes an error there only after the reported expressions are repaired.
+The rule has no automatic rewrite or length limit. Ordinary `pnpm run lint` reports violations as errors in maintained TypeScript, TSX and JavaScript in Host, Client and shared code, tests and scripts, with existing exclusions intact.
 
 ## Project adaptations
 

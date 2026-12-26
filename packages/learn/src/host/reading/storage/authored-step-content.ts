@@ -33,8 +33,9 @@ export function createAuthoredStepContent(
       const { courseId, stepId, text, createdAt } = verifiedInput
       const owner = `${courseId}/${stepId}`
       if (signal.aborted) return
-      if (!contract.ownerFromKey(`${owner}/1/0`) || !recordTimestamp.safeParse(createdAt).success)
-        throw new TypeError('Invalid authored step identity or time')
+      const validOwner = contract.ownerFromKey(`${owner}/1/0`)
+      const validTime = validOwner ? recordTimestamp.safeParse(createdAt).success : false
+      if (!validTime) throw new TypeError('Invalid authored step identity or time')
       const scope = writer.requireCourseMutation(courseId)
       assert(scope, 'Missing course mutation scope')
       const contents = scope.find((entry) => entry.table === table)
