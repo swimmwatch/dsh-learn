@@ -111,10 +111,9 @@ export function createLibraryService(readSnapshot: () => Promise<CourseListRead>
       )
       const total = selected.length
       const offset = pageOffset(requestedOffset, total, limit)
-      // Ticket 05 supplies the diagnostic fact in the snapshot; it never comes from the request.
       const items = selected
         .slice(offset, offset + limit)
-        .map(({ course }) => projectCourseListItem(course, false))
+        .map(({ course }) => projectCourseListItem(course))
       return {
         kind: 'page',
         page: {

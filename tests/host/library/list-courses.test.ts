@@ -32,6 +32,7 @@ const course = (courseId: string, facts: Partial<ActiveCourse> = {}): ActiveCour
   score: 0,
   passThreshold: 7,
   progressPercent: 0,
+  awaitingDiagnostic: false,
   ...facts,
 })
 
@@ -43,7 +44,7 @@ test('projects only active courses from one snapshot with canonical defaults', a
     return Promise.resolve({
       kind: 'snapshot',
       courses: [
-        course('one'),
+        course('one', { origin: 'package', awaitingDiagnostic: true }),
         { state: 'draft', courseId: 'draft' },
         { state: 'deleting', courseId: 'deleting' },
       ],
@@ -74,8 +75,8 @@ test('projects only active courses from one snapshot with canonical defaults', a
             thresholdReachable: true,
           },
           counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 2 },
-          awaitingDiagnostic: false,
-          canContinue: true,
+          awaitingDiagnostic: true,
+          canContinue: false,
         },
       ],
       total: 1,

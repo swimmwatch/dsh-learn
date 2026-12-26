@@ -4,7 +4,7 @@ import { type AuthoredCoursePort, bindCourseChanges, bindPlanVersions } from './
 import { publishCourseContent } from './authoring/service/publish-course-content.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
-import { bindCourseRecords } from './library/index.ts'
+import { bindCourseRecords, bindDiagnosticRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { DshLearnService } from './rpc.ts'
@@ -25,6 +25,7 @@ const assembleStore =
   (store, generation, logger, { directory, queue }) => {
     const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
       bindCourseRecords(store, diagnose),
+      bindDiagnosticRecords(store, diagnose),
       bindPlanVersions(store, diagnose),
       ...bindReadingCourseRecords(store, diagnose),
       bindCourseChanges(store, diagnose),
