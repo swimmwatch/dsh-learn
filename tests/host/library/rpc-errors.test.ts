@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
 import type { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
+import type { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
@@ -219,25 +220,58 @@ test.each([
   },
 )
 
-// Failure changes host/index.ts: reuse readiness and do not read a canceled program.
-test('a program waiting for readiness does not read after an abort', async () => {
+// Failure changes host/index.ts or host/rpc.ts: reuse readiness and return the view only when ready.
+test('program readiness preserves refusal, cancellation and the ready view', async () => {
   const host = new Context()
   const mount = host.plugin(composition)
   try {
     await mount
     const rpc = host.get('dshLearn') as DshLearnService
     const readiness = host.get(STORE_READINESS) as StoreReadiness
-    const readProgramSnapshot = vi.fn()
+    const request = { courseId: programCourseId }
+    const readProgramSnapshot = vi.fn<ReturnType<typeof bindProgramSnapshot>>().mockResolvedValue({
+      kind: 'snapshot',
+      course: {
+        ...request,
+        title: 'Geometry',
+        changeNumber: 8,
+        awaitingDiagnostic: false,
+        passThreshold: 1,
+        modules: [
+          {
+            moduleId: 'module-z',
+            title: 'Shapes',
+            weightPercent: 100,
+            maxPoints: 1,
+            lessons: null,
+          },
+        ],
+      },
+    })
     host.provide(STORE_OPEN, { readProgramSnapshot })
+    readiness.report('route-missing')
+    await expect(rpc.getProgram(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(readProgramSnapshot).not.toHaveBeenCalled()
+
     readiness.gateActive = () => true
     readiness.report('opening')
     const abort = new AbortController()
-    const abandoned = rpc.getProgram({ courseId: programCourseId }, abort.signal)
+    const abandoned = rpc.getProgram(request, abort.signal)
     const reason = new Error('test cancellation')
     abort.abort(reason)
     readiness.opened()
     await expect(abandoned).rejects.toBe(reason)
     expect(readProgramSnapshot).not.toHaveBeenCalled()
+    await expect(rpc.getProgram(request)).resolves.toMatchObject({
+      courseId: programCourseId,
+      title: 'Geometry',
+      changeNumber: 8,
+      modules: [{ number: '1', readiness: 'not-prepared', lessons: [] }],
+    })
+    expect(readProgramSnapshot).toHaveBeenCalledExactlyOnceWith(programCourseId)
   } finally {
     await mount.dispose()
   }
