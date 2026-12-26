@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-qualify-without-self-check.md) integrated, so the descriptions can be verified against its exact internal contract and behavior.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -24,12 +24,15 @@ Describe existing `control-runs`, `ready`, `error` and `limits-not-verified` sem
 
 ## Acceptance criteria
 
-- [ ] ENV-34 still calls for reading reported capabilities without starting a container before consent; ENV-36 says changing only the version starts no work and closes nothing. LIMIT-15 describes readiness through controls. ENV-36 and LIMIT-15 carry the owner's approved status and date.
-- [ ] LIMIT-13, §7, and the unavailability contract distinguish release evidence from local readiness. `limits-not-verified` only denotes the closed common gate, in the existing precedence, and Task 33 still owns opening it. Every create restriction remains required.
-- [ ] The affected contracts, entities and Tasks 31/33/35/37/62 agree with ticket 01 on install, restore, update and status. They neither require the removed path nor remove platform or Rust profile release acceptance. Task 56 stays unchanged.
-- [ ] Check the document diff against the integrated typed contract and the cited rules, with valid links and whitespace. No new runtime or real-tool test belongs to this ticket.
+- [x] ENV-34 still calls for reading reported capabilities without starting a container before consent; ENV-36 says changing only the version starts no work and closes nothing. LIMIT-15 describes readiness through controls. ENV-36 and LIMIT-15 carry the owner's approved status and date.
+- [x] LIMIT-13, §7, and the unavailability contract distinguish release evidence from local readiness. `limits-not-verified` only denotes the closed common gate, in the existing precedence, and Task 33 still owns opening it. Every create restriction remains required.
+- [x] The affected contracts, entities and Tasks 31/33/35/37/62 agree with ticket 01 on install, restore, update and status. They neither require the removed path nor remove platform or Rust profile release acceptance. Task 56 stays unchanged.
+- [x] Check the document diff against the integrated typed contract and the cited rules, with valid links and whitespace. No new runtime or real-tool test belongs to this ticket.
 
 ## Comments
+
+- 2026-12-26 — Group 2 implementation `06751fa` reviewed against `6e5ec32`. No critical findings. Standards (two major, one minor) and Spec (two major, two minor) accepted all their corrections on the targeted recheck of `e16dc90`: retained profiles and cutover, restoration and zero ready profiles, planned release admission, and outstanding ordinary deadline evidence in the existing future acceptance. The runtime, Task 56 and all milestone blockers are unchanged.
+- 2026-12-26 — `pnpm run check` on the integrated correction `e16dc90` exited 0: 1035 passed, 2 native skipped, 31 offline stand checks passed, 100% branch coverage. Links, whitespace and commitlint passed. Unchanged fast-forward; no repeated runtime check. Full output is retained under `.local/task-runs/dsh-learn-roadmap-63/` in the ticket worktree. No Docker or stand run.
 
 ### Ticket self-check
 
