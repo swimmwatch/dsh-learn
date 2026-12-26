@@ -53,7 +53,7 @@ Task Sessions and subagents use `openai-codex`. Dot selects the provider and mod
 | Work | Who | Model |
 | --- | --- | --- |
 | Every step of a Task, from the claim to the lasting stand | Session `<id>` | `gpt-6.2-sol` |
-| Implementer, merger and review work inside a step | Subagents of that Session | `gpt-6.2-sol` |
+| Implementer and review work inside a step | Subagents of that Session | `gpt-6.2-sol` |
 | Exploration, product check, test runs and audits | Subagents of that Session | `gpt-6.1-terra` |
 | Browser scenarios, screenshots, simple test runs | Subagents of that Session | `gpt-6-luna` |
 
@@ -65,7 +65,9 @@ Approved by the owner on 2026-12-24:
 
 - Dot itself accepts a rule with the status `предложение` and an [open question](docs/business-logic/owner-questions.md) that has a recommendation. It records each under `Decided by Dot` with the reason and lists them in the report. The status in the documents stays, so the owner can still decide otherwise.
 - This section wins over a mark in a Task file, such as "the owner decides" or an open question with a recommendation: Dot decides it.
-- To the owner go only decisions that may lose or disclose data, touch security, visibly change the product, or contradict something he approved.
+- Dot waits for the owner only when a decision may lose or disclose data, touches security, costs money beyond model calls or is hard to undo (owner, 2026-12-26).
+- A decision that visibly changes the product or departs from something he approved does not wait when it has a recommendation and can be undone. Dot sends the owner the question with its options, takes the recommended one, records it as `Decided by Dot, open to the owner` and goes on. His later answer wins; before the merge it is applied in this Task. Without a recommendation Dot waits.
+- [What to test](AGENTS.md#what-to-test) wins over a criterion, a spec or a ticket that asks to prove how a tool itself behaves. Dot replaces that point with the test of our call, or with evidence already recorded, and notes it under `Decided by Dot`. Rules of the product stay in force.
 - A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
 
 ## Stuck runs
@@ -79,7 +81,7 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 
 ## Size, evidence and designs
 
-- A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, within 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). Too large: split before work; found during work: stop, commit what passes, split.
+- A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, planned for 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). The numbers serve the split before work. During work the implementer finishes the behaviour; only a second behaviour becomes a new ticket.
 - A fact comes with its file and line or command output; DSH and library APIs are checked in the installed version; without a source it is a question. A fresh reviewer checks each report against the ticket's sources.
 - Designs are inputs: the [design package](.scratch/design-remaining-2084/coding-agent-current/README.md) and the Task's [screen groups](.scratch/dsh-learn-roadmap/screens.md). Implementers look at a state's snapshot before writing code and use the tokens and components of `DESIGN.md`. A missing design or a contradiction with the PRD goes to the owner.
 
@@ -115,10 +117,11 @@ Dot approves a spec or a ticket plan only after it has read the file itself. If 
 
 Approved by the owner on 2026-12-24, for every route. "Clean" in this file means this section.
 
-1. One full review. It names the severity of each finding: critical, major or minor.
+1. One full review. It starts from the rule table that `ticket-self-check` left in each ticket and names the severity of each finding: critical, major or minor.
 2. One check of the corrections by the same reviewers: their findings and the changed lines, no new full review.
 3. Only an open critical or major finding stops the merge. If the check finds one, it is corrected and checked alone; after `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 4. Minor findings are corrected without another round, or listed in the outcome entry when the Task works without them.
+5. A correction belongs to the ticket whose code it changes and is recorded in its Comments; it gets no ticket of its own.
 
 ## Product check
 
