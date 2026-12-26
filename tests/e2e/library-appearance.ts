@@ -177,6 +177,55 @@ async function checkAxe(panel: Locator) {
   expect(accessibility).toEqual({ violations: [], incomplete: [] })
 }
 
+async function resizePane(panel: Locator, splitter: Locator, width: number) {
+  const actual = await panel.boundingBox()
+  const handle = await splitter.boundingBox()
+  if (!actual || !handle) return
+  const x = handle.x + handle.width / 2
+  const y = handle.y + handle.height / 2
+  const mouse = panel.page().mouse
+  await mouse.move(x, y)
+  await mouse.down()
+  try {
+    await mouse.move(x + actual.width - width, y)
+  } finally {
+    await mouse.up()
+  }
+  return (await panel.boundingBox())?.width
+}
+
+async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
+  const page = panel.page()
+  const viewport = page.viewportSize()
+  const original = await panel.boundingBox()
+  if (!viewport || !original) throw new Error('Cannot measure the library pane before capture')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const sizes: { target: number; actual?: number; image?: string }[] = []
+  if ((await splitter.count()) === 1) {
+    await page.setViewportSize({ width: 2300, height: viewport.height })
+    try {
+      for (const target of [300, 480, 640, 1440]) {
+        const width = await resizePane(panel, splitter, target)
+        if (width === undefined) {
+          sizes.push({ target })
+          continue
+        }
+        const actual = Math.round(width)
+        const image = `panel-${mode}-target-${String(target)}-actual-${String(actual)}.png`
+        await panel.screenshot({ path: info.outputPath(image) })
+        sizes.push({ target, actual, image })
+      }
+    } finally {
+      await resizePane(panel, splitter, original.width)
+      await page.setViewportSize(viewport)
+    }
+  }
+  await info.attach(`pane-widths-${mode}`, {
+    body: JSON.stringify({ sizes }),
+    contentType: 'application/json',
+  })
+}
+
 /**
  * @param panel - Actual installed DSH Learn pane.
  * @param info - Private per-run artifact destination.
@@ -203,6 +252,7 @@ export async function checkLibraryAppearance(
       if (sample) await checkScrollAndFocus(panel)
       await panel.screenshot({ path: info.outputPath(`panel-${theme}-${scheme}.png`) })
       await checkAxe(panel)
+      if (sample) await capturePaneWidths(panel, info, `${theme}-${scheme}`)
     })
   }
 }
