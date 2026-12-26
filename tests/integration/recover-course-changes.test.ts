@@ -176,6 +176,76 @@ test('blocks unknown generation, newer course rows and unknown scope without los
   })
 })
 
+const preserved = {
+  v: 1,
+  owner: courseId,
+  data: {
+    setAsideId: stepId,
+    table: 'last_places',
+    key: courseId,
+    raw: 'damaged last place',
+    problem: 'damaged',
+    at: createdAt,
+  },
+}
+
+test.for([
+  { caseName: 'readable preservation', key: stepId, row: preserved, safe: true },
+  {
+    caseName: 'newer preservation for this course',
+    key: stepId,
+    row: { v: 2, owner: courseId, data: null },
+    safe: false,
+  },
+  {
+    caseName: 'newer preservation for a different course',
+    key: stepId,
+    row: { v: 2, owner: otherId, data: null },
+    safe: true,
+  },
+  { caseName: 'unreadable preservation owner', key: stepId, row: null, safe: false },
+  {
+    caseName: 'conflicting preservation owner',
+    key: stepId,
+    row: { ...preserved, owner: otherId },
+    safe: false,
+  },
+  {
+    caseName: 'unrecognized preservation key',
+    key: 'not-a-preservation-id',
+    row: { v: 2, owner: otherId, data: null },
+    safe: false,
+  },
+])(
+  'fences recovery with $caseName without changing native evidence',
+  async ({ key, row, safe }, { onTestFinished }) => {
+    await withNativeStore(await temporaryPath(onTestFinished), async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const pending = change(courseId, 3)
+      const unrelated = change(otherId, 4)
+      const damagedStep = `${otherId}/${stepId}/9/0`
+      await store.table('courses').put(courseId, course)
+      await store.table('course_changes').put(`${courseId}/3`, pending)
+      await store.table('course_changes').put(`${otherId}/4`, unrelated)
+      await store.table('step_contents').put(damagedStep, null)
+      await store.table('set_aside_records').put(key, row)
+
+      await expect(recoverCourseChanges(store, current, courseId)).resolves.toBe(safe)
+      await store.close()
+
+      const reopened = await facility.open(nativeDomain)
+      expect(reopened.table('course_changes').get(`${courseId}/3`)).toEqual(
+        safe ? undefined : pending,
+      )
+      expect(reopened.table('course_changes').get(`${otherId}/4`)).toEqual(unrelated)
+      expect(reopened.table('step_contents').get(damagedStep)).toBeNull()
+      expect([...reopened.table('set_aside_records').entries()]).toEqual([[key, row]])
+      expect(reopened.table('courses').get(courseId)).toEqual(course)
+      await reopened.close()
+    })
+  },
+)
+
 test('requires a positive native delete acknowledgement without losing the previous view', async ({
   onTestFinished,
 }) => {

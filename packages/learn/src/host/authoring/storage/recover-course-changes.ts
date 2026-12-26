@@ -2,6 +2,7 @@ import { bindCourseRecords } from '../../library/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
 import { createGenerationFence } from '../../storage/generation-fence.ts'
 import type { openNativeDomain } from '../../storage/native-domain.ts'
+import { preservation } from '../../storage/set-aside-record.ts'
 import type { StoreGeneration } from '../../storage/store-state.ts'
 import { readConfirmed, writeConfirmed } from '../../storage/store-write-errors.ts'
 import { bindCourseChanges, bindPlanVersions } from './course-inventory.ts'
@@ -31,6 +32,7 @@ export async function recoverCourseChanges(
         bindPlanVersions(store, ignoreDiagnostic),
         ...bindReadingCourseRecords(store, ignoreDiagnostic),
         bindLastPlaces(store, ignoreDiagnostic),
+        preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic),
       ].map((reader) => reader.course(courseId)),
     ]
     return { course: courses.read(courseId), changes, scope }

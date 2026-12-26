@@ -1,13 +1,9 @@
 import { z } from 'zod'
 
-import {
-  classifyRecord,
-  type OccupiedRecord,
-  type RecordContract,
-  type UnreadableRecord,
-} from './record-envelope.ts'
+import type { OccupiedRecord, RecordContract, UnreadableRecord } from './record-envelope.ts'
 import { recordId, recordTimestamp } from './record-formats.ts'
 import { dependentRecordError } from './record-read-errors.ts'
+import { createRecordReader } from './record-reader.ts'
 import { putConfirmed, readConfirmed } from './store-write-errors.ts'
 
 const preserved = z.strictObject({
@@ -18,6 +14,7 @@ const preserved = z.strictObject({
   problem: z.literal('damaged'),
   at: recordTimestamp,
 })
+const isSetAsideId = (key: string) => recordId.safeParse(key).success
 const contract: RecordContract<z.infer<typeof preserved>> = {
   version: 1,
   parse(key, data) {
@@ -30,14 +27,15 @@ const contract: RecordContract<z.infer<typeof preserved>> = {
 
 export const preservation = {
   inspect(rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) {
-    const table = 'set_aside_records'
-    for (const [key, raw] of rows.entries()) {
-      if (!recordId.safeParse(key).success) report({ table, problem: 'damaged' })
-      else {
-        const record = classifyRecord(key, raw, contract)
-        if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
-      }
-    }
+    return createRecordReader(
+      'set_aside_records',
+      rows,
+      contract,
+      ({ key, ...detail }) => {
+        report(isSetAsideId(key) ? { ...detail, key } : detail)
+      },
+      isSetAsideId,
+    )
   },
   requiredTime(
     { table, key, courseId }: { table: string; key: string; courseId: string },

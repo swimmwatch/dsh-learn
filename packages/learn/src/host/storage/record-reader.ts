@@ -18,6 +18,7 @@ interface RecordDiagnostic {
  * @param rows.entries Gets its occupied keys and raw values.
  * @param contract The injected table-specific record contract.
  * @param report The sink for diagnostics containing only metadata.
+ * @param validKey For tables whose key proves format, but not ownership.
  * @returns Key and course reads over this snapshot.
  */
 export function createRecordReader<T>(
@@ -25,10 +26,14 @@ export function createRecordReader<T>(
   rows: { entries(): Iterable<[string, unknown]> },
   contract: RecordContract<T>,
   report: (diagnostic: RecordDiagnostic) => void,
+  validKey?: (key: string) => boolean,
 ) {
   const records = new Map<string, OccupiedRecord<T>>()
   for (const [key, raw] of rows.entries()) {
-    const record = classifyRecord(key, raw, contract)
+    const record: OccupiedRecord<T> =
+      validKey?.(key) === false
+        ? { kind: 'unreadable', owner: null, problem: 'damaged' }
+        : classifyRecord(key, raw, contract)
     records.set(key, record)
     if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
   }
