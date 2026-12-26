@@ -38,8 +38,10 @@ export function checkAuthoredCourse(
       if (plan.kind !== 'readable') throw dependentRecordError('plan-version', key, plan)
       if (!isDeepStrictEqual(plan.data, value.data))
         throw dependentRecordError('plan-version', key, damaged)
-      prepared.verifyComposition()
-      await prepared.verifyStep()
+      for (const { verifyComposition, verifyStep } of prepared.dependencies) {
+        verifyComposition()
+        await verifyStep()
+      }
       return prepared
     },
   }

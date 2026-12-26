@@ -26,11 +26,10 @@ interface FixtureUnit {
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
 const createdAt = '2026-01-02T03:04:05.000Z'
+const prepared = { moduleId: stepId, lessonId: stepId, stepId, text: 'First lesson' }
 const first: Input = {
   courseId,
-  lessonId: stepId,
-  stepId,
-  text: 'First lesson',
+  preparedModules: [prepared],
   createdAt,
   plan: {
     modules: [
@@ -70,7 +69,12 @@ const first: Input = {
     proposalId: stepId,
   },
 }
-const replacement = { ...first, expectedBasis: 1, text: '🔭'.repeat(2001) }
+const replacementText = '🔭'.repeat(2001)
+const replacement = {
+  ...first,
+  expectedBasis: 1,
+  preparedModules: [{ ...prepared, text: replacementText }],
+}
 
 async function seedDraft(store: Store) {
   await store.table('courses').put(courseId, {
@@ -208,7 +212,7 @@ async function expectReplacementDependents(store: Store, path: string) {
   const file = parseCourseFileRecord(fileKey, row.data)
   assert.ok(file)
   const filePath = join(dirname(path), 'course-files', courseId, file.relativePath)
-  expect(await readFile(filePath, 'utf8')).toBe(replacement.text)
+  expect(await readFile(filePath, 'utf8')).toBe(replacementText)
 }
 
 const publicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')

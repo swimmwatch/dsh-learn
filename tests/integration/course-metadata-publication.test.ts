@@ -336,11 +336,10 @@ async function authoredPublicationFixture(
     const stop = context.on('domain/changed', ({ table }) =>
       rows.push([table, store.table('courses').get(id)]),
     )
+    const preparedModule = { moduleId, lessonId: moduleId, stepId: moduleId, text }
     const input: Parameters<typeof prepare>[0] = {
       courseId: id,
-      lessonId: moduleId,
-      stepId: moduleId,
-      text,
+      preparedModules: [preparedModule],
       createdAt,
       plan: {
         modules: [
@@ -502,7 +501,10 @@ async function authoredPublicationFixture(
           }),
         ])
         const stale = publish({ ...request, expectedBasis: 1 })
-        const next = publish({ ...request, text: 'Follow-up' })
+        const next = publish({
+          ...request,
+          preparedModules: [{ ...preparedModule, text: 'Follow-up' }],
+        })
         let independent: unknown
         const otherChange = publish({ ...request, courseId: otherId }).then((result) => {
           independent = result
@@ -535,8 +537,10 @@ async function authoredPublicationFixture(
       stop()
       input.plan.courseTexts = { title: 'Geometry II', shortDescription: null, description: null }
       const later: Parameters<typeof prepare>[0] = structuredClone(input)
-      later.text = '🔭'.repeat(2001)
-      later.plan.modules[0].title = 'Topology'
+      later.preparedModules = [{ ...preparedModule, text: '🔭'.repeat(2001) }]
+      const [laterModule] = later.plan.modules
+      if (!laterModule) throw new Error('Missing fixture plan module')
+      laterModule.title = 'Topology'
       later.plan.rules.attemptLimit = 2
       const authority = (version: number) => ({
         ...before,
@@ -564,7 +568,7 @@ async function authoredPublicationFixture(
             lessons: [
               {
                 lessonId: moduleId,
-                title: fixture.plan.modules[0].title,
+                title: version === 1 ? 'Geometry' : 'Topology',
                 steps: [{ stepId: moduleId, stepVersion: version + 9 }],
               },
             ],
@@ -577,7 +581,7 @@ async function authoredPublicationFixture(
         const writer = createRecordWriter(store, createGenerationFence(generation), () => undefined)
         await expect(
           createStoredText(captureDirectory(directory), writer).read(courseId, block.text),
-        ).resolves.toBe(fixture.text)
+        ).resolves.toBe(fixture.preparedModules[0]?.text)
       }
       const gate = createCoursePublication(writer, { canChangeCourse: () => true }, () => true)
       const observed: unknown[] = []
@@ -657,13 +661,17 @@ async function authoredPublicationFixture(
     try {
       await expect(prepare(input, AbortSignal.abort())).resolves.toBeUndefined()
       await expect(
-        queue.within(id, (signal) => prepare({ ...input, lessonId: 'invalid' }, signal)),
+        queue.within(id, (signal) =>
+          prepare(
+            { ...input, preparedModules: [{ ...preparedModule, lessonId: 'invalid' }] },
+            signal,
+          ),
+        ),
       ).rejects.toThrow('Invalid authored composition')
       await expect(queue.within(id, (signal) => prepare(input, signal))).resolves.toMatchObject({
         planVersion: 8,
-        moduleId,
-        compositionNumber: 9,
-        stepVersion: 10,
+        compositions: [{ moduleId, compositionNumber: 9 }],
+        dependencies: [{ stepVersion: 10 }],
       })
       const order = ['course_files', 'step_contents', 'plan_versions', 'compositions']
       expect(rows).toEqual(order.map((table) => [table, initial]))
@@ -695,6 +703,12 @@ async function authoredPublicationFixture(
       let available = true
       let handoffs = 0
       type Prepared = NonNullable<Awaited<ReturnType<typeof prepare>>>
+      function preparedFixtureModule({ compositions, dependencies }: Prepared) {
+        const [composition] = compositions
+        const [dependency] = dependencies
+        if (!composition || !dependency) throw new Error('Missing prepared fixture module')
+        return { ...composition, stepVersion: dependency.stepVersion }
+      }
       const disturbance: { run?: (prepared: Prepared) => Promise<unknown> } = {}
       const gate = createCoursePublication(
         writer,
@@ -714,7 +728,7 @@ async function authoredPublicationFixture(
           const { course, prepared } = verified
           handoffs++
           expect(course).toEqual(initial.data)
-          expect(prepared.moduleId).toBe(moduleId)
+          expect(preparedFixtureModule(prepared).moduleId).toBe(moduleId)
           expect(store.table('courses').get(id)).toEqual(initial)
           cancelled.abort()
           return createCommitAuthoredCourse(writer)(verified, signal)
@@ -799,7 +813,9 @@ async function authoredPublicationFixture(
       })
       const compositions = store.table('compositions')
       for (const mode of ['missing', 'changed']) {
-        disturbance.run = ({ compositionNumber, planVersion }) => {
+        disturbance.run = (prepared) => {
+          const { planVersion } = prepared
+          const { compositionNumber } = preparedFixtureModule(prepared)
           const key = `${id}/${moduleId}/${String(compositionNumber)}`
           if (mode === 'missing') return compositions.delete(key)
           const row = envelopeSchema.parse(compositions.get(key))
@@ -812,12 +828,15 @@ async function authoredPublicationFixture(
           outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
         })
       }
-      disturbance.run = ({ stepVersion }) =>
-        store.table('step_contents').delete(`${id}/${moduleId}/${String(stepVersion)}/0`)
+      disturbance.run = (prepared) =>
+        store
+          .table('step_contents')
+          .delete(`${id}/${moduleId}/${String(preparedFixtureModule(prepared).stepVersion)}/0`)
       await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
       })
-      disturbance.run = ({ stepVersion }) => {
+      disturbance.run = (prepared) => {
+        const { stepVersion } = preparedFixtureModule(prepared)
         const key = `${id}/${moduleId}/${String(stepVersion)}/0`
         const row = envelopeSchema.parse(store.table('step_contents').get(key))
         const content = parseStepContentRecord(key, row.data)
@@ -831,8 +850,9 @@ async function authoredPublicationFixture(
       await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
       })
-      const substitute = await files.write(id, input.text)
-      disturbance.run = ({ stepVersion }) => {
+      const substitute = await files.write(id, preparedModule.text)
+      disturbance.run = (prepared) => {
+        const { stepVersion } = preparedFixtureModule(prepared)
         const key = `${id}/${moduleId}/${String(stepVersion)}/0`
         const row = envelopeSchema.parse(store.table('step_contents').get(key))
         const content = parseStepContentRecord(key, row.data)
