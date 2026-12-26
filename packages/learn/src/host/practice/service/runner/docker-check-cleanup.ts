@@ -49,14 +49,13 @@ export const dockerCheckCleanup = (
       const before = await stopCandidate(expected)
       if (!before?.state.running) return
       const { container, state } = before
-      const fixture = fixedDeadlineFixture(state.stopEvidence, container.runId)
-      const since = fixture && Date.now()
+      const since = fixedDeadlineFixture(state.stopEvidence, container.runId) && Date.now()
       await command(['container', 'stop', container.id])
       const until = Date.now()
       const after = await observeDockerCheck(container, command)
       if (after?.status !== 'exited') throw new Error('Unconfirmed Docker check inactivity')
-      if (since !== undefined && !after.oomKilled)
-        return observeDeadlineStop(command, container, after, { since, until })
+      if (since === undefined) return { ordinaryStop: container }
+      if (!after.oomKilled) return observeDeadlineStop(command, container, after, { since, until })
     },
     async remove(expected) {
       if (expected.installationId !== installationId) return

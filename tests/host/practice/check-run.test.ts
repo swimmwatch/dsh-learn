@@ -68,7 +68,9 @@ it.each([
   ['OOM', { kind: 'limit', limit: 'memory' }],
   ['stop', { kind: 'stopped' }],
   ['deadline', { kind: 'failed', reason: 'interrupted' }],
-  ['confirmed deadline', { kind: 'limit', limit: 'time' }],
+  ['confirmed fixed deadline', { kind: 'limit', limit: 'time' }],
+  ['ordinary native deadline', { kind: 'limit', limit: 'time' }],
+  ['different owner at deadline', { kind: 'failed', reason: 'interrupted' }],
   ['attach error', { kind: 'failed', reason: 'interrupted' }],
 ] as const)('handles %s through exact owned cleanup', async (scenario, outcome) => {
   const pending = Promise.withResolvers<typeof exited>()
@@ -102,12 +104,24 @@ it.each([
   })
   driver.stop.mockImplementationOnce(() => {
     pending.resolve(exited)
-    if (scenario === 'confirmed deadline')
+    if (scenario === 'confirmed fixed deadline')
       return Promise.resolve({ container: owned, termination: 'signal', oomKilled: false } as const)
+    if (scenario === 'ordinary native deadline' || scenario === 'stop')
+      return Promise.resolve({ ordinaryStop: owned })
+    if (scenario === 'different owner at deadline')
+      return Promise.resolve({ ordinaryStop: { ...owned, installationId: 'other' } })
     return Promise.resolve()
   })
   const ceilings = scenario.endsWith('deadline') ? { timeMs: 1 } : {}
-  expect(await runner.run({ ...request, ceilings })).toMatchObject({ outcome, failures: [] })
+  const timeControl = scenario === 'confirmed fixed deadline'
+  const result = await runner.run({ ...request, ceilings }, timeControl)
+  expect(result).toMatchObject({ outcome, failures: [] })
+  if (scenario === 'ordinary native deadline')
+    expect(result).toEqual({
+      confirmed: false,
+      outcome: { ...outcome, stdout: '', stderr: environmentOutput, outputTruncated: false },
+      failures: [],
+    })
   const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
   expect(driver.create).toHaveBeenCalledExactlyOnceWith(
     expect.arrayContaining([
@@ -129,7 +143,7 @@ it.each([
     `exercism/python-test-runner@${pin}`,
     '-c',
     expect.any(String),
-    'check',
+    timeControl ? 'profile-time:r1' : 'check',
     'sh',
     '/opt/test-runner/bin/run.sh',
     'probe',
@@ -149,6 +163,24 @@ it('retains the report when natural exit is confirmed before the deadline callba
   })
   expect(await runner.run({ ...request, ceilings: { timeMs: 1 } })).toMatchObject({
     outcome: passed,
+    failures: [],
+  })
+})
+
+it('does not substitute ordinary stop evidence for the fixed deadline control receipt', async () => {
+  const pending = Promise.withResolvers<typeof exited>()
+  const { driver, runner } = fixture((_container, started, io) => {
+    started()
+    io.stdout(exactReport)
+    return pending.promise
+  })
+  driver.stop.mockImplementationOnce(() => {
+    pending.resolve(exited)
+    return Promise.resolve({ ordinaryStop: owned })
+  })
+  expect(await runner.run({ ...request, ceilings: { timeMs: 1 } }, true)).toMatchObject({
+    confirmed: false,
+    outcome: { kind: 'failed', reason: 'interrupted' },
     failures: [],
   })
 })

@@ -2,12 +2,8 @@ import { type CheckCeilings, containerSettings } from './container-settings.ts'
 import { ContainerStop, type Interruption } from './container-stop.ts'
 import type { DockerCheckDriver } from './docker-engine.ts'
 import { cleanupOwnedObjects } from './owned-cleanup.ts'
-import {
-  confirmsSignalStop,
-  type ObjectRef,
-  type OwnedObject,
-  type StopReceipt,
-} from './owned-objects.ts'
+import type { ObjectRef, OwnedObject, StopReceipt } from './owned-objects.ts'
+import { confirmsSignalStop, matchesOwnership } from './owned-objects.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
 const FAILED = { kind: 'failed', reason: 'interrupted' } as const
@@ -36,7 +32,9 @@ export class ContainerRunner {
     const stop = new ContainerStop()
     this.active = { runId, stop }
     const targets: ObjectRef[] = []
-    const cleanup: { inactive: boolean; deadlineStop?: StopReceipt } = { inactive: true }
+    const cleanup: { inactive: boolean; deadlineStop?: StopReceipt; ordinaryDeadline?: true } = {
+      inactive: true,
+    }
     let outcome: typeof FAILED | typeof COMPLETED | Interruption
     let owner: OwnedObject | undefined
     try {
@@ -47,8 +45,7 @@ export class ContainerRunner {
       targets.push(container)
       const owned = { ...container, installationId: this.installationId }
       owner = owned
-      const start = (onStarted: () => void, onExited: () => void) =>
-        this.driver.start(owned, settings.streams, onStarted, onExited)
+      const start = this.driver.start.bind(this.driver, owned, settings.streams)
       outcome = (await stop.within(start, settings.timeMs)) ?? COMPLETED
     } catch {
       outcome = FAILED
@@ -56,14 +53,17 @@ export class ContainerRunner {
     outcome = stop.finish(outcome)
     const result = await cleanupOwnedObjects(this.driver, this.installationId, targets, outcome, {
       deadlinePending: stop.deadlinePending.bind(stop),
-      onInactive(receipt, eligible) {
+      onInactive(evidence, eligible) {
         cleanup.inactive = true
-        if (eligible && receipt && owner && confirmsSignalStop(owner, receipt))
-          cleanup.deadlineStop = receipt
+        if (!eligible || !evidence || !owner) return
+        if ('ordinaryStop' in evidence) {
+          if (matchesOwnership(owner, evidence.ordinaryStop)) cleanup.ordinaryDeadline = true
+        } else if (confirmsSignalStop(owner, evidence)) cleanup.deadlineStop = evidence
       },
     })
     // Admission depends on termination, not removal.
-    if (cleanup.inactive) this.active = undefined
-    return cleanup.deadlineStop ? { ...result, deadlineStop: cleanup.deadlineStop } : result
+    const { inactive, ...deadline } = cleanup
+    if (inactive) this.active = undefined
+    return { ...result, ...deadline }
   }
 }

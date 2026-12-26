@@ -24,14 +24,17 @@ const finishReport = (
   output: ReturnType<typeof checkOutput> | undefined,
   observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined,
   paths: Parameters<ReturnType<typeof checkOutput>['result']>[2],
+  timeControl?: boolean,
 ) => {
-  if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
-  if (!output || done.outcome.kind === 'busy') return done
-  const kind =
-    done.outcome.kind === 'limit' && !('deadlineStop' in done) ? 'failed' : done.outcome.kind
+  const { ordinaryDeadline, ...result } = { ordinaryDeadline: undefined, ...done }
+  if (!output || done.outcome.kind === 'busy')
+    return done.outcome.kind === 'failed' ? { ...result, outcome: NOT_STARTED } : result
+  const deadlineConfirmed = timeControl ? 'deadlineStop' in done : ordinaryDeadline
+  const kind = done.outcome.kind === 'limit' && !deadlineConfirmed ? 'failed' : done.outcome.kind
   const completed = kind === 'completed' ? observation : undefined
-  const confirmed = completed !== undefined || kind === 'limit'
-  return { ...done, confirmed, outcome: output.result(completed, kind, paths) }
+  // Qualification accepts a completed control or a fixed time-control receipt.
+  const confirmed = completed !== undefined || (timeControl === true && kind === 'limit')
+  return { ...result, confirmed, outcome: output.result(completed, kind, paths) }
 }
 
 export const checkReport =
@@ -55,5 +58,5 @@ export const checkReport =
     }
     const done = await execute(operation, language, runId, ceilings)
     const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
-    return finishReport(done, output, observation, paths)
+    return finishReport(done, output, observation, paths, timeControl)
   }

@@ -100,13 +100,18 @@ test('stops and removes only the exact owned check without replacing its result 
   )
   await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
   expect(onInactive).toHaveBeenCalledTimes(1)
-  expect(onInactive).toHaveBeenCalledWith(undefined, true)
+  expect(onInactive).toHaveBeenCalledWith({ ordinaryStop: owned }, true)
   expect(steps).toHaveLength(0)
 })
 
-test.each([0, 143, 137])(
-  'ordinary native stop confirms inactivity, not causality (exit %d)',
-  async (exitCode) => {
+test.each([
+  [0, false],
+  [143, false],
+  [137, false],
+  [137, true],
+] as const)(
+  'ordinary native stop confirms inactivity, not causality (exit %d, OOM=%s)',
+  async (exitCode, oomKilled) => {
     const command = [
       '/bin/sh',
       ['-c', CHECK_COMMAND, 'check', 'sh', '/opt/test-runner/bin/run.sh', 'probe'],
@@ -117,7 +122,7 @@ test.each([0, 143, 137])(
       exitCode: 0,
       stopEvidence: [...command, '0001-01-01T00:00:00Z'],
     })
-    const after = observation({ exitCode, stopEvidence: [...command, '2026-01-01T00:00:00.016Z'] })
+    const after = observation({ exitCode, oomKilled })
     const { clean, onInactive, steps } = substitute(
       [list, listed],
       [inspect, before],
@@ -133,7 +138,7 @@ test.each([0, 143, 137])(
     await atStopTime(async () =>
       expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] }),
     )
-    expect(onInactive).toHaveBeenCalledExactlyOnceWith(undefined, true)
+    expect(onInactive).toHaveBeenCalledExactlyOnceWith({ ordinaryStop: owned }, true)
     expect(steps).toHaveLength(0)
   },
 )
@@ -265,7 +270,7 @@ test('requires a confirmed stop when the exact container is active after a remov
     [list, ''],
   )
   await expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] })
-  expect(onInactive).toHaveBeenCalledExactlyOnceWith(undefined, true)
+  expect(onInactive).toHaveBeenCalledExactlyOnceWith({ ordinaryStop: owned }, true)
   expect(steps).toHaveLength(0)
 })
 
