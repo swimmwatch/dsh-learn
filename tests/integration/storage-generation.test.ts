@@ -7,13 +7,19 @@ import { expect, test } from 'vitest'
 import { parseCourseRecord } from '../../packages/learn/src/host/library/storage/course-record.ts'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
 import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
-const current = { generation: 2, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' }
+// Check live stamps against the published ledger, not the value used by the writer.
+const current = {
+  generation: Math.max(...generationHistory.map(({ generation }) => generation)),
+  pluginVersion: '1.0.0',
+  updatedAt: '2026-01-02T03:04:05.000Z',
+}
 const currentRow = { v: 1, owner: '', data: current }
 
 test('stamps confirmed locked creation before any product write', async ({ onTestFinished }) => {
@@ -40,7 +46,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: 3 } }
+const future = { ...newer, data: { ...newer.data, generation: current.generation + 1 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const compatible = { v: 1, owner: '', data: 'compatible fixture' }
 const futureDomain = {
