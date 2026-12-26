@@ -163,6 +163,11 @@ The question to the learner, the installer and the records belong to [Choose and
 
 - No new owner-only question. The existing [owner decision](../../../docs/business-logic/README.md#решения-от-2026-12-24), lines 71, 223 and 238, requires ordinary local Docker with real restrictions and accepts that the shared-container test report is not tamper-proof. Task 03's [owner answer](03-execution-server-design.md#owner-answers), lines 195–199, permits ordinary Engine-generated metadata for harmless fixtures only; it is not permission to read host data, use real learner code, change isolation or claim release readiness. The current instruction keeps that narrow scope. [Glossary](../../../GLOSSARY.md#language), lines 83–101, and ADR 0003 already distinguish choice, readiness, profile, trial and grading; neither needs a change.
 
+### Open owner decision: ordinary deadline attribution (D6)
+
+- 2026-12-26 02:10 UTC — Dot requested one owner decision; no answer yet. [Ticket 39](../../dsh-learn-roadmap-56/issues/39-ordinary-deadline-evidence.md) records the source evidence. **A (recommended by Dot):** classify ordinary timeout when the deadline fires for a still-running, exact owned check and native stop is confirmed; exclude already observed natural completion and unconfirmed stop. Determine learner contribution and any attempt separately. **B:** retain strict causal evidence and defer positive ordinary `limit:time` classification. Neither alternative has been adopted or implemented.
+- Preserve verified `3c64c70239264038722753fcc8f01830072859c1`. Proceed only with authorized independent product cases on the Task 56 disposable stand; a fixed deadline control is not ordinary D6 evidence. D6-dependent cases stay deferred. No main merge or lasting-stand update until the decision, its implementation, final review and the entire product check are complete.
+
 ## Comments
 
 - 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-56`. Sole Session for all stages: `dsh-learn-roadmap-56`.

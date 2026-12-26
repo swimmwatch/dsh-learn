@@ -138,6 +138,10 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 
 - The verified, unmerged correction `3c64c70239264038722753fcc8f01830072859c1` passed 1146 main tests, 31 offline helpers and 1701/1701 branches. D4 is accepted. [39](issues/39-ordinary-deadline-evidence.md) records the remaining D6 blocker, pinned native evidence and the exact boundary between a supported correction and a contract change. This publication carries documentation only; do not merge the candidate or start physical verification on the strength of the plan.
 
+### Product check: independent evidence and remaining runner entry
+
+- On `3c64c70239264038722753fcc8f01830072859c1`, disposable 43182 passed the stock panel (1/1) and RPC (2/2) Playwright checks without a model; native storage subset 62/62 and actual private SQLite reopen passed, not the full Task 54 packed lifecycle matrix. The owned stand was stopped and evidence preserved. No Docker was called: physical controls 0/18, first-language orders 0/3. [40](issues/40-native-product-control-test.md) proposes the explicit test-only entry through existing native IPC and the default local adapter. D6's owner decision remains open; neither positive ordinary D6 nor step 6 completion is claimed.
+
 ## Final review criterion: compatibility with Task 54
 
 - Decided by Dot: continue implementation without waiting for Task 54. Read-only references for this work: [AGENTS.md, Storage and operation mechanisms](https://github.com/swimmwatch/dsh-learn/blob/79701d9e51447af10bedd0961f7a08ebbbd804dc/AGENTS.md#L110-L117) and [Task 54 adaptation register](https://github.com/swimmwatch/dsh-learn/blob/e9803f63e6333522283051e766fd3da8bf2f8780/.scratch/dsh-learn-roadmap-54/map.md#L46-L73). Do not copy its code or edit its branch or worktree.
