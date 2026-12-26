@@ -6,7 +6,7 @@
 
 **Issue:** #97
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** owner's decision of 2026-12-26, quoted in Context; [code practice](../../../docs/business-logic/code-practice.md#пределы-и-изоляция): LIMIT-13, LIMIT-15, ENV-34, ENV-36; contracts [`getStatus`](../../../docs/contracts/exercises.md#getstatus), [`putChange`](../../../docs/contracts/exercises.md#putchange), [container of one check](../../../docs/contracts/exercises.md#контейнер-одной-проверки), [causes of unavailability](../../../docs/contracts/exercises.md#причины-недоступности); [What to test](../../../AGENTS.md#what-to-test)
 
@@ -79,3 +79,7 @@ This Task owns no operation. It changes the internal contract of the execution s
 ## Out of Scope
 
 Weaker restrictions, another container runtime, the control runs of a language, the opening of the gate by Task 33, and anything the learner sees in the panel.
+
+## Comments
+
+- 2026-12-26 — Claimed by dsh-learn-roadmap-63.
