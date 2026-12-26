@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import { courseRecordContract } from '../../library/index.ts'
-import { courseContract, type createStoredText } from '../../reading/index.ts'
 import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
@@ -20,20 +19,16 @@ const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
  * @param writer Guarded native access for this profile opening.
  * @param gate Existing storage readiness, recovery eligibility and higher-number checks.
  * @param prepare Existing owned publication prerequisites.
- * @param files Whole-text verification in the same locked profile.
  */
 export function checkAuthoredCourse(
   writer: Writer,
   gate: Pick<CoursePublication, 'available' | 'eligible' | 'freeNumber'>,
   prepare: ReturnType<typeof createAuthoredCoursePublication>,
-  files: Pick<ReturnType<typeof createStoredText>, 'read'>,
 ) {
-  function required<T>(entity: EntityKind, { table, key, contract }: Row<T>, expected?: unknown) {
+  function required<T>(entity: EntityKind, { table, key, contract }: Row<T>, expected: unknown) {
     const row = classifyRecord(key, writer.read(table, key), contract)
     if (row.kind !== 'readable') throw dependentRecordError(entity, key, row)
-    if (expected !== undefined && !isDeepStrictEqual(row.data, expected))
-      throw dependentRecordError(entity, key, damaged)
-    return row.data
+    if (!isDeepStrictEqual(row.data, expected)) throw dependentRecordError(entity, key, damaged)
   }
   return {
     available: gate.available,
@@ -54,15 +49,7 @@ export function checkAuthoredCourse(
       const [plan, composition] = authoredCourseRecords(input, prepared)
       required('plan-version', plan, plan.value.data)
       required('composition', composition, composition.value.data)
-      const key = `${input.courseId}/${input.stepId}/${String(prepared.stepVersion)}/0`
-      const step = required('step-version', {
-        table: 'step_contents',
-        key,
-        contract: courseContract('step_contents'),
-      })
-      const block = 'blocks' in step && step.blocks.length === 1 ? step.blocks[0] : undefined
-      if (block?.kind !== 'text' || (await files.read(input.courseId, block.text)) !== input.text)
-        throw dependentRecordError('step-version', key, damaged)
+      await prepared.verifyStep()
       return prepared
     },
   }

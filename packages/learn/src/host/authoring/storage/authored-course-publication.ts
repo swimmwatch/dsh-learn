@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict'
 
-import {
-  courseContract,
-  type createAuthoredStepContent,
-  type createStoredText,
-} from '../../reading/index.ts'
+import type { createAuthoredStepContent, createStoredText } from '../../reading/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { VerifiedPublication } from './authored-course-authority.ts'
@@ -40,8 +36,7 @@ export function createAuthoredCoursePublication(
     const compositionNumber = nextVersion(scope, 'compositions', `${courseId}/${moduleId}`)
     const versions = { planVersion, compositionNumber, stepVersion: 1 }
     const candidates = authoredCourseRecords(admitted, versions)
-    const stepOwner = courseContract('step_contents').ownerFromKey(`${courseId}/${stepId}/1/0`)
-    assert(stepOwner, 'Invalid authored step identity')
+    steps.assertIdentity(courseId, stepId)
     assert([plan.materials, plan.coverage, sources].every((refs) => refs.length === 0))
     for (const { key, value, contract } of candidates) {
       const row = classifyRecord<{ courseId: string }>(key, value, contract)
@@ -53,11 +48,12 @@ export function createAuthoredCoursePublication(
       return undefined
     })
     if (!text) return
-    const stepVersion = await steps.prepare({ courseId, stepId, text, createdAt }, signal)
-    if (stepVersion === undefined) return
+    const step = await steps.prepare({ courseId, stepId, text, createdAt }, signal)
+    if (!step) return
+    const { stepVersion } = step
     for (const row of authoredCourseRecords(admitted, { ...versions, stepVersion })) {
       if (!(await writer.write<{ courseId: string }>({ ...row, courseId, signal }))) return
     }
-    return { planVersion, moduleId, compositionNumber, stepVersion }
+    return { planVersion, moduleId, compositionNumber, stepVersion, verifyStep: step.verify }
   }
 }

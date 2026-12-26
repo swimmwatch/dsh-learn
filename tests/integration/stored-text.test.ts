@@ -250,8 +250,8 @@ test('prepares immutable authored step content after confirming its owned full t
     try {
       const first = prepare(textOverLimit)
       const second = prepare(textAtLimit + '?')
-      await expect(first).resolves.toBe(5)
-      await expect(second).resolves.toBe(6)
+      await expect(first).resolves.toMatchObject({ stepVersion: 5 })
+      await expect(second).resolves.toMatchObject({ stepVersion: 6 })
       expect(confirmations).toEqual([
         'course_files',
         'step_contents',
@@ -331,7 +331,7 @@ test('stores the exact reference verified during preparation', async ({ onTestFi
       )
       await Promise.resolve()
       stored.fileId = stepId
-      await expect(writing).resolves.toBe(1)
+      await expect(writing).resolves.toMatchObject({ stepVersion: 1 })
       const raw = store.table('step_contents').get(`${courseId}/${stepId}/1/0`)
       expect(raw).toMatchObject({ data: { blocks: [{ text: { fileId: verifiedId } }] } })
     } finally {

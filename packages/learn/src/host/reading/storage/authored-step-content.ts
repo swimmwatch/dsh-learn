@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 
+import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordTimestamp } from '../../storage/record-formats.ts'
+import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredStepRecord, type AuthoredText } from './authored-step-record.ts'
 import { courseContract } from './course-inventory.ts'
@@ -9,6 +12,7 @@ import type { createStoredText } from './stored-text.ts'
 
 const table = 'step_contents'
 const contract = courseContract(table)
+const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
 
 /**
  * @param writer Guarded access to the matching course inventory and native store.
@@ -20,6 +24,10 @@ export function createAuthoredStepContent(
   files: Pick<ReturnType<typeof createStoredText>, 'read'>,
 ) {
   return {
+    assertIdentity(courseId: string, stepId: string) {
+      if (!contract.ownerFromKey(`${courseId}/${stepId}/1/0`))
+        throw new TypeError('Invalid authored step identity')
+    },
     async prepare(input: AuthoredText, signal: AbortSignal) {
       const verifiedInput = { ...input, text: { ...input.text } }
       const { courseId, stepId, text, createdAt } = verifiedInput
@@ -40,7 +48,16 @@ export function createAuthoredStepContent(
       const data = authoredStepRecord(verifiedInput, stepVersion, full)
       const key = `${owner}/${String(stepVersion)}/0`
       const value = { v: contract.version, owner, data }
-      if (await writer.write({ table, key, courseId, contract, value, signal })) return stepVersion
+      if (!(await writer.write({ table, key, courseId, contract, value, signal }))) return
+      return Object.freeze({
+        stepVersion,
+        async verify() {
+          const row = classifyRecord(key, writer.read(table, key), contract)
+          if (row.kind !== 'readable') throw dependentRecordError('step-version', key, row)
+          if (!isDeepStrictEqual(row.data, data) || (await files.read(courseId, text)) !== full)
+            throw dependentRecordError('step-version', key, damaged)
+        },
+      })
     },
   }
 }

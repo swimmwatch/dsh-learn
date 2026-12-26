@@ -418,7 +418,7 @@ async function authoredPublicationFixture(
         if (table === 'courses') controller.abort()
       })
       const publish = publishCourseContent(
-        checkAuthoredCourse(writer, gate, prepare, files),
+        checkAuthoredCourse(writer, gate, prepare),
         queue,
         createCommitAuthoredCourse(writer),
         (id, number) =>
@@ -486,7 +486,7 @@ async function authoredPublicationFixture(
     }
     try {
       await expect(prepare(input, AbortSignal.abort())).resolves.toBeUndefined()
-      await expect(queue.within(id, (signal) => prepare(input, signal))).resolves.toEqual({
+      await expect(queue.within(id, (signal) => prepare(input, signal))).resolves.toMatchObject({
         planVersion: 8,
         moduleId,
         compositionNumber: 9,
@@ -526,16 +526,11 @@ async function authoredPublicationFixture(
         { canChangeCourse: () => eligible },
         () => available,
       )
-      const admission = checkAuthoredCourse(
-        writer,
-        gate,
-        async (...args) => {
-          const prepared = await prepare(...args)
-          if (prepared) await disturbance.run?.(prepared)
-          return prepared
-        },
-        files,
-      )
+      const admission = checkAuthoredCourse(writer, gate, async (...args) => {
+        const prepared = await prepare(...args)
+        if (prepared) await disturbance.run?.(prepared)
+        return prepared
+      })
       const cancelled = new AbortController()
       const publish = publishCourseContent(
         admission,
@@ -641,6 +636,24 @@ async function authoredPublicationFixture(
       await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
       })
+      const substitute = await files.write(id, input.text)
+      disturbance.run = ({ stepVersion }) => {
+        const key = `${id}/${moduleId}/${String(stepVersion)}/0`
+        const row = envelopeSchema.parse(store.table('step_contents').get(key))
+        const content = parseStepContentRecord(key, row.data)
+        const block = content?.blocks[0]
+        if (block?.kind !== 'text' || block.text.kind !== 'file' || substitute.kind !== 'file')
+          throw new Error('Expected file-backed authored step')
+        expect(substitute.fileId).not.toBe(block.text.fileId)
+        const data = { ...content, blocks: [{ ...block, text: substitute }] }
+        expect(parseStepContentRecord(key, data)).toEqual(data)
+        return store.table('step_contents').put(key, { ...row, data })
+      }
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
+      })
+      expect(store.table('courses').get(id)).toEqual(initial)
+      expect(store.table('course_changes').get(`${id}/2`)).toBeUndefined()
       expect(handoffs).toBe(1)
       await store.table('course_changes').put(`${id}/3`, interrupted)
     } finally {

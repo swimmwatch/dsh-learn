@@ -48,7 +48,7 @@ export function bindAuthoredPublication(
       const prepare = createAuthoredCoursePublication(writer, files, steps)
       const gate = createCoursePublication(writer, eligibility, available)
       return {
-        admission: checkAuthoredCourse(writer, gate, prepare, files),
+        admission: checkAuthoredCourse(writer, gate, prepare),
         commit: createCommitAuthoredCourse(writer),
       }
     },
