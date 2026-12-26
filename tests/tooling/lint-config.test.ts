@@ -448,8 +448,8 @@ test('Host composition, adapters and storage can import their permitted collabor
   }
 })
 
-test('the 69-line budget applies to production source, including blank lines and comments', async () => {
-  const atLimit = `export const value = true\n${'// comment\n\n'.repeat(34)}`
+test('the 300-line budget applies to production source, including blank lines and comments', async () => {
+  const atLimit = `export const value = true\n${'// comment\n\n'.repeat(149)}// comment\n`
   const overLimit = `${atLimit}// one extra line\n`
   const product = 'packages/learn/src/host/reading/model.ts'
   assert.deepEqual(await rulesFor(product, atLimit), [])

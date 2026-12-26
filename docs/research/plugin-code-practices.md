@@ -126,6 +126,8 @@ A screen never decides a business rule: whether a course is passed comes from th
 
 **For DSH Learn: adapt.** DSH Learn already limits cyclomatic complexity to 10 per function. Add a limit of lines per file for production code, starting at the measured maximum of the code that exists when Task 61 runs and never raised later; a file that reaches it is split by responsibility, not by cutting functions in half. Tests and generated files are exempt.
 
+**Corrected on 2026-12-26.** The measured maximum came from a skeleton of seven files and was 69 lines. By the end of Task 60, 60 of 151 files stood at 64–69 lines, and one behaviour was spread over many of them. The cap is now 300 lines; the files of the gateway plugin have 123 lines in the median.
+
 ### 15. Commits, pull request titles, template and changelog
 
 **In the gateway plugin.** Commits follow Conventional Commits through commitlint with the conventional configuration, and the history uses scopes by responsibility: one per protocol family, the connection, the stand, the release scripts, CI. The merge request template asks for a link to the task in the company tracker, a changelog entry, Conventional Commits, approval by a second developer and cherry-picks for support branches, all in Russian. `CHANGELOG.md` follows Keep a Changelog 1.1.0 with Semantic Versioning and an `[Unreleased]` section. A merge request check, run by Danger in GitLab, fails when package contents change without a changelog entry: it reads the manifest's `files`, widens a glob to its folder, maps the built `lib` to its source `src`, counts the manifest itself, and accepts a skip label for changes invisible to users. Merges are merge commits on a semi-linear history.

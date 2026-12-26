@@ -28,7 +28,7 @@ The owner writes and runs code, and builds a course from a book and a recording.
 
 ## Scope
 
-- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
+- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. Only the [refactoring](75-refactor-milestone-5.md) of this milestone runs beside this Task, and this Task closes after it.
 - **Not visible yet:** Rust, SQL, HTML and CSS, export and import come with milestone 6. The cloud service (55) is an optional step, only with an own key.
 - **For the next milestone the owner is asked for:** Access to a Mac and to a Windows computer with WSL 2, without personal courses on them. Two decisions for the listing in DSH Market ([Task 70](70-plugin-page-and-listing.md#scope)): public repository and npm.
 
@@ -70,9 +70,9 @@ This Task owns no operation.
 
 - [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
-- [ ] Between the invitation and his confirmed list no Task, ticket, correction or change of the plan was carried out.
+- [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
 - [ ] Every remark has a decision that he confirmed. Corrections are merged and were shown again; changed and new Tasks are merged with their sources, and the roadmap test passes.
-- [ ] The owner wrote «принято», and the entry quotes it with its time.
+- [ ] The owner wrote «принято», and the entry quotes it with its time. The refactoring is merged, and the script passed again on that build.
 
 ## Testing
 
