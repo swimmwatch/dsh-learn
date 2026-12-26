@@ -127,6 +127,7 @@ export const courseItemStyles = `
 }
 .dsh-learn-course-progress {
   height: 8px;
+  outline: 1px solid var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-module-platform);
 }
 .dsh-learn-course-progress > span {

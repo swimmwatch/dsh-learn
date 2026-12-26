@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { spawnSync } from 'node:child_process'
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { expect, type Page, test } from '@playwright/test'
@@ -8,6 +8,7 @@ import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
+import { checkLibraryAppearance } from './library-appearance.ts'
 
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
@@ -150,100 +151,197 @@ async function clickIfVisible(page: Page, name: string): Promise<void> {
   if (shown) await button.click()
 }
 
-test('renders the ready DSH Learn library in light and dark', async ({ page }, info) => {
+const workspacePicker = (page: Page) =>
+  page.getByRole('button', { name: 'Choose workspace', exact: true })
+
+async function addWorkspace(page: Page, folder: string, title: string) {
+  const pick = workspacePicker(page)
+  const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+  const loading = page.getByText('Loading workspaces…', { exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  await pick.click()
+  // On an empty Workspace list the directory dialog opens without a menu selection.
+  await expect
+    .poll(
+      async () =>
+        (await dialog.isVisible()) || ((await add.isVisible()) && !(await loading.isVisible())),
+    )
+    .toBe(true)
+  if (!(await dialog.isVisible())) await add.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
+  const path = dialog.getByRole('textbox', { name: 'Edit path', exact: true })
+  await path.fill(folder)
+  await path.press('Enter')
+  await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(pick).toHaveText(title)
+}
+
+async function openLibrary(page: Page) {
+  if (await page.locator(panelSelector).isVisible()) return
+  await clickIfVisible(page, 'Open right sidebar')
+  await page.getByRole('button', { name: /^DSH Learn/ }).click()
+}
+
+function isLibraryRead(url: string, method: string) {
+  return method === 'POST' && new URL(url).pathname === '/api/dsh-learn/listCourses'
+}
+
+function responseField(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
+}
+
+function isFilteredPage(body: unknown) {
+  const result = responseField(body, 'result')
+  return (
+    responseField(result, 'ok') === true &&
+    responseField(responseField(result, 'value'), 'total') === 1
+  )
+}
+
+async function checkSampleLibrary(page: Page, otherWorkspace: string) {
+  const panel = page.locator(panelSelector)
+  const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
+  const first = await chat.getAttribute('data-conversation-session')
+  if (!first) throw new Error('The initial native chat did not open')
+  const search = panel.getByRole('textbox', { name: 'Search by course title' })
+  const course = panel.getByRole('heading', { name: 'Чтение карты', exact: true })
+  const notes = panel.getByRole('heading', { name: 'Ведение полевых заметок', exact: true })
+  const list = panel.locator('[data-dsh-learn-list="ready"]')
+  const select = (name: string) => panel.getByRole('button', { name, exact: true }).click()
+
+  await test.step('Browse real courses, submit a title by keyboard and keep the open chat', async () => {
+    await expect(panel.getByRole('heading', { name: 'My Learning' })).toBeVisible()
+    await expect(course).toBeVisible()
+    await expect(notes).toBeVisible()
+    await expect(panel.getByRole('list', { name: 'Recent courses' })).toHaveCount(0)
+    await expect(search).toHaveCount(0)
+    await select('Completed')
+    await expect(panel.getByText('Courses: 0')).toBeVisible()
+    await select('In Progress')
+    await expect(panel.getByText('Courses: 2')).toBeVisible()
+    await select('All Courses')
+    await panel.getByRole('button', { name: 'All Courses' }).press('Tab')
+    await expect(search).toBeFocused()
+    await search.fill('ЧТЕНИЕ')
+    await search.press('Enter')
+    await expect(notes).toHaveCount(0)
+    await expect(panel.getByText('Courses: 1')).toBeVisible()
+    await expect(course).toBeVisible()
+    expect((await chat.getAttribute('data-conversation-session')) === first).toBe(true)
+    await expect(panel.getByRole('navigation', { name: 'Course pages' })).toHaveCount(0)
+    await expect(
+      panel.locator('[data-conversation-region], textarea, [contenteditable=true]'),
+    ).toHaveCount(0)
+    await expect(panel.getByRole('link')).toHaveCount(0)
+    await expect(panel.getByRole('button')).toHaveCount(5)
+  })
+
+  let listReads = 0
+  page.on('request', (request) => {
+    if (isLibraryRead(request.url(), request.method())) listReads++
+  })
+  await test.step('Switch to a second native chat and back without changing or fetching the library selection', async () => {
+    await addWorkspace(page, join(stand, 'workspace', otherWorkspace), otherWorkspace)
+    await expect
+      .poll(async () => {
+        const second = await chat.getAttribute('data-conversation-session')
+        return Boolean(second) && second !== first
+      })
+      .toBe(true)
+    await expect(search).toHaveValue('ЧТЕНИЕ')
+    await expect(course).toBeVisible()
+    await workspacePicker(page).click()
+    await page.getByRole('menuitem', { name: 'workspace', exact: true }).click()
+    await expect(workspacePicker(page)).toHaveText('workspace')
+    await expect
+      .poll(async () => (await chat.getAttribute('data-conversation-session')) === first)
+      .toBe(true)
+    await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
+    await expect(search).toHaveValue('ЧТЕНИЕ')
+    await expect(course).toBeVisible()
+    expect(listReads).toBe(0)
+  })
+
+  await test.step('Confirm a fixture edit and observe the installed panel reread its selected page', async () => {
+    const [response, exit] = await Promise.all([
+      page.waitForResponse((response) =>
+        isLibraryRead(response.url(), response.request().method()),
+      ),
+      Promise.resolve().then(() => {
+        const result = spawnSync('pnpm', ['run', 'stand', 'change-sample'], {
+          cwd: resolve('.'),
+          encoding: 'utf8',
+        })
+        return {
+          status: result.status,
+          confirmed: result.status === 0 && result.stdout.trim() === 'Sample course changed.',
+        }
+      }),
+    ])
+    expect(exit).toEqual({ status: 0, confirmed: true })
+    expect(response.ok()).toBe(true)
+    // Report only the public page facts, not raw request metadata or course records.
+    expect(isFilteredPage(await response.json())).toBe(true)
+    expect(listReads).toBe(1)
+    await expect(list).toBeAttached()
+    await expect(search).toHaveValue('ЧТЕНИЕ')
+    await expect(course).toBeVisible()
+    await search.fill('')
+    await select('Search')
+    await expect(notes).toBeVisible()
+    await expect(panel.getByText('Courses: 2')).toBeVisible()
+  })
+  return `session:${first}`
+}
+
+test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
+  const product = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
+  const otherWorkspace = 'library-second-chat'
   await test.step('Sign in to the disposable stand', () => signIn(page, false))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
     await clickIfVisible(page, 'Close')
-    await test.step('Select the disposable Workspace through the native picker', async () => {
-      const pick = page.getByRole('button', { name: 'Choose workspace', exact: true })
-      const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
-      const loading = page.getByText('Loading workspaces…', { exact: true })
-      const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
-      await pick.click()
-      // On an empty Workspace list the directory dialog opens without a menu selection.
-      await expect
-        .poll(async () => {
-          if (await dialog.isVisible()) return true
-          return (await add.isVisible()) && !(await loading.isVisible())
-        })
-        .toBe(true)
-      if (!(await dialog.isVisible())) {
-        await test.step('Open the directory dialog from Add workspace', () => add.click())
-      }
-      await expect(dialog).toBeVisible()
-      await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
-      const path = dialog.getByRole('textbox', { name: 'Edit path', exact: true })
-      await path.fill(join(stand, 'workspace'))
-      await path.press('Enter')
-      await dialog.getByRole('button', { name: 'Open', exact: true }).click()
-      await expect(pick).toHaveText('workspace')
-    })
+    await addWorkspace(page, join(stand, 'workspace'), 'workspace')
     await clickIfVisible(page, 'Close')
-    await clickIfVisible(page, 'Open right sidebar')
-    await page.getByRole('button', { name: /^DSH Learn/ }).click()
+    await openLibrary(page)
   })
-
   const panel = page.locator(panelSelector)
-  if (process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1') {
-    await test.step('Confirm one sample change while the library remains open', async () => {
-      const result = spawnSync('pnpm', ['run', 'stand', 'change-sample'], {
-        cwd: resolve('.'),
-        encoding: 'utf8',
-      })
-      expect(result.status).toBe(0)
-      expect(
-        [
-          'Sample course changed.',
-          'Sample course was already changed; no write dispatched.',
-        ].includes(result.stdout.trim()),
-      ).toBe(true)
-      await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
-    })
+  const ready = panel.locator('[data-dsh-learn-list="ready"]')
+  await expect(ready).toBeAttached()
+
+  let chatRow: string | undefined
+  if (product) {
+    mkdirSync(join(stand, 'workspace', otherWorkspace), { mode: 0o700 })
+    chatRow = await checkSampleLibrary(page, otherWorkspace)
   }
   await page.addScriptTag({ content: axe.source })
-  let light: string | undefined
-  for (const scheme of ['light', 'dark'] as const) {
-    await test.step(`Check ${scheme} text, theme and accessibility`, async () => {
-      await page.emulateMedia({ colorScheme: scheme })
-      await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
-      // A loaded empty state is also ready; it does not need an empty list element.
-      await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeAttached()
-      const colors = () => panel.evaluate((element) => getComputedStyle(element).backgroundColor)
-      if (light !== undefined) await expect.poll(colors).not.toBe(light)
-      else light = await colors()
-      await panel.screenshot({ path: info.outputPath(`panel-${scheme}.png`) })
-      const accessibility = await panel.evaluate(async (element) => {
-        // Transparent, click-through shell overlays obscure axe's contrast sample.
-        const layers = [...document.querySelectorAll<HTMLElement>('body *')].filter((node) => {
-          const css = getComputedStyle(node)
-          return (
-            ['fixed', 'absolute'].includes(css.position) &&
-            css.pointerEvents === 'none' &&
-            css.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-            !node.contains(element) &&
-            !element.contains(node)
-          )
-        })
-        const prior = layers.map(({ style }) => {
-          const value = style.visibility
-          const priority = style.getPropertyPriority('visibility')
-          style.setProperty('visibility', 'hidden', 'important')
-          return () => {
-            style.setProperty('visibility', value, priority)
-          }
-        })
-        try {
-          const result = await window.axe.run(element)
-          return {
-            violations: result.violations.map(({ id }) => id),
-            incomplete: result.incomplete.map(({ id }) => id),
-          }
-        } finally {
-          for (const restore of prior) restore()
-        }
-      })
-      expect(accessibility).toEqual({ violations: [], incomplete: [] })
+  const skin = page.locator('body[data-dsh-claude-style]')
+  await expect(skin).toHaveCount(0)
+  await checkLibraryAppearance(panel, info, 'base', product)
+  if (chatRow !== undefined) {
+    await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
+      const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
+      const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+      const returnToChat = async () => {
+        await page.locator(`[data-row-key=${JSON.stringify(chatRow)}]`).click()
+        await openLibrary(page)
+        await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
+        await expect(ready).toBeAttached()
+      }
+      await plugins.click()
+      await expect(toggle).toBeEnabled()
+      await expect(toggle).not.toBeChecked()
+      try {
+        await toggle.click()
+        await expect(skin).toBeAttached()
+        await returnToChat()
+        await checkLibraryAppearance(panel, info, 'claude', true)
+      } finally {
+        if (!(await toggle.isVisible())) await plugins.click()
+        if (await toggle.isChecked()) await toggle.click()
+        await expect(skin).toHaveCount(0)
+      }
     })
   }
 })

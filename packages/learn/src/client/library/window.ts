@@ -9,10 +9,16 @@ import type { LoadResult } from './api.ts'
 import { loadCourseList } from './api.ts'
 
 const INITIAL_VIEW = 'my-learning'
-type View = typeof INITIAL_VIEW | 'in-progress' | 'completed' | 'all'
+export type LibraryView = typeof INITIAL_VIEW | 'in-progress' | 'completed' | 'all'
+const RECENT_REQUEST = {
+  section: 'in-progress',
+  hasActivity: true,
+  sort: '-lastActivityAt',
+  limit: 2,
+} as const satisfies ListCoursesRequest
 
 interface Selection {
-  readonly view: View
+  readonly view: LibraryView
   readonly search: string
   readonly offset: number
   readonly courseId: string | null
@@ -27,6 +33,7 @@ type Snapshot = {
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
   readonly libraryEmpty: boolean
+  readonly recentItems: readonly CourseListPage['items'][number][] | undefined
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -41,10 +48,12 @@ function displayQuery(request: ListCoursesRequest): string {
   return request.search?.trim() ?? ''
 }
 
-function describeRead(kind: ReadIntent['kind'], offset: number): ReadIntent {
-  return kind === 'initial'
-    ? { kind }
-    : { kind, page: Math.floor(offset / DEFAULT_COURSE_PAGE_SIZE) + 1 }
+function describeRead(
+  kind: ReadIntent['kind'],
+  offset: number,
+  limit: number = DEFAULT_COURSE_PAGE_SIZE,
+): ReadIntent {
+  return kind === 'initial' ? { kind } : { kind, page: Math.floor(offset / limit) + 1 }
 }
 
 function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boolean {
@@ -82,12 +91,14 @@ export class LibraryWindow {
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
     libraryEmpty: false,
+    recentItems: undefined,
   }
   #opened = false
   #pageVisible: boolean
   #dirty = true
   #revision = 0
   #pending: PendingRead | undefined
+  #recentRead: AbortController | undefined
 
   constructor(listCourses: LibraryRemote['listCourses'], page: Document) {
     this.#read = listCourses
@@ -123,7 +134,7 @@ export class LibraryWindow {
   }
 
   /** @param view - Library view intent. */
-  setView(view: View): void {
+  setView(view: LibraryView): void {
     if (view !== this.#snapshot.selection.view) this.#select({ view, offset: 0 }, 'view')
   }
 
@@ -156,6 +167,7 @@ export class LibraryWindow {
       case 'failed':
         this.#opened = false
         this.#cancelRead()
+        this.#cancelRecent()
         this.#publish({ result: { kind: 'watch-failed' } })
         break
       case 'opened':
@@ -163,20 +175,21 @@ export class LibraryWindow {
         if (notice.resumed) this.#readIfVisible()
         else {
           this.#cancelRead()
-          this.#invalidate()
+          this.#invalidateContents()
         }
         break
       case 'invalidated':
         if (notice.removed !== undefined && notice.removed === this.#snapshot.selection.courseId) {
           this.setCourse(null)
         }
-        this.#invalidate()
+        this.#invalidateContents()
     }
   }
 
   dispose(): void {
     this.#opened = false
     this.#cancelRead()
+    this.#cancelRecent()
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
@@ -198,7 +211,9 @@ export class LibraryWindow {
     const selection = { ...current, ...patch }
     const request = listRequest(selection)
     const effectiveQuery = displayQuery(request)
-    const { kind } = this.#snapshot.result
+    const { result } = this.#snapshot
+    const { kind } = result
+    if (selection.view !== INITIAL_VIEW) this.#cancelRecent()
     if (
       kind === 'fatal' ||
       kind === 'watch-failed' ||
@@ -207,13 +222,18 @@ export class LibraryWindow {
       const readIntent =
         intent === 'view' ? ({ kind: 'initial' } as const) : this.#snapshot.readIntent
       this.#publish({ selection, effectiveQuery, readIntent })
+      this.#readIfVisible()
       return
     }
     this.#cancelRead()
     this.#publish({
       selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
       effectiveQuery,
-      readIntent: describeRead(intent === 'page' ? 'page' : 'initial', selection.offset),
+      readIntent: describeRead(
+        intent === 'page' ? 'page' : 'initial',
+        selection.offset,
+        kind === 'ready' ? result.page.limit : undefined,
+      ),
       result: { kind: 'loading' },
     })
     this.#invalidate()
@@ -225,9 +245,20 @@ export class LibraryWindow {
     this.#readIfVisible()
   }
 
+  #invalidateContents(): void {
+    this.#cancelRecent()
+    this.#publish({ recentItems: undefined })
+    this.#invalidate()
+  }
+
   #cancelRead(): void {
     this.#pending?.abort.abort()
     this.#pending = undefined
+  }
+
+  #cancelRecent(): void {
+    this.#recentRead?.abort()
+    this.#recentRead = undefined
   }
 
   #readIfVisible(): void {
@@ -247,8 +278,32 @@ export class LibraryWindow {
       }
       this.#cancelRead()
     }
-    if (!this.#dirty || this.#pending) return
-    this.#startRead()
+    if (this.#pending) return
+    if (this.#dirty) this.#startRead()
+    else this.#readRecentIfNeeded()
+  }
+
+  #readRecentIfNeeded(): void {
+    if (
+      this.#snapshot.selection.view === INITIAL_VIEW &&
+      this.#snapshot.result.kind === 'ready' &&
+      this.#snapshot.recentItems === undefined &&
+      this.#recentRead === undefined
+    ) {
+      void this.#loadRecent()
+    }
+  }
+
+  async #loadRecent(): Promise<void> {
+    const abort = new AbortController()
+    this.#recentRead = abort
+    const result = await loadCourseList(this.#read, RECENT_REQUEST, abort.signal)
+    if (this.#recentRead !== abort) return
+    this.#recentRead = undefined
+    // The optional cards must not mask a successful main list.
+    this.#publish({
+      recentItems: result.kind === 'ready' ? result.page.items.slice(0, RECENT_REQUEST.limit) : [],
+    })
   }
 
   #startRead(): void {
@@ -296,7 +351,10 @@ export class LibraryWindow {
       const offset = result.kind === 'ready' ? result.page.offset : selection.offset
       this.#publish({
         selection: { ...selection, offset },
-        readIntent: describeRead(readIntent.kind, offset),
+        readIntent:
+          result.kind === 'ready'
+            ? describeRead(readIntent.kind, offset, result.page.limit)
+            : readIntent,
         result,
         libraryEmpty,
       })

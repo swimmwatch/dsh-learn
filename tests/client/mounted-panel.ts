@@ -1,0 +1,173 @@
+import { expect } from 'vitest'
+
+import type { ClientContext, ListReply } from '../../packages/learn/src/client/host-types.ts'
+import type { apply } from '../../packages/learn/src/client/index.ts'
+import type {
+  CourseListPage,
+  ListCoursesRequest,
+  WatchChangesRequest,
+} from '../../packages/learn/src/host/types.ts'
+
+type Dicts = Record<string, Record<string, string>>
+type Remote = ClientContext['remote']
+
+type ListResponse = ListReply | Promise<ListReply>
+
+function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => ListResponse)) {
+  const calls: string[] = []
+  const requests: ListCoursesRequest[] = []
+  const rawRequests: WatchChangesRequest[] = []
+  const event = Promise.withResolvers<unknown>()
+  const end = Promise.withResolvers<undefined>()
+  const remote: Remote = {
+    $mount: (contribution) => {
+      calls.push(...contribution.descriptors.map(({ method }) => method))
+      return Promise.resolve(() => {
+        calls.push('unmount')
+      })
+    },
+    $stream: (options) => ({
+      async *[Symbol.asyncIterator]() {
+        const signal = new AbortController().signal
+        for await (const value of options.open(signal)) {
+          yield {
+            generation: 1,
+            signal,
+            value,
+            accept: () => {
+              calls.push('accept')
+            },
+          }
+        }
+      },
+      dispose: () => {
+        calls.push('stop')
+        end.resolve(undefined)
+        return Promise.resolve()
+      },
+      restart: () => undefined,
+    }),
+  }
+  const methods = {
+    listCourses: (request: ListCoursesRequest) => {
+      calls.push('list')
+      requests.push(request)
+      return Promise.resolve(typeof reply === 'function' ? reply(request) : reply)
+    },
+    async *watchChanges(request: WatchChangesRequest) {
+      rawRequests.push(request)
+      yield await event.promise
+      await end.promise
+    },
+  }
+  return { remote, calls, requests, rawRequests, methods, open: event.resolve }
+}
+
+export const normalPage: CourseListPage = {
+  items: [
+    {
+      courseId: 'course-a',
+      title: 'Concurrency in Python',
+      shortDescription: null,
+      icon: null,
+      section: 'in-progress',
+      metrics: {
+        score: 0,
+        maxScore: 0,
+        preparedMaxScore: 0,
+        passThreshold: 0,
+        progressPercent: 0,
+        passed: false,
+        thresholdReachable: true,
+      },
+      counts: { modules: 1, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
+      canContinue: false,
+      awaitingDiagnostic: false,
+      currentLesson: null,
+      lastActivityAt: null,
+      createdAt: '2026-01-01',
+    },
+  ],
+  total: 1,
+  offset: 0,
+  limit: 5,
+  hasMore: false,
+  unreadable: [],
+}
+
+export const noRecentItems: ListReply = {
+  ok: true,
+  value: { ...normalPage, items: [], total: 0, limit: 2 },
+}
+
+/**
+ * @param applyClient - Source or installed-format Client entry.
+ * @param language - Locale selected by the fake service.
+ * @param reply - Typed response or request-dependent reply from the fake Remote.
+ * @returns The registered tab, observed requests and disposal controls.
+ */
+export async function mountPlugin(
+  applyClient: typeof apply,
+  language: string,
+  reply: ListResponse | ((request: ListCoursesRequest) => ListResponse) = (request) =>
+    request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
+) {
+  const standIn = standInRemote(reply)
+  const dictionaries = new Map<string, Dicts>()
+  const listeners = new Set<() => void>()
+  const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
+  const disposers: (() => void | Promise<void>)[] = []
+  const effects = {
+    effect: (create: () => () => void | Promise<void>) => {
+      disposers.unshift(create())
+    },
+  }
+  let active = language
+  const ctx: ClientContext = {
+    ...effects,
+    remote: standIn.remote,
+    locale: {
+      register: (ns, dicts) => {
+        dictionaries.set(ns, dicts)
+        return () => {
+          dictionaries.delete(ns)
+        }
+      },
+      bind: (ns) => (key) =>
+        dictionaries.get(ns)?.[active]?.[key] ?? dictionaries.get(ns)?.en?.[key] ?? key,
+      getSnapshot: () => active,
+      subscribe: (listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      },
+    },
+    betterSidebar: {
+      registerTab: (tab) => {
+        expect(standIn.calls).toEqual(['listCourses', 'watchChanges'])
+        tabs.push(tab)
+        return () => {
+          tabs.pop()
+        }
+      },
+    },
+    inject: (deps, bind) => {
+      expect(deps).toContain('remote.dsh-learn')
+      bind({ ...ctx, get: () => standIn.methods })
+      return {
+        dispose: async () => {
+          for (const dispose of disposers.splice(0)) await dispose()
+        },
+      }
+    },
+  }
+  const dispose = await applyClient(ctx)
+  const tab = tabs.find(({ id }) => id === 'dsh-learn:panel')
+  if (!tab) throw new Error('DSH Learn did not register its tab')
+  function switchTo(next: string) {
+    active = next
+    for (const listener of listeners) listener()
+  }
+  return { ...standIn, tab, tabs, dictionaries, switchTo, dispose }
+}

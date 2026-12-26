@@ -14,19 +14,22 @@ interface CourseItemsProps {
   t: Translate
 }
 
+/** @returns The decorative shared book glyph for navigation and courses without a cover. */
+export function LibraryBookIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path
+        fill="currentColor"
+        d="M1 3a6 6 0 0 1 6.5 0v11A6 6 0 0 0 1 14zm14 0a6 6 0 0 0-6.5 0v11a6 6 0 0 1 6.5 0z"
+      />
+    </svg>
+  )
+}
+
 function CourseIcon({ icon }: { icon: Item['icon'] }) {
   return (
     <span className="dsh-learn-course-icon">
-      {icon ? (
-        <img src={icon.url} alt="" />
-      ) : (
-        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-          <path
-            fill="currentColor"
-            d="M1 3a6 6 0 0 1 6.5 0v11A6 6 0 0 0 1 14zm14 0a6 6 0 0 0-6.5 0v11a6 6 0 0 1 6.5 0z"
-          />
-        </svg>
-      )}
+      {icon ? <img src={icon.url} alt="" /> : <LibraryBookIcon />}
     </span>
   )
 }

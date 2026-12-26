@@ -250,6 +250,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   const { library, requests, opened, reply, setPageHidden, showCopy } = fixture()
   const closeFirst = showCopy()
   const closeSecond = showCopy()
+  library.setView('in-progress')
   opened()
   const initial = { ...empty, total: 7 }
   reply(0, initial)
@@ -293,6 +294,7 @@ test('windows keep independent selection and only a non-resumed opening refreshe
   left.showCopy()
   right.showCopy()
   left.library.setView('all')
+  right.library.setView('in-progress')
   left.opened()
   right.opened()
   left.reply(0)

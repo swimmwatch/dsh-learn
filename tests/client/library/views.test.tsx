@@ -1,0 +1,229 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import { apply } from '../../../packages/learn/src/client/index.ts'
+import { accessibilityViolations } from '../axe.ts'
+import { mountPlugin, normalPage } from '../mounted-panel.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('../native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
+afterEach(cleanup)
+
+const course = normalPage.items[0]
+if (!course) throw new Error('Missing course fixture')
+const recent = { ...course, title: 'Геометрия', lastActivityAt: '2026-03-01T10:00:00Z' }
+const other = { ...course, courseId: 'maps', title: 'Карты' }
+const third = { ...course, courseId: 'plants', title: 'Растения' }
+
+function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
+  return act(async () => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    await Promise.resolve()
+  })
+}
+
+async function click(name: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }))
+    await Promise.resolve()
+  })
+}
+
+// Failure changes the window request or panel composition, not the native primitive.
+test('My Learning uses canonical recent results without replacing its list or adding search', async () => {
+  const mounted = await mountPlugin(apply, 'ru', (request) => ({
+    ok: true,
+    value: request.hasActivity
+      ? { ...normalPage, items: [recent], limit: 2 }
+      : { ...normalPage, items: [other, recent], total: 2 },
+  }))
+  const { component: Copy } = mounted.tab
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    expect(mounted.requests).toEqual([
+      { section: 'in-progress', offset: 0 },
+      { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
+    ])
+    expect(screen.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
+    const cards = within(screen.getByRole('list', { name: 'Недавние курсы' }))
+    expect(cards.getAllByRole('listitem')).toHaveLength(1)
+    expect(cards.getByText('Геометрия')).toBeDefined()
+    const list = within(screen.getByRole('list', { name: 'Прохожу сейчас' }))
+    expect(list.getByText('Геометрия')).toBeDefined()
+    expect(list.getByText('Карты')).toBeDefined()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Страницы курсов' })).toBeNull()
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes the window's optional read lifetime, never the existing list renderer.
+test('a late recent reply cannot replace the cards after leaving and returning to My Learning', async () => {
+  const first = Promise.withResolvers<ListReply>()
+  const unreadable = { ok: false, error: { code: 'dsh-learn/storage-unavailable' } } as const
+  let attempts = 0
+  const mounted = await mountPlugin(apply, 'en', (request) => {
+    if (!request.hasActivity) return { ok: true, value: normalPage }
+    attempts++
+    return attempts === 1 ? first.promise : unreadable
+  })
+  const { component: Copy } = mounted.tab
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    expect(screen.getByText('Concurrency in Python')).toBeDefined()
+    const second = render(<Copy visible />)
+    expect(attempts).toBe(1)
+    second.unmount()
+    await click('In Progress')
+    await click('My Learning')
+    expect(mounted.requests.filter((request) => !request.hasActivity)).toEqual([
+      { section: 'in-progress', offset: 0 },
+    ])
+    expect(attempts).toBe(2)
+    await act(async () => {
+      first.resolve({ ok: true, value: { ...normalPage, items: [recent] } })
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('list', { name: 'Recent courses' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('Concurrency in Python')).toBeDefined()
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes pager intent, returned page projection, or the shared window.
+test('paging uses the returned limit and corrected offset, never calling current or disabled controls', async () => {
+  const pending = Promise.withResolvers<ListReply>()
+  const first = { ...normalPage, items: [course, other, third], total: 7, limit: 3, hasMore: true }
+  const mounted = await mountPlugin(apply, 'en', (request) => {
+    if (request.hasActivity) return { ok: true, value: { ...first, items: [], total: 0, limit: 2 } }
+    if (request.offset === 6) return pending.promise
+    if (request.offset === 3) return { ok: true, value: { ...first, offset: 3 } }
+    return { ok: true, value: first }
+  })
+  const { component: Copy } = mounted.tab
+  const { container, rerender, unmount } = render(<Copy visible />)
+  const pager = () => within(screen.getByRole('navigation', { name: 'Course pages' }))
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    expect(pager().getByText('1–3 of 7 · Page 1 of 3')).toBeDefined()
+    const previous = pager().getByRole('button', { name: 'Previous page' })
+    const current = pager().getByRole('button', { name: 'Page 1' })
+    expect(previous).toHaveProperty('disabled', true)
+    expect(current).toHaveProperty('disabled', true)
+    expect(current.getAttribute('aria-current')).toBe('page')
+    const before = mounted.requests.length
+    fireEvent.click(current)
+    fireEvent.click(previous)
+    expect(mounted.requests).toHaveLength(before)
+    const target = pager().getByRole('button', { name: 'Page 3' })
+    target.focus()
+    container.style.width = '300px'
+    rerender(<Copy visible />)
+    fireEvent(window, new Event('resize'))
+    expect(document.activeElement).toBe(target)
+    expect(screen.getByRole('heading', { name: 'All Courses' })).toBeDefined()
+
+    await click('Page 3')
+    expect(mounted.requests.at(-1)).toEqual({ offset: 6 })
+    expect(screen.getByText('Loading page 3…')).toBeDefined()
+    expect(screen.queryByText('Courses: 7')).toBeNull()
+    await act(async () => {
+      pending.resolve({
+        ok: true,
+        value: { ...first, items: [other, third], total: 5, offset: 3, hasMore: false },
+      })
+      await Promise.resolve()
+    })
+    expect(pager().getByText('4–5 of 5 · Page 2 of 2')).toBeDefined()
+    expect(pager().getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    const next = pager().getByRole('button', { name: 'Next page' })
+    expect(next).toHaveProperty('disabled', true)
+    fireEvent.click(next)
+    expect(mounted.requests).toHaveLength(before + 1)
+    expect(await accessibilityViolations(container)).toEqual([])
+
+    await click('Previous page')
+    expect(mounted.requests.at(-1)).toEqual({ offset: 0 })
+    await click('Next page')
+    expect(mounted.requests.at(-1)).toEqual({ offset: 3 })
+    expect(pager().getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
+    const search = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(search, { target: { value: 'plants' } })
+    await click('Search')
+    expect(mounted.requests.at(-1)).toEqual({ search: 'plants', offset: 0 })
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library view/search controls, panel composition, or the shared window.
+test('section views use their own requests and native title submission preserves the query on view changes', async () => {
+  const mounted = await mountPlugin(apply, 'ru', (request) => ({
+    ok: true,
+    value: request.hasActivity
+      ? { ...normalPage, items: [], total: 0, limit: 2 }
+      : { ...normalPage, items: [other], total: request.section === 'completed' ? 1 : 2 },
+  }))
+  const { component: Copy } = mounted.tab
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    expect(screen.queryByRole('list', { name: 'Недавние курсы' })).toBeNull()
+    await click('Прохожу')
+    expect(screen.getByRole('heading', { name: 'Прохожу' })).toBeDefined()
+    expect(screen.getByText('Курсов: 2')).toBeDefined()
+    expect(mounted.requests).toHaveLength(2) // Same unfiltered page as My Learning.
+
+    const search = screen.getByRole('textbox', { name: 'Поиск по названию курса' })
+    fireEvent.change(search, { target: { value: 'Ёлка %' } })
+    expect(mounted.requests).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Искать' })).toHaveProperty('type', 'submit')
+    await click('Искать')
+    expect(mounted.requests.at(-1)).toEqual({ section: 'in-progress', search: 'Ёлка %', offset: 0 })
+
+    await click('Завершены')
+    expect(screen.getByRole('heading', { name: 'Завершены' })).toBeDefined()
+    expect(screen.getByText('Курсов: 1')).toBeDefined()
+    expect(mounted.requests.at(-1)).toEqual({ section: 'completed', search: 'Ёлка %', offset: 0 })
+    await click('Все курсы')
+    expect(screen.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
+    expect(mounted.requests.at(-1)).toEqual({ search: 'Ёлка %', offset: 0 })
+    expect(search).toHaveProperty('value', 'Ёлка %')
+
+    fireEvent.change(search, { target: { value: 'Карты' } })
+    // Implicit Enter submission itself is exercised by the browser scenario (jsdom has no default key action).
+    await act(async () => {
+      search.closest('form')?.requestSubmit()
+      await Promise.resolve()
+    })
+    expect(mounted.requests.at(-1)).toEqual({ search: 'Карты', offset: 0 })
+    await click('Моё обучение')
+    expect(mounted.requests.at(-1)).toEqual({ section: 'in-progress', offset: 0 })
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await click('Все курсы')
+    expect(screen.getByRole('textbox', { name: 'Поиск по названию курса' })).toHaveProperty(
+      'value',
+      'Карты',
+    )
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
