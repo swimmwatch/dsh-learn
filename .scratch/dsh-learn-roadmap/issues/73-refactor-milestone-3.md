@@ -1,0 +1,68 @@
+# 73: Refactor the project after milestone 3
+
+**Stage:** Milestone 3: refactoring beside the acceptance
+
+**Blocked by:** 09, 10, 16, 17, 18, 20, 49
+
+**Issue:** #117
+
+**Status:** needs-triage
+
+**Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
+
+**Sources:** the [checklist](../../../docs/agents/refactoring.md#checklist); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 72](72-refactor-milestone-2.md)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Tickets:** decided by the survey.
+
+## Context
+
+Milestone 3 added the plan and the preparation of modules, long operations, documents, video, formulas, diagrams and the help of the teacher. Each Task was reviewed against its own change only, so nobody has yet compared the Tasks with each other.
+
+## Goal
+
+The code after milestone 3 is simpler than before it, every item of the checklist has an answer with evidence, and the product behaves exactly as the owner sees it in the acceptance.
+
+## Scope
+
+- **New here:** operations that run for minutes, survive a restart and are written by an agent.
+- **Look first at** the states and stops of an operation, which preparation, processing and the knowledge base share (R06, R11); the checks of prepared content, one for all exercise types (R11); the instructions for the agent, which repeat rules of the code (R12); the views of a step, one frame for all kinds (R09).
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+
+## Business logic
+
+No rule of the product changes. [Behaviour stays](../../../docs/agents/refactoring.md#behaviour-stays) holds the limits, [what a finding is](../../../docs/agents/refactoring.md#what-a-finding-is) decides what becomes a ticket.
+
+## Data
+
+No record, file or format changes. The record of this Task is `.scratch/dsh-learn-roadmap-73/checklist.md`.
+
+## Contract
+
+This Task owns no operation.
+
+## Dependencies
+
+- Blocking: every Task of milestone 3; the checklist compares them.
+- Beside it: the [acceptance](66-accept-own-course.md). It closes after this Task, and code that a remark of the owner will change leaves the refactoring.
+- Consumers: every Task of the next milestone builds on the simplified code.
+
+## Acceptance Criteria
+
+- [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
+- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
+- [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (R24, R25).
+
+## Testing
+
+- The existing tests prove that behaviour stayed. Code without one gets it before it is moved.
+- `pnpm run check` for every ticket; `pnpm run check:package` and the product check before the pull request.
+
+## Out of Scope
+
+New features, dependencies and settings; changes that only follow taste; remarks of the owner, which belong to the acceptance.

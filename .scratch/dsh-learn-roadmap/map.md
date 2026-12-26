@@ -10,18 +10,18 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–70 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–76 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
-The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). No Task of a milestone starts before the acceptance of the one before.
+The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a milestone starts before the acceptance of the one before.
 
-| Milestone | What the owner can do then | Tasks in order | Acceptance |
-| --- | --- | --- | --- |
-| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 07, 13, 08, 06 | 64 |
-| 2 | Mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 11, 14, 12, 48, 46, 21, 47, 15 | 65 |
-| 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 66 |
-| 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 67 |
-| 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 68 |
-| 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 70, 37, 44 | 69 |
+| Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
+| --- | --- | --- | --- | --- |
+| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 07, 13, 08, 06 | 71 | 64 |
+| 2 | Mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 11, 14, 12, 48, 46, 21, 47, 15 | 72 | 65 |
+| 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
+| 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
+| 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 75 | 68 |
+| 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 70, 37, 44 | 76 | 69 |
 
 - The sample course of milestones 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until milestone 3. For an acceptance Dot starts the [acceptance stand](../../docs/agents/acceptance.md#acceptance-stand). At any other time the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of milestones 1 and 2 repeats it.
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
@@ -126,6 +126,12 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 67 | — | [Accept milestone 4: exercises, attempts and points](issues/67-accept-exercises.md) | milestone 4 | — | — |
 | 68 | — | [Accept milestone 5: code and large materials](issues/68-accept-code-large.md) | milestone 5 | — | — |
 | 69 | — | [Accept milestone 6: languages, exchange and release](issues/69-accept-exchange-release.md) | milestone 6 | — | — |
+| 71 | — | [Refactor the project after milestone 1](issues/71-refactor-milestone-1.md) | milestone 1 | — | — |
+| 72 | — | [Refactor the project after milestone 2](issues/72-refactor-milestone-2.md) | milestone 2 | — | — |
+| 73 | — | [Refactor the project after milestone 3](issues/73-refactor-milestone-3.md) | milestone 3 | — | — |
+| 74 | — | [Refactor the project after milestone 4](issues/74-refactor-milestone-4.md) | milestone 4 | — | — |
+| 75 | — | [Refactor the project after milestone 5](issues/75-refactor-milestone-5.md) | milestone 5 | — | — |
+| 76 | — | [Refactor the project after milestone 6](issues/76-refactor-milestone-6.md) | milestone 6 | — | — |
 
 ## Boundaries between Tasks
 

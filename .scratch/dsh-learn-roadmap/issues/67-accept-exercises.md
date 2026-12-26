@@ -28,7 +28,7 @@ The owner solves every kind of exercise, passes a course by points, submits open
 
 ## Scope
 
-- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
+- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. Only the [refactoring](74-refactor-milestone-4.md) of this milestone runs beside this Task, and this Task closes after it.
 - **Not visible yet:** Code is not run yet; it comes with milestone 5.
 - **For the next milestone the owner is asked for:** A book and a recording for the topic. For the cloud part, if wanted, a key of MinerU Cloud, Deepgram or OpenAI Embeddings.
 
@@ -70,9 +70,9 @@ This Task owns no operation.
 
 - [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
-- [ ] Between the invitation and his confirmed list no Task, ticket, correction or change of the plan was carried out.
+- [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
 - [ ] Every remark has a decision that he confirmed. Corrections are merged and were shown again; changed and new Tasks are merged with their sources, and the roadmap test passes.
-- [ ] The owner wrote «принято», and the entry quotes it with its time.
+- [ ] The owner wrote «принято», and the entry quotes it with its time. The refactoring is merged, and the script passed again on that build.
 
 ## Testing
 

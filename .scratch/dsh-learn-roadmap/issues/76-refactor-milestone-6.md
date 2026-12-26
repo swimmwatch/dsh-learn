@@ -1,0 +1,68 @@
+# 76: Refactor the project after milestone 6
+
+**Stage:** Milestone 6: refactoring beside the acceptance
+
+**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70
+
+**Issue:** #120
+
+**Status:** needs-triage
+
+**Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
+
+**Sources:** the [checklist](../../../docs/agents/refactoring.md#checklist); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work); the record of [Task 75](75-refactor-milestone-5.md)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Tickets:** decided by the survey.
+
+## Context
+
+Milestone 6 added the remaining languages, export and import of courses and the whole project before its release. Each Task was reviewed against its own change only, so nobody has yet compared the Tasks with each other.
+
+## Goal
+
+The code after milestone 6 is simpler than before it, every item of the checklist has an answer with evidence, and the product behaves exactly as the owner sees it in the acceptance.
+
+## Scope
+
+- **All code is read,** because this is the last refactoring before the release.
+- **Look first at** language profiles, where a new language should need one place (R14); the package of a course against the stored records, so that a rule is not written twice (R11); leftovers of six milestones (R19); documents for a stranger (R20); entry points and logs once more (R18).
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+
+## Business logic
+
+No rule of the product changes. [Behaviour stays](../../../docs/agents/refactoring.md#behaviour-stays) holds the limits, [what a finding is](../../../docs/agents/refactoring.md#what-a-finding-is) decides what becomes a ticket.
+
+## Data
+
+No record, file or format changes. The record of this Task is `.scratch/dsh-learn-roadmap-76/checklist.md`.
+
+## Contract
+
+This Task owns no operation.
+
+## Dependencies
+
+- Blocking: every Task of milestone 6; the checklist compares them.
+- Beside it: the [acceptance](69-accept-exchange-release.md). It closes after this Task, and code that a remark of the owner will change leaves the refactoring.
+- Consumers: every Task of the release builds on the simplified code.
+
+## Acceptance Criteria
+
+- [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
+- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
+- [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (R24, R25).
+
+## Testing
+
+- The existing tests prove that behaviour stayed. Code without one gets it before it is moved.
+- `pnpm run check` for every ticket; `pnpm run check:package` and the product check before the pull request.
+
+## Out of Scope
+
+New features, dependencies and settings; changes that only follow taste; remarks of the owner, which belong to the acceptance.

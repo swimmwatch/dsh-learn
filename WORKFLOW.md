@@ -86,11 +86,11 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 
 Decided by the owner on 2026-12-26. The [map](.scratch/dsh-learn-roadmap/map.md#order-of-work) has six milestones. Each ends with an acceptance Task, 64–69, in which the owner tries the product and gives his remarks. [Acceptance](docs/agents/acceptance.md) holds the steps, the stand and the form of the message.
 
-- **When:** the acceptance Task is ready as soon as every Task of its milestone is `resolved`. It is taken at once and alone; the Tasks of the next milestone are blocked by it.
-- **During the acceptance Dot carries out no work:** no Task, ticket, correction, refactoring or change of the plan, small Tasks included. It answers the owner, keeps the stand running and writes his remarks down.
+- **When:** the acceptance Task is ready as soon as every Task of its milestone is `resolved`. It is taken at once, together with the [refactoring Task](#route-refactoring-task) of the milestone and nothing else; the Tasks of the next milestone are blocked by it.
+- **During the acceptance Dot carries out one work only, the refactoring** (owner, 2026-12-26): no other Task, no correction and no change of the plan, small Tasks included. It answers the owner, keeps his stand on the build he was invited to and writes his remarks down.
 - **What the owner gets:** one message in Russian that says briefly what works now, where to go, what to look at and which steps to try, with the expected result of each.
 - **After his remarks** Dot sorts them into corrections, changes of later Tasks, new Tasks and points without a change. The owner confirms the list. Then Dot corrects, brings the later Tasks and their sources in line with the remarks, and shows only what changed.
-- **End:** only the owner's own «принято» resolves the Task and opens the next milestone. Silence never does.
+- **End:** the next milestone opens when the owner wrote «принято», his confirmed remarks are done, the refactoring is merged and the script passed again on that build. Silence is no acceptance.
 
 ## Size, evidence and designs
 
@@ -115,6 +115,10 @@ After every step of this route and after every ticket group of step 5, Dot sends
 **Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, the Session edits the technical design or writes the review (no skill) and commits it; then it runs the code-review skill command, whose reviewers are fresh subagents, with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
 **Acceptance Tasks** (64–69) follow [Acceptance](docs/agents/acceptance.md#steps) instead of this route.
+
+## Route: refactoring Task
+
+Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [checklist](docs/agents/refactoring.md#checklist), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and a choice of findings, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route.
 
 ## Route: small Task
 
