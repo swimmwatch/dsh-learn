@@ -44,7 +44,9 @@ export function createRecordWriter(
   return {
     read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
     requireCourseMutation(courseId: string) {
-      fence.requireMutation(courseId, inspectCourse(courseId))
+      const scope = inspectCourse(courseId)
+      fence.requireMutation(courseId, scope)
+      return scope
     },
     async write<T>(intent: Write<T>, replace?: Parameters<typeof preservation.requiredTime>[2]) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent

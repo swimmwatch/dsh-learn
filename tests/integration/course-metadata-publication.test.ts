@@ -129,6 +129,55 @@ test('publishes the deciding course after its change and keeps history on SQLite
   })
 })
 
+test('refuses a higher interrupted change across a number gap until numbered recovery', async ({
+  onTestFinished,
+}) => {
+  const open = await temporaryDatabase(onTestFinished)
+  const interrupted = changeRow(courseId, 3, 'Interrupted title')
+  const unrelated = changeRow(otherId, 4, 'Unrelated title')
+  await open(async (store) => {
+    await seed(store)
+    const changes = store.table('course_changes')
+    const notices: number[] = []
+    const queue = new CourseWriteQueue()
+    const service = new ChangeCourse(publication(store), queue, (_, number) => {
+      notices.push(number)
+    })
+    try {
+      await changes.put(`${courseId}/3`, interrupted)
+      await changes.put(`${otherId}/4`, unrelated)
+      await expect(service.rename(rename)).resolves.toEqual({ kind: 'interrupted-number' })
+      expect(store.table('courses').get(courseId)).toEqual(before)
+      expect(changes.get(`${courseId}/2`)).toBeUndefined()
+      expect(changes.get(`${courseId}/3`)).toEqual(interrupted)
+      expect(notices).toEqual([])
+
+      await changes.put(`${courseId}/03`, interrupted)
+      await expect(service.rename(rename)).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'not-open' },
+      })
+      expect(changes.get(`${courseId}/03`)).toEqual(interrupted)
+      expect(notices).toEqual([])
+      await changes.delete(`${courseId}/03`)
+
+      await expect(recoverCourseChanges(store, generation, courseId)).resolves.toBe(true)
+      await expect(service.rename(rename)).resolves.toEqual({ kind: 'confirmed', changeNumber: 2 })
+      expect(notices).toEqual([2])
+    } finally {
+      await queue.dispose()
+    }
+  })
+  await open((store) => {
+    const changes = store.table('course_changes')
+    expect(store.table('courses').get(courseId)).toEqual(courseRow(courseId, 'Topology', 2))
+    expect(changes.get(`${courseId}/1`)).toEqual(prior)
+    expect(changes.get(`${courseId}/2`)).toEqual(changeRow(courseId, 2, 'Topology'))
+    expect(changes.get(`${courseId}/3`)).toBeUndefined()
+    expect(changes.get(`${otherId}/4`)).toEqual(unrelated)
+    expect(store.table('courses').get(otherId)).toEqual(other)
+  })
+})
+
 test('refuses stale and interrupted renames and reuses a number only after recovery', async ({
   onTestFinished,
 }) => {

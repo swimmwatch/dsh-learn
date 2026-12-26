@@ -10,6 +10,9 @@ type Report = Parameters<typeof createRecordReader>[3]
 const ownerFromKey = (table: 'plan_versions' | 'course_changes', key: string) =>
   isNativeRowKey(nativeDomain.tables, table, key) ? key.split('/', 1)[0] : undefined
 
+export const courseChangeNumberFromKey = (key: string) =>
+  ownerFromKey('course_changes', key) === undefined ? NaN : Number(key.split('/')[1])
+
 /**
  * @param store The open Learn domain.
  * @param report The sink for classified plan versions.

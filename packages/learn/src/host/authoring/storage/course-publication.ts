@@ -1,18 +1,11 @@
-import { parseCourseRecord } from '../../library/index.ts'
-import { nativeDomain } from '../../storage/native-domain.ts'
+import { courseRecordContract } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
-import { recordId } from '../../storage/record-formats.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
-import { changeKey, renameChange } from './course-rename-records.ts'
-
-const contract = {
-  version: nativeDomain.tables.courses.recordVersion,
-  parse: parseCourseRecord,
-  ownerOf: (course: { courseId: string }) => course.courseId,
-}
+import { courseChangeNumberFromKey } from './course-inventory.ts'
+import { renameChange } from './course-rename-records.ts'
 
 /**
  * @param writer The guarded writer for this store opening.
@@ -28,10 +21,10 @@ export function createCoursePublication(
   return {
     available,
     read(courseId) {
-      if (!recordId.safeParse(courseId).success) return
+      if (!courseRecordContract.ownerFromKey(courseId)) return
       const raw = writer.read('courses', courseId)
       if (raw === undefined) return
-      const record = classifyRecord(courseId, raw, contract)
+      const record = classifyRecord(courseId, raw, courseRecordContract)
       if (record.kind !== 'readable') throw dependentRecordError('course', courseId, record)
       const course = record.data
       return {
@@ -43,11 +36,11 @@ export function createCoursePublication(
             key: courseId,
             courseId,
             value: {
-              v: contract.version,
+              v: courseRecordContract.version,
               owner: courseId,
               data: { ...course, title, changeNumber: number },
             },
-            contract,
+            contract: courseRecordContract,
             signal,
           })
         },
@@ -59,8 +52,10 @@ export function createCoursePublication(
       return true
     },
     freeNumber(courseId, number) {
-      // Leave interrupted rows to numbered recovery; never overwrite a pending publication.
-      return writer.read('course_changes', changeKey(courseId, number)) === undefined
+      const scope = writer.requireCourseMutation(courseId)
+      const changes = scope?.find(({ table }) => table === 'course_changes')
+      // Leave all out-of-force numbers to numbered recovery, including beyond a gap.
+      return changes?.records.every(([key]) => courseChangeNumberFromKey(key) < number) === true
     },
     writeChange(input, number, signal) {
       return writer.write({ ...renameChange(input, number), signal })
