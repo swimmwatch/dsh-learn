@@ -2,6 +2,10 @@ export class CourseWriteQueue {
   readonly #tails = new Map<string, Promise<void>>()
   readonly #lifetime = new AbortController()
 
+  get signal(): AbortSignal {
+    return this.#lifetime.signal
+  }
+
   /**
    * @param courseId The course exclusively owned during the operation.
    * @param operation The admitted work, with request and disposal cancellation combined.

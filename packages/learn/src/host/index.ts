@@ -2,12 +2,12 @@ import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
 import { bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
-import { recoverCourseChanges } from './authoring/storage/recover-course-changes.ts'
-import { bindCourseRecords, listStoredCourseIds } from './library/index.ts'
+import { publishCourseContent } from './authoring/service/publish-course-content.ts'
+import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
+import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
-import { activatePrivateStore } from './storage/private-store.ts'
+import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
-import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
@@ -18,28 +18,23 @@ class DshLearnService extends TypertRemoteService {
   }
 }
 
-type ReadingInputs = Parameters<typeof createReading>
-
-function assembleStore(
-  store: Parameters<typeof recoverCourseChanges>[0],
-  generation: ReadingInputs[1],
-  logger: ReadingInputs[2],
-) {
+const assembleStore: Assemble = (store, generation, logger, { directory, queue }) => {
+  const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
+    bindCourseRecords(store, diagnose),
+    bindPlanVersions(store, diagnose),
+    ...bindReadingCourseRecords(store, diagnose),
+    bindCourseChanges(store, diagnose),
+  ]
+  const authored = bindAuthoredPublication(store, generation, directory, snapshots)
   return {
-    steps: {
-      2: {
-        courses: () => listStoredCourseIds(store),
-        recover: (id: string) => recoverCourseChanges(store, generation, id),
-      },
-    },
-    service(eligibility: CourseChangeEligibility) {
-      const reading = createReading(store, generation, logger, (diagnose) => [
-        bindCourseRecords(store, diagnose),
-        bindPlanVersions(store, diagnose),
-        ...bindReadingCourseRecords(store, diagnose),
-        bindCourseChanges(store, diagnose),
-      ])
-      return Object.assign(reading, eligibility)
+    steps: authored.steps,
+    service(eligibility) {
+      const reading = createReading(store, generation, logger, snapshots)
+      const { admission, commit } = authored.ready(eligibility, () => !queue.signal.aborted)
+      const publish = publishCourseContent(admission, queue, commit, (_id, changeNumber) => {
+        logger.info('Course publication confirmed %o', { changeNumber })
+      })
+      return Object.assign(reading, eligibility, { publishCourseContent: publish })
     },
   }
 }

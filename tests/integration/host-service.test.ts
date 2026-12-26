@@ -23,7 +23,7 @@ import {
 } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
@@ -31,9 +31,11 @@ import * as domain from '@deepseek-ai/dsh-storage-domain'
 import type { TypertClientContextAdapter } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
+import type { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
 import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { bindCourseFilePlacement } from '../../packages/learn/src/host/storage/course-file-placement.ts'
 import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
@@ -41,7 +43,10 @@ import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { readCourseFile } from '../../packages/learn/src/host/storage/read-course-file.ts'
-import { classifyRecord } from '../../packages/learn/src/host/storage/record-envelope.ts'
+import {
+  classifyRecord,
+  envelopeSchema,
+} from '../../packages/learn/src/host/storage/record-envelope.ts'
 import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import type { CourseChangeEligibility } from '../../packages/learn/src/host/storage/startup-recovery.ts'
@@ -417,12 +422,142 @@ async function reopenDamagedInventory(
   }
 }
 
+const authoredRequest: Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]['input'] = {
+  courseId,
+  lessonId: stepId,
+  stepId,
+  text: '🔭'.repeat(2001),
+  createdAt: value.openedAt,
+  plan: {
+    modules: [
+      {
+        moduleId: stepId,
+        title: 'Geometry',
+        learnerActions: [],
+        topics: [],
+        prerequisites: [],
+        sources: [],
+        fromModelKnowledge: true,
+        expectedPractice: '',
+        workload: { minHours: 0, maxHours: 0 },
+        weightPercent: 100,
+        maxPoints: 1,
+        execution: { required: false, languages: [] },
+      },
+    ],
+    rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+    materials: [],
+    courseTexts: { title: 'Geometry II', shortDescription: null, description: null },
+    summary: null,
+    limitations: [],
+    coverage: [],
+    withoutFullBase: false,
+  },
+  preferences: {
+    language: 'en',
+    detail: null,
+    readingLanguages: [],
+    exampleContext: null,
+    formatLimits: null,
+  },
+  basis: { kind: 'confirmation', confirmationId: otherCourse, proposalId: stepId },
+}
+
+async function exerciseNativePublication(
+  ctx: Context,
+  path: string,
+  dispose: () => Promise<void>,
+  enabled?: boolean,
+) {
+  if (!enabled) return
+  type Publish = (input: typeof authoredRequest) => Promise<unknown>
+  const service = ctx.get('dshLearnPrivateStore') as { publishCourseContent: Publish }
+  expect(service.publishCourseContent).toBeTypeOf('function')
+  const courses = ctx.storageDomain.get('dsh_learn')?.table('courses')
+  assert.ok(courses)
+  const entered = Promise.withResolvers<undefined>()
+  const resume = Promise.withResolvers<undefined>()
+  const put = courses.put.bind(courses)
+  vi.spyOn(courses, 'put').mockImplementationOnce(async (...args) => {
+    await put(...args)
+    entered.resolve(undefined)
+    await resume.promise
+  })
+  const published = service.publishCourseContent(authoredRequest)
+  try {
+    await Promise.race([
+      entered.promise,
+      published.then(() => assert.fail('Publication settled before the deciding acknowledgement')),
+    ])
+    const unloading = dispose()
+    await vi.waitFor(() => {
+      expect(readGate(ctx)).toBeUndefined()
+    })
+    expect(await releaseProbe(path)).toBe('contended')
+    resume.resolve(undefined)
+    await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+    await unloading
+    await expect(service.publishCourseContent(authoredRequest)).resolves.toEqual({
+      kind: 'unavailable',
+    })
+  } finally {
+    resume.resolve(undefined)
+  }
+  await withNativeStore(path, async (facility) => {
+    const reopened = await facility.open(nativeDomain)
+    await expectReopenedPublication(reopened, path)
+    await reopened.close()
+  })
+}
+
+async function expectReopenedPublication(store: OpenStore, path: string) {
+  const current = [{ moduleId: stepId, compositionNumber: 1 }]
+  expect(store.table('courses').get(courseId)).toMatchObject({
+    data: {
+      state: 'active',
+      title: 'Geometry II',
+      currentPlanVersion: 1,
+      currentCompositions: current,
+      changeNumber: 1,
+      preferences: authoredRequest.preferences,
+      rules: authoredRequest.plan.rules,
+    },
+  })
+  expect(store.table('course_changes').get(`${courseId}/1`)).toMatchObject({
+    data: { changeNumber: 1, planVersion: 1, compositions: current, basis: authoredRequest.basis },
+  })
+  expect(store.table('plan_versions').get(`${courseId}/1`)).toEqual({
+    v: 1,
+    owner: courseId,
+    data: { ...authoredRequest.plan, courseId, planVersion: 1, createdAt: value.openedAt },
+  })
+  expect(store.table('compositions').get(`${stepOwner}/1`)).toMatchObject({
+    data: {
+      compositionNumber: 1,
+      planVersion: 1,
+      lessons: [{ lessonId: stepId, steps: [{ stepId, stepVersion: 1, presentationRevision: 0 }] }],
+    },
+  })
+  const key = `${stepOwner}/1/0`
+  const raw = envelopeSchema.parse(store.table('step_contents').get(key))
+  const block = parseStepContentRecord(key, raw.data)?.blocks[0]
+  assert.ok(block?.kind === 'text' && block.text.kind === 'file')
+  const fileKey = `${courseId}/${block.text.fileId}`
+  const fileRow = envelopeSchema.parse(store.table('course_files').get(fileKey))
+  const file = parseCourseFileRecord(fileKey, fileRow.data)
+  assert.ok(file)
+  expect(
+    await readFile(join(dirname(path), 'course-files', courseId, file.relativePath), 'utf8'),
+  ).toBe(authoredRequest.text)
+}
+
 test.each<{
   built: boolean
   incompatible: boolean
   stop?: string | undefined
   stamp?: StampFixture
   numbered?: 'confirmed' | 'refused'
+  publication?: boolean
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -440,9 +575,10 @@ test.each<{
   { built: false, incompatible: false, numbered: 'confirmed' },
   { built: false, incompatible: false, numbered: 'refused' },
   { built: false, incompatible: false, numbered: 'confirmed', stop: 'recovery' },
+  { built: true, incompatible: false, numbered: 'confirmed', publication: true },
 ])(
-  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered)',
-  async ({ built, incompatible, stop, stamp, numbered }) => {
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication)',
+  async ({ built, incompatible, stop, stamp, numbered, publication }) => {
     const { Context, host } = await loadHost()
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
@@ -574,6 +710,7 @@ test.each<{
           expect(reading.canChangeCourse(otherCourse)).toBe(true)
         } else await exerciseReading(ctx, openedTables, built, stamp)
       }
+      await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication)
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
