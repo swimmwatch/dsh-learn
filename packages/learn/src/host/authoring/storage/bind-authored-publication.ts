@@ -1,5 +1,6 @@
 import { listStoredCourseIds } from '../../library/index.ts'
 import {
+  bindAuthoredModuleReadback,
   createAuthoredStepContent,
   type createReading,
   createStoredText,
@@ -10,6 +11,7 @@ import { createAuthoredCoursePublication } from './authored-course-publication.t
 import { checkAuthoredCourse } from './check-authored-course.ts'
 import { createCommitAuthoredCourse } from './commit-authored-course.ts'
 import { createCoursePublication } from './course-publication.ts'
+import { bindAuthoredCourseReadback } from './read-authored-course.ts'
 import { recoverCourseChanges } from './recover-course-changes.ts'
 
 /**
@@ -38,6 +40,7 @@ export function bindAuthoredPublication(
     ): {
       admission: ReturnType<typeof checkAuthoredCourse>
       commit: ReturnType<typeof createCommitAuthoredCourse>
+      readAuthoredCourse: ReturnType<typeof bindAuthoredCourseReadback>
     } {
       const writer = createRecordWriter(store, createGenerationFence(generation), (courseId) =>
         snapshots(() => {}).map((reader) => reader.course(courseId)),
@@ -46,9 +49,16 @@ export function bindAuthoredPublication(
       const steps = createAuthoredStepContent(writer, files)
       const prepare = createAuthoredCoursePublication(writer, files, steps)
       const gate = createCoursePublication(writer, eligibility, available)
+      const admission = checkAuthoredCourse(writer, gate, prepare)
+      const readModule = bindAuthoredModuleReadback(writer.read, (...args) => files.read(...args))
       return {
-        admission: checkAuthoredCourse(writer, gate, prepare),
+        admission,
         commit: createCommitAuthoredCourse(writer),
+        readAuthoredCourse: bindAuthoredCourseReadback(
+          (id) => admission.read(id),
+          writer.read,
+          readModule,
+        ),
       }
     },
   }

@@ -1,5 +1,5 @@
 import type { EntityKind } from '../types.ts'
-import type { UnreadableRecord } from './record-envelope.ts'
+import { classifyRecord, type RecordContract, type UnreadableRecord } from './record-envelope.ts'
 import { StoreError } from './store-error.ts'
 
 export const newerRecordAdvice = (version?: string) =>
@@ -31,4 +31,30 @@ export function dependentRecordError(
     },
     damaged ? 'Запись повреждена.' : newerRecordAdvice(requiredVersion?.(record.version)),
   )
+}
+
+/**
+ * @param entity The dependent entity kind.
+ * @param key Its authoritative row key.
+ * @returns A typed content failure for an inconsistent record.
+ */
+export const mismatchedRecord = (entity: EntityKind, key: string) =>
+  dependentRecordError(entity, key, { kind: 'unreadable', owner: null, problem: 'damaged' })
+
+/**
+ * @param entity The kind of the required row.
+ * @param key The exact key from the authoritative pointer.
+ * @param raw The acknowledged value, if one occupies that key.
+ * @param contract The owning feature's validation for that row.
+ * @returns The decoded row, never an empty result for a broken pointer.
+ */
+export function requireDependentRecord<T>(
+  entity: EntityKind,
+  key: string,
+  raw: unknown,
+  contract: RecordContract<NoInfer<T>> & Pick<RecordContract<T>, 'parse'>,
+): T {
+  const record = classifyRecord<T>(key, raw, contract)
+  if (record.kind !== 'readable') throw dependentRecordError(entity, key, record)
+  return record.data
 }

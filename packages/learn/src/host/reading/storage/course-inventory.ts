@@ -21,7 +21,12 @@ type CourseOwned = { courseId: string; stepId?: string }
  * @param table The native Reading table.
  * @returns The shared read and write validation for rows of that table.
  */
-export function courseContract(table: CourseTable) {
+export function courseContract<T extends CourseTable>(
+  table: T,
+): Pick<RecordContract<CourseOwned>, 'version' | 'ownerOf'> & {
+  parse: (typeof courseParsers)[T]
+  ownerFromKey(key: string): string | undefined
+} {
   return {
     version: nativeDomain.tables[table].recordVersion,
     parse: courseParsers[table],
@@ -31,7 +36,7 @@ export function courseContract(table: CourseTable) {
         return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
       return undefined
     },
-  } satisfies RecordContract<CourseOwned>
+  }
 }
 
 /**

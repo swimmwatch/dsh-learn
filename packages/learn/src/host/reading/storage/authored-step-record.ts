@@ -10,6 +10,13 @@ export interface AuthoredText {
 }
 
 /**
+ * @param text The complete authored text.
+ * @returns Its persisted step checksum.
+ */
+export const authoredTextChecksum = (text: string) =>
+  `sha256:${createHash('sha256').update(text).digest('hex')}`
+
+/**
  * @param input The authored text identity and its storage reference.
  * @param stepVersion The next occupied-key-derived step version.
  * @param full The verified full text behind the reference.
@@ -17,7 +24,6 @@ export interface AuthoredText {
  */
 export function authoredStepRecord(input: AuthoredText, stepVersion: number, full: string) {
   const { courseId, stepId, text, createdAt } = input
-  const checksum = `sha256:${createHash('sha256').update(full).digest('hex')}`
   const block = { blockId: 'body', kind: 'text', modelSupplement: false, sources: [], text }
   const origin = {
     origin: 'created',
@@ -36,7 +42,7 @@ export function authoredStepRecord(input: AuthoredText, stepVersion: number, ful
     video: null,
     exercise: null,
     origin,
-    checksum,
+    checksum: authoredTextChecksum(full),
     createdAt,
   }
 }
