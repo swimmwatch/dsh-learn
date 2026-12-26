@@ -4,6 +4,7 @@ import { PassThrough } from 'node:stream'
 import { expect, test, vi } from 'vitest'
 
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
+import { CHECK_COMMAND } from '../../../packages/learn/src/host/practice/service/runner/deadline-target.ts'
 import { dockerCheckCleanup } from '../../../packages/learn/src/host/practice/service/runner/docker-check-cleanup.ts'
 import { dockerCheckCreate } from '../../../packages/learn/src/host/practice/service/runner/docker-check-create.ts'
 import { dockerCheckStart } from '../../../packages/learn/src/host/practice/service/runner/docker-check-streams.ts'
@@ -102,6 +103,40 @@ test('stops and removes only the exact owned check without replacing its result 
   expect(onInactive).toHaveBeenCalledWith(undefined, true)
   expect(steps).toHaveLength(0)
 })
+
+test.each([0, 143, 137])(
+  'ordinary native stop confirms inactivity, not causality (exit %d)',
+  async (exitCode) => {
+    const command = [
+      '/bin/sh',
+      ['-c', CHECK_COMMAND, 'check', 'sh', '/opt/test-runner/bin/run.sh', 'probe'],
+    ]
+    const before = observation({
+      status: 'running',
+      running: true,
+      exitCode: 0,
+      stopEvidence: [...command, '0001-01-01T00:00:00Z'],
+    })
+    const after = observation({ exitCode, stopEvidence: [...command, '2026-01-01T00:00:00.016Z'] })
+    const { clean, onInactive, steps } = substitute(
+      [list, listed],
+      [inspect, before],
+      [list, listed],
+      [inspect, before],
+      [stop, ''],
+      [inspect, after],
+      [list, listed],
+      [inspect, after],
+      [remove, ''],
+      [list, ''],
+    )
+    await atStopTime(async () =>
+      expect(clean()).resolves.toEqual({ outcome: 'report', failures: [] }),
+    )
+    expect(onInactive).toHaveBeenCalledExactlyOnceWith(undefined, true)
+    expect(steps).toHaveLength(0)
+  },
+)
 
 test.each([
   [137, journal(term, kill, die, stopped)],
