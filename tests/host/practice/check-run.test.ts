@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 
 import { classifyRunnerEvidence } from '../../../packages/learn/src/host/practice/model/runner-outcome.ts'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
+import { containerSettings } from '../../../packages/learn/src/host/practice/service/runner/container-settings.ts'
 import { dockerCheckCleanup } from '../../../packages/learn/src/host/practice/service/runner/docker-check-cleanup.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 
@@ -60,6 +61,92 @@ it.each(['/probe.py', '../probe.py', 'dir\\probe.py'])('rejects file path %s', a
 })
 
 const passed = { kind: 'report', report: { version: 3, status: 'pass', message: null, tests: [] } }
+
+it.each([
+  {
+    language: 'go',
+    solutionPath: 'probe.go',
+    interpreter: 'sh',
+    user: '1000:1000',
+    timeMs: 20_000,
+    memory: 1_073_741_824,
+    reportBytes: 1_048_576,
+    outputSize: 67_108_864,
+    tmpMode: 'mode=1777,exec',
+    extraEnv: '--env=GOCACHE=/home/appuser/.cache/go-build --env=GODEBUG=goindex=0',
+    pin: 'sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565',
+  },
+  {
+    language: 'python',
+    solutionPath: 'probe.py',
+    interpreter: 'sh',
+    user: '65534:65534',
+    timeMs: 15_000,
+    memory: 536_870_912,
+    reportBytes: 2_048,
+    outputSize: 67_108_864,
+    tmpMode: 'mode=1777',
+    extraEnv: '',
+    pin: 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
+  },
+  {
+    language: 'typescript',
+    solutionPath: 'probe.ts',
+    interpreter: 'bash',
+    user: '65534:65534',
+    timeMs: 40_000,
+    memory: 1_073_741_824,
+    reportBytes: 8_192,
+    outputSize: 402_653_184,
+    tmpMode: 'mode=1777',
+    extraEnv: ['--env=NODE_OPTIONS', '--max-old-space-size=4096'].join('='),
+    pin: 'sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4',
+  },
+] as const)('sends the complete restricted create request for $language', async (profile) => {
+  const { language, solutionPath, user, timeMs, memory, reportBytes, outputSize, tmpMode } = profile
+  const { driver, runner } = fixture((_container, started, io) => {
+    started()
+    io.stdout(Buffer.from(`\n${report.padEnd(reportBytes)}`))
+    io.stderr(exactOutput)
+    io.exited()
+    return Promise.resolve(exited)
+  })
+  const files = [{ path: solutionPath, contentBase64: '' }]
+  expect(await runner.run({ ...request, language, solutionPath, files })).toMatchObject({
+    outcome: { ...passed, environmentOutput, outputTruncated: false },
+    failures: [],
+  })
+  const flags = `create --pull=never --platform=linux/amd64 --user=${user}
+        --network=none --ipc=none --ulimit=msgqueue=0:0 --cap-drop=ALL
+        --security-opt=no-new-privileges --read-only --log-driver=none --no-healthcheck
+        --stop-timeout=0 --memory=${String(memory)} --memory-swap=${String(memory)}
+        --cpus=1 --pids-limit=256 --tmpfs=/solution:rw,size=16777216,nr_inodes=1000,mode=1777
+        --tmpfs=/output:rw,size=${String(outputSize)},nr_inodes=20000,mode=1777
+        --tmpfs=/tmp:rw,size=536870912,nr_inodes=20000,${tmpMode} --env=HOME=/tmp ${profile.extraEnv}
+        --label=dsh-learn.installation=i1 --label=dsh-learn.run=r1`.split(/\s+/u)
+  const image = `exercism/${language}-test-runner@${profile.pin}`
+  expect(containerSettings(language, owned.installationId, owned.runId, {})).toEqual({
+    timeMs,
+    streams: { outputBytes: 32_768, reportBytes },
+    args: [...flags, '--entrypoint=/bin/true', image],
+  })
+  const wrapper = `tar -x -f - -C /solution || exit 90
+ "$@" /solution/ /output/ >&2
+ report=/output/results.json; if [ -f "$report" ]; then printf '%s' '\n'; cat "$report"; fi`
+  expect(driver.create).toHaveBeenCalledExactlyOnceWith([
+    ...flags,
+    '--interactive',
+    '--entrypoint=/bin/sh',
+    image,
+    '-c',
+    wrapper,
+    'check',
+    profile.interpreter,
+    '/opt/test-runner/bin/run.sh',
+    'probe',
+  ])
+})
+
 it.each([
   ['exact bounds', { ...passed, error: null, environmentOutput, outputTruncated: false }],
   ['output overflow', { kind: 'report', outputTruncated: true, environmentOutput }],
@@ -123,32 +210,9 @@ it.each([
       outcome: { ...outcome, stdout: '', stderr: environmentOutput, outputTruncated: false },
       failures: [],
     })
-  const pin = 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5'
-  expect(driver.create).toHaveBeenCalledExactlyOnceWith(
-    expect.arrayContaining([
-      '--pull=never',
-      '--network=none',
-      '--ipc=none',
-      '--cap-drop=ALL',
-      '--security-opt=no-new-privileges',
-      '--read-only',
-      '--log-driver=none',
-      '--label=dsh-learn.installation=i1',
-      '--label=dsh-learn.run=r1',
-    ]),
-  )
+  expect(driver.create).toHaveBeenCalledTimes(1)
   const [call] = driver.create.mock.calls
-  expect(call?.[0].slice(-9)).toEqual([
-    '--interactive',
-    '--entrypoint=/bin/sh',
-    `exercism/python-test-runner@${pin}`,
-    '-c',
-    expect.any(String),
-    timeControl ? 'profile-time:r1' : 'check',
-    'sh',
-    '/opt/test-runner/bin/run.sh',
-    'probe',
-  ])
+  expect(call?.[0].at(-4)).toBe(timeControl ? 'profile-time:r1' : 'check')
   if (!timeControl && scenario.endsWith('deadline'))
     expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned, expect.any(Function))
   else expect(driver.stop).toHaveBeenCalledExactlyOnceWith(owned)
