@@ -68,6 +68,27 @@ This Task owns no operation and changes no public or internal application contra
 
 UI soft wrapping, replacing Prettier, blanket reformatting, mechanical extraction of every subexpression, artificial splits, unrelated refactoring, changes to GPT Assistant and implementation of other roadmap Tasks.
 
+## Preparation
+
+### Facts from the project
+
+- [Task 05](05-course-library.md#05-see-the-course-library-in-the-panel) is `resolved` on the claim base (`05-course-library.md:9`). Task 77 changes tooling and source readability, not product behaviour, data or contracts (Scope through Contract above).
+- [Design package](../../design-remaining-2084/coding-agent-current/README.md#что-читать), lines 7–13, identifies the inputs for screen work. [Screen groups and components](../screens.md#screen-groups), lines 14–62, assign none to Task 77, consistent with `Designs: none` above. There are no applicable snapshots, `DESIGN.md` components or [PRD §11 scenarios](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части) (lines 425–458). The [glossary](../../../GLOSSARY.md#language) and [technical design](../../dsh-learn/technical-design.md#1-принятое-направление-и-границы) cover product concepts and contracts, not source expression style.
+- [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style), lines 96–109, already calls for naming complex expressions without changing evaluation order, count or lifetime, and requires the matching [checklist item C17](../../../docs/agents/refactoring-checklist.md#c-objects-functions-and-names) to change in the same commit as the rule. [Architecture](../../../docs/ARCHITECTURE.md#code-rules-and-enforcement), lines 125–129, treats 300–400 lines as a responsibility review prompt, not a gate. [Linting](../../../docs/LINTING.md#tool-configuration), lines 40–56, keeps exclusions narrow and already uses virtual source regressions.
+- [`package.json`](../../../package.json#L12-L26) runs ESLint in `lint` and lint in `check`; lines 49 and 67 pin ESLint and `typescript-eslint`. [`eslint.config.js`](../../../eslint.config.js#L87-L147) holds the global ignores, existing TypeScript lint configuration and the source-only `learn/import-boundaries` registration. The [local rule](../../../eslint.import-boundaries.js#L152-L175) reports syntax findings. The [lint regression suite](../../../tests/tooling/lint-config.test.ts#L10-L22) uses virtual paths without type services and already checks maintained paths and exclusions (lines 494–518). The import rule's registration scope alone would not cover scripts and tests.
+- Dot's handoff from the unpublished GPT Assistant changes confirms the distinction between meaningful stages (retrieve, parse, validate, normalize, use) and formatting. The reference is guidance, not independently verified at the cited HEAD, not a dependency, and not a rule or test to copy.
+
+### Decided by Dot
+
+- Keep the general readability rule in [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style) with its matching checklist item; describe the narrower detectable subset in [Linting](../../../docs/LINTING.md#tool-configuration). This keeps a review judgment separate from the mechanical rule, without turning wrapping, file length, or every inline builder into a violation.
+- Reuse the local rule and virtual-path test pattern in the existing lint pipeline. Cover authored Host, Client and shared TS/TSX, tests, scripts and authored JS without enlarging the exclusions. No new parser, standalone pipeline, autofix or blanket exceptions: the agreed AST shape is sufficient. Standalone guards, plain dotted paths and terminal single lookups remain allowed; no blanket exemption for builder-looking names inside a compound operand. Unwrap negation and optional chaining for classification; do not enter a deferred callback body as part of its enclosing operand.
+- Refactor only reported expressions and preserve the original operand value as well as short-circuiting, order, count, null handling, cancellation and lifetime. Keep extraction inside its original guard or callback as needed. For affected paths, use the existing regression seam: `0 && accepts(read())` returns `0` with no read; `'cached' || accepts(read())` returns `'cached'` with no read; a taken path reads then validates once. Test the project's diagnostic, scope and changed behaviour, not the parser or runtime.
+- No glossary or ADR edit: no product term changes and no hard-to-reverse architectural choice is being made. No browser, product check or lasting stand for behaviour-preserving tooling; the required local gates remain in force for the later route.
+
+### Owner answers
+
+- None needed for preparation. The handoff resolves the reference; no material owner decision or missing design blocks the next step.
+
 ## Comments
 
 - 2026-12-26 — Claimed on `task-dsh-learn-roadmap-77` from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5`.
