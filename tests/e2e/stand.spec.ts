@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { spawnSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -184,6 +185,22 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
   })
 
   const panel = page.locator(panelSelector)
+  if (process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1') {
+    await test.step('Confirm one sample change while the placeholder remains open', async () => {
+      const result = spawnSync('pnpm', ['run', 'stand', 'change-sample'], {
+        cwd: resolve('.'),
+        encoding: 'utf8',
+      })
+      expect(result.status).toBe(0)
+      expect(
+        [
+          'Sample course changed.',
+          'Sample course was already changed; no write dispatched.',
+        ].includes(result.stdout.trim()),
+      ).toBe(true)
+      await expect(panel.getByRole('heading', { name: 'DSH Learn' })).toBeVisible()
+    })
+  }
   await page.addScriptTag({ content: axe.source })
   let light: string | undefined
   for (const scheme of ['light', 'dark'] as const) {
