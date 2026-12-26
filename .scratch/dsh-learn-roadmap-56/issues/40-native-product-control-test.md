@@ -1,6 +1,6 @@
 # 40: Exercise shipped runner controls through native IPC in a product test
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Scope:** Task 56 step 6 only. This is a test-only plan, not a new board task, production launcher, or decision on [D6](39-ordinary-deadline-evidence.md). Base: retained unmerged `3c64c70239264038722753fcc8f01830072859c1`.
 
@@ -40,3 +40,5 @@
 - Native `remove-all` coexistence passed once on `fa69599fcf5e570d9918aef42d511a4fe84bd631` with an unpublished one-path test-only diff (+145/−3, binary diff SHA-256 `4d3acb59964bfcad58467fc90b44c0c5db7da1c21ecfcbff0c4a4a0dcbab22ee`). On the same approved Docker 29.1.3 Linux x86_64 Engine, two independently marked inert containers were created on the same cached Go digest without starting them or pulling. Typed removal returned `finished`, no reason and no controls; it removed only the current installation's container. The separately marked fixture remained `created`; exact nonforced cleanup then restored the starting container, image and volume inventories (0/3/0). Native result: 1 passed, 11 skipped, exit 0. No separate image was created, mutated or tested. The diff stays local as evidence, not shipped code.
 - The substituted native-IPC installation suite (`tests/integration/practice/runner-install-profile.test.ts`, 35/35) confirms a named unmet restriction stops controls and further pulls. This is not a deliberately failed physical restriction. Full offline check of the evidence diff passed: 1248 main tests, 31 offline helpers, 1725/1725 branches, four native skips, exit 0.
 - Not established: directly measured cached Go file age (the ordinary tar path supplies zero mtime and the fixed correct Go control passed, but no in-container age was recorded); physical ordinary D6 (the fixed time control is not equivalent); coexistence with a separate foreign image; real interrupted layer transfer and reuse. The existing IPC has no single-check operation; install always pulls and verify does not run controls. Keep the existing offline stop/download-path and foreign-ownership assertions as substitutes, not physical passes. No additional pull, cache manipulation, production weakening or new driver was used. Step 6 remains open for direct assessment of these gaps.
+
+- Resolved on the [owner-approved scope](../../dsh-learn-roadmap/issues/56-closed-container.md#comments) at 09:35 UTC. Existing product evidence was accepted; the unperformed observations above remain unperformed. The identical opt-in removal test was retained at `a37dcb1a8e0f35d8995b50be08f563815fa59870`; full offline check passed (1248 main tests, 31 stand tests, 1725/1725 branches, four native skips). No repeat of the native run or new production code.
