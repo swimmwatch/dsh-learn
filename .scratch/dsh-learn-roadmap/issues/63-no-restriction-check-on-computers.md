@@ -64,10 +64,10 @@ This Task owns no operation. It changes the internal contract of the execution s
 
 ## Acceptance Criteria
 
-- [ ] An installation of the first language goes from the download to its six control runs; no container is started to test a restriction.
-- [ ] Another version of Docker changes neither the status nor the availability of a ready language and starts nothing.
-- [ ] A test of our own code fails when any option of the container table is missing from the create command, for all three languages.
-- [ ] The source, the package and the contracts no longer contain the proof, its probe programs, `verify`, `verifying-isolation` or `isolationVerifiedAt`; Tasks 31, 33, 35, 37 and 62 no longer ask for them.
+- [x] An installation of the first language goes from the download to its six control runs; no container is started to test a restriction.
+- [x] Another version of Docker changes neither the status nor the availability of a ready language and starts nothing.
+- [x] A test of our own code fails when any option of the container table is missing from the create command, for all three languages.
+- [x] The source, the package and the contracts no longer contain the proof, its probe programs, `verify`, `verifying-isolation` or `isolationVerifiedAt`; Tasks 31, 33, 35, 37 and 62 no longer ask for them.
 - [ ] One existing run with real Docker installs a language, reaches `ready` and removes its own containers.
 
 ## Testing
@@ -100,6 +100,14 @@ Weaker restrictions, another container runtime, the control runs of a language, 
 ### Owner answers
 
 - 2026-12-26 UTC — Remove only the product's local Docker restriction self-check, including on an Engine version change. Keep every restriction and create option, the six controls, ENV-34, outcome and cleanup, LIMIT-13 evidence and the closed LIMIT-18 gate until Task 33. Use one existing native product case with one language later; do not retest Docker. See [Context](#context), lines 21–25, and [Testing](#testing), lines 73–77. No new owner decision is needed for preparation.
+
+## Product check
+
+- **Native Python — unconfirmed at `9b9d140`.** The owner authorized one run of [“qualifies the shipped controls with Python as the first native profile”](../../../tests/integration/practice/runner-native-product.test.ts#L442-L499). The expected path is typed `install-profile` from `downloading` to `control-runs`, six expected outcomes (`correct`, `wrong`, `compile-error`, `runtime-error`, `time-limit`, `memory-limit`), typed `ready` with `verifiedAt`, and exact owned cleanup. The executor failed with `PI_AI_ERROR` and could not recover the job ID, stdout, stderr or exit status. Test execution, outcomes, readiness and cleanup cannot be confirmed. No repeat was attempted; recover the original evidence or obtain an explicit decision before another launch.
+- **Archive and offline evidence.** `pnpm run check:package` at `225bac2` exited 0; only Markdown differs through `9b9d140`. Inspection of the retained allowlisted build files and runner source found no retired proof markers; no archive was rebuilt. The exact create arguments for all three base languages, the version-only status read, typed changes and recovery remain covered by [ticket 01](../../dsh-learn-roadmap-63/issues/01-qualify-without-self-check.md#ticket-self-check). Evidence: `.local/task-runs/dsh-learn-roadmap-63/`, prefixes `group-2-package` and `step6-packed-identity`.
+- **Disposable stand/panel not applicable.** The execution server is not wired into the packed Host or Web entries; this change adds no panel, chat, mounting or model behavior. Port 43182 was not used. No learner submission, trial run, other native language or Docker restriction matrix was run as part of this step.
+
+**What the owner can try:** Nothing new in the panel or chat. This change only shortens internal profile qualification; it does not activate learner execution under LIMIT-18. The native Python evidence is still unconfirmed.
 
 ## Comments
 
