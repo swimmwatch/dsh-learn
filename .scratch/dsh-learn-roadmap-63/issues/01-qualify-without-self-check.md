@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start after plan approval; Task 56 is resolved).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -26,13 +26,16 @@ Runtime: `downloading` → `control-runs`, then profile `ready` or `error`; reta
 
 ## Acceptance criteria
 
-- [ ] With substituted Docker, first install goes from download directly to six expected controls, then `ready` with `verifiedAt`; an ordinary failed control uses the existing `error` path. No restriction probe is dispatched.
-- [ ] Changing only the reported Docker version leaves the ready profile, `verifiedAt` and release gate unchanged and creates no change or container. Actual Engine unavailability follows the ordinary path. Keep ENV-34's existing requirements without adding a capability probe.
+- [x] With substituted Docker, first install goes from download directly to six expected controls, then `ready` with `verifiedAt`; an ordinary failed control uses the existing `error` path. No restriction probe is dispatched.
+- [x] Changing only the reported Docker version leaves the ready profile, `verifiedAt` and release gate unchanged and creates no change or container. Actual Engine unavailability follows the ordinary path. Keep ENV-34's existing requirements without adding a capability probe.
 - [ ] The same typed route, both peers and canonical internal contract omit the two proof fields, `verify`, `verifying-isolation` and `isolation-not-verified`. Remove proof-only code/results and keep them out of the package. Old development state is rejected without overwriting bytes; remaining changes still stop and recover normally.
-- [ ] Independent expected `create` arguments and limits cover all three base languages; missing options fail the project's tests, including any loss of the existing bounded Go behavior. Outcome precedence and exact owned cleanup remain covered, including a cleanup failure that does not change the outcome.
-- [ ] The existing native integration is ready for one later run with one language, asserting six expected control outcomes, typed `ready` and exact owned cleanup. Preserve the normal checks; remove only assertions of the deleted proof. Run no real Docker in the ticket worktree.
+- [x] Independent expected `create` arguments and limits cover all three base languages; missing options fail the project's tests, including any loss of the existing bounded Go behavior. Outcome precedence and exact owned cleanup remain covered, including a cleanup failure that does not change the outcome.
+- [x] The existing native integration is ready for one later run with one language, asserting six expected control outcomes, typed `ready` and exact owned cleanup. Preserve the normal checks; remove only assertions of the deleted proof. Run no real Docker in the ticket worktree.
 
 ## Comments
+
+- 2026-12-26 — Group 1 implementation `0c89b83` reviewed against `ea01d0e`. Spec and Standards found no critical or major issues. Correction `45612e0` restored the stable `getStatus` rule with its one prerelease exception and moved the complete three-language `create` comparison to the substituted adapter boundary. The original reviewers closed their respective findings on the targeted recheck. The possible duplicated Engine predicate remains a non-blocking judgement call: admission, status visibility and in-progress confirmation impose distinct conditions and their current behavior is tested.
+- 2026-12-26 — `pnpm run check` on the integrated correction `45612e0` exited 0: 1035 passed, 2 native skipped, 31 offline stand checks passed, 100% branch coverage. Unchanged fast-forward; no repeated runtime check. The preceding lint failure and passing rerun are retained under `.local/task-runs/dsh-learn-roadmap-63/` in the ticket worktree. No real Docker or stand run. The wire/state portion of the unchecked criterion passed offline; packed verification and the single native Python run remain at the Task gate.
 
 ### Ticket self-check
 
