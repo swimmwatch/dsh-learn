@@ -57,7 +57,7 @@ export const observeDockerCheck = async (
   if (!/^[a-f0-9]{64}$/u.test(expected.id) || !expected.installationId || !expected.runId) return
   // Engine can fall back to name lookup for a missing ID. Do not project an alias's state.
   const fields = proof ? inspectExposureFormat : lifecycleFormat
-  const exact = `{{if eq .Id "${expected.id}"}}${inspectFormat}${fields}}}{{end}}`
+  const exact = `{{if eq .Id "${expected.id}"}}${inspectFormat}${fields}}{{end}}`
   const raw = await command(['container', 'inspect', '--format', exact, expected.id])
   if (!raw.trim()) return
   const data: unknown = JSON.parse(raw)

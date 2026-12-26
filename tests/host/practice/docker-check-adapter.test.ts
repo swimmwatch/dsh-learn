@@ -21,6 +21,48 @@ const observation = (options = {}) =>
     ...options,
   })
 
+test('renders one inspect object for a freshly created check but none for an alias', async () => {
+  const inspect = (id: string) => (args: string[]) => {
+    expect(args).toEqual(['container', 'inspect', '--format', expect.any(String), owned.id])
+    const format = args[3] ?? ''
+    const [, guard, projection] =
+      /^\{\{if eq \.Id "([a-f0-9]{64})"\}\}(.*)\{\{end\}\}$/u.exec(format) ?? []
+    expect(guard).toBe(owned.id)
+    if (projection === undefined) throw new Error('Missing inspect projection')
+    if (guard !== id) return Promise.resolve('\n')
+
+    // Substitute Docker's raw inspect values; keep the template's literal JSON unchanged.
+    const values: Record<string, unknown> = {
+      '.Id': id,
+      '(index .Config.Labels "dsh-learn.installation")': 'owner',
+      '(index .Config.Labels "dsh-learn.run")': 'run',
+      '.State.Status': 'created',
+      '.State.Running': false,
+      '.State.OOMKilled': false,
+      '.State.ExitCode': 0,
+      '.HostConfig.IpcMode': 'none',
+      '.Path': '/bin/sh',
+      '.Args': ['-c', 'exit 0'],
+      '.State.FinishedAt': '0001-01-01T00:00:00Z',
+    }
+    const rendered = projection.replaceAll(/\{\{json (.*?)\}\}/gu, (_, field: string) => {
+      expect(Object.hasOwn(values, field)).toBe(true)
+      return JSON.stringify(values[field])
+    })
+    return Promise.resolve(`${rendered}\n`)
+  }
+
+  await expect(observeDockerCheck(owned, inspect(owned.id))).resolves.toEqual({
+    status: 'created',
+    running: false,
+    exitCode: 0,
+    oomKilled: false,
+    ipcMode: 'none',
+    stopEvidence: ['/bin/sh', ['-c', 'exit 0'], '0001-01-01T00:00:00Z'],
+  })
+  await expect(observeDockerCheck(owned, inspect('b'.repeat(64)))).resolves.toBeUndefined()
+})
+
 test('reads Engine state for the exact check without deriving OOM from its exit code', async () => {
   const state = await observeDockerCheck(owned, (args) => {
     expect(args).toEqual(['container', 'inspect', '--format', expect.any(String), owned.id])
