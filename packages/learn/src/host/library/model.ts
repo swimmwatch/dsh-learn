@@ -1,3 +1,5 @@
+import type { LibrarySection } from '../types.ts'
+
 export interface CourseModuleFacts {
   maxPoints: number
   prepared: { lessons: number; steps: number } | null
@@ -39,7 +41,9 @@ export type CourseListRead =
  * @param facts The current score and configured pass threshold, independent of progress.
  * @returns The course's computed library section.
  */
-export function sectionFor(facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>) {
+export function sectionFor(
+  facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>,
+): LibrarySection {
   return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
 }
 

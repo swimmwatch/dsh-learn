@@ -12,7 +12,12 @@ interface TextLimit {
   readonly unit?: 'characters' | 'bytes'
 }
 
-function exceedsCharacterLimit(value: string, max: number): boolean {
+/**
+ * @param value The text whose Unicode code points are counted.
+ * @param max The inclusive limit.
+ * @returns Whether the value exceeds the limit, without traversing it past that bound.
+ */
+export function exceedsCharacterLimit(value: string, max: number): boolean {
   const characters = value[Symbol.iterator]()
   for (let count = 0; count <= max; count++) {
     if (characters.next().done) return false

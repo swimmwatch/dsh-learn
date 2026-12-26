@@ -1,6 +1,66 @@
 export type CourseId = string
 export type ModuleId = string
 
+export type LibrarySection = 'in-progress' | 'completed'
+
+export interface ListCoursesRequest {
+  section?: LibrarySection
+  hasActivity?: boolean
+  search?: string
+  sort?: 'library' | '-lastActivityAt'
+  offset?: number
+  limit?: number
+}
+
+interface CourseListItem {
+  courseId: CourseId
+  title: string
+  shortDescription: string | null
+  icon: {
+    fileId: string
+    url: string
+    fileName: string
+    mediaType: string
+    byteSize: number
+    downloadable: boolean
+  } | null
+  section: LibrarySection
+  metrics: {
+    score: number
+    maxScore: number
+    preparedMaxScore: number
+    passThreshold: number
+    progressPercent: number
+    passed: boolean
+    thresholdReachable: boolean
+  }
+  counts: {
+    modules: number
+    preparedModules: number
+    preparedLessons: number
+    preparedSteps: number
+  }
+  canContinue: boolean
+  awaitingDiagnostic: boolean
+  currentLesson: {
+    lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string }
+    completedSteps: number
+    totalSteps: number
+    nextLessonTitle: string | null
+  } | null
+  lastActivityAt: string | null
+  createdAt: string
+}
+
+export interface CourseListPage {
+  items: CourseListItem[]
+  total: number
+  offset: number
+  limit: number
+  hasMore: boolean
+  unreadable: { courseId: CourseId; title: string | null; problem: 'damaged' | 'newer-version' }[]
+}
+
 export type ValidationReason =
   | 'required'
   | 'empty'
