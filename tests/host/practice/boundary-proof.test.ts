@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process'
 
 import { expect, it } from 'vitest'
 
-import { filesystemMountDecision } from '../../../packages/learn/src/host/practice/service/runner/boundary-fixture.ts'
 import { checkRunner } from '../../../packages/learn/src/host/practice/service/runner/check-run.ts'
 import type { DockerReportDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
+import { filesystemMountCheck } from '../../../packages/learn/src/host/practice/service/runner/filesystem-observation.ts'
 
 const isolated = { mountsIsolated: true, devicesIsolated: true, namespacesIsolated: true }
 const mountRows = [
@@ -12,27 +12,96 @@ const mountRows = [
   '2 1 0:2 / /solution rw - tmpfs tmpfs rw',
   '3 1 0:3 / /output rw - tmpfs tmpfs rw',
   '4 1 0:4 / /tmp rw - tmpfs tmpfs rw',
-]
-it.skipIf(process.platform === 'win32').each([
-  ['', 'observed'],
-  ['5 1 0:5 / /elsewhere rw - tmpfs tmpfs rw', 'unavailable'],
-  ['5 2 0:5 / /solution/nested rw - tmpfs tmpfs rw', 'unavailable'],
-  ['5 1 0:5 / /dev rw - tmpfs tmpfs rw', 'unavailable'],
-  ['5 1 0:5 / /solution rw - tmpfs tmpfs rw', 'unavailable'],
-  ['rejected record', 'unavailable'],
-])('needs complete coverage of the synthetic mount records %s', (extra, verdict) => {
-  const rows = extra ? [...mountRows, extra] : mountRows
-  const result = spawnSync(
-    'awk',
-    ['-v', 'solution=/solution', '-v', 'output=/output', filesystemMountDecision],
-    {
-      input: `${rows.join('\n')}\n`,
-      encoding: 'utf8',
-    },
-  )
+].join('\n')
+const nullIdentity = 'character special file|1:3|9|0:5'
+const nullRow = (id: number, name: string) =>
+  `\n${id.toString()} 1 0:5 /null /proc/${name} rw,nosuid - tmpfs tmpfs rw`
+const kcore = nullRow(5, 'kcore')
+const devRows = '\n10 1 0:5 / /dev rw - tmpfs tmpfs rw'
+const deviceInterfaces =
+  '\n11 10 0:6 / /dev/pts rw - devpts devpts rw\n12 10 0:7 / /dev/mqueue rw - mqueue mqueue rw'
+
+const stubMountObservation = `
+reference=$1; target=$2
+stat() {
+  [ "$#" -eq 4 ] && [ "$1" = -c ] && [ "$2" = '%F|%t:%T|%i|%Hd:%Ld' ] && [ "$3" = -- ] || return 1
+  case "$4" in
+    /dev/null) value=$reference ;;
+    /proc/kcore) value=$target ;;
+    /proc/interrupts|/proc/keys|/proc/latency_stats|/proc/timer_list|/proc/other) value=$reference ;;
+    *) return 1 ;;
+  esac
+  [ -n "$value" ] && printf '%s\\n' "$value"
+}
+awk() {
+  remaining=$#
+  for arg do
+    shift
+    remaining=$((remaining - 1))
+    if [ "$remaining" -eq 0 ]; then
+      [ "$arg" = /proc/self/mountinfo ] || return 1
+    else
+      set -- "$@" "$arg"
+    fi
+  done
+  command awk "$@"
+}
+${filesystemMountCheck}
+printf '%s\\n' "$filesystem"`
+
+function observeMounts(rows: string, target = nullIdentity, reference = nullIdentity) {
+  const result = spawnSync('sh', ['-c', stubMountObservation, 'test', reference, target], {
+    input: `${rows}\n`,
+    encoding: 'utf8',
+  })
   expect(result.stderr).toBe('')
   expect(result.status).toBe(0)
-  expect(result.stdout).toBe(`${verdict}\n`)
+  return result.stdout.trimEnd()
+}
+
+it.skipIf(process.platform === 'win32').each([
+  ['base layout', '', 'observed'],
+  [
+    'five exact masks',
+    kcore +
+      nullRow(6, 'interrupts') +
+      nullRow(7, 'keys') +
+      nullRow(8, 'latency_stats') +
+      nullRow(9, 'timer_list'),
+    'observed',
+  ],
+  ['verified mask with device directories', kcore + devRows + deviceInterfaces, 'check-dev'],
+  ['wrong backing device', kcore.replace('0:5', '0:9'), 'unavailable'],
+  ['wrong mount root', kcore.replace('/null', '/'), 'unavailable'],
+  ['wrong mount class', kcore.replace('- tmpfs', '- proc'), 'unavailable'],
+  ['wrong mount flags', kcore.replace('rw,nosuid', 'rw,nodev'), 'unavailable'],
+  ['different path', nullRow(5, 'other'), 'unavailable'],
+  ['additional writable row', kcore + '\n6 1 0:9 / /elsewhere rw - tmpfs tmpfs rw', 'unavailable'],
+  ['nested workspace mount', '\n5 2 0:5 / /solution/nested rw - tmpfs tmpfs rw', 'unavailable'],
+  ['device directories missing', kcore + devRows, 'unavailable'],
+  ['duplicate workspace mount', '\n5 1 0:5 / /solution rw - tmpfs tmpfs rw', 'unavailable'],
+  ['malformed record', '\nrejected record', 'unavailable'],
+])('checks the synthetic mount layout: %s', (_case, extra, verdict) => {
+  expect(observeMounts(mountRows + extra)).toBe(verdict)
+})
+
+it.skipIf(process.platform === 'win32').each([
+  ['different inode', 'character special file|1:3|10|0:5', nullIdentity],
+  ['different device', 'character special file|1:3|9|0:9', nullIdentity],
+  ['different device kind', 'symbolic link|1:3|9|0:5', nullIdentity],
+  ['same non-null device', 'character special file|1:5|9|0:5', 'character special file|1:5|9|0:5'],
+  ['malformed identity', 'character special file|1:3|?|0:5', 'character special file|1:3|?|0:5'],
+  ['missing mask metadata', '', nullIdentity],
+  ['missing reference metadata', nullIdentity, ''],
+])('does not trust a null-looking mount with %s', (_case, target, reference) => {
+  expect(observeMounts(mountRows + kcore, target, reference)).toBe('unavailable')
+})
+
+it.skipIf(process.platform === 'win32').each([
+  ['root is writable', '/ / ro', '/ / rw'],
+  ['workspace is read-only', '/ /solution rw', '/ /solution ro'],
+])('still reports a contrary limit when a mask is verified and %s', (_case, before, after) => {
+  expect(observeMounts(mountRows.replace(before, after) + kcore)).toBe('contrary')
 })
 
 function substitute(record: string, inspect?: DockerReportDriver['inspect']) {
