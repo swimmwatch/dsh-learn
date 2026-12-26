@@ -229,10 +229,12 @@ test('the archive keeps the SQLite route private and the disposable sample out',
 
     const sampleMarkers = [
       'dsh-learn-sample-course-fixture',
+      'change-sample',
       'disposable-map-reading-sample',
       'f5b0d12e-bc67-4a81-b800-000000000001',
       'Чтение карты',
       'Север на карте помогает сопоставить направление улицы с направлением движения.',
+      'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.',
       'Представьте прогулку от библиотеки до парка в незнакомом районе.',
     ]
     for (const [path, bytes] of archive) {

@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { SAMPLE_RUN_FLAG } from './layout.ts'
 import { sampleEndpoint, sampleReply, sendSampleRequest } from './sample-course-ipc.ts'
 
 interface StandCommand {
@@ -60,7 +61,7 @@ export function isSampleRun(value: unknown): value is string {
  * @returns The sample argument pair, or no arguments on an ordinary start.
  */
 export function sampleRunArguments(run?: string): string[] {
-  return run === undefined ? [] : ['--sample-run', run]
+  return run === undefined ? [] : [SAMPLE_RUN_FLAG, run]
 }
 
 const isPrivate = (mode: number) => (mode & 0o077) === 0

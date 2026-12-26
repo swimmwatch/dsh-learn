@@ -7,6 +7,7 @@ import { expect, test, vi } from 'vitest'
 import { sampleCourseArguments } from '../../scripts/stand/sample-course.ts'
 import { apply } from '../fixtures/sample-course/index.ts'
 import { createSampleChange } from '../fixtures/sample-course/publication.ts'
+import { sampleCourse } from '../fixtures/sample-course/sample.ts'
 
 type Learn = Parameters<typeof apply>[0]['dshLearn']
 const courseId = 'f5b0d12e-bc67-4a81-b800-000000000001'
@@ -154,5 +155,30 @@ test('a change request cannot seed a missing sample or write after disposal', as
   controller.abort()
   await expect(createSampleChange(service)(controller.signal)).resolves.toBe('refused')
   expect(service.readAuthoredCourse).toHaveBeenCalledExactlyOnceWith(courseId)
+
+  const readback = Promise.withResolvers<Awaited<ReturnType<Learn['readAuthoredCourse']>>>()
+  service.readAuthoredCourse.mockReturnValueOnce(readback.promise)
+  service.publishCourseContent.mockResolvedValue({ kind: 'confirmed', changeNumber: 2 })
+  const duringRead = new AbortController()
+  const result = createSampleChange(service)(duringRead.signal)
+  expect(service.readAuthoredCourse).toHaveBeenCalledTimes(2)
+  const disposed = new Error('Fixture disposed during readback')
+  duringRead.abort(disposed)
+  readback.resolve({
+    kind: 'readable',
+    courseId,
+    creationKey: 'disposable-map-reading-sample',
+    changeNumber: 1,
+    planVersion: 1,
+    moduleIds,
+    preparedModules: sampleCourse.preparedModules.map((module) => ({
+      ...module,
+      compositionNumber: 1,
+      stepVersion: 1,
+      presentationRevision: 0,
+    })),
+  })
+
+  await expect(result).rejects.toBe(disposed)
   expect(service.publishCourseContent).not.toHaveBeenCalled()
 })

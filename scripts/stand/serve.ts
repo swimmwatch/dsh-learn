@@ -12,12 +12,13 @@ import {
   parseLaunchUrl,
   redactLaunchToken,
   SAMPLE_RUN_ENV,
+  SAMPLE_RUN_FLAG,
   standEnv,
   standLayout,
 } from './layout.ts'
 
 const [root, ...launch] = process.argv.slice(2)
-const sampleRun = launch[0] === '--sample-run' ? launch[1] : undefined
+const sampleRun = launch[0] === SAMPLE_RUN_FLAG ? launch[1] : undefined
 const [separator, command, ...args] = sampleRun === undefined ? launch : launch.slice(2)
 if (root === undefined || separator !== '--' || command === undefined) {
   throw new Error('usage: node serve.ts <stand root> -- <dsh> <args...>')
