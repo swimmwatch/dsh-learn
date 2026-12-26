@@ -6,7 +6,7 @@
 
 **Group:** 2
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -43,3 +43,5 @@ Implementation self-check (on the agreed authoring callback and in-process Host 
 | Criterion 3, D6/T2, topic table: a read-only in-process stream emits only writer-supplied invalidations, never titles, texts, answers or scores. Future topics retain their declared payloads without placeholder producers; native carrier/access and Client `accept()` belong to 07/08. | `library/events/index.ts`: contract event types and bounded delivery; `publish-course-content.ts`: two exhaustive authored projections; `host/index.ts`: only the existing authoring writer is wired. | Exact shapes in the membership, replay and native observation cases; a typed `progress` substitute proves delivery without a production writer. Reuse Task 45 carrier evidence. |
 
 07 handoff: the Host-only entry is `packages/learn/src/host/library/events/index.ts`. The scoped `LIBRARY_CHANGES` key names the single mounted `LibraryChanges`; its `watch(after, signal?)` returns an async iterable iterator. `ChangeCursor` and `ChangeEvent` describe the Host values. Catch `InvalidChangeCursor` and map its `issues` to `dsh-learn/invalid-input` once at the native adapter. Keep required-property and shape validation native. A lagged active reader fails rather than silently skipping; when reopening with the last handled cursor, it resets if the history is no longer retained. Keep transport/acceptance with 07/08. The Better Sidebar sign and existing Cordis observer event payload are unchanged.
+
+- 2026-12-26 — Resolved with `38dbb6b44d9b7b6dbffffcd54ecbe1ebdc476ec7` and correction `098fbe395102781e5124b96669f16c02bdf6a4bf`. Full ticket `check` 1,203 passed, three skipped, 46 offline; package check passed. The same Standards reviewer closed the minor duplicated event shape; the same Spec reviewer closed the minor coverage gap in resuming from the last handled cursor after eviction. No activation-wiring changes in the correction. See [Group 2 outcome](../map.md#group-2-outcome).

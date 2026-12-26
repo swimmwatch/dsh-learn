@@ -6,7 +6,7 @@
 
 **Group:** 2
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -44,3 +44,5 @@
 | D3 / LIB-36/39–40/44: default offset/limit 0/5, inclusive limits 1–50, filtered total before pagination, exact offset in range and canonical last/empty page otherwise, correct `hasMore` | constants, `pageOffset`, `listCourses` | `projects only active courses from one snapshot with canonical defaults`; `preserves an in-range offset and reports that more results follow`; `reopens the last valid page when the eleventh course leaves the library`; `returns offset zero and the exact unreadable rows when there are no matches` |
 | D3 / COURSE-101 / LIB-25 / reading 175: preserve damaged and newer entries with their known or null title, independent of filters, order and count on every page, including empty filtered results | separate `unreadable` from snapshot after selection | `combines only the requested title, section and activity filters`; `reopens the last valid page when the eleventh course leaves the library`; `returns offset zero and the exact unreadable rows when there are no matches` |
 | D4 / reading 163–173 / D10 / Task 54 19–20: reuse projection after filtering and paging; no course contents, synthetic activity/lesson or new generalized query mechanism | page item mapping to G1 `projectCourseListItem`; local typed functions in `library/service.ts` | `projects only active courses from one snapshot with canonical defaults`; 01's `reads profile authority and preserves unreadable rows without loading step texts` |
+
+- 2026-12-26 — Resolved with `7783a024b7998abce6ec1efcba2d036532b03cb1` and integration `e0389c5f3ae5e8cd8cbdb60a35ab5315e0499bcd`. Focused 53/53, full ticket `check` 1,203 passed, three skipped, 46 offline. The integration uses 05's diagnostic fact and the existing canonical page test checks that an installed waiting course cannot continue. Neither review axis raised a finding in 04. Ticket 07 uses `createLibraryService(readSnapshot)` and translates the typed outcomes once after native validation and shared `checkInputLimits(request)` for serialized request bytes. See [Group 2 outcome](../map.md#group-2-outcome).

@@ -43,6 +43,15 @@ Run the independent tickets of each group together once approved. The numbers in
 - CI remains off. Follow [the local PR checks](../../docs/agents/task-runs.md#checks-while-ci-is-off) at the later PR step on the final clean Task commit after taking that step's fresh main; actual PR-title and changelog checks do not apply to a group without a PR. macOS and Windows: not run
 - Stop after Group 1; Group 2 awaits Dot's instruction.
 
+## Group 2 outcome
+
+- 2026-12-26 — [04](issues/04-query-canonical-page.md#comments), [05](issues/05-derive-diagnostic-wait.md#comments), and [06](issues/06-replay-confirmed-invalidations.md#comments) resolved. The fixed review range was `86ad69b3ea7c23fe2bc259d36c28a980605c53c4...e0389c5f3ae5e8cd8cbdb60a35ab5315e0499bcd`. Standards: two majors and one minor; Spec: one overlapping major and one minor. The same reviewers closed all findings on `32242a21d92fbb77f4c7e3c0e7508e3f1419aab4` and `098fbe395102781e5124b96669f16c02bdf6a4bf`; no new full review or open issues.
+- Exact corrected code `098fbe395102781e5124b96669f16c02bdf6a4bf`, with main `4c697847f271ea975ac5e752962231984a3239f0` already merged: frozen install, `pnpm run check`, and `pnpm run check:package` all exited 0; 1,256 Node/Client passed, two skipped, 46 offline passed, 2,167/2,167 branches. Correction focused tests 81/81. Full evidence under `.local/task-runs/dsh-learn-roadmap-05/group-2-corrected/`; initial run before correction retained separately.
+- Group 2 changed Host entry wiring. One ordinary disposable activation at `e0389c5f3ae5e8cd8cbdb60a35ab5315e0499bcd` on reserved port 43180 passed installed archive identity, readiness and HTTP 401. Start and stop exited 0; port released. No model, sample flag or browser. Correction did not touch mount wiring. Evidence under `.local/task-runs/dsh-learn-roadmap-05/group-2-mount/`; not a product check.
+- Handoff for 07: connect the existing `bindCourseListSnapshot` to the same current profile store and inject `readPlanVersion` and `readModuleComposition` from their public Authoring/Reading modules; its generation-5 diagnostic fact already reaches the selector. Use `createLibraryService(readSnapshot)`, the existing owner-access and input byte limit at the native adapter, and the one already-composed `LIBRARY_CHANGES` stream. Map typed errors once; no replacement readiness path or transport. Preserve the last handled cursor when reopening after an eviction.
+- CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step, not this group. macOS and Windows: not run
+- Stop after Group 2; Group 3 awaits Dot's instruction.
+
 ## Light state inventory
 
 The PNG filename is the exact board ID. Paths below are relative to the documented capture root; an index-only entry lists its ID and has no captured PNG. This is a path inventory, not a visual pass. Keep the 2295/2345 page-2 caveat and the accepted nearest-reference rule; full Dark screenshots do not exist. Boards specify reference widths, not hard breakpoints.

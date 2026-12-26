@@ -6,7 +6,7 @@
 
 **Group:** 2
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -42,3 +42,4 @@
 | Persistence 42–88 / COURSE-103: append one generation, leave prior versions and preservation reasons alone, use the existing inventory and never mutate or clean under unknown generation or ownership | `native-domain.ts`, `generation-history.ts`, `record-formats.ts`; `inspectPublicationInventory` passes diagnostics into the unchanged fence | `requires a new generation for a change to the live storage inventory`; `requires a new generation when a strict persisted record shape changes`; `keeps published generation entries append-only`; `puts diagnostics behind the existing generation boundary`; `uses … to fence the existing write and cleanup scope` |
 
 - 2026-12-26 — T1 and What to test: one real normal adapter read using owned temporary data. Other diagnostic cases use typed substitutes, retaining the [Task 54 generation evidence](../../dsh-learn-roadmap-54/issues/34-fix-generation-inventory-and-write-fence.md#comments) and [Task 60 recovery evidence](../../dsh-learn-roadmap-60/issues/13-prove-crash-recovery.md#decided-by-dot) instead of repeating native cleanup or recovery experiments.
+- 2026-12-26 — Resolved with `0706e41dbcb4705950b515e4f3014ef87a96adde`, integration `e0389c5f3ae5e8cd8cbdb60a35ab5315e0499bcd` and correction `32242a21d92fbb77f4c7e3c0e7508e3f1419aab4`. Focused 41/41; full ticket `check` 1,215 passed, three skipped, 46 offline, then six failing-before/fixed-after regressions in the correction. The same Standards reviewer closed the two major findings (policy placement and strict persisted validation); the same Spec reviewer closed the overlapping required diagnostic state/answer finding. See [Group 2 outcome](../map.md#group-2-outcome) for corrected integrated evidence.
