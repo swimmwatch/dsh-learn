@@ -32,12 +32,36 @@ function isLookupOnCallOrComputedAccess(node) {
   return isCall(base) || (base.type === 'MemberExpression' && base.computed)
 }
 
-function invokedLiteralHasWork(callee, visitorKeys) {
-  const literal = unwrapTransparent(callee)
-  // Keep the boundary syntactic: do not infer callback timing or trace execution across suspension.
-  if (!functionTypes.has(literal.type) || literal.async || literal.generator) return false
+function someChild(node, visitorKeys, check) {
+  return (visitorKeys[node.type] ?? []).some((key) => {
+    const child = node[key]
+    return Array.isArray(child) ? child.some(check) : check(child)
+  })
+}
 
-  return [...literal.params, literal.body].some((part) => hasComplexWork(part, visitorKeys, true))
+function containsAwait(node, visitorKeys) {
+  if (!node || functionTypes.has(node.type)) return false
+  if (node.type === 'AwaitExpression') return true
+  if (node.type === 'ForOfStatement' && node.await) return true
+  if (node.type === 'VariableDeclaration' && node.kind === 'await using') return true
+  return someChild(node, visitorKeys, (child) => containsAwait(child, visitorKeys))
+}
+
+function isConstructibleLiteral(literal) {
+  return literal.type === 'FunctionExpression' && !literal.async && !literal.generator
+}
+
+function invokedLiteralHasWork(invocation, visitorKeys) {
+  const literal = unwrapTransparent(invocation.callee)
+  if (!functionTypes.has(literal.type)) return false
+  if (invocation.type === 'NewExpression' && !isConstructibleLiteral(literal)) return false
+
+  // Parameters are evaluated at invocation, even when the generator body hasn't started.
+  if (literal.params.some((param) => hasComplexWork(param, visitorKeys, true))) return true
+  if (literal.generator) return false
+  // Do not infer which work runs before or after a possible suspension.
+  if (literal.async && containsAwait(literal.body, visitorKeys)) return false
+  return hasComplexWork(literal.body, visitorKeys, true)
 }
 
 function hasComplexWork(node, visitorKeys, insideCall) {
@@ -46,22 +70,12 @@ function hasComplexWork(node, visitorKeys, insideCall) {
   // A nested logical expression owns its own operands, unless visiting it as part of a call.
   if (!insideCall && isCompoundLogical(node)) return false
 
+  if (isLookupOnCallOrComputedAccess(node)) return true
   const call = isCall(node)
-  if (isLookupOnCallOrComputedAccess(node) || (insideCall && call)) return true
+  if (call && (insideCall || invokedLiteralHasWork(node, visitorKeys))) return true
 
   const nestedInCall = insideCall || call
-  return (visitorKeys[node.type] ?? []).some((key) => {
-    const children = node[key]
-    if (
-      key === 'callee' &&
-      node.type === 'CallExpression' &&
-      invokedLiteralHasWork(children, visitorKeys)
-    )
-      return true
-    return Array.isArray(children)
-      ? children.some((child) => hasComplexWork(child, visitorKeys, nestedInCall))
-      : hasComplexWork(children, visitorKeys, nestedInCall)
-  })
+  return someChild(node, visitorKeys, (child) => hasComplexWork(child, visitorKeys, nestedInCall))
 }
 
 export default {

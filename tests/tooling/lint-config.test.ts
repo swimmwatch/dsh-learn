@@ -57,6 +57,9 @@ test('reports the nested call operand without offering a rewrite', async () => {
 test.each([
   'ready && (() => accepts(read()))()',
   'ready || !((function () { return accepts(read()) }) as () => boolean)?.()',
+  'ready && new (function () { accepts(read()) })()',
+  'ready && (async () => accepts(read()))()',
+  'ready && (function* (entry = accepts(read())) { yield entry })()',
 ])('reports work in the immediately invoked function in %s', async (code) => {
   const findings = await readabilityFindings('packages/learn/src/host/readability.ts', code)
   assert.deepEqual(
@@ -109,6 +112,9 @@ test.each([
   'ready && register(() => accepts(read()))',
   'ready && (() => () => accepts(read()))()',
   'ready && (function* () { yield accepts(read()) })()',
+  'ready && (async () => { await pending; return accepts(read()) })()',
+  'ready && (async () => { for await (const entry of pending) accepts(read(entry)) })()',
+  'ready && (async () => { { await using resource = open() } return accepts(read()) })()',
   'cached ?? accepts(read())',
 ])('allows the readable guard %s', async (code) => {
   assert.deepEqual(await readabilityFindings('packages/learn/src/host/readability.ts', code), [])
