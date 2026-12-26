@@ -276,16 +276,24 @@ for (const [index, { file, text }] of files.entries()) {
 }
 
 test('a Task outside the milestones, an early acceptance and an early start are reported', () => {
-  const milestones = parseMilestones('| 1 | Read | 01, 02 | 64 |\n| 2 | Study | 03 | 65 |\n')
+  const milestones = parseMilestones(
+    '| 1 | Read | 01, 02 | 71 | 64 |\n| 2 | Study | 03 | 72 | 65 |\n',
+  )
   const blocked = (id: string, by: string) => parseTask(`${id}-a.md`, `**Blocked by:** ${by}\n`)
   const none = 'None (can start immediately).'
-  const good = [blocked('01', none), blocked('02', '01'), blocked('64', '01, 02')]
-  const end = blocked('65', '03')
-  assert.deepEqual(milestoneProblems([...good, blocked('03', '64'), end], milestones), [])
-  const early = [blocked('01', none), blocked('02', '01'), blocked('64', '01')]
+  const first = [blocked('01', none), blocked('02', '01')]
+  const good = [...first, blocked('71', '01, 02'), blocked('64', '01, 02')]
+  const end = [blocked('72', '03'), blocked('65', '03')]
+  assert.deepEqual(milestoneProblems([...good, blocked('03', '64'), ...end], milestones), [])
+  const early = [...first, blocked('71', '02'), blocked('64', '01')]
   assert.deepEqual(
-    milestoneProblems([...early, blocked('03', '02'), end, blocked('04', '65')], milestones),
-    ['04 is not in exactly one milestone', '64 does not wait for 02', '03 does not wait for 64'],
+    milestoneProblems([...early, blocked('03', '02'), ...end, blocked('04', '65')], milestones),
+    [
+      '04 is not in exactly one milestone',
+      '71 does not wait for 01',
+      '64 does not wait for 02',
+      '03 does not wait for 64',
+    ],
   )
 })
 

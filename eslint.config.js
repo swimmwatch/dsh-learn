@@ -134,8 +134,7 @@ export default tseslint.config(
     plugins: { learn: { rules: { 'import-boundaries': importBoundaries } } },
     rules: {
       'learn/import-boundaries': 'error',
-      // The merged Task 45 source maximum: packages/learn/src/host/types.ts.
-      'max-lines': ['error', 69],
+      'max-lines': ['error', 300],
     },
   },
   {

@@ -62,6 +62,22 @@ fixture guarantee. See the [local runner and result precedence contract](contrac
 
 Within a Host feature, adapters call its workflow; the workflow depends on its storage interface and pure model, not the other way around. Storage can import the workflow's interface with `import type`. Only Host composition and feature storage use the common storage infrastructure; that infrastructure does not import feature code. A feature must not import Host composition or the root RPC adapter. Client components (`.tsx`) use hooks (`use-*.ts`), not `api.ts`; hooks can use `api.ts` but must not import `.tsx` components. The feature API uses the generated RPC contribution or the native authenticated file transport as appropriate. Cross-feature imports in either half go through the target's public module. Client imports only client, shared and its declared public dependencies, including the generated contribution and public types; it never imports Host source. Shared code imports neither half. Neither client nor shared imports Node APIs or uses Host environment or credentials.
 
+## Shared mechanisms
+
+Use these before writing anything similar. Each has one owner; the [refactoring after a milestone](agents/refactoring.md) keeps the table complete.
+
+| Need | Owner in `packages/learn/src/host/` |
+| --- | --- |
+| Open the private store, hold the profile lock, know whether it is ready | `storage/private-store.ts`, `storage/profile-store-lock.ts`, `storage/store-readiness.ts` |
+| Run changes of one course one after another | `storage/course-write-queue.ts` |
+| Read, classify and write a stored record | `storage/record-envelope.ts`, `storage/record-reader.ts`, `storage/record-writer.ts` |
+| Refuse work after an unknown generation; set an unreadable record aside | `storage/generation-fence.ts`, `storage/set-aside-record.ts` |
+| Stage, verify, read and remove a file of a course | `storage/stage-course-file.ts`, `storage/verified-course-file.ts`, `storage/read-course-file.ts`, `storage/remove-course-file.ts` |
+| Recover after a restart | `storage/startup-recovery.ts`, with the steps that each feature supplies |
+| Publish a change of a course so that it is complete or absent | `authoring/service/publish-course-content.ts` |
+| Check the size and shape of input | `input-limits.ts` |
+| Talk to the execution server | `practice/service/runner-client.ts` |
+
 ## Where a change goes
 
 - **Operation:** add the feature workflow method and use the owning adapter. For RPC, expose one request object and the result type through `src/host/types.ts`; add the thin `@Remote` method to the registered service. Use native access and shape checks and the contract's input checks. Put `@Remote({ mode: 'stream' })` on the stream method. Before moving an RPC boundary type into `types/`, verify the re-export against the [RPC fixture build](RPC-BUILD.md#grow-the-fixture-not-the-product-archive) and verify that the packed archive includes any referenced declarations. The current build evidence covers types declared directly in `types.ts`, not a split type. Build generated artifacts; never hand-edit them.
@@ -100,7 +116,7 @@ Mirror the seams in root `tests/`: `host/library/course-list.test.ts` exercises 
 
 Use kebab-case file names, PascalCase for types, classes and React components, camelCase for functions and values, and UPPER_SNAKE_CASE for named fixed identities, limits and defaults. Give each constant one owner; plugin identity, RPC namespace, tab ID, locale namespace and storage identity remain distinct. Keep workflow classes for real state, lifecycle or operation ordering; keep transformations as pure functions. Map typed outcomes to wire errors in the transport layer only, without parsing error text. Log codes, counts, states and durations, never learner content, keys or external paths.
 
-Keep the existing per-function complexity limit of 10. The production-file cap is 69 physical lines: the maximum among the seven files under `packages/learn/src/` on the merged Task 45 baseline (`src/host/types.ts`, including comments and blank lines). It does not cover tests or generated files. Split files by responsibility, not by mechanically cutting a function. See [Linting and Formatting](LINTING.md) for enforcement and regression checks.
+Keep the existing per-function complexity limit of 10. A production file has at most 300 physical lines, the default of ESLint. Most files stay far below; the cap only stops a file that has collected several responsibilities. Split by responsibility and keep together what is read together: a file made only to stay under a number is a finding of the [refactoring](agents/refactoring.md). The first cap, 69 lines, was measured on the skeleton of seven files; until 2026-12-26 it split the code into fragments. Tests and generated files have no cap. See [Linting and Formatting](LINTING.md) for enforcement and regression checks.
 
 ## Native write scopes
 

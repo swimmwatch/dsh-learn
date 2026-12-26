@@ -1,0 +1,74 @@
+# 71: Refactor the project after milestone 1
+
+**Stage:** Milestone 1: refactoring beside the acceptance
+
+**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 13, 45, 54, 56, 60, 61, 63
+
+**Issue:** #115
+
+**Status:** needs-triage
+
+**Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
+
+**Sources:** the [checklist](../../../docs/agents/refactoring-checklist.md); [AGENTS.md](../../../AGENTS.md#architecture-and-programming-style); [architecture](../../../docs/ARCHITECTURE.md); the Tasks of this milestone in the [map](../map.md#order-of-work)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Tickets:** decided by the survey.
+
+## Context
+
+Milestone 1 added the foundation: storage, publication and recovery of courses, the check of code, the library, reading and the tools of the agent. Each Task was reviewed against its own change only, so nobody has yet compared the Tasks with each other.
+
+## Goal
+
+The code after milestone 1 is simpler than before it, every item of the checklist has an answer with evidence, and the product behaves exactly as the owner sees it in the acceptance.
+
+## Scope
+
+- **All code is read,** because this is the first refactoring and everything later stands on it.
+- **First ticket: `pnpm run measure`,** one Node script without a new dependency. It prints the files and lines of the source and of the tests, the median and the largest file, folders over 20 files, files with one importer in the same folder, exports with one user, types derived with `Parameters<` and `ReturnType<`, functions with more than four parameters, empty `catch` blocks and helpers with the same name in several files. It has no threshold and stands outside `check`.
+- **Known on 2026-12-26, on `65d166e`,** to be verified first:
+  - The cap of 69 lines split the code into 151 files with a median of 57 lines; 27 stand at exactly 69, and 60 files have one importer. The cap is gone; merge what is read together (item 5).
+  - `practice/service/runner/` holds 51 files in one folder (item 5).
+  - 142 types are derived with `Parameters<` or `ReturnType<` in 65 files, 46 of them by index, for example `ReturnType<Assemble>['steps'][6]` in `bind-course-leftovers.ts`; the steps of the recovery are numbers (item 16).
+  - `isRecord` stands in three files, the result `damaged` in three, `closeFile`, `readBytes` and the strict UTF-8 decoder in two each (item 9). Copied blocks do not exist: `jscpd` finds 0 %.
+  - 162 of 335 exports have one user, and 109 of these do not even appear in a test (item 16).
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+
+## Business logic
+
+No rule of the product changes. [Behaviour stays](../../../docs/agents/refactoring.md#behaviour-stays) holds the limits, [what a finding is](../../../docs/agents/refactoring.md#what-a-finding-is) decides what becomes a ticket.
+
+## Data
+
+No record, file or format changes. The record of this Task is `.scratch/dsh-learn-roadmap-71/checklist.md`.
+
+## Contract
+
+This Task owns no operation.
+
+## Dependencies
+
+- Blocking: every Task of milestone 1; the checklist compares them.
+- Beside it: the [acceptance](64-accept-reading.md). It closes after this Task, and code that a remark of the owner will change leaves the refactoring.
+- Consumers: every Task of the next milestone builds on the simplified code.
+
+## Acceptance Criteria
+
+- [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
+- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
+- [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
+- [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).
+
+## Testing
+
+- The existing tests prove that behaviour stayed. Code without one gets it before it is moved.
+- `pnpm run check` for every ticket; `pnpm run check:package` and the product check before the pull request.
+
+## Out of Scope
+
+New features, dependencies and settings; changes that only follow taste; remarks of the owner, which belong to the acceptance.
