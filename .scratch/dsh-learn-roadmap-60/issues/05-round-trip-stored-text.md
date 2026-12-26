@@ -4,7 +4,7 @@
 
 **Blocked by:** [03](03-read-remove-owned-files.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** Implementation, D1/D2/T3 (Q59; COURSE-44–46, 86).
 
@@ -14,6 +14,12 @@
 
 **Expected files:** `H/reading/storage/stored-text.ts`, `H/reading/storage/course-file-repository.ts`, `I/stored-text.test.ts`, this record. Estimate: 4 files, 230–275 changed lines, up to 7 full code reads.
 
-- [ ] Exactly 2,000 Unicode code points are inline and 2,001 file-backed, including astral characters. At reopen both round-trip byte-for-byte as text. Use canonical `length`, UTF-8 checksum and bounded excerpt; no input limit or preview substitution.
-- [ ] The guarded native metadata acknowledgement follows finalization and precedes exposure of the file-backed value. Failure does not expose a dangling value; the later cleanup path owns any leftovers.
-- [ ] A file missing or changed with the same length gives the typed whole-text error, not an excerpt. Do not repeat 03's range and path matrix.
+- [x] Exactly 2,000 Unicode code points are inline and 2,001 file-backed, including astral characters. At reopen both round-trip byte-for-byte as text. Use canonical `length`, UTF-8 checksum and bounded excerpt; no input limit or preview substitution.
+- [x] The guarded native metadata acknowledgement follows finalization and precedes exposure of the file-backed value. Failure does not expose a dangling value; the later cleanup path owns any leftovers.
+- [x] A file missing or changed with the same length gives the typed whole-text error, not an excerpt. Do not repeat 03's range and path matrix.
+
+## Comments
+
+- 2026-12-26 — Original `196a12556c7127e274d4362821f3b5aef0ab1b79`: 284 changed lines in 3 code/test files, 38,493 unique document bytes. Passed 7/7 focused cases and 546 node/client + 31 offline tests, with 489/489 branches.
+- 2026-12-26 — Correction `af7fbfea9d85694b4893c5449c1204d5195d430b`: 226 changed lines in 6 code/test files, at most 69 physical lines per changed production file; 39/39 focused cases. The native writer checks generation, layout and ownership before permanent staging; the existing guarded metadata acknowledgement still follows finalization and precedes returning the reference. The native SQLite reopen test reads persisted text of both kinds through the production parser. The shared schema owns the placement and excerpt limits. Missing or altered bytes still give a typed error, never a preview.
+- 2026-12-26 — The original Standards and Spec reviewers closed their findings on the targeted recheck; making identical key construction a helper was left as an optional judgement. See the [Group 3 outcome](../map.md#group-3-outcome) for aggregate evidence and the correction document-input overage.

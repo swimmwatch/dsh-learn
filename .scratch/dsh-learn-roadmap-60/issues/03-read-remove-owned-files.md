@@ -14,9 +14,9 @@
 
 **Expected files:** `H/storage/read-course-file.ts`, `H/storage/remove-course-file.ts`, `I/course-file-access.test.ts`, this record. Estimate: 4 files, 230–275 changed lines, up to 6 full code reads.
 
-- [ ] Read the complete owned contents and exact requested range; check byte size before serving a range. A missing, unreadable or wrong-size file returns typed `content-unavailable` with entity/id and the applicable reason, without returning partial bytes.
-- [ ] Refuse traversal and escaping links, aliases outside the owned directory and mismatched course/profile for reads **and** removals. Fixtures use spaces, Cyrillic and Windows separator cases; outside sentinels remain untouched.
-- [ ] Successful removal is confined to the verified owned file, not its source or directory. The caller must provide current eligibility; this primitive never decides whether a file is a leftover.
+- [x] Read the complete owned contents and exact requested range; check byte size before serving a range. A missing, unreadable or wrong-size file returns typed `content-unavailable` with entity/id and the applicable reason, without returning partial bytes.
+- [x] Refuse traversal and escaping links, aliases outside the owned directory and mismatched course/profile for reads **and** removals. Fixtures use spaces, Cyrillic and Windows separator cases; outside sentinels remain untouched.
+- [x] Successful removal is confined to the verified owned file, not its source or directory. The caller must provide current eligibility; this primitive never decides whether a file is a leftover.
 
 ## Comments
 
