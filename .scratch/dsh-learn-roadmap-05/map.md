@@ -1,0 +1,139 @@
+# Task 05 implementation map
+
+**Plan:** [Approved specification](spec.md), `a5477e994ac86f7156db679f81b93bbd574760a5`; [Task and preparation](../dsh-learn-roadmap/issues/05-course-library.md#preparation). Only the specification handoff rule changes here. This map does not authorize implementation.
+
+## Groups and blocking edges
+
+Run the independent tickets of each group together once approved. The numbers in “Direct prerequisites” omit transitive edges; group integration adds the review/check boundary, not a data dependency. Each slice gives an observable result at its real consumer boundary; no temporary production tool or stub endpoint exists just to make a slice demoable.
+
+| Group | Ticket | Direct prerequisites | Delivered result and edit ownership |
+| --- | --- | --- | --- |
+| 1 | [01 — Project the readable course snapshot](issues/01-project-course-snapshot.md) | — | Read current-profile authority, separate unreadable rows, derive metrics; owns library snapshot/projection, not common store composition. |
+| 1 | [02 — Read Better Sidebar availability](issues/02-read-sidebar-availability.md) | — | Native in-process sign only; owns its adapter and narrow registration, not library storage or Client. |
+| 1 | [03 — Seed the opt-in sample set](issues/03-seed-opt-in-sample-set.md) | — | Two distinct authored samples through the existing disposable fixture, retaining its explicit update path; no production files. |
+| 2 | [04 — Query one canonical library page](issues/04-query-canonical-page.md) | 01 | Typed Forms, search, stable sorting and paging at the library port; no composition, generation or snapshot edits. |
+| 2 | [05 — Derive the recipient diagnostic wait](issues/05-derive-diagnostic-wait.md) | 01 | Connect strict diagnostic facts to the projection; own native table/generation changes only if needed. No editing the selector or publication. |
+| 2 | [06 — Replay only confirmed course invalidations](issues/06-replay-confirmed-invalidations.md) | 02 | Own confirmed-change callback, store-independent stream lifetime and replay in Host composition. Integrate with the exact composition output of 02; leave list selector and diagnostic schema alone. |
+| 3 | [07 — Expose both library operations in the native archive](issues/07-expose-native-library-operations.md) | 04, 05, 06 | One Gateway service; generated operations and archive verification. Integrate the completed Host slices, no Client mount yet. |
+| 4 | [08 — Keep the library live in one window](issues/08-keep-one-window-live.md) | 07 | Mount generated Remote contribution once; one cursor, read/state owner, visible copy lifecycle. First normal list through the registered tab, no temporary route. |
+| 5 | [09 — Show status in course rows and cards](issues/09-show-course-status.md) | 08 | Own row/card markup and its copy, including unreadable summaries and diagnostic and action guards. |
+| 5 | [10 — Distinguish loading, empty and failed lists](issues/10-show-load-empty-error.md) | 08 | Own list-state presentation and its copy. No row/card or controller changes. |
+| 6 | [11 — Browse and verify the four views](issues/11-browse-four-views.md) | 03, 09, 10 | Own visible navigation/search/pager and the ordinary packed-product Playwright scenario through the completed UI and fixture. |
+
+02 → 06 sequences writes to the Host entry; 07 edits the assembled Host only after 04–06. 01 writes the feature's snapshot/projection entry, while 02 writes only the narrow sign boundary outside it. 04 owns selector behavior; 05 can extend the snapshot/projection without changing 04's input or output. 08 owns the window state, the first real native primitive usage and its import/build contract, and gives separate row and list-state presentation boundaries. 09 and 10 change disjoint renderers, locale fragments and focused tests, with shared Client composition integrated once by their parent if needed. 11 adds controls to that real panel rather than driving a parallel render path. 03 needs no other change because Task 60's internal service already exists; 11 is the first consumer depending on its sample set.
+
+## Implementation and review handoff
+
+- Start only after direct approval. The planning fetch observed `origin/main` `79a054b42280951121b682d80838b4a4eaaed40c` containing PR 121's approved head. Fetch and merge the then-current `origin/main` before first code, keep both sides, and reread changed rules. Follow the [spec handoff rule](spec.md#implementation-handoff-rule) for pending PR 122, old lint diagnostics and the no-hard-cap decision. No PR merge, CI retry or rule workaround belongs to this plan.
+- The [Shared mechanisms table and worked example](spec.md#implementation-decisions) precede any new mechanism. Verify approved maintenance guidance from the exact references if missing in the implementation checkout. Planned paths are forecasts of responsibilities, not instructions to create one file per function or to split for a count. Keep the [pre-work estimates](../../docs/agents/task-size.md#size); after starting, finish the behavior. Final Standards review answers checklist groups A–C for changed files.
+- [Acceptance and test trace](spec.md#prd-11-trace): 01/04/05 own T1; 02/06/07 own the normal native adapter boundary and substitutes in T2; 08–11 exercise T3; 03/07/11 supply T4. Keep one normal integration per adapter and one normal Playwright product run in the current route. 07's normal generated contract includes list plus stream; 11 verifies the learner-facing path through the same product, not another native carrier matrix. The required mount smoke in a relevant future group is not a second product scenario. Reuse [Task 45](../dsh-learn-roadmap/issues/45-package-rpc-storage.md#comments) (158–161) and [Task 60](../dsh-learn-roadmap-60/issues/13-prove-crash-recovery.md#decided-by-dot) (15–24); do not duplicate physical reconnect, process-stop, Docker, OS or database proofs.
+- For visual tickets the snapshot paths are relative to the documented [Light 2295 capture root](../dsh-learn-roadmap/screens.md#where-the-designs-are). Open captures by their absolute source path; do not copy them. Use [the complete state index](../design-preparation-2026-11-17/handoff-state-index.json) with each family's rules. No exact-match claim for missing/outdated states or full Dark captures.
+
+## Not in this Task
+
+- Course creation/management or agent draft list (13), notices (14), program (07), About (06), continuation/activity writes (12), diagnosis writers (15/43), removal producer (13), progress/attempt/threshold writers (11/21/25/26), unknown-outcome overlay (11) and chat quotation (41). Future action targets remain absent; the existing events contract may name their future invalidations without implementing those writers.
+- No optional model, separate database, raw SQL in services, additional event journal, extra Gateway service or owned transport, new Forms/filter framework, catalog, personal sample data in the archive, or owner-stand changes in planning. Only a second real consumer with the same predicate semantics can justify extraction (Task 54 ticket 20).
+- No refactoring Tasks 71–76, PR 122 intervention, or evidence-only ticket for rerunning a dependency proof. Implementation and product checks remain future steps, not results from this plan.
+
+## Light state inventory
+
+The PNG filename is the exact board ID. Paths below are relative to the documented capture root; an index-only entry lists its ID and has no captured PNG. This is a path inventory, not a visual pass. Keep the 2295/2345 page-2 caveat and the accepted nearest-reference rule; full Dark screenshots do not exist. Boards specify reference widths, not hard breakpoints.
+
+### LIB-LIST
+
+| Width | Exact indexed state | Light 2295 path or index-only ID |
+| --- | --- | --- |
+| 300 | `01 Normal / Courses 300 / All / Full content` | `V300-01/cce83b1c-a731-8066-8008-f1042ed81bf4.png` |
+| 300 | `01 Normal / Courses 300 / All / Full content / course page 2` | `V300-01/6694e711-09ae-8097-8008-f1af1fc3ac26.png` |
+| 300 | `01 Normal / Courses 300 / Completed / Full content` | `V300-01/cce83b1c-a731-8066-8008-f1042ed81b95.png` |
+| 300 | `01 Normal / Courses 300 / InProgress / Full content` | `V300-01/cce83b1c-a731-8066-8008-f1042ed7c17f.png` |
+| 300 | `01 Normal / Courses 300 / InProgress / Full content / course page 2` | `V300-01/6694e711-09ae-8097-8008-f1af12b1f288.png` |
+| 300 | `01 Normal / Sidebar 300 / 01 library / Full content` | `V300-01/cce83b1c-a731-8066-8008-f1042ed5ea7f.png` |
+| 300 | `01 Normal / Sidebar 300 / 01 library / Full content / course page 2` | `V300-01/6694e711-09ae-8097-8008-f1aeeeb5a160.png` |
+| 480 | `01 Normal / Courses 480 / All / Full content` | `V480-01/6355b972-e08b-8059-8008-f104ef88ada5.png` |
+| 480 | `01 Normal / Courses 480 / All / Full content / course page 2` | `V480-01/6694e711-09ae-8097-8008-f1abe89e8394.png` |
+| 480 | `01 Normal / Courses 480 / Completed / Full content` | `V480-01/6355b972-e08b-8059-8008-f104ef88ad46.png` |
+| 480 | `01 Normal / Courses 480 / InProgress / Full content` | `V480-01/6355b972-e08b-8059-8008-f104ef884f49.png` |
+| 480 | `01 Normal / Courses 480 / InProgress / Full content / course page 2` | `V480-01/6694e711-09ae-8097-8008-f1ab77f6a6d7.png` |
+| 480 | `01 Normal / Sidebar 480 / 01 library / Full content` | `V480-01/6355b972-e08b-8059-8008-f104ef876b9c.png` |
+| 480 | `01 Normal / Sidebar 480 / 01 library / Full content / course page 2` | `V480-01/6694e711-09ae-8097-8008-f1a9e3a2ed3e.png` |
+| 640 | `01 Normal / Courses 640 / All / Full content` | `V640-01/6355b972-e08b-8059-8008-f1051e8ca6d6.png` |
+| 640 | `01 Normal / Courses 640 / All / Full content / course page 2` | `V640-01/6694e711-09ae-8097-8008-f1a994c094d2.png` |
+| 640 | `01 Normal / Courses 640 / Completed / Full content` | `V640-01/6355b972-e08b-8059-8008-f1051e8c67be.png` |
+| 640 | `01 Normal / Courses 640 / InProgress / Full content` | `V640-01/6355b972-e08b-8059-8008-f1051e8c664c.png` |
+| 640 | `01 Normal / Courses 640 / InProgress / Full content / course page 2` | `V640-01/6694e711-09ae-8097-8008-f1a97744a6a6.png` |
+| 640 | `01 Normal / Sidebar 640 / 01 library / Full content` | `V640-01/6355b972-e08b-8059-8008-f1051e88aca7.png` |
+| 640 | `01 Normal / Sidebar 640 / 01 library / Full content / course page 2` | `V640-01/6694e711-09ae-8097-8008-f1a7cbc29649.png` |
+| 1440 | `01 Normal / Courses 1440 / All / Full content` | `V1440-01/f8154918-27cf-80ee-8008-f1980f3efdee.png` |
+| 1440 | `01 Normal / Courses 1440 / All / Full content / course page 2` | `V1440-01/53b4c305-be1e-8076-8008-f1b359addf02.png` |
+| 1440 | `01 Normal / Courses 1440 / Completed / Full content` | `V1440-01/f8154918-27cf-80ee-8008-f1980f3efd4f.png` |
+| 1440 | `01 Normal / Courses 1440 / InProgress / Full content` | `V1440-01/f8154918-27cf-80ee-8008-f1980f3efb7d.png` |
+| 1440 | `01 Normal / Courses 1440 / InProgress / Full content / course page 2` | `V1440-01/53b4c305-be1e-8076-8008-f1b342e4be99.png` |
+| 1440 | `01 Normal / S1 — Моё обучение / Full content` | `V1440-01/56dfeee2-bda7-806c-8008-f105dc76d30c.png` |
+| 1440 | `01 Normal / S1 — Моё обучение / Full content / course page 2` | `V1440-01/53b4c305-be1e-8076-8008-f1b318097208.png` |
+
+### LIB-LOAD
+
+| Width | Exact indexed state | Light 2295 path or index-only ID |
+| --- | --- | --- |
+| 300 | `Loading / all / 300 / page1` | `V300-11/f66d7d1d-7e5f-802a-8008-f30961994569.png` |
+| 300 | `Loading / all / 300 / page2` | `V300-12/f66d7d1d-7e5f-802a-8008-f3098decd1dd.png` |
+| 300 | `Loading / completed / 300 / page1` | `V300-12/f66d7d1d-7e5f-802a-8008-f3095dd38259.png` |
+| 300 | `Loading / inProgress / 300 / page1` | `V300-12/f66d7d1d-7e5f-802a-8008-f309319e83b8.png` |
+| 300 | `Loading / inProgress / 300 / page2` | `V300-12/f66d7d1d-7e5f-802a-8008-f3098971ddbf.png` |
+| 300 | `Loading / library / 300 / page1` | `V300-12/f66d7d1d-7e5f-802a-8008-f307f7cc23e8.png` |
+| 300 | `Loading / library / 300 / page2` | `V300-12/f66d7d1d-7e5f-802a-8008-f30965efc7ac.png` |
+| 480 | `Loading / all / 480 / page1` | `V480-05/f66d7d1d-7e5f-802a-8008-f30a5cce316c.png` |
+| 480 | `Loading / all / 480 / page2` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a865a59f0.png` |
+| 480 | `Loading / completed / 480 / page1` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a5a1c981a.png` |
+| 480 | `Loading / inProgress / 480 / page1` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a54399102.png` |
+| 480 | `Loading / inProgress / 480 / page2` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a82be8dfe.png` |
+| 480 | `Loading / library / 480 / page1` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a2e9ecafc.png` |
+| 480 | `Loading / library / 480 / page2` | `V480-06/f66d7d1d-7e5f-802a-8008-f30a7f6bd0de.png` |
+| 640 | `Loading / all / 640 / page1` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b326058ba.png` |
+| 640 | `Loading / all / 640 / page2` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b6ade5e0b.png` |
+| 640 | `Loading / completed / 640 / page1` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b2c8a8114.png` |
+| 640 | `Loading / inProgress / 640 / page1` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b1f341290.png` |
+| 640 | `Loading / inProgress / 640 / page2` | `V640-15/f66d7d1d-7e5f-802a-8008-f30b641fd880.png` |
+| 640 | `Loading / library / 640 / page1` | `V640-15/f66d7d1d-7e5f-802a-8008-f30ae83bb01b.png` |
+| 640 | `Loading / library / 640 / page2` | `V640-15/f66d7d1d-7e5f-802a-8008-f30b5d31d25b.png` |
+| 1440 | `Loading / all / 1440 / page1` | Index only: `bb65c48f-7d07-8089-8008-f30ebdee1c22` |
+| 1440 | `Loading / all / 1440 / page2` | Index only: `bb65c48f-7d07-8089-8008-f30ee2817cc7` |
+| 1440 | `Loading / completed / 1440 / page1` | Index only: `bb65c48f-7d07-8089-8008-f30eb311d0e7` |
+| 1440 | `Loading / inProgress / 1440 / page1` | Index only: `bb65c48f-7d07-8089-8008-f30e74737b69` |
+| 1440 | `Loading / inProgress / 1440 / page2` | Index only: `bb65c48f-7d07-8089-8008-f30ed5dc0c77` |
+| 1440 | `Loading / library / 1440 / page1` | Index only: `bb65c48f-7d07-8089-8008-f30e0abfd841` |
+| 1440 | `Loading / library / 1440 / page2` | Index only: `bb65c48f-7d07-8089-8008-f30ec93b74d1` |
+
+### LIB-ERROR
+
+| Width | Exact indexed state | Light 2295 path or index-only ID |
+| --- | --- | --- |
+| 300 | `02 Errors / Error / all / load / 300 / Full content` | `V300-03/cce83b1c-a731-8066-8008-f1042ed81d05.png` |
+| 300 | `02 Errors / Error / completed / load / 300 / Full content` | `V300-04/cce83b1c-a731-8066-8008-f1042ed81bd4.png` |
+| 300 | `02 Errors / Error / inProgress / load / 300 / Full content` | `V300-04/cce83b1c-a731-8066-8008-f1042ed81b0c.png` |
+| 300 | `02 Errors / Error / library / load / 300 / Full content` | `V300-04/cce83b1c-a731-8066-8008-f1042ed5eb4b.png` |
+| 300 | `Error / all / requested page2 / 300` | `V300-11/f66d7d1d-7e5f-802a-8008-f309d712ae73.png` |
+| 300 | `Error / inProgress / requested page2 / 300` | `V300-11/f66d7d1d-7e5f-802a-8008-f309d6b27a97.png` |
+| 300 | `Error / library / requested page2 / 300` | `V300-11/f66d7d1d-7e5f-802a-8008-f309d63d5684.png` |
+| 480 | `02 Errors / Error / all / load / 480 / Full content` | `V480-03/6355b972-e08b-8059-8008-f104ef88aeb6.png` |
+| 480 | `02 Errors / Error / completed / load / 480 / Full content` | `V480-03/6355b972-e08b-8059-8008-f104ef88ad85.png` |
+| 480 | `02 Errors / Error / inProgress / load / 480 / Full content` | `V480-03/6355b972-e08b-8059-8008-f104ef885032.png` |
+| 480 | `02 Errors / Error / library / load / 480 / Full content` | `V480-03/6355b972-e08b-8059-8008-f104ef879528.png` |
+| 480 | `Error / all / requested page2 / 480` | `V480-05/f66d7d1d-7e5f-802a-8008-f30aa59ddf71.png` |
+| 480 | `Error / inProgress / requested page2 / 480` | `V480-05/f66d7d1d-7e5f-802a-8008-f30aa55302b6.png` |
+| 480 | `Error / library / requested page2 / 480` | `V480-05/f66d7d1d-7e5f-802a-8008-f30aa501678a.png` |
+| 640 | `02 Errors / Error / all / load / 640 / Full content` | `V640-03/6355b972-e08b-8059-8008-f1051e8ca7e7.png` |
+| 640 | `02 Errors / Error / completed / load / 640 / Full content` | `V640-04/6355b972-e08b-8059-8008-f1051e8ca6b6.png` |
+| 640 | `02 Errors / Error / inProgress / load / 640 / Full content` | `V640-04/6355b972-e08b-8059-8008-f1051e8c6735.png` |
+| 640 | `02 Errors / Error / library / load / 640 / Full content` | `V640-04/6355b972-e08b-8059-8008-f1051e88fb98.png` |
+| 640 | `Error / all / requested page2 / 640` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b906210d0.png` |
+| 640 | `Error / inProgress / requested page2 / 640` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b8fc58ed7.png` |
+| 640 | `Error / library / requested page2 / 640` | `V640-14/f66d7d1d-7e5f-802a-8008-f30b8f196a1d.png` |
+| 1440 | `02 Errors / Error / all / load / 1440 / Full content` | `V1440-04/f8154918-27cf-80ee-8008-f1980f3f1eed.png` |
+| 1440 | `02 Errors / Error / completed / load / 1440 / Full content` | `V1440-04/f8154918-27cf-80ee-8008-f1980f3efdad.png` |
+| 1440 | `02 Errors / Error / inProgress / load / 1440 / Full content` | `V1440-04/f8154918-27cf-80ee-8008-f1980f3efc7d.png` |
+| 1440 | `02 Errors / Error / library / load / 1440 / Full content` | `V1440-04/56dfeee2-bda7-806c-8008-f105dc76d4af.png` |
+| 1440 | `Error / all / requested page2 / 1440` | Index only: `bb65c48f-7d07-8089-8008-f30f34ad2552` |
+| 1440 | `Error / inProgress / requested page2 / 1440` | Index only: `bb65c48f-7d07-8089-8008-f30f3375a731` |
+| 1440 | `Error / library / requested page2 / 1440` | Index only: `bb65c48f-7d07-8089-8008-f30f322b0966` |
