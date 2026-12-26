@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 6: acceptance by the owner
 
-**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62
+**Blocked by:** 34, 35, 37, 41, 42, 43, 44, 51, 52, 59, 62, 70
 
 **Issue:** #105
 
@@ -45,12 +45,14 @@ The script. Dot adapts it to what was really merged, keeps at most ten steps and
 | 5 | Export the course | What goes and what stays comes before the file; no personal history in it | [42](42-export-course.md) |
 | 6 | Install the file in the second profile that Dot prepared, answer the questions of the author and study a lesson | An own copy that works without the first course | [43](43-import-course.md), [59](59-recipient-onboarding.md) |
 | 7 | Read the report about macOS, Linux and Windows | For every system what works, what does not and what nobody tried | [37](37-platforms-updates.md) |
-| 8 | Read the account of delivery and decide about each uncovered requirement | Every requirement is delivered or has a named follow-up | [44](44-coverage-review.md) |
+| 8 | Open the page of the plugin in Plugins, then read the draft for DSH Market with its pictures | Everything on it is true, clear to a stranger and in both languages; nothing is published yet | [70](70-plugin-page-and-listing.md) |
+| 9 | Read the account of delivery and decide about each uncovered requirement | Every requirement is delivered or has a named follow-up | [44](44-coverage-review.md) |
 
 **Questions to the owner:**
 
 - Would you give this course to another person?
 - Which uncovered requirement blocks the release?
+- Would a stranger understand from the page what the plugin does and what it touches?
 - Release now, or after which corrections?
 
 ## Data

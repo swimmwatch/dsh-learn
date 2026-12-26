@@ -10,7 +10,7 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–69 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–70 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). No Task of a milestone starts before the acceptance of the one before.
 
@@ -21,7 +21,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 67 |
 | 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 68 |
-| 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 37, 44 | 69 |
+| 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 70, 37, 44 | 69 |
 
 - The sample course of milestones 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until milestone 3. For an acceptance Dot starts the [acceptance stand](../../docs/agents/acceptance.md#acceptance-stand). At any other time the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of milestones 1 and 2 repeats it.
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
@@ -118,7 +118,8 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 42 | 6 | Export a prepared course | 17, 68 | — | 5–6 |
 | 43 | 6 | Import a course | 15, 31, 33, 42 | — | 5 |
 | 59 | 6 | Onboard the recipient of a course | 24, 43 | — | 3–4 |
-| 44 | 6 | Review the coverage of the PRD and the technical design | 05–43, 45–61 | — | 3 |
+| 70 | 6 | [Prepare the plugin's page and its listing in DSH Market](issues/70-plugin-page-and-listing.md) | 43, 51, 52, 62 | — | 3 |
+| 44 | 6 | Review the coverage of the PRD and the technical design | 05–43, 45–63, 70 | — | 3 |
 | 64 | — | [Accept milestone 1: open and read a course](issues/64-accept-reading.md) | milestone 1 | — | — |
 | 65 | — | [Accept milestone 2: study and start an own course](issues/65-accept-own-start.md) | milestone 2 | — | — |
 | 66 | — | [Accept milestone 3: an own course from own materials](issues/66-accept-own-course.md) | milestone 3 | — | — |

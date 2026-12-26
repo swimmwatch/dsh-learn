@@ -30,7 +30,7 @@ The owner writes and runs code, and builds a course from a book and a recording.
 
 - The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
 - **Not visible yet:** Rust, SQL, HTML and CSS, export and import come with milestone 6. The cloud service (55) is an optional step, only with an own key.
-- **For the next milestone the owner is asked for:** Access to a Mac and to a Windows computer with WSL 2, without personal courses on them.
+- **For the next milestone the owner is asked for:** Access to a Mac and to a Windows computer with WSL 2, without personal courses on them. Three decisions for the listing in DSH Market ([Task 70](70-plugin-page-and-listing.md#scope)): licence, public repository, npm.
 
 ## Business logic
 
