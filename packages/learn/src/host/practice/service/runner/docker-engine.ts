@@ -5,6 +5,8 @@ import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
 const INFO_FORMAT =
   '{"OSType":{{json .OSType}},"Architecture":{{json .Architecture}},"ServerVersion":{{json .ServerVersion}}}'
 const VERSION = /^\d[\w.+-]{0,63}$/u
+export const isDockerEngineVersion = (value: unknown): value is string =>
+  typeof value === 'string' && VERSION.test(value)
 
 export type DockerCheckDriver = ObjectInventory & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
@@ -50,7 +52,7 @@ export const readDockerEngine = async (run = dockerCall) => {
     return {
       os: info.OSType,
       architecture: 'Architecture' in info ? info.Architecture : null,
-      version: typeof version === 'string' && VERSION.test(version) ? version : null,
+      version: isDockerEngineVersion(version) ? version : null,
     }
   } catch {
     return null
