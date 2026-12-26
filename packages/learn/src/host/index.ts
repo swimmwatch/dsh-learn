@@ -3,7 +3,7 @@ import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
 import { bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
 import { recoverCourseChanges } from './authoring/storage/recover-course-changes.ts'
-import { bindCourseRecords } from './library/index.ts'
+import { bindCourseRecords, listStoredCourseIds } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
 import { activatePrivateStore } from './storage/private-store.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -28,9 +28,7 @@ function assembleStore(
   return {
     steps: {
       2: {
-        *courses() {
-          for (const [id] of store.table('courses').entries()) yield id
-        },
+        courses: () => listStoredCourseIds(store),
         recover: (id: string) => recoverCourseChanges(store, generation, id),
       },
     },
