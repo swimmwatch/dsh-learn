@@ -1,0 +1,111 @@
+import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
+import { dependentRecordError } from '../../storage/record-read-errors.ts'
+import type { createRecordWriter } from '../../storage/record-writer.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
+import type { CourseLinkRepository } from '../service/link-course-conversation.ts'
+import {
+  bindCourseAgentRecords,
+  conversationLinkContract,
+  conversationLinkKey,
+} from './course-agent-records.ts'
+
+// Shares the open store's queue and shutdown signal; the key cannot be a course ID.
+const CONVERSATION_ORDER = 'course-conversations'
+const ignoreDiagnostic = () => {}
+type Courses = ReturnType<typeof bindCourseRecords>
+type AgentRecords = ReturnType<typeof bindCourseAgentRecords>
+type Store = Parameters<typeof bindCourseRecords>[0] & Parameters<typeof bindCourseAgentRecords>[0]
+type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
+
+function mainTaken(courses: Courses, courseId: string, sessionId: string): boolean {
+  for (const [id, row] of courses.entries()) {
+    if (id === courseId || row.kind !== 'readable') continue
+    if (row.data.mainSessionId === sessionId) return true
+  }
+  // An unreadable authority could already own the main role. Links alone cannot prove otherwise.
+  for (const [id, row] of courses.entries()) {
+    if (row.kind === 'unreadable') throw dependentRecordError('course', id, row)
+  }
+  return false
+}
+
+function otherCourseTitles(
+  courses: Courses,
+  links: AgentRecords['conversationLinks'],
+  courseId: string,
+  sessionId: string,
+): string[] {
+  const titles: string[] = []
+  for (const [, link] of links.entries()) {
+    if (link.kind !== 'readable' || link.data.courseId === courseId) continue
+    if (link.data.sessionId !== sessionId) continue
+    const other = courses.read(link.data.courseId)
+    if (other.kind === 'readable' && other.data.state !== 'deleting') titles.push(other.data.title)
+  }
+  return titles.sort()
+}
+
+/**
+ * @param store The open Learn domain for this profile.
+ * @param writer The same store's writer, including the classified record and generation guards.
+ * @param queue The shared course ordering of this store lifetime.
+ * @returns Link operations inside the existing queue, profile order before course order.
+ */
+export function bindCourseConversationLinks(
+  store: Store,
+  writer: Writer,
+  queue: Pick<CourseLinkRepository, 'within'>,
+): CourseLinkRepository {
+  return {
+    within: (courseId, work, signal) =>
+      queue.within(CONVERSATION_ORDER, (active) => queue.within(courseId, work, active), signal),
+    inspect(courseId, sessionId) {
+      const [courses, { conversationLinks }] = readConfirmed(
+        () =>
+          [
+            bindCourseRecords(store, ignoreDiagnostic),
+            bindCourseAgentRecords(store, ignoreDiagnostic),
+          ] as const,
+      )
+      const course = courses.read(courseId)
+      if (course.kind === 'missing') return { kind: 'course-not-found', courseId }
+      if (course.kind === 'unreadable') throw dependentRecordError('course', courseId, course)
+      const data = course.data
+      if (data.state === 'deleting')
+        return { kind: 'course-deleting', courseId, lastFailure: data.deletion.lastFailure }
+      const link = conversationLinks.read(conversationLinkKey(courseId, sessionId))
+      if (link.kind === 'unreadable') throw dependentRecordError('conversation', sessionId, link)
+      return {
+        kind: 'ready',
+        mainSessionId: data.mainSessionId,
+        linkedAt: link.kind === 'readable' ? link.data.linkedAt : undefined,
+        otherCourseTitles: otherCourseTitles(courses, conversationLinks, courseId, sessionId),
+        mainTaken: () => mainTaken(courses, courseId, sessionId),
+        writeMain: (signal) =>
+          writer.write({
+            table: 'courses',
+            key: courseId,
+            courseId,
+            value: {
+              v: courseRecordContract.version,
+              owner: courseId,
+              data: { ...data, mainSessionId: sessionId },
+            },
+            contract: courseRecordContract,
+            signal,
+          }),
+      }
+    },
+    writeLink(data, signal) {
+      const { courseId, sessionId } = data
+      return writer.write({
+        table: 'conversation_links',
+        key: conversationLinkKey(courseId, sessionId),
+        courseId,
+        value: { v: conversationLinkContract.version, owner: courseId, data },
+        contract: conversationLinkContract,
+        signal,
+      })
+    },
+  }
+}
