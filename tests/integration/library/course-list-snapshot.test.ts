@@ -5,12 +5,16 @@ import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import { bindCourseAgentRecords } from '../../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import {
+  bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
+  listAgentCourses,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -88,6 +92,11 @@ const compositionData = {
 }
 const row = (owner: string, data: unknown, v = 1) => ({ v, owner, data })
 const authority = { plan: readPlanVersion, composition: readModuleComposition }
+const agentReaders = {
+  ...authority,
+  agentRecords: bindCourseAgentRecords,
+  pendingDeletionCourseIds: () => new Set<string>(),
+}
 
 test('reads profile authority and preserves unreadable rows without loading step texts', async ({
   onTestFinished,
@@ -172,6 +181,40 @@ test('reads profile authority and preserves unreadable rows without loading step
       expect(accessedTables).not.toContain('step_contents')
       expect(accessedTables).not.toContain('course_files')
       expect(accessedTables).not.toContain('diagnostics')
+
+      const readAgent = bindAgentCourseListSnapshot(store, () => {}, agentReaders)
+      await expect(listAgentCourses(readAgent, {}, 'en')).resolves.toStrictEqual({
+        kind: 'page',
+        page: {
+          items: [
+            {
+              courseId,
+              title: 'Geometry',
+              state: 'active',
+              metrics: {
+                score: 0,
+                progressPercent: 0,
+                maxScore: 18,
+                preparedMaxScore: 6,
+                passThreshold: 7,
+                passed: false,
+                thresholdReachable: false,
+              },
+              preparedModules: 1,
+              totalModules: 2,
+              activeOperation: null,
+              lastActivityAt: null,
+              createdAt: '2026-01-02T03:04:05.000Z',
+            },
+          ],
+          total: 1,
+          offset: 0,
+          limit: 20,
+          hasMore: false,
+          unreadable: [],
+          unreadableProfileRecords: [],
+        },
+      })
 
       const damaged = id(9)
       const newer = id(10)
@@ -364,5 +407,91 @@ test('reports an unavailable snapshot instead of an empty or partial library', a
   await expect(bindCourseListSnapshot(failed, ignore, authority)()).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
+  })
+  await expect(bindAgentCourseListSnapshot(failed, ignore, agentReaders)()).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})
+
+test('captures only classified course and profile metadata with a substitute domain', async () => {
+  const future = id(22)
+  const damaged = id(23)
+  const draft = id(24)
+  const profileConfirmation = id(25)
+  const unownedDiagnostic = id(26)
+  const preserved = id(27)
+  const secretText = 'Untrusted fixture payload'
+  const draftRecord = {
+    ...courseData,
+    courseId: draft,
+    title: 'Draft geometry',
+    state: 'draft',
+    changeNumber: 0,
+    currentPlanVersion: null,
+    currentCompositions: [],
+    preferences: null,
+    rules: null,
+  }
+  const tables = new Map<string, Map<string, unknown>>([
+    [
+      'courses',
+      new Map([
+        [future, row(future, secretText, 2)],
+        [damaged, row(damaged, secretText)],
+        ['invalid course key', row('', secretText)],
+        [draft, row(draft, draftRecord)],
+      ]),
+    ],
+    [
+      'confirmations',
+      new Map([
+        [profileConfirmation, row('', secretText, 2)],
+        [id(28), row(draft, secretText, 2)],
+      ]),
+    ],
+    ['conversation_links', new Map([[conversationLinkKey(draft, 'fixture'), row(future, {})]])],
+    ['learner_profiles', new Map([['invalid profile key', row('', secretText)]])],
+    ['diagnostics', new Map([[unownedDiagnostic, row('', secretText, 2)]])],
+    ['set_aside_records', new Map([[preserved, row('', secretText)]])],
+  ])
+  const store = {
+    table(name: string) {
+      const values = tables.get(name)
+      if (!values) throw new Error(`Unexpected table read: ${name}`)
+      return values
+    },
+  }
+  const pending = new Set([damaged])
+  const reports: unknown[] = []
+  const read = bindAgentCourseListSnapshot(store, (detail) => reports.push(detail), {
+    ...agentReaders,
+    pendingDeletionCourseIds: () => pending,
+  })
+
+  const current = read()
+  pending.clear()
+  await expect(current).resolves.toStrictEqual({
+    kind: 'snapshot',
+    courses: [{ courseId: draft, state: 'draft', title: 'Draft geometry', createdAt }],
+    unreadable: [
+      { courseId: future, title: null, problem: 'newer-version' },
+      { courseId: damaged, title: null, problem: 'damaged' },
+    ],
+    unreadableProfileRecords: [
+      { table: 'courses', key: '[invalid-key]', problem: 'damaged' },
+      { table: 'conversation_links', key: '[redacted-key]', problem: 'damaged' },
+      { table: 'learner_profiles', key: '[invalid-key]', problem: 'damaged' },
+      { table: 'confirmations', key: profileConfirmation, problem: 'newer-version' },
+      { table: 'diagnostics', key: unownedDiagnostic, problem: 'newer-version' },
+      { table: 'set_aside_records', key: preserved, problem: 'damaged' },
+    ],
+    pendingDeletionCourseIds: new Set([damaged]),
+  })
+  expect(reports).toContainEqual({ table: 'courses', key: '[invalid-key]', problem: 'damaged' })
+  expect(reports).toContainEqual({
+    table: 'conversation_links',
+    key: '[redacted-key]',
+    problem: 'damaged',
   })
 })

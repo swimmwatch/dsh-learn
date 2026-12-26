@@ -1,6 +1,7 @@
 export { type Invalidation, InvalidChangeCursor, type LibraryChanges } from './events/index.ts'
 export { type CourseListFacts, projectCourseListItem, sectionFor } from './model.ts'
 export { createLibraryService } from './service.ts'
+export { type AgentCourseListRead, listAgentCourses } from './service/list-agent-courses.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
@@ -9,7 +10,7 @@ export {
   courseRules,
 } from './storage/course-fields.ts'
 export { hasStoredCourse } from './storage/course-ids.ts'
-export { bindCourseListSnapshot } from './storage/course-list.ts'
+export { bindAgentCourseListSnapshot, bindCourseListSnapshot } from './storage/course-list.ts'
 export {
   bindCourseRecords,
   courseRecordContract,
