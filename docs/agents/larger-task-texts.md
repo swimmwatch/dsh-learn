@@ -20,6 +20,8 @@
 >
 > Work only group `<k>`: the tickets whose blockers are all resolved on the Task branch, built in parallel by separate implementer subagents. An implementer reads only its ticket's inputs, looks at the snapshots of its states before writing code, and uses the tokens and components of `DESIGN.md`. Every fact it relies on comes from a file and line or a command's output; DSH and library APIs are checked in the installed packages; without a source it stops and asks. The planned size is no stop during work: the implementer finishes its behaviour and reports only a second behaviour for a new ticket. It tests as [What to test](../../AGENTS.md#what-to-test) says and calls the skill `ticket-self-check` before it reports done. Long output goes to files under `.local/task-runs/<id>/`; subagents return at most 15 lines.
 >
+> Wait for your subagents inside the turn with `wait_agent`, as [AGENTS.md](../../AGENTS.md#end-of-a-turn-in-a-task-session) says, and end it only when the group is done or you need a decision.
+>
 > This Session merges the ticket branches itself, instead of the merger subagent of the skill; a subagent resolves only a conflict. Before reporting done, an implementer merges the Task branch into its branch and runs `pnpm run check`, so a fast-forward to that commit needs no further check. After merge commits, run `pnpm run check` once for the group.
 >
 > After the first group that changes how the plugin is mounted (`cordis.patch.yml`, the dependencies of the plugin package or its Host entry), and after every later group that changes it again, a subagent starts the [disposable stand](task-runs.md#disposable-stand) once, before the review. Every entry must activate; a failure is corrected in this group.
