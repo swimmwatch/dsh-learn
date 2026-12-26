@@ -10,7 +10,7 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–62 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–63 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 | Step | What the owner can do then | Tasks in order |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Numbers are names, not an order: Tasks 45–62 were added later, and existing nu
 | 3 | Create an own course in the chat from links, files with text and pasted text, prepare a module and study it | 13, 14, 04, 48, 46, 47, 15, 16, 17 |
 | 4 | Use PDF files and scans, follow a long preparation, ask the teacher, watch video, read formulas and diagrams | 49, 18, 20, 06, 10, 09 |
 | 5 | Practise with every exercise type, attempts, scores and open work | 22, 24, 25, 26, 27, 23, 58, 36, 19, 28, 29, 30 |
-| 6 | Run and submit code | 03, 56, 31, 32, 57, 33, 34, 35, 62, 51, 52, 37 |
+| 6 | Run and submit code | 03, 56, 63, 31, 32, 57, 33, 34, 35, 62, 51, 52, 37 |
 | 7 | Use books, recordings and new source versions; see slides, and illustrations if their isolation is proved | 38, 53, 39, 40, 55, 50 |
 | 8 | Quote a step, export a course and install one | 41, 42, 43, 59, 44 |
 
@@ -97,7 +97,8 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 29 | 3 | Revise open work and keep the best result | 26, 28 | GRADE-REVISION | 5–6 |
 | 30 | 3 | Ask for the full solution and correct a wrong check | 19, 20, 26, 27 | — | 4 |
 | 56 | 4 | Check code in a closed container | 03, 61 | — | 5 |
-| 31 | 4 | Choose and install the optional execution build | 14, 56 | — | 5 |
+| 63 | 4 | [Stop testing Docker on the learner's computer](issues/63-no-restriction-check-on-computers.md) | 56 | — | 2 |
+| 31 | 4 | Choose and install the optional execution build | 14, 63 | — | 5 |
 | 32 | 4 | Run and submit code in the panel | 24, 26, 31 | CODE, C-12 | 6 |
 | 57 | 4 | Try code with an own input | 32 | CODE-RUN, C-12 | 3–4 |
 | 33 | 4 | Handle an unavailable runner and resource limits | 57 | CODE-UNAVAILABLE | 4–5 |

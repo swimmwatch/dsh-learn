@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 14, 56
+**Blocked by:** 14, 63
 
 **Issue:** #51
 
@@ -137,7 +137,7 @@ Full descriptions, the source of truth: [`learn_environment_change:install`](../
 
 ## Dependencies
 
-- Blocking: [Check code in a closed container](56-closed-container.md) supplies the execution server, the container with its proved restrictions, three checked profiles with their control runs, and `putChange`.
+- Blocking: [Stop testing Docker on the learner's computer](63-no-restriction-check-on-computers.md) leaves the execution server of [Task 56](56-closed-container.md) in its final form: the restricted container, three checked profiles with their control runs, and `putChange` without `verify`. It also removes the self-check from this description.
 - Inherited: [Close the open questions of the execution server](03-execution-server-design.md) supplies the installer, the support matrix and the numbers.
 - Blocking: [Onboard a new course in the chat](14-onboarding-profile.md) supplies the question, the stored choice and `learn_profile_read:practice`. This Task reads the choice and does not ask again in every course.
 - Inherited: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the agent tools, the DSH question and the permission.
