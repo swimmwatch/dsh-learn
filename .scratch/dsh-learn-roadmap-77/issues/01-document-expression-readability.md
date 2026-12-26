@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs and PRD §11:** N/A — no screen group, state name or ID, snapshot path or product scenario.
 
@@ -22,9 +22,9 @@
 
 ## Acceptance criteria
 
-- [ ] The guides show when retrieval, parsing, validation, normalization and use merit named intermediate results, without requiring a helper, singleton or new layer.
-- [ ] Both guides distinguish the narrow `&&`/`||` lint boundary from the broader review judgment. Clear guards, dotted properties, a single read-only lookup, clear short builder chains and deferred callbacks are not subject to blanket extraction. Source readability is distinct from UI wrapping, formatting and file length.
-- [ ] Examples preserve exact operand values, guarded evaluation, order, count and lifetime, including null-safe and deferred work. Checklist item C17 is updated in the same commit as the agent guidance.
+- [x] The guides show when retrieval, parsing, validation, normalization and use merit named intermediate results, without requiring a helper, singleton or new layer.
+- [x] Both guides distinguish the narrow `&&`/`||` lint boundary from the broader review judgment. Clear guards, dotted properties, a single read-only lookup, clear short builder chains and deferred callbacks are not subject to blanket extraction. Source readability is distinct from UI wrapping, formatting and file length.
+- [x] Examples preserve exact operand values, guarded evaluation, order, count and lifetime, including null-safe and deferred work. Checklist item C17 is updated in the same commit as the agent guidance.
 
 ## Comments
 
@@ -40,3 +40,5 @@
 | D4; Task Scope (Preserve semantics): keep side effects, lifetime, cancellation and deferred execution | [Deferred callback](../../../AGENTS.md#expression-readability) | Compared registration and invocation separately. Neither version reads the cache at registration. A hit returns the original value; a miss reads before validating, once each. The prose keeps work inside its original guard, cancellation boundary or callback; the examples do not introduce a cancellation path. |
 | D1; Architecture and programming style; C17 correspondence | [Checklist C17](../../../docs/agents/refactoring-checklist.md#c-objects-functions-and-names) | Matched C17 to the guidance and checked the same diff for both files. The item catches obscured stages, blanket extraction and changed evaluation even outside lint's narrow pattern. |
 | What to test; ticket evidence and route | The three guidance files and this ticket | Manually reviewed examples and rule wording and checked links and whitespace. No new automated test: a failed prose review changes the guide, linting guide or checklist, not runtime or tooling code. The required aggregate check is separate. |
+
+- 2026-12-26 — Resolved with `584cc2e584cd8e119535ce6a7dc8a507d8dd1a4c`. Standards and Spec found no issue in 01 on the group range `2e2f627fce7f4a6790c17a8d0100527725f37138...f075ce8b47d33371b4e6064199c2aa8dd36d2c5a`. Links, whitespace, commit-message check and ticket `pnpm run check` passed. Final group `pnpm run check` at `1d7db0aeffdc8082cb03f5a1779a79d90f77640b` exited 0 (1,376 passed, 3 skipped; 47 offline stand regressions passed). Full logs: `.local/task-runs/dsh-learn-roadmap-77/01/` and `group-1-final/` under the same evidence directory.
