@@ -102,7 +102,7 @@ A build-only probe using that fixture and Typert `0.3.0-rc.4` added `echoExtra` 
 
 ## Worked example: `listCourses`
 
-[Task 05](../.scratch/dsh-learn-roadmap/issues/05-course-library.md) owns this slice. The signatures show the responsibility split, including the planned Client wiring, and do not replace the [`listCourses` contract](contracts/reading.md#listcourses).
+[Task 05](../.scratch/dsh-learn-roadmap/issues/05-course-library.md) owns this slice. The signatures show the responsibility split and do not replace the [`listCourses` contract](contracts/reading.md#listcourses). The `src/client/` rows describe planned Client wiring, not implemented paths.
 
 | File | Interface and responsibility |
 | --- | --- |
@@ -118,7 +118,7 @@ A build-only probe using that fixture and Typert `0.3.0-rc.4` added `echoExtra` 
 
 `listCourses` has no `courseId` input. Unreadable records stay in `CourseListPage.unreadable` on every page, outside filters and `total`; their presence rules out an empty library. Store unavailability produces `dsh-learn/storage-unavailable`, not a partial or empty page. For a separate addressed read such as [`getCourse`](contracts/reading.md#getcourse), the same error conversion layer maps missing course to `dsh-learn/course-not-found` with `courseId`, and a damaged or newer record to `dsh-learn/content-unavailable` with the applicable reason. The agent's [`learn_course_read:list`](contracts/creation-course.md#learn_course_readlist) has its own contract, including drafts and different paging; it is not an alias for panel RPC.
 
-Mirror the seams in root `tests/`: `host/library/course-list.test.ts` exercises pure ordering/section and the workflow with a snapshot fake; `integration/library/list-courses.test.ts` exercises storage and the generated RPC path through the composed Host, including an unreadable record and unavailable store; `client/library/course-list.test.tsx` exercises view states, retry, stale responses and event-driven reread. Reuse the RPC build fixture and the tooling tests for package and import restrictions; use no test-only path in production.
+Root tests mirror the Host seams: [course-list projection](../tests/host/library/course-list-projection.test.ts) checks section and item projection; [list-courses](../tests/host/library/list-courses.test.ts) checks the workflow with a snapshot substitute; [course-list-snapshot](../tests/integration/library/course-list-snapshot.test.ts) checks stored metadata and unreadable rows; [native-rpc](../tests/integration/library/native-rpc.test.ts) checks the ordinary generated RPC path through the composed Host; [rpc-errors](../tests/host/library/rpc-errors.test.ts) checks error mapping and unavailable storage with substitutes. The planned Client tests will cover view states, retry, stale responses and event-driven rereads. Reuse the RPC build fixture and the tooling tests for package and import restrictions; use no test-only path in production.
 
 ## Code rules and enforcement
 

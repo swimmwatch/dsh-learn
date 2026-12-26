@@ -50,8 +50,8 @@ const assembleStore =
         const reading = createReading(store, generation, logger, snapshots)
         const readCourseListSnapshot = bindCourseListSnapshot(
           store,
-          (detail) => {
-            logger.warn('Private store %o', detail)
+          ({ table, problem }) => {
+            logger.warn('Private store %o', { table, problem })
           },
           { plan: readPlanVersion, composition: readModuleComposition },
         )

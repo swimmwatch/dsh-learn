@@ -5,31 +5,36 @@ import { expect, test, vi } from 'vitest'
 
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
-import { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
+import type { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
+import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
 import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
 import {
   STORE_READINESS,
   type StoreReadiness,
 } from '../../../packages/learn/src/host/storage/store-readiness.ts'
-import type { ChangeEvent } from '../../../packages/learn/src/host/types.ts'
+import type { ChangeEvent, CourseListPage } from '../../../packages/learn/src/host/types.ts'
 
 type Context = ConstructorParameters<typeof DshLearnService>[0]
+type Ports = ConstructorParameters<typeof DshLearnService>[1]
+type ListCourses = Ports['library']['listCourses']
+type WatchChanges = Ports['changes']['watch']
 const peer = createRequire(import.meta.resolve('@deepseek-ai/dsh-typert-protocol'))
 const { Context } = (await import(pathToFileURL(peer.resolve('@deepseek-ai/cordis')).href)) as {
   Context: new () => Context
 }
 
 async function withAdapter(
-  readSnapshot: Parameters<typeof createLibraryService>[0],
-  watch: ConstructorParameters<typeof DshLearnService>[1]['changes']['watch'],
+  listCourses: ListCourses,
+  watch: WatchChanges,
   use: (rpc: DshLearnService) => void | Promise<void>,
 ) {
   const host = new Context()
   const mount = host.plugin(DshLearnService, {
     useStore: () => Promise.resolve(undefined),
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
-    library: createLibraryService(readSnapshot),
+    library: { listCourses },
     changes: { watch },
   })
   try {
@@ -40,31 +45,26 @@ async function withAdapter(
   }
 }
 
-// Failure changes host/rpc.ts: translate our validation issues without entering the snapshot.
-test('the list adapter preserves typed limit, offset and search issues before reading', async () => {
-  const readSnapshot = vi.fn<Parameters<typeof createLibraryService>[0]>()
-  await withAdapter(readSnapshot, vi.fn(), async (rpc) => {
-    await expect(
-      rpc.listCourses({ limit: 0, offset: -1, search: 'x'.repeat(201) }),
-    ).rejects.toMatchObject({
+// Failure changes host/rpc.ts: translate a typed failure without revalidating the request.
+test('the list adapter maps typed validation issues to a diagnostic error', async () => {
+  const listCourses = vi.fn<ListCourses>().mockResolvedValue({
+    kind: 'invalid-input',
+    issues: [{ path: 'limit', reason: 'too-small', limit: 1 }],
+  })
+  await withAdapter(listCourses, vi.fn(), async (rpc) => {
+    await expect(rpc.listCourses({ limit: 0 })).rejects.toMatchObject({
       code: 'dsh-learn/invalid-input',
-      details: {
-        issues: [
-          { path: 'offset', reason: 'too-small', limit: 0 },
-          { path: 'limit', reason: 'too-small', limit: 1 },
-          { path: 'search', reason: 'too-long', limit: 200 },
-        ],
-      },
+      message: 'Correct the library request.',
+      details: { issues: [{ path: 'limit', reason: 'too-small', limit: 1 }] },
     })
   })
-  expect(readSnapshot).not.toHaveBeenCalled()
 })
 
 // Failure changes host/rpc.ts: map our cursor error, not arbitrary errors from the stream.
 test('the watch adapter maps semantic cursor issues but leaves unknown failures to Gateway', async () => {
   const unexpected = new Error('test failure')
   const watch = vi
-    .fn<ConstructorParameters<typeof DshLearnService>[1]['changes']['watch']>()
+    .fn<WatchChanges>()
     .mockImplementationOnce(() => {
       throw new InvalidChangeCursor([{ path: 'after.epoch', reason: 'empty', limit: null }])
     })
@@ -75,6 +75,7 @@ test('the watch adapter maps semantic cursor issues but leaves unknown failures 
     expect(() => rpc.watchChanges({ after: { epoch: '', sequence: 0 } })).toThrow(
       expect.objectContaining({
         code: 'dsh-learn/invalid-input',
+        message: 'Correct the library request.',
         details: { issues: [{ path: 'after.epoch', reason: 'empty', limit: null }] },
       }),
     )
@@ -83,21 +84,21 @@ test('the watch adapter maps semantic cursor issues but leaves unknown failures 
 })
 
 // Failure changes host/rpc.ts: use the common serialized byte limit before either operation.
-test('both adapters reject oversized input before the repository or stream', async () => {
-  const readSnapshot = vi.fn<Parameters<typeof createLibraryService>[0]>()
-  const watch = vi.fn<ConstructorParameters<typeof DshLearnService>[1]['changes']['watch']>()
+test('both adapters reject oversized input before the workflow or stream', async () => {
+  const listCourses = vi.fn<ListCourses>()
+  const watch = vi.fn<WatchChanges>()
   const oversized = 'é'.repeat(2_097_152)
   const error = {
     code: 'dsh-learn/invalid-input',
     details: { issues: [{ path: 'request', reason: 'too-large', limit: 4_194_304 }] },
   }
-  await withAdapter(readSnapshot, watch, async (rpc) => {
+  await withAdapter(listCourses, watch, async (rpc) => {
     await expect(rpc.listCourses({ search: oversized })).rejects.toMatchObject(error)
     expect(() => rpc.watchChanges({ after: { epoch: oversized, sequence: 0 } })).toThrow(
       expect.objectContaining(error),
     )
   })
-  expect(readSnapshot).not.toHaveBeenCalled()
+  expect(listCourses).not.toHaveBeenCalled()
   expect(watch).not.toHaveBeenCalled()
 })
 
@@ -122,6 +123,7 @@ test.each(['not-open', 'read-failed', 'route-missing'] as const)(
       async (rpc) => {
         await expect(rpc.listCourses({})).rejects.toMatchObject({
           code: 'dsh-learn/storage-unavailable',
+          message: 'Course storage is unavailable.',
           details: { reason },
         })
         const { signal } = new AbortController()
@@ -134,23 +136,21 @@ test.each(['not-open', 'read-failed', 'route-missing'] as const)(
 
 // Failure changes host/rpc.ts: an ordinary result is the page itself, with the native signal forwarded.
 test('the list adapter returns the canonical page without a second envelope', async () => {
-  const readSnapshot = vi.fn<Parameters<typeof createLibraryService>[0]>().mockResolvedValue({
-    kind: 'snapshot',
-    courses: [],
+  const page: CourseListPage = {
+    items: [],
+    total: 0,
+    offset: 0,
+    limit: 1,
+    hasMore: false,
     unreadable: [],
-  })
+  }
+  const listCourses = vi.fn<ListCourses>().mockResolvedValue({ kind: 'page', page })
+  const request = { offset: 10, limit: 1 }
   const { signal } = new AbortController()
-  await withAdapter(readSnapshot, vi.fn(), async (rpc) => {
-    await expect(rpc.listCourses({ offset: 10, limit: 1 }, signal)).resolves.toEqual({
-      items: [],
-      total: 0,
-      offset: 0,
-      limit: 1,
-      hasMore: false,
-      unreadable: [],
-    })
+  await withAdapter(listCourses, vi.fn(), async (rpc) => {
+    await expect(rpc.listCourses(request, signal)).resolves.toStrictEqual(page)
   })
-  expect(readSnapshot).toHaveBeenCalledExactlyOnceWith(signal)
+  expect(listCourses).toHaveBeenCalledExactlyOnceWith(request, signal)
 })
 
 // Failure changes host/index.ts: consume the same readiness result and recheck cancellation before reading.
@@ -187,5 +187,70 @@ test('the composed list sees late private readiness and does not read after an a
     expect(snapshot).toHaveBeenCalledTimes(1)
   } finally {
     await mount.dispose()
+  }
+})
+
+// Failure changes host/index.ts: log table and problem, never a stored key.
+test('the composed list warning omits the malformed row key', async () => {
+  using activate = vi.spyOn(privateStore, 'activatePrivateStore').mockImplementation(() => {})
+  const host = new Context()
+  const logger = host.logger('dsh-learn')
+  using warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  const mount = host.plugin(composition)
+  const queue = new CourseWriteQueue()
+  try {
+    await mount
+    const call = activate.mock.calls[0]
+    if (!call) throw new Error('Expected the store assembly')
+    const [, readiness, assemble] = call
+    const courses = new Map<string, unknown>()
+    const empty = new Map<string, unknown>()
+    const unexpected = () => {
+      throw new Error('The list must only read tables')
+    }
+    type Store = Parameters<typeof assemble>[0]
+    type Table = Store['table']
+    const table = (name: Parameters<Table>[0]): ReturnType<Table> => {
+      const rows = name === 'courses' ? courses : empty
+      return {
+        get: rows.get.bind(rows),
+        entries: rows.entries.bind(rows),
+        keys: rows.keys.bind(rows),
+        size: rows.size,
+        put: unexpected,
+        delete: unexpected,
+        deleteMany: unexpected,
+        update: unexpected,
+      }
+    }
+    const store: Store = {
+      name: 'dsh_learn',
+      get global() {
+        return unexpected()
+      },
+      // The Learn domain uses the same string-keyed raw row shape in every table.
+      table: table as Table,
+      close: unexpected,
+    }
+    const plan = assemble(store, { kind: 'current' }, logger, {
+      directory: { path: 'unused', verify: unexpected },
+      queue,
+    })
+    host.provide(STORE_OPEN, plan.service({ canChangeCourse: () => false }))
+    readiness.gateActive = () => true
+    readiness.opened()
+
+    const malformedKey = 'private row marker'
+    courses.set(malformedKey, {})
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.listCourses({})).resolves.toMatchObject({ total: 0 })
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Private store %o', {
+      table: 'courses',
+      problem: 'damaged',
+    })
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(malformedKey)
+  } finally {
+    await mount.dispose()
+    await queue.dispose()
   }
 })

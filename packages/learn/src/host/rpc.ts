@@ -22,7 +22,7 @@ type UseStore = <T>(use: (store: AuthoredCoursePort) => Promise<T>) => Promise<T
 const unavailable = Object.freeze({ kind: 'unavailable' } as const)
 
 function invalidInput(issues: ValidationIssue[]) {
-  return new RemoteError('dsh-learn/invalid-input', 'Исправьте запрос библиотеки.', { issues })
+  return new RemoteError('dsh-learn/invalid-input', 'Correct the library request.', { issues })
 }
 
 export class DshLearnService extends TypertRemoteService {
@@ -64,7 +64,7 @@ export class DshLearnService extends TypertRemoteService {
     const outcome = await this.library.listCourses(request, signal)
     if (outcome.kind === 'page') return outcome.page
     if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
-    throw new RemoteError('dsh-learn/storage-unavailable', 'Хранилище курсов недоступно.', {
+    throw new RemoteError('dsh-learn/storage-unavailable', 'Course storage is unavailable.', {
       reason: outcome.reason,
     })
   }

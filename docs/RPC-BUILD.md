@@ -36,7 +36,7 @@ Versions and SPDX licence identifiers from the installed package manifests:
 | `@deepseek-ai/dsh-typert-generator` | `0.3.0-rc.4` | MIT | Workspace build dependency |
 | `@deepseek-ai/dsh-typert-protocol` | `0.3.0-rc.4` | MIT | Build-only declaration source and Host runtime peer supplied by DSH |
 | `@deepseek-ai/dsh-api-gateway` | `0.3.0-rc.4` | MIT | Fixture Client types and DSH-provided runtime service |
-| `zod` | `4.6.6` | MIT | Fixture runtime dependency of generated Host code; also bundled into the fixture Client where used |
+| `zod` | `4.6.6` | MIT | Runtime dependency of the generated Host and Remote JavaScript in the product and fixture; also bundled into the fixture Client where used |
 | `esbuild` / `typescript` | `0.28.2` / `6.0.3` | MIT / Apache-2.0 | Existing build tools |
 
 ## Evidence and limits
