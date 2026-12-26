@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -47,7 +47,7 @@ Expected files: `packages/learn/src/host/reading/storage/program-snapshot.ts`, `
 | Host testing, AC5: one successful generated RPC against current native records; variants only through typed substitutes | existing native RPC fixture, snapshot/service seams and `withAdapter` | one `getProgram` call in `native-rpc.test.ts`; variant tests target our classification, projection, composition and error mapping |
 | D2, AC1: the existing packaged contribution exposes the additional unary read alongside the original list and stream without changing Client behavior | `@Remote` in `host/rpc.ts`, existing build and generated mount | existing archive and mount expectations include the independent `getProgram` endpoint literal; no panel feature or extra generated integration call |
 
-No Client or screen state, capture, stand operation, vendor behavior proof, or future data writer belongs to this ticket. The implementation and rule evidence are ready for review once the local gates pass; the parent records resolution after integration.
+No Client or screen state, capture, stand operation, vendor behavior proof, or future data writer belongs to this ticket. Host activation is a separate Group 1 check.
 
 ### Review correction self-check
 
@@ -62,4 +62,6 @@ No Client or screen state, capture, stand operation, vendor behavior proof, or f
 
 The focused regressions failed before the respective fixes on the unexpected fault, fabricated marker, deletion detail and non-exercise points. The existing seams supply all variant evidence; no new native-library proof was added.
 
-Correction verification: 53 focused tests passed. The first aggregate run stopped at the snapshot's `return-await` lint error. After correction, `VITEST_MAX_WORKERS=2 pnpm run check` passed: 1,370 tests passed, including the native RPC integration, three opt-in tests outside this ticket skipped, and all 47 offline stand regressions passed. `check:package`, whitespace and commit-message checks passed. Separate stdout, stderr and exit codes for all attempts are under `.local/task-runs/dsh-learn-roadmap-07/review-corrections/`.
+Correction verification: 53 focused tests passed. The first aggregate run stopped at the snapshot's `return-await` lint error. After correction, `VITEST_MAX_WORKERS=2 pnpm run check` passed: 1,370 tests passed, including the native RPC integration, three opt-in tests outside this ticket skipped, and all 47 offline stand regressions passed. `check:package`, whitespace and commit-message checks passed. Separate stdout, stderr and exit codes were preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-07/group-1-corrections/`.
+
+- 2026-12-26 — Resolved on the Task branch after fast-forwarding `530802d403685f446f7b996f090c16a0f9cff3ff`. Standards and Spec each found one major and three minors against the approved group base `938a82b445f5ee1f02657e13d62c4402dfbf000c`. The same reviewers closed all findings on one targeted recheck of `1768b1844f1c116b92b59815613bdfe407521b7c..530802d403685f446f7b996f090c16a0f9cff3ff`; no second full review. See the [Group 1 outcome](../map.md#group-1-outcome) for activation and local gate evidence.
