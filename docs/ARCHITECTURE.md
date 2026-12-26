@@ -76,6 +76,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Stage, verify, read and remove a file of a course | `storage/stage-course-file.ts`, `storage/verified-course-file.ts`, `storage/read-course-file.ts`, `storage/remove-course-file.ts` |
 | Recover after a restart | `storage/startup-recovery.ts`, with the steps that each feature supplies |
 | Publish a change of a course so that it is complete or absent | `authoring/service/publish-course-content.ts` |
+| Deliver confirmed invalidations during one Host mount | `library/events/index.ts`; writers select the topic after confirmation and scope release |
 | Check the size and shape of input | `input-limits.ts` |
 | Talk to the execution server | `practice/service/runner-client.ts` |
 
@@ -92,6 +93,8 @@ The merged [Task 45 baseline](../.scratch/dsh-learn-roadmap/issues/45-package-rp
 The same-process `ctx.dshLearn` methods `publishCourseContent` and `readAuthoredCourse` delegate to the current ready private store. Authoring follows the deciding course record's plan and composition pointers; Reading follows each selected composition's exact step revision and returns complete text. Missing courses, unpublished drafts, unavailable storage and broken references are distinct. This is authored readback, not a general course or lesson API.
 
 The same-process `ctx.dshLearn.readSidebarAvailability()` does not need the store. `src/host/sidebar-availability.ts` reads the named bundle through the optional native Plugin Manager `listBundles` on each call. It distinguishes the checked version, another version, unavailability and an unconfirmed read. The sign does not describe the Client tab and carries no inventory diagnostics or paths. It is not a Remote endpoint; Task 14 owns any notice.
+
+The Host change stream is mounted before the private store is ready. `library/events/index.ts` retains only 1,000 invalidations for one mount; subscribers track positions, not their own event buffers. An overtaken subscriber cannot silently skip events: it must reopen with its last handled cursor, which receives the current baseline if history is no longer available. A new mount has a fresh epoch. Durable reads, not these events, recover the library. Authoring still notifies the existing in-process observers separately.
 
 A build-only probe using that fixture and Typert `0.3.0-rc.4` added `echoExtra` to a second exported `TypertRemoteService` class. With either the original or a distinct namespace on the second class, the build succeeded and emitted both `echo` and `echoExtra` in the Host and Remote JavaScript, the generated Remote declaration and the client bundle. The single-class control emitted only `echo` of those two methods. This verifies generation, not runtime registration or dispatch. Keep the one-service baseline and delegate to feature modules; no second service is needed for this design.
 

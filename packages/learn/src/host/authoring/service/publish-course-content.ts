@@ -8,7 +8,10 @@ import {
 import type { CourseScope } from './course-publication-port.ts'
 
 type Refusal = { kind: 'cancelled' | 'unavailable' | 'course-changed' | 'interrupted-number' }
-type Result = Refusal | { kind: 'confirmed'; changeNumber: number }
+type Confirmed = { kind: 'confirmed'; changeNumber: number }
+type Result = Refusal | Confirmed
+type PublicationInvalidation =
+  { topic: 'library' } | { topic: 'course'; courseId: string; changeNumber: number }
 
 /**
  * @param admission Native admission checks and owned prerequisites.
@@ -28,7 +31,11 @@ export function publishCourseContent<
     verified: Admitted<Input, Course> & { prepared: Prepared },
     signal: AbortSignal,
   ) => Promise<boolean>,
-  announce: (courseId: string, changeNumber: number) => void | Promise<void>,
+  announce: (
+    courseId: string,
+    changeNumber: number,
+    invalidation: PublicationInvalidation,
+  ) => void | Promise<void>,
 ) {
   return async (input: Input & PublicationRequest, signal?: AbortSignal): Promise<Result> => {
     if (!admission.available()) return { kind: 'unavailable' }
@@ -36,30 +43,37 @@ export function publishCourseContent<
     const { courseId, expectedBasis, draft } = request
     const result = await queue.within(
       courseId,
-      async (active): Promise<Result> => {
+      async (active): Promise<Refusal | (Confirmed & { wasVisible: boolean })> => {
         const selectDraft =
           draft === undefined
             ? undefined
             : (current: Course | undefined) => admission.draft(request, draft, current)
         const fresh = admitCourseChange(admission, courseId, expectedBasis, selectDraft)
         if (fresh.kind !== 'admitted') return fresh
+        const wasVisible = fresh.course.state === 'active'
         if (fresh.establish && !(await fresh.establish(active))) return { kind: 'cancelled' }
         const { course, changeNumber } = fresh
         const admitted = { input: request, course, changeNumber }
         const prepared = await admission.prepare(admitted, active)
         if (!prepared || active.aborted) return { kind: 'cancelled' }
         return commit({ ...admitted, prepared }, active).then((confirmed) =>
-          confirmed ? { kind: 'confirmed', changeNumber } : { kind: 'cancelled' },
+          confirmed ? { kind: 'confirmed', changeNumber, wasVisible } : { kind: 'cancelled' },
         )
       },
       signal,
     )
     if (result?.kind === 'confirmed') {
+      const { changeNumber, wasVisible } = result
       try {
-        await announce(courseId, result.changeNumber)
+        await announce(
+          courseId,
+          changeNumber,
+          wasVisible ? { topic: 'course', courseId, changeNumber } : { topic: 'library' },
+        )
       } catch {
         // The deciding write is already durable.
       }
+      return { kind: 'confirmed', changeNumber }
     }
     return result ?? { kind: 'cancelled' }
   }
