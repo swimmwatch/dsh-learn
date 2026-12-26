@@ -31,10 +31,11 @@ export const observeChange = (initial: RunnerChange) => {
       if (step === current.step && sameRuns(controlRuns, current.controlRuns)) return
       update({ step, controlRuns: structuredClone(controlRuns) })
     },
-    stop() {
+    stop(onStopped?: () => void) {
       if (current.state === 'running' && !current.request.kind.startsWith('remove-')) {
         update({ state: 'stopped', step: null })
         controller.abort()
+        onStopped?.()
       }
       return current
     },
@@ -52,7 +53,6 @@ export const observeChange = (initial: RunnerChange) => {
     },
   }
 }
-
 export const reportRemoval = (item: ReturnType<typeof observeChange>, recovery: RunnerRecovery) => {
   let removed = false
   const confirmRemoval = async (profiles: RunnerProfile[]) => {

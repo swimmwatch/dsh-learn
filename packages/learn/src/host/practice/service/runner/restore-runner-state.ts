@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 
-import { type RunnerChange, safeChangeFailureReason } from './change-contract.ts'
+import type { RunnerChange } from './change-contract.ts'
 import { observeChange } from './change-observation.ts'
 import { runnerChangeState } from './change-state.ts'
 import type { ChangeState } from './change-state-codec.ts'
-const failed = { state: 'failed', step: null, reason: safeChangeFailureReason(undefined) } as const
-const interrupted = (c: RunnerChange) => (c.state === 'running' ? { ...c, ...failed } : c)
+import { interrupted } from './pending-check-state.ts'
 export const restoreRunnerState = async (home: string | undefined, installationId: string) => {
   if (home === undefined) return
   const file = runnerChangeState(home, installationId)
@@ -29,28 +28,24 @@ export const restoreRunnerState = async (home: string | undefined, installationI
       const snapshot = { ...next, profiles, changes: trail }
       assert((await file.write(snapshot)) === 'confirmed', 'Runner state could not be saved')
       publish?.()
-      return Object.assign(evidence, { profiles, proof: next.proof })
+      return Object.assign(evidence, { profiles: snapshot.profiles, proof: snapshot.proof })
     })
     void pending.catch(() => {})
     return pending
   }
-  const stop = (changeId: string) => {
-    const item = changes.get(changeId)
-    const before = item?.current()
-    const after = item?.stop()
-    if (before !== after) void save()
-    return after
-  }
+  const stop = (changeId: string) => changes.get(changeId)?.stop(() => void save())
   const stage = (next: Partial<typeof staged>) => Object.assign(staged, next)
   const create = async (runId: string, run: () => Promise<string>) => {
     const active = [...changes.values()].find((item) => item.current().state === 'running')
     assert(active && !creating, 'Check creation requires one active change and no pending create')
     creating = active.current()
     pendingRunId = runId
-    await save()
-    if (active.signal.aborted) {
-      creating = pendingRunId = undefined
+    try {
+      await save()
       active.signal.throwIfAborted()
+    } catch (error) {
+      creating = pendingRunId = undefined
+      throw error
     }
     const result = await run()
     creating = pendingRunId = undefined

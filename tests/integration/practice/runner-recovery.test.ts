@@ -385,36 +385,43 @@ test.each([false, true])(
   },
 )
 
-test('does not confirm remove-all after a dispatched unknown create without storage', async () => {
-  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))
-  const launch = () => {
-    const process = child()
-    queueMicrotask(() => process.emit('close', 0))
-    return process
-  }
-  await using runner = await connect(
-    home.path,
-    {
-      command: (args) => (args[0] === 'create' ? create() : emptyDocker(args)),
-      launch,
-    },
-    false,
-  )
-  expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
-  await vi.waitFor(async () => {
-    expect(await client.getChange(...runner.args, id)).toMatchObject({ body: { state: 'failed' } })
-  })
-  expect(await client.putChange(...runner.args, retry, { kind: 'remove-all' })).toMatchObject({
-    status: 202,
-  })
-  await vi.waitFor(async () => {
-    expect(await client.getChange(...runner.args, retry)).toMatchObject({
-      body: { state: 'failed' },
+test.each([false, true])(
+  'confirms remove-all without storage only without unknown create: %s',
+  async (unknown) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))
+    const launch = () => {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 0))
+      return process
+    }
+    await using runner = await connect(
+      home.path,
+      {
+        command: (args) => (args[0] === 'create' ? create() : emptyDocker(args)),
+        launch,
+      },
+      false,
+    )
+    if (unknown) {
+      expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+      await vi.waitFor(async () => {
+        expect(await client.getChange(...runner.args, id)).toMatchObject({
+          body: { state: 'failed' },
+        })
+      })
+    }
+    expect(await client.putChange(...runner.args, retry, { kind: 'remove-all' })).toMatchObject({
+      status: 202,
     })
-  })
-  expect(create).toHaveBeenCalledOnce()
-})
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, retry)).toMatchObject({
+        body: { state: unknown ? 'failed' : 'finished' },
+      })
+    })
+    expect(create).toHaveBeenCalledTimes(unknown ? 1 : 0)
+  },
+)
 
 test('recovers the accepted change by ID without replay and permits an exact pin with a new ID', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
@@ -534,6 +541,35 @@ test('stopping an accepted proof before dispatch leaves no pending create', asyn
     })
   })
   expect(create).not.toHaveBeenCalled()
+})
+
+test('does not dispatch a create when its journal write is unconfirmed', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython] })
+  const create = vi.fn(() => Promise.resolve(''))
+  const docker = {
+    command: (args: string[]) => (args[0] === 'create' ? create() : emptyDocker(args)),
+    launch: vi.fn(child),
+  }
+  await using runner = await connect(home.path, docker)
+  replacement.inspect = (snapshot) => {
+    if (typeof snapshot === 'object' && snapshot !== null && 'pendingRunId' in snapshot)
+      throw new Error('Unconfirmed replacement')
+  }
+  try {
+    expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+      status: 202,
+    })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({ status: 500 })
+    })
+    const stored: unknown = JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8'))
+    expect(stored).not.toHaveProperty('pendingRunId')
+    expect(create).not.toHaveBeenCalled()
+    expect(docker.launch).not.toHaveBeenCalled()
+  } finally {
+    replacement.inspect = undefined
+  }
 })
 
 test('does not reopen admission on an empty inventory after unconfirmed create', async () => {
