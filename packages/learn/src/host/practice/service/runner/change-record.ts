@@ -16,7 +16,7 @@ const member = (choices: readonly unknown[], value: unknown) => choices.includes
 export const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0
 
 function isRequest(value: unknown) {
-  if (hasFields(value, 'kind')) return value.kind === 'verify' || value.kind === 'remove-all'
+  if (hasFields(value, 'kind')) return value.kind === 'remove-all'
   return (
     hasFields(value, 'kind', 'languageProfileId') &&
     (value.kind === 'install-profile' || value.kind === 'remove-profile') &&

@@ -8,8 +8,11 @@ Notable changes for learners and package users are recorded here. This changelog
 
 - Add an isolated local execution server that qualifies pinned Python, Go and TypeScript runner profiles (#96).
 - Store course records and last place in private, profile-scoped SQLite, with safe writes and protection against incompatible records (#92).
+- Publish course changes atomically and recover interrupted writes without exposing partial course content (#112).
 
 ### Changed
+
+- Qualify local language profiles without a separate Docker restriction self-check; keep every container restriction (#110).
 
 ### Deprecated
 

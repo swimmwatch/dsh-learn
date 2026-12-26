@@ -4,12 +4,12 @@ import { type ProfileId, shippedProfileIds } from './check-profile-scope.ts'
 const failed = { state: 'failed', step: null, reason: safeChangeFailureReason(undefined) } as const
 export const interrupted = (c: RunnerChange) => (c.state === 'running' ? { ...c, ...failed } : c)
 
-const phase = /^(?:install-profile:control-runs|(?:install-profile|verify):verifying-isolation)$/u
 export const validPendingCheck = (changes: RunnerChange[], runId?: string) => {
   const active = changes.filter(({ state }) => state === 'running')
   return (
     active.length <= 1 &&
-    (!runId || active.some((c) => phase.test([c.request.kind, c.step].join(':'))))
+    (!runId ||
+      active.some((c) => c.request.kind === 'install-profile' && c.step === 'control-runs'))
   )
 }
 
@@ -20,8 +20,7 @@ export const fields = (value: unknown, keys: string): value is Record<string, un
   if (!object(value) || Object.keys(value).length !== names.length) return false
   return names.every((key) => Object.hasOwn(value, key))
 }
-export const text = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== ''
+const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
 export const timestamp = (value: unknown) => text(value) && Number.isFinite(Date.parse(value))
 export const uuid = (value: unknown): value is string =>
   typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value)
@@ -40,8 +39,7 @@ type StoredChecks = { pendingRunId?: string; checkProfiles?: Link[] }
 export const envelope = (value: unknown): value is Record<string, unknown> & StoredChecks => {
   if (!object(value)) return false
   const { pendingRunId, checkProfiles, ...data } = value
-  delete data.firstProofFailure
-  if (!fields(data, 'changes installationId profiles proof version')) return false
+  if (!fields(data, 'changes installationId profiles version')) return false
   return (
     text(data.installationId) &&
     Number.isSafeInteger(data.version) &&

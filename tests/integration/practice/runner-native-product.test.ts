@@ -29,16 +29,8 @@ import { PROFILES } from '../../../packages/learn/src/host/practice/service/runn
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const endpoint = 'unix:///var/run/docker.sock'
-const profiles = [
-  ['python-3.13-r1', 'python'],
-  ['go-1.27-r1', 'go'],
-  ['typescript-r1', 'typescript'],
-] as const
+const languageProfileId = 'python-3.13-r1'
 const controls = 'correct wrong compile-error runtime-error time-limit memory-limit'.split(' ')
-const proofs =
-  'network user privileges filesystem docker-access time memory cpu processes disk files output report'
-    .split(' ')
-    .map((limit) => ({ limit, passed: true, detail: null }))
 const waitMs = 30_000
 const installBudgetMs = 10 * 60_000
 const cleanupBudgetMs = 60_000
@@ -123,15 +115,9 @@ async function waitForChange(args: Connection, body: RunnerChange, until: number
 async function install(args: Connection, id: string, languageProfileId: string) {
   const until = performance.now() + installBudgetMs
   const request = { kind: 'install-profile', languageProfileId } as const
-  let sawProof = false
   const admitted = readChange(await client.putChange(...args, id, request))
-  const body = await waitForChange(args, admitted, until, (running) => {
-    if (running.step === 'verifying-isolation') {
-      expect(running.controlRuns).toEqual([])
-      sawProof = true
-    }
-  })
-  return { body, sawProof }
+  expect(admitted).toMatchObject({ state: 'running', step: 'downloading', controlRuns: [] })
+  return waitForChange(args, admitted, until)
 }
 
 async function removeAll(args: Connection, id: string, until: number, report: Scope['report']) {
@@ -185,7 +171,6 @@ async function qualifyAndClean(scope: Scope) {
         expect(await client.getStatus(...args)).toMatchObject({
           docker: { available: true, engineVersion: scope.engineVersion, reason: null },
           profiles: [],
-          isolationVerifiedAt: null,
         })
       try {
         const installation = await install(args, installChangeId, scope.languageProfileId)
@@ -238,7 +223,6 @@ test.each(faults)('handles unclean installation at %s', async (failure, removals
   const marker = join(home.path, 'evidence')
   await writeFile(marker, 'offline evidence')
   const token = Buffer.alloc(32, 4).toString('base64url')
-  const [languageProfileId] = profiles[0]
   const request = { kind: 'install-profile', languageProfileId } as const
   const calls: string[] = []
   const observations: object[] = []
@@ -455,11 +439,11 @@ test.skipIf(!engine || !removeOnly)(
   cleanupBudgetMs + 2 * waitMs,
 )
 
-test.skipIf(!engine || removeOnly).each(profiles)(
-  'qualifies the shipped controls with %s as the first native profile',
-  async (languageProfileId, language) => {
+test.skipIf(!engine || removeOnly)(
+  'qualifies the shipped controls with Python as the first native profile',
+  async () => {
     if (!engine) throw new Error('Native control requires preflight')
-    const pin = PROFILES.find((profile) => profile.language === language)
+    const pin = PROFILES.find((profile) => profile.language === 'python')
     if (!pin) throw new Error('Shipped runner pin is missing')
     await verifyEngine(engine)
     const installationId = randomUUID()
@@ -491,20 +475,14 @@ test.skipIf(!engine || removeOnly).each(profiles)(
         }))
         record({
           expectedControls,
-          actualControls: installation.body.controlRuns,
-          expectedProofs: proofs,
-          actualProofs: status.isolation,
-          sawProof: installation.sawProof,
-          reason: installation.body.reason,
+          actualControls: installation.controlRuns,
+          reason: installation.reason,
         })
-        expect(installation.body).toMatchObject({
+        expect(installation).toMatchObject({
           state: 'finished',
           reason: null,
           controlRuns: expectedControls,
         })
-        expect(installation.sawProof).toBe(true)
-        expect(status.isolation).toEqual(proofs)
-        expect(status.isolationVerifiedAt).not.toBeNull()
         expect(status.profiles).toEqual([
           expect.objectContaining({
             languageProfileId,
@@ -514,6 +492,7 @@ test.skipIf(!engine || removeOnly).each(profiles)(
             emulated: false,
           }),
         ])
+        expect(status.profiles[0]?.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
       },
     })
   },

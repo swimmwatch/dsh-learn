@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
+import { mkdtempDisposable } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -23,11 +23,7 @@ const childProcess = () =>
     stderr: new PassThrough(),
   })
 
-async function connect(
-  home: string,
-  docker: Parameters<typeof startProfileRunnerServer>[3],
-  durable = false,
-) {
+async function connect(home: string, docker: Parameters<typeof startProfileRunnerServer>[3]) {
   const token = Buffer.alloc(32, 4).toString('base64url')
   const { server, socketPath } = await startProfileRunnerServer(
     home,
@@ -36,7 +32,6 @@ async function connect(
       installationId: 'owner',
       serverVersion: 'test',
       host: { platform: 'linux', arch: 'x64' },
-      ...(durable && { exclusivePrivateHome: home }),
     },
     docker,
   )
@@ -141,7 +136,6 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
   expect(await client.getStatus(...runner.args)).toMatchObject({
     docker: { available: true },
     profiles: [],
-    isolationVerifiedAt: null,
   })
   expect(await client.putChange(...runner.args, id, install)).toMatchObject({
     status: 202,
@@ -157,52 +151,75 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
   })
   expect(signal.aborted).toBe(true)
   expect(commands.map(([command]) => command)).toEqual(['info', 'info'])
-  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+  expect((await client.getStatus(...runner.args)).profiles).toEqual([])
 })
 
-test.each(['failed', 'stopped'] as const)('reports boundary %s without proof', async (state) => {
+test.each([
+  ['Windows Engine', engine.replace('linux', 'windows')],
+  ['unsupported architecture', engine.replace('x86_64', 'arm64')],
+  ['unavailable Engine', '{}'],
+])('starts no controls after a pull if the Engine reports %s', async (_label, unsupported) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const creating = Promise.withResolvers<string[]>()
-  const release = Promise.withResolvers<string>()
-  const launches: string[][] = []
-  await using runner = await connect(home.path, {
-    command: (args) => {
-      if (args[0] === 'info') return Promise.resolve(engine)
-      if (args[0] === 'create') {
-        creating.resolve(args)
-        return release.promise
-      }
-      return Promise.resolve('')
-    },
-    launch: (args) => {
-      launches.push(args)
-      const child = childProcess()
-      queueMicrotask(() => child.emit('close', 0))
-      return child
-    },
+  let info = engine
+  const pull = childProcess()
+  const command = vi.fn<(args: string[]) => Promise<string>>(() => Promise.resolve(info))
+  await using runner = await connect(home.path, { command, launch: () => pull })
+  expect(await client.putChange(...runner.args, id, install)).toMatchObject({
+    body: { state: 'running', step: 'downloading' },
   })
-  await client.putChange(...runner.args, id, install)
-  expect(await client.getChange(...runner.args, id, 100)).toMatchObject({
-    body: { state: 'running', step: 'verifying-isolation' },
+  info = unsupported
+  pull.emit('close', 0)
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, id)).toMatchObject({
+      body: { state: 'failed', reason: genericFailure, controlRuns: [] },
+    })
   })
-  const command = await creating.promise
-  expect(command).toContain('--pull=never')
-  expect(command).toContain(image)
-  if (state === 'stopped') await client.stopChange(...runner.args, id)
-  release.reject(new Error('Unconfirmed create'))
-  const reason = state === 'failed' ? 'isolation:network' : null
-  expect(await client.getChange(...runner.args, id, 1000)).toMatchObject({
-    body: { state, step: null, reason, controlRuns: [] },
-  })
-  const status = await client.getStatus(...runner.args)
-  expect(status.profiles).toEqual([])
-  expect(status.isolationVerifiedAt).toBeNull()
-  expect(status.isolation.map(({ limit }) => limit).join(' ')).toBe(
-    'network user privileges filesystem docker-access time memory cpu processes disk files output report',
+  expect(command.mock.calls).toEqual(
+    Array.from({ length: 2 }, () => [['info', '--format', expect.any(String)]]),
   )
-  expect(status.isolation.every(({ passed }) => !passed)).toBe(true)
-  expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
 })
+
+test.each(['failed', 'stopped'] as const)(
+  'reports %s on an interrupted control create',
+  async (state) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const creating = Promise.withResolvers<string[]>()
+    const release = Promise.withResolvers<string>()
+    const launches: string[][] = []
+    await using runner = await connect(home.path, {
+      command: (args) => {
+        if (args[0] === 'info') return Promise.resolve(engine)
+        if (args[0] === 'create') {
+          creating.resolve(args)
+          return release.promise
+        }
+        return Promise.resolve('')
+      },
+      launch: (args) => {
+        launches.push(args)
+        const child = childProcess()
+        queueMicrotask(() => child.emit('close', 0))
+        return child
+      },
+    })
+    await client.putChange(...runner.args, id, install)
+    expect(await client.getChange(...runner.args, id, 100)).toMatchObject({
+      body: { state: 'running', step: 'control-runs' },
+    })
+    const command = await creating.promise
+    expect(command).toContain('--pull=never')
+    expect(command).toContain(image)
+    if (state === 'stopped') await client.stopChange(...runner.args, id)
+    release.reject(new Error('Unconfirmed create'))
+    const reason = state === 'failed' ? genericFailure : null
+    expect(await client.getChange(...runner.args, id, 1000)).toMatchObject({
+      body: { state, step: null, reason, controlRuns: [] },
+    })
+    const status = await client.getStatus(...runner.args)
+    expect(status.profiles).toEqual([])
+    expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])
+  },
+)
 
 type Observation = {
   raw?: object
@@ -212,53 +229,46 @@ type Observation = {
   time?: () => void
 }
 
-function proofDocker(
-  resource: 'observed' | 'contrary',
-  changed = false,
-  hold = false,
-  observations: Observation[] = [],
-) {
+function controlDocker(observations: Observation[]) {
   const steps: string[] = []
-  const control = Promise.withResolvers<undefined>()
-  const removed = Promise.withResolvers<undefined>()
-  const proofDeadline = Promise.withResolvers<undefined>()
   const containerId = 'a'.repeat(64)
-  const info = { version: '29.1.3', resource }
-  let boundaryInChange = false
+  const info = { version: '29.1.3', os: 'linux', architecture: 'x86_64' }
   type Check = {
     runId: string
     phase: string
-    deadline: string | undefined
     stopArgs?: string[]
-    control: boolean
-    observation?: Observation | undefined
+    observation: Observation
     close?: () => void
   }
   let current: Check | undefined
   let finishedAt = 0
-  let reportBytes = 2_048
   function observeControl(check: Check, child: ReturnType<typeof childProcess>, close: () => void) {
     const { observation } = check
-    if (observation?.time || observation?.pause) check.close = close
+    if (observation.time || observation.pause) check.close = close
     child.stdin.resume().once('end', () => {
-      if (observation?.time) observation.time()
-      else if (observation?.pause) observation.pause(close)
+      if (observation.time) observation.time()
+      else if (observation.pause) observation.pause(close)
       else close()
     })
   }
-  const devices = { Privileged: false, Devices: 0, DeviceRequests: 0, DeviceCgroupRules: 0 }
   const commands: Record<string, (args: string[]) => string | Promise<string>> = {
-    info: () => engine.replace('29.1.3', info.version),
+    info: () =>
+      JSON.stringify({
+        OSType: info.os,
+        Architecture: info.architecture,
+        ServerVersion: info.version,
+      }),
     ls: () => (current ? `${containerId}\n` : ''),
     create(args) {
       const runId =
         args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
       const purpose = args.at(-4)
       const timeControl = purpose === `profile-time:${runId}`
-      const control = purpose === 'check' || timeControl
-      const command = args.at(-3)
-      const deadline = command && /^sleep \d+$/u.test(command) ? command : undefined
-      current = { runId, phase: 'created', deadline, control }
+      expect(purpose).toBe(timeControl ? `profile-time:${runId}` : 'check')
+      const observation = observations.shift()
+      if (!observation) throw new Error('Unexpected control create')
+      steps.push('create')
+      current = { runId, phase: 'created', observation }
       if (timeControl) current.stopArgs = ['-c', ...args.slice(-5)]
       return containerId
     },
@@ -270,18 +280,9 @@ function proofDocker(
         runId: current.runId,
         status: current.phase,
         running: current.phase === 'running',
-        oomKilled: current.observation?.oom ?? false,
-        exitCode: finishedAt ? 143 : (current.observation?.exitCode ?? 0),
-        ipcMode: 'none',
-        stopEvidence: [
-          '/bin/sh',
-          current.deadline ? ['-c', current.deadline, 'proof', current.runId] : current.stopArgs,
-          new Date(finishedAt).toISOString(),
-        ],
-        privateIpc: true,
-        foreignMount: false,
-        deviceControls: devices,
-        namespaceModes: [true, true, true, true, true],
+        oomKilled: current.observation.oom ?? false,
+        exitCode: finishedAt ? 143 : (current.observation.exitCode ?? 0),
+        stopEvidence: ['/bin/sh', current.stopArgs, new Date(finishedAt).toISOString()],
       })
     },
     async stop() {
@@ -300,7 +301,6 @@ function proofDocker(
     },
     rm() {
       steps.push('remove')
-      if (current?.control) removed.resolve(undefined)
       current = undefined
       finishedAt = 0
       return ''
@@ -316,9 +316,6 @@ function proofDocker(
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
-        boundaryInChange = false
-        reportBytes = args.at(-1)?.startsWith('exercism/typescript-test-runner@') ? 8_192 : 2_048
-        if (changed) info.version = '29.2.0'
         queueMicrotask(() => child.emit('close', 0))
         return child
       }
@@ -326,191 +323,61 @@ function proofDocker(
       const check = current
       if (!check) throw new Error('No check container to attach')
       check.phase = 'running'
-      if (check.deadline) {
-        steps.push('deadline')
-        check.close = () => {
-          child.stdout.end()
-          child.stderr.end()
-          check.phase = 'exited'
-          child.emit('close', 143)
-        }
-        child.stdin.resume().once('end', proofDeadline.resolve)
-        return child
-      }
-      if (check.control) {
-        steps.push('control')
-        const observation = observations.shift()
-        check.observation = observation
-        const close = () => {
-          child.stdout.end(observation?.raw ? `\n${JSON.stringify(observation.raw)}` : '')
-          child.stderr.end()
-          check.phase = 'exited'
-          child.emit('close', hold || observation?.time ? 143 : (observation?.exitCode ?? 0))
-        }
-        if (hold) check.close = close
-        else observeControl(check, child, close)
-        control.resolve(undefined)
-        return child
-      }
-      const resources = boundaryInChange
-      boundaryInChange = true
-      steps.push(resources ? 'resources' : 'boundary')
-      child.stdin.resume().once('end', () => {
-        const boundary = `DSH_PROOF_V1 ${check.runId} observed non-root observed observed observed`
-        const report = `${boundary} ${info.resource} observed observed observed observed denied denied`
-        child.stdout.end(`\n${resources ? report.padEnd(reportBytes - 1) : boundary}\n`)
-        child.stderr.end(resources ? ' '.repeat(32_768) : '')
+      steps.push('control')
+      const { observation } = check
+      const close = () => {
+        child.stdout.end(observation.raw ? `\n${JSON.stringify(observation.raw)}` : '')
+        child.stderr.end()
         check.phase = 'exited'
-        child.emit('close', 0)
-      })
+        child.emit('close', finishedAt ? 143 : (observation.exitCode ?? 0))
+      }
+      observeControl(check, child, close)
       return child
     },
   }
-  return { docker, steps, info, control, removed, proofDeadline }
-}
-
-test.each([
-  [false, 'isolation:memory', 'pull boundary remove resources remove'],
-  [true, 'Runner operation failed', 'pull'],
-] as const)(
-  'does not continue invalidated proof (Engine changed: %s)',
-  async (changed, reason, order) => {
-    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-    const { docker, steps } = proofDocker('contrary', changed)
-    await using runner = await connect(home.path, docker)
-    await client.putChange(...runner.args, id, install)
-    expect(await client.getChange(...runner.args, id, 1000)).toMatchObject({
-      body: { state: 'failed', step: null, reason, controlRuns: [] },
-    })
-    expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
-    expect(steps.join(' ')).toBe(order)
-  },
-)
-
-test.each([false, true])(
-  'blocks a different image after named first-proof failure (restart: %s)',
-  async (restart) => {
-    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-    const { docker, steps, info } = proofDocker('contrary', false)
-    const fail = async (
-      runner: Awaited<ReturnType<typeof connect>>,
-      changeId: string,
-      request: typeof install | { kind: 'install-profile'; languageProfileId: 'typescript-r1' },
-    ) => {
-      await client.putChange(...runner.args, changeId, request)
-      expect(await client.getChange(...runner.args, changeId, 1_000)).toMatchObject({
-        body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
-      })
-    }
-    const retry = async (runner: Awaited<ReturnType<typeof connect>>) => {
-      const other = { ...install, languageProfileId: 'typescript-r1' } as const
-      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bb', other)
-      expect(steps).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
-      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bc', install)
-      expect(steps.filter((step) => step === 'boundary')).toHaveLength(2)
-      info.version = '29.2.0'
-      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bd', other)
-      expect(steps.filter((step) => step === 'pull')).toHaveLength(3)
-      expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
-    }
-    if (restart) {
-      {
-        await using first = await connect(home.path, docker, true)
-        await fail(first, id, install)
-      }
-      await using restored = await connect(home.path, docker, true)
-      await retry(restored)
-    } else {
-      await using first = await connect(home.path, docker)
-      await fail(first, id, install)
-      await retry(first)
-    }
-  },
-)
-
-const storedFailure = {
-  languageProfileId: 'python-3.13-r1',
-  imageDigest: image.split('@')[1],
-  architecture: 'amd64',
-  engineVersion: '29.1.3',
-  reason: 'isolation:memory',
-}
-test.each([
-  ['wrong shape', { ...storedFailure, extra: true }],
-  ['unknown pin', { ...storedFailure, imageDigest: 'sha256:unknown' }],
-  ['unknown ID', { ...storedFailure, languageProfileId: 'typescript-r1' }],
-  ['wrong architecture', { ...storedFailure, architecture: 'arm64' }],
-  ['unknown Engine', { ...storedFailure, engineVersion: 'unavailable' }],
-  ['unproven failure', { ...storedFailure, reason: 'isolation:unknown' }],
-])('preserves unreadable first-proof state: %s', async (_label, firstProofFailure) => {
-  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const file = join(home.path, 'change-state.json')
-  const bytes = JSON.stringify({
-    version: 1,
-    installationId: 'owner',
-    changes: [],
-    profiles: [],
-    proof: null,
-    firstProofFailure,
-  })
-  await writeFile(file, bytes)
-  const { docker, steps } = proofDocker('contrary', false)
-  const listen = async () => {
-    await using runner = await connect(home.path, docker, true)
-    return runner.listening
-  }
-  await expect(listen()).rejects.toThrow('Runner state could not be loaded')
-  expect(await readFile(file, 'utf8')).toBe(bytes)
-  expect(steps).toEqual([])
-})
-
-async function checkControl(stopped: boolean) {
-  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const { docker, steps, info, control, removed } = proofDocker('observed', false, stopped)
-  await using runner = await connect(home.path, docker)
-  await client.putChange(...runner.args, id, install)
-  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
-  expect(await client.getChange(...runner.args, id, 20_000)).toMatchObject({
-    body: { state: 'running', step: 'control-runs', controlRuns: [] },
-  })
-  if (stopped) {
-    await control.promise
-    await client.stopChange(...runner.args, id)
-  }
-  await removed.promise
-  expect(await client.getChange(...runner.args, id, 1_000)).toMatchObject({
-    body: {
-      state: stopped ? 'stopped' : 'failed',
-      step: null,
-      reason: stopped ? null : 'control:correct',
-      controlRuns: stopped
-        ? []
-        : [{ languageProfileId: install.languageProfileId, solution: 'correct', passed: false }],
-    },
-  })
-  expect(steps.join(' ')).toBe(
-    `pull boundary remove resources remove deadline stop remove control${stopped ? ' stop' : ''} remove`,
-  )
-  const status = await client.getStatus(...runner.args)
-  expect(status.profiles.map(({ reason }) => reason)).toEqual(stopped ? [] : ['control:correct'])
-  expect(status.isolationVerifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
-  expect(status.isolation).toEqual(
-    'network user privileges filesystem docker-access time memory cpu processes disk files output report'
-      .split(' ')
-      .map((limit) => ({ limit, passed: true, detail: null })),
-  )
-  info.version = '29.2.0'
-  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
-  info.version = '29.1.3'
-  return (await client.getStatus(...runner.args)).isolationVerifiedAt
+  return { docker, steps, info }
 }
 
 test.each([false, true])(
-  'proves before controls; stopped: %s',
+  'starts controls directly after the pull; stopped: %s',
   async (stopped) => {
-    expect(await checkControl(stopped)).toBeNull()
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const control = Promise.withResolvers<() => void>()
+    const { docker, steps } = controlDocker([{ pause: control.resolve }])
+    await using runner = await connect(home.path, docker)
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({
+      body: { state: 'running', step: 'downloading', controlRuns: [] },
+    })
+    const release = await control.promise
+    expect(await client.getChange(...runner.args, id)).toMatchObject({
+      body: { state: 'running', step: 'control-runs', controlRuns: [] },
+    })
+    if (stopped) await client.stopChange(...runner.args, id)
+    else release()
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject({
+        body: {
+          state: stopped ? 'stopped' : 'failed',
+          step: null,
+          reason: stopped ? null : 'control:correct',
+          controlRuns: stopped
+            ? []
+            : [
+                {
+                  languageProfileId: install.languageProfileId,
+                  solution: 'correct',
+                  passed: false,
+                },
+              ],
+        },
+      })
+    })
+    const status = await client.getStatus(...runner.args)
+    expect(status.profiles.map(({ reason }) => reason)).toEqual(stopped ? [] : ['control:correct'])
+    await vi.waitFor(() => {
+      expect(steps.join(' ')).toBe(`pull create control${stopped ? ' stop' : ''} remove`)
+    })
   },
-  25_000,
 )
 
 const controlNames = 'correct wrong compile-error runtime-error time-limit memory-limit'.split(' ')
@@ -556,11 +423,9 @@ test('rejects a late natural exit as evidence for the ordinary time control', as
     const naturalExit = Promise.withResolvers<() => void>()
     const { observations } = controlObservations(false, { oom: true, exitCode: 137 })
     observations[4] = { pause: naturalExit.resolve, raw: testReport(3, 'pass') }
-    const { docker, steps, proofDeadline } = proofDocker('observed', false, false, observations)
+    const { docker, steps } = controlDocker(observations)
     await using runner = await connect(home.path, docker)
     await client.putChange(...runner.args, id, install)
-    await proofDeadline.promise
-    await vi.advanceTimersByTimeAsync(15_010)
     const close = await naturalExit.promise
     await vi.advanceTimersByTimeAsync(30)
     now.mockReturnValue(15_001)
@@ -575,7 +440,7 @@ test('rejects a late natural exit as evidence for the ordinary time control', as
         },
       })
     })
-    expect(steps.filter((step) => step === 'stop')).toHaveLength(1)
+    expect(steps.filter((step) => step === 'stop')).toHaveLength(0)
   } finally {
     now.mockRestore()
     vi.useRealTimers()
@@ -598,14 +463,9 @@ test('qualifies only the selected profile after six observations and rejects a l
       raw: testReport(3, 'fail', 'MemoryError: allocation failed'),
       exitCode: 137,
     })
-    const { docker, info, proofDeadline, steps } = proofDocker('observed', false, false, [
-      ...first.observations,
-      ...second.observations,
-    ])
+    const { docker, info, steps } = controlDocker([...first.observations, ...second.observations])
     await using runner = await connect(home.path, docker)
     await client.putChange(...runner.args, id, ts)
-    await proofDeadline.promise
-    await vi.advanceTimersByTimeAsync(40_010)
     await first.deadline.promise
     await vi.advanceTimersByTimeAsync(40_010)
     const release = await last.promise
@@ -625,6 +485,25 @@ test('qualifies only the selected profile after six observations and rejects a l
       state: 'ready',
       reason: null,
     })
+    expect(ready?.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
+    expect(steps).toEqual([
+      'pull',
+      ...controlNames.flatMap((name) => [
+        'create',
+        'control',
+        ...(name === 'time-limit' ? ['stop'] : []),
+        'remove',
+      ]),
+    ])
+    const before = await client.getStatus(...runner.args)
+    const completedSteps = [...steps]
+    info.version = '29.2.0'
+    expect(await client.getStatus(...runner.args)).toEqual({
+      ...before,
+      docker: { available: true, engineVersion: '29.2.0', reason: null },
+      changeId: null,
+    })
+    expect(steps).toEqual(completedSteps)
 
     const secondId = 'c5935b4d-b752-4fa2-b872-610b5c2e45bb'
     await client.putChange(...runner.args, secondId, install)
@@ -647,21 +526,6 @@ test('qualifies only the selected profile after six observations and rejects a l
         reason: 'control:memory-limit',
       }),
     ])
-    expect(steps.filter((step) => step === 'boundary')).toHaveLength(1)
-    info.version = '29.2.0'
-    info.resource = 'contrary'
-    const invalidated = await client.getStatus(...runner.args)
-    expect(invalidated.profiles).toEqual([])
-
-    const thirdId = 'c5935b4d-b752-4fa2-b872-610b5c2e45bc'
-    await client.putChange(...runner.args, thirdId, install)
-    await vi.waitFor(async () => {
-      expect(await client.getChange(...runner.args, thirdId)).toMatchObject({
-        body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
-      })
-    })
-    expect(steps.slice(-5)).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
-    expect((await client.getStatus(...runner.args)).profiles).toEqual([])
   } finally {
     vi.useRealTimers()
   }
@@ -672,7 +536,6 @@ test.each([
   [engine.replace('29.1.3', ''), install, 503, 'docker-unavailable'],
   [engine.replace('x86_64', 'arm64'), install, 404, 'profile-not-found'],
   [engine, { ...install, languageProfileId: 'unknown' }, 404, 'profile-not-found'],
-  [engine, { kind: 'verify' } as const, 404, 'profile-not-found'],
 ] as const)(
   'rejects unsupported preparation %j %j without pulling',
   async (info, req, status, code) => {

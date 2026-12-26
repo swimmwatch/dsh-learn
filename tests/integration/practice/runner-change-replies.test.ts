@@ -49,7 +49,7 @@ async function withFakePeer<T>(send: (res: ServerResponse) => void, run: (path: 
 }
 
 const get = (path: string) => client.getChange(path, token, id)
-const put = (path: string) => client.putChange(path, token, id, { kind: 'verify' })
+const put = (path: string) => client.putChange(path, token, id, { kind: 'remove-all' })
 const stop = (path: string) => client.stopChange(path, token, id)
 const putInstall = (path: string) =>
   client.putChange(path, token, id, { ...change.request, kind: 'install-profile' })
@@ -78,13 +78,12 @@ test('allows ten seconds of transport time beyond each requested change wait', a
 })
 
 test.each([
-  ['isolation:docker-access', 'isolation:docker-access'],
+  ['isolation:docker-access', 'Runner operation failed'],
   ['control:compile-error', 'control:compile-error'],
   ['docker-unavailable', 'docker-unavailable'],
   ['pinned-digest-not-found', 'pinned-digest-not-found'],
   ['no-space', 'no-space'],
   ['Runner operation failed', 'Runner operation failed'],
-  ['isolation:unrecognized', 'Runner operation failed'],
   ['control:trial-run', 'Runner operation failed'],
   ['control:correct /private/path fake file content', 'Runner operation failed'],
   ['no-space /private/path fake file content', 'Runner operation failed'],
@@ -160,10 +159,15 @@ test('does not replace a stopped download with a late failure', async () => {
 test.each([
   ['mismatched ID', { changeId: 'other' }],
   ['unknown kind', { request: { kind: 'uninstall' } }],
+  ['legacy verify kind', { request: { kind: 'verify' } }],
   ['missing profile ID', { request: { kind: 'install-profile' } }],
-  ['unexpected request field', { request: { kind: 'verify', languageProfileId: 'unexpected' } }],
+  [
+    'unexpected request field',
+    { request: { kind: 'remove-all', languageProfileId: 'unexpected' } },
+  ],
   ['unknown state', { state: 'pending' }],
   ['unknown step', { step: 'copying' }],
+  ['legacy verifying-isolation step', { step: 'verifying-isolation' }],
   ['missing failure reason', { state: 'failed', step: null }],
   ['non-array control runs', { controlRuns: {} }],
   ['malformed control run', { controlRuns: [{ ...change.controlRuns[0], passed: 'true' }] }],
@@ -198,6 +202,7 @@ test.each([
   [get, NOT_FOUND, { ...error('change-not-found'), debug: token }],
   [get, OK, error('change-not-found')],
   [put, NOT_FOUND, error('change-not-found')],
+  [put, CONFLICT, error('isolation-not-verified')],
   [stop, UNAVAILABLE, error('docker-unavailable')],
 ])('rejects incompatible native error %#: %j', async (run, status, body) => {
   await expect(withFakePeer(reply(status, body), run)).rejects.toThrow(failed)

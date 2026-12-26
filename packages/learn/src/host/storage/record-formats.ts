@@ -5,7 +5,9 @@ export const recordTimestamp = z.iso.datetime({ precision: 3 })
 export const recordVersion = z.int().positive()
 export const recordCounter = z.int().nonnegative()
 export const recordSessionId = z.string().min(1)
-export const recordChecksum = z.string().regex(/^sha256:[0-9a-fA-F]{64}$/)
+const checksumPrefix = 'sha256:'
+export const formatChecksum = (hex: string) => `${checksumPrefix}${hex}`
+export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
 
 const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof recordVersion)[]>([
@@ -29,14 +31,12 @@ export function isNativeRowKey(tables: object, table: string, key: string): bool
     return recordId.safeParse(key).success
   const parts = key.split('/')
   const formats = compositeKeyFormats.get(table)
-  return (
-    formats?.length === parts.length &&
-    formats.every((format, index) => {
-      const part = parts[index]
-      const value = format === recordId ? part : Number(part)
-      return String(value) === part && format.safeParse(value).success
-    })
-  )
+  if (formats?.length !== parts.length) return false
+  return formats.every((format, index) => {
+    const part = parts[index]
+    const value = format === recordId ? part : Number(part)
+    return String(value) === part && format.safeParse(value).success
+  })
 }
 
 export const materialVersionRef = z.strictObject({

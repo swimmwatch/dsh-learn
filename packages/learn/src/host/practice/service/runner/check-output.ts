@@ -1,6 +1,5 @@
 import { classifyRunnerEvidence, type ReportPaths } from '../../model/runner-outcome.ts'
 import { type DockerReportDriver, REPORT_FRAME } from './docker-engine.ts'
-import { absentEvidence, decodeProofEvidence, decodeResourceEvidence } from './proof-evidence.ts'
 type Observation = Awaited<ReturnType<DockerReportDriver['startCheck']>>
 type Finished = 'limit' | 'stopped' | 'failed' | 'completed'
 type Profile = ReportPaths & { imageDigest: string }
@@ -15,8 +14,6 @@ function boundedBytes(limit: number) {
     },
     bytes: () => buffer.subarray(0, received),
     truncated: () => received > limit,
-    status: (valid: boolean) =>
-      received > limit ? 'contrary' : valid && received === limit ? 'observed' : 'unavailable',
   }
 }
 type Bounds = { outputBytes: number; reportBytes: number }
@@ -33,22 +30,6 @@ export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
       report.append(chunk)
     },
     stderr: output.append,
-    proof: (runId: string) => {
-      if (framed === false || report.truncated() || output.truncated() || output.bytes().length > 0)
-        return absentEvidence('invalid')
-      if (framed === undefined) return absentEvidence('missing')
-      return decodeProofEvidence(report.bytes(), runId)
-    },
-    resources: (runId: string) => {
-      const resources =
-        framed && !report.truncated() && decodeResourceEvidence(report.bytes(), runId)
-      const padded = output.bytes().every((byte) => byte === ' '.charCodeAt(0))
-      return {
-        resources: resources || undefined,
-        output: output.bytes().length ? output.status(padded) : 'missing',
-        report: framed === undefined ? 'missing' : report.status(!!resources),
-      } as const
-    },
     result: (observation: Observation | undefined, kind: Finished, profile: Profile) =>
       classifyRunnerEvidence(
         {

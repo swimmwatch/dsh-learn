@@ -1,4 +1,4 @@
-import { ISOLATION_LIMITS, PROFILE_STATES, type RunnerStatus, STATUS } from './status-contract.ts'
+import { PROFILE_STATES, type RunnerStatus, STATUS } from './status-contract.ts'
 
 type Check = (value: unknown) => boolean
 type Shape<T> = Record<keyof T, Check>
@@ -25,11 +25,6 @@ const arrayOf =
     Array.isArray(value) && value.every(check)
 
 const docker = { available: isBoolean, engineVersion: nullableString, reason: nullableString }
-const isolationCheck = {
-  limit: memberOf(ISOLATION_LIMITS),
-  passed: isBoolean,
-  detail: nullableString,
-}
 const limits = {
   timeMs: isLimit,
   memoryBytes: isLimit,
@@ -54,8 +49,6 @@ const status = {
   apiVersion: (value) => value === STATUS.apiVersion,
   serverVersion: isString,
   docker: (value) => matches(value, docker),
-  isolation: arrayOf((value) => matches(value, isolationCheck)),
-  isolationVerifiedAt: nullableString,
   profiles: arrayOf((value) => matches(value, profile)),
   activeRuns: isCount,
   changeId: nullableString,

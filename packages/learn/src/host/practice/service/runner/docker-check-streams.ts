@@ -39,7 +39,7 @@ export const dockerCheckStart =
         if (!confirmed && state.status !== 'created') {
           confirmed = true
           clearTimeout(watchdog)
-          started(!process.closed && state.status === 'running' && state.ipcMode === 'none')
+          started()
         }
         if (state.status === 'exited') {
           io.exited()
@@ -54,7 +54,7 @@ export const dockerCheckStart =
       const [code] = await Promise.all([
         close,
         observeExit(),
-        pipeline(io.deferredStdin ?? io.stdin, child.stdin, { signal }),
+        pipeline(io.stdin, child.stdin, { signal }),
         docker.collectPipe(child.stdout, io.stdout.bind(io), signal),
         docker.collectPipe(child.stderr, io.stderr.bind(io), signal),
       ])

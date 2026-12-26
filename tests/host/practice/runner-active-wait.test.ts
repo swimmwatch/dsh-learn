@@ -86,7 +86,6 @@ test('waits for owned termination and fences new checks through the removal scop
   await removing.promise
   expect(await runner.run(next)).toEqual(busy)
   expect(await runner.withInactive(action)).toBe(false)
-  await runner.runProof('python', 'proof')
   expect(driver.create).toHaveBeenCalledOnce()
   removed.resolve(undefined)
   expect(await removal).toBe(true)

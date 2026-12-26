@@ -11,33 +11,33 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const loaded = await file.read()
   assert(['missing', 'loaded'].includes(loaded.status), 'Runner state could not be loaded')
   const initial: ChangeState =
-    loaded.status === 'loaded' ? loaded.state : { changes: [], profiles: [], proof: null }
+    loaded.status === 'loaded' ? loaded.state : { changes: [], profiles: [] }
   const changes = new Map(initial.changes.map((c) => [c.changeId, observeChange(interrupted(c))]))
   const links = new Map(initial.checkProfiles)
-  const { profiles, proof, firstProofFailure } = initial
-  const evidence = { profiles, proof, firstProofFailure: firstProofFailure ?? undefined }
-  const staged = { ...evidence }
+  let profiles = initial.profiles
+  let staged = profiles
   let pendingRunId = initial.pendingRunId
   let creating = pendingRunId ? initial.changes.find((c) => c.state === 'running') : undefined
   let pending = Promise.resolve<unknown>(undefined)
-  const save = (invalidate = false, terminal?: RunnerChange, publish?: () => void) => {
-    if (invalidate) staged.proof = null
+  const save = (terminal?: RunnerChange, publish?: () => void) => {
     const held = terminal ?? creating
-    const next = { ...staged, checkProfiles: [...links], ...(pendingRunId && { pendingRunId }) }
+    const mark = pendingRunId && { pendingRunId }
+    const next = { profiles: staged, checkProfiles: [...links], ...mark }
     pending = pending.then(async () => {
       const trail = Array.from(changes, ([id, c]) => (held?.changeId === id ? held : c.current()))
-      const profiles = invalidate ? evidence.profiles : next.profiles
-      const snapshot = { ...next, profiles, changes: trail }
-      assert((await file.write(snapshot)) === 'confirmed', 'Runner state could not be saved')
+      const result = await file.write({ ...next, changes: trail })
+      assert(result === 'confirmed', 'Runner state could not be saved')
       publish?.()
-      evidence.firstProofFailure = snapshot.firstProofFailure
-      return Object.assign(evidence, { profiles: snapshot.profiles, proof: snapshot.proof })
+      profiles = next.profiles
+      return profiles
     })
     void pending.catch(() => {})
     return pending
   }
   const stop = (changeId: string) => changes.get(changeId)?.stop(() => void save())
-  const stage = (next: Partial<typeof staged>) => Object.assign(staged, next)
+  const stage = (next: ChangeState['profiles']) => {
+    staged = next
+  }
   const create = async (runId: string, run: () => Promise<string>) => {
     const active = [...changes.values()].find((item) => item.current().state === 'running')
     assert(active && !creating, 'Check creation requires one active change and no pending create')
@@ -59,7 +59,7 @@ export const restoreRunnerState = async (home: string | undefined, installationI
     if (seen) creating = pendingRunId = undefined
     if (seen || links.size !== (initial.checkProfiles?.length ?? 0)) return save()
   }
-  const reads = { confirmed: () => pending, evidence: () => evidence, blocked: () => !!creating }
+  const reads = { confirmed: () => pending, profiles: () => profiles, blocked: () => !!creating }
   return { ...reads, changes, save, stop, stage, create, settle, checkProfiles: links }
 }
 export type RunnerRecovery = Awaited<ReturnType<typeof restoreRunnerState>>

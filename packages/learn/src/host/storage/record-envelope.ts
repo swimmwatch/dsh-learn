@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { recordId, recordVersion } from './record-formats.ts'
 
 const ownerParts = z.array(recordId).min(1).max(2)
-const envelopeSchema = z.strictObject({
+export const envelopeSchema = z.strictObject({
   v: recordVersion,
   owner: z
     .string()

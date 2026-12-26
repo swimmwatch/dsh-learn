@@ -6,7 +6,7 @@ import { storageUnavailable } from './store-error.ts'
 import { storeStateVersion } from './store-state.ts'
 const json = z.json()
 // Use Zod only to validate: its record parser can strip an own __proto__ field.
-const rawSchema = z.unknown().refine((value) => json.safeParse(value).success)
+export const rawSchema = z.unknown().refine((value) => json.safeParse(value).success)
 const rawRecord = { valueSchema: rawSchema, recordVersion: 1 }
 const nativeOpenFailure = z.object({ code: z.enum(['malformed-medium', 'version-mismatch']) })
 // SQLite rc.4 interpolates unescaped keys; validate the complete slot before reporting it.
@@ -31,7 +31,7 @@ export const nativeDomain = {
     course_files: rawRecord,
     course_changes: rawRecord,
     last_places: rawRecord,
-    set_aside_records: rawRecord,
+    set_aside_records: { ...rawRecord, recordVersion: 2 },
     store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
 } satisfies DomainSpec & { tables: Record<string, typeof rawRecord> }

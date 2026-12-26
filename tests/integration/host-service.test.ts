@@ -1,19 +1,73 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import {
+  appendFileSync,
+  fstatSync,
+  fsync,
+  lstatSync,
+  openSync,
+  read,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
 import * as domain from '@deepseek-ai/dsh-storage-domain'
 import type { TypertClientContextAdapter } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
+import {
+  bindCourseChanges,
+  bindPlanVersions,
+} from '../../packages/learn/src/host/authoring/index.ts'
+import type { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
+import { bindCourseRecords } from '../../packages/learn/src/host/library/index.ts'
+import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
+import { bindCourseLeftovers } from '../../packages/learn/src/host/reading/storage/bind-course-leftovers.ts'
+import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
+import { bindCourseFilePlacement } from '../../packages/learn/src/host/storage/course-file-placement.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
+import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
+import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
+import { readCourseFile } from '../../packages/learn/src/host/storage/read-course-file.ts'
+import {
+  classifyRecord,
+  envelopeSchema,
+} from '../../packages/learn/src/host/storage/record-envelope.ts'
+import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
+import type { CourseChangeEligibility } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
+
+vi.mock('node:crypto', { spy: true })
+vi.mock('node:fs', { spy: true })
+vi.mock('node:fs/promises', { spy: true })
 
 type Context = Parameters<TypertClientContextAdapter['identity']>[0]
 type Gate = {
@@ -56,10 +110,11 @@ const stepOwner = `${courseId}/${stepId}`
 const otherCourse = 'af81c98b-2d46-404a-86fa-2b4824490533'
 const value = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
 const lastPlace = { v: 1, owner: courseId, data: value }
+const publishedGeneration = Math.max(...generationHistory.map(({ generation }) => generation))
 const futureStamp = {
   v: 1,
   owner: '',
-  data: { generation: 2, pluginVersion: '5.0.0', updatedAt: value.openedAt },
+  data: { generation: publishedGeneration + 1, pluginVersion: '5.0.0', updatedAt: value.openedAt },
 }
 const damagedStamp = { ...futureStamp, data: 'private stamp fixture' }
 const stamps = { future: futureStamp, missing: undefined, damaged: damagedStamp }
@@ -77,11 +132,12 @@ const preserved = {
     at: value.openedAt,
   },
 }
+const futurePreservationVersion = nativeDomain.tables.set_aside_records.recordVersion + 1
 const preservationRows = [
   [courseId, preserved],
   [stepId, preserved],
-  [otherCourse, { ...preserved, v: 2, data: 'unreadable future fixture' }],
-  ['unknown-owner', { ...preserved, v: 2 }],
+  [otherCourse, { ...preserved, v: futurePreservationVersion, data: 'unreadable future fixture' }],
+  ['unknown-owner', { ...preserved, v: futurePreservationVersion }],
 ] as const
 
 async function seedExistingPreservation(path: string) {
@@ -229,12 +285,14 @@ function storeWarnings(ctx: Context) {
     .map(({ args }): unknown[] => args)
 }
 
-async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDomain']['open']>>) {
-  await store.table('courses').put(courseId, {
+type OpenStore = Awaited<ReturnType<Context['storageDomain']['open']>>
+
+async function seedCourse(store: OpenStore, id: string) {
+  await store.table('courses').put(id, {
     v: 1,
-    owner: courseId,
+    owner: id,
     data: {
-      courseId,
+      courseId: id,
       title: 'Geometry',
       shortDescription: null,
       description: null,
@@ -253,6 +311,10 @@ async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDoma
       deletion: null,
     },
   })
+}
+
+async function seedHealthyReading(store: OpenStore) {
+  await seedCourse(store, courseId)
   const text = { kind: 'inline', text: 'Triangle' }
   await store.table('step_contents').put(`${stepOwner}/1/0`, {
     v: 1,
@@ -344,9 +406,15 @@ async function reopenDamagedInventory(
     incompatible: boolean
     stop: string | undefined
     stamp: StampFixture | undefined
+    numbered: string | undefined
   },
 ) {
-  if (variant.built || variant.incompatible || variant.stop || variant.stamp) return
+  if (
+    [variant.built, variant.incompatible, variant.stop, variant.stamp, variant.numbered].some(
+      Boolean,
+    )
+  )
+    return
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
     await store.table('courses').put('unknown-owner', null)
@@ -367,11 +435,170 @@ async function reopenDamagedInventory(
   }
 }
 
+const authoredText = '🔭'.repeat(2001)
+const authoredRequest: Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]['input'] = {
+  courseId,
+  preparedModules: [{ moduleId: stepId, lessonId: stepId, stepId, text: authoredText }],
+  createdAt: value.openedAt,
+  plan: {
+    modules: [
+      {
+        moduleId: stepId,
+        title: 'Geometry',
+        learnerActions: [],
+        topics: [],
+        prerequisites: [],
+        sources: [],
+        fromModelKnowledge: true,
+        expectedPractice: '',
+        workload: { minHours: 0, maxHours: 0 },
+        weightPercent: 100,
+        maxPoints: 1,
+        execution: { required: false, languages: [] },
+      },
+    ],
+    rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+    materials: [],
+    courseTexts: { title: 'Geometry II', shortDescription: null, description: null },
+    summary: null,
+    limitations: [],
+    coverage: [],
+    withoutFullBase: false,
+  },
+  preferences: {
+    language: 'en',
+    detail: null,
+    readingLanguages: [],
+    exampleContext: null,
+    formatLimits: null,
+  },
+  basis: { kind: 'confirmation', confirmationId: otherCourse, proposalId: stepId },
+}
+
+async function exerciseNativePublication(
+  ctx: Context,
+  path: string,
+  dispose: () => Promise<void>,
+  mode?: 'drain' | 'observe',
+) {
+  if (!mode) return
+  type Publish = (input: typeof authoredRequest & { expectedBasis?: number }) => Promise<unknown>
+  const service = ctx.get('dshLearnPrivateStore') as { publishCourseContent: Publish }
+  expect(service.publishCourseContent).toBeTypeOf('function')
+  const courses = ctx.storageDomain.get('dsh_learn')?.table('courses')
+  assert.ok(courses)
+  const entered = Promise.withResolvers<undefined>()
+  const resume = Promise.withResolvers<undefined>()
+  const put = courses.put.bind(courses)
+  vi.spyOn(courses, 'put').mockImplementationOnce(async (...args) => {
+    await put(...args)
+    entered.resolve(undefined)
+    await resume.promise
+  })
+  const observed: unknown[] = []
+  let reentered: unknown
+  const stop =
+    mode === 'observe'
+      ? ctx.on(Symbol.for('dsh-learn/course-publication-confirmed'), async (event: unknown) => {
+          observed.push(event)
+          reentered = await service.publishCourseContent({ ...authoredRequest, expectedBasis: 0 })
+          throw new Error('Internal observer failed')
+        })
+      : undefined
+  const published = service.publishCourseContent(authoredRequest)
+  try {
+    await Promise.race([
+      entered.promise,
+      published.then(() => assert.fail('Publication settled before the deciding acknowledgement')),
+    ])
+    if (mode === 'observe') {
+      expect(observed).toEqual([])
+      resume.resolve(undefined)
+      await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+      expect(observed).toEqual([{ courseId, changeNumber: 1 }])
+      expect(reentered).toEqual({ kind: 'course-changed' })
+      await dispose()
+    } else {
+      const unloading = dispose()
+      await vi.waitFor(() => {
+        expect(readGate(ctx)).toBeUndefined()
+      })
+      expect(await releaseProbe(path)).toBe('contended')
+      resume.resolve(undefined)
+      await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+      await unloading
+    }
+    await expect(service.publishCourseContent(authoredRequest)).resolves.toEqual({
+      kind: 'unavailable',
+    })
+  } finally {
+    stop?.()
+    resume.resolve(undefined)
+  }
+  await withNativeStore(path, async (facility) => {
+    const reopened = await facility.open(nativeDomain)
+    await expectReopenedPublication(reopened, path)
+    await reopened.close()
+  })
+}
+
+async function expectReopenedPublication(store: OpenStore, path: string) {
+  const current = [{ moduleId: stepId, compositionNumber: 1 }]
+  expect(store.table('courses').get(courseId)).toMatchObject({
+    data: {
+      state: 'active',
+      title: 'Geometry II',
+      currentPlanVersion: 1,
+      currentCompositions: current,
+      changeNumber: 1,
+      preferences: authoredRequest.preferences,
+      rules: authoredRequest.plan.rules,
+    },
+  })
+  expect(store.table('course_changes').get(`${courseId}/1`)).toMatchObject({
+    data: { changeNumber: 1, planVersion: 1, compositions: current, basis: authoredRequest.basis },
+  })
+  expect(store.table('plan_versions').get(`${courseId}/1`)).toEqual({
+    v: 1,
+    owner: courseId,
+    data: { ...authoredRequest.plan, courseId, planVersion: 1, createdAt: value.openedAt },
+  })
+  expect(store.table('compositions').get(`${stepOwner}/1`)).toMatchObject({
+    data: {
+      compositionNumber: 1,
+      planVersion: 1,
+      lessons: [{ lessonId: stepId, steps: [{ stepId, stepVersion: 1, presentationRevision: 0 }] }],
+    },
+  })
+  const key = `${stepOwner}/1/0`
+  const raw = envelopeSchema.parse(store.table('step_contents').get(key))
+  const block = parseStepContentRecord(key, raw.data)?.blocks[0]
+  assert.ok(block?.kind === 'text' && block.text.kind === 'file')
+  const fileKey = `${courseId}/${block.text.fileId}`
+  const fileRow = envelopeSchema.parse(store.table('course_files').get(fileKey))
+  const file = parseCourseFileRecord(fileKey, fileRow.data)
+  assert.ok(file)
+  expect(
+    await readFile(join(dirname(path), 'course-files', courseId, file.relativePath), 'utf8'),
+  ).toBe(authoredText)
+}
+
+async function prepareTemporaryLeftover(databasePath: string, leftovers?: boolean) {
+  if (!leftovers) return () => Promise.resolve()
+  const temporary = join(dirname(databasePath), 'course-files', courseId, `${randomUUID()}.tmp`)
+  await mkdir(dirname(temporary), { recursive: true })
+  await writeFile(temporary, 'partial bytes')
+  return () => vi.waitFor(() => expect(readdir(dirname(temporary))).resolves.toEqual([]))
+}
+
 test.each<{
   built: boolean
   incompatible: boolean
   stop?: string | undefined
   stamp?: StampFixture
+  numbered?: 'confirmed' | 'refused'
+  publication?: 'drain' | 'observe'
+  leftovers?: boolean
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -386,14 +613,38 @@ test.each<{
   { built: false, incompatible: false, stop: 'open' },
   { built: false, incompatible: true, stop: 'open' },
   { built: false, incompatible: false, stop: 'stamp' },
+  { built: false, incompatible: false, numbered: 'confirmed' },
+  { built: false, incompatible: false, numbered: 'refused' },
+  { built: false, incompatible: false, numbered: 'confirmed', stop: 'recovery' },
+  { built: true, incompatible: false, numbered: 'confirmed', publication: 'drain' },
+  { built: true, incompatible: false, numbered: 'confirmed', publication: 'observe' },
+  { built: false, incompatible: false, numbered: 'confirmed', leftovers: true },
 ])(
-  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp)',
-  async ({ built, incompatible, stop, stamp }) => {
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication, leftovers: $leftovers)',
+  async ({ built, incompatible, stop, stamp, numbered, publication, leftovers }) => {
     const { Context, host } = await loadHost()
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
     const path = await profile(ctx, home, 'reading')
-    await seedExistingStore(path, !stop, incompatible, stamp)
+    const interruptedKey = `${courseId}/1`
+    const otherKey = `${otherCourse}/1`
+    const expectLeftovers = await prepareTemporaryLeftover(path, leftovers)
+    if (numbered) {
+      await withNativeStore(path, async (facility) => {
+        const store = await facility.open(nativeDomain)
+        await store.table('store_state').put('profile', {
+          ...futureStamp,
+          data: { ...futureStamp.data, generation: publishedGeneration },
+        })
+        const changes = store.table('course_changes')
+        for (const id of [courseId, otherCourse]) {
+          await seedCourse(store, id)
+          await changes.put(`${id}/1`, { v: 1, owner: id, data: null })
+        }
+        await store.table('last_places').put(courseId, lastPlace)
+        await store.close()
+      })
+    } else await seedExistingStore(path, !stop, incompatible, stamp)
     const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
     const learn = createRequire(new URL('../../packages/learn/package.json', import.meta.url))
     const storageUrl = pathToFileURL(peers.resolve('@deepseek-ai/dsh-storage')).href
@@ -417,7 +668,7 @@ test.each<{
       await resume.promise
     }
     let openedTables: string[] | undefined
-    const observeOpen = stop || built || stamp
+    const observeOpen = [stop, built, stamp, numbered].some(Boolean)
     const pause = observeOpen
       ? ctx.inject(['storageDomain'], (child) => {
           const facility = child.storageDomain
@@ -432,6 +683,17 @@ test.each<{
                 vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
                   await put(...args)
                   await holdAcknowledgement()
+                })
+              }
+              if (numbered) {
+                const rows = store.table('course_changes')
+                const remove = rows.delete.bind(rows)
+                vi.spyOn(rows, 'delete').mockImplementation(async (key) => {
+                  if (key !== interruptedKey) return remove(key)
+                  if (numbered === 'refused') throw new Error('Fixture delete refusal')
+                  const deleted = await remove(key)
+                  await holdAcknowledgement()
+                  return deleted
                 })
               }
               return store
@@ -449,11 +711,17 @@ test.each<{
       await plugin
       expect(ctx.get('dshLearn')).toBeDefined()
       const state = readiness(ctx)
+      if (numbered === 'confirmed') {
+        await Promise.race([
+          entered.promise,
+          state.wait().then(() => assert.fail('Readiness settled before recovery acknowledgement')),
+        ])
+        expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
+      }
       if (stop) {
         await entered.promise
         const facility = ctx.storageDomain
-        if (incompatible) expect(facility.get('dsh_learn')).toBeUndefined()
-        else expect(facility.get('dsh_learn')).toBeDefined()
+        expect(facility.get('dsh_learn') !== undefined).toBe(!incompatible)
         const pending = state.wait()
         const unloading = plugin.dispose()
         await vi.waitFor(() => {
@@ -469,11 +737,25 @@ test.each<{
         await expect(state.wait()).resolves.toBe('not-open')
         await vi.waitFor(() => expect(releaseProbe(path)).resolves.toBe('acquired'))
       } else {
+        resume.resolve(undefined)
         await expect(state.wait()).resolves.toBe('ready')
         expect(await releaseProbe(path)).toBe('contended')
         expect(ctx.storageDomain.get('dsh_learn')).toBeDefined()
-        await exerciseReading(ctx, openedTables, built, stamp)
+        if (numbered) {
+          const store = ctx.storageDomain.get('dsh_learn')
+          assert.ok(store)
+          const changes = store.table('course_changes')
+          expect(changes.get(interruptedKey) !== undefined).toBe(numbered === 'refused')
+          expect(changes.get(otherKey)).toBeUndefined()
+          const reading = ctx.get('dshLearnPrivateStore') as LastPlaceService &
+            CourseChangeEligibility
+          expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
+          expect(reading.canChangeCourse(courseId)).toBe(numbered === 'confirmed')
+          expect(reading.canChangeCourse(otherCourse)).toBe(true)
+          await expectLeftovers()
+        } else await exerciseReading(ctx, openedTables, built, stamp)
       }
+      await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication)
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
@@ -495,10 +777,15 @@ test.each<{
           const persisted = store.table('store_state').get('profile')
           if (stop === 'open') expect(persisted).toBeUndefined()
           else if (stamp && stamp !== 'fresh') expect(persisted).toEqual(stamps[stamp])
-          else expect(persisted).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
+          else
+            expect(persisted).toMatchObject({
+              v: 1,
+              owner: '',
+              data: { generation: publishedGeneration },
+            })
           await store.close()
         })
-      await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp })
+      await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp, numbered })
     } finally {
       resume.resolve(undefined)
       await plugin.dispose()
@@ -669,3 +956,773 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
     await rm(home, { recursive: true, force: true })
   }
 })
+
+const fileDisplay = {
+  role: 'step-text',
+  audience: 'server',
+  fileName: '../../courses.sqlite',
+  mediaType: 'text/plain',
+} as const
+
+async function withLockedCourseFiles(
+  run: (directory: OwnedDirectory, home: string, databasePath: string) => Promise<void>,
+  name = 'fixture',
+) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn файлы курса ')))
+  const dir = join(home, 'profiles', name)
+  try {
+    await mkdir(dir, { recursive: true })
+    let staging: Promise<void> | undefined
+    const identity = { home, dir, name }
+    const contended = await acquireProfileStore(identity, (path, _, release, directory) => {
+      staging = run(directory, home, path).finally(release)
+    })
+    assert(!contended && staging)
+    await staging
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+test('startup checks captured temporary files against live native references and placement', () =>
+  withLockedCourseFiles((directory, _home, databasePath) =>
+    withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const queue = new CourseWriteQueue()
+      try {
+        await initializeStoreState(
+          store.table('store_state'),
+          {
+            updatedAt: value.openedAt,
+            pluginVersion: '1',
+          },
+          true,
+        )
+        await seedCourse(store, courseId)
+        const root = join(directory.path, 'course-files')
+        const coursePath = join(root, courseId)
+        await mkdir(coursePath, { recursive: true })
+        await mkdir(join(root, 'unmanaged'))
+        await mkdir(join(root, otherCourse))
+        const [safe, inUse, edited, replaced, vanished, saved, linked, directoryName, late, other] =
+          [
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+          ] as const
+        const temp = (id: string) => join(coursePath, `${id}.tmp`)
+        for (const id of [safe, inUse, edited, replaced, vanished, saved, linked]) {
+          await writeFile(temp(id), 'partial bytes')
+        }
+        await mkdir(temp(directoryName))
+        await writeFile(join(coursePath, 'manual.txt'), 'unmanaged')
+        await writeFile(join(coursePath, 'manual.tmp'), 'not a generated file')
+        await writeFile(join(coursePath, `${other}.blob`), 'finalized without proof')
+        const final = join(coursePath, `${linked}.blob`)
+        await link(temp(linked), final)
+        const { file: acknowledged } = await stageCourseFile(
+          directory,
+          courseId,
+          Readable.from([Buffer.from('metadata without a step')]),
+          fileDisplay,
+        )
+        const metadata = store.table('course_files')
+        const acknowledgedKey = `${courseId}/${acknowledged.fileId}`
+        const acknowledgedPath = join(coursePath, acknowledged.relativePath)
+        await metadata.put(acknowledgedKey, { v: 1, owner: courseId, data: acknowledged })
+        const removeMetadata = metadata.delete.bind(metadata)
+        const confirmedRemoval = vi.spyOn(metadata, 'delete').mockImplementation(async (key) => {
+          if (key === acknowledgedKey) {
+            await expect(readFile(acknowledgedPath)).rejects.toMatchObject({ code: 'ENOENT' })
+            await expect(readFile(temp(acknowledged.fileId))).rejects.toMatchObject({
+              code: 'ENOENT',
+            })
+          }
+          return removeMetadata(key)
+        })
+        const poisoned = { collision: randomUUID(), mismatch: randomUUID(), foreign: randomUUID() }
+        for (const id of Object.values(poisoned)) await writeFile(temp(id), 'retain')
+        for (const id of [poisoned.collision, poisoned.mismatch]) {
+          await writeFile(join(coursePath, `${id}.blob`), 'different inode')
+        }
+        await link(temp(poisoned.mismatch), join(coursePath, 'manual-link'))
+        await link(join(coursePath, `${poisoned.mismatch}.blob`), join(coursePath, 'other-link'))
+        await link(temp(poisoned.foreign), join(coursePath, 'another-manual-link'))
+
+        const records = store.table('set_aside_records')
+        const reference = (fileId: string, key: string) => ({
+          ...preserved,
+          data: { ...preserved.data, setAsideId: key, raw: { fileId } },
+        })
+        const savedRow = reference(saved, courseId)
+        await records.put(courseId, savedRow)
+        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
+          bindCourseRecords(store, report),
+          bindPlanVersions(store, report),
+          ...bindReadingCourseRecords(store, report),
+          bindCourseChanges(store, report),
+        ])
+        const ready = await prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
+        expect(records.get(courseId)).toEqual(savedRow)
+        expect(records.get(stepId)).toBeUndefined()
+
+        const liveRow = reference(inUse, stepId)
+        const entered = Promise.withResolvers<undefined>()
+        const resume = Promise.withResolvers<undefined>()
+        const write = queue.within(courseId, async () => {
+          entered.resolve(undefined)
+          await resume.promise
+          await records.put(stepId, liveRow)
+          await writeFile(temp(late), 'staged after capture')
+          await writeFile(temp(edited), 'updated after capture')
+          await rename(temp(replaced), temp(other))
+          await writeFile(temp(replaced), 'new inode at captured path')
+          await rm(temp(vanished))
+        })
+        await entered.promise
+        const removal = ready.removeLeftovers?.()
+        resume.resolve(undefined)
+        await Promise.all([write, removal])
+
+        await expect(readdir(coursePath)).resolves.not.toContain(`${safe}.tmp`)
+        for (const id of [inUse, edited, replaced, saved, directoryName, late, other]) {
+          await expect(readdir(coursePath)).resolves.toContain(`${id}.tmp`)
+        }
+        await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.tmp`)
+        await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.blob`)
+        expect(confirmedRemoval).toHaveBeenCalledExactlyOnceWith(acknowledgedKey)
+        expect(metadata.get(acknowledgedKey)).toBeUndefined()
+        await expect(readFile(join(coursePath, `${other}.blob`), 'utf8')).resolves.toBe(
+          'finalized without proof',
+        )
+        expect(records.get(courseId)).toEqual(savedRow)
+        expect(records.get(stepId)).toEqual(liveRow)
+        expect(store.table('course_files').get(`${courseId}/${safe}`)).toBeUndefined()
+        for (const id of Object.values(poisoned)) {
+          await expect(readFile(temp(id), 'utf8')).resolves.toBe('retain')
+        }
+      } finally {
+        await queue.dispose()
+        await store.close()
+      }
+    }),
+  ))
+
+test('stages complete measured course bytes without trusting the display path or storing a row', () =>
+  withLockedCourseFiles(async (directory, home, databasePath) => {
+    const courseDir = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
+    const bytes = Readable.from([Buffer.from('a'), Buffer.from('bc')])
+    const { file: staged } = await stageCourseFile(directory, courseId, bytes, fileDisplay)
+    expect(staged).toMatchObject({
+      ...fileDisplay,
+      courseId,
+      relativePath: `${staged.fileId}.blob`,
+      byteSize: 3,
+      checksum: 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    })
+    await expect(readFile(join(courseDir, staged.relativePath), 'utf8')).resolves.toBe('abc')
+    const names = new Set(await readdir(courseDir))
+    expect(names).toEqual(new Set([staged.relativePath, `${staged.fileId}.tmp`]))
+    await withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      expect(store.table('course_files').get(`${courseId}/${staged.fileId}`)).toBeUndefined()
+      await store.close()
+    })
+  }))
+
+test('resumes only receipted course file cleanup across both interrupted handoffs', () =>
+  withLockedCourseFiles((directory, _home, databasePath) =>
+    withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const queue = new CourseWriteQueue()
+      try {
+        await initializeStoreState(
+          store.table('store_state'),
+          {
+            updatedAt: value.openedAt,
+            pluginVersion: '1',
+          },
+          true,
+        )
+        await seedCourse(store, courseId)
+        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
+          bindCourseRecords(store, report),
+          bindPlanVersions(store, report),
+          ...bindReadingCourseRecords(store, report),
+          bindCourseChanges(store, report),
+        ])
+        const prepare = () => prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        const sweep = async () => (await prepare()).removeLeftovers?.()
+        const metadata = store.table('course_files')
+        const changeDuringRecheck = async (target: string, change: () => void) => {
+          const ready = await prepare()
+          const get = metadata.get.bind(metadata)
+          let reads = 0
+          const mock = vi.spyOn(metadata, 'get').mockImplementation((key) => {
+            if (key === target && ++reads === 2) change()
+            return get(key)
+          })
+          try {
+            await ready.removeLeftovers?.()
+          } finally {
+            mock.mockRestore()
+          }
+        }
+        const folder = join(directory.path, 'course-files', courseId)
+        const stage = async () => {
+          const bytes = 'Interrupted course text'
+          const { file } = await stageCourseFile(
+            directory,
+            courseId,
+            Readable.from([Buffer.from(bytes)]),
+            fileDisplay,
+          )
+          const key = `${courseId}/${file.fileId}`
+          const row = { v: 1, owner: courseId, data: file }
+          await metadata.put(key, row)
+          return {
+            key,
+            row,
+            bytes,
+            final: join(folder, file.relativePath),
+            temporary: join(folder, `${file.fileId}.tmp`),
+            receipt: join(folder, `${file.fileId}.cleanup`),
+          }
+        }
+        const stopAtTemporary = (target: Awaited<ReturnType<typeof stage>>) => {
+          vi.mocked(unlinkSync)
+            .mockImplementationOnce((path) => {
+              expect(path).toBe(target.final)
+              rmSync(target.final)
+            })
+            .mockImplementationOnce((path) => {
+              expect(path).toBe(target.temporary)
+              throw new Error('Stopped before temporary unlink')
+            })
+        }
+
+        const unproven = await stage()
+        await rm(unproven.final)
+        const partial = await stage()
+        vi.mocked(writeFileSync).mockImplementationOnce((path) => {
+          expect(path).toBe(partial.receipt)
+          appendFileSync(partial.receipt, 'partial receipt')
+        })
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+        await expect(readFile(partial.final, 'utf8')).resolves.toBe(partial.bytes)
+        await writeFile(partial.receipt, 'x'.repeat(194))
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+
+        const first = await stage()
+        stopAtTemporary(first)
+        await sweep()
+        await expect(readFile(first.final)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await expect(readFile(first.receipt, 'utf8')).resolves.not.toBe('')
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await writeFile(partial.receipt, await readFile(first.receipt))
+
+        const replacement = {
+          ...first.row,
+          data: { ...first.row.data, fileName: 'replacement.txt' },
+        }
+        await metadata.put(first.key, replacement)
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+        await expect(readFile(partial.final, 'utf8')).resolves.toBe(partial.bytes)
+        expect(metadata.get(first.key)).toEqual(replacement)
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await metadata.put(first.key, first.row)
+
+        const pending = await prepare()
+        const preservedRows = store.table('set_aside_records')
+        await preservedRows.put(courseId, {
+          ...preserved,
+          data: { ...preserved.data, setAsideId: courseId, raw: { fileId: first.row.data.fileId } },
+        })
+        await pending.removeLeftovers?.()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await preservedRows.delete(courseId)
+
+        const movedReceipt = join(folder, 'detached-receipt')
+        const staleScan = await prepare()
+        await rename(first.receipt, movedReceipt)
+        await staleScan.removeLeftovers?.()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rename(movedReceipt, first.receipt)
+
+        const foreignLink = join(folder, 'foreign-link')
+        await link(first.temporary, foreignLink)
+        await sweep()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rm(foreignLink)
+        const detached = join(folder, 'original-temporary')
+        await rename(first.temporary, detached)
+        await writeFile(first.temporary, first.bytes)
+        await sweep()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rm(first.temporary)
+        await rename(detached, first.temporary)
+        await changeDuringRecheck(first.key, () => {
+          renameSync(first.temporary, detached)
+        })
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rename(detached, first.temporary)
+
+        await sweep()
+        expect(metadata.get(first.key)).toBeUndefined()
+        for (const path of [first.temporary, first.receipt])
+          await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+
+        const second = await stage()
+        const nativeDelete = metadata.delete.bind(metadata)
+        const deletion = vi
+          .spyOn(metadata, 'delete')
+          .mockRejectedValueOnce(new Error('Stopped before metadata acknowledgement'))
+        await sweep()
+        expect(deletion).toHaveBeenCalledExactlyOnceWith(second.key)
+        expect(metadata.get(second.key)).toEqual(second.row)
+        for (const path of [second.final, second.temporary])
+          await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(readFile(second.receipt, 'utf8')).resolves.not.toBe('')
+        deletion.mockImplementationOnce(async (key) => {
+          const acknowledged = await nativeDelete(key)
+          await rename(second.receipt, movedReceipt)
+          return acknowledged
+        })
+        await sweep()
+        expect(metadata.get(second.key)).toBeUndefined()
+        await rename(movedReceipt, second.receipt)
+        await sweep()
+        await expect(readFile(second.receipt)).rejects.toMatchObject({ code: 'ENOENT' })
+
+        expect(metadata.get(unproven.key)).toEqual(unproven.row)
+        await expect(readFile(unproven.temporary, 'utf8')).resolves.toBe(unproven.bytes)
+        await rm(unproven.temporary)
+        await sweep()
+        expect(metadata.get(unproven.key)).toEqual(unproven.row)
+
+        const stale = await stage()
+        await changeDuringRecheck(stale.key, () => {
+          renameSync(stale.temporary, detached)
+        })
+        expect(metadata.get(stale.key)).toEqual(stale.row)
+        await expect(readFile(stale.final, 'utf8')).resolves.toBe(stale.bytes)
+        await expect(readFile(stale.receipt)).rejects.toMatchObject({ code: 'ENOENT' })
+      } finally {
+        await queue.dispose()
+        await store.close()
+      }
+    }),
+  ))
+
+test('retires only the paired staging name and keeps a failed retirement readable', () =>
+  withLockedCourseFiles(async (directory) => {
+    const bytes = Buffer.from('retained text')
+    const { file, retire } = await stageCourseFile(
+      directory,
+      courseId,
+      Readable.from([bytes]),
+      fileDisplay,
+    )
+    const folder = join(directory.path, 'course-files', courseId)
+    const temporary = join(folder, `${file.fileId}.tmp`)
+    const final = join(folder, file.relativePath)
+    vi.mocked(unlinkSync).mockImplementationOnce(() => {
+      throw new Error('Fixture unlink failed')
+    })
+    expect(retire).not.toThrow()
+    await expect(readCourseFile(directory, courseId, file)).resolves.toEqual(bytes)
+    await rm(final)
+    retire()
+    await expect(readFile(temporary)).resolves.toEqual(bytes)
+    const detached = join(folder, 'detached-staging')
+    await rename(temporary, detached)
+    retire()
+    await writeFile(temporary, 'replacement')
+    retire()
+    await expect(readFile(temporary, 'utf8')).resolves.toBe('replacement')
+  }))
+
+const stagingFaults = [
+  'stream',
+  'disk-full',
+  'unproven',
+  'directory-changed',
+  'replaced',
+  'size-changed',
+  'same-length corruption',
+] as const
+
+test.each(stagingFaults)(
+  'does not publish a final file or remove any foreign file after a %s staging failure',
+  (fault) =>
+    withLockedCourseFiles(async (storeDirectory, home) => {
+      const directory = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
+      await mkdir(directory, { recursive: true })
+      const sentinel = `${otherCourse}.tmp`
+      await writeFile(join(directory, sentinel), 'keep')
+      if (fault === 'disk-full') {
+        const full = Object.assign(new Error('Disk full fixture'), { code: 'ENOSPC' })
+        vi.mocked(fsync).mockImplementationOnce((_, callback) => {
+          callback(full)
+        })
+      }
+      if (fault === 'unproven')
+        vi.mocked(fstatSync).mockImplementationOnce(() => {
+          throw new Error('Cannot prove file ownership')
+        })
+      let stagedName: string | undefined
+      async function* failure() {
+        yield Buffer.from('partial')
+        stagedName = (await readdir(directory)).find((name) => name !== sentinel)
+        assert(stagedName)
+        const path = join(directory, stagedName)
+        if (fault === 'directory-changed') {
+          await rm(directory, { recursive: true })
+          await mkdir(directory)
+          await writeFile(join(directory, sentinel), 'keep')
+        }
+        if (fault === 'replaced') await rm(path)
+        if (fault === 'replaced' || fault === 'size-changed') await writeFile(path, 'changed bytes')
+        if (fault === 'same-length corruption') await writeFile(path, 'altered')
+        if (fault === 'stream') throw new Error('Broken stream fixture')
+      }
+      const reason = fault === 'disk-full' ? 'disk-full' : 'backend-error'
+      await expect(
+        stageCourseFile(storeDirectory, courseId, failure(), fileDisplay),
+      ).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason },
+      })
+      const names = await readdir(directory)
+      expect(Boolean(stagedName)).toBe(fault !== 'unproven')
+      expect(names).toHaveLength(fault === 'replaced' || fault === 'unproven' ? 2 : 1)
+      expect(names.every((name) => name.endsWith('.tmp'))).toBe(true)
+      await expect(readFile(join(directory, sentinel), 'utf8')).resolves.toBe('keep')
+    }),
+)
+
+async function observeDirectoryChange(
+  path: string,
+  replacement: string | undefined,
+  run: (change: () => void) => Promise<void>,
+) {
+  // Windows may refuse to move a directory containing an open lock or staging file.
+  const { lstatSync: actual } = await vi.importActual<typeof import('node:fs')>('node:fs')
+  const observed = replacement === undefined ? undefined : actual(replacement, { bigint: true })
+  let changed = false
+  await vi.mocked(lstatSync).withImplementation(
+    (candidate, options) =>
+      changed && candidate === path && options?.bigint ? observed : actual(candidate, options),
+    () =>
+      run(() => {
+        changed = true
+      }),
+  )
+}
+
+test.each(['missing store', 'replaced course root'] as const)(
+  'does not open a temporary file with a %s before the open',
+  (fault) =>
+    withLockedCourseFiles(async (storeDirectory, home) => {
+      const store = storeDirectory.path
+      const root = join(store, 'course-files')
+      const replacement = join(home, 'replacement')
+      await mkdir(join(replacement, courseId), { recursive: true })
+      await writeFile(join(replacement, courseId, 'sentinel'), 'keep')
+      const stage = async () => {
+        vi.mocked(openSync).mockClear()
+        await expect(
+          stageCourseFile(
+            storeDirectory,
+            courseId,
+            Readable.from([Buffer.from('abc')]),
+            fileDisplay,
+          ),
+        ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+        expect(openSync).not.toHaveBeenCalled()
+      }
+      if (fault === 'missing store') {
+        const before = await readdir(store)
+        await observeDirectoryChange(store, undefined, async (change) => {
+          change()
+          await stage()
+        })
+        await expect(readdir(store)).resolves.toEqual(before)
+      } else {
+        vi.mocked(randomUUID).mockImplementationOnce(() => {
+          renameSync(root, join(home, 'detached'))
+          renameSync(replacement, root)
+          return randomUUID()
+        })
+        await stage()
+      }
+      const sentinelDir = join(fault === 'missing store' ? replacement : root, courseId)
+      await expect(readdir(sentinelDir)).resolves.toEqual(['sentinel'])
+      await expect(readFile(join(sentinelDir, 'sentinel'), 'utf8')).resolves.toBe('keep')
+    }),
+)
+
+test.each(['store', 'profile'])(
+  'rejects a replaced locked %s before creating course paths',
+  (ancestor) =>
+    withLockedCourseFiles(async (storeDirectory, home) => {
+      const store = storeDirectory.path
+      const replaced = ancestor === 'store' ? store : dirname(store)
+      const replacement = join(home, 'replacement')
+      await mkdir(replacement)
+      const sentinel = join(store, 'sentinel')
+      await writeFile(sentinel, 'keep')
+      const before = await readdir(store)
+      await observeDirectoryChange(replaced, replacement, async (change) => {
+        change()
+        await expect(
+          stageCourseFile(
+            storeDirectory,
+            courseId,
+            Readable.from([Buffer.from('abc')]),
+            fileDisplay,
+          ),
+        ).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason: 'backend-error' } })
+      })
+      await expect(readdir(store)).resolves.toEqual(before)
+      await expect(readFile(sentinel, 'utf8')).resolves.toBe('keep')
+    }),
+)
+
+test('does not write the first bytes after the course root is replaced', () =>
+  withLockedCourseFiles(async (storeDirectory, home) => {
+    const root = join(storeDirectory.path, 'course-files')
+    const foreign = join(home, 'foreign')
+    await mkdir(join(foreign, courseId), { recursive: true })
+    const sentinel = join(foreign, courseId, 'sentinel')
+    await writeFile(sentinel, 'keep')
+    await observeDirectoryChange(root, foreign, async (change) => {
+      function* replaceBeforeFirstByte() {
+        change()
+        yield Buffer.from('must not be written')
+      }
+      vi.mocked(openSync).mockClear()
+      const staging = stageCourseFile(
+        storeDirectory,
+        courseId,
+        Readable.from(replaceBeforeFirstByte()),
+        fileDisplay,
+      )
+      expect(openSync).toHaveBeenCalledTimes(1)
+      await expect(staging).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason: 'backend-error' },
+      })
+    })
+    const staged = await readdir(join(root, courseId))
+    expect(staged).toHaveLength(1)
+    const [temporary] = staged
+    assert(temporary && temporary.endsWith('.tmp'))
+    await expect(readFile(join(root, courseId, temporary), 'utf8')).resolves.toBe('')
+    await expect(readdir(join(foreign, courseId))).resolves.toEqual(['sentinel'])
+    await expect(readFile(sentinel, 'utf8')).resolves.toBe('keep')
+  }))
+
+test('rejects course traversal and a directory linked outside the owned course', () =>
+  withLockedCourseFiles(async (storeDirectory, home) => {
+    const root = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files')
+    const foreign = join(home, 'foreign')
+    await Promise.all([mkdir(root, { recursive: true }), mkdir(foreign)])
+    await writeFile(join(foreign, 'sentinel'), 'keep')
+    await symlink(foreign, join(root, courseId), 'junction')
+    for (const id of ['../foreign', '..\\foreign', courseId]) {
+      const bytes = Readable.from([Buffer.from('abc')])
+      await expect(stageCourseFile(storeDirectory, id, bytes, fileDisplay)).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason: 'backend-error' },
+      })
+    }
+    await expect(readdir(foreign)).resolves.toEqual(['sentinel'])
+    await expect(readFile(join(foreign, 'sentinel'), 'utf8')).resolves.toBe('keep')
+  }))
+
+const unavailableFile = (id: string, reason: string) => ({
+  outcome: { kind: 'content-unavailable', entity: 'file', id, reason },
+})
+
+async function loadOwnedPlacement(
+  store: OwnedDirectory,
+  databasePath: string,
+  staged: Awaited<ReturnType<typeof stageForAccess>>['file'],
+) {
+  const key = `${courseId}/${staged.fileId}`
+  let data: ReturnType<typeof parseCourseFileRecord>
+  await withNativeStore(databasePath, async (facility) => {
+    const native = await facility.open(nativeDomain)
+    try {
+      const files = native.table('course_files')
+      await files.put(key, { v: 1, owner: courseId, data: { ...staged } })
+      const row = classifyRecord(key, files.get(key), {
+        version: 1,
+        parse: parseCourseFileRecord,
+        ownerOf: (value) => value.courseId,
+      })
+      if (row.kind === 'readable') data = row.data
+    } finally {
+      await native.close()
+    }
+  })
+  assert(data)
+  return bindCourseFilePlacement(store, data)
+}
+
+test('rejects placement from another locked profile even when all file IDs and bytes match', () =>
+  withLockedCourseFiles(async (store, home, databasePath) => {
+    const staged = await stageForAccess(store)
+    const file = await loadOwnedPlacement(store, databasePath, staged.file)
+    const { fileId, relativePath, byteSize, checksum } = file
+    const unbound = { fileId, courseId, relativePath, byteSize, checksum }
+    // @ts-expect-error Metadata without the profile proof must not be accepted by the file API.
+    const unboundRead = readCourseFile(store, courseId, unbound)
+    await expect(unboundRead).rejects.toMatchObject(unavailableFile(fileId, 'unreadable'))
+    const ownSentinel = join(home, 'sentinel')
+    await writeFile(ownSentinel, 'own sentinel')
+    await withLockedCourseFiles(async (foreign, foreignHome, foreignDatabase) => {
+      vi.mocked(randomUUID).mockReturnValueOnce(staged.file.fileId)
+      const same = await stageForAccess(foreign)
+      const foreignFile = await loadOwnedPlacement(foreign, foreignDatabase, same.file)
+      const foreignSentinel = join(foreignHome, 'sentinel')
+      await writeFile(foreignSentinel, 'foreign sentinel')
+      expect(same.file).toMatchObject({
+        courseId,
+        fileId: file.fileId,
+        relativePath: file.relativePath,
+      })
+      const attemptedReads = await Promise.allSettled([
+        readCourseFile(foreign, courseId, file),
+        readCourseFile(foreign, courseId, file, { offset: 1, length: 3 }),
+      ])
+      const [attemptedRemoval] = await Promise.allSettled([
+        Promise.resolve().then(() => removeCourseFile(foreign, courseId, file, () => true)),
+      ])
+      const rejected = { status: 'rejected', reason: unavailableFile(file.fileId, 'unreadable') }
+      expect([...attemptedReads, attemptedRemoval]).toMatchObject([rejected, rejected, rejected])
+      expect(openSync).not.toHaveBeenCalledWith(same.path, expect.any(Number))
+      await expect(readCourseFile(foreign, courseId, foreignFile)).resolves.toEqual(
+        Buffer.from('éabc'),
+      )
+      await expect(readCourseFile(store, courseId, file)).resolves.toEqual(Buffer.from('éabc'))
+      expect(removeCourseFile(store, courseId, file, () => true)).toBe(true)
+      await expect(readFile(staged.path)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(readFile(same.path, 'utf8')).resolves.toBe('éabc')
+      await expect(readFile(ownSentinel, 'utf8')).resolves.toBe('own sentinel')
+      await expect(readFile(foreignSentinel, 'utf8')).resolves.toBe('foreign sentinel')
+    }, 'another profile')
+  }))
+
+async function stageForAccess(store: OwnedDirectory) {
+  const source = Readable.from([Buffer.from('éabc')])
+  const { file, retire } = await stageCourseFile(store, courseId, source, fileDisplay)
+  retire()
+  const directory = join(store.path, 'course-files', courseId)
+  return { file, directory, path: join(directory, file.relativePath) }
+}
+
+test('reads exact whole and range bytes and checks the recorded size before reading a range', () =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path } = await stageForAccess(store)
+    const whole = readCourseFile(store, courseId, file)
+    await expect(whole).resolves.toEqual(Buffer.from([195, 169, 97, 98, 99]))
+    const readRange = () => readCourseFile(store, courseId, file, { offset: 1, length: 3 })
+    await expect(readRange()).resolves.toEqual(Buffer.from([169, 97, 98]))
+    appendFileSync(path, '!')
+    await expect(readRange()).rejects.toMatchObject(unavailableFile(file.fileId, 'altered'))
+    for (const offset of [-1, 0.5, 6]) {
+      const result = readCourseFile(store, courseId, file, { offset, length: 1 })
+      await expect(result).rejects.toThrow(RangeError)
+    }
+  }))
+
+test('removes only the owned file after the caller confirms current eligibility', () =>
+  withLockedCourseFiles(async (store, home) => {
+    const { file, directory } = await stageForAccess(store)
+    const source = join(home, 'исходный файл.txt')
+    await writeFile(source, 'source')
+    const candidate = bindCourseFilePlacement(store, { ...file, fileName: source })
+    expect(removeCourseFile(store, courseId, candidate, () => false)).toBe(false)
+    expect(removeCourseFile(store, courseId, candidate, () => true)).toBe(true)
+    await expect(readdir(directory)).resolves.toEqual([])
+    await expect(readFile(source, 'utf8')).resolves.toBe('source')
+  }))
+
+test('reports damage, failed I/O and missing content without returning file bytes', () =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path, directory } = await stageForAccess(store)
+    const readWhole = () => readCourseFile(store, courseId, file)
+    const rejects = (reason: string) =>
+      expect(readWhole()).rejects.toMatchObject(unavailableFile(file.fileId, reason))
+    await writeFile(path, 'wrong')
+    await rejects('altered')
+    for (const [code, reason] of [
+      ['EACCES', 'unreadable'],
+      ['ENOENT', 'missing'],
+    ] as const) {
+      vi.mocked(openSync).mockImplementationOnce(() => {
+        throw Object.assign(new Error('Fixture open failure'), { code })
+      })
+      await rejects(reason)
+    }
+    await rm(path)
+    await rejects('missing')
+    await rm(directory, { recursive: true })
+    await rejects('missing')
+  }))
+
+test.each(['short read', 'growth', 'replacement'])('refuses partial bytes after file %s', (fault) =>
+  withLockedCourseFiles(async (store) => {
+    const { file, path } = await stageForAccess(store)
+    if (fault === 'short read')
+      vi.mocked(read).mockImplementationOnce((...args: unknown[]) => {
+        const done = args[5]
+        assert(typeof done === 'function')
+        Reflect.apply(done, undefined, [null, 0, args[1]])
+      })
+    const pending = readCourseFile(store, courseId, file, { offset: 1, length: 3 })
+    if (fault === 'growth') appendFileSync(path, '!')
+    if (fault === 'replacement') {
+      renameSync(path, join(store.path, 'detached'))
+      writeFileSync(path, 'éabc')
+    }
+    await expect(pending).rejects.toMatchObject(unavailableFile(file.fileId, 'altered'))
+  }),
+)
+
+test('rejects escaped or mismatched placements and leaves external bytes untouched', () =>
+  withLockedCourseFiles(async (store, home) => {
+    const { file, directory, path } = await stageForAccess(store)
+    const sentinel = join(home, file.relativePath)
+    await writeFile(sentinel, 'éabc')
+    const refuses = async (target: typeof file, owner = target.courseId) => {
+      const expected = unavailableFile(target.fileId, 'unreadable')
+      await expect(readCourseFile(store, owner, target)).rejects.toMatchObject(expected)
+      const remove = () => removeCourseFile(store, owner, target, () => true)
+      expect(remove).toThrow(expect.objectContaining(expected))
+    }
+    for (const relativePath of [`../../../${file.relativePath}`, `..\\..\\${file.relativePath}`]) {
+      await refuses(bindCourseFilePlacement(store, { ...file, relativePath }))
+    }
+    await refuses(bindCourseFilePlacement(store, { ...file, courseId: 'invalid' }))
+    await refuses(file, otherCourse)
+    await rm(path)
+    await link(sentinel, path)
+    await refuses(file)
+    await rm(directory, { recursive: true })
+    await symlink(home, directory, 'junction')
+    await refuses(file)
+    await expect(readFile(sentinel, 'utf8')).resolves.toBe('éabc')
+  }))

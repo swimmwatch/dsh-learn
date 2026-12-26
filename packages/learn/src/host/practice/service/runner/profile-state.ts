@@ -1,63 +1,57 @@
 import { coordinateChanges } from './change-coordinator.ts'
 import { shippedProfileIds as ids } from './check-profile-scope.ts'
-import { firstProofGate } from './first-proof-gate.ts'
+import { readDockerEngine } from './docker-engine.ts'
+import { readEngineStatus } from './engine-status.ts'
 import { qualifyProfile as qualify } from './profile-controls.ts'
-import { prove } from './profile-proof.ts'
 import { profileQualification } from './qualification-codec.ts'
 import { isRemoval, type ownedCheckScope } from './remove-profile.ts'
+import type { RunnerRecovery } from './restore-runner-state.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
-import { profileVerification } from './verify-profile.ts'
 type Runner = ReturnType<typeof ownedCheckScope>['runner']
 type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
-type Options = Parameters<typeof profileVerification>[0] & { admitted: () => boolean }
+type Options = Pick<
+  Parameters<typeof readEngineStatus>[0],
+  'serverVersion' | 'callDocker' | 'host'
+> & {
+  admitted: () => boolean
+  recovery: RunnerRecovery
+}
 export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
-  const { recovery } = options
-  const { readEngine, proveFor, record, fence, status } = profileVerification(options)
+  const { recovery, callDocker } = options
+  const readEngine = () => readDockerEngine(callDocker)
   let engine: Awaited<ReturnType<typeof readEngine>>
-  let selected: { pin: Pin; version: string; arch: unknown }
-  const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
-  const gate = firstProofGate(recovery)
+  let selected: { pin: Pin; arch: unknown }
+  const profiles = new Map(recovery?.profiles().map((p) => [p.languageProfileId, p]))
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
-    if (req.kind === 'verify' && ![...profiles.values()].some((p) => p.state === 'ready'))
-      return 'profile-not-found'
     if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
     if (isRemoval(req)) return
-    const { os, architecture: arch, version } = engine
-    const pin = pins(os, arch, options.host).find(({ language }) =>
-      req.kind === 'install-profile'
-        ? ids[language] === req.languageProfileId
-        : profiles.get(ids[language])?.state === 'ready',
+    const { os, architecture: arch } = engine
+    const pin = pins(os, arch, options.host).find(
+      ({ language }) => ids[language] === req.languageProfileId,
     )
     if (!pin) return 'profile-not-found'
-    selected = { pin, version, arch }
+    selected = { pin, arch }
   }
   const apply: Parameters<typeof coordinateChanges>[2] = async (request, signal, report) => {
     if (isRemoval(request)) return runner.remove(request, report, profiles)
-    const { pin, version, arch } = selected
-    const assertCurrent = fence(version, arch, signal)
-    const confirm = () => readEngine().then(assertCurrent)
-    const renew = request.kind === 'verify'
-    const blocked = gate.blocked(selected, renew)
-    if (blocked) return blocked
-    if (!renew) await pull(pin, signal).then(confirm)
+    const { pin, arch } = selected
+    const confirm = async () => {
+      const current = await readEngine()
+      signal.throwIfAborted()
+      if (current?.os !== 'linux' || !current.version || current.architecture !== arch)
+        throw new Error('Engine became unavailable or changed platform during qualification')
+    }
+    await pull(pin, signal)
+    await confirm()
     const { language } = pin
     const id = ids[language]
     runner.select(id)
-    const proof = await proveFor(version, renew, confirm, () => {
-      report('verifying-isolation', [])
-      return prove(runner, language, signal)
-    })
-    if (typeof proof === 'string') return gate.reject(selected, renew, proof, confirm)
-    const reason = await (renew
-      ? undefined
-      : qualify(runner, language, id, signal, report, confirm))
-    assertCurrent(engine)
-    gate.clear()
-    if (!renew) profiles.set(id, profileQualification(pin, reason))
-    record(proof)
-    recovery?.stage({ profiles: [...profiles.values()], proof })
+    const reason = await qualify(runner, language, id, signal, report, confirm)
+    signal.throwIfAborted()
+    profiles.set(id, profileQualification(pin, reason))
+    recovery?.stage([...profiles.values()])
     return reason
   }
   const changes = coordinateChanges(Object.values(ids), admit, apply, recovery)
@@ -65,5 +59,11 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     engine = await readEngine()
     return route()
   }
-  return { changes, admitProfileChange, status: () => status(changes.activeChangeId, profiles) }
+  const status = () =>
+    readEngineStatus({
+      ...options,
+      readActiveChangeId: changes.activeChangeId,
+      readProfiles: recovery?.profiles ?? (() => [...profiles.values()]),
+    })
+  return { changes, admitProfileChange, status }
 }

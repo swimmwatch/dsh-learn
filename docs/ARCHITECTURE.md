@@ -29,14 +29,9 @@ that extracts the files and frames the report before exit, and declares the `Doc
 boundary that tests substitute for transfer, start/exit confirmation, drain and inspection.
 `check-output.ts` collects bounded streams and classifies completed evidence through the Host model;
 `check-run.ts` composes those owners with `container-run.ts` for single-check admission and
-`owned-cleanup.ts` for reconciliation. `proof-start.ts` captures scoped fixture startup and streams.
-`proof-evidence.ts` decodes the bounded fixture record into typed observations.
-`proof-operation.ts` combines bounded boundary, resource and deadline evidence with observations from the existing
-`inspect` result. `owned-objects.ts` owns exact identity and mark validation for proof and cleanup.
-Effective private IPC must be confirmed for that exact object before the resource fixture is
-authorized to attempt IPC operations and again before its IPC records are credited. Scope these
-observations to the exact object; never derive them from requested flags. Substituted driver tests
-do not establish physical Docker behavior.
+`owned-cleanup.ts` for reconciliation. `owned-objects.ts` owns exact identity and mark validation
+for lifecycle observations and cleanup. Substituted driver tests do not establish physical Docker
+behavior. Restriction evidence belongs to release verification, not profile installation.
 
 `install-profile.ts` composes the native `docker-check-*` driver and the substituted command/launch
 seam. `local-docker.ts` projects only the Docker CLI's selected endpoint and pins native commands
@@ -50,9 +45,9 @@ and an absence check rather than trusting a snapshot while start may still be pe
 [removal state](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/delete.go); separate inspect
 and mutation are not atomic against external administration.
 
-`profile-state.ts` sequences pull, current isolation proof and profile qualification. A known
-incompatible Engine or a failed explicit verification invalidates proof. An unavailable Engine
-hides readiness until it can be checked; stored profile facts are not proof for the current Engine.
+`profile-state.ts` sequences the pinned pull and the six qualification controls. An unavailable
+Engine hides but does not erase stored profile facts. An Engine version change alone does not
+invalidate them, rerun controls or change the release admission gate.
 `pending-check-state.ts` validates that a stored run mark has exactly one active create-capable
 change. `check-profile-scope.ts` records the selected shipped profile before dispatch and retains
 the run association until exact cleanup. `restore-runner-state.ts` uses the same durable queue for
@@ -76,6 +71,8 @@ Within a Host feature, adapters call its workflow; the workflow depends on its s
 - **Skill or instruction:** put the content in the owning feature's `agent/` and use the registration from [Task 13](../.scratch/dsh-learn-roadmap/issues/13-agent-course-tools.md). Keep instructions short and reusable; shared business rules still live in feature workflows.
 
 The merged [Task 45 baseline](../.scratch/dsh-learn-roadmap/issues/45-package-rpc-storage.md#contract) (`0f49379`) registers one `dshLearn` service in namespace `dsh-learn`. Its product package has no `@Remote` methods or `./remote` and `./typert` exports. Follow the [native RPC build recipe](RPC-BUILD.md) and its fixture for generation and mount/dispose via native `ctx.remote.$mount` and Cordis injection.
+
+The same-process `ctx.dshLearn` methods `publishCourseContent` and `readAuthoredCourse` delegate to the current ready private store. Authoring follows the deciding course record's plan and composition pointers; Reading follows each selected composition's exact step revision and returns complete text. Missing courses, unpublished drafts, unavailable storage and broken references are distinct. This is authored readback, not a general course or lesson API.
 
 A build-only probe using that fixture and Typert `0.3.0-rc.4` added `echoExtra` to a second exported `TypertRemoteService` class. With either the original or a distinct namespace on the second class, the build succeeded and emitted both `echo` and `echoExtra` in the Host and Remote JavaScript, the generated Remote declaration and the client bundle. The single-class control emitted only `echo` of those two methods. This verifies generation, not runtime registration or dispatch. Keep the one-service baseline and delegate to feature modules; no second service is needed for this design.
 

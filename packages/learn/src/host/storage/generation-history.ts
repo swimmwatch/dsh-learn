@@ -1,11 +1,8 @@
-export const storeGeneration = 1
+export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-// Learn currently stores file metadata only. Task 60 must supply this inventory from
-// its physical file placement rules when it introduces them.
-export const managedFilePlacements: readonly string[] = []
+export const storeGeneration = 4
 
-// Append a new row when the live inventory changes; never edit a published row.
-export const generationHistory = [
+const initialHistory = [
   {
     generation: 1,
     tables: {
@@ -21,5 +18,39 @@ export const generationHistory = [
     },
     filePlacements: [],
     retentionReasons: ['unknown-generation', 'unknown-ownership', 'unreadable-course-record'],
+  },
+] as const
+
+// Append a new row when the live inventory changes; never edit a published row.
+const ownedFileHistory = [
+  ...initialHistory,
+  {
+    ...initialHistory[0],
+    generation: 2,
+    filePlacements: [
+      'course-files/<course-id>/<file-id>.tmp',
+      'course-files/<course-id>/<file-id>.blob',
+    ],
+  },
+] as const
+
+const preservationHistory = [
+  ...ownedFileHistory,
+  {
+    ...ownedFileHistory[1],
+    generation: 3,
+    tables: { ...ownedFileHistory[1].tables, set_aside_records: 2 },
+  },
+] as const
+
+export const generationHistory = [
+  ...preservationHistory,
+  {
+    ...preservationHistory[2],
+    generation: 4,
+    filePlacements: [
+      ...preservationHistory[2].filePlacements,
+      'course-files/<course-id>/<file-id>.cleanup',
+    ],
   },
 ] as const
