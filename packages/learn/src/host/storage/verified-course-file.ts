@@ -9,11 +9,9 @@ import {
   sameIdentity,
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
-import { StoreError } from './store-error.ts'
+import { type CourseFileFailureReason, StoreError } from './store-error.ts'
 
-type FileFailure = 'missing' | 'altered' | 'unreadable'
-
-export const courseFileError = (id: string, reason: FileFailure) =>
+export const courseFileError = (id: string, reason: CourseFileFailureReason) =>
   new StoreError(
     { kind: 'content-unavailable', entity: 'file', id, reason },
     'Course file unavailable',

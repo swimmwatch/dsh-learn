@@ -1,12 +1,13 @@
 import type { EntityKind } from '../types.ts'
 
 type StorageUnavailable = { kind: 'storage-unavailable'; reason: 'not-open' | 'read-failed' }
+export type CourseFileFailureReason = 'missing' | 'altered' | 'unreadable'
 type StoreFailure =
   | StorageUnavailable
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | {
       kind: 'content-unavailable'
-      reason: 'record-damaged' | 'record-newer' | 'missing' | 'altered' | 'unreadable'
+      reason: 'record-damaged' | 'record-newer' | CourseFileFailureReason
       entity: EntityKind
       id: string
     }

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { fsync, read, writeFile } from 'node:fs'
 import { promisify } from 'node:util'
 
+import { formatChecksum } from './record-formats.ts'
+
 const VERIFY_BUFFER_SIZE = 64 * 1024
 const readBytes = promisify(read)
 const writeBytes = promisify(writeFile)
@@ -46,5 +48,5 @@ export async function writeVerifiedCourseBytes(
   const digest = hash.digest('hex')
   if (!(await matchesWrittenBytes(file, byteSize, digest)))
     throw new Error('Staged course file differs from the stream')
-  return { byteSize, checksum: `sha256:${digest}` }
+  return { byteSize, checksum: formatChecksum(digest) }
 }

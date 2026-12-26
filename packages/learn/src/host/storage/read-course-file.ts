@@ -4,20 +4,20 @@ import { promisify } from 'node:util'
 
 import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
+import { formatChecksum } from './record-formats.ts'
 import * as owned from './verified-course-file.ts'
 
 const readBytes = promisify(read)
 const closeFile = promisify(close)
 const READ_CHUNK_SIZE = 64 * 1024
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-
 type FileMetadata = FinalPlacement & { byteSize: number; checksum: string }
 type ByteRange = { offset: number; length: number }
 const isByteIndex = (value: number) => Number.isSafeInteger(value) && value >= 0
 const inBounds = ({ offset, length }: ByteRange, size: number) =>
   [offset, length].every(isByteIndex) && length <= size - offset
 const matchesChecksum = (hash: Hash | undefined, checksum: string) =>
-  !hash || `sha256:${hash.digest('hex')}` === checksum.toLowerCase()
+  !hash || formatChecksum(hash.digest('hex')) === checksum.toLowerCase()
 
 async function readExact(fd: number, { offset, length }: ByteRange, hash?: Hash) {
   const bytes = Buffer.alloc(length)
