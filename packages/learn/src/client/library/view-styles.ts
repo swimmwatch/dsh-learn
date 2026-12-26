@@ -89,5 +89,6 @@ export const libraryViewStyles = `
   .dsh-learn-layout { grid-template-columns: minmax(12rem, 22%) minmax(0, 1fr); gap: 48px; }
   .dsh-learn-view-nav { padding: 16px; background: var(--dsw-alias-bg-layer-1); }
   .dsh-learn-nav-top, .dsh-learn-course-views { flex-direction: column; align-items: flex-start; }
+  .dsh-learn-nav-top button { order: -1; }
 }
 `

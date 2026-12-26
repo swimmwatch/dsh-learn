@@ -3,16 +3,7 @@ import { useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { LibraryBookIcon } from './course-items.tsx'
-import type { LibraryView } from './window.ts'
-
-const viewLabels = {
-  'my-learning': 'libraryMyLearning',
-  'in-progress': 'libraryInProgress',
-  completed: 'libraryCompleted',
-  all: 'libraryAll',
-} as const satisfies Record<LibraryView, string>
-
-const courseViews = ['in-progress', 'completed', 'all'] as const satisfies readonly LibraryView[]
+import { courseViews, learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
 interface ViewNavigationProps {
   t: Translate
@@ -28,18 +19,18 @@ interface ViewNavigationProps {
  * @returns The library menu.
  */
 export function LibraryNavigation({ t, view, onSelect }: ViewNavigationProps) {
-  function viewButton(key: LibraryView) {
+  function viewButton(id: LibraryView) {
     return (
       <Button
-        key={key}
+        key={id}
         type="button"
         size="sm"
-        aria-current={key === view ? 'page' : undefined}
+        aria-current={id === view ? 'page' : undefined}
         onClick={() => {
-          onSelect(key)
+          onSelect(id)
         }}
       >
-        {t(viewLabels[key])}
+        {t(viewDefinitions[id].label)}
       </Button>
     )
   }
@@ -50,7 +41,7 @@ export function LibraryNavigation({ t, view, onSelect }: ViewNavigationProps) {
           <LibraryBookIcon />
           {t('libraryTitle')}
         </span>
-        {viewButton('my-learning')}
+        {viewButton(learningView)}
       </div>
       <div className="dsh-learn-course-views">{courseViews.map(viewButton)}</div>
     </nav>
@@ -106,10 +97,11 @@ function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'searc
  * @returns The view header.
  */
 export function LibraryViewHeader({ t, view, total, search, onSearch }: ViewHeaderProps) {
+  const { label, searchable } = viewDefinitions[view]
   return (
     <header className="dsh-learn-view-header">
-      <h2>{t(viewLabels[view])}</h2>
-      {view !== 'my-learning' && (
+      <h2>{t(label)}</h2>
+      {searchable && (
         <>
           {total !== undefined && (
             <p>{t('libraryResultCount').replace('{total}', String(total))}</p>

@@ -1,17 +1,16 @@
 import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
-import { DEFAULT_COURSE_PAGE_SIZE } from '../../shared/course-page.ts'
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { LibraryRemote } from '../host-types.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import type { LoadResult } from './api.ts'
 import { loadCourseList } from './api.ts'
+import { coursePageNumber } from './course-paging.ts'
+import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
-const INITIAL_VIEW = 'my-learning'
-export type LibraryView = typeof INITIAL_VIEW | 'in-progress' | 'completed' | 'all'
 const RECENT_REQUEST = {
-  section: 'in-progress',
+  section: viewDefinitions[learningView].section,
   hasActivity: true,
   sort: '-lastActivityAt',
   limit: 2,
@@ -37,10 +36,11 @@ type Snapshot = {
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
+  const { section, searchable } = viewDefinitions[view]
   return {
     offset,
-    ...(view === 'all' ? {} : { section: view === 'my-learning' ? 'in-progress' : view }),
-    ...(view === 'my-learning' || search === '' ? {} : { search }),
+    ...(section === undefined ? {} : { section }),
+    ...(searchable && search !== '' ? { search } : {}),
   }
 }
 
@@ -48,12 +48,8 @@ function displayQuery(request: ListCoursesRequest): string {
   return request.search?.trim() ?? ''
 }
 
-function describeRead(
-  kind: ReadIntent['kind'],
-  offset: number,
-  limit: number = DEFAULT_COURSE_PAGE_SIZE,
-): ReadIntent {
-  return kind === 'initial' ? { kind } : { kind, page: Math.floor(offset / limit) + 1 }
+function describeRead(kind: ReadIntent['kind'], offset: number, limit?: number): ReadIntent {
+  return kind === 'initial' ? { kind } : { kind, page: coursePageNumber(offset, limit) }
 }
 
 function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boolean {
@@ -85,7 +81,7 @@ export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
   readonly #visibleCopies = new Set<object>()
   #snapshot: Snapshot = {
-    selection: { view: INITIAL_VIEW, search: '', offset: 0, courseId: null },
+    selection: { view: learningView, search: '', offset: 0, courseId: null },
     result: { kind: 'loading' },
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
@@ -98,6 +94,7 @@ export class LibraryWindow {
   #dirty = true
   #revision = 0
   #pending: PendingRead | undefined
+  #recentDirty = true
   #recentRead: AbortController | undefined
 
   constructor(listCourses: LibraryRemote['listCourses'], page: Document) {
@@ -213,7 +210,7 @@ export class LibraryWindow {
     const effectiveQuery = displayQuery(request)
     const { result } = this.#snapshot
     const { kind } = result
-    if (selection.view !== INITIAL_VIEW) this.#cancelRecent()
+    if (selection.view !== learningView) this.#cancelRecent()
     if (
       kind === 'fatal' ||
       kind === 'watch-failed' ||
@@ -247,7 +244,7 @@ export class LibraryWindow {
 
   #invalidateContents(): void {
     this.#cancelRecent()
-    this.#publish({ recentItems: undefined })
+    this.#recentDirty = true
     this.#invalidate()
   }
 
@@ -285,9 +282,9 @@ export class LibraryWindow {
 
   #readRecentIfNeeded(): void {
     if (
-      this.#snapshot.selection.view === INITIAL_VIEW &&
+      this.#snapshot.selection.view === learningView &&
       this.#snapshot.result.kind === 'ready' &&
-      this.#snapshot.recentItems === undefined &&
+      this.#recentDirty &&
       this.#recentRead === undefined
     ) {
       void this.#loadRecent()
@@ -300,6 +297,7 @@ export class LibraryWindow {
     const result = await loadCourseList(this.#read, RECENT_REQUEST, abort.signal)
     if (this.#recentRead !== abort) return
     this.#recentRead = undefined
+    this.#recentDirty = false
     // The optional cards must not mask a successful main list.
     this.#publish({
       recentItems: result.kind === 'ready' ? result.page.items.slice(0, RECENT_REQUEST.limit) : [],

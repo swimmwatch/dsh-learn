@@ -12,12 +12,14 @@ type Dicts = Record<string, Record<string, string>>
 type Remote = ClientContext['remote']
 
 type ListResponse = ListReply | Promise<ListReply>
+type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
 
 function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => ListResponse)) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
-  const event = Promise.withResolvers<unknown>()
+  const firstFrame = Promise.withResolvers<ChangeFrame>()
+  let pendingFrame = firstFrame
   const end = Promise.withResolvers<undefined>()
   const remote: Remote = {
     $mount: (contribution) => {
@@ -56,11 +58,21 @@ function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => L
     },
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
-      yield await event.promise
-      await end.promise
+      let next = firstFrame.promise
+      for (;;) {
+        const frame = await Promise.race([end.promise, next])
+        if (!frame) return
+        yield frame.value
+        next = frame.next
+      }
     },
   }
-  return { remote, calls, requests, rawRequests, methods, open: event.resolve }
+  function open(value: unknown) {
+    const next = Promise.withResolvers<ChangeFrame>()
+    pendingFrame.resolve({ value, next: next.promise })
+    pendingFrame = next
+  }
+  return { remote, calls, requests, rawRequests, methods, open }
 }
 
 export const normalPage: CourseListPage = {

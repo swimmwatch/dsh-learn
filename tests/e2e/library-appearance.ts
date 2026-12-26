@@ -3,44 +3,75 @@ import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 
 async function checkContrast(panel: Locator) {
   const ratios = await panel.evaluate((element) => {
-    const surface = getComputedStyle(element).backgroundColor
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const context = canvas.getContext('2d')
     if (!context) throw new Error('Cannot measure theme colors')
-    function luminance(color: string, background: string, painter: CanvasRenderingContext2D) {
+    function luminance(colors: readonly string[], painter: CanvasRenderingContext2D) {
       painter.clearRect(0, 0, 1, 1)
-      painter.fillStyle = background
-      painter.fillRect(0, 0, 1, 1)
-      painter.fillStyle = color
-      painter.fillRect(0, 0, 1, 1)
-      const channels = [...painter.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
+      for (const color of colors) {
+        painter.fillStyle = color
+        painter.fillRect(0, 0, 1, 1)
+      }
+      const { data } = painter.getImageData(0, 0, 1, 1)
+      if (data[3] !== 255) throw new Error('Contrast backdrop is not opaque')
+      const channels = [...data].slice(0, 3).map((value) => {
         const channel = value / 255
         return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
       })
       const [red = 0, green = 0, blue = 0] = channels
       return 0.2126 * red + 0.7152 * green + 0.0722 * blue
     }
-    const backdrop = luminance(surface, surface, context)
-    function style(selector: string) {
+    function sample(selector: string) {
       const node = element.querySelector(selector)
       if (!node) throw new Error(`Missing contrast sample: ${selector}`)
-      return getComputedStyle(node)
+      return node
     }
-    const field = style('.dsh-learn-search-input')
-    const progress = style('.dsh-learn-course-progress')
-    if (field.outlineStyle === 'none' || progress.outlineStyle === 'none')
-      throw new Error('Expected rendered focus and progress outlines')
-    const colors = {
-      field: field.borderTopColor,
-      selected: style('.dsh-learn-view-nav [aria-current="page"]').color,
-      focus: field.outlineColor,
-      scale: progress.outlineColor,
+    function backgrounds(node: Element | null): string[] {
+      if (!node) return []
+      return [...backgrounds(node.parentElement), getComputedStyle(node).backgroundColor]
     }
-    return Object.entries(colors).map(([role, color]) => {
-      const ink = luminance(color, surface, context)
-      return { role, ratio: (Math.max(ink, backdrop) + 0.05) / (Math.min(ink, backdrop) + 0.05) }
-    })
+    const contrast = (role: string, ink: readonly string[], adjacent: readonly string[]) => {
+      const a = luminance(ink, context)
+      const b = luminance(adjacent, context)
+      return { role, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
+    }
+    function outline(css: CSSStyleDeclaration) {
+      if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
+        throw new Error('Expected a rendered focus or progress outline')
+      return css.outlineColor
+    }
+
+    const field = sample('.dsh-learn-search-input')
+    const fieldCss = getComputedStyle(field)
+    const fieldSurround = backgrounds(field.parentElement)
+    const fieldInside = [...fieldSurround, fieldCss.backgroundColor]
+    const borderBacking = fieldCss.backgroundClip === 'border-box' ? fieldInside : fieldSurround
+    const border = [...borderBacking, fieldCss.borderTopColor]
+    const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
+    const selectedInside = backgrounds(selected)
+    const selectionInk = getComputedStyle(selected).textDecorationColor
+    const progress = sample('.dsh-learn-course-progress')
+    const progressCss = getComputedStyle(progress)
+    const progressSurround = backgrounds(progress.parentElement)
+    const track = [...progressSurround, progressCss.backgroundColor]
+    const scale = [...progressSurround, outline(progressCss)]
+    // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
+    const fill = getComputedStyle(sample('.dsh-learn-course-progress > span')).backgroundColor
+
+    return [
+      contrast('search border against outer surface', border, fieldSurround),
+      contrast('search border against field', border, fieldInside),
+      contrast(
+        'selected underline against button',
+        [...selectedInside, selectionInk],
+        selectedInside,
+      ),
+      contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
+      contrast('scale outline against row', scale, progressSurround),
+      contrast('scale outline against track', scale, track),
+      contrast('progress fill against track', [...track, fill], track),
+    ]
   })
   for (const { role, ratio } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(3)
 }

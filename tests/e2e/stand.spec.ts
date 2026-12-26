@@ -1,14 +1,14 @@
 /// <reference lib="dom" />
-import { spawnSync } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import { checkLibraryAppearance } from './library-appearance.ts'
+import { confirmSampleChange } from './library-fixture-change.ts'
 
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
@@ -178,9 +178,12 @@ async function addWorkspace(page: Page, folder: string, title: string) {
 }
 
 async function openLibrary(page: Page) {
-  if (await page.locator(panelSelector).isVisible()) return
+  const panel = page.locator(`${panelSelector}:visible`)
+  if (await panel.isVisible()) return
   await clickIfVisible(page, 'Open right sidebar')
-  await page.getByRole('button', { name: /^DSH Learn/ }).click()
+  const entry = page.getByRole('button', { name: /^DSH Learn/ })
+  await expect.poll(async () => (await panel.isVisible()) || (await entry.isVisible())).toBe(true)
+  if (!(await panel.isVisible())) await entry.click()
 }
 
 function isLibraryRead(url: string, method: string) {
@@ -199,15 +202,42 @@ function isFilteredPage(body: unknown) {
   )
 }
 
-async function checkSampleLibrary(page: Page, otherWorkspace: string) {
-  const panel = page.locator(panelSelector)
+async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
+  const panel = page.locator(`${panelSelector}:visible`)
   const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
-  const first = await chat.getAttribute('data-conversation-session')
-  if (!first) throw new Error('The initial native chat did not open')
+  const sessionRows = '[role="treeitem"][data-row-key^="session:"]'
+  const first = await chat.evaluateHandle((node) => {
+    const session = node.getAttribute('data-conversation-session')
+    if (!session) throw new Error('The initial native chat did not open')
+    return {
+      relation(current: Element) {
+        const id = current.getAttribute('data-conversation-session')
+        return id ? (id === session ? 'original' : 'different') : 'missing'
+      },
+      owns(pane: Element) {
+        return (
+          pane.closest('[data-sidebar-right-panel]')?.getAttribute('data-sidebar-right-session') ===
+          session
+        )
+      },
+      selectRow(selector: string) {
+        const row = [...document.querySelectorAll<HTMLElement>(selector)].find(
+          (row) => row.getAttribute('data-row-key') === `session:${session}`,
+        )
+        if (!row?.checkVisibility()) return false
+        // Keep the row's opaque key and DOM markup out of locator/action logs.
+        row.click()
+        return true
+      },
+    }
+  })
+  const currentChat = () => chat.evaluate((node, original) => original.relation(node), first)
+  const originalScope = () => panel.evaluate((node, original) => original.owns(node), first)
   const search = panel.getByRole('textbox', { name: 'Search by course title' })
   const course = panel.getByRole('heading', { name: 'Чтение карты', exact: true })
   const notes = panel.getByRole('heading', { name: 'Ведение полевых заметок', exact: true })
   const list = panel.locator('[data-dsh-learn-list="ready"]')
+  const pager = panel.getByRole('navigation', { name: 'Course pages' })
   const select = (name: string) => panel.getByRole('button', { name, exact: true }).click()
 
   await test.step('Browse real courses, submit a title by keyboard and keep the open chat', async () => {
@@ -221,6 +251,10 @@ async function checkSampleLibrary(page: Page, otherWorkspace: string) {
     await select('In Progress')
     await expect(panel.getByText('Courses: 2')).toBeVisible()
     await select('All Courses')
+    await expect(panel.getByText('Courses: 2')).toBeVisible()
+    await expect(course).toBeVisible()
+    await expect(notes).toBeVisible()
+    await expect(pager).toHaveCount(0)
     await panel.getByRole('button', { name: 'All Courses' }).press('Tab')
     await expect(search).toBeFocused()
     await search.fill('ЧТЕНИЕ')
@@ -228,8 +262,8 @@ async function checkSampleLibrary(page: Page, otherWorkspace: string) {
     await expect(notes).toHaveCount(0)
     await expect(panel.getByText('Courses: 1')).toBeVisible()
     await expect(course).toBeVisible()
-    expect((await chat.getAttribute('data-conversation-session')) === first).toBe(true)
-    await expect(panel.getByRole('navigation', { name: 'Course pages' })).toHaveCount(0)
+    await expect.poll(currentChat).toBe('original')
+    await expect(pager).toHaveCount(0)
     await expect(
       panel.locator('[data-conversation-region], textarea, [contenteditable=true]'),
     ).toHaveCount(0)
@@ -243,46 +277,62 @@ async function checkSampleLibrary(page: Page, otherWorkspace: string) {
   })
   await test.step('Switch to a second native chat and back without changing or fetching the library selection', async () => {
     await addWorkspace(page, join(stand, 'workspace', otherWorkspace), otherWorkspace)
-    await expect
-      .poll(async () => {
-        const second = await chat.getAttribute('data-conversation-session')
-        return Boolean(second) && second !== first
-      })
-      .toBe(true)
+    await expect.poll(currentChat).toBe('different')
+    await openLibrary(page)
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(course).toBeVisible()
     await workspacePicker(page).click()
     await page.getByRole('menuitem', { name: 'workspace', exact: true }).click()
     await expect(workspacePicker(page)).toHaveText('workspace')
-    await expect
-      .poll(async () => (await chat.getAttribute('data-conversation-session')) === first)
-      .toBe(true)
+    await expect.poll(currentChat).toBe('original')
+    await openLibrary(page)
     await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(course).toBeVisible()
     expect(listReads).toBe(0)
   })
 
+  await test.step('Hide and show the actual Learn tab without changing scope, list or filter', async () => {
+    await expect.poll(originalScope).toBe(true)
+    await expect(panel).toBeInViewport()
+    await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
+    await expect(panel).toBeHidden()
+    await expect.poll(currentChat).toBe('original')
+    expect(listReads).toBe(0)
+
+    await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
+    await expect(panel).toBeInViewport()
+    await expect.poll(originalScope).toBe(true)
+    await expect.poll(currentChat).toBe('original')
+    await expect(list).toBeVisible()
+    await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
+    await expect(search).toHaveValue('ЧТЕНИЕ')
+    await expect(course).toBeVisible()
+    await expect(notes).toHaveCount(0)
+    expect(listReads).toBe(0)
+  })
+
   await test.step('Confirm a fixture edit and observe the installed panel reread its selected page', async () => {
-    const [response, exit] = await Promise.all([
-      page.waitForResponse((response) =>
-        isLibraryRead(response.url(), response.request().method()),
-      ),
-      Promise.resolve().then(() => {
-        const result = spawnSync('pnpm', ['run', 'stand', 'change-sample'], {
-          cwd: resolve('.'),
-          encoding: 'utf8',
-        })
-        return {
-          status: result.status,
-          confirmed: result.status === 0 && result.stdout.trim() === 'Sample course changed.',
-        }
-      }),
-    ])
-    expect(exit).toEqual({ status: 0, confirmed: true })
-    expect(response.ok()).toBe(true)
-    // Report only the public page facts, not raw request metadata or course records.
-    expect(isFilteredPage(await response.json())).toBe(true)
+    const observation = new AbortController()
+    const refresh = page
+      .waitForResponse((response) => isLibraryRead(response.url(), response.request().method()), {
+        signal: observation.signal,
+      })
+      .then(
+        (response) => ({ response }),
+        (error: unknown) => ({ error }),
+      )
+    const privateValues = observations.get(page)?.privateValues ?? []
+    try {
+      await confirmSampleChange(info, privateValues)
+      const observed = await refresh
+      if ('error' in observed) throw new Error(browserErrorDetail(observed.error, privateValues))
+      expect(observed.response.ok()).toBe(true)
+      // Report only the public page facts, not raw request metadata or course records.
+      expect(isFilteredPage(await observed.response.json())).toBe(true)
+    } finally {
+      observation.abort()
+    }
     expect(listReads).toBe(1)
     await expect(list).toBeAttached()
     await expect(search).toHaveValue('ЧТЕНИЕ')
@@ -292,7 +342,12 @@ async function checkSampleLibrary(page: Page, otherWorkspace: string) {
     await expect(notes).toBeVisible()
     await expect(panel.getByText('Courses: 2')).toBeVisible()
   })
-  return `session:${first}`
+  return async () => {
+    await expect
+      .poll(() => first.evaluate((original, selector) => original.selectRow(selector), sessionRows))
+      .toBe(true)
+    await expect.poll(currentChat).toBe('original')
+  }
 }
 
 test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
@@ -306,25 +361,26 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
     await clickIfVisible(page, 'Close')
     await openLibrary(page)
   })
-  const panel = page.locator(panelSelector)
+  const panel = page.locator(`${panelSelector}:visible`)
   const ready = panel.locator('[data-dsh-learn-list="ready"]')
   await expect(ready).toBeAttached()
 
-  let chatRow: string | undefined
+  let restoreChat: (() => Promise<void>) | undefined
   if (product) {
     mkdirSync(join(stand, 'workspace', otherWorkspace), { mode: 0o700 })
-    chatRow = await checkSampleLibrary(page, otherWorkspace)
+    restoreChat = await checkSampleLibrary(page, info, otherWorkspace)
   }
   await page.addScriptTag({ content: axe.source })
   const skin = page.locator('body[data-dsh-claude-style]')
   await expect(skin).toHaveCount(0)
   await checkLibraryAppearance(panel, info, 'base', product)
-  if (chatRow !== undefined) {
+  if (restoreChat !== undefined) {
+    const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
       const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
       const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
       const returnToChat = async () => {
-        await page.locator(`[data-row-key=${JSON.stringify(chatRow)}]`).click()
+        await selectOriginalChat()
         await openLibrary(page)
         await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
         await expect(ready).toBeAttached()

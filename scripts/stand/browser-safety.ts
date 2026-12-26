@@ -27,6 +27,15 @@ export function assertLocalBrowserEnvironment(env: NodeJS.ProcessEnv): void {
  * @returns Redacted diagnostic text suitable for evidence.
  */
 export function redactBrowserDetail(text: string, privateValues: readonly string[]): string {
+  return redactStandEvidence(text, privateValues).slice(0, 1000)
+}
+
+/**
+ * @param text - Complete owned command output, before writing any artifact.
+ * @param privateValues - Known private values from the same run.
+ * @returns Untruncated evidence with sensitive values removed.
+ */
+export function redactStandEvidence(text: string, privateValues: readonly string[]): string {
   let detail = text
   for (const value of privateValues) {
     for (const form of new Set([value, encodeURIComponent(value)])) {
@@ -41,7 +50,6 @@ export function redactBrowserDetail(text: string, privateValues: readonly string
     )
     .replace(/\bbearer\s+\S+/giu, '[credential]')
     .replace(/[\w+-]{32,}/gu, '[opaque]')
-    .slice(0, 1000)
 }
 
 /**

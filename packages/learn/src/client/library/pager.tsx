@@ -2,6 +2,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
 
 import type { Translate } from '../host-types.ts'
+import { coursePaging } from './course-paging.ts'
 
 interface PagerProps {
   t: Translate
@@ -25,16 +26,21 @@ function PageArrow({ next = false }: { next?: boolean }) {
  * @returns Navigation only for multiple pages.
  */
 export function LibraryPager({ t, page, onPage }: PagerProps) {
-  const { offset, total, limit, hasMore, items } = page
-  if (total <= limit) return null
-  const current = Math.floor(offset / limit) + 1
-  const pageCount = Math.ceil(total / limit)
+  const paging = coursePaging(page)
+  if (!paging) return null
+  const { first, last, total, current, pages, previous, next, choices } = paging
+  function pageAction(offset: number | undefined) {
+    if (offset === undefined) return undefined
+    return () => {
+      onPage(offset)
+    }
+  }
   const caption = t('libraryPageRange')
-    .replace('{first}', String(offset + 1))
-    .replace('{last}', String(offset + items.length))
+    .replace('{first}', String(first))
+    .replace('{last}', String(last))
     .replace('{total}', String(total))
     .replace('{current}', String(current))
-    .replace('{pages}', String(pageCount))
+    .replace('{pages}', String(pages))
   return (
     <nav className="dsh-learn-pager" aria-label={t('libraryPages')}>
       <p>{caption}</p>
@@ -43,16 +49,13 @@ export function LibraryPager({ t, page, onPage }: PagerProps) {
           type="button"
           variant="outline"
           aria-label={t('libraryPrevious')}
-          disabled={offset === 0}
-          onClick={() => {
-            onPage(Math.max(0, offset - limit))
-          }}
+          disabled={previous === undefined}
+          onClick={pageAction(previous)}
         >
           <PageArrow />
         </Button>
-        {Array.from({ length: pageCount }, (_, index) => {
-          const number = index + 1
-          const selected = number === current
+        {choices.map(({ number, offset }) => {
+          const selected = offset === undefined
           return (
             <Button
               key={number}
@@ -61,9 +64,7 @@ export function LibraryPager({ t, page, onPage }: PagerProps) {
               aria-current={selected ? 'page' : undefined}
               aria-label={t('libraryPageNumber').replace('{page}', String(number))}
               disabled={selected}
-              onClick={() => {
-                onPage(index * limit)
-              }}
+              onClick={pageAction(offset)}
             >
               {number}
             </Button>
@@ -73,10 +74,8 @@ export function LibraryPager({ t, page, onPage }: PagerProps) {
           type="button"
           variant="outline"
           aria-label={t('libraryNext')}
-          disabled={!hasMore}
-          onClick={() => {
-            onPage(offset + limit)
-          }}
+          disabled={next === undefined}
+          onClick={pageAction(next)}
         >
           <PageArrow next />
         </Button>

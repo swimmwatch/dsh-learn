@@ -101,6 +101,55 @@ test('a late recent reply cannot replace the cards after leaving and returning t
   }
 })
 
+// Failure changes window.ts: refreshing the list must not clear its displayed recent cards.
+test('My Learning holds its recent cards until the refreshed activity result arrives', async () => {
+  const refreshedList = Promise.withResolvers<ListReply>()
+  const refreshedCards = Promise.withResolvers<ListReply>()
+  const reply = (items: typeof normalPage.items): ListReply => ({
+    ok: true,
+    value: { ...normalPage, items },
+  })
+  let refreshing = false
+  const mounted = await mountPlugin(apply, 'en', (request) => {
+    if (!refreshing) return reply(request.hasActivity ? [recent] : [other])
+    return request.hasActivity ? refreshedCards.promise : refreshedList.promise
+  })
+  const { component: Copy } = mounted.tab
+  const { unmount } = render(<Copy visible />)
+  const cards = () => within(screen.getByRole('list', { name: 'Recent courses' }))
+  try {
+    await ready(mounted)
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    refreshing = true
+    await act(async () => {
+      mounted.open({ topic: 'library', cursor: { epoch: 'one', sequence: 1 } })
+      await Promise.resolve()
+    })
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    expect(mounted.requests.filter((request) => request.hasActivity)).toHaveLength(1)
+
+    await act(async () => {
+      refreshedList.resolve(reply([third]))
+      await Promise.resolve()
+    })
+    expect(
+      within(screen.getByRole('list', { name: 'Learning now' })).getByText('Растения'),
+    ).toBeDefined()
+    expect(cards().getByText('Геометрия')).toBeDefined()
+    expect(mounted.requests.filter((request) => request.hasActivity)).toHaveLength(2)
+
+    await act(async () => {
+      refreshedCards.resolve(reply([third]))
+      await Promise.resolve()
+    })
+    expect(cards().queryByText('Геометрия')).toBeNull()
+    expect(cards().getByText('Растения')).toBeDefined()
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes pager intent, returned page projection, or the shared window.
 test('paging uses the returned limit and corrected offset, never calling current or disabled controls', async () => {
   const pending = Promise.withResolvers<ListReply>()

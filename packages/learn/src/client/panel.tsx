@@ -5,6 +5,7 @@ import { CourseItems } from './library/course-items.tsx'
 import { LibraryListState } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { useCourseList } from './library/use-course-list.ts'
+import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
@@ -89,7 +90,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                       t={t}
                       items={result.page.items}
                       unreadable={result.page.unreadable}
-                      {...(view === 'my-learning' ? { recentItems: recentItems ?? [] } : {})}
+                      {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                     />
                     <LibraryPager
                       t={t}
