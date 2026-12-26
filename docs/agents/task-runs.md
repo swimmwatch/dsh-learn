@@ -54,12 +54,12 @@ gh project item-edit 13 --owner swimmwatch --url https://github.com/swimmwatch/d
 
 ## Disposable stand
 
-From the Task worktree. The second active Task run uses `--port 43182` with every `start`, because its stand has its own `.local/stand/` but the default port is shared.
+From the Task worktree. Every active Task run has its own `.local/stand/` and needs its own port: the default 43180, `--port 43182` or `--port 43184`. Take the first of them on which nothing listens and which no other active run named in its Task file, record it there with the first `start`, and keep it for the whole run.
 
 ```sh
 pnpm run stand stop
 pnpm run stand reset --discard-credentials
-pnpm run stand start [--port 43182] [--with-model]
+pnpm run stand start [--port 43182|43184] [--with-model]
 pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chrome
 pnpm run stand stop
 pnpm run stand reset --discard-credentials

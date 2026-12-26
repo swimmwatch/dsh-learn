@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 01, 02, 05, 21
+**Blocked by:** 01, 02, 05
 
 **Issue:** #22
 
@@ -12,11 +12,11 @@
 
 **Designs:** none: this Task has no panel screen.
 
-**Owns:** PRD §8.4; TD §4.3; rules AGENT; operations `learn_course_read:list`, `learn_course_read:course`, `learn_step_read:step`, `learn_course_write:update`, `learn_course_write:link-conversation`, `learn_discard:course`
+**Owns:** PRD §8.4; TD §4.3; rules AGENT; operations `learn_course_read:list`, `learn_course_read:course`, `learn_course_write:update`, `learn_course_write:link-conversation`, `learn_discard:course`
 
 **Shares:** TD §4; scenarios 13; rules COURSE, TEACH
 
-**Tickets:** about 4–5.
+**Tickets:** about 4.
 
 ## Context
 
@@ -28,7 +28,7 @@ In any chat of the DSH profile the learner asks the agent to find a course, desc
 
 ## Scope
 
-- **Tools.** Four of the twenty tools start here: `learn_course_read`, `learn_step_read`, `learn_course_write`, `learn_discard`, each with the variants of the table below; the first two also with the `more` view. Later Tasks add variants and tools by the [rules](../../../docs/contracts/tools.md#как-добавить-вариант) and keep the adapter.
+- **Tools.** Three of the twenty tools start here: `learn_course_read`, `learn_course_write`, `learn_discard`, each with the variants of the table below; the first one also with the `more` view. The reading of one step, `learn_step_read:step`, comes with [Task 17](17-prepare-module.md), so this Task does not wait for the steps and exercises of the panel (owner, 2026-12-26). Later Tasks add variants and tools by the [rules](../../../docs/contracts/tools.md#как-добавить-вариант) and keep the adapter.
 - **Adapter.** Tools are registered with `defineTool` and `ctx.tools.register` and call the same course services as the panel. The input is one field `request`. The adapter picks the branch by `view` or `kind`, checks it before `execute` and names every wrong field in one `dsh-learn/invalid-input`; the DSH schema alone names none ([form of the input](../../../docs/contracts/tools.md#форма-входа)).
 - **Skills and instructions.** The package delivers skills through the public skills API as a bundled provider, and one short instruction section through `ctx.systemPrompt.section`. This Task proves the delivery with a short skill about finding, changing and deleting courses; Tasks 14, 16 and 17 each ship their own skill through it. No own dispatcher or loader.
 - **Visibility in stages.** Any chat sees `learn_course_read` only. The other tools except `learn_module_write` appear after its first successful answer, a loaded DSH Learn skill or a link of the chat to a course. The service takes a further stage: `learn_module_write` is shown by [Task 17](17-prepare-module.md) after `learn_preview:preparation` and in the chat that carries out a preparation, by [Task 30](30-solutions-and-corrections.md) after `learn_solution_read:dispute`. The set only grows and is restored after a restart. If this fails on the running DSH, all tools are visible ([size and visibility](../../../docs/contracts/tools.md#размер-и-видимость)).
@@ -55,7 +55,7 @@ In any chat of the DSH profile the learner asks the agent to find a course, desc
 | AGENT-12, AGENT-28, COURSE-50, COURSE-51 | The answer belongs to what was shown and works once. After it the server checks the source of the answer, the subject, the course change number and the conditions again |
 | AGENT-15, COURSE-52 | A saved change shows in the panel. After a lost notification the panel reads the stored state |
 | AGENT-16, AGENT-17, TEACH-54 | Conversation changes no points, attempts or marks. There is no tool to mark a step as studied, to send an answer or to change its draft |
-| AGENT-18 | Reading a step never returns the key, hidden tests, notes for the grader or the full solution |
+| AGENT-18 | No answer of this Task holds a key, a hidden test, notes for the grader or a full solution. The reading of a step follows the rule in [Task 17](17-prepare-module.md) |
 | AGENT-20, AGENT-21, TEACH-43, COURSE-59–COURSE-63 | Deleting a conversation deletes no course data. Deleting a course is a separate action. The question shows what disappears and what stays. Course data, local copies, progress and attempts go; originals, other courses and conversations stay |
 | COURSE-64–COURSE-66 | Shared facts, both environments, exported packages and observations already written into another course stay |
 | COURSE-67–COURSE-69, COURSE-95 | The course leaves the lists at once, there is no undo. Running operations stop and late results are dropped. The question names a running operation, and that sent data and paid money do not come back |
@@ -96,7 +96,7 @@ Rules of the group in other Tasks. AGENT-32: Task 14. AGENT-30: the plan and `le
 | [CourseChangeRecord](../../../docs/contracts/entities/changes.md#coursechangerecord) | The changed texts, the basis `direct-request` | Stored before the course record |
 | [ConfirmationRecord](../../../docs/contracts/entities/changes.md#confirmationrecord) | The subject, the shown text, the answer, the chat, the time | Stored before the change that it allows. A refusal is stored too; a skipped question and own text create no record |
 | [DeletionPreview](../../../docs/contracts/entities/changes.md#deletionpreview) | `removed`, `kept`, `conversations`, `conversationRemoval`, `operations`, `changeNumber` | Derived for the question, not stored |
-| [AgentCoursePage](../../../docs/contracts/entities/course.md#agentcoursepage), [AgentCourseView](../../../docs/contracts/entities/course.md#agentcourseview), [AgentStepView](../../../docs/contracts/entities/course.md#agentstepview) | See the contract | Derived |
+| [AgentCoursePage](../../../docs/contracts/entities/course.md#agentcoursepage), [AgentCourseView](../../../docs/contracts/entities/course.md#agentcourseview) | See the contract | Derived |
 
 - An update writes the icon file, `course_files`, `course_changes`, last `courses`. In a draft, `language` and `detail` live in `learner_profiles.ownPreferences` and do not raise the number.
 - This Task adds the tables `conversation_links`, `confirmations` and `learner_profiles`; [Task 14](14-onboarding-profile.md) fills the last one. [Task 16](16-plan-from-sources.md) creates `proposals` and adds the closure of a shown plan by an update of a draft.
@@ -108,16 +108,17 @@ Rules of the group in other Tasks. AGENT-32: Task 14. AGENT-30: the plan and `le
 | --- | --- | --- | --- | --- | --- |
 | `learn_course_read:list` | Agent, any chat | All optional. `state`: `draft` or `active`, default both; `search`: up to 200 characters; `sort`: `activity` or `title`, default `activity`; `offset`: integer from 0, default 0; `limit`: 1–100, default 20 | `AgentCoursePage`. `metrics` is `null` for a draft. `unreadable` and `unreadableProfileRecords` name what cannot be read | Common only | None. Safe to repeat |
 | `learn_course_read:course` | Agent | `courseId`: required; `moduleId`: optional, a module of the current plan, otherwise no lessons are read; `conversationsOffset`: integer from 0, default 0 | `AgentCourseView`: one state of one `changeNumber`. Up to 10 conversations and `totalConversations` | `dsh-learn/entity-not-found` for a foreign or unknown module. `dsh-learn/course-deleting` with `lastFailure`: name it | None. Safe to repeat |
-| `learn_step_read:step` | Agent | `courseId` and exactly one of `stepId` and `draftId`: required; `stepVersion`: integer from 1, only with `stepId`, default the current version; `presentationRevision`: integer from 0, only with `stepVersion`, default the last one | `AgentStepView` without key, hidden tests, grader notes, solution and unsent answer | `dsh-learn/entity-not-found`: `step`, `step-version` or `step-draft`. `dsh-learn/content-unavailable`: say what is lost, invent nothing | None: it creates no variant of an exercise and moves no place. Safe to repeat |
 | `learn_course_write:update` | Agent, on a request with the exact new value | `courseId`: required, and at least one of: `title`: 1–200 characters; `shortDescription`: 1–500; `description`: all five sections, 1–2,000 characters each; `iconPath`: PNG, JPEG or WebP up to 1 MiB, read only [through DSH for this chat](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); `language`: BCP 47, `null` only for a draft; `detail`: 1–500 characters or `null`. A field that is not sent stays | `AgentCourseView` after the write | `dsh-learn/material-unavailable`: the icon was not read, nothing is written. `dsh-learn/invalid-input`: `format` or `too-large` for the icon, `required` without a field and for `language: null` in an active course | Raises `changeNumber`; `language` and `detail` of a draft do not raise it. The same value writes nothing |
 | `learn_course_write:link-conversation` | Agent, on request | `courseId`: required; `sessionId`: optional, a conversation of this profile that is not a subagent's, default the calling chat; `role`: `main` or `additional`, required | [ConversationView](../../../docs/contracts/entities/course.md#conversationview) with the role in force. `additional` for the main conversation changes nothing and returns `main` | `dsh-learn/precondition-failed` with `main-conversation-taken`: offer a new chat or `additional`. `dsh-learn/entity-not-found`: `conversation` | Writes `conversation_links`, for `main` then `courses.mainSessionId`, without a new `changeNumber`. The same call returns the same link |
 | `learn_discard:course` | Agent, on a separate request | `courseId`: required. The learner chooses conversations in the question | [ConfirmationOutcome](../../../docs/contracts/entities/changes.md#confirmationoutcome): `applied` with `failedSessions`, `declined`, `no-answer` or `course-changed` | `dsh-learn/course-deleting` while cleanup is pending. `dsh-learn/course-not-found`. `dsh-learn/content-unavailable` before confirmation when complete inventory or ownership cannot be established: `record-newer` requires a compatible version, otherwise `record-damaged`. `dsh-learn/confirmation-unavailable` with `subagent`, `no-live-agent` or `no-answerer` | Asks the DSH question only when the storage contract permits deletion. A repeat gives `course-deleting` during cleanup and `course-not-found` after it |
 
-Full descriptions, the source of truth: [list](../../../docs/contracts/creation-course.md#learn_course_readlist), [course](../../../docs/contracts/creation-course.md#learn_course_readcourse), [step](../../../docs/contracts/creation-course.md#learn_step_readstep), [update](../../../docs/contracts/creation-course.md#learn_course_writeupdate), [link-conversation](../../../docs/contracts/creation-course.md#learn_course_writelink-conversation), [deletion](../../../docs/contracts/creation-course.md#learn_discardcourse).
+Full descriptions, the source of truth: [list](../../../docs/contracts/creation-course.md#learn_course_readlist), [course](../../../docs/contracts/creation-course.md#learn_course_readcourse), [update](../../../docs/contracts/creation-course.md#learn_course_writeupdate), [link-conversation](../../../docs/contracts/creation-course.md#learn_course_writelink-conversation), [deletion](../../../docs/contracts/creation-course.md#learn_discardcourse).
 
 **List of courses.** `state` is an equality, `search` is "contains" in the title, without case, ends trimmed. `activity`: courses with study first, the latest above, then the others, the newest above; `title`: the alphabet of the DSH language. The last key is `courseId`. Courses in deletion are neither in `items` nor in `total`. A page behind the end is empty and no error. While `hasMore` is true no course is called missing.
 
-**Parts of an answer that later Tasks fill.** They exist from the start and are empty: `missingForPlan` (Tasks 14, 15, 47–49), `proposals` (16, 19), `operations` (47), `queue` and `moduleDrafts` (17–19), `recipientQuestions` (42), `recipientOnboarding` (43), `draftId` of a step (17). `budget` of a step counts a limit from Task 24 on.
+**Parts of an answer that later Tasks fill.** They exist from the start and are empty: `missingForPlan` (Tasks 14, 15, 47–49), `proposals` (16, 19), `operations` (47), `queue` and `moduleDrafts` (17–19), `recipientQuestions` (42), `recipientOnboarding` (43). The completion and points of `metrics` and `module` stay at their empty values until Tasks 11 and 21 store marks and results.
+
+**Records of a course that later Tasks add.** The deletion removes every record and file of a course that `main` holds when this Task is merged. A Task merged later adds its own to the inventory of the deletion, with a test ([map](../map.md#order-of-work)). Tasks 07, 11, 12 and 21 may run beside this one.
 
 **Errors for the model.** One line with the code, what happened, the next useful step and the details as JSON, up to 4,000 characters, without keys, server paths and secrets ([tool errors](../../../docs/contracts/tools.md#ошибка-инструмента)).
 
@@ -125,7 +126,7 @@ Full descriptions, the source of truth: [list](../../../docs/contracts/creation-
 
 **Question to the learner.** The order, the composition of labels and the meaning of each answer are fixed in [DSH question](../../../docs/contracts/conventions.md#вопрос-dsh). The queue of the course is not held while the question waits.
 
-**Events.** An update of an active course sends `course`; the panel reads `getCourse` (once Task 06 is there), `getProgram` and `listCourses`. A confirmed deletion sends `course-removed`; the panel reads `listCourses` and closes the open course. An update of a draft and a change of conversations send nothing.
+**Events.** An update of an active course sends `course`; the panel reads `getCourse` (once Task 06 is there), `getProgram` (once Task 07 is there) and `listCourses`. A confirmed deletion sends `course-removed`; the panel reads `listCourses` and closes the open course. An update of a draft and a change of conversations send nothing.
 
 **Used and extended operations.**
 
@@ -136,12 +137,12 @@ Full descriptions, the source of truth: [list](../../../docs/contracts/creation-
 - Blocking: [Verify the DSH 0.3.0-rc.4 interfaces the plugin builds on](01-dsh-interfaces.md) supplies the checked behaviour of tools, visibility, skills, the question with buttons and the removal of a conversation.
 - Blocking: [Decide how course content and learning state are stored](02-course-storage-design.md) supplies the owner of each record and the order of a deletion.
 - Blocking: [See the course library in the panel](05-course-library.md) supplies the course service, the list and the stream of changes.
-- Blocking: [Answer single and multiple choice exercises](21-choice-exercises.md) supplies, with the Tasks before it, the reading of a step, its open part apart from the key, the marks and the last submission.
+- Related, not blocking: [Navigate a course's program in any order](07-course-program.md) shows the same [ModuleView](../../../docs/contracts/entities/course.md#moduleview). The Task that is merged second uses the function of the first.
 - Consumed by every Task with an agent operation.
 
 ## Acceptance Criteria
 
-- [ ] In an ordinary chat of an activated plugin the agent finds a course by a part of its name, reads its program, points and one step, and loads the bundled skill in full. With two matches it asks. The step contains no key and no hidden test, and its text is marked as data (AGENT-01–AGENT-07, AGENT-18).
+- [ ] In an ordinary chat of an activated plugin the agent finds a course by a part of its name, reads its program and points, and loads the bundled skill in full. With two matches it asks. The text of a course is marked as data (AGENT-01–AGENT-07).
 - [ ] An exact request changes the title, and the open panel shows it, also when the notification was lost. An invalid call names every wrong field and changes nothing. The panel has no form for it (scenario 13, AGENT-14, AGENT-15, COURSE-47–COURSE-49).
 - [ ] Deletion happens only after the learner chose the consent button of the question that the plugin asked. «Да, удаляй» in the chat, own text, a skipped or closed question, a refusal, a subagent and a chat without an answerer change nothing (AGENT-23–AGENT-29, AGENT-31).
 - [ ] The question names what goes and what stays. Afterwards originals, other courses, shared facts, packages and every conversation that was not chosen are still there, and a cleanup interrupted by a restart ends without the course coming back (COURSE-59–COURSE-73, COURSE-95–COURSE-98).
@@ -149,8 +150,8 @@ Full descriptions, the source of truth: [list](../../../docs/contracts/creation-
 
 ## Testing
 
-- Table-driven tests of the adapter: each variant with a missing, a surplus and a wrong field at the root and deeper; the text of each error; a long answer read to its end with `more`, and an expired cursor; a step whose text contains an instruction and an imitated end of the data stays inside the mark.
-- Service tests on a temporary store: a step without key, hidden tests and solution; list order, pages and search; update of a draft and of an active course; the link rules; a deletion interrupted after every step; a damaged and a newer record in the list, in a course and at the deletion, also both in one course, and a deletion in a store of a newer version; two chats at once.
+- Table-driven tests of the adapter: each variant with a missing, a surplus and a wrong field at the root and deeper; the text of each error; a long answer read to its end with `more`, and an expired cursor; a course whose description contains an instruction and an imitated end of the data stays inside the mark.
+- Service tests on a temporary store: list order, pages and search; update of a draft and of an active course; the link rules; a deletion interrupted after every step; a damaged and a newer record in the list, in a course and at the deletion, also both in one course, and a deletion in a store of a newer version; two chats at once.
 - A test of the question service with a fake `ctx.userQuestions` for every row of the [table of answers](../../../docs/contracts/conventions.md#вопрос-dsh); no input field can carry a consent.
 - On the disposable stand with a real model: discovery and load of the skill, stages of visibility, a hidden tool, one renaming, one deletion with a kept and an archived conversation, a restart during the cleanup, disabling the plugin. Run `pnpm run check`.
 

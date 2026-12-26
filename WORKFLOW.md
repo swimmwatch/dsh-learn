@@ -5,7 +5,7 @@ approvals:
   specification: automatic
   merge: automatic
   deployment: owner
-max_active_tasks: 2
+max_active_tasks: 3
 models:
   ordinary: openai-codex/gpt-6.2-sol
   complex: openai-codex/gpt-6.2-sol
@@ -36,7 +36,7 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 - Local Markdown ([issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md)). A Task is `.scratch/<feature>/issues/<NN>-<slug>.md`, identifier `<feature>-<NN>`. Dot lists `.scratch` with `browse_workspace` and reads exact paths with `read_file_lines`.
 - **Roadmap Tasks** are the larger Tasks of `.scratch/dsh-learn-roadmap/issues/` ([map](.scratch/dsh-learn-roadmap/map.md)), grouped in stages 0–6: design decisions, reading with progress, course creation, exercises and scores, code execution, books, export and import. Each is one capability the learner sees, 3–6 tickets and one pull request. Each has a GitHub issue, named in its header, and a card on the [board](docs/agents/issue-tracker.md#board-of-the-roadmap). Each is raw, `Status: needs-triage` on `origin/main`; it is ready when every Task in `Blocked by:` is `resolved`, its `Starts when:` holds and no `task-<id>` branch exists. Its spec and tickets go to `.scratch/<feature>-<NN>/`.
 - **Small Tasks** are other Tasks with `Status: ready-for-agent`, resolved blockers, acceptance criteria and test seams. Any other Task, a raw one outside the roadmap included, goes to the owner.
-- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Tasks without a blocker between them may run side by side, two at most. Inside one Task the tickets of a group run in parallel.
+- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Tasks without a blocker between them may run side by side, three at most (owner, 2026-12-26). Inside one Task the tickets of a group run in parallel.
 
 ### One source of truth
 
@@ -125,7 +125,7 @@ Approved by the owner on 2026-12-24, for every route. "Clean" in this file means
 
 ## Product check
 
-The Session tests the running product; Dot compares the evidence with the Task and asks for specific points to be verified, without testing itself. Commands: [disposable stand](docs/agents/task-runs.md#disposable-stand); the second active Task run adds `--port 43182`.
+The Session tests the running product; Dot compares the evidence with the Task and asks for specific points to be verified, without testing itself. Commands: [disposable stand](docs/agents/task-runs.md#disposable-stand); each active Task run uses its own port.
 
 1. **Fresh stand**: stop, `reset --discard-credentials`, `start`. Expected: `stand ready … HTTP 401`.
 2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.

@@ -8,15 +8,15 @@
 
 **Status:** needs-triage
 
-**Sources:** [PRD](../../dsh-learn/prd.md) §6.1, §7, §7.1; PRD §11 scenarios 3; [preparing and publishing a module](../../../docs/business-logic/plan-and-modules.md#подготовка-и-публикация-модуля): MOD, [long operations](../../../docs/business-logic/plan-and-modules.md#правила-op): OP-14–OP-17, OP-24, OP-27, OP-33; [points](../../../docs/business-logic/attempts-scores-progress.md#баллы): SCORE-16–SCORE-18; [course structure](../../../docs/business-logic/course-structure.md): COURSE-22–COURSE-25, COURSE-44; contracts: [preparing a module](../../../docs/contracts/creation-course.md#подготовка-модуля)
+**Sources:** [PRD](../../dsh-learn/prd.md) §6.1, §7, §7.1; PRD §11 scenarios 3; [preparing and publishing a module](../../../docs/business-logic/plan-and-modules.md#подготовка-и-публикация-модуля): MOD, [long operations](../../../docs/business-logic/plan-and-modules.md#правила-op): OP-14–OP-17, OP-24, OP-27, OP-33; [points](../../../docs/business-logic/attempts-scores-progress.md#баллы): SCORE-16–SCORE-18; [course structure](../../../docs/business-logic/course-structure.md): COURSE-22–COURSE-25, COURSE-44; contracts: [`learn_step_read:step`](../../../docs/contracts/creation-course.md#learn_step_readstep), [preparing a module](../../../docs/contracts/creation-course.md#подготовка-модуля)
 
 **Designs:** none: this Task has no panel screen.
 
-**Owns:** PRD §6.1, §7, §7.1; scenarios 3; rules MOD; operations `learn_preview:preparation`, `learn_module_write:step`, `learn_module_write:lesson`, `learn_module_write:check`, `learn_module_write:publish`, `learn_module_write:fail`, `learn_work_start:preparation`
+**Owns:** PRD §6.1, §7, §7.1; scenarios 3; rules MOD; operations `learn_preview:preparation`, `learn_module_write:step`, `learn_module_write:lesson`, `learn_module_write:check`, `learn_module_write:publish`, `learn_module_write:fail`, `learn_work_start:preparation`, `learn_step_read:step`
 
 **Shares:** rules OP, SCORE, COURSE
 
-**Tickets:** about 5–6.
+**Tickets:** about 6–7.
 
 ## Context
 
@@ -30,6 +30,7 @@ The learner asks in the chat to prepare a module and gets it whole: checked less
 
 - The whole path from the shown scope to the publication or an error. The agent writes the content; the plugin server stores, checks and publishes it.
 - The bundled skill for module preparation (AGENT-01), delivered by [Task 13](13-agent-course-tools.md), holds the teaching rules; the server enforces every rule it can check (AGENT-09).
+- The tool `learn_step_read` starts here with the variant `step` and the `more` view, on the adapter of [Task 13](13-agent-course-tools.md). The agent reads a published step, an earlier version of it or a saved draft. [Task 20](20-teacher-help.md), 24 and later Tasks add variants or use it.
 - Content kinds open here: text with images, `single-choice` and `multiple-choice`. Any other kind of block, step or exercise is refused with `dsh-learn/invalid-input`, `unknown-value`, until the Task that shows it opens it with a check, an instruction for the skill and samples (Dependencies). The agent says so and never replaces it silently.
 - Only the first preparation: `restart` of [Task 18](18-long-preparation.md), `replace` and `edit` of [Task 19](19-plan-changes.md) are refused the same way.
 - `learn_module_write` becomes visible in a conversation after `learn_preview:preparation` or while it is the executor ([stages](../../../docs/contracts/tools.md#размер-и-видимость)). Its [card in the chat](../../../docs/contracts/conventions.md#что-видно-в-чате) never shows key, solution or tests; that is enough, although the log of DSH keeps them (owner, SOL-12).
@@ -63,6 +64,7 @@ The learner asks in the chat to prepare a module and gets it whole: checked less
 | MOD-42, MOD-44 | The workload is not checked by the server and holds back no module; if a topic needs clearly more than the plan shows, the agent proposes a change of the plan before the publication. A refusal names all reasons and leaves the operation running during the turn |
 | OP-17, OP-27 | Further modules of a request, or one asked for during another preparation, wait in the one queue of the course; the agent that published goes on with the next |
 | OP-09, OP-26, OP-33 | A finished part is a lesson whose steps all passed. Only the executor and its subagents write, and the operation runs only during its turn |
+| AGENT-18 | Reading a step never returns the key, hidden tests, notes for the grader or the full solution |
 | OP-11, OP-12 | After a restart of DSH everything is settled before the first answer; nothing continues by itself |
 | OP-24 | A continuation checks again only what a change of frame, materials or practice touched; a new plan number alone repeats no check |
 | COURSE-24, COURSE-25, COURSE-44 | Readiness follows from the published content, which is never edited in place and appears only when all texts and files are stored |
@@ -102,6 +104,7 @@ Rules of the group in other Tasks: MOD-41 (the stop on request) in [Task 18](18-
 | [PreparationQueueRecord](../../../docs/contracts/entities/changes.md#preparationqueuerecord) | `items`, `removed` with reasons | Stored, one per course |
 | [ModuleCompositionRecord](../../../docs/contracts/entities/course.md#modulecompositionrecord), [StepContentRecord](../../../docs/contracts/entities/course.md#stepcontentrecord), [ExerciseCheckRecord](../../../docs/contracts/entities/server-only.md#exercisecheckrecord) | lessons and steps with versions, content, key | Stored by the publication, unchangeable |
 | [PreparationPreview](../../../docs/contracts/entities/changes.md#preparationpreview), [ModuleDraftView](../../../docs/contracts/entities/changes.md#moduledraftview) | `items`, `shown`, `failedChecks`; `pointsUsed`, `pointsLimit`, `canPublish` | Derived. A preview lives in memory until DSH restarts |
+| [AgentStepView](../../../docs/contracts/entities/course.md#agentstepview) | content, open part of the exercise, `variant`, `effective`, `lastSubmission`, `draft`, `isCurrentVersion` | Derived |
 
 **What takes effect.** The write of `courses` with the pointer to the composition and `changeNumber + 1` publishes the module as a whole. A [draft in or outside a lesson and its reports](../../../docs/contracts/entities/persistence.md#что-живёт-до-решения-ученика) survive a restart, a stop, an error, a refusal, a removed lesson and a new plan. Only a newer draft, the publication or the learner's decision removes them. To the recovery of Task 60 this Task adds steps 3 and 4 of the [order at the start](../../../docs/contracts/entities/persistence.md#порядок-при-старте) for `operations` of its kind, `step_drafts` and `preparation_queues`, an [unreadable record](../../../docs/contracts/entities/persistence.md#старт-с-нечитаемой-записью) included.
 
@@ -118,12 +121,15 @@ Every variant of `learn_module_write` requires `courseId` and `operationId` and 
 | `learn_module_write:check` | Executor and its subagents | `lessonId` optional, default the whole module. `draftIds` instead of `operationId` comes with Task 19 | ModuleDraftView with reports. A failed check is `passed: false` with a reason, not an error | `dsh-learn/entity-not-found`. `dsh-learn/practice-unavailable`: from Task 34; no report, no correction counted | Writes `check_reports`, then `operations`. The same content is not checked twice: a call joins a running check, an interrupted one stores its report |
 | `learn_module_write:publish` | Executor only | No further fields | [PublishResult](../../../docs/contracts/entities/changes.md#publishresult): `published: true`, `nextOperation`, `queue` | `dsh-learn/precondition-failed`: `publication-check-failed`, `points-do-not-fit`, `module-frame-changed`; the operation keeps running. `dsh-learn/practice-unavailable`: the operation is failed. `dsh-learn/write-failed`: read the operation, then a preview with `resume` | Repeats the checks that need neither a model nor a run of code. Publishes, clears the drafts, starts the next module of the queue. Key: `operationId` |
 | `learn_module_write:fail` | Executor only | `reason`: `result-not-checkable`, `out-of-plan-frame` or `checks-exhausted`; `detail`: 1–2,000 characters, for the learner. All required | [OperationEndResult](../../../docs/contracts/entities/changes.md#operationendresult): `failed`, the steps that did not pass, `queue.removed` | Only the common one | Writes `operations`, then dissolves the queue. Key: `operationId` |
+| `learn_step_read:step` | Agent | `courseId` and exactly one of `stepId` and `draftId`: required; `stepVersion`: integer from 1, only with `stepId`, default the current version; `presentationRevision`: integer from 0, only with `stepVersion`, default the last one | `AgentStepView` without key, hidden tests, grader notes, solution and unsent answer | `dsh-learn/entity-not-found`: `step`, `step-version` or `step-draft`. `dsh-learn/content-unavailable`: say what is lost, invent nothing | None: it creates no variant of an exercise and moves no place. Safe to repeat |
 
-Full descriptions of all seven, the source of truth: [preparing a module](../../../docs/contracts/creation-course.md#подготовка-модуля); field limits: [table](../../../docs/contracts/creation-course.md#пределы-полей).
+Full descriptions, the source of truth: [reading a step](../../../docs/contracts/creation-course.md#learn_step_readstep) and, for the other seven, [preparing a module](../../../docs/contracts/creation-course.md#подготовка-модуля); field limits: [table](../../../docs/contracts/creation-course.md#пределы-полей).
 
 **Order of the start.** The server answers with the first that fits: the preview was used; the module is already being prepared or waits; the basis of the preview changed; a condition is not met. Conditions in `failedChecks`: `plan-not-approved`, `module-not-in-plan`, `practice-not-enabled`, `language-unsupported`, `environment-not-ready`, `unfinished-preparation` (ask what to do with it), `module-already-prepared`.
 
 **What the server checks here.** `sources` and `origin` for a step, `condition` and `answers` for an exercise, `completeness` for a lesson and the module, `plan-frame` and `goal-coverage` for the module. `answers` runs the formal check of [Task 21](21-choice-exercises.md) on the key: the right answer gets the maximum. A choice key lists every right answer, so `answerSamples` is refused; Tasks 22, 23, 34, 36, 51 and 58 open it for another right answer, a typical mistake and an edge case. The server sees that every learner action has a step; the agent judges the fit.
+
+**Reading of a step.** With `draftId` the answer holds content, kind of change and reports of a saved draft, without key and solution. Another conversation continues with it; an exercise corrected there is written anew as a whole. `budget` counts a limit from Task 24 on.
 
 **Lists:** none. **Events.** Start and end send `preparation` with the caption of the module; the first publication also sends `course`. Drafts, lessons and checks send nothing.
 
@@ -131,7 +137,6 @@ Full descriptions of all seven, the source of truth: [preparing a module](../../
 
 - `learn_course_read:course`, `learn_course_read:plan` (Tasks 13, 16): this Task fills `queue` and the preparation in `operations`.
 - `learn_course_read:operations` (Task 47): this Task adds the kind `module-preparation` with lessons and the last draft of every step.
-- `learn_step_read:step` (Task 13): this Task opens `draftId`: content, kind of change and reports of a saved draft, without key and solution. Another conversation continues with it; an exercise corrected there is written anew as a whole.
 - `learn_profile_read:practice` (Task 14): the choice; until [Task 31](31-execution-build-consent.md) no environment is ready, so a module with code is not started.
 - `learn_material_read:search`, `learn_material_read:text` (Tasks 47 and 48), `learn_material_write:add` for a source that was found.
 - `learn_proposal_confirm` (Task 16): its stored approval precedes the start in MOD-07. `getProgram`, `getCourse` (once Task 06 is there) and `getStep` show the published module; `caption` gets «Подготовка».
@@ -146,7 +151,7 @@ Full descriptions of all seven, the source of truth: [preparing a module](../../
 ## Acceptance Criteria
 
 - [ ] A plan approval or a finished module prepares nothing. A request shows what will be prepared and starts at once (scenario 3, MOD-02–MOD-07).
-- [ ] A module appears in the panel only as a whole, with a passed report for every step, the points of the plan; every refusal names all its reasons (MOD-31–MOD-33, MOD-37, MOD-42, MOD-44).
+- [ ] A module appears in the panel only as a whole, with a passed report for every step, the points of the plan; every refusal names all its reasons (MOD-31–MOD-33, MOD-37, MOD-42, MOD-44). The agent then reads one step of it: the answer holds no key, hidden test, solution or unsent answer, and its text is marked as data (AGENT-18).
 - [ ] A module is refused when a learner action has no step or a block has neither a source nor the mark of a model supplement; origin, changes and whose check it is are stored; a question without one right answer has no single key. A person confirms on the stand that each action has explanation and practice (MOD-14–MOD-22, MOD-47).
 - [ ] After two failed corrections the preparation ends with the cause and options, and a continuation, also in another conversation, starts from the saved lessons and drafts. A restart of DSH, a refused publication, a lost turn and a change of the plan lose no draft and no finished check (MOD-27–MOD-29, OP-09, OP-24, OP-33).
 - [ ] Repeated calls and two conversations end in one operation, one module and one payment. Two modules in one request are prepared one after the other (OP-14, OP-16, OP-17, OP-27).
@@ -156,6 +161,7 @@ Full descriptions of all seven, the source of truth: [preparing a module](../../
 - Service tests on a temporary store with a scripted agent: each condition of the preview; a kind and an action that are not open; each publication check failing alone and together; points around the maximum; the correction limit, also after `resume`; a queue whose next module lost a condition.
 - Break tests around the decisive write of start, draft and publication; a restart after each decisive write but before what follows it, and with drafts outside a lesson; every end of a turn; a changed frame against a changed title.
 - Fixtures: transferred, adapted and new exercises, a question with several justified answers, an unreadable source, the non-technical course (history) of Task 16.
+- The reading of a step: an active, an earlier and a removed version, a draft, a step of another course, a lost text file; no key, hidden tests or solution in any of them; a text with an instruction and an imitated end of the data stays inside the mark.
 - No answer to the agent or the panel and no card in the chat contains key or solution of a draft.
 - On the disposable worker stand with a real model: «Утверждаю план, готовь модуль 1», then read and answer the published module in the panel. Run `pnpm run check`.
 

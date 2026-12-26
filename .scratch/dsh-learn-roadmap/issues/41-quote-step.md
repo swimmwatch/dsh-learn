@@ -112,7 +112,7 @@ None of the operations belongs to this Task: the panel builds the quote from the
 **Used operations:**
 
 - [`getStep`](../../../docs/contracts/reading.md#getstep) of Task 08 supplies the shown step. Quoting sends no new request.
-- [`learn_step_read:step`](../../../docs/contracts/creation-course.md#learn_step_readstep) of Task 13 lets the agent read the step by the identifiers of the quote. After a deletion it answers `dsh-learn/entity-not-found` or `dsh-learn/course-not-found`; the quote stays.
+- [`learn_step_read:step`](../../../docs/contracts/creation-course.md#learn_step_readstep) of Task 17 lets the agent read the step by the identifiers of the quote. After a deletion it answers `dsh-learn/entity-not-found` or `dsh-learn/course-not-found`; the quote stays.
 
 No stream, event or list belongs to this Task.
 
