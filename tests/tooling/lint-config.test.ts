@@ -21,18 +21,21 @@ async function rulesFor(filePath: string, code: string): Promise<(string | null)
   return result.messages.map((message) => message.ruleId)
 }
 
-const readabilityRule = 'readability/complex-logical-operand'
+const READABILITY_RULE_ID = 'readability/complex-logical-operand'
 const readabilityEslint = new ESLint({
   cwd: root,
   // Temporary severity override; the repository config still owns registration and file matching.
-  overrideConfig: [tseslint.configs.disableTypeChecked, { rules: { [readabilityRule]: 'error' } }],
+  overrideConfig: [
+    tseslint.configs.disableTypeChecked,
+    { rules: { [READABILITY_RULE_ID]: 'error' } },
+  ],
 })
 
 async function readabilityFindings(filePath: string, code: string) {
   const [result] = await readabilityEslint.lintText(code, { filePath })
   assert.ok(result, filePath)
   assert.equal(result.fatalErrorCount, 0, filePath)
-  return result.messages.filter(({ ruleId }) => ruleId === readabilityRule)
+  return result.messages.filter(({ ruleId }) => ruleId === READABILITY_RULE_ID)
 }
 
 test('reports the nested call operand without offering a rewrite', async () => {
@@ -49,6 +52,17 @@ test('reports the nested call operand without offering a rewrite', async () => {
   assert.deepEqual([finding.line, finding.column, finding.endColumn], [1, 14, 29])
   assert.equal(finding.fix, undefined)
   assert.equal(finding.suggestions, undefined)
+})
+
+test.each([
+  'ready && (() => accepts(read()))()',
+  'ready || !((function () { return accepts(read()) }) as () => boolean)?.()',
+])('reports work in the immediately invoked function in %s', async (code) => {
+  const findings = await readabilityFindings('packages/learn/src/host/readability.ts', code)
+  assert.deepEqual(
+    findings.map(({ line, column }) => [line, column]),
+    [[1, 10]],
+  )
 })
 
 test.each([
@@ -93,8 +107,15 @@ test.each([
   'session?.user && entries[index]',
   'if (accepts(read())) proceed()',
   'ready && register(() => accepts(read()))',
+  'ready && (() => () => accepts(read()))()',
+  'ready && (function* () { yield accepts(read()) })()',
   'cached ?? accepts(read())',
 ])('allows the readable guard %s', async (code) => {
+  assert.deepEqual(await readabilityFindings('packages/learn/src/host/readability.ts', code), [])
+})
+
+test('allows a long logical operand with only dotted access', async () => {
+  const code = `ready && status${'.detail'.repeat(100)}`
   assert.deepEqual(await readabilityFindings('packages/learn/src/host/readability.ts', code), [])
 })
 

@@ -20,12 +20,24 @@ function isCall(node) {
   return node.type === 'CallExpression' || node.type === 'NewExpression'
 }
 
-function lookupReceivesWork(node) {
+function unwrapTransparent(node) {
+  while (transparentTypes.has(node.type)) node = node.expression
+  return node
+}
+
+function isLookupOnCallOrComputedAccess(node) {
   if (node.type !== 'MemberExpression') return false
 
-  let base = node.object
-  while (transparentTypes.has(base.type)) base = base.expression
+  const base = unwrapTransparent(node.object)
   return isCall(base) || (base.type === 'MemberExpression' && base.computed)
+}
+
+function invokedLiteralHasWork(callee, visitorKeys) {
+  const literal = unwrapTransparent(callee)
+  // Keep the boundary syntactic: do not infer callback timing or trace execution across suspension.
+  if (!functionTypes.has(literal.type) || literal.async || literal.generator) return false
+
+  return [...literal.params, literal.body].some((part) => hasComplexWork(part, visitorKeys, true))
 }
 
 function hasComplexWork(node, visitorKeys, insideCall) {
@@ -35,11 +47,17 @@ function hasComplexWork(node, visitorKeys, insideCall) {
   if (!insideCall && isCompoundLogical(node)) return false
 
   const call = isCall(node)
-  if (lookupReceivesWork(node) || (insideCall && call)) return true
+  if (isLookupOnCallOrComputedAccess(node) || (insideCall && call)) return true
 
   const nestedInCall = insideCall || call
   return (visitorKeys[node.type] ?? []).some((key) => {
     const children = node[key]
+    if (
+      key === 'callee' &&
+      node.type === 'CallExpression' &&
+      invokedLiteralHasWork(children, visitorKeys)
+    )
+      return true
     return Array.isArray(children)
       ? children.some((child) => hasComplexWork(child, visitorKeys, nestedInCall))
       : hasComplexWork(children, visitorKeys, nestedInCall)
