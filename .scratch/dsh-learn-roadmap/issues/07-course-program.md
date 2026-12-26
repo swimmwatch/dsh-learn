@@ -172,3 +172,4 @@ The content of steps belongs to [Read a text step](08-text-step.md) and [Watch a
 - 2026-12-26 — Claimed in `dsh-learn-roadmap-07` on `task-dsh-learn-roadmap-07`, from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5` (`origin/main`).
 - 2026-12-26 — Preparation recorded. Await the next workflow step; no specification, tickets, implementation or stand work started.
 - 2026-12-26 — [Specification](../../dsh-learn-roadmap-07/spec.md) recorded with the approved test seams and the corrected `getProgram` error table. Await approval before planning tickets.
+- 2026-12-26 — [Ticket map](../../dsh-learn-roadmap-07/map.md#groups-and-blocking-edges) published after specification approval: four tickets in three groups. Await approval of the plan before starting implementation.

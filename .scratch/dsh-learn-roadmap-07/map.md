@@ -1,0 +1,88 @@
+# Task 07 implementation map
+
+**Plan:** [Specification](spec.md) approved at `46172878343b2a9ed1a94ef70cd2e507f499121c`; [Task and Preparation](../dsh-learn-roadmap/issues/07-course-program.md#preparation). The Task remains `claimed`. This plan does not authorize implementation.
+
+## Groups and blocking edges
+
+| Group | Ticket | Direct prerequisites | Deliverable and exclusive edit ownership in the group |
+| --- | --- | --- | --- |
+| 1 | [01 — Read the published program](issues/01-read-published-program.md) | — | Native read/projection, public types and typed RPC; one normal Host integration. |
+| 2 | [02 — Open the program page](issues/02-open-course-program.md) | 01 | First mounted end-to-end entry, program states, reading target and the existing window's inputs/outcomes; includes the shared presentation wiring subsequent tickets consume. |
+| 3 | [03 — Show the lesson frame, markers and outline](issues/03-show-lesson-and-outline.md) | 02 | Lesson and outline components, panel wiring, local layout, copy/locale and focused Client tests. Does not edit stream or window read logic. |
+| 3 | [04 — Keep the selected program and step current](issues/04-keep-program-current.md) | 02 | Existing window read, invalidation and recovery logic with stream, focused Client tests and ordinary Playwright assertions. Does not edit renderers, locale or styles. |
+
+01 publishes the shared contract before either Client slice uses it; no placeholder transport or duplicate DTO. Within Group 3, 03 needs the read and selection intents already mounted by 02, not 04's freshness implementation. 04 uses those same mounted intents and mock replies for isolated coverage; the visible outline failure/recovery assertion and ordinary installed scenario consume the integrated 03+04 result. If a change to the agreed intents proves necessary, coordinate it on the Task branch, not by concurrent edits of shared files. The [size estimates](../../docs/agents/task-size.md#size) are planning estimates, not stopping criteria after work starts. A change to an approved test seam goes to Dot first.
+
+Task 13 is related, not blocking: [the second merge reuses the first's `ModuleView` projection](../dsh-learn-roadmap/issues/13-agent-course-tools.md#dependencies) without routing agent tools through Client RPC or building another projection. Recheck fresh `origin/main` before code and at integration; resolve shared ownership in this Task only. Use Task 54/60's native readers, store and recovery, and Task 05's single window/stream owner. No preparatory code or worktree changes in another Task.
+
+## Story and decision trace
+
+Story numbers and D1–D6 refer to [the specification](spec.md#user-stories). Where a row lists several tickets, each owns only the cited responsibility.
+
+| Stories | Decisions | Tickets and acceptance surface |
+| --- | --- | --- |
+| 1 | D1 | 02: user opens the program from the library title. |
+| 2–3 | D1–D3 | 01: ordered typed facts and metrics; 02: all planned modules and lesson metrics shown. |
+| 4–5 | D1–D3 | 02: first step without writes or a skip warning; 03: marker selection stays read-only; 04: ordinary scenario confirms neither omission nor selection earns credit. |
+| 6–7 | D2–D3 | 01: truthful published readiness; 02: captions, empty state and chat-only preparation; 03: non-actionable outline caption. |
+| 8–9 | D2–D3, D5 | 01: existing diagnostic interpretation and published composition; 02: keep names, explain wait; 04: change events unlock or refresh without restart. |
+| 10–13 | D2–D4 | 01: header and marker metadata; 03: show metrics, markers, current/collapsed outline and progress. |
+| 14–16 | D1, D4–D5 | 02: per-window intents registered; 03: pin/menu, overlay and resize/focus; 04: single subscription and independent windows/chat/workspace. |
+| 17–18 | D5–D6 | 02: one skeleton, known summary and same-course retry; 04: apply only current requests. |
+| 19–21 | D1, D4–D6 | 03: render outline failure and recovered selection; 04: local retry, stale responses, reorder and vanished target. |
+| 22 | D2, D5–D6 | 01: typed refusals; 02: distinguish unreadable from transient program failure; 04: return on removal/absence/deletion. |
+| 23 | D1, D4 | 02/03: wrap titles and implement accessible presentation; 04: verify actual width/theme/focus. |
+
+**[PRD §11 scenario 4](../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части):** 01 returns the prepared targets, 02 opens the later lesson at its first step, 03 exposes direct marker and outline navigation, and 04 joins the observable no-write scenario and published refresh. Scope intersections with other scenarios are exactly the [specification's boundaries](spec.md#scenario-and-design-coverage), not separate acceptance scenarios for 07.
+
+## Rule and contract trace
+
+Use the [Task rule table](../dsh-learn-roadmap/issues/07-course-program.md#business-logic) (47–74), [navigation rules](../../docs/business-logic/library-and-navigation.md#3-программа-курса-и-переходы) (249–299, 305–326, 355–363) and [program read contract](../../docs/contracts/reading.md#getprogram) (386–426).
+
+| Requirement | Implementing tickets |
+| --- | --- |
+| NAV-01, COURSE-01/15 — hierarchy, ordinal labels distinct from identity | 01 projects order and IDs; 02 and 03 display them; 04 preserves ID selection on reorder. |
+| NAV-02–04/13/41 — arbitrary lesson, first step, no skip warning | 01 supplies targets in order; 02 selects first step; 03 opens any allowed lesson; 04 verifies scenario 4. |
+| NAV-05/06 — no credit for opening or skipping | 02/03 issue navigation intent only; 04 asserts read-only calls and unchanged completion. |
+| NAV-07–10 — unprepared module metrics, no lesson or action, chat explanation | 01 projects readiness; 02/03 render contextual captions and 02 explains chat-only preparation. |
+| NAV-11/12 — weights/maxima, completed and total steps, earned/maximum points | 01 projects; 02 displays on page, including a zero maximum where applicable. |
+| NAV-14–17/38 — icon markers, no side arrows, names and completion check | 01 supplies marker facts; 03 renders and dispatches selection. |
+| NAV-18/19 — lesson header and course/module progress; PROG-01/08/13 — completion and rounding | 01 projects separate score and progress; 02/03 show the view data, with 03 owning lesson and outline chrome. |
+| NAV-20/40 — current lesson in a module/lesson tree, not step rows | 03. |
+| NAV-25/39/43/44 — one beside-step preference, manual narrow overlay | 02 supplies window intent; 03 renders and preserves layout behavior. |
+| NAV-27/28/42 — actual container widths, no lost selection/input/focus | 03 for the responsive frame, 02 for program layout, 04 for ordinary browser verification. |
+| NAV-29 — initially expanded, no remembered collapse | 03. |
+| NAV-45 — named menu left and «Моё обучение» right | 03. |
+| NAV-31 — outline error must not hide an open step | 03 renders; 04 isolates state and retry. |
+| NAV-32/33 — live confirmed publication and no partial lesson | 01 owns authoritative read; 04 owns invalidation/refresh. |
+| NAV-34/35 and LIB-28 — vanished target, stable ID reorder, latest equal and smaller reply rules | 04, using IDs from 01. |
+| NAV-36/37 — independent windows, not tied to chat/workspace | 02 mounts one real route; 04 proves activity and selection isolation. |
+| NAV-46 — one real loader, zero local-toggle loaders | 02/03 render the appropriate region; 04 checks shared reads and recovery. |
+| NAV-50/51 — wrapping and omission of the inert footer icons | 02/03 wrap; 03 omits icons. |
+| NAV-47/49, LIB-56, DIAG-34/46 — names visible, explain waiting, unlock on completion | 01 derives the wait; 02/03 respect it in selection; 04 rereads on `lessons-opened`. |
+| LIB-20 / LIB-43 — temporary entry and course refusals | 02 takes title for now; 01 maps refusals; 04 returns to refreshed library. |
+| `getProgram`, `listCourses`, `watchChanges` — contract, single snapshot and stream, errors | 01 owns typed read and errors; 02 consumes native read and presents program states; 03 presents outline states; 04 keeps one stream/live refresh, exact retry/return and stale handling. |
+
+## State and snapshot trace
+
+Use the [read-only Light 2295 root](../dsh-learn-roadmap/screens.md#where-the-designs-are) and the [specification's state names](spec.md#scenario-and-design-coverage). Exact paths/IDs are reproduced in the owning tickets' tables; the cross-ticket behavioral checks in 04 reference those same paths.
+
+| Task state | Presentation owner and snapshot table | Behavior owner |
+| --- | --- | --- |
+| Library → program loading, known summary and skeleton | [02: `NAV-LOAD` at all four widths](issues/02-open-course-program.md#screens-and-snapshot-paths); missing 1440 export uses S2 geometry and 640 skeleton | 02 entry/read; 04 current read |
+| Program loaded and choose lesson at its first step | [02: `02 syllabus`, S2](issues/02-open-course-program.md#screens-and-snapshot-paths) | 01 view; 02 selection; 03 frame |
+| No prepared lessons, stopped/failed preparation reference, recipient waiting | [02: C-05/C-13 with the existing layout; no full boards](issues/02-open-course-program.md#screens-and-snapshot-paths) | 01 readiness; 02 explanation; 04 unlock; no 17/18 action or writer |
+| Program error and same-course retry | [02: `syllabus / load` errors at all widths](issues/02-open-course-program.md#screens-and-snapshot-paths) | 01 refusal; 02/04 retry/refusal routing |
+| Open outline, current lesson, lesson header/markers, pin and menu | [03: `Program 2.1`/`2.2`, C-11 and wide reference](issues/03-show-lesson-and-outline.md#screens-and-snapshot-paths) | 02 intent; 03 layout; 04 stable selection |
+| Outline error and recovery to the same selected lesson | [03: `program21`/`program22` error/recovery](issues/03-show-lesson-and-outline.md#screens-and-snapshot-paths); wide side-by-side error geometry plus recovered 640 tree, no 1440 recovery board | 03 renders; 04 isolates read and leaves the step intact |
+| Change event, reorder, stale reply or course removal | Same currently displayed state, then its valid successor; no separate board | 04, retaining prior structure until valid refresh |
+
+## Verification handoff
+
+Run only our behavior tests per [AGENTS.md](../../AGENTS.md#what-to-test) (68–76). 01 owns the normal native RPC call for the read adapter; the ordinary product scenario verifies the whole installed UI, not a second transport proof. Mock time, error, abort and competing response paths at the existing seams. Do not start a stand or reserve a port at planning; later [reserve the first free unreserved port at first start](../../docs/agents/task-runs.md#disposable-stand). No model. Keep separate full sanitized stdout, stderr and exit status under `.local/task-runs/dsh-learn-roadmap-07/` for the first failure and reruns. CI stays off; the [exact local gates](../../docs/agents/task-runs.md#checks-while-ci-is-off) apply at the later workflow steps, including the actual PR metadata only when a PR exists.
+
+## Not in this Task
+
+- Task 06 About page and eventual title ownership; Task 08 `getStep`, content, step-load errors and Next (NAV-21–24/30); Task 12 last place, stored outline visibility (NAV-26), preferences and drafts. The task does not restore a saved place even when `NAV-RESTORE` succeeds.
+- Task 11 marks and Task 21 results, content/answer access gates in their respective operations (NAV-48), Tasks 17/18 preparation operations and real long-operation captions, Task 43 diagnostic creation/answers and import, Task 13 agent tools, and course export. Only read their existing facts or contract events where needed for the program.
+- No schema/table creation, progress writes, own stream, new transport, UI kit, panel chat, breadcrumb/step rows in the outline, inert footer icons, search or editing the program. No future-feature placeholders, dependency proof, extra task, model or stand activity during this step.
