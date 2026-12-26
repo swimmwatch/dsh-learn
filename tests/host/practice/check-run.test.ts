@@ -246,7 +246,13 @@ it.each([
   expect(removed).toBe(true)
 })
 
-it('does not substitute ordinary stop evidence for the fixed deadline control receipt', async () => {
+it.each([
+  ['ordinary stop', { ordinaryStop: owned }],
+  [
+    'different run',
+    { container: { ...owned, runId: 'other' }, termination: 'signal', oomKilled: false },
+  ],
+] as const)('does not credit %s as the fixed deadline control receipt', async (_, receipt) => {
   const pending = Promise.withResolvers<typeof exited>()
   const { driver, runner } = fixture((_container, started, io) => {
     started()
@@ -255,7 +261,7 @@ it('does not substitute ordinary stop evidence for the fixed deadline control re
   })
   driver.stop.mockImplementationOnce(() => {
     pending.resolve(exited)
-    return Promise.resolve({ ordinaryStop: owned })
+    return Promise.resolve(receipt)
   })
   expect(await runner.run({ ...request, ceilings: { timeMs: 1 } }, true)).toMatchObject({
     confirmed: false,

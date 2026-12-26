@@ -12,8 +12,6 @@ const status = {
   apiVersion: 1,
   serverVersion: 'test',
   docker: { available: true, engineVersion: '29', reason: null },
-  isolation: [],
-  isolationVerifiedAt: null,
   profiles: [],
   activeRuns: 0,
   changeId: null,
@@ -95,7 +93,6 @@ const profile = {
 const detailedStatus = {
   ...status,
   serverVersion: 'tést',
-  isolation: [{ limit: 'network', passed: true, detail: null }],
   profiles: [profile],
 }
 
@@ -122,12 +119,7 @@ test.each([
     'invalid Docker status',
     JSON.stringify({ ...status, docker: { ...status.docker, available: 1 } }),
   ],
-  ['invalid isolation list', JSON.stringify({ ...status, isolation: null })],
-  [
-    'invalid isolation check',
-    JSON.stringify({ ...status, isolation: [{ limit: 'fixture', passed: true, detail: null }] }),
-  ],
-  ['invalid nullable field', JSON.stringify({ ...status, isolationVerifiedAt: 12 })],
+  ['legacy proof fields', JSON.stringify({ ...status, isolation: [], isolationVerifiedAt: null })],
   ['invalid profile list', JSON.stringify({ ...status, profiles: 'fixture' })],
   ['invalid profile', JSON.stringify({ ...status, profiles: [{ ...profile, state: 'fixture' }] })],
   [

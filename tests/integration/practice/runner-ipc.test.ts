@@ -15,8 +15,6 @@ const status = {
   apiVersion: 1,
   serverVersion: 'test',
   docker: { available: true, engineVersion: '29', reason: null },
-  isolation: [],
-  isolationVerifiedAt: null,
   profiles: [],
   activeRuns: 0,
   changeId: null,

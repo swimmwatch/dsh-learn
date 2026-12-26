@@ -5,7 +5,7 @@ import type { ObjectInventory, OwnedObject } from './owned-objects.ts'
 const INFO_FORMAT =
   '{"OSType":{{json .OSType}},"Architecture":{{json .Architecture}},"ServerVersion":{{json .ServerVersion}}}'
 const VERSION = /^\d[\w.+-]{0,63}$/u
-export const isDockerEngineVersion = (value: unknown): value is string =>
+const isDockerEngineVersion = (value: unknown): value is string =>
   typeof value === 'string' && VERSION.test(value)
 
 export type DockerCheckDriver = ObjectInventory & {
@@ -21,16 +21,16 @@ export type DockerCheckDriver = ObjectInventory & {
   // Success confirms the exact container is absent or stopped and cannot start late.
   stop: ObjectInventory['stop']
 }
+export type CheckLaunch = Pick<DockerCheckDriver, 'create' | 'start'>
 export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
   // Return the new immutable container ID. Rejection must not leave an unrecorded container.
   create(args: readonly string[]): Promise<string>
-  // Attach before start. Only an exact running observation can confirm private IPC.
+  // Attach before start and confirm the exact container's lifecycle.
   startCheck(
     container: Parameters<DockerCheckDriver['start']>[0],
-    onStarted: (runningWithPrivateIpc?: boolean) => void,
+    onStarted: () => void,
     io: {
       stdin: Iterable<Uint8Array>
-      deferredStdin?: AsyncIterable<Uint8Array>
       stdout(chunk: Uint8Array): void
       stderr(chunk: Uint8Array): void
       exited(): void
@@ -39,10 +39,10 @@ export type DockerReportDriver = Omit<DockerCheckDriver, 'create' | 'start'> & {
 }
 
 export { REPORT_FRAME } from './deadline-target.ts'
-export const shellContainerArgs = (args: ContainerArgs, program: readonly string[]) =>
-  args.slice(0, -2).concat('--interactive', '--entrypoint=/bin/sh', args.slice(-1), '-c', program)
 export const reportContainerArgs = (args: ContainerArgs, runner: readonly string[]) =>
-  shellContainerArgs(args, [CHECK_COMMAND, ...runner])
+  args
+    .slice(0, -2)
+    .concat('--interactive', '--entrypoint=/bin/sh', args.slice(-1), '-c', CHECK_COMMAND, runner)
 
 export const readDockerEngine = async (run = dockerCall) => {
   try {

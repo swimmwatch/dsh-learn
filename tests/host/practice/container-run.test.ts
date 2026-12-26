@@ -2,7 +2,10 @@ import { expect, it, vi } from 'vitest'
 
 import { ContainerRunner } from '../../../packages/learn/src/host/practice/service/runner/container-run.ts'
 import { containerSettings } from '../../../packages/learn/src/host/practice/service/runner/container-settings.ts'
-import type { DockerCheckDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
+import {
+  type DockerCheckDriver,
+  reportContainerArgs,
+} from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 import type { InventoryObject } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
 import { runnerProfile } from '../../../packages/learn/src/host/practice/service/runner/runner-profiles.ts'
 
@@ -53,19 +56,32 @@ it.each([
 ] as const)(
   'allows execution only in the bounded Go temporary workspace ($language)',
   ({ language, user, timeMs, memory, reportBytes, outputSize, tmpMode, extraEnv, pin }) => {
-    expect(containerSettings(language, installationId, 'run-1', {})).toEqual({
-      timeMs,
-      streams: { outputBytes: 32_768, reportBytes },
-      args: `create --pull=never --platform=linux/amd64 --user=${user}
+    const settings = containerSettings(language, installationId, 'run-1', {})
+    if (!settings) throw new Error('Expected shipped container settings')
+    const flags = `create --pull=never --platform=linux/amd64 --user=${user}
         --network=none --ipc=none --ulimit=msgqueue=0:0 --cap-drop=ALL
         --security-opt=no-new-privileges --read-only --log-driver=none --no-healthcheck
         --stop-timeout=0 --memory=${String(memory)} --memory-swap=${String(memory)}
         --cpus=1 --pids-limit=256 --tmpfs=/solution:rw,size=16777216,nr_inodes=1000,mode=1777
         --tmpfs=/output:rw,size=${String(outputSize)},nr_inodes=20000,mode=1777
         --tmpfs=/tmp:rw,size=536870912,nr_inodes=20000,${tmpMode} --env=HOME=/tmp ${extraEnv}
-        --label=dsh-learn.installation=installation-1 --label=dsh-learn.run=run-1
-        --entrypoint=/bin/true exercism/${language}-test-runner@${pin}`.split(/\s+/u),
+        --label=dsh-learn.installation=installation-1 --label=dsh-learn.run=run-1`.split(/\s+/u)
+    const image = `exercism/${language}-test-runner@${pin}`
+    expect(settings).toEqual({
+      timeMs,
+      streams: { outputBytes: 32_768, reportBytes },
+      args: [...flags, '--entrypoint=/bin/true', image],
     })
+    expect(reportContainerArgs(settings.args, ['check', 'fixture'])).toEqual([
+      ...flags,
+      '--interactive',
+      '--entrypoint=/bin/sh',
+      image,
+      '-c',
+      expect.stringMatching(/^tar -x /u),
+      'check',
+      'fixture',
+    ])
   },
 )
 

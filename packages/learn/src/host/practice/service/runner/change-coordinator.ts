@@ -10,7 +10,6 @@ import type { RunnerRecovery } from './restore-runner-state.ts'
 export { pinnedDownloadError } from './pinned-download-error.ts'
 const FIRST_STEP = {
   'install-profile': 'downloading',
-  verify: 'verifying-isolation',
   'remove-profile': 'waiting-for-runs',
   'remove-all': 'waiting-for-runs',
 } as const

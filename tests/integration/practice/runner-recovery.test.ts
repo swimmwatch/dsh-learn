@@ -77,15 +77,6 @@ const installedTypescript = {
   },
 }
 const rejectedControl = { state: 'error', reason: 'control:correct', verifiedAt: null }
-const storedProof = {
-  engineVersion: '29',
-  serverVersion: 'test',
-  verifiedAt: storedAt,
-  checks:
-    'network user privileges filesystem docker-access time memory cpu processes disk files output report'
-      .split(' ')
-      .map((limit) => ({ limit, passed: true })),
-}
 const seed = (home: string, facts: Record<string, unknown>) =>
   writeFile(
     join(home, 'change-state.json'),
@@ -94,7 +85,6 @@ const seed = (home: string, facts: Record<string, unknown>) =>
       installationId: 'owner',
       changes: [],
       profiles: [],
-      proof: null,
       ...facts,
     }),
   )
@@ -119,41 +109,9 @@ async function connect(
   return Object.assign(server, { args: [socketPath, token] as const })
 }
 
-test('does not restore prior proof after failed explicit verification on the same Engine', async () => {
+test('hides stored profiles on an unsupported platform and restores them on a return to Linux', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  await seed(home.path, { profiles: [installedPython], proof: storedProof })
-  const docker = {
-    command: (args: string[]) =>
-      args[0] === 'create' ? Promise.reject(new Error('Create failed')) : emptyDocker(args),
-    launch: vi.fn(child),
-  }
-  {
-    await using runner = await connect(home.path, docker)
-    expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
-    expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
-      status: ACCEPTED,
-    })
-    await vi.waitFor(async () => {
-      expect(await client.getChange(...runner.args, id)).toMatchObject({
-        body: { state: 'failed' },
-      })
-    })
-    expect(await client.getStatus(...runner.args)).toMatchObject({
-      isolationVerifiedAt: null,
-      profiles: [],
-    })
-  }
-  await using restarted = await connect(home.path, docker)
-  expect(await client.getStatus(...restarted.args)).toMatchObject({
-    isolationVerifiedAt: null,
-    profiles: [],
-  })
-  expect(docker.launch).not.toHaveBeenCalled()
-})
-
-test('does not revive proof after observing a non-Linux Engine at the same version', async () => {
-  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  await seed(home.path, { profiles: [installedPython], proof: storedProof })
+  await seed(home.path, { profiles: [installedPython] })
   let os = 'linux'
   let arch = 'x86_64'
   const docker = {
@@ -164,51 +122,22 @@ test('does not revive proof after observing a non-Linux Engine at the same versi
     launch: vi.fn(child),
   }
   await using runner = await connect(home.path, docker)
-  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
+  expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [installedPython] })
   arch = 'arm64'
   expect(await client.getStatus(...runner.args)).toMatchObject({
-    isolationVerifiedAt: null,
+    docker: { available: true },
     profiles: [],
   })
   arch = 'x86_64'
-  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
+  expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [installedPython] })
   os = 'windows'
-  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: null })
-  os = 'linux'
-  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: null })
-})
-
-test.each([false, true])('renews only a ready installed profile (ready: %s)', async (ready) => {
-  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const error = { ...installedPython, ...rejectedControl }
-  await seed(home.path, { profiles: ready ? [error, installedTypescript] : [error] })
-  const created: string[] = []
-  const launch = vi.fn(child)
-  await using runner = await connect(home.path, {
-    command(args) {
-      if (args[0] !== 'create') return emptyDocker(args)
-      created.push(...args.filter((arg) => arg.startsWith('exercism/')))
-      return Promise.reject(new Error('Create failed'))
-    },
-    launch,
+  expect(await client.getStatus(...runner.args)).toMatchObject({
+    docker: { available: false },
+    profiles: [],
   })
-  const reply = await client.putChange(...runner.args, id, { kind: 'verify' })
-  if (ready) {
-    expect(reply).toMatchObject({ status: ACCEPTED })
-    await vi.waitFor(async () => {
-      expect(await client.getChange(...runner.args, id)).toMatchObject({
-        body: { state: 'failed' },
-      })
-    })
-    expect(created).toEqual([expect.stringMatching(/^exercism\/typescript-test-runner@sha256:/u)])
-  } else {
-    expect(reply).toMatchObject({
-      status: NOT_FOUND,
-      body: { error: { code: 'profile-not-found' } },
-    })
-    expect(created).toEqual([])
-  }
-  expect(launch).not.toHaveBeenCalled()
+  os = 'linux'
+  expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [installedPython] })
+  expect(docker.launch).not.toHaveBeenCalled()
 })
 
 test.each(['exact', 'linked', 'changed', 'unknown'])(
@@ -351,7 +280,7 @@ test.each(['live', 'restart', 'absent'])(
   async (mode) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
     const other = { ...installedTypescript, ...rejectedControl }
-    await seed(home.path, { profiles: [installedPython, installedTypescript], proof: storedProof })
+    await seed(home.path, { profiles: [installedPython, installedTypescript] })
     const checks = new Map<
       string,
       { id: string; installationId: string; runId: string; status: string }
@@ -461,7 +390,7 @@ test.each(['live', 'restart', 'absent'])(
 test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', async (mode) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const other = installedTypescript
-  await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+  await seed(home.path, { profiles: [installedPython, other] })
   const row = { id: 'a'.repeat(64), installationId: 'other', runId: 'unassociated' }
   let removing = false
   const mutations: string[][] = []
@@ -502,7 +431,7 @@ test.each([false, true])(
   'persists removal and its facts together (unconfirmed: %s)',
   async (unconfirmed) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-    await seed(home.path, { profiles: [installedPython], proof: storedProof })
+    await seed(home.path, { profiles: [installedPython] })
     await using runner = await connect(home.path, { command: emptyDocker, launch: child })
     const snapshots: unknown[] = []
     replacement.inspect = (snapshot) => {
@@ -624,7 +553,7 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(pulls).toEqual([pin])
 })
 
-test.each(['verifying-isolation', 'control-runs'] as const)(
+test.each(['downloading', 'control-runs'] as const)(
   'restarts an accepted change in %s without inferring a pending create',
   async (step) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
@@ -679,7 +608,7 @@ test('rejects a pending create mark without a related change', async () => {
   )
 })
 
-test('stopping an accepted proof before dispatch leaves no pending create', async () => {
+test('stopping an accepted control before dispatch leaves no pending create', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   await seed(home.path, { profiles: [installedPython] })
   const entered = Promise.withResolvers<undefined>()
@@ -696,12 +625,12 @@ test('stopping an accepted proof before dispatch leaves no pending create', asyn
     },
     launch() {
       const process = child()
-      queueMicrotask(() => process.emit('close', 1))
+      queueMicrotask(() => process.emit('close', 0))
       return process
     },
   }
   await using runner = await connect(home.path, docker)
-  expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+  expect(await client.putChange(...runner.args, id, install)).toMatchObject({
     status: ACCEPTED,
   })
   await entered.promise
@@ -713,12 +642,12 @@ test('stopping an accepted proof before dispatch leaves no pending create', asyn
     release.resolve('')
   }
   await vi.waitFor(async () => {
-    const response = await client.putChange(...runner.args, retry, install)
+    const response = await client.putChange(...runner.args, retry, { kind: 'remove-all' })
     expect(response.status === 202 || response.status === 200).toBe(true)
   })
   await vi.waitFor(async () => {
     expect(await client.getChange(...runner.args, retry)).toMatchObject({
-      body: { state: 'failed' },
+      body: { state: 'finished' },
     })
   })
   expect(create).not.toHaveBeenCalled()
@@ -730,7 +659,12 @@ test('does not dispatch a create when its journal write is unconfirmed', async (
   const create = vi.fn(() => Promise.resolve(''))
   const docker = {
     command: (args: string[]) => (args[0] === 'create' ? create() : emptyDocker(args)),
-    launch: vi.fn(child),
+    launch: vi.fn((args: string[]) => {
+      expect(args.slice(0, 3)).toEqual(['image', 'pull', '--platform=linux/amd64'])
+      const process = child()
+      queueMicrotask(() => process.emit('close', 0))
+      return process
+    }),
   }
   await using runner = await connect(home.path, docker)
   replacement.inspect = (snapshot) => {
@@ -738,7 +672,7 @@ test('does not dispatch a create when its journal write is unconfirmed', async (
       throw new Error('Unconfirmed replacement')
   }
   try {
-    expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({
       status: ACCEPTED,
     })
     await vi.waitFor(async () => {
@@ -747,7 +681,7 @@ test('does not dispatch a create when its journal write is unconfirmed', async (
     const stored: unknown = JSON.parse(await readFile(join(home.path, 'change-state.json'), 'utf8'))
     expect(stored).not.toHaveProperty('pendingRunId')
     expect(create).not.toHaveBeenCalled()
-    expect(docker.launch).not.toHaveBeenCalled()
+    expect(docker.launch).toHaveBeenCalledOnce()
   } finally {
     replacement.inspect = undefined
   }
@@ -867,7 +801,7 @@ test.each([
   ['wrong error reason', { state: 'error', reason: 'docker-unavailable', verifiedAt: null }],
 ])('preserves unreadable qualification bytes for %s on restart', async (_label, change) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  await seed(home.path, { profiles: [{ ...installedPython, ...change }], proof: storedProof })
+  await seed(home.path, { profiles: [{ ...installedPython, ...change }] })
   const file = join(home.path, 'change-state.json')
   const bytes = await readFile(file)
   const docker = { command: emptyDocker, launch: vi.fn(child) }
@@ -894,7 +828,7 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
   const rejected = { status: INTERNAL_ERROR, body: { error: { code: 'internal' } } }
   {
     await using runner = await connect(home.path, docker)
-    const state = { version: 1, installationId: 'owner', changes: [], profiles: [], proof: null }
+    const state = { version: 1, installationId: 'owner', changes: [], profiles: [] }
     await writeFile(file, JSON.stringify({ ...state, pendingRunId: 'invalid' }))
     expect(await client.putChange(...runner.args, id, install)).toMatchObject(rejected)
     expect(await client.putChange(...runner.args, retry, install)).toMatchObject(rejected)
@@ -902,6 +836,19 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
   }
   expect(pulls).toEqual([])
   await expect(connect(home.path, docker)).rejects.toThrow('Runner state could not be loaded')
+})
+
+test('rejects a development state with proof fields before Docker without replacing its bytes', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython], proof: null })
+  const file = join(home.path, 'change-state.json')
+  const bytes = await readFile(file)
+  const command = vi.fn(emptyDocker)
+  await expect(connect(home.path, { command, launch: child })).rejects.toThrow(
+    'Runner state could not be loaded',
+  )
+  expect(await readFile(file)).toEqual(bytes)
+  expect(command).not.toHaveBeenCalled()
 })
 
 function completingDocker() {
@@ -920,28 +867,23 @@ function completingDocker() {
     undefined,
     ready('pass'),
   ]
-  let deadline = Promise.withResolvers<undefined>()
+  const deadline = Promise.withResolvers<undefined>()
   let phase = ''
-  let kind = ''
   let runId = ''
   let argv: string[] = []
   let finishedAt = 0
-  let resources = false
-  const oom = () => kind === 'control' && controls.length === 0
+  const oom = () => !state.mismatch && controls.length === 0
   let close: (() => void) | undefined
   const exitCode = () => (finishedAt ? 143 : oom() ? 137 : 0)
   const commands: Record<string, (args: string[]) => string | Promise<string>> = {
     info: () => `{"OSType":"linux","Architecture":"x86_64","ServerVersion":"${state.engine}"}`,
     ls: () => (phase ? container : ''),
     create(args) {
+      operations.push('create')
       runId = args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
       const time = args.at(-4) === `profile-time:${runId}`
-      kind = time || args.at(-4) === 'check' ? 'control' : 'proof'
-      if (kind === 'proof' && !args.at(-3)?.startsWith('sleep ')) {
-        kind = resources ? 'resources' : 'boundary'
-        resources = !resources
-      }
-      argv = ['-c', ...args.slice(time ? -5 : -3)]
+      expect(args.at(-4)).toBe(time ? `profile-time:${runId}` : 'check')
+      argv = ['-c', ...args.slice(-5)]
       phase = 'created'
       return container
     },
@@ -949,9 +891,7 @@ function completingDocker() {
       "id":"${container}","installationId":"${state.failCleanup && phase === 'exited' ? 'other' : 'owner'}",
       "runId":"${runId}","status":"${phase}",
       "running":${String(phase === 'running')},"oomKilled":${String(oom())},"exitCode":${String(exitCode())},
-      "ipcMode":"none","stopEvidence":${JSON.stringify(['/bin/sh', argv, new Date(finishedAt).toISOString()])},
-      "privateIpc":true,"foreignMount":false,"namespaceModes":[true,true,true,true,true],
-      "deviceControls":{"Privileged":false,"Devices":0,"DeviceRequests":0,"DeviceCgroupRules":0}
+      "stopEvidence":${JSON.stringify(['/bin/sh', argv, new Date(finishedAt).toISOString()])}
     }`,
     async stop() {
       await new Promise<void>((resolve) => setTimeout(resolve, 5))
@@ -984,22 +924,17 @@ function completingDocker() {
         queueMicrotask(() => process.emit('close', 0))
         return process
       }
-      operations.push(kind)
+      operations.push('control')
       phase = 'running'
-      const control =
-        kind === 'control' ? (state.mismatch ? ready('fail') : controls.shift()) : undefined
-      const boundary = `DSH_PROOF_V1 ${runId} observed non-root observed observed observed`
-      const resource = `${boundary} observed observed observed observed observed denied denied`
-      const output =
-        kind === 'boundary' ? boundary : kind === 'resources' ? resource.padEnd(8_191) : ''
+      const control = state.mismatch ? ready('fail') : controls.shift()
       close = () => {
-        process.stdout.end(control ? `\n${JSON.stringify(control)}` : `\n${output}\n`)
-        process.stderr.end(kind === 'resources' ? ' '.repeat(32_768) : '')
+        process.stdout.end(control ? `\n${JSON.stringify(control)}` : '')
+        process.stderr.end()
         phase = 'exited'
         process.emit('close', exitCode())
       }
       process.stdin.resume().once('end', () => {
-        if (kind === 'proof' || (kind === 'control' && !control)) deadline.resolve(undefined)
+        if (!control) deadline.resolve(undefined)
         else close?.()
       })
       return process
@@ -1007,7 +942,6 @@ function completingDocker() {
   }
   const expire = async () => {
     await deadline.promise
-    deadline = Promise.withResolvers<undefined>()
     await vi.advanceTimersByTimeAsync(40_010)
   }
   return { docker, expire, operations, state }
@@ -1021,12 +955,12 @@ test.each([true, false])(
     state.engine = '29'
     state.mismatch = true
     state.failCleanup = !confirmed
-    await seed(home.path, { profiles: [installedPython, installedTypescript], proof: storedProof })
+    await seed(home.path, { profiles: [installedPython, installedTypescript] })
     const request = { ...install, languageProfileId: installedTypescript.languageProfileId }
     const expected = confirmed
       ? { ...installedTypescript, ...rejectedControl }
       : installedTypescript
-    const status = { isolationVerifiedAt: storedAt, profiles: [installedPython, expected] }
+    const status = { profiles: [installedPython, expected] }
     {
       await using runner = await connect(home.path, docker)
       await client.putChange(...runner.args, id, request)
@@ -1045,7 +979,7 @@ test.each([true, false])(
   },
 )
 
-test('restores a qualified profile and durably invalidates proof when the Engine changes', async () => {
+test('restores and removes a qualified profile without invalidating it on an Engine version change', async () => {
   vi.useFakeTimers()
   try {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
@@ -1056,7 +990,6 @@ test('restores a qualified profile and durably invalidates proof when the Engine
         expect(await client.getChange(...runner.args, changeId)).toMatchObject({ body: { state } })
       })
     const prepare = { kind: 'install-profile', languageProfileId: 'typescript-r1' } as const
-    const stale = { isolationVerifiedAt: null, profiles: [] }
     let installed: Awaited<ReturnType<typeof client.getStatus>>
     {
       await using runner = await connect(home.path, docker)
@@ -1064,42 +997,28 @@ test('restores a qualified profile and durably invalidates proof when the Engine
         status: ACCEPTED,
       })
       await expire()
-      await expire()
       await finish(runner, id)
       installed = await client.getStatus(...runner.args)
-      state.engine = ''
-      expect(await client.getStatus(...runner.args)).toMatchObject(stale)
     }
     expect(installed.profiles.map(({ state }) => state)).toEqual(['ready'])
     expect(installed.profiles[0]?.languageProfileId).toBe('typescript-r1')
     operations.length = 0
-    state.engine = '29.1.3'
+    expect(installed.profiles[0]?.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u)
+    const original = await readFile(join(home.path, 'change-state.json'))
+    state.engine = '29.2.0'
     {
       await using runner = await connect(home.path, docker)
-      expect(await client.getStatus(...runner.args)).toEqual(installed)
+      expect(await client.getStatus(...runner.args)).toEqual({
+        ...installed,
+        docker: { ...installed.docker, engineVersion: '29.2.0' },
+      })
       expect(operations).toEqual([])
-      await client.putChange(...runner.args, retry, prepare)
-      await expire()
-      await finish(runner, retry, 'failed')
-      expect(await client.getStatus(...runner.args)).toEqual(installed)
-      operations.length = 0
-      state.engine = '29.2.0'
-      const observed = await client.getStatus(...runner.args)
-      expect(observed.docker.engineVersion).toBe('29.2.0')
-      expect(observed).toMatchObject(stale)
+      expect(await readFile(join(home.path, 'change-state.json'))).toEqual(original)
     }
     state.engine = '29.1.3'
     await using runner = await connect(home.path, docker)
-    expect(await client.getStatus(...runner.args)).toMatchObject(stale)
-    const renew = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7e'
-    const reply = await client.putChange(...runner.args, renew, { kind: 'verify' })
-    expect(reply).toMatchObject({ status: ACCEPTED })
-    await expire()
-    await finish(runner, renew)
-    const renewed = await client.getStatus(...runner.args)
-    expect(renewed.isolationVerifiedAt).not.toBeNull()
-    expect(renewed.profiles).toEqual(installed.profiles)
-    expect(operations).toEqual(['boundary', 'resources', 'proof'])
+    expect(await client.getStatus(...runner.args)).toEqual(installed)
+    expect(operations).toEqual([])
     const remove = { kind: 'remove-profile', languageProfileId: 'typescript-r1' } as const
     const removal = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7f'
     expect(await client.putChange(...runner.args, removal, remove)).toMatchObject({
@@ -1108,9 +1027,9 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     await finish(runner, removal)
     expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [] })
     state.failCleanup = true
+    state.mismatch = true
     const interrupted = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7a'
     await client.putChange(...runner.args, interrupted, prepare)
-    await expire()
     await finish(runner, interrupted, 'failed')
     const denied = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b79'
     expect(await client.putChange(...runner.args, denied, remove)).toMatchObject({
