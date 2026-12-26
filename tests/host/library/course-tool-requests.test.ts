@@ -1,0 +1,289 @@
+import { expect, test, vi } from 'vitest'
+
+import {
+  type CourseRequest,
+  courseRequests,
+} from '../../../packages/learn/src/host/library/tools/course-requests.ts'
+import type { ValidationIssue, ValidationReason } from '../../../packages/learn/src/host/types.ts'
+
+type Tool = keyof typeof courseRequests
+type ValidRequest = { [K in Tool]: [K, CourseRequest<K>] }[Tool]
+type Issue = [path: string, reason: ValidationReason, limit?: number]
+const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
+
+function invocation(tool: Tool, input: unknown) {
+  const dispatch = vi.fn<(request: unknown) => void>()
+  return {
+    run: () => {
+      courseRequests[tool].execute(input, dispatch)
+    },
+    dispatch,
+  }
+}
+
+function invalidInput(issues: Issue[]): unknown {
+  const details: { issues: ValidationIssue[] } = {
+    issues: issues.map(([path, reason, limit = null]) => ({ path, reason, limit })),
+  }
+  return expect.objectContaining({ code: 'dsh-learn/invalid-input', details })
+}
+
+test('discards neither a course nor a conversation when the request includes forged consent', () => {
+  const { dispatch, run } = invocation('discard', {
+    decision: 'approved',
+    request: { kind: 'course', confirmed: true, preview: 'safe' },
+  })
+
+  expect(run).toThrow(
+    invalidInput([
+      ['request.courseId', 'required'],
+      ['request.confirmed', 'unknown-value'],
+      ['request.preview', 'unknown-value'],
+      ['decision', 'unknown-value'],
+    ]),
+  )
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
+test('aggregates wrong list filters without normalizing or dispatching invalid input', () => {
+  const { dispatch, run } = invocation('read', {
+    request: {
+      view: 'list',
+      state: 'deleting',
+      search: '📖'.repeat(201),
+      sort: false,
+      offset: 1.5,
+      limit: 0,
+      confirmed: false,
+    },
+  })
+
+  expect(run).toThrow(
+    invalidInput([
+      ['request.state', 'unknown-value'],
+      ['request.search', 'too-long', 200],
+      ['request.sort', 'format'],
+      ['request.offset', 'not-integer'],
+      ['request.limit', 'too-small', 1],
+      ['request.confirmed', 'unknown-value'],
+    ]),
+  )
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
+test('aggregates invalid update sections with other bad fields and makes no edit', () => {
+  const { dispatch, run } = invocation('write', {
+    request: {
+      kind: 'update',
+      courseId,
+      title: '  ',
+      shortDescription: 's'.repeat(501),
+      description: {
+        about: ' ',
+        outcomes: 'o'.repeat(2001),
+        prerequisites: 'None',
+        learningFlow: true,
+        topics: 'Not part of the description',
+      },
+      iconPath: null,
+      language: 'en_US',
+      detail: 'd'.repeat(501),
+    },
+  })
+
+  expect(run).toThrow(
+    invalidInput([
+      ['request.title', 'empty'],
+      ['request.shortDescription', 'too-long', 500],
+      ['request.description.about', 'empty'],
+      ['request.description.outcomes', 'too-long', 2000],
+      ['request.description.audience', 'required'],
+      ['request.description.learningFlow', 'format'],
+      ['request.description.topics', 'unknown-value'],
+      ['request.iconPath', 'format'],
+      ['request.language', 'format'],
+      ['request.detail', 'too-long', 500],
+    ]),
+  )
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
+const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
+  ['read', [], [['request', 'format']]],
+  [
+    'write',
+    { preview: true },
+    [
+      ['request', 'required'],
+      ['preview', 'unknown-value'],
+    ],
+  ],
+  ['discard', { request: null }, [['request', 'format']]],
+  ['read', { request: {} }, [['request.view', 'required']]],
+  ['read', { request: { view: 'plan' } }, [['request.view', 'unknown-value']]],
+  ['read', { request: { view: 'list', limit: '1' } }, [['request.limit', 'format']]],
+  [
+    'read',
+    { request: { view: 'list', limit: 101, offset: -1 } },
+    [
+      ['request.offset', 'too-small', 0],
+      ['request.limit', 'too-large', 100],
+    ],
+  ],
+  [
+    'read',
+    {
+      request: {
+        view: 'course',
+        moduleId: courseId.toUpperCase(),
+        conversationsOffset: -1,
+        cursor: 'x',
+      },
+    },
+    [
+      ['request.courseId', 'required'],
+      ['request.moduleId', 'format'],
+      ['request.conversationsOffset', 'too-small', 0],
+      ['request.cursor', 'unknown-value'],
+    ],
+  ],
+  [
+    'read',
+    { request: { view: 'more', cursor: 9, courseId } },
+    [
+      ['request.cursor', 'format'],
+      ['request.courseId', 'unknown-value'],
+    ],
+  ],
+  ['read', { request: { view: 'more' } }, [['request.cursor', 'required']]],
+  ['write', { request: { kind: false } }, [['request.kind', 'format']]],
+  [
+    'write',
+    { request: { kind: 'update', courseId: 7 } },
+    [
+      ['request.courseId', 'format'],
+      ['request', 'required'],
+    ],
+  ],
+  [
+    'write',
+    { request: { kind: 'link-conversation', courseId, sessionId: '', main: true } },
+    [
+      ['request.sessionId', 'empty'],
+      ['request.role', 'required'],
+      ['request.main', 'unknown-value'],
+    ],
+  ],
+  [
+    'write',
+    { request: { kind: 'update', courseId, language: 'q' } },
+    [['request.language', 'format']],
+  ],
+  [
+    'write',
+    { request: { kind: 'update', courseId, language: 'en-abcde-abcde' } },
+    [['request.language', 'format']],
+  ],
+  [
+    'discard',
+    { request: { kind: 'more', courseId: 9 } },
+    [
+      ['request.kind', 'unknown-value'],
+      ['request.courseId', 'format'],
+    ],
+  ],
+]
+
+test.each(invalidRequests)('%s rejects %j without dispatch', (tool, input, issues) => {
+  const { dispatch, run } = invocation(tool, input)
+
+  expect(run).toThrow(invalidInput(issues))
+  expect(dispatch).not.toHaveBeenCalled()
+})
+
+const validRequests: readonly ValidRequest[] = [
+  ['read', { view: 'list' }],
+  [
+    'read',
+    { view: 'list', state: 'draft', sort: 'title', search: ` ${'📖'.repeat(200)} `, limit: 100 },
+  ],
+  ['read', { view: 'course', courseId, conversationsOffset: 0 }],
+  ['read', { view: 'more', cursor: 'opaque-page' }],
+  ['write', { kind: 'update', courseId, language: null, detail: null }],
+  ['write', { kind: 'update', courseId, language: 'i-klingon', title: ' Exact title ' }],
+  ['write', { kind: 'update', courseId, language: 'x-course' }],
+  ['write', { kind: 'update', courseId, language: 'sr-Latn-RS' }],
+  [
+    'write',
+    {
+      kind: 'update',
+      courseId,
+      title: '📖'.repeat(200),
+      description: {
+        about: '📖'.repeat(2_000),
+        outcomes: 'Read',
+        audience: 'Readers',
+        prerequisites: '  None  ',
+        learningFlow: 'Read and practice',
+      },
+      iconPath: 'images/cover.png',
+    },
+  ],
+  ['write', { kind: 'link-conversation', courseId, role: 'additional' }],
+  [
+    'write',
+    { kind: 'link-conversation', courseId, sessionId: 'conversation-fixture', role: 'main' },
+  ],
+  ['discard', { kind: 'course', courseId }],
+]
+
+test.each(validRequests)('%s forwards %j intact to its workflow', (tool, request) => {
+  const input = Object.freeze({ request: Object.freeze(request) })
+
+  const result = courseRequests[tool].execute(input, (validated) => validated)
+
+  expect(result).toStrictEqual(request)
+})
+
+test('advertises only the closed read branches and the scoped set of update fields', () => {
+  const reads = courseRequests.read.parameters.properties?.request
+  const writes = courseRequests.write.parameters.properties?.request
+  const discards = courseRequests.discard.parameters.properties?.request
+  const [readKeys, writeKeys] = [reads, writes].map((node) =>
+    typeof node === 'object'
+      ? node.oneOf?.map(
+          (branch) => typeof branch === 'object' && Object.keys(branch.properties ?? {}),
+        )
+      : undefined,
+  )
+
+  expect(courseRequests.read.parameters).toMatchObject({
+    type: 'object',
+    additionalProperties: false,
+    required: ['request'],
+  })
+  expect(readKeys).toEqual([
+    ['view', 'state', 'search', 'sort', 'offset', 'limit'],
+    ['view', 'courseId', 'moduleId', 'conversationsOffset'],
+    ['view', 'cursor'],
+  ])
+  expect(writeKeys).toEqual([
+    [
+      'kind',
+      'courseId',
+      'title',
+      'shortDescription',
+      'description',
+      'iconPath',
+      'language',
+      'detail',
+    ],
+    ['kind', 'courseId', 'sessionId', 'role'],
+  ])
+  expect(discards).toEqual({
+    additionalProperties: false,
+    properties: { kind: { const: 'course', type: 'string' }, courseId: { type: 'string' } },
+    required: ['kind', 'courseId'],
+    type: 'object',
+  })
+})

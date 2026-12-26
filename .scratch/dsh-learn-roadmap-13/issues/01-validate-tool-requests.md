@@ -21,10 +21,22 @@
 
 ## Acceptance criteria
 
-- [ ] One root `request`; only `list`, `course`, `more`, `update`, `link-conversation` and `course` discard share the scoped form with the correct discriminator and fields. Reject unknown variants and fields at the root and nested depths, including purported consent, decision or preview parameters.
-- [ ] Missing, surplus, wrong types and applicable value bounds are returned together as `dsh-learn/invalid-input` with independent exact path/reason/limit assertions. Dispatch never runs for invalid input; do not change Gateway behavior or accept destructive hints through coercion.
-- [ ] Draft/active rules requiring stored state are checked at the workflow boundary; decoder and services share the applicable semantic limits rather than let transport and store schemas drift.
+- [x] One root `request`; only `list`, `course`, `more`, `update`, `link-conversation` and `course` discard share the scoped form with the correct discriminator and fields. Reject unknown variants and fields at the root and nested depths, including purported consent, decision or preview parameters.
+- [x] Missing, surplus, wrong types and applicable value bounds are returned together as `dsh-learn/invalid-input` with independent exact path/reason/limit assertions. Dispatch never runs for invalid input; do not change Gateway behavior or accept destructive hints through coercion.
+- [x] Draft/active rules requiring stored state are checked at the workflow boundary; decoder and services share the applicable semantic limits rather than let transport and store schemas drift.
 
 ## Comments
 
-Plan only; no implementation started.
+2026-12-26 — Implementer self-check. All test names below refer to [course-tool-requests.test.ts](../../../tests/host/library/course-tool-requests.test.ts). No runtime registration or Gateway change.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| Spec D2/T2, tools lines 58–75: one closed root `request`, exact scoped `view`/`kind`, closed description; the native branch error is not the application diagnostic | [Request boundary](../../../packages/learn/src/host/library/tools/course-requests.ts) projects native wire shape and decodes raw input from the same closed DTO; 12 owns the SDK registration and carrier wrapper | `advertises only the closed read branches and the scoped set of update fields`; `%s rejects %j without dispatch` |
+| Spec D2/T2, Task test lines 151–155, conventions lines 99–143: collect missing, surplus and ill-typed paths with stable reasons and limits before dispatch, without coercion | `validationIssues`, `fieldIssue`, `execute`; typed `dsh-learn/invalid-input` details only, no raw values or storage handles. Gateway `rpc.ts` stays unchanged; tool line rendering is 02 | `aggregates wrong list filters without normalizing or dispatching invalid input`; `aggregates invalid update sections with other bad fields and makes no edit` |
+| Task contract lines 109–110 and tools lines 210–228, 391–397: list enums, trimmed search at 200 code points, nonnegative integer offsets, limit 1–100; explicit lowercase course/module IDs, opaque nonblank cursor | `list`, `course`, `more`, shared `courseSearch`; defaults, module membership and cursor lookup stay in their workflows | `%s rejects %j without dispatch`; `%s forwards %j intact to its workflow` |
+| Task contract line 111, tools lines 407–417 and common lines 1064–1076: at least one exact field, title 1–200, short description/detail 1–500, all five description sections 1–2,000, no silent trimming; BCP 47, omission distinct from null | `update`, `exactText` and shared code-point counting; [shared BCP 47 predicate](../../../packages/learn/src/shared/language-tag.ts) preserves current persisted syntax for integration reuse. Active-course null rejection and authorized icon file checks stay in 06 | `aggregates invalid update sections with other bad fields and makes no edit`; `%s rejects %j without dispatch`; `%s forwards %j intact to its workflow` |
+| Task contract lines 112–113, tools lines 418–424, 1048–1053: explicit link role, optional conversation identifier, only course ID on discard; no client-supplied consent, decision, preview or archive selection | `link`, `discard`, closed envelope; conversation scope, question and stored deletion authority stay in their workflow owners | `discards neither a course nor a conversation when the request includes forged consent`; `%s rejects %j without dispatch`; `%s forwards %j intact to its workflow` |
+
+12 receives `CourseRequest<'read' | 'write' | 'discard'>`, `courseRequests.{read,write,discard}.parameters` and `execute(raw, typedDispatch)`. Validate our advertised schema at the native wrapper using the public SDK; run typed diagnostics on raw arguments before the internal `defineTool` union gate can collapse them. No dependency or package declaration changes in 01. Integration will bind the existing storage language refinement to `isLanguageTag` after 03 merges; 01 does not edit the storage owner.
+
+Red/green and gate receipts are in `.local/task-runs/dsh-learn-roadmap-13/01/` with separate stdout, stderr and status. Tests cover our DTO and dispatch seam, not a dependency, native question, live model or running stand. The final exact-head aggregate check receipt is recorded locally after integration is merged into the ticket branch.
