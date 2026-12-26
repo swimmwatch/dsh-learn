@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -43,3 +43,5 @@ Implementation self-check (all cases in `tests/integration/library/sidebar-avail
 | Architecture: the sign is a named Host adapter, not library storage or model; the closed folder contract admits that file only. | `src/host/sidebar-availability.ts`; [folder map](../../../docs/ARCHITECTURE.md#folder-map-and-imports) | `product source files use the documented folders` in `tests/tooling/source-folders.test.ts` |
 
 Focused anchored run: 13 passed, including the native case, with Plugin Manager `0.3.0-rc.4` and no Client or Gateway activation. This verifies our read through a synthetic inventory, not the owner's configured instance or the visibility of a tab.
+
+- 2026-12-26 — Resolved with `114c963d036fba440c84e8dbe831afab81aa6d2d` and `02c113ad7da9ccf5ab3a30b691de7f806c0baedc`. Focused 13/13 (one real named inventory call); the final ticket `check` and `check:package` passed. The first full run failed on the closed source-folder check and a 5-second storage-generation test timeout; the exact file placement was documented and the timeouts were unchanged. Both review axes reported no finding for 02. See [Group 1 outcome](../map.md#group-1-outcome) for the actual activation smoke and integrated checks.

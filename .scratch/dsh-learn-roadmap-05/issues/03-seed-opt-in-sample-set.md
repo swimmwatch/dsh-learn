@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -38,3 +38,5 @@
 | The explicit update targets only the first sample, requires its known basis and confirmed readback, and is attempted at most once per activation, including refusal or disposal | Unchanged `createSampleChange` and `isChanged` in [publication](../../../tests/fixtures/sample-course/publication.ts) | `startup publishes each text-only course once and verifies both after the targeted change`; `a publication acknowledgement without exact changed readback does not confirm or retry`; `a change request cannot seed a missing sample or write after disposal` |
 | Disposable rules: no opt-in overlay at default start, disabled fixture after install by default, reject lasting and non-start opt-ins | [Stand arguments](../../../scripts/stand/sample-course.ts) and [fixture default](../../../tests/fixtures/sample-course/cordis.patch.yml) are unchanged | `only an opted-in disposable start installs the fixture and sets a launcher overlay before Web arguments`; [Task 60 fixture wiring evidence](../../dsh-learn-roadmap-60/issues/14-seed-disposable-course.md#comments) |
 | T4 and offline guide: use typed substitutes; leave sample data out of the product archive and no native retest, live stand, browser or model for this ticket | Changes are confined to [the fixture](../../../tests/fixtures/sample-course/index.ts), its [offline test](../../../tests/stand/sample-course-startup.test.ts) and documentation | Eight focused offline cases; [ticket 07](07-expose-native-library-operations.md) owns the Task 05 archive check; [Task 60 Groups 7–8](../../dsh-learn-roadmap-60/map.md#group-7-outcome) retain native and archive evidence |
+
+- 2026-12-26 — Resolved at `4ba6d64545efd2cc3e14ce620723427c611eaa07`. Focused offline 15/15; full `check` passed with 1,164 Node/Client tests, two skipped and 46 offline stand tests. Kept evidence of the original long temporary-path failure and the stale command-handoff double; the rerun used normal isolated OS temp and the double now serves both course IDs. Both review axes reported no finding for 03. No stand run with fixture data in this group; [Group 1 outcome](../map.md#group-1-outcome) contains integrated checks.

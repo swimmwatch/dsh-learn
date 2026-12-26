@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -45,3 +45,4 @@
 | D3/D5, Architecture `listCourses` example and Task 54 13/19: item projection is pure, accepts the diagnostic fact, never opens content or starts diagnosis; diagnostics storage belongs to ticket 05 | `projectCourseListItem`, `bindCourseListSnapshot`; the owning metadata reads do not access content tables | `uses supplied diagnostic wait without starting study or hiding the course`; `reads profile authority and preserves unreadable rows without loading step texts` (observes no `step_contents` or `course_files` table access) |
 
 - 2026-12-26 — Corrected the review findings: the snapshot injects Authoring's and Reading's synchronous authority reads instead of their storage contracts. The new duplicate-identity cases use a typed store substitute and failed before the fix. The existing native snapshot seam now observes table access on the successful summary path. Authored readback still owns its full-text behavior; Host wiring remains with the operation ticket.
+- 2026-12-26 — Resolved with implementation `5149e4da62f4f5853740f3e2b538651bf929003d` and correction `50835c1061d2ee7374f2f695d65423e6cb96dd34`. Initial focused tests 8/8; correction focused tests 35/35, including both COURSE-02 regressions red then green. The same Standards reviewer closed the storage-ownership major; the same Spec reviewer closed the duplicate-identity major and the no-content-read-test minor. No direct regression or unresolved finding. See [Group 1 outcome](../map.md#group-1-outcome) for integrated checks.
