@@ -184,7 +184,97 @@ test('the Learn bundle uses unique IDs in the shared Loader entry tree', () => {
   )
 })
 
-test('the archive keeps the SQLite route private and the disposable sample out', () => {
+// Failure changes the packed library surface in packages/learn/package.json or src/host/{rpc,types}.ts.
+function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
+  const mapPath = 'lib/typert.remote-client.d.ts.map'
+  const map = archive.get(mapPath)
+  assert.ok(map)
+  const { sources } = JSON.parse(map.toString('utf8')) as { sources: string[] }
+  assert.ok(sources.length > 0)
+  for (const source of sources) {
+    const target = new URL(source, `https://archive.invalid/${mapPath}`)
+    assert.ok(
+      archive.has(decodeURIComponent(target.pathname.slice(1))),
+      `Missing map source ${source}`,
+    )
+  }
+
+  const extracted = join(directory, 'dsh-learn')
+  for (const [path, bytes] of archive) {
+    const dest = new URL(path, pathToFileURL(`${extracted}${sep}`))
+    mkdirSync(new URL('.', dest), { recursive: true })
+    writeFileSync(dest, bytes)
+  }
+  symlinkSync(new URL('node_modules/', plugin), join(extracted, 'node_modules'), 'junction')
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
+    import assert from 'node:assert/strict'
+    import { TYPERT } from 'dsh-learn/typert'
+    import remote from 'dsh-learn/remote'
+    import { apply } from 'dsh-learn'
+    import 'dsh-learn/types'
+    const endpoints = ['dsh-learn/listCourses', 'dsh-learn/watchChanges']
+    assert.deepEqual(Object.keys(remote.methods).sort(), endpoints)
+    assert.deepEqual(TYPERT.invocations.map(({ namespace, method, mode }) => [namespace, method, mode]), [
+      ['dsh-learn', 'listCourses', undefined],
+      ['dsh-learn', 'watchChanges', 'stream'],
+    ])
+    assert.equal(typeof apply, 'function')
+  `,
+    ],
+    { cwd: extracted },
+  )
+
+  const probe = join(extracted, 'library-client.ts')
+  writeFileSync(
+    probe,
+    `
+    import 'dsh-learn/remote'
+    import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
+    import type { ChangeEvent, CourseListPage } from 'dsh-learn/types'
+    declare const remote: TypertClientRemote
+    async function read() {
+      const library = remote['dsh-learn']
+      const page = await library.listCourses({ section: 'completed', limit: 1 })
+      if (page.ok) page.value satisfies CourseListPage
+      else if (page.error.code === 'dsh-learn/storage-unavailable') {
+        page.error.details.reason satisfies 'route-missing' | 'not-open' | 'read-failed'
+      }
+      for await (const event of library.watchChanges({ after: null })) event satisfies ChangeEvent
+      // @ts-expect-error List uses a numeric limit.
+      await library.listCourses({ limit: '1' })
+      // @ts-expect-error A first stream must say after: null explicitly.
+      library.watchChanges({})
+      // @ts-expect-error The same-process authoring entry is not Remote.
+      library.publishCourseContent({})
+      // @ts-expect-error The same-process sign is not Remote.
+      library.readSidebarAvailability()
+    }
+  `,
+  )
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(import.meta.resolve('typescript/bin/tsc')),
+      '--ignoreConfig',
+      '--strict',
+      '--noEmit',
+      '--skipLibCheck',
+      '--target',
+      'ES2022',
+      '--module',
+      'NodeNext',
+      probe,
+    ],
+    { cwd: extracted },
+  )
+}
+
+test('the archive has usable library exports, keeps SQLite private and excludes the sample', () => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-learn-archive-'))
   try {
     const pnpm = process.env.npm_execpath
@@ -226,6 +316,7 @@ test('the archive keeps the SQLite route private and the disposable sample out',
     assert.ok(metadata)
     const { dependencies } = JSON.parse(metadata) as { dependencies: Record<string, string> }
     assert.equal(dependencies['@deepseek-ai/dsh-storage-sqlite'], '0.3.0-rc.4')
+    verifyPackedLibrary(archive, directory)
 
     const sampleMarkers = [
       'dsh-learn-sample-course-fixture',
@@ -405,6 +496,11 @@ test('the product declares its Host, public types, Web client and bundle metadat
     '.': { types: './lib/types/host/index.d.ts', default: './lib/index.js' },
     './client': './lib/client.js',
     './types': { types: './lib/types/host/types.d.ts', default: './lib/host-types.js' },
+    './typert': { types: './lib/typert.host.d.ts', default: './lib/typert.host.js' },
+    './remote': {
+      types: './lib/typert.remote-client.d.ts',
+      default: './lib/typert.remote-client.js',
+    },
     './locale/*.json': './locale/*.json',
     './icon': './icon.svg',
   })
@@ -416,6 +512,12 @@ test('the product declares its Host, public types, Web client and bundle metadat
     'lib/host-types.js',
     'lib/types/host/index.d.ts',
     'lib/types/host/types.d.ts',
+    'lib/typert.host.js',
+    'lib/typert.host.d.ts',
+    'lib/typert.remote-client.js',
+    'lib/typert.remote-client.d.ts',
+    'lib/typert.remote-client.d.ts.map',
+    'src/host/rpc.ts',
     'cordis.patch.yml',
     'locale/*.json',
     'icon.svg',

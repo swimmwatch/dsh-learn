@@ -88,7 +88,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 - **Screen:** put the component, hook, request state and locale keys in the owning client feature. Read the Task's screen states and [design handoff](../.scratch/design-remaining-2084/coding-agent-current/README.md) before introducing UI. Keep request identity in the hook and business rules on the Host.
 - **Skill or instruction:** put the content in the owning feature's `agent/` and use the registration from [Task 13](../.scratch/dsh-learn-roadmap/issues/13-agent-course-tools.md). Keep instructions short and reusable; shared business rules still live in feature workflows.
 
-The merged [Task 45 baseline](../.scratch/dsh-learn-roadmap/issues/45-package-rpc-storage.md#contract) (`0f49379`) registers one `dshLearn` service in namespace `dsh-learn`. Its product package has no `@Remote` methods or `./remote` and `./typert` exports. Follow the [native RPC build recipe](RPC-BUILD.md) and its fixture for generation and mount/dispose via native `ctx.remote.$mount` and Cordis injection.
+The merged [Task 45 baseline](../.scratch/dsh-learn-roadmap/issues/45-package-rpc-storage.md#contract) (`0f49379`) registered one `dshLearn` service in namespace `dsh-learn`. That service now exposes only `listCourses` and `watchChanges` through generated `./typert` and `./remote` exports. The [native RPC build recipe](RPC-BUILD.md) describes generation and native mount/dispose via `ctx.remote.$mount` and Cordis injection; Web mounting is a separate step.
 
 The same-process `ctx.dshLearn` methods `publishCourseContent` and `readAuthoredCourse` delegate to the current ready private store. Authoring follows the deciding course record's plan and composition pointers; Reading follows each selected composition's exact step revision and returns complete text. Missing courses, unpublished drafts, unavailable storage and broken references are distinct. This is authored readback, not a general course or lesson API.
 
@@ -96,11 +96,13 @@ The same-process `ctx.dshLearn.readSidebarAvailability()` does not need the stor
 
 The Host change stream is mounted before the private store is ready. `library/events/index.ts` retains only 1,000 invalidations for one mount; subscribers track positions, not their own event buffers. An overtaken subscriber cannot silently skip events: it must reopen with its last handled cursor, which receives the current baseline if history is no longer available. A new mount has a fresh epoch. Durable reads, not these events, recover the library. Authoring still notifies the existing in-process observers separately.
 
+`rpc.ts` checks the shared application request byte limit with `input-limits.ts` after native Gateway decoding and admission. It maps typed list and cursor outcomes once. Listing uses the same post-recovery readiness and store as authoring and supplies the public Authoring plan and Reading composition readers to the list snapshot. Watching uses the already mounted change stream even when listing cannot read.
+
 A build-only probe using that fixture and Typert `0.3.0-rc.4` added `echoExtra` to a second exported `TypertRemoteService` class. With either the original or a distinct namespace on the second class, the build succeeded and emitted both `echo` and `echoExtra` in the Host and Remote JavaScript, the generated Remote declaration and the client bundle. The single-class control emitted only `echo` of those two methods. This verifies generation, not runtime registration or dispatch. Keep the one-service baseline and delegate to feature modules; no second service is needed for this design.
 
 ## Worked example: `listCourses`
 
-[Task 05](../.scratch/dsh-learn-roadmap/issues/05-course-library.md) owns this slice. These signatures describe the proposed placement, not current exports, and do not replace the [`listCourses` contract](contracts/reading.md#listcourses).
+[Task 05](../.scratch/dsh-learn-roadmap/issues/05-course-library.md) owns this slice. The signatures show the responsibility split, including the planned Client wiring, and do not replace the [`listCourses` contract](contracts/reading.md#listcourses).
 
 | File | Interface and responsibility |
 | --- | --- |

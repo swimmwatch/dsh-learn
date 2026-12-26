@@ -95,15 +95,20 @@ function pageOffset(requested: number, total: number, limit: number) {
  * @param readSnapshot The repository's profile-local snapshot reader.
  * @returns The library's read workflow.
  */
-export function createLibraryService(readSnapshot: () => Promise<CourseListRead>) {
+export function createLibraryService(
+  readSnapshot: (signal?: AbortSignal) => Promise<CourseListRead>,
+) {
   return {
-    async listCourses(request: ListCoursesRequest): Promise<ListCoursesOutcome> {
+    async listCourses(
+      request: ListCoursesRequest,
+      signal?: AbortSignal,
+    ): Promise<ListCoursesOutcome> {
       const { offset: requestedOffset = FIRST_OFFSET, limit = DEFAULT_LIMIT, search = '' } = request
       const trimmedSearch = search.trim()
       const issues = validateBounds(requestedOffset, limit, trimmedSearch)
       if (issues.length > 0) return { kind: 'invalid-input', issues }
 
-      const snapshot = await readSnapshot()
+      const snapshot = await readSnapshot(signal)
       if (snapshot.kind === 'storage-unavailable') return snapshot
       const selected = orderCourses(
         selectCourses(snapshot.courses, request, trimmedSearch),

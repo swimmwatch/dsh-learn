@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import type { createCommitAuthoredCourse } from '../../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
-import * as host from '../../../packages/learn/src/host/index.ts'
+import type * as Host from '../../../packages/learn/src/host/index.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { initializeStoreState } from '../../../packages/learn/src/host/storage/store-state.ts'
 import { type Context, withNativeStore } from '../../integration/fixtures/native-store.ts'
@@ -110,6 +110,9 @@ export async function withCrashProfile(
 ) {
   await withNativeStore(database(home), async (facility, ctx) => {
     ctx.provide('profileContext', { home, name, dir: dirname(dirname(database(home))) })
+    // The child runs directly in Node; use the build that lowers the Host's Remote decorators.
+    const entry = new URL('../../../packages/learn/lib/index.js', import.meta.url).href
+    const host = (await import(entry)) as typeof Host
     const mount = ctx.plugin(host)
     try {
       await mount

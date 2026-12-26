@@ -2,6 +2,11 @@ export const STORE_READINESS = 'dshLearnStoreReadiness'
 const OPEN_WAIT_MS = 4000
 const LOCK_RETRY_MS = 5000
 type Result = 'ready' | 'not-open' | 'route-missing'
+type Unavailable = { kind: 'storage-unavailable'; reason: Exclude<Result, 'ready'> }
+const unavailable = (reason: Unavailable['reason']): Unavailable => ({
+  kind: 'storage-unavailable',
+  reason,
+})
 export class StoreReadiness {
   #state: Result | 'opening' = 'not-open'
   #waiters = new Set<(result: Result) => void>()
@@ -54,16 +59,20 @@ export class StoreReadiness {
   /**
    * @param getStore Look up the current private binding without retaining it.
    * @param use Dispatch to that binding while readiness and ownership still hold.
-   * @returns The delegated result, or undefined if the store is unavailable.
+   * @returns The delegated result or the readiness reason that prevented dispatch.
    */
   async useReady<Store, T>(
     getStore: () => Store | undefined,
     use: (store: Store) => Promise<T>,
-  ): Promise<T | undefined> {
-    if ((await this.wait()) !== 'ready') return
+  ): Promise<{ kind: 'ready'; value: T } | Unavailable> {
+    const state = await this.wait()
+    if (state !== 'ready') return unavailable(state)
     // Readiness and the route may have changed while the caller was suspended.
-    if (this.#state !== 'ready' || this.gateActive?.() !== true) return
+    if (this.gateActive?.() !== true) return unavailable('not-open')
+    if (this.#state !== 'ready')
+      return unavailable(this.#state === 'route-missing' ? 'route-missing' : 'not-open')
     const store = getStore()
-    if (store !== undefined) return use(store)
+    if (store === undefined) return unavailable('route-missing')
+    return { kind: 'ready', value: await use(store) }
   }
 }

@@ -41,7 +41,7 @@ To include the native Plugin Manager integration, set `DSH_LEARN_PLUGIN_MANAGER_
 | --- | --- |
 | `package.json`, `pnpm-workspace.yaml` | Root developer commands and workspace configuration |
 | `packages/learn/package.json` | Installable `dsh-learn` package manifest |
-| `packages/learn/src/host/index.ts` | Registers the Cordis service `dshLearn` with RPC namespace `dsh-learn`, without storage or Remote methods |
+| `packages/learn/src/host/index.ts` | Composes private profile storage and the native Cordis service `dshLearn` in the RPC namespace `dsh-learn` |
 | `packages/learn/src/host/input-limits.ts` | Application-side request and text limits |
 | `packages/learn/src/host/types.ts` | Public Host contract types and typed error details, exported as `dsh-learn/types` |
 | `packages/learn/src/client/index.ts` | Web client half: locale dictionaries and the Better Sidebar panel |
@@ -60,6 +60,8 @@ See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixtu
 ## Verified host interfaces
 
 The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
+
+The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses` and `watchChanges` operations. Listing reads the recovered private profile store; the change stream needs no store. The Web plugin does not mount the contribution yet.
 
 The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types, then on the stand.
 

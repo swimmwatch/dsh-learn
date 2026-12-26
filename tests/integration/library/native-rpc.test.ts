@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+import type { TypertGateway, TypertGatewayService } from '@deepseek-ai/dsh-api-gateway'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
+import type { PeerScope, RemoteResult, RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
+import { expect, test } from 'vitest'
+
+import manifest from '../../../packages/learn/package.json' with { type: 'json' }
+import type * as Host from '../../../packages/learn/src/host/index.ts'
+import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import type {
+  ChangeEvent,
+  CourseListPage,
+  ListCoursesRequest,
+  WatchChangesRequest,
+} from '../../../packages/learn/src/host/types.ts'
+import {
+  courseId,
+  initializeProfile,
+  publication,
+} from '../../fixtures/storage/course-crash-profile.ts'
+import { type Context, withNativeStore } from '../fixtures/native-store.ts'
+
+type Plugin = { default: (ctx: Context) => void }
+type ClientConnection = {
+  installConnection(
+    ctx: Context,
+    options: {
+      transport: {
+        fetch(input: string | URL, init: RequestInit): Promise<Response>
+        openStream: (
+          endpoint: string,
+          payload: unknown,
+          signal: AbortSignal,
+          uplink?: AsyncIterable<unknown>,
+        ) => AsyncIterable<unknown>
+      }
+    },
+  ): void
+}
+type HostConnection = {
+  browserPeer: PeerScope
+  createSharedFetchHandler(channel: '/api'): {
+    fetch(request: Request, peer: PeerScope): Promise<Response>
+  }
+}
+
+function matchesRelease(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    'name' in value &&
+    'version' in value &&
+    value.name === '@deepseek-ai/dsh' &&
+    value.version === manifest.engines.dsh
+  )
+}
+
+function nativeEntries() {
+  const dir = process.env.DSH_INSTALL_DIR
+  if (!dir) return
+  try {
+    const path = join(dir, 'package.json')
+    if (!matchesRelease(JSON.parse(readFileSync(path, 'utf8')))) return
+    const resolve = createRequire(path).resolve
+    return {
+      registry: resolve('@deepseek-ai/dsh-typert-registry'),
+      access: resolve('@deepseek-ai/dsh-api-remote-access'),
+      gateway: resolve('@deepseek-ai/dsh-api-gateway'),
+      remote: resolve('@deepseek-ai/dsh-api-gateway/client'),
+      host: resolve('@deepseek-ai/dsh-client-connection'),
+      client: resolve('@deepseek-ai/dsh-client-connection/client'),
+    }
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      ['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))
+    )
+      return
+    throw error
+  }
+}
+
+const entries = nativeEntries()
+const load = async <T>(path: string) => (await import(pathToFileURL(path).href)) as T
+const product = new URL('../../../packages/learn/', import.meta.url)
+
+// Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
+test(`the generated Client receives the real profile page and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
+  skip,
+}) => {
+  if (!entries) return skip()
+  const [
+    registry,
+    access,
+    gateway,
+    remote,
+    hostConnection,
+    connection,
+    host,
+    contribution,
+    generated,
+  ] = await Promise.all([
+    load<Plugin>(entries.registry),
+    load<Plugin>(entries.access),
+    load<{ default: typeof TypertGatewayService }>(entries.gateway),
+    load<{ apply(ctx: Context): void }>(entries.remote),
+    load<{ apply(ctx: Context): void }>(entries.host),
+    load<ClientConnection>(entries.client),
+    import(new URL(manifest.exports['.'].default, product).href) as Promise<typeof Host>,
+    import(new URL(manifest.exports['./typert'].default, product).href) as Promise<{
+      TYPERT: unknown
+    }>,
+    import(new URL(manifest.exports['./remote'].default, product).href) as Promise<{
+      default: Parameters<ClientRemote['$mount']>[0]
+    }>,
+  ])
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn native RPC ')))
+  const dir = join(home, 'profiles', 'test-profile')
+  try {
+    await initializeProfile(home)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      const owner = ctx.plugin(async (hostCtx) => {
+        await hostCtx.plugin(registry.default)
+        const typert = hostCtx.get('typert') as typeof hostCtx.typert & {
+          register(value: unknown): () => Promise<void>
+        }
+        hostCtx.effect(() => typert.register(contribution.TYPERT))
+        await hostCtx.plugin(hostConnection)
+        await hostCtx.plugin(access.default)
+        await hostCtx.plugin(gateway.default, {})
+        await hostCtx.plugin(host)
+      })
+      try {
+        await owner
+        const native = ctx.get('connection') as HostConnection
+        const gate = ctx.get('typertGateway') as TypertGateway
+        const peer = native.browserPeer
+        const shared = native.createSharedFetchHandler('/api')
+        const client = ctx.isolate('typert').isolate('connection')
+        const clientMount = client.plugin(async (clientCtx) => {
+          await clientCtx.plugin(registry.default)
+          await clientCtx.plugin((scope) => {
+            connection.installConnection(scope, {
+              transport: {
+                // These hooks connect the native Fetch and wire-stream endpoints in process.
+                fetch: (input, init) =>
+                  shared.fetch(new Request(new URL(input, 'http://localhost'), init), peer),
+                async *openStream(endpoint, payload, signal, uplink = (async function* () {})()) {
+                  yield* await gate.wireStream.open(endpoint, payload, uplink, peer, signal)
+                },
+              },
+            })
+          })
+          await clientCtx.plugin(remote)
+          const api = clientCtx.get('remote') as ClientRemote
+          const unmount = await api.$mount(generated.default)
+          clientCtx.effect(() => unmount)
+        })
+        try {
+          await clientMount
+          const rpc = client.get('remote.dsh-learn') as {
+            listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
+            watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
+          }
+          assert.ok(rpc)
+          const stream = rpc.watchChanges({ after: null })
+          try {
+            const events = stream[Symbol.asyncIterator]()
+            const opening = await events.next()
+            assert.ok(!opening.done && opening.value.topic === 'opened')
+            const { epoch } = opening.value.cursor
+            expect(epoch).not.toBe('')
+            expect(opening.value).toStrictEqual({
+              topic: 'opened',
+              cursor: { epoch, sequence: 0 },
+              resumed: false,
+            })
+            const learner = ctx.get('dshLearn') as DshLearnService
+            const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+            await expect(readiness.wait()).resolves.toBe('ready')
+            await expect(
+              learner.publishCourseContent(publication('Native geometry', 'Triangle', 0)),
+            ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+            await expect(events.next()).resolves.toEqual({
+              done: false,
+              value: {
+                topic: 'library',
+                cursor: { epoch, sequence: 1 },
+              },
+            })
+            await expect(rpc.listCourses({ search: 'geometry' })).resolves.toEqual({
+              ok: true,
+              value: {
+                items: [
+                  {
+                    courseId,
+                    title: 'Native geometry',
+                    shortDescription: null,
+                    icon: null,
+                    section: 'in-progress',
+                    metrics: {
+                      score: 0,
+                      maxScore: 1,
+                      preparedMaxScore: 1,
+                      passThreshold: 1,
+                      progressPercent: 0,
+                      passed: false,
+                      thresholdReachable: true,
+                    },
+                    counts: {
+                      modules: 1,
+                      preparedModules: 1,
+                      preparedLessons: 1,
+                      preparedSteps: 1,
+                    },
+                    canContinue: true,
+                    awaitingDiagnostic: false,
+                    currentLesson: null,
+                    lastActivityAt: null,
+                    createdAt: '2026-01-02T03:04:05.000Z',
+                  },
+                ],
+                total: 1,
+                offset: 0,
+                limit: 5,
+                hasMore: false,
+                unreadable: [],
+              },
+            })
+          } finally {
+            stream.dispose()
+          }
+        } finally {
+          await clientMount.dispose()
+        }
+      } finally {
+        await owner.dispose()
+      }
+    })
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})

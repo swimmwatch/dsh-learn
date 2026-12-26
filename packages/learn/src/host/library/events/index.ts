@@ -1,50 +1,14 @@
 import { randomUUID } from 'node:crypto'
 
-import type { CourseId, ModuleId, ValidationIssue } from '../../types.ts'
+import type { ChangeCursor, ChangeEvent, Invalidation, ValidationIssue } from '../../types.ts'
+
+export type { ChangeCursor, ChangeEvent, Invalidation } from '../../types.ts'
 
 const REPLAY_LIMIT = 1_000
 
 export const LIBRARY_CHANGES = 'dshLearnLibraryChanges'
 
-export interface ChangeCursor {
-  readonly epoch: string
-  readonly sequence: number
-}
-
-type ModuleCaption =
-  'not-prepared' | 'preparing' | 'preparation-stopped' | 'preparation-failed' | 'none'
-type SubmissionStatus = 'rejected' | 'accepted' | 'checking' | 'graded' | 'failed' | 'stopped'
-type TrialRunState =
-  | 'running'
-  | 'finished'
-  | 'compile-error'
-  | 'runtime-error'
-  | 'time-limit'
-  | 'memory-limit'
-  | 'not-started'
-
-export type Invalidation =
-  | { topic: 'library' }
-  | { topic: 'course'; courseId: CourseId; changeNumber: number }
-  | { topic: 'course-removed'; courseId: CourseId }
-  | { topic: 'lessons-opened'; courseId: CourseId }
-  | { topic: 'preparation'; courseId: CourseId; moduleId: ModuleId; caption: ModuleCaption }
-  | { topic: 'progress'; courseId: CourseId; stepId: string }
-  | {
-      topic: 'submission'
-      courseId: CourseId
-      stepId: string
-      submissionId: string
-      status: SubmissionStatus
-    }
-  | { topic: 'draft'; courseId: CourseId; stepId: string; revision: number }
-  | { topic: 'trial-run'; courseId: CourseId; stepId: string; runId: string; state: TrialRunState }
-  | { topic: 'preferences' }
-  | { topic: 'practice' }
-  | { topic: 'sources'; courseId: CourseId }
-type ReplayEvent = Readonly<Invalidation & { cursor: ChangeCursor }>
-export type ChangeEvent =
-  ReplayEvent | Readonly<{ topic: 'opened'; cursor: ChangeCursor; resumed: boolean }>
+type ReplayEvent = Exclude<ChangeEvent, { topic: 'opened' }>
 
 export class InvalidChangeCursor extends Error {
   readonly issues: ValidationIssue[]

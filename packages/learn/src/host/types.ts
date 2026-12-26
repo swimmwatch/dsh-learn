@@ -61,6 +61,51 @@ export interface CourseListPage {
   unreadable: { courseId: CourseId; title: string | null; problem: 'damaged' | 'newer-version' }[]
 }
 
+export interface ChangeCursor {
+  readonly epoch: string
+  readonly sequence: number
+}
+
+export interface WatchChangesRequest {
+  after: ChangeCursor | null
+}
+
+type ModuleCaption =
+  'not-prepared' | 'preparing' | 'preparation-stopped' | 'preparation-failed' | 'none'
+type SubmissionStatus = 'rejected' | 'accepted' | 'checking' | 'graded' | 'failed' | 'stopped'
+type TrialRunState =
+  | 'running'
+  | 'finished'
+  | 'compile-error'
+  | 'runtime-error'
+  | 'time-limit'
+  | 'memory-limit'
+  | 'not-started'
+
+export type Invalidation =
+  | { topic: 'library' }
+  | { topic: 'course'; courseId: CourseId; changeNumber: number }
+  | { topic: 'course-removed'; courseId: CourseId }
+  | { topic: 'lessons-opened'; courseId: CourseId }
+  | { topic: 'preparation'; courseId: CourseId; moduleId: ModuleId; caption: ModuleCaption }
+  | { topic: 'progress'; courseId: CourseId; stepId: string }
+  | {
+      topic: 'submission'
+      courseId: CourseId
+      stepId: string
+      submissionId: string
+      status: SubmissionStatus
+    }
+  | { topic: 'draft'; courseId: CourseId; stepId: string; revision: number }
+  | { topic: 'trial-run'; courseId: CourseId; stepId: string; runId: string; state: TrialRunState }
+  | { topic: 'preferences' }
+  | { topic: 'practice' }
+  | { topic: 'sources'; courseId: CourseId }
+
+export type ChangeEvent =
+  | Readonly<Invalidation & { cursor: ChangeCursor }>
+  | Readonly<{ topic: 'opened'; cursor: ChangeCursor; resumed: boolean }>
+
 export type ValidationReason =
   | 'required'
   | 'empty'
@@ -78,6 +123,8 @@ export interface ValidationIssue {
   reason: ValidationReason
   limit: number | null
 }
+
+export type StorageUnavailableReason = 'route-missing' | 'not-open' | 'read-failed'
 
 export type EntityKind =
   | 'course'
@@ -123,7 +170,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       id: string
       reason: 'missing' | 'altered' | 'unreadable' | 'erased' | 'record-damaged' | 'record-newer'
     }
-    'dsh-learn/storage-unavailable': { reason: 'route-missing' | 'not-open' | 'read-failed' }
+    'dsh-learn/storage-unavailable': { reason: StorageUnavailableReason }
     'dsh-learn/write-failed': { reason: 'disk-full' | 'backend-error' }
   }
 }

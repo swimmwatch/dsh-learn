@@ -1,11 +1,21 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 
-import { type AuthoredCoursePort, bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
+import {
+  type AuthoredCoursePort,
+  bindCourseChanges,
+  bindPlanVersions,
+  readPlanVersion,
+} from './authoring/index.ts'
 import { publishCourseContent } from './authoring/service/publish-course-content.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
-import { bindCourseRecords, bindDiagnosticRecords } from './library/index.ts'
-import { bindReadingCourseRecords, createReading } from './reading/index.ts'
+import {
+  bindCourseListSnapshot,
+  bindCourseRecords,
+  bindDiagnosticRecords,
+  createLibraryService,
+} from './library/index.ts'
+import { bindReadingCourseRecords, createReading, readModuleComposition } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
@@ -15,6 +25,9 @@ import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
+type ReadyStore = AuthoredCoursePort & {
+  readCourseListSnapshot: ReturnType<typeof bindCourseListSnapshot>
+}
 export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
@@ -35,6 +48,13 @@ const assembleStore =
       steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
+        const readCourseListSnapshot = bindCourseListSnapshot(
+          store,
+          (detail) => {
+            logger.warn('Private store %o', detail)
+          },
+          { plan: readPlanVersion, composition: readModuleComposition },
+        )
         const available = () => !queue.signal.aborted
         const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
         const publish = publishCourseContent(
@@ -53,7 +73,8 @@ const assembleStore =
           publishCourseContent: publish,
           // Keep the lock through complete-text reads, including during shutdown.
           readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
-        } satisfies AuthoredCoursePort)
+          readCourseListSnapshot,
+        } satisfies ReadyStore)
       },
     }
   }
@@ -62,12 +83,24 @@ const assembleStore =
 export async function apply(ctx: Context): Promise<void> {
   const readiness = new StoreReadiness()
   const changes = new LibraryChanges()
+  const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
+    readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
+  const library = createLibraryService(async (signal) => {
+    const snapshot = await useStore((store) => {
+      signal?.throwIfAborted()
+      return store.readCourseListSnapshot()
+    })
+    return snapshot.kind === 'ready' ? snapshot.value : snapshot
+  })
   ctx.plugin(DshLearnService, {
-    namespace: name,
+    changes,
+    library,
     readSidebarAvailability: () =>
       readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
-    useStore: (use) =>
-      readiness.useReady(() => ctx.get(STORE_OPEN) as AuthoredCoursePort | undefined, use),
+    useStore: async (use) => {
+      const result = await useStore(use)
+      return result.kind === 'ready' ? result.value : undefined
+    },
   })
   ctx.provide(LIBRARY_CHANGES, changes)
   ctx.provide(STORE_READINESS, readiness)

@@ -1,4 +1,4 @@
-export type { Invalidation } from './events/index.ts'
+export { type Invalidation, InvalidChangeCursor, type LibraryChanges } from './events/index.ts'
 export { type CourseListFacts, projectCourseListItem, sectionFor } from './model.ts'
 export { createLibraryService } from './service.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'

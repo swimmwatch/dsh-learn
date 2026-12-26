@@ -1,4 +1,4 @@
-import type { LibrarySection } from '../types.ts'
+import type { LibrarySection, StorageUnavailableReason } from '../types.ts'
 
 export interface CourseModuleFacts {
   maxPoints: number
@@ -43,7 +43,7 @@ export type CourseListRead =
       courses: readonly CourseListFacts[]
       unreadable: readonly UnreadableCourse[]
     }
-  | { kind: 'storage-unavailable'; reason: 'not-open' | 'read-failed' }
+  | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
 
 /**
  * @param course Readable course facts before evaluating the recipient diagnostic wait.
