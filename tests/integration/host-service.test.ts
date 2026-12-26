@@ -31,12 +31,20 @@ import * as domain from '@deepseek-ai/dsh-storage-domain'
 import type { TypertClientContextAdapter } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
+import {
+  bindCourseChanges,
+  bindPlanVersions,
+} from '../../packages/learn/src/host/authoring/index.ts'
 import type { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
+import { bindCourseRecords } from '../../packages/learn/src/host/library/index.ts'
+import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
+import { bindCourseLeftovers } from '../../packages/learn/src/host/reading/storage/bind-course-leftovers.ts'
 import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
 import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { bindCourseFilePlacement } from '../../packages/learn/src/host/storage/course-file-placement.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
@@ -50,6 +58,8 @@ import {
 import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import type { CourseChangeEligibility } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 vi.mock('node:crypto', { spy: true })
@@ -571,6 +581,14 @@ async function expectReopenedPublication(store: OpenStore, path: string) {
   ).toBe(authoredRequest.text)
 }
 
+async function prepareTemporaryLeftover(databasePath: string, leftovers?: boolean) {
+  if (!leftovers) return () => Promise.resolve()
+  const temporary = join(dirname(databasePath), 'course-files', courseId, `${randomUUID()}.tmp`)
+  await mkdir(dirname(temporary), { recursive: true })
+  await writeFile(temporary, 'partial bytes')
+  return () => vi.waitFor(() => expect(readdir(dirname(temporary))).resolves.toEqual([]))
+}
+
 test.each<{
   built: boolean
   incompatible: boolean
@@ -578,6 +596,7 @@ test.each<{
   stamp?: StampFixture
   numbered?: 'confirmed' | 'refused'
   publication?: 'drain' | 'observe'
+  leftovers?: boolean
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -597,15 +616,17 @@ test.each<{
   { built: false, incompatible: false, numbered: 'confirmed', stop: 'recovery' },
   { built: true, incompatible: false, numbered: 'confirmed', publication: 'drain' },
   { built: true, incompatible: false, numbered: 'confirmed', publication: 'observe' },
+  { built: false, incompatible: false, numbered: 'confirmed', leftovers: true },
 ])(
-  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication)',
-  async ({ built, incompatible, stop, stamp, numbered, publication }) => {
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication, leftovers: $leftovers)',
+  async ({ built, incompatible, stop, stamp, numbered, publication, leftovers }) => {
     const { Context, host } = await loadHost()
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
     const path = await profile(ctx, home, 'reading')
     const interruptedKey = `${courseId}/1`
     const otherKey = `${otherCourse}/1`
+    const expectLeftovers = await prepareTemporaryLeftover(path, leftovers)
     if (numbered) {
       await withNativeStore(path, async (facility) => {
         const store = await facility.open(nativeDomain)
@@ -729,6 +750,7 @@ test.each<{
           expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
           expect(reading.canChangeCourse(courseId)).toBe(numbered === 'confirmed')
           expect(reading.canChangeCourse(otherCourse)).toBe(true)
+          await expectLeftovers()
         } else await exerciseReading(ctx, openedTables, built, stamp)
       }
       await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication)
@@ -959,6 +981,115 @@ async function withLockedCourseFiles(
     await rm(home, { recursive: true, force: true })
   }
 }
+
+test('startup checks captured temporary files against live native references and placement', () =>
+  withLockedCourseFiles((directory, _home, databasePath) =>
+    withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const queue = new CourseWriteQueue()
+      try {
+        await initializeStoreState(
+          store.table('store_state'),
+          {
+            updatedAt: value.openedAt,
+            pluginVersion: '1',
+          },
+          true,
+        )
+        await seedCourse(store, courseId)
+        const root = join(directory.path, 'course-files')
+        const coursePath = join(root, courseId)
+        await mkdir(coursePath, { recursive: true })
+        await mkdir(join(root, 'unmanaged'))
+        await mkdir(join(root, otherCourse))
+        const [safe, inUse, edited, replaced, vanished, saved, linked, directoryName, late, other] =
+          [
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+            randomUUID(),
+          ] as const
+        const temp = (id: string) => join(coursePath, `${id}.tmp`)
+        for (const id of [safe, inUse, edited, replaced, vanished, saved, linked]) {
+          await writeFile(temp(id), 'partial bytes')
+        }
+        await mkdir(temp(directoryName))
+        await writeFile(join(coursePath, 'manual.txt'), 'unmanaged')
+        await writeFile(join(coursePath, 'manual.tmp'), 'not a generated file')
+        await writeFile(join(coursePath, `${other}.blob`), 'finalized without proof')
+        const final = join(coursePath, `${linked}.blob`)
+        await link(temp(linked), final)
+        const poisoned = { collision: randomUUID(), mismatch: randomUUID(), foreign: randomUUID() }
+        for (const id of Object.values(poisoned)) await writeFile(temp(id), 'retain')
+        for (const id of [poisoned.collision, poisoned.mismatch]) {
+          await writeFile(join(coursePath, `${id}.blob`), 'different inode')
+        }
+        await link(temp(poisoned.mismatch), join(coursePath, 'manual-link'))
+        await link(temp(poisoned.foreign), join(coursePath, 'another-manual-link'))
+
+        const records = store.table('set_aside_records')
+        const reference = (fileId: string, key: string) => ({
+          ...preserved,
+          data: { ...preserved.data, setAsideId: key, raw: { fileId } },
+        })
+        const savedRow = reference(saved, courseId)
+        await records.put(courseId, savedRow)
+        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
+          bindCourseRecords(store, report),
+          bindPlanVersions(store, report),
+          ...bindReadingCourseRecords(store, report),
+          bindCourseChanges(store, report),
+        ])
+        const ready = await prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
+        expect(records.get(courseId)).toEqual(savedRow)
+        expect(records.get(stepId)).toBeUndefined()
+
+        const liveRow = reference(inUse, stepId)
+        const entered = Promise.withResolvers<undefined>()
+        const resume = Promise.withResolvers<undefined>()
+        const write = queue.within(courseId, async () => {
+          entered.resolve(undefined)
+          await resume.promise
+          await records.put(stepId, liveRow)
+          await writeFile(temp(late), 'staged after capture')
+          await writeFile(temp(edited), 'updated after capture')
+          await rename(temp(replaced), temp(other))
+          await writeFile(temp(replaced), 'new inode at captured path')
+          await rm(temp(vanished))
+        })
+        await entered.promise
+        const removal = ready.removeLeftovers?.()
+        resume.resolve(undefined)
+        await Promise.all([write, removal])
+
+        await expect(readdir(coursePath)).resolves.not.toContain(`${safe}.tmp`)
+        for (const id of [inUse, edited, replaced, saved, directoryName, late, other]) {
+          await expect(readdir(coursePath)).resolves.toContain(`${id}.tmp`)
+        }
+        await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.tmp`)
+        await expect(readdir(coursePath)).resolves.not.toContain(`${linked}.blob`)
+        await expect(readFile(join(coursePath, `${other}.blob`), 'utf8')).resolves.toBe(
+          'finalized without proof',
+        )
+        expect(records.get(courseId)).toEqual(savedRow)
+        expect(records.get(stepId)).toEqual(liveRow)
+        expect(store.table('course_files').get(`${courseId}/${safe}`)).toBeUndefined()
+        for (const id of Object.values(poisoned)) {
+          await expect(readFile(temp(id), 'utf8')).resolves.toBe('retain')
+        }
+      } finally {
+        await queue.dispose()
+        await store.close()
+      }
+    }),
+  ))
 
 test('stages complete measured course bytes without trusting the display path or storing a row', () =>
   withLockedCourseFiles(async (directory, home, databasePath) => {

@@ -14,6 +14,10 @@ export const ROOT_NAME = 'course-files'
 const TEMPORARY_SUFFIX = '.tmp'
 const FINAL_SUFFIX = '.blob'
 export const finalCourseFileName = (fileId: string) => `${fileId}${FINAL_SUFFIX}`
+export const temporaryCourseFileId = (name: string) =>
+  name.endsWith(TEMPORARY_SUFFIX)
+    ? recordId.safeParse(name.slice(0, -TEMPORARY_SUFFIX.length)).data
+    : undefined
 export const COURSE_FILE_PLACEMENTS = [
   `${ROOT_NAME}/<course-id>/<file-id>${TEMPORARY_SUFFIX}`,
   `${ROOT_NAME}/<course-id>/<file-id>${FINAL_SUFFIX}`,

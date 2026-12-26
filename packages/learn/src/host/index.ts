@@ -6,6 +6,7 @@ import { publishCourseContent } from './authoring/service/publish-course-content
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
+import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
@@ -32,7 +33,7 @@ const assembleStore =
     ]
     const authored = bindAuthoredPublication(store, generation, directory, snapshots)
     return {
-      steps: authored.steps,
+      steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
         const { admission, commit } = authored.ready(eligibility, () => !queue.signal.aborted)

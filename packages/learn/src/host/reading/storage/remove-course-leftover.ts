@@ -10,7 +10,9 @@ import { writeConfirmed } from '../../storage/store-write-errors.ts'
 import { courseFileKey } from './course-file-record.ts'
 import { matchesCourseFileMetadata } from './course-file-repository.ts'
 
-type Candidate = { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
+type Candidate =
+  | { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
+  | { file: { courseId: string; fileId: string }; metadata: undefined; remove(): void }
 type RemovalProof = LeftoverProof & {
   provenance(candidate: Readonly<Candidate>): 'interrupted' | 'temporary' | undefined
 }
@@ -29,14 +31,13 @@ export async function removeCourseLeftover<T extends string>(
   proof: RemovalProof,
 ) {
   const { file, metadata } = candidate
-  const captured = { file, metadata }
   const { courseId, fileId } = file
   const key = courseFileKey(courseId, fileId)
   const check = () => {
     const blocked = courseFileCleanupBlock(inventory, { key, fileId, metadata }, proof)
     if (blocked) return blocked
     try {
-      const origin = proof.provenance(captured)
+      const origin = proof.provenance(candidate)
       return origin === 'interrupted' || (origin === 'temporary' && metadata === undefined)
         ? undefined
         : 'insufficient-inventory'
@@ -46,11 +47,15 @@ export async function removeCourseLeftover<T extends string>(
   }
   const blocked = check()
   if (blocked) return blocked
-  if (!matchesCourseFileMetadata(key, metadata, file)) return 'insufficient-inventory'
+  if ('remove' in candidate) {
+    candidate.remove()
+    return 'removed'
+  }
+  if (!matchesCourseFileMetadata(key, metadata, candidate.file)) return 'insufficient-inventory'
   // Missing or damaged content does not authorize metadata deletion.
-  await readCourseFile(directory, courseId, file)
+  await readCourseFile(directory, courseId, candidate.file)
   let refusal: ReturnType<typeof check>
-  const removed = removeCourseFile(directory, courseId, file, () => {
+  const removed = removeCourseFile(directory, courseId, candidate.file, () => {
     refusal = check()
     return refusal === undefined
   })
