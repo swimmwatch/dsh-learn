@@ -165,3 +165,16 @@ The store, its lock, the envelope and the tables belong to [Store courses safely
 ## Comments
 
 - 2026-12-26 — Claimed in `dsh-learn-roadmap-60` on `task-dsh-learn-roadmap-60`.
+
+## Product check — step 6
+
+- 2026-12-26 (UTC) — The first fresh, no-model Linux disposable launch on free port `43180` at `109570e1411cd355cca2b7b6c68c3e8e810598ca` failed (exit 1): the stand put the launcher `--patch` flag after a Web flag, so the app rejected it. The exact correction `029d5e665c820c9d5f9f863e364ac17ac5f863bf` keeps the opt-in overlay in the launcher prefix and distinguishes exact initial and changed fixture readback. Its full check passed 623 node/client + 42 offline, 923/923 branches. The failed trace remains separate.
+- Opt-in start, orderly stop, same-profile reopen and final stop passed (exit 0). Expected readiness `HTTP 401` was observed on both starts. The installed package matched the built archive (`dsh-learn-94fc3d4553e6.tgz`, SHA-256 `94fc3d4553e67a9a5bbf212ab5ca5cc612ffaec326adb31d98229cde02baf831`); the archive was identical after reopening. Reused the 11/11 existing archive tests for fixture exclusion. The stand is stopped; no stand process remains. No lasting or working installation was touched.
+- The fixture's verified readback was `initial` on start: one unprepared module, two prepared modules, exact complete inline and file-backed text. The opt-in Playwright step sent one `change-sample` while the panel was open and checked an allowed exact changed-state confirmation plus continued panel visibility. The specific response branch was not retained separately; no retry was sent. After ordinary reopen the exact fixture readback was `changed`, with the changed short text and the full long text preserved.
+- The repository Playwright check passed in light and dark with separate browser state, no axe violations or incomplete checks, and no uncaught page errors. The panel is a placeholder, not a way to inspect the sample. No new UI/design states or focusable course control apply. No live stop during change or power-loss test was run: reuse ticket 13's existing application evidence before the deciding record and after its ACK. No three-OS CI or milestone acceptance is claimed here.
+- Evidence: `.local/task-runs/dsh-learn-roadmap-60/step6-product/` (`start`, `corrected-start`, `reopen`, `final-stop`, their exit and safe logs); `.local/task-runs/dsh-learn-roadmap-60/step6-browser/` (`stdout-live.txt`, `stderr-live.txt`, `exit-code-live.txt`); panel-only Playwright evidence under `.local/stand/evidence/playwright-kCa8nZ/`. No credentials or login addresses recorded here. Task remains `claimed`; coordinator verification precedes PR/merge.
+
+### What the owner can try
+
+- On the disposable stand, start with `--with-sample-course`, open the Learn panel, then run `pnpm run stand change-sample` once; check exact `initial`/`changed` fixture readback on startup/reopen, not the placeholder panel.
+- Course library UI comes in Task 05. The fixture is excluded from the delivered package; the lasting library remains empty until milestone 3.
