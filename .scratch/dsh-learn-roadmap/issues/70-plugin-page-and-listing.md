@@ -28,7 +28,8 @@ A person who finds DSH Learn in DSH or in DSH Market sees what it does, what it 
 
 ## Scope
 
-- **Package fields:** `description`, `license` with its file, `author`, `repository` with the folder of the package, `homepage`, `bugs`, `keywords`, and the supported range in `engines.dsh`.
+- **Licence: Apache 2.0** (owner, 2026-12-26), for the whole product, texts and pictures included: `"license": "Apache-2.0"` and the unchanged text of the licence as `LICENSE` in the repository and in the archive. A `NOTICE` file only if an included part demands one. The parts under other licences are downloaded separately and named by Task 37.
+- **Package fields:** `description`, `author`, `repository` with the folder of the package, `homepage`, `bugs`, `keywords`, and the supported range in `engines.dsh`.
 - **Dependencies for a stranger's profile:** decide with a clean installation whether `@deepseek-ai/dsh-storage-sqlite` can become a peer dependency, as the catalogue recommends, or stays bundled with the reason written down. No dependency may need a build script.
 - **Texts in English and Russian:** `meta.title` and `meta.description`, and a package README for users in English with a Russian version: what it does, requirements, installation, first course, data, removal, help.
 - **Pictures:** the icon checked in light and dark, one detail image of 640 × 300, a square raster icon for the catalogue, and 3–6 screenshots of the real panel with the sample course, listed in `screenshots.json`. No personal course, name or address is in a picture.
@@ -36,11 +37,10 @@ A person who finds DSH Learn in DSH or in DSH Market sees what it does, what it 
 - **`docs/RELEASE.md`:** the steps of the owner in order, each with its check: version and changelog, public repository and its topic, npm, waiting until a clean profile installs it, the entry in the catalogue, an update and a withdrawal.
 - The rules of the catalogue are read again at the start; the research note is corrected where they changed.
 
-**Decisions of the owner,** asked in the invitation of [acceptance 5](68-accept-code-large.md). Until he answers, this Task prepares everything else and names what is missing. Dot does not take the recommendation by itself: the first two disclose something for good.
+**Decisions of the owner,** asked in the invitation of [acceptance 5](68-accept-code-large.md). Until he answers, this Task prepares everything else and names what is missing. Dot does not take a recommendation by itself: what is public once stays public.
 
 | Question | Recommendation | Why |
 | --- | --- | --- |
-| Which licence? | MIT | The one of Better Sidebar and of DSH Market. The parts under other licences are downloaded separately and named by Task 37 |
 | Which repository becomes public? | A new one that holds only the product, filled at each release | This one tracks the address of a private host, home paths and research notes, also in its history. DSH Market lists public repositories only |
 | Which channel? | npm | DSH's own Discover list holds npm packages only, and nothing is built at the user |
 
