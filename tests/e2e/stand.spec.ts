@@ -353,10 +353,27 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
 test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
   const product = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const otherWorkspace = 'library-second-chat'
+  const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
+  const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
+  const skin = page.locator('body[data-dsh-claude-style]')
   await test.step('Sign in to the disposable stand', () => signIn(page, false))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
     await clickIfVisible(page, 'Close')
+    if (product) {
+      await test.step('Establish the disabled theme baseline', async () => {
+        await plugins.click()
+        await expect(toggle).toBeEnabled()
+        if (await toggle.isChecked()) await toggle.click()
+        await expect(toggle).not.toBeChecked()
+        await expect(skin).toHaveCount(0)
+        // The sidebar brand shares this accessible name; use the labeled action instead.
+        await page
+          .getByRole('button', { name: 'New session', exact: true })
+          .getByText('New Session', { exact: true })
+          .click()
+      })
+    }
     await addWorkspace(page, join(stand, 'workspace'), 'workspace')
     await clickIfVisible(page, 'Close')
     await openLibrary(page)
@@ -371,14 +388,11 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
     restoreChat = await checkSampleLibrary(page, info, otherWorkspace)
   }
   await page.addScriptTag({ content: axe.source })
-  const skin = page.locator('body[data-dsh-claude-style]')
   await expect(skin).toHaveCount(0)
   await checkLibraryAppearance(panel, info, 'base', product)
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
-      const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
-      const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
       const returnToChat = async () => {
         await selectOriginalChat()
         await openLibrary(page)
@@ -396,6 +410,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
       } finally {
         if (!(await toggle.isVisible())) await plugins.click()
         if (await toggle.isChecked()) await toggle.click()
+        await expect(toggle).not.toBeChecked()
         await expect(skin).toHaveCount(0)
       }
     })
