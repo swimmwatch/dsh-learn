@@ -5,10 +5,12 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { createAuthoredStepContent } from '../../packages/learn/src/host/reading/storage/authored-step-content.ts'
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { createReadingWriter } from '../../packages/learn/src/host/reading/storage/course-writer.ts'
 import { parseStepContentRecord } from '../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { createStoredText } from '../../packages/learn/src/host/reading/storage/stored-text.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import {
   nativeDomain,
   type openNativeDomain,
@@ -35,13 +37,15 @@ async function withText<T>(
   exercise: (
     text: ReturnType<typeof createStoredText>,
     store: Awaited<ReturnType<typeof openNativeDomain>>,
+    author: ReturnType<typeof createAuthoredStepContent>,
+    context: Parameters<Parameters<typeof withNativeStore>[1]>[1],
   ) => Promise<T>,
   generation: Parameters<typeof createReadingWriter>[1] = { kind: 'current' },
 ) {
   let opening: Promise<void> | undefined
   let result: { value: T } | undefined
   const contended = await acquireProfileStore(profile, (path, _, release, directory) => {
-    opening = withNativeStore(path, async (facility) => {
+    opening = withNativeStore(path, async (facility, context) => {
       const store = await facility.open(nativeDomain)
       try {
         const { writer } = createReadingWriter(
@@ -50,7 +54,9 @@ async function withText<T>(
           () => {},
           (report) => bindReadingCourseRecords(store, report),
         )
-        result = { value: await exercise(createStoredText(directory, writer), store) }
+        const text = createStoredText(directory, writer)
+        const author = createAuthoredStepContent(writer, text)
+        result = { value: await exercise(text, store, author, context) }
       } finally {
         await store.close()
       }
@@ -218,3 +224,152 @@ test.for([true, false])(
     })
   },
 )
+
+test('prepares immutable authored step content after confirming its owned full text', async ({
+  onTestFinished,
+}) => {
+  const profile = await temporaryProfile(onTestFinished)
+  const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+  const owner = `${courseId}/${stepId}`
+  const occupiedKey = `${owner}/4/2`
+  const independentKey = `${courseId}/${courseId}/20/0`
+  const input = { courseId, stepId, createdAt: '2026-12-24T10:15:30.001Z' }
+  await withText(profile, async (text, store, author, context) => {
+    await store.table('step_contents').put(occupiedKey, null)
+    await store.table('step_contents').put(independentKey, null)
+    const confirmations: string[] = []
+    const unsubscribe = context.on('domain/changed', ({ table }) => {
+      confirmations.push(table)
+    })
+    const queue = new CourseWriteQueue()
+    const prepare = (body: string) =>
+      queue.within(courseId, async (signal) => {
+        const content = await text.write(courseId, body)
+        return author.prepare({ ...input, text: content }, signal)
+      })
+    try {
+      const first = prepare(textOverLimit)
+      const second = prepare(textAtLimit + '?')
+      await expect(first).resolves.toBe(5)
+      await expect(second).resolves.toBe(6)
+      expect(confirmations).toEqual([
+        'course_files',
+        'step_contents',
+        'course_files',
+        'step_contents',
+      ])
+      expect(store.table('courses').get(courseId)).toBeUndefined()
+    } finally {
+      unsubscribe()
+      await queue.dispose()
+    }
+  })
+  await withText(profile, async (text, store) => {
+    const rows = new Map(store.table('step_contents').entries())
+    expect(rows.get(occupiedKey)).toBeNull()
+    expect(rows.get(independentKey)).toBeNull()
+    const contents = [5, 6].map((version) => {
+      const key = `${owner}/${String(version)}/0`
+      const row = rows.get(key)
+      assert(row && typeof row === 'object' && 'data' in row)
+      const [block] = parseStepContentRecord(key, row.data)?.blocks ?? []
+      assert(block?.kind === 'text' && block.text.kind === 'file')
+      return block.text
+    })
+    const [first, second] = contents
+    assert(first && second)
+    expect(first.fileId).not.toBe(second.fileId)
+    await expect(text.read(courseId, first)).resolves.toBe(textOverLimit)
+    await expect(text.read(courseId, second)).resolves.toBe(textAtLimit + '?')
+  })
+})
+
+test('does not acknowledge step content after the finalized text is lost', async ({
+  onTestFinished,
+}) => {
+  const profile = await temporaryProfile(onTestFinished)
+  await withText(profile, async (text, store, author) => {
+    const stored = await text.write(courseId, textOverLimit)
+    assert(stored.kind === 'file')
+    await rm(filePath(profile, stored.fileId))
+    const queue = new CourseWriteQueue()
+    try {
+      await expect(
+        queue.within(courseId, (signal) =>
+          author.prepare(
+            {
+              courseId,
+              stepId: '93e371c6-5518-4d58-bf62-3b3667e2a41e',
+              text: stored,
+              createdAt: '2026-12-24T10:15:30.001Z',
+            },
+            signal,
+          ),
+        ),
+      ).rejects.toMatchObject(unavailable(stored.fileId, 'missing'))
+      expect([...store.table('step_contents').entries()]).toEqual([])
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+test('stores the exact reference verified during preparation', async ({ onTestFinished }) => {
+  const profile = await temporaryProfile(onTestFinished)
+  await withText(profile, async (text, store, author) => {
+    const stored = await text.write(courseId, textOverLimit)
+    assert(stored.kind === 'file')
+    const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+    const verifiedId = stored.fileId
+    const queue = new CourseWriteQueue()
+    try {
+      const writing = queue.within(courseId, (signal) =>
+        author.prepare(
+          { courseId, stepId, text: stored, createdAt: '2026-12-24T10:15:30.001Z' },
+          signal,
+        ),
+      )
+      await Promise.resolve()
+      stored.fileId = stepId
+      await expect(writing).resolves.toBe(1)
+      const raw = store.table('step_contents').get(`${courseId}/${stepId}/1/0`)
+      expect(raw).toMatchObject({ data: { blocks: [{ text: { fileId: verifiedId } }] } })
+    } finally {
+      await queue.dispose()
+    }
+  })
+})
+
+test('refuses invalid identities, exhausted versions and cancelled dependent writes', async ({
+  onTestFinished,
+}) => {
+  const profile = await temporaryProfile(onTestFinished)
+  await withText(profile, async (text, store, author) => {
+    const stored = await text.write(courseId, textOverLimit)
+    const stepId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+    const input = { courseId, stepId, text: stored, createdAt: '2026-12-24T10:15:30.001Z' }
+    const rows = store.table('step_contents')
+    const queue = new CourseWriteQueue()
+    try {
+      const prepare = (candidate: typeof input, requested?: AbortSignal) =>
+        queue.within(courseId, (signal) => author.prepare(candidate, signal), requested)
+      await expect(prepare({ ...input, stepId: 'invalid' })).rejects.toThrow(TypeError)
+      await expect(prepare({ ...input, createdAt: 'invalid' })).rejects.toThrow(TypeError)
+      const abort = new AbortController()
+      const pending = prepare(input, abort.signal)
+      await Promise.resolve()
+      abort.abort()
+      await expect(pending).resolves.toBeUndefined()
+      await expect(
+        queue.within(courseId, () => author.prepare(input, abort.signal)),
+      ).resolves.toBeUndefined()
+      expect([...rows.entries()]).toEqual([])
+      const key = `${courseId}/${stepId}/9007199254740991/0`
+      await rows.put(key, null)
+      await expect(prepare(input)).rejects.toThrow('Step version exhausted')
+      expect([...rows.entries()]).toEqual([[key, null]])
+    } finally {
+      await queue.dispose()
+    }
+  })
+})

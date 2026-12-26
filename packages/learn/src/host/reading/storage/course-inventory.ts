@@ -17,7 +17,11 @@ type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
 
-function courseContract(table: CourseTable): RecordContract<CourseOwned> {
+/**
+ * @param table The native Reading table.
+ * @returns The shared read and write validation for rows of that table.
+ */
+export function courseContract(table: CourseTable) {
   return {
     version: nativeDomain.tables[table].recordVersion,
     parse: courseParsers[table],
@@ -27,7 +31,7 @@ function courseContract(table: CourseTable): RecordContract<CourseOwned> {
         return key.split('/', table === 'step_contents' ? 2 : 1).join('/')
       return undefined
     },
-  }
+  } satisfies RecordContract<CourseOwned>
 }
 
 /**

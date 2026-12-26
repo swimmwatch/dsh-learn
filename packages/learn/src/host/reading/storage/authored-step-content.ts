@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+
+import { recordTimestamp } from '../../storage/record-formats.ts'
+import type { createRecordWriter } from '../../storage/record-writer.ts'
+import { authoredStepRecord, type AuthoredText } from './authored-step-record.ts'
+import { courseContract } from './course-inventory.ts'
+import { nextStepVersion } from './step-content-record.ts'
+import type { createStoredText } from './stored-text.ts'
+
+const table = 'step_contents'
+const contract = courseContract(table)
+
+/**
+ * @param writer Guarded access to the matching course inventory and native store.
+ * @param files Whole-text verification in the same locked profile.
+ * @returns A prerequisite writer to run inside the caller's course write scope.
+ */
+export function createAuthoredStepContent(
+  writer: ReturnType<typeof createRecordWriter>,
+  files: Pick<ReturnType<typeof createStoredText>, 'read'>,
+) {
+  return {
+    async prepare(input: AuthoredText, signal: AbortSignal) {
+      const verifiedInput = { ...input, text: { ...input.text } }
+      const { courseId, stepId, text, createdAt } = verifiedInput
+      const owner = `${courseId}/${stepId}`
+      if (signal.aborted) return
+      if (!contract.ownerFromKey(`${owner}/1/0`) || !recordTimestamp.safeParse(createdAt).success)
+        throw new TypeError('Invalid authored step identity or time')
+      const scope = writer.requireCourseMutation(courseId)
+      assert(scope, 'Missing course mutation scope')
+      const contents = scope.find((entry) => entry.table === table)
+      assert(contents, 'Missing step content inventory')
+      const stepVersion = nextStepVersion(
+        contents.records.map(([key]) => key),
+        owner,
+      )
+
+      const full = await files.read(courseId, text)
+      const data = authoredStepRecord(verifiedInput, stepVersion, full)
+      const key = `${owner}/${String(stepVersion)}/0`
+      const value = { v: contract.version, owner, data }
+      if (await writer.write({ table, key, courseId, contract, value, signal })) return stepVersion
+    },
+  }
+}
