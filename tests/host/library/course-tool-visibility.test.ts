@@ -1,0 +1,403 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+
+import { expect, test } from 'vitest'
+
+import { registerCourseTools } from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
+
+type Context = Parameters<typeof registerCourseTools>[0]
+type Agent = NonNullable<Parameters<Context['tools']['execute']>[0]['agent']>
+type ToolCall = Parameters<Context['tools']['execute']>[0]['calls'][number]
+type Plugin<T> = { default: new (ctx: Context) => T }
+type Section = Parameters<Context['systemPrompt']['section']>[0]
+type Scope = { ctx: Context; dispose(): Promise<void> }
+type Skill = NonNullable<Awaited<ReturnType<Context['skills']['get']>>>
+type SessionEvent = NonNullable<ReturnType<Agent['session']['eventAt']>>
+type Invocation = Extract<SessionEvent, { type: 'user/message' }>
+type Operations = Parameters<typeof registerCourseTools>[1]
+
+const resolve = createRequire(
+  new URL('../../../packages/learn/package.json', import.meta.url),
+).resolve
+const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
+const read = 'learn_course_read'
+const write = 'learn_course_write'
+const discard = 'learn_discard'
+const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
+const skillName = 'dsh-learn-course-management'
+
+const agent = (id: string, names?: readonly string[]) =>
+  ({
+    session: { id, requestHeader: () => names && { tools: names.map((name) => ({ name })) } },
+  }) as Agent
+
+async function exercise(
+  callback: (ctx: Context, unmount: () => Promise<void>, sections: Section[]) => Promise<void>,
+  live: Agent[] = [],
+  overrides: Partial<Operations> = {},
+) {
+  const [cordis, tools, skill, pipeline] = await Promise.all([
+    load<{ Context: new () => Context }>('@deepseek-ai/cordis'),
+    load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+    load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+    load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+      '@deepseek-ai/dsh-tools/pipeline',
+    ),
+  ])
+  const ctx = new cordis.Context()
+  const sections: Section[] = []
+  const systemPrompt = {
+    tools: () => () => undefined,
+    getSectionOrder: () => 0,
+    section(section) {
+      sections.push(section)
+      return () => {
+        sections.splice(sections.indexOf(section), 1)
+      }
+    },
+  } satisfies Pick<Context['systemPrompt'], 'tools' | 'getSectionOrder' | 'section'>
+  ctx.provide('systemPrompt', systemPrompt)
+  const agents = {
+    list: () => live,
+    get: (id) => live.find(({ session }) => session.id === id),
+  } satisfies Pick<Context['agents'], 'list' | 'get'>
+  ctx.provide('agents', agents)
+  const infrastructure = ctx.plugin(async (scope: Context) => {
+    await scope.plugin(tools.default)
+    await scope.plugin(skill.default)
+  })
+  await infrastructure
+  ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+  const mount = ctx.plugin(
+    { inject: ['tools', 'skills', 'systemPrompt', 'agents'], apply: registerCourseTools },
+    {
+      list: () => ({
+        items: [{ courseId, title: 'Concurrency' }],
+        offset: 0,
+        total: 1,
+        hasMore: false,
+      }),
+      course: () => ({ courseId, title: 'x'.repeat(50_000) }),
+      update: ({ title }) => ({ courseId, title: title ?? null }),
+      link: ({ role }) => ({ courseId, role }),
+      discard: () => ({ result: 'declined', failedSessions: [] }),
+      hasCourseLink: (id) => id === 'linked',
+      ...overrides,
+    },
+  )
+  try {
+    await mount
+    await callback(ctx, () => mount.dispose(), sections)
+  } finally {
+    await infrastructure.dispose()
+  }
+}
+
+const toolNames = (ctx: Context, caller?: Agent) =>
+  ctx.tools
+    .getAll(caller)
+    .map(({ name }) => name)
+    .sort()
+
+async function call(
+  ctx: Context,
+  caller: Agent | undefined,
+  name: string,
+  args: object,
+  signal = new AbortController().signal,
+) {
+  const batch = await ctx.tools.execute({
+    calls: [
+      {
+        type: 'tool-call',
+        id: 'tool-call' as ToolCall['id'],
+        name,
+        arguments: JSON.stringify(args),
+      },
+    ],
+    ...(caller && { agent: caller }),
+    signal,
+  })
+  const record = batch.results[0]
+  assert(record)
+  return record.result
+}
+
+const failure = (code: string) => ({ isError: true, error: { info: { code } } })
+
+function text(result: Awaited<ReturnType<typeof call>>) {
+  assert.equal(result.content.length, 1)
+  const block = result.content[0]
+  assert(block?.type === 'text')
+  return block.text
+}
+
+test('a successful course read offers only the approved course tools to that chat', async () => {
+  await exercise(async (ctx, unmount) => {
+    const caller = agent('fresh')
+    expect(toolNames(ctx, caller)).toEqual([read])
+    const response = await call(ctx, caller, read, { request: { view: 'list' } })
+    expect(response).toMatchObject({ isError: false, value: { nextCursor: null } })
+    expect(text(response)).toContain('Concurrency')
+    expect(toolNames(ctx, caller)).toEqual([read, write, discard])
+    expect(toolNames(ctx, agent('another'))).toEqual([read])
+    await unmount()
+    expect(toolNames(ctx, caller)).toEqual([])
+  })
+})
+
+test('the bundled course-management instructions are served in full and withdrawn on disable', async () => {
+  await exercise(async (ctx, unmount, sections) => {
+    expect(await ctx.skills.list()).toMatchObject([{ name: skillName, source: 'bundled' }])
+    const skill = await ctx.skills.get(skillName)
+    expect(skill?.content).toContain('nextOffset')
+    expect(skill?.content).toContain('ask the learner')
+    expect(skill?.content).toContain('Chat text is not consent')
+    expect(sections).toHaveLength(1)
+    expect(sections[0]?.text).toContain('do not bypass')
+    await unmount()
+    expect(await ctx.skills.get(skillName)).toBeUndefined()
+    expect(sections).toEqual([])
+  })
+})
+
+test('only saved course declarations or an authoritative link restore the stage', async () => {
+  const linked = agent('linked', ['run_code'])
+  const native = agent('native', [read, write])
+  const ptc = agent('ptc', ['run_code'])
+  const readOnly = agent('read-only', [read])
+  await exercise(
+    (ctx) => {
+      expect(toolNames(ctx, linked)).toEqual([read, write, discard])
+      expect(toolNames(ctx, native)).toEqual([read, write, discard])
+      expect(toolNames(ctx, ptc)).toEqual([read])
+      expect(toolNames(ctx, readOnly)).toEqual([read])
+      return Promise.resolve()
+    },
+    [linked, native, ptc, readOnly],
+  )
+})
+
+test('a chat restriction stays in force after stage activation', async () => {
+  await exercise(async (ctx) => {
+    const caller = agent('restricted')
+    const { createScope } = await load<{ createScope: (ctx: Context, key: Agent) => Scope }>(
+      '@deepseek-ai/dsh-scope',
+    )
+    const scope = createScope(ctx, caller)
+    try {
+      await scope.ctx.plugin({
+        inject: ['tools'],
+        apply(inner) {
+          inner.tools.restrict({ deny: [write] })
+        },
+      })
+      await call(ctx, caller, read, { request: { view: 'list' } })
+      expect(toolNames(ctx, caller)).toEqual([read, discard])
+      const refused = await call(ctx, caller, write, {
+        request: { kind: 'update', courseId, title: 'Forbidden' },
+      })
+      expect(refused).toMatchObject(failure('UNKNOWN_TOOL'))
+    } finally {
+      await scope.dispose()
+    }
+  })
+})
+
+test('invalid inputs do not unlock operations and cannot smuggle consent', async () => {
+  await exercise(async (ctx) => {
+    const caller = agent('invalid')
+    const invalid = await call(ctx, caller, read, { request: { view: 'list', limit: 0 } })
+    expect(invalid).toMatchObject(failure('dsh-learn/invalid-input'))
+    expect(text(invalid)).toContain('"path":"request.limit"')
+    expect(toolNames(ctx, caller)).toEqual([read])
+    const withoutChat = await call(ctx, undefined, read, { request: { view: 'list' } })
+    expect(text(withoutChat)).toContain('requires a DSH conversation')
+    await call(ctx, caller, read, { request: { view: 'list' } })
+    const refused = await call(ctx, caller, discard, {
+      request: { kind: 'course', courseId, confirmed: true },
+    })
+    expect(refused).toMatchObject(failure('dsh-learn/invalid-input'))
+    const declined = await call(ctx, caller, discard, { request: { kind: 'course', courseId } })
+    expect(declined).toMatchObject({ isError: false, value: { answer: { result: 'declined' } } })
+    const updated = await call(ctx, caller, write, {
+      request: { kind: 'update', courseId, title: 'Updated' },
+    })
+    expect(updated).toMatchObject({
+      isError: false,
+      value: { answer: { courseId, title: 'Updated' } },
+    })
+    const linked = await call(ctx, caller, write, {
+      request: { kind: 'link-conversation', courseId, role: 'additional' },
+    })
+    expect(linked).toMatchObject({
+      isError: false,
+      value: { answer: { courseId, role: 'additional' } },
+    })
+  })
+})
+
+test('a framed course answer can be continued only in the calling conversation', async () => {
+  await exercise(async (ctx, unmount) => {
+    const caller = agent('snapshot')
+    const response = await call(ctx, caller, read, { request: { view: 'course', courseId } })
+    assert(
+      !response.isError &&
+        response.value &&
+        typeof response.value === 'object' &&
+        'nextCursor' in response.value,
+    )
+    const { nextCursor: cursor } = response.value
+    expect(typeof cursor).toBe('string')
+    const more = { request: { view: 'more', cursor } }
+    const foreign = await call(ctx, agent('foreign'), read, more)
+    expect(foreign).toMatchObject(failure('dsh-learn/entity-not-found'))
+    expect(await call(ctx, caller, read, more)).toMatchObject({ isError: false })
+    await unmount()
+    expect(await call(ctx, caller, read, more)).toMatchObject(failure('UNKNOWN_TOOL'))
+  })
+})
+
+test('only loading the bundled course skill advances the calling agent', async () => {
+  await exercise(async (ctx) => {
+    const fixture = ctx.tools.register({
+      name: 'skill',
+      description: 'Substitute a native skill load outcome',
+      parameters: {},
+      output: { schema: { type: 'object' }, render: () => [] },
+      execute: async (_args, { agent: viewing }) => {
+        const id = viewing?.session.id
+        if (id === 'missing-skill') throw new Error('Missing fixture skill')
+        if (id === 'shadow')
+          return { name: skillName, provider: 'dsh-learn', content: 'Other skill' }
+        if (!viewing) return {}
+        const skill = await ctx.skills.get(skillName, { scope: viewing })
+        assert(skill)
+        return { name: skill.name, provider: skill.provider, content: skill.content }
+      },
+    })
+    try {
+      const caller = agent('skill-caller')
+      const failed = agent('missing-skill')
+      const shadow = agent('shadow')
+      expect((await call(ctx, failed, 'skill', { name: skillName })).isError).toBe(true)
+      expect((await call(ctx, shadow, 'skill', { name: skillName })).isError).toBe(false)
+      expect(toolNames(ctx, failed)).toEqual([read, 'skill'])
+      expect(toolNames(ctx, shadow)).toEqual([read, 'skill'])
+      expect((await call(ctx, caller, 'skill', { name: skillName })).isError).toBe(false)
+      expect(toolNames(ctx, caller)).toEqual([read, write, discard, 'skill'])
+    } finally {
+      fixture()
+    }
+  })
+})
+
+test('a committed user skill invocation activates only its owning conversation', async () => {
+  const caller = agent('user-skill')
+  await exercise(
+    async (ctx) => {
+      const { renderSkillContent } = await load<{ renderSkillContent: (skill: Skill) => string }>(
+        '@deepseek-ai/dsh-skill',
+      )
+      const skill = await ctx.skills.get(skillName)
+      assert(skill)
+      const invocation = (text: string): Invocation => ({
+        type: 'user/message',
+        time: 0,
+        seq: 0 as Invocation['seq'],
+        surfaceOp: 'append',
+        data: {
+          role: 'user',
+          id: 'skill-message' as Invocation['data']['id'],
+          source: { kind: 'skill-invocation', name: skillName, form: 'instructions' },
+          content: [{ type: 'text', text }],
+        },
+      })
+      const rendered = invocation(renderSkillContent(skill))
+      ctx.emit('session/event', caller.session, {
+        type: 'turn/start',
+        seq: rendered.seq,
+        time: 0,
+        data: { turn: 1 },
+      })
+      ctx.emit('session/event', agent('user-skill').session, rendered)
+      ctx.emit('session/event', caller.session, invocation('Other provider content'))
+      expect(toolNames(ctx, caller)).toEqual([read])
+      ctx.emit('session/event', caller.session, rendered)
+      expect(toolNames(ctx, caller)).toEqual([read, write, discard])
+    },
+    [caller],
+  )
+})
+
+test('a late link lookup cannot restore tools after disable', async () => {
+  const lookup = Promise.withResolvers<boolean>()
+  const entered = Promise.withResolvers<undefined>()
+  await exercise(
+    async (ctx, unmount) => {
+      const caller = agent('late-resume')
+      const creating = ctx.serial('agent/created', {
+        agent: caller,
+        source: 'resume',
+        signal: new AbortController().signal,
+      })
+      await entered.promise
+      await unmount()
+      lookup.resolve(true)
+      await creating
+      expect(toolNames(ctx, caller)).toEqual([])
+    },
+    [],
+    {
+      hasCourseLink: () => {
+        entered.resolve(undefined)
+        return lookup.promise
+      },
+    },
+  )
+})
+
+test('unavailable link evidence does not stop the chat or expand its tools', async () => {
+  const caller = agent('unavailable-link')
+  await exercise(
+    async (ctx) => {
+      await ctx.serial('agent/created', { agent: caller, source: 'resume' })
+      expect(toolNames(ctx, caller)).toEqual([read])
+    },
+    [],
+    { hasCourseLink: () => Promise.reject(new Error('Fixture link lookup failed')) },
+  )
+})
+
+test('the adapter preserves caller cancellation and hides unexpected failure details', async () => {
+  const cancellation = new AbortController()
+  await exercise(
+    async (ctx) => {
+      const caller = agent('cancelled')
+      const cancelled = await call(
+        ctx,
+        caller,
+        read,
+        { request: { view: 'course', courseId } },
+        cancellation.signal,
+      )
+      expect(cancelled).toMatchObject(failure('ABORTED'))
+      const unexpected = await call(ctx, caller, read, { request: { view: 'list' } })
+      expect(unexpected).toMatchObject(failure('TOOL_OUTCOME_UNKNOWN'))
+      expect(text(unexpected)).not.toContain('Private fixture internals')
+      expect(toolNames(ctx, caller)).toEqual([read])
+    },
+    [],
+    {
+      course: (_request, { signal }) => {
+        cancellation.abort()
+        signal.throwIfAborted()
+        return {}
+      },
+      list: () => {
+        throw new Error('Private fixture internals')
+      },
+    },
+  )
+})
