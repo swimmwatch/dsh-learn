@@ -49,8 +49,12 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             requestedPage={requestedPage}
             showLoading={showLoading}
             libraryEmpty={libraryEmpty}
-            onRetry={() => library.retry()}
-            onClearSearch={() => library.setSearch('')}
+            onRetry={() => {
+              library.retry()
+            }}
+            onClearSearch={() => {
+              library.setSearch('')
+            }}
           >
             {result.kind === 'ready' && (
               <CourseItems
