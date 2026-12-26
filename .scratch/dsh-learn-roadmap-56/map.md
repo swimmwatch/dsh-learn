@@ -136,7 +136,11 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 
 ### Final review remainder: ordinary deadline attribution
 
-- The owner answered D6 at 2026-12-26 07:43 UTC: ordinary confirmed native Docker stop for a still-active exact owned check at deadline, excluding already-known natural completion and unconfirmed stop. Learner contribution and attempts remain separate. [39](issues/39-ordinary-deadline-evidence.md) records the revised bounded implementation and tests for Dot's direct reading before code work. D4 is accepted; keep the tested chain through `31f2259f590f9135cfafadef6406cd49a353a7b6` local. The Task card remains waiting for the separate Go permission answer. Documentation only: no code, integration, or physical verification on the strength of this plan.
+- The owner answered D6 at 2026-12-26 07:43 UTC: ordinary confirmed native Docker stop for a still-active exact owned check at deadline, excluding already-known natural completion and unconfirmed stop. Learner contribution and attempts remain separate. [39](issues/39-ordinary-deadline-evidence.md) records the revised bounded implementation and tests for Dot's direct reading before code work. D4 is accepted; keep the tested chain through `31f2259f590f9135cfafadef6406cd49a353a7b6` local. Documentation only: no code, integration, or physical verification on the strength of this plan.
+
+### Go bounded execution exception
+
+- The owner answered at 2026-12-26 07:45 UTC: explicit execution permission only for existing Go `/tmp`, with all other mounts, limits and protections unchanged. Both owner decisions are answered; the Task stays `claimed` and resumes on the board. [41](issues/41-go-bounded-tmp-exec.md) is a plan for direct reading by Dot, not an implementation or physical pass. Retain the Python/TypeScript receipts and do not start Go before approval of the plan.
 
 ### Product check: independent evidence and remaining runner entry
 
