@@ -53,8 +53,8 @@ export const trackProof = (proof: IsolationProof | null, discard?: () => void) =
       const next = available ? engineVersion : null
       if (next !== version) generation++
       version = next
-      const observed = discard && proof ? (engineVersion ?? proof.engineVersion) : next
-      if (proof && observed !== proof.engineVersion) {
+      // No reply hides proof; a known incompatible Engine invalidates it.
+      if (proof && (engineVersion !== null || !discard) && next !== proof.engineVersion) {
         proof = null
         discard?.()
       }

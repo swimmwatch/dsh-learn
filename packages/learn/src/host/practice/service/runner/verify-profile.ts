@@ -29,7 +29,10 @@ export const profileVerification = (
       confirm: () => Promise<void>,
       run: () => ReturnType<typeof prove>,
     ) => {
-      if (renew && !recovery) record(null)
+      if (renew) {
+        record(null)
+        if (recovery) await recovery.save(true)
+      }
       const previous = usable(current())
       if (previous && !renew) return previous
       const checks = await run()

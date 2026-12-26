@@ -15,18 +15,17 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
-  const mayReplace = (renew: boolean, id: string, reason?: string) =>
-    !renew && (!reason || !recovery || !profiles.has(id))
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
-    if (req.kind === 'verify' && profiles.size === 0) return 'profile-not-found'
+    if (req.kind === 'verify' && ![...profiles.values()].some((p) => p.state === 'ready'))
+      return 'profile-not-found'
     if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
     if (isRemoval(req)) return
     const { os, architecture: arch, version } = engine
     const pin = pins(os, arch, options.host).find(({ language }) =>
       req.kind === 'install-profile'
         ? ids[language] === req.languageProfileId
-        : profiles.has(ids[language]),
+        : profiles.get(ids[language])?.state === 'ready',
     )
     if (!pin) return 'profile-not-found'
     selected = { pin, version, arch }
@@ -49,7 +48,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
-    if (mayReplace(renew, id, reason))
+    if (!renew && (!reason || !recovery || !profiles.has(id)))
       profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })
