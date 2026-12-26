@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 
 import * as domain from '@deepseek-ai/dsh-storage-domain'
@@ -13,7 +24,11 @@ import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
+import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
+
+vi.mock('node:fs/promises', { spy: true })
 
 type Context = Parameters<TypertClientContextAdapter['identity']>[0]
 type Gate = {
@@ -59,7 +74,7 @@ const lastPlace = { v: 1, owner: courseId, data: value }
 const futureStamp = {
   v: 1,
   owner: '',
-  data: { generation: 2, pluginVersion: '5.0.0', updatedAt: value.openedAt },
+  data: { generation: 3, pluginVersion: '5.0.0', updatedAt: value.openedAt },
 }
 const damagedStamp = { ...futureStamp, data: 'private stamp fixture' }
 const stamps = { future: futureStamp, missing: undefined, damaged: damagedStamp }
@@ -495,7 +510,7 @@ test.each<{
           const persisted = store.table('store_state').get('profile')
           if (stop === 'open') expect(persisted).toBeUndefined()
           else if (stamp && stamp !== 'fresh') expect(persisted).toEqual(stamps[stamp])
-          else expect(persisted).toMatchObject({ v: 1, owner: '', data: { generation: 1 } })
+          else expect(persisted).toMatchObject({ v: 1, owner: '', data: { generation: 2 } })
           await store.close()
         })
       await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp })
@@ -669,3 +684,116 @@ test.each([false, true])('drains after retry (startup failure: %s)', async (fail
     await rm(home, { recursive: true, force: true })
   }
 })
+
+const fileDisplay = {
+  role: 'step-text',
+  audience: 'server',
+  fileName: '../../courses.sqlite',
+  mediaType: 'text/plain',
+} as const
+
+async function withLockedCourseFiles(run: (databasePath: string, home: string) => Promise<void>) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn owned files ')))
+  const dir = join(home, 'profiles', 'fixture')
+  try {
+    await mkdir(dir, { recursive: true })
+    let staging: Promise<void> | undefined
+    const identity = { home, dir, name: 'fixture' }
+    const contended = await acquireProfileStore(identity, (path, _, release) => {
+      staging = run(path, home).finally(release)
+    })
+    assert(!contended && staging)
+    await staging
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+test('stages complete measured course bytes without trusting the display path or storing a row', () =>
+  withLockedCourseFiles(async (databasePath, home) => {
+    const courseDir = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
+    const bytes = Readable.from([Buffer.from('a'), Buffer.from('bc')])
+    const staged = await stageCourseFile(databasePath, courseId, bytes, fileDisplay)
+    expect(staged).toMatchObject({
+      ...fileDisplay,
+      courseId,
+      relativePath: `${staged.fileId}.blob`,
+      byteSize: 3,
+      checksum: 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    })
+    await expect(readFile(join(courseDir, staged.relativePath), 'utf8')).resolves.toBe('abc')
+    await expect(readdir(courseDir)).resolves.toEqual([staged.relativePath])
+    await withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      expect(store.table('course_files').get(`${courseId}/${staged.fileId}`)).toBeUndefined()
+      await store.close()
+    })
+  }))
+
+test.each(['stream', 'disk-full', 'unproven', 'directory-changed', 'replaced', 'size-changed'])(
+  'does not publish or remove foreign files after a %s staging failure',
+  (fault) =>
+    withLockedCourseFiles(async (databasePath, home) => {
+      const directory = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files', courseId)
+      await mkdir(directory, { recursive: true })
+      const sentinel = `${otherCourse}.tmp`
+      await writeFile(join(directory, sentinel), 'keep')
+      if (fault === 'disk-full' || fault === 'unproven') {
+        vi.mocked(open).mockImplementationOnce(async (...args) => {
+          const file = await open(...args)
+          if (fault === 'unproven') {
+            vi.spyOn(file, 'stat').mockRejectedValueOnce(new Error('Cannot prove file ownership'))
+            return file
+          }
+          const write = file.writeFile.bind(file)
+          const full = Object.assign(new Error('Disk full fixture'), { code: 'ENOSPC' })
+          file.writeFile = vi.fn(write).mockImplementationOnce(write).mockRejectedValueOnce(full)
+          return file
+        })
+      }
+      let stagedName: string | undefined
+      async function* failure() {
+        yield Buffer.from('partial')
+        stagedName = (await readdir(directory)).find((name) => name !== sentinel)
+        assert(stagedName)
+        const path = join(directory, stagedName)
+        if (fault === 'directory-changed') {
+          await rm(directory, { recursive: true })
+          await mkdir(directory)
+          await writeFile(join(directory, sentinel), 'keep')
+        }
+        if (fault === 'replaced') await rm(path)
+        if (fault === 'replaced' || fault === 'size-changed') await writeFile(path, 'changed bytes')
+        if (fault === 'stream') throw new Error('Broken stream fixture')
+        if (fault === 'disk-full') yield Buffer.from('never completed')
+      }
+      const reason = fault === 'disk-full' ? 'disk-full' : 'backend-error'
+      await expect(
+        stageCourseFile(databasePath, courseId, failure(), fileDisplay),
+      ).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason },
+      })
+      const names = await readdir(directory)
+      expect(Boolean(stagedName)).toBe(fault !== 'unproven')
+      expect(names).toHaveLength(fault === 'replaced' || fault === 'unproven' ? 2 : 1)
+      expect(names.every((name) => name.endsWith('.tmp'))).toBe(true)
+      await expect(readFile(join(directory, sentinel), 'utf8')).resolves.toBe('keep')
+    }),
+)
+
+test('rejects course traversal and a directory linked outside the owned course', () =>
+  withLockedCourseFiles(async (databasePath, home) => {
+    const root = join(home, 'profiles', 'fixture', 'dsh-learn', 'course-files')
+    const foreign = join(home, 'foreign')
+    await Promise.all([mkdir(root, { recursive: true }), mkdir(foreign)])
+    await writeFile(join(foreign, 'sentinel'), 'keep')
+    await symlink(foreign, join(root, courseId), 'junction')
+    for (const id of ['../foreign', courseId]) {
+      const bytes = Readable.from([Buffer.from('abc')])
+      await expect(stageCourseFile(databasePath, id, bytes, fileDisplay)).rejects.toMatchObject({
+        outcome: { kind: 'write-failed', reason: 'backend-error' },
+      })
+    }
+    await expect(readdir(foreign)).resolves.toEqual(['sentinel'])
+    await expect(readFile(join(foreign, 'sentinel'), 'utf8')).resolves.toBe('keep')
+  }))

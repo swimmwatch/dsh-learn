@@ -13,7 +13,7 @@ import { createRecordReader } from '../../packages/learn/src/host/storage/record
 import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
-const current = { generation: 1, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' }
+const current = { generation: 2, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' }
 const currentRow = { v: 1, owner: '', data: current }
 
 test('stamps confirmed locked creation before any product write', async ({ onTestFinished }) => {
@@ -40,6 +40,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
+const future = { ...newer, data: { ...newer.data, generation: 3 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const compatible = { v: 1, owner: '', data: 'compatible fixture' }
 const futureDomain = {
@@ -48,7 +49,7 @@ const futureDomain = {
 }
 
 test.each([
-  { raw: newer, kind: 'newer', expected: { kind: 'newer', pluginVersion: '2.0.0' } },
+  { raw: future, kind: 'newer', expected: { kind: 'newer', pluginVersion: '2.0.0' } },
   { raw: damaged, kind: 'unreadable', expected: { kind: 'unreadable' } },
   { raw: undefined, kind: 'missing', expected: { kind: 'missing' } },
 ])('preserves compatible reads and raw state with a $kind stamp', async ({ raw, expected }) => {
@@ -96,7 +97,7 @@ test('advances a lower stamp and retains a matching stamp with its original meta
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     const rows = store.table('store_state')
-    await rows.put('profile', currentRow)
+    await rows.put('profile', { ...currentRow, data: { ...current, generation: 1 } })
     expect((await initializeStoreState(rows, newer.data, false, 2)).kind).toBe('current')
     const sameGeneration = { ...newer.data, pluginVersion: '2.1.0' }
     const result = await initializeStoreState(rows, sameGeneration, false, 2)
