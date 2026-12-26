@@ -12,12 +12,11 @@ type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
 type Options = Parameters<typeof profileVerification>[0] & { admitted: () => boolean }
 export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
+  const { recovery } = options
   const { readEngine, proveFor, record, fence, status } = profileVerification(options)
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
-  const profiles = new Map(
-    options.recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]),
-  )
+  const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
   const gate = firstProofGate()
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
@@ -52,14 +51,16 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     })
     if (typeof proof === 'string') return gate.reject(selected, renew, proof, confirm)
     gate.clear()
-    const reason = renew ? undefined : await qualify(runner, language, id, signal, report, confirm)
+    const reason = await (renew
+      ? undefined
+      : qualify(runner, language, id, signal, report, confirm))
     assertCurrent(engine)
     if (!renew) profiles.set(id, profileQualification(pin, reason))
     record(proof)
-    options.recovery?.stage({ profiles: [...profiles.values()], proof })
+    recovery?.stage({ profiles: [...profiles.values()], proof })
     return reason
   }
-  const changes = coordinateChanges(Object.values(ids), admit, apply, options.recovery)
+  const changes = coordinateChanges(Object.values(ids), admit, apply, recovery)
   const admitProfileChange = async <T>(route: () => T | Promise<T>) => {
     engine = await readEngine()
     return route()

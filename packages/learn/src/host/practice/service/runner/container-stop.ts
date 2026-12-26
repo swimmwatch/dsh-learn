@@ -12,11 +12,9 @@ export class ContainerStop {
   private notify: ((reason: Interruption) => void) | undefined
 
   private interrupt(reason: Interruption, deadlineTriggered = false) {
-    if (!this.interruption) {
-      this.interruption = reason
-      this.deadlineTriggered = deadlineTriggered
-    }
-    this.notify?.(this.interruption)
+    this.interruption = reason
+    this.deadlineTriggered = deadlineTriggered
+    this.notify?.(reason)
   }
 
   request(): boolean {
@@ -34,10 +32,13 @@ export class ContainerStop {
     timeMs: number,
   ): Promise<T | Interruption> {
     if (this.interruption) return this.interruption
-    const interrupted = new Promise<Interruption>((resolve) => {
-      this.notify = resolve
-    })
     let timer: ReturnType<typeof setTimeout> | undefined
+    const interrupted = new Promise<Interruption>((resolve) => {
+      this.notify = (reason) => {
+        clearTimeout(timer)
+        resolve(reason)
+      }
+    })
     const onStarted = () => {
       if (this.interruption) return
       this.deadline = performance.now() + timeMs
