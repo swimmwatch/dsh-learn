@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — native program read](01-read-published-program.md), for the real operation and canonical DTOs.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -54,4 +54,5 @@ Under `packages/learn/src/client/`: `index.ts` and `host-types.ts` (existing nat
 | NAV-27/42/50, story 23, DESIGN roles and layout: titles wrap, narrow and wide use panel width, semantic buttons, visible focus, no prototype controls. Course, lesson and return navigation focus only the activating copy. | `reading/program-style.ts`, `program-page.tsx`, `library/view-styles.ts`, `panel.tsx` | `keyboard navigation focuses the initiating copy, not the loading copy`; mounted title, later-lesson and retry tests assert named control roles, focus and a ready-page axe check. Actual width, pixels and theme contrast are product-check evidence, not inferred from snapshots. |
 | D1 and project identity rule: one effective selected course for route and retry. A different explicit selection abandons the current read; existing list-only removal stays intact until 04 handles open programs. | `LibraryWindow.setCourse`, `#startProgram`, `#forgetRemovedCourse`, `ProgramRoute` | `changing the selected course abandons the previous program read`; `transient failure retains the known summary and retries the same course`; `one visible copy reads; hiding everything retains the subscription and collapses stale reads on show`. |
 
-- 2026-12-26 — Review corrections use the same mounted and window seams. The focus, adjacent diagnostic notice, mixed preparation guidance, separate unreadability copy and course identity regressions each failed before implementation. The course-row and program notice share the LIB-56 formatter. The independent wire literals in Host tests are unchanged; no Host registration changes. Ticket 04 still owns notified program refresh and removal. The focused rerun passed all 86 cases across six suites. Separate local stdout, stderr and actual exit files are under `.local/task-runs/dsh-learn-roadmap-07/02-review-corrections/`.
+- 2026-12-26 — Review corrections use the same mounted and window seams. The focus, adjacent diagnostic notice, mixed preparation guidance, separate unreadability copy and course identity regressions each failed before implementation. The course-row and program notice share the LIB-56 formatter. The independent wire literals in Host tests are unchanged; no Host registration changes. Ticket 04 still owns notified program refresh and removal. The focused rerun passed all 86 cases across six suites. Separate local stdout, stderr and actual exit files were preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-07/group-2-corrections/`.
+- 2026-12-26 — Resolved after fast-forwarding `4768cba354be02a3ca2bc51f9bb957e275158056`. The same reviewers ran one targeted recheck of `6c6a89399aa43cc24f184053ad9827226dc9c4fb..4768cba354be02a3ca2bc51f9bb957e275158056`: Spec closed all four findings; Standards closed the major and recorded two non-blocking minor limits in the [Group 2 outcome](../map.md#group-2-outcome). No critical or major findings remain.
