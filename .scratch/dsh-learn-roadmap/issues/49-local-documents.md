@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 46, 47
+**Blocked by:** 46, 47, 65
 
 **Issue:** #31
 
@@ -165,6 +165,7 @@ Full descriptions, the source of truth: the links in Sources.
 
 ## Dependencies
 
+- Blocking: [Accept milestone 2: study and start an own course](65-accept-own-start.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Install the local material processing environment](46-processing-environment.md) supplies the environment to which this Task adds MinerU, its life cycle and the start of worker processes.
 - Blocking: [Build the course knowledge base and search it](47-course-knowledge-base.md) supplies the shared long operation with its reading and its stop, and the base that the read fragments enter.
 - Inherited: [Add course materials in the chat and see what was read](48-add-materials.md) supplies the material, its versions, the reading of ready text and the choice about unread parts. [Decide how books and large materials are processed](04-material-processing-design.md) supplies versions, licences and the PDF library.

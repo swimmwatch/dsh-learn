@@ -24,7 +24,7 @@ prohibited:
   - "Do not push to main directly, force-push or rewrite published history."
   - "No sudo or system changes, no Git hooks, release automation or publishing."
   - "Keep secrets, tokens, keys, Host or Session references and Dot conversation addresses out of commits, pull requests, the tracker and reports."
-  - "Do not change GitHub settings, other pull requests or issues. Of the board only the card of this Task's own issue is moved."
+  - "Do not change GitHub settings, other pull requests or issues. Of the board only the card of this Task's own issue is moved. An acceptance Task may also create and change the issues, blockers, milestones and cards that the plan confirmed by the owner names."
 ---
 
 # DSH Learn Project workflow
@@ -68,6 +68,7 @@ Approved by the owner on 2026-12-24:
 - Dot waits for the owner only when a decision may lose or disclose data, touches security, costs money beyond model calls or is hard to undo (owner, 2026-12-26).
 - A decision that visibly changes the product or departs from something he approved does not wait when it has a recommendation and can be undone. Dot sends the owner the question with its options, takes the recommended one, records it as `Decided by Dot, open to the owner` and goes on. His later answer wins; before the merge it is applied in this Task. Without a recommendation Dot waits.
 - [What to test](AGENTS.md#what-to-test) wins over a criterion, a spec or a ticket that asks to prove how a tool itself behaves. Dot replaces that point with the test of our call, or with evidence already recorded, and notes it under `Decided by Dot`. Rules of the product stay in force.
+- An acceptance is never decided by Dot, whatever it recommends: only the owner accepts ([Milestones and acceptance](#milestones-and-acceptance)).
 - A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
 
 ## Stuck runs
@@ -76,8 +77,18 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 
 1. A technical failure (check script, stand, browser, environment, CI, unknown cause) never waits for the owner. After `stuck.attempts` failures at the same goal, also with different errors, Dot changes the method instead of repeating it: a subagent without the history finds the cause from the full error text, or a simpler established tool replaces the failing one. Dot records it under `Decided by Dot` and tells the owner in one message.
 2. A Task moves to `Ждёт владельца` only for a decision that [Decisions](#decisions) leaves to the owner. Its criteria are never weakened to get past a failure.
-3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message.
+3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message. An acceptance is the exception: there Dot stops at once.
 4. When the usage limit of the model is exhausted, the scheduled check tries again.
+
+## Milestones and acceptance
+
+Decided by the owner on 2026-12-26. The [map](.scratch/dsh-learn-roadmap/map.md#order-of-work) has six milestones. Each ends with an acceptance Task, 64–69, in which the owner tries the product and gives his remarks. [Acceptance](docs/agents/acceptance.md) holds the steps, the stand and the form of the message.
+
+- **When:** the acceptance Task is ready as soon as every Task of its milestone is `resolved`. It is taken at once and alone; the Tasks of the next milestone are blocked by it.
+- **During the acceptance Dot carries out no work:** no Task, ticket, correction, refactoring or change of the plan, small Tasks included. It answers the owner, keeps the stand running and writes his remarks down.
+- **What the owner gets:** one message in Russian that says briefly what works now, where to go, what to look at and which steps to try, with the expected result of each.
+- **After his remarks** Dot sorts them into corrections, changes of later Tasks, new Tasks and points without a change. The owner confirms the list. Then Dot corrects, brings the later Tasks and their sources in line with the remarks, and shows only what changed.
+- **End:** only the owner's own «принято» resolves the Task and opens the next milestone. Silence never does.
 
 ## Size, evidence and designs
 
@@ -100,6 +111,8 @@ After every step of this route and after every ticket group of step 5, Dot sends
 9. **Report** (Dot): unsubscribe the Events and report to the owner in Russian.
 
 **Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, the Session edits the technical design or writes the review (no skill) and commits it; then it runs the code-review skill command, whose reviewers are fresh subagents, with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
+
+**Acceptance Tasks** (64–69) follow [Acceptance](docs/agents/acceptance.md#steps) instead of this route.
 
 ## Route: small Task
 
@@ -135,7 +148,8 @@ The Session tests the running product; Dot compares the evidence with the Task a
 6. **Browser checks** are ordinary Playwright tests in the repository, with assertions and the normal report. No own browser driver, protocol client or report parser is written; `agent-browser` serves only to look at a page. Until Task 45 has added Playwright, `stand:browser` stays as it is.
 7. **Full error text**: the output of every check, error output included, goes to a file under `.local/task-runs/<id>/` and is never discarded, for example with `2>/dev/null`. Only keys and login URLs are removed.
 8. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
-9. The stand runs on Linux only; CI covers Linux, macOS and Windows.
+9. **What the owner can try:** the outcome entry says in at most three lines what became visible, where, and how to check it, or that nothing did. The next acceptance is built from these lines.
+10. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 
 ## Pull request and merge
 

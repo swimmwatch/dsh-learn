@@ -1,0 +1,83 @@
+# 66: Accept milestone 3: an own course from own materials
+
+**Stage:** Milestone 3: acceptance by the owner
+
+**Blocked by:** 09, 10, 16, 17, 18, 20, 49
+
+**Issue:** #102
+
+**Status:** needs-triage
+
+**Route:** acceptance ([steps](../../../docs/agents/acceptance.md)).
+
+**Sources:** the Tasks of this milestone in the [map](../map.md#order-of-work); [milestones and acceptance](../../../docs/agents/acceptance.md); [WORKFLOW.md](../../../WORKFLOW.md#milestones-and-acceptance)
+
+**Designs:** none: this Task has no panel screen.
+
+**Owns:**
+
+**Tickets:** none planned; one per confirmed correction.
+
+## Context
+
+All Tasks of milestone 3 are merged. The owner has not tried them together yet, and the next milestone builds on them.
+
+## Goal
+
+The owner goes the whole way from own materials to a prepared module and studies it.
+
+## Scope
+
+- The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
+- **Not visible yet:** Exercises with a choice only; other kinds, attempts and a change of the plan come with milestone 4.
+- **For the next milestone the owner is asked for:** The full boards in Penpot for the exercise kinds of Tasks 23 and 58. Without them these two Tasks wait.
+
+## Business logic
+
+The script. Dot adapts it to what was really merged, keeps at most ten steps and sends it in Russian.
+
+| Step | The owner does | He should see | Tasks |
+| --- | --- | --- | --- |
+| 1 | Ask to process the PDF and the scan | Volume and time come first; unread pages are named | [49](49-local-documents.md) |
+| 2 | Ask for the plan, correct it once, approve it with the button | One proposal with modules, sources and settings; the course then stands in the library, and nothing is prepared | [16](16-plan-from-sources.md) |
+| 3 | Ask to prepare the first module. Meanwhile ask how it goes, stop it and continue | The state is always clear, and nothing finished is lost | [18](18-long-preparation.md) |
+| 4 | Open the module when it is ready | The whole module at once, with lessons and exercises within the plan | [17](17-prepare-module.md) |
+| 5 | Study one lesson completely | Explanation, example and exercise fit together and to your level; every claim has a source or the mark of a supplement | [17](17-prepare-module.md) |
+| 6 | Look at a diagram enlarged and in words; watch the video of a step, read its formulas | Both work without leaving the step | [09](09-lesson-diagrams.md), [10](10-media-step.md) |
+| 7 | In another chat ask the teacher for a hint to a named step | A hint and not the answer; points and marks stay | [20](20-teacher-help.md) |
+
+**Questions to the owner:**
+
+- Is this a course you would really learn from? Level, tone, length, examples
+- Can the sources be trusted, and is it visible where the model added something?
+- Is the time of the preparation acceptable?
+
+## Data
+
+None of its own. Remarks go under `## Remarks` in this file, in the words of the owner, each with its decision and place.
+
+## Contract
+
+This Task owns no operation.
+
+## Dependencies
+
+- Blocking: every Task of milestone 3; the stand shows them only together.
+- Consumers: the first Tasks of milestone 4 start after the owner has accepted.
+
+## Acceptance Criteria
+
+- [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
+- [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
+- [ ] Between the invitation and his confirmed list no Task, ticket, correction or change of the plan was carried out.
+- [ ] Every remark has a decision that he confirmed. Corrections are merged and were shown again; changed and new Tasks are merged with their sources, and the roadmap test passes.
+- [ ] The owner wrote «принято», and the entry quotes it with its time.
+
+## Testing
+
+- The script on the acceptance stand with the build of `origin/main`. It repeats no check of another Task.
+- Corrections are tested as their code requires, with `pnpm run check`.
+
+## Out of Scope
+
+New features that the owner did not confirm, and work of the next milestone.
