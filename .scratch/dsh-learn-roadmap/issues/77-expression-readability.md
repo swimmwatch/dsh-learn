@@ -6,7 +6,7 @@
 
 **Issue:** #123
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); tooling and behaviour-preserving refactoring, not a document Task or the milestone-wide refactoring route.
 
@@ -54,10 +54,10 @@ This Task owns no operation and changes no public or internal application contra
 
 ## Acceptance Criteria
 
-- [ ] The two engineering guides explain what to name, what may stay inline and how to preserve evaluation. They distinguish actual source readability from UI wrapping, formatting and file length.
-- [ ] The project's AST gate rejects `ready && accepts(read())`, `ready || !accepts(read())`, `ready && read().status`, `ready && rows[index]?.valid` and `ready && read()[index]`, and rejects nested constructor work. Positive fixtures accept `ready && !validator.isValid(value)`, `session?.user && entries[index]`, `accepts(read())` as a standalone guard, and `ready && register(() => accepts(read()))`. The same rule works in a logical initializer as in a condition.
-- [ ] The existing lint pipeline applies the rule to authored Host, Client and shared TS/TSX, tests, scripts and authored JS without inspecting generated or vendor code. No new parser, format gate, line count or separate check is added.
-- [ ] Only actual violations are refactored. Focused before/after cases show the same results, short-circuit paths, side-effect order and count, null handling, cancellation and deferred execution where affected. No existing product contract, UI or stored data changes.
+- [x] The two engineering guides explain what to name, what may stay inline and how to preserve evaluation. They distinguish actual source readability from UI wrapping, formatting and file length.
+- [x] The project's AST gate rejects `ready && accepts(read())`, `ready || !accepts(read())`, `ready && read().status`, `ready && rows[index]?.valid` and `ready && read()[index]`, and rejects nested constructor work. Positive fixtures accept `ready && !validator.isValid(value)`, `session?.user && entries[index]`, `accepts(read())` as a standalone guard, and `ready && register(() => accepts(read()))`. The same rule works in a logical initializer as in a condition.
+- [x] The existing lint pipeline applies the rule to authored Host, Client and shared TS/TSX, tests, scripts and authored JS without inspecting generated or vendor code. No new parser, format gate, line count or separate check is added.
+- [x] Only actual violations are refactored. Focused before/after cases show the same results, short-circuit paths, side-effect order and count, null handling, cancellation and deferred execution where affected. No existing product contract, UI or stored data changes.
 
 ## Testing
 
@@ -92,3 +92,10 @@ UI soft wrapping, replacing Prettier, blanket reformatting, mechanical extractio
 ## Comments
 
 - 2026-12-26 — Claimed on `task-dsh-learn-roadmap-77` from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5`.
+
+### Outcome
+
+- 2026-12-26 — [PR #127](https://github.com/swimmwatch/dsh-learn/pull/127), base `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5`. Resolved all three tickets. Ordinary ESLint enforces the local rule; 58 initial findings in 38 of 307 authored files account for the repairs. The regular Unreleased changelog entry records the behaviour-preserving package changes; the optional skip label was not present in the repository.
+- 2026-12-26 — [Final Standards and Spec review](../../dsh-learn-roadmap-77/map.md#final-task-review): checklist A–C covered; the same reviewers closed both major findings and both Standards minors on correction `b7543a8394309a2cd2ca77c4b6622c9e340c154c`. No blocking findings. Spec's retained minor is one fewer read of an own field on a fresh plain record, with no observable effect.
+- 2026-12-26 — Linux pre-PR gates at `95c7a0e2703021407c56920abeac219ab8f2cdcb`: frozen install, `pnpm run check`, `pnpm run check:package`, range commit lint and `git diff --check` all exited 0. Check: 109 lint configuration regressions, 1,389 tests passed, 3 skipped, branches 2,509/2,509, and 47 offline stand regressions passed. The PR merge gate reruns the published HEAD with this outcome committed, using the actual PR metadata. GitHub CI remains off; macOS and Windows: not run
+- 2026-12-26 — Product check and lasting stand do not apply under this Task's Testing scope: product behaviour, interface, data and mount wiring are unchanged. No browser or live stand was run. Nothing new is visible to the learner; maintainers can see the new diagnostic in ordinary lint.
