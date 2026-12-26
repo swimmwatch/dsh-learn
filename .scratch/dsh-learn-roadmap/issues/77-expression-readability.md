@@ -6,7 +6,7 @@
 
 **Issue:** #123
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); tooling and behaviour-preserving refactoring, not a document Task or the milestone-wide refactoring route.
 
@@ -67,3 +67,7 @@ This Task owns no operation and changes no public or internal application contra
 ## Out of Scope
 
 UI soft wrapping, replacing Prettier, blanket reformatting, mechanical extraction of every subexpression, artificial splits, unrelated refactoring, changes to GPT Assistant and implementation of other roadmap Tasks.
+
+## Comments
+
+- 2026-12-26 — Claimed on `task-dsh-learn-roadmap-77` from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5`.
