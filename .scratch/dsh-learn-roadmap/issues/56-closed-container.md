@@ -178,3 +178,4 @@ The question to the learner, the installer and the records belong to [Choose and
 ## Comments
 
 - 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-56`. Sole Session for all stages: `dsh-learn-roadmap-56`.
+- 2026-12-26 05:34 UTC — Waiting for the owner: choose A or B for ordinary deadline attribution (D6, requested 02:10 UTC), and authorize execution only in the existing bounded Go `/tmp` or retain `noexec` and defer Go (requested 05:08 UTC), as recorded above. The independent test cleanup correction `31f2259f590f9135cfafadef6406cd49a353a7b6` passed offline and closed targeted review; no independent product step remains. Keep `claimed`, retain exact commits and worktrees. Next: resume only the scope authorized by the owner decisions, validate affected behavior, and leave the other decision pending if unanswered. No physical reruns, PR, merge or lasting-stand update while waiting.
