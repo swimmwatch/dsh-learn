@@ -6,6 +6,8 @@ import {
 } from '../../library/index.ts'
 import { classifyRecord, type UnreadableRecord } from '../../storage/record-envelope.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { StoreError } from '../../storage/store-error.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
 
 type Store = Parameters<typeof readPublishedModules>[0]
@@ -41,13 +43,19 @@ function capture(
   }
   const data = record.data
   if (data.state === 'draft') return { kind: 'course-not-found', courseId }
+  // Persisted cleanup details are free-form; only the failure state is safe to pass on.
   if (data.state === 'deleting')
-    return { kind: 'course-deleting', courseId, lastFailure: data.deletion.lastFailure }
+    return { kind: 'course-deleting', courseId, cleanupFailed: data.deletion.lastFailure !== null }
   const authority = readPublishedModules(store, data, readers)
   if (!('modules' in authority)) {
     report(authority)
     return unreadable(courseId, authority.problem)
   }
+  // A non-null check version denotes an exercise, which this text-only format cannot project.
+  const incompatible = authority.modules.some(({ lessons }) =>
+    lessons?.some(({ steps }) => steps.some(({ checkVersion }) => checkVersion !== null)),
+  )
+  if (incompatible) return unreadable(courseId, 'damaged')
   const {
     title,
     changeNumber,
@@ -91,11 +99,26 @@ export function bindProgramSnapshot(
   report: RecordDiagnosticSink,
   readers: AuthorityReaders,
 ) {
-  return (courseId: string): Promise<ProgramRead> => {
+  const confirmed: Store = {
+    table: (name) => ({
+      get: (key) => readConfirmed(() => store.table(name).get(key)),
+      entries: () => readConfirmed(() => Array.from(store.table(name).entries())),
+    }),
+  }
+  return async (courseId: string): Promise<ProgramRead> => {
+    let outcome: ProgramRead
     try {
-      return Promise.resolve(capture(store, courseId, report, readers))
-    } catch {
-      return Promise.resolve({ kind: 'storage-unavailable', reason: 'read-failed' })
+      outcome = capture(confirmed, courseId, report, readers)
+    } catch (error) {
+      if (
+        !(error instanceof StoreError) ||
+        error.outcome.kind !== 'storage-unavailable' ||
+        error.outcome.reason !== 'read-failed'
+      ) {
+        throw error
+      }
+      outcome = error.outcome
     }
+    return Promise.resolve(outcome)
   }
 }

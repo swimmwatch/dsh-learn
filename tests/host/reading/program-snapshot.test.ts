@@ -29,7 +29,7 @@ const active = {
   deletion: null,
 } satisfies CourseData
 
-function fixture(data: CourseData = active) {
+function fixture(data: CourseData = active, checkVersion: number | null = null) {
   const [baseModule] = plan.modules
   if (!baseModule) throw new Error('Expected the fixture plan module')
   const get = vi.fn((id: string) => (id === courseId ? { v: 1, owner: courseId, data } : undefined))
@@ -94,7 +94,7 @@ function fixture(data: CourseData = active) {
                   stepId: 'was-first',
                   stepVersion: 1,
                   presentationRevision: 0,
-                  checkVersion: null,
+                  checkVersion,
                   learnerActions: [],
                 },
               ],
@@ -166,6 +166,35 @@ test('reads only exact publication pointers without looking up bodies or writing
   expect(write).not.toHaveBeenCalled()
 })
 
+// Failure changes reading/storage/program-snapshot.ts: only native I/O gives a retryable failure.
+test('preserves unexpected authority reader and diagnostic failures', async () => {
+  const { read, readers, get, report } = fixture()
+  const classifierFault = new Error('test classifier defect')
+  readers.plan.mockImplementationOnce(() => {
+    throw classifierFault
+  })
+  await expect(read(courseId)).rejects.toBe(classifierFault)
+
+  const reportFault = new Error('test diagnostic defect')
+  get.mockReturnValueOnce({ v: 2, owner: courseId, data: active })
+  report.mockImplementationOnce(() => {
+    throw reportFault
+  })
+  await expect(read(courseId)).rejects.toBe(reportFault)
+})
+
+// Failure changes reading/storage/program-snapshot.ts: incompatible authority is not a text marker.
+test('refuses a published exercise without reading its content or returning a partial program', async () => {
+  const { read, table, write } = fixture(active, 1)
+  await expect(read(courseId)).resolves.toStrictEqual({
+    kind: 'content-unavailable',
+    courseId,
+    reason: 'record-damaged',
+  })
+  expect(table.mock.calls).toEqual([['courses']])
+  expect(write).not.toHaveBeenCalled()
+})
+
 // Failures below change reading/storage/program-snapshot.ts: refusal before reading structure.
 test('refuses missing, draft and deleting courses without reading their plans', async () => {
   const missing = fixture()
@@ -180,12 +209,22 @@ test('refuses missing, draft and deleting courses without reading their plans', 
   const deleting = fixture({
     ...active,
     state: 'deleting',
-    deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: 'Cleanup incomplete' },
+    deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+  })
+  const cleanupFailed = fixture({
+    ...active,
+    state: 'deleting',
+    deletion: {
+      confirmedAt: createdAt,
+      sessionIds: [],
+      lastFailure: 'Could not remove /example/private-course/learner-draft.md',
+    },
   })
   for (const [source, id, expected] of [
     [missing, planned, { kind: 'course-not-found', courseId: planned }],
     [draft, courseId, { kind: 'course-not-found', courseId }],
-    [deleting, courseId, { kind: 'course-deleting', courseId, lastFailure: 'Cleanup incomplete' }],
+    [cleanupFailed, courseId, { kind: 'course-deleting', courseId, cleanupFailed: true }],
+    [deleting, courseId, { kind: 'course-deleting', courseId, cleanupFailed: false }],
   ] as const) {
     await expect(source.read(id)).resolves.toStrictEqual(expected)
     expect(source.readers.plan).not.toHaveBeenCalled()
@@ -257,6 +296,14 @@ test('keeps installed course names while waiting and makes an unreadable diagnos
     kind: 'content-unavailable',
     courseId,
     reason: 'record-newer',
+  })
+  diagnostics.mockImplementationOnce(function* () {
+    yield [planned, { v: 2, owner: courseId, data: {} }]
+    throw new Error('test failure reading remaining diagnostic rows')
+  })
+  await expect(read(courseId)).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
   })
   expect(write).not.toHaveBeenCalled()
 })

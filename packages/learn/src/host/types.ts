@@ -26,27 +26,29 @@ export interface CourseMetrics {
   thresholdReachable: boolean
 }
 
+export type StepKind = 'text' | 'video' | 'exercise'
+export type ExerciseType =
+  | 'single-choice'
+  | 'multiple-choice'
+  | 'numeric'
+  | 'matching'
+  | 'sorting'
+  | 'table'
+  | 'gaps'
+  | 'formula'
+  | 'text'
+  | 'parsons'
+  | 'open-work'
+  | 'code'
+  | 'sql'
+  | 'data'
+  | 'web'
+
 interface StepMarker {
   stepId: string
   position: number
-  kind: 'text' | 'video' | 'exercise'
-  exerciseType:
-    | 'single-choice'
-    | 'multiple-choice'
-    | 'numeric'
-    | 'matching'
-    | 'sorting'
-    | 'table'
-    | 'gaps'
-    | 'formula'
-    | 'text'
-    | 'parsons'
-    | 'open-work'
-    | 'code'
-    | 'sql'
-    | 'data'
-    | 'web'
-    | null
+  kind: StepKind
+  exerciseType: ExerciseType | null
   completed: boolean
 }
 
@@ -62,7 +64,7 @@ interface LessonView {
   steps: StepMarker[]
 }
 
-interface ModuleView {
+export interface ModuleView {
   moduleId: ModuleId
   number: string
   title: string

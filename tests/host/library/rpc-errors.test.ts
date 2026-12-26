@@ -173,9 +173,14 @@ test.each([
     { courseId: programCourseId },
   ],
   [
-    { kind: 'course-deleting', courseId: programCourseId, lastFailure: null },
+    { kind: 'course-deleting', courseId: programCourseId, cleanupFailed: false },
     'dsh-learn/course-deleting',
     { courseId: programCourseId, lastFailure: null },
+  ],
+  [
+    { kind: 'course-deleting', courseId: programCourseId, cleanupFailed: true },
+    'dsh-learn/course-deleting',
+    { courseId: programCourseId, lastFailure: 'При очистке курса произошёл сбой.' },
   ],
   [
     { kind: 'content-unavailable', courseId: programCourseId, reason: 'record-damaged' },

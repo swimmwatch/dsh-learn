@@ -94,7 +94,7 @@ export class DshLearnService extends TypertRemoteService {
       case 'course-deleting':
         throw new RemoteError('dsh-learn/course-deleting', 'Курс удаляется.', {
           courseId: outcome.courseId,
-          lastFailure: outcome.lastFailure,
+          lastFailure: outcome.cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
         })
       case 'content-unavailable':
         throw new RemoteError('dsh-learn/content-unavailable', 'Программа курса недоступна.', {

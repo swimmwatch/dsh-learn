@@ -2,6 +2,7 @@ export { type Invalidation, InvalidChangeCursor, type LibraryChanges } from './e
 export {
   applyRecipientDiagnostic,
   type CourseListFacts,
+  courseMaxima,
   courseMetrics,
   projectCourseListItem,
   sectionFor,

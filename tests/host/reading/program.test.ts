@@ -148,7 +148,7 @@ test('does not admit an aborted request or return an abandoned snapshot result',
   })
 })
 
-// Failure changes reading/service/program.ts: independent step progress and points.
+// Failure changes reading/service/program.ts: material steps count for progress, never points.
 test('uses stable moved step IDs and rounds weighted progress only after summing', async () => {
   const read = vi.fn<Parameters<typeof createProgramService>[0]>().mockResolvedValue({
     kind: 'snapshot',
@@ -196,8 +196,8 @@ test('uses stable moved step IDs and rounds weighted progress only after summing
                   kind: 'text',
                   exerciseType: null,
                   completed: false,
-                  score: 0,
-                  maxPoints: 0,
+                  score: 9,
+                  maxPoints: 10,
                 },
               ],
             },
@@ -218,8 +218,8 @@ test('uses stable moved step IDs and rounds weighted progress only after summing
                   kind: 'video',
                   exerciseType: null,
                   completed: true,
-                  score: 0,
-                  maxPoints: 0,
+                  score: 19,
+                  maxPoints: 20,
                 },
               ],
             },

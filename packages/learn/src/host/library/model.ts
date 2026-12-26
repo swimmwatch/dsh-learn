@@ -95,6 +95,24 @@ export function courseMetrics(
 }
 
 /**
+ * @param modules The modules in the current plan and their planned maxima.
+ * @param isPrepared Whether each module has a published composition.
+ * @returns The maxima for the full plan and its prepared modules.
+ */
+export function courseMaxima<T extends { maxPoints: number }>(
+  modules: readonly T[],
+  isPrepared: (module: T) => boolean,
+) {
+  let maxScore = 0
+  let preparedMaxScore = 0
+  for (const module of modules) {
+    maxScore += module.maxPoints
+    if (isPrepared(module)) preparedMaxScore += module.maxPoints
+  }
+  return { maxScore, preparedMaxScore }
+}
+
+/**
  * @param course Facts for one selected active course.
  * @returns The library item without reading text or any files.
  */
@@ -107,20 +125,15 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     preparedLessons: 0,
     preparedSteps: 0,
   }
-  let maxScore = 0
-  let preparedMaxScore = 0
-  for (const { maxPoints, prepared } of modules) {
-    maxScore += maxPoints
+  for (const { prepared } of modules) {
     if (!prepared) continue
-    preparedMaxScore += maxPoints
     counts.preparedModules += 1
     counts.preparedLessons += prepared.lessons
     counts.preparedSteps += prepared.steps
   }
   const metrics = courseMetrics({
     score,
-    maxScore,
-    preparedMaxScore,
+    ...courseMaxima(modules, ({ prepared }) => prepared !== null),
     passThreshold,
     progressPercent,
   })

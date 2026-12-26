@@ -1,28 +1,38 @@
-import { courseMetrics, isCourseId } from '../../library/index.ts'
+import { courseMaxima, courseMetrics, isCourseId } from '../../library/index.ts'
 import type {
+  CourseId,
+  ExerciseType,
   GetProgramRequest,
+  ModuleId,
+  ModuleView,
   ProgramView,
+  StepKind,
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
 
-export type StepFact = Omit<
-  ProgramView['modules'][number]['lessons'][number]['steps'][number],
-  'position'
-> & {
+export type StepFact = {
+  stepId: string
+  kind: StepKind
+  exerciseType: ExerciseType | null
+  completed: boolean
   score: number
   maxPoints: number
 }
 
 type LessonFact = { lessonId: string; title: string; steps: readonly StepFact[] }
-type ModuleView = ProgramView['modules'][number]
-type ModuleFact = Pick<ModuleView, 'moduleId' | 'title' | 'weightPercent' | 'maxPoints'> & {
+type ModuleFact = {
+  moduleId: ModuleId
+  title: string
+  weightPercent: number
+  maxPoints: number
   lessons: readonly LessonFact[] | null
 }
-type CourseFact = Pick<
-  ProgramView,
-  'courseId' | 'title' | 'changeNumber' | 'awaitingDiagnostic'
-> & {
+type CourseFact = {
+  courseId: CourseId
+  title: string
+  changeNumber: number
+  awaitingDiagnostic: boolean
   passThreshold: number
   modules: readonly ModuleFact[]
 }
@@ -30,7 +40,7 @@ type CourseFact = Pick<
 type ReadFailure =
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
   | { kind: 'course-not-found'; courseId: string }
-  | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
+  | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
   | { kind: 'content-unavailable'; courseId: string; reason: 'record-damaged' | 'record-newer' }
 
 export type ProgramRead = { kind: 'snapshot'; course: CourseFact } | ReadFailure
@@ -48,8 +58,10 @@ function projectLesson(lesson: LessonFact, number: string) {
   let maxPoints = 0
   const steps = lesson.steps.map(({ score: points, maxPoints: maximum, ...marker }, index) => {
     if (marker.completed) completedSteps++
-    score += points
-    maxPoints += maximum
+    if (marker.kind === 'exercise') {
+      score += points
+      maxPoints += maximum
+    }
     return { ...marker, position: index + 1 }
   })
   const totalSteps = steps.length
@@ -98,14 +110,10 @@ function projectModule(module: ModuleFact, index: number): ModuleView {
 function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact): ProgramView {
   const modules = facts.map(projectModule)
   let score = 0
-  let maxScore = 0
-  let preparedMaxScore = 0
   let numerator = 0n
   let denominator = 1n
   for (const module of modules) {
-    maxScore += module.maxPoints
     if (module.readiness === 'not-prepared') continue
-    preparedMaxScore += module.maxPoints
     score += module.score
     const { done, total } = completion(module.lessons)
     if (done === 0) continue
@@ -119,8 +127,7 @@ function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact
     modules,
     metrics: courseMetrics({
       score,
-      maxScore,
-      preparedMaxScore,
+      ...courseMaxima(facts, ({ lessons }) => lessons !== null),
       passThreshold,
       progressPercent: Number(numerator / denominator),
     }),
