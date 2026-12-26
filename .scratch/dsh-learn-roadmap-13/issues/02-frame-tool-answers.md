@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Native result and continuation only; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -26,6 +26,8 @@
 - [x] Coded errors are one line, contain the next useful step and sanitized details, respect the 4,000-character ceiling and never show credentials, server paths, raw records or private grading data. Unknown durable outcomes say to read first; `write-failed` does not mean rollback.
 
 ## Comments
+
+- 2026-12-26 — Group 1 review verified sanitized errors and bounded replies. Accepted implementation `c50ae59565a53491e0f6737be7bafadfff9ce105` with corrections in `d034e345ab508e926d028720011831f68e7fb80c`: an oversized applied discard keeps the archive failures in the existing same-conversation snapshot continuation. Reading the report never reads a deleted course or replays the write. Final group checks are recorded in the [map](../map.md#group-1-outcome).
 
 Plan only; no implementation started.
 

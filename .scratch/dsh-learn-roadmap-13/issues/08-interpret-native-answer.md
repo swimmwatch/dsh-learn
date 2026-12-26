@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Pending, consent, declined, no-answer, aborted and unavailable are Host outcomes, not design states. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -26,6 +26,8 @@
 - [x] Refusal, skipped or closed questions, custom/mixed text, abort, forged or stale question identity and caller/provider errors are distinct non-consent outcomes with the documented mapping. Closed browser alone does not mean no provider. This adapter writes nothing; a skipped second part keeps all conversations.
 
 ## Comments
+
+- 2026-12-26 — Accepted implementation `ca9a8e63a2be9f28dab842ef25abfecb9559d816`; no review finding required changes. The test matrix substitutes native question outcomes; the ordinary live question remains an approved later product check. The adapter does not authorize or perform storage effects. Final group checks are recorded in the [map](../map.md#group-1-outcome).
 
 - 2026-12-26 — Implementer self-check. Code: [`course-question.ts`](../../../packages/learn/src/host/authoring/tools/course-question.ts); evidence: [`course-question.test.ts`](../../../tests/host/authoring/course-question.test.ts), at the approved native-service substitute seam.
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Stored authority, not a panel state; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [x] Verified course links, preference overrides, ordinary refusal/consent and damaged authority round-trip via the native composition seam. An unverifiable or future row stays unmodified and carries its classification; recognized confirmation shape alone does not grant deletion authority.
 
 ## Comments
+
+- 2026-12-26 — Accepted implementation `a30ca8acad89e141f9677871acef7ee4942edb31`; correction commits `636b69113f69a432cf15afca8ba7ba4b84bb8491` and `094d04fdf67933542036a2046f1b5f32e8c798ef`. Both reviewers closed the ownership findings: valid addresses localize a damaged envelope, conflicting assertions stay fenced, and only contracts that prove a profile scope may use an empty owner. The new tables are generation 6; existing generation rows are unchanged. Classification is not deletion authority. Final group checks are recorded in the [map](../map.md#group-1-outcome).
 
 - 2026-12-26 UTC — Implementer self-check. Base generation 5; appended generation 6 with the three v1 tables. Later confirmation subjects are not implemented in this slice. An unreadable profile envelope is retained and never assigned to a course. Only later tickets may prove deletion scope, make a deciding write or perform cleanup.
 

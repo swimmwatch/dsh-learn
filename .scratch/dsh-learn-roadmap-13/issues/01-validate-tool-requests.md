@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Native tool input, not a panel state; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -26,6 +26,8 @@
 - [x] Draft/active rules requiring stored state are checked at the workflow boundary; decoder and services share the applicable semantic limits rather than let transport and store schemas drift.
 
 ## Comments
+
+- 2026-12-26 — Group 1 review verified strict dispatch and safe field paths. Accepted implementation `a3d459af1643d65c009b3007a97d6cff9cd96a7d` with corrections in `d034e345ab508e926d028720011831f68e7fb80c`. Two nonblocking review points remain: an unknown-field wildcard intentionally groups hidden names and may undercount their multiplicity; the accepted lowercase UUID check still has separate tool/store declarations. Exact known paths are retained and untrusted key names are never emitted. Final group checks are recorded in the [map](../map.md#group-1-outcome).
 
 2026-12-26 — Implementer self-check. All test names below refer to [course-tool-requests.test.ts](../../../tests/host/library/course-tool-requests.test.ts). No runtime registration or Gateway change.
 
