@@ -4,17 +4,27 @@
 
 **Blocked by:** [14](14-seed-disposable-course.md) (the fixture package/content identities are established there; 15 adds only stand-local command behavior).
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 **Kind:** Offline archive evidence only, D7/T5 (story 14).
 
-**Inputs:** [Spec D7/T5](../spec.md#implementation-decisions), lines 40, 52–54; [Task acceptance](../../dsh-learn-roadmap/issues/60-write-and-recover.md#acceptance-criteria), lines 124–128; [existing archive test](../../../tests/tooling/package.test.ts), lines 169–225; [product manifest](../../../packages/learn/package.json), lines 1–42; 14's exact fixture identity declarations only.
+**Inputs:** [D7](../spec.md#L40), [T5 and existing archive seam](../spec.md#L52-L54), [Task sample acceptance](../../dsh-learn-roadmap/issues/60-write-and-recover.md#L128); [existing archive test](../../../tests/tooling/package.test.ts#L187-L228); [product manifest](../../../packages/learn/package.json#L12-L53); 14's [fixture package name](../../../tests/fixtures/sample-course/package.json#L2), [Loader ID](../../../tests/fixtures/sample-course/cordis.patch.yml#L1-L4), and [sample text and course identities](../../../tests/fixtures/sample-course/sample.ts#L20-L40).
 
 **Design:** N/A — no screen, state ID or snapshot.
 
-**Expected files:** `tests/tooling/package.test.ts`, this record. Estimate: 2 files, 35–80 changed lines, up to 4 full code reads. Append assertions to the existing pack check; do not repack in a duplicate test.
+**Expected files:** `tests/tooling/package.test.ts`, this record. Append assertions to the existing pack check; do not repack in a duplicate test.
 
-- [ ] Use the existing package test/check to verify our archive configuration: no fixture plugin, fixture dependency/content or public sample operation. Failure points to our manifest/build inputs or fixture placement, not the packer. Add a narrow assertion only where existing validation does not already catch the leak.
+- [x] Use the existing package test/check to verify our archive configuration: no fixture plugin, fixture dependency/content or public sample operation. Failure points to our manifest/build inputs or fixture placement, not the packer. Add a narrow assertion only where existing validation does not already catch the leak.
 - [ ] Run the existing package check after all slices merge, including 15, without installing to a profile or starting DSH. Report the exact archive/build identity separately during the deferred live check.
 
 **Decided by Dot:** 2026-12-26 12:42 MSK — apply the [standing test rule](../map.md#decided-by-dot-test-scope) and reuse the required archive check. Do not pack a second time in a duplicate test or test package tooling.
+
+## Comments
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D7/T5, Task sample acceptance: no fixture plugin or dependency | [Learn package exports, files and dependencies](../../../packages/learn/package.json#L12-L53) and [fixture Loader ID](../../../tests/fixtures/sample-course/cordis.patch.yml#L1-L4). | `the archive keeps the SQLite route private and the disposable sample out`: [existing file and patch checks](../../../tests/tooling/package.test.ts#L195-L228); [fixture path and `dsh-learn-sample-course-fixture` marker](../../../tests/tooling/package.test.ts#L230-L248) also catch an allowlisted fixture or a manifest dependency. |
+| D7/T5, Task sample acceptance: no sample course or content | [Product-only Host and Client build inputs](../../../scripts/build.ts#L36-L70); [fixture course and content](../../../tests/fixtures/sample-course/sample.ts#L20-L40). | In the same archive case, [literal markers](../../../tests/tooling/package.test.ts#L230-L248) cover `disposable-map-reading-sample`, `f5b0d12e-bc67-4a81-b800-000000000001`, `Чтение карты` and distinctive text from both placements, including escaped bundle text. |
+| D7/T5: no public operation to write the sample | [Host-only injection](../../../packages/learn/src/host/index.ts#L49-L56), [undecorated internal methods](../../../packages/learn/src/host/rpc.ts#L10-L22) and [public exports](../../../packages/learn/package.json#L12-L24). | The same archive case [checks public declarations and Web bundle](../../../tests/tooling/package.test.ts#L249-L255) for the internal publication/readback methods. Reuse [existing Remote export and artifact assertions](../../../tests/tooling/rpc-fixture-package.test.ts#L139-L145); the internal service itself is not forbidden in the Host implementation. |
+| T5: reuse the existing archive seam, not a second pack test | [Existing build and test in the required gate](../../../package.json#L19-L25). | The [same real archive](../../../tests/tooling/package.test.ts#L187-L196) feeds all ticket assertions in `pnpm run check`. No added pack invocation, packer test or runtime/configuration change. |
+| T5: package check on the merged Group 8 tip, then exact installed build identity separately | [Existing package command](../../../package.json#L25) and [deferred Linux stand evidence](../map.md#L156-L158). | Session: `pnpm run check:package` remains pending after both Group 8 tickets merge; Step 6 and CI results are separate and are not claimed here. |
