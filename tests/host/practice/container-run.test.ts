@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 
 import { ContainerRunner } from '../../../packages/learn/src/host/practice/service/runner/container-run.ts'
+import { containerSettings } from '../../../packages/learn/src/host/practice/service/runner/container-settings.ts'
 import type { DockerCheckDriver } from '../../../packages/learn/src/host/practice/service/runner/docker-engine.ts'
 import type { InventoryObject } from '../../../packages/learn/src/host/practice/service/runner/owned-objects.ts'
 import { runnerProfile } from '../../../packages/learn/src/host/practice/service/runner/runner-profiles.ts'
@@ -14,6 +15,59 @@ it('exposes immutable workspace limits to language profile consumers', () => {
   expect(Object.isFrozen(workspace)).toBe(true)
   expect(Object.values(workspace ?? {}).map(Object.isFrozen)).toEqual([true, true, true])
 })
+
+it.each([
+  {
+    language: 'go',
+    user: '1000:1000',
+    timeMs: 20_000,
+    memory: 1_073_741_824,
+    reportBytes: 1_048_576,
+    outputSize: 67_108_864,
+    tmpMode: 'mode=1777,exec',
+    extraEnv: '--env=GOCACHE=/home/appuser/.cache/go-build --env=GODEBUG=goindex=0',
+    pin: 'sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565',
+  },
+  {
+    language: 'python',
+    user: '65534:65534',
+    timeMs: 15_000,
+    memory: 536_870_912,
+    reportBytes: 2_048,
+    outputSize: 67_108_864,
+    tmpMode: 'mode=1777',
+    extraEnv: '',
+    pin: 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
+  },
+  {
+    language: 'typescript',
+    user: '65534:65534',
+    timeMs: 40_000,
+    memory: 1_073_741_824,
+    reportBytes: 8_192,
+    outputSize: 402_653_184,
+    tmpMode: 'mode=1777',
+    extraEnv: ['--env=NODE_OPTIONS', '--max-old-space-size=4096'].join('='),
+    pin: 'sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4',
+  },
+] as const)(
+  'allows execution only in the bounded Go temporary workspace ($language)',
+  ({ language, user, timeMs, memory, reportBytes, outputSize, tmpMode, extraEnv, pin }) => {
+    expect(containerSettings(language, installationId, 'run-1', {})).toEqual({
+      timeMs,
+      streams: { outputBytes: 32_768, reportBytes },
+      args: `create --pull=never --platform=linux/amd64 --user=${user}
+        --network=none --ipc=none --ulimit=msgqueue=0:0 --cap-drop=ALL
+        --security-opt=no-new-privileges --read-only --log-driver=none --no-healthcheck
+        --stop-timeout=0 --memory=${String(memory)} --memory-swap=${String(memory)}
+        --cpus=1 --pids-limit=256 --tmpfs=/solution:rw,size=16777216,nr_inodes=1000,mode=1777
+        --tmpfs=/output:rw,size=${String(outputSize)},nr_inodes=20000,mode=1777
+        --tmpfs=/tmp:rw,size=536870912,nr_inodes=20000,${tmpMode} --env=HOME=/tmp ${extraEnv}
+        --label=dsh-learn.installation=installation-1 --label=dsh-learn.run=run-1
+        --entrypoint=/bin/true exercism/${language}-test-runner@${pin}`.split(/\s+/u),
+    })
+  },
+)
 
 function fixture() {
   const inventory = new Map<string, InventoryObject>()

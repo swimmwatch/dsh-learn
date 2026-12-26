@@ -47,7 +47,7 @@ export const containerSettings = (
       `--pids-limit=${String(limits.processes)}`,
       tmpfs(CHECK_PATHS.solution, workspace.solution),
       tmpfs(CHECK_PATHS.output, workspace.output),
-      tmpfs(workspace.temp.path, workspace.temp),
+      tmpfs(workspace.temp.path, workspace.temp) + (language === 'go' ? ',exec' : ''),
       ...Object.entries(profile.env).map(([key, value]) => `--env=${key}=${value}`),
       `--label=${OWNERSHIP_LABELS.installation}=${installationId}`,
       `--label=${OWNERSHIP_LABELS.run}=${runId}`,
