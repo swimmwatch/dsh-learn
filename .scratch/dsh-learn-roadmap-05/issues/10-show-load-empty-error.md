@@ -6,7 +6,7 @@
 
 **Group:** 5
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -41,3 +41,4 @@
 | D8/T3, DESIGN, LIB-LOAD/LIB-ERROR: co-locate English/Russian copy for the host namespace, use its roles and public primitives, keep status and error distinct, preserve native button focus/disabled behavior; do not assert visual parity from old or index-only boards. | `library/list-state-locale.ts`, `library/list-state-styles.ts`, `library/list-state.tsx` and the existing locale composition seam. | Reopened the exact Light 2295 480/page1 and 640/page2 boards; both show three groups of skeleton bars. Loading and error cases check one status and decorative skeleton without a second mark, focused action and axe markup. Fatal cases check Russian and English fallback. No browser, theme-contrast or physical carrier test was added. |
 
 - 2026-12-26 — Focused renderer: 8 passed, with red results preserved. The first aggregate check failed on four owned lint findings; corrected in the callback wrappers and loading assertions. The complete rerun passed: 1,316 tests passed, three skipped; branch coverage 2,357/2,357; 46 offline stand-helper tests passed. The existing real built Client composition tests passed on the Task base; they exercise the original panel until the parent wires this renderer, dictionaries and the empty-library fact into the single composition. Frozen install, Conventional Commit lint and whitespace checks passed. Separate stdout, stderr and exit status under `.local/task-runs/dsh-learn-roadmap-05/10/`. Parent owns the integrated composition check, review and resolution.
+- 2026-12-26 — Resolved with `70d41f899c8f7b34d96bb4bcccb373367ba7bb42`, integration `491fe0f1391f96e73a4c91504501ab5222f55715` and correction `7fcd3d22da77cbfbad4b9042ce669342bafa54b0`. The original reviewers verified the non-retryable watch failure, stale probe rejection, single effective-query owner, composed retry action, page-one navigation intent and one accessible loading skeleton. See [Group 5 outcome](../map.md#group-5-outcome) for exact corrected local verification.

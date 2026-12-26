@@ -6,7 +6,7 @@
 
 **Group:** 5
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -43,3 +43,4 @@
 
 - The pre-integration renderer seam uses the existing real published primitive loader with typed `CourseListPage` fixtures; the 08 built Client composition test remains unchanged. Composition merges `courseItemsDictionaries` by language and forwards the canonical `items` and `unreadable` from the successful page. `recentItems: []` picks My Learning without cards; omitting it picks ordinary course rows. Only the parent wires this seam and resolves the ticket.
 - The four focused regressions passed, including the axe DOM check. Earlier runs recorded missing renderer behavior and the corrected duplicate landmark, lint and fixture import failures. Final `pnpm run check`: 1,312 tests passed, three skipped, 2,368/2,368 branches and 46 offline stand-helper tests passed, exit 0. Frozen install and commit-message lint passed. Separate stdout, stderr and statuses are in `.local/task-runs/dsh-learn-roadmap-05/09/`. No browser, running stand or CI was started.
+- 2026-12-26 — Resolved with `da8f6b21c00b419ecf7d317423b5149318309d5a`, integrated at `491fe0f1391f96e73a4c91504501ab5222f55715` and corrected in `7fcd3d22da77cbfbad4b9042ce669342bafa54b0`. The same Spec reviewer accepted the stacked facts on ordinary rows and the continued visibility of unreadable summaries found by the unfiltered read. Standards found no issue in the standalone row/card renderer. See [Group 5 outcome](../map.md#group-5-outcome) for corrected integrated evidence and the remaining Group 6 responsibilities.
