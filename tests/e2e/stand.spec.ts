@@ -6,9 +6,10 @@ import { expect, type Page, test } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
+import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 
 const stand = resolve('.local', 'stand')
-const fixtureOrigin = 'http://127.0.0.1:43182'
+const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
 const fixture = 'dsh-learn-rpc-fixture'
 const panelSelector = '[data-dsh-learn-panel]'
 const HTTP_UNAUTHORIZED = 401
@@ -153,15 +154,30 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
   await test.step('Open the placeholder from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
     await clickIfVisible(page, 'Close')
-    const pick = page.getByRole('button', { name: 'Choose workspace' })
-    if (await pick.isVisible()) {
+    await test.step('Select the disposable Workspace through the native picker', async () => {
+      const pick = page.getByRole('button', { name: 'Choose workspace', exact: true })
+      const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+      const loading = page.getByText('Loading workspaces…', { exact: true })
+      const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
       await pick.click()
-      await page.getByRole('button', { name: 'Edit path' }).click()
-      const path = page.getByRole('textbox', { name: 'Edit path' })
+      // On an empty Workspace list the directory dialog opens without a menu selection.
+      await expect
+        .poll(async () => {
+          if (await dialog.isVisible()) return true
+          return (await add.isVisible()) && !(await loading.isVisible())
+        })
+        .toBe(true)
+      if (!(await dialog.isVisible())) {
+        await test.step('Open the directory dialog from Add workspace', () => add.click())
+      }
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('button', { name: 'Edit path', exact: true }).click()
+      const path = dialog.getByRole('textbox', { name: 'Edit path', exact: true })
       await path.fill(join(stand, 'workspace'))
       await path.press('Enter')
-      await page.getByRole('button', { name: 'Open', exact: true }).click()
-    }
+      await dialog.getByRole('button', { name: 'Open', exact: true }).click()
+      await expect(pick).toHaveText('workspace')
+    })
     await clickIfVisible(page, 'Close')
     await clickIfVisible(page, 'Open right sidebar')
     await page.getByRole('button', { name: /^DSH Learn/ }).click()
