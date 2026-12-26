@@ -1,44 +1,110 @@
 import { useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
+import { CourseItems } from './library/course-items.tsx'
+import { LibraryListState } from './library/list-state.tsx'
+import { LibraryPager } from './library/pager.tsx'
+import { useCourseList } from './library/use-course-list.ts'
+import { learningView } from './library/view-definitions.ts'
+import { libraryViewStyles } from './library/view-styles.ts'
+import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
+import type { LibraryWindow } from './library/window.ts'
 
 const panelStyle = {
   padding: '16px',
   color: 'var(--dsw-alias-label-primary)',
   background: 'var(--dsw-alias-bg-base)',
   height: '100%',
+  overflow: 'auto',
   boxSizing: 'border-box',
 } as const
 
-const headingStyle = {
-  margin: '0 0 8px',
-  fontSize: '14px',
-  fontWeight: 600,
-  color: 'var(--dsw-alias-label-primary)',
-} as const
-
-const bodyStyle = {
-  margin: 0,
-  fontSize: '13px',
-  color: 'var(--dsw-alias-label-secondary)',
-} as const
-
 /**
- * Build the panel component bound to the plugin's locale service.
+ * Build the tab component bound to the locale and window state.
  * @param locale - Client locale service.
  * @param t - translator of the DSH Learn namespace.
+ * @param library - Shared window controller.
  * @returns the React component Better Sidebar renders.
  */
-export function createPanel(locale: LocaleService, t: Translate): () => React.JSX.Element {
+export function createPanel(locale: LocaleService, t: Translate, library: LibraryWindow) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
-  return function Panel() {
+  return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
+    const {
+      selection,
+      result,
+      readIntent,
+      effectiveQuery,
+      showLoading,
+      libraryEmpty,
+      recentItems,
+    } = useCourseList(library, visible)
+    const { view, search } = selection
     return (
-      <section style={panelStyle} data-dsh-learn-panel="">
-        <h2 style={headingStyle}>{t('panelTitle')}</h2>
-        <p style={bodyStyle}>{t('panelBody')}</p>
+      <section
+        className="dsh-learn-library"
+        style={panelStyle}
+        aria-label={t('libraryTitle')}
+        tabIndex={0}
+        data-dsh-learn-panel=""
+      >
+        <style>{libraryViewStyles}</style>
+        <div className="dsh-learn-layout">
+          <LibraryNavigation
+            t={t}
+            view={view}
+            onSelect={(next) => {
+              library.setView(next)
+            }}
+          />
+          <div className="dsh-learn-view-content">
+            <LibraryViewHeader
+              t={t}
+              view={view}
+              total={result.kind === 'ready' ? result.page.total : undefined}
+              search={search}
+              onSearch={(query) => {
+                library.setSearch(query)
+              }}
+            />
+            <div data-dsh-learn-list={result.kind}>
+              <LibraryListState
+                t={t}
+                effectiveQuery={effectiveQuery}
+                result={result}
+                readIntent={readIntent}
+                showLoading={showLoading}
+                libraryEmpty={libraryEmpty}
+                onRetry={() => {
+                  library.retry()
+                }}
+                onClearSearch={() => {
+                  library.setSearch('')
+                }}
+              >
+                {result.kind === 'ready' && (
+                  <>
+                    <CourseItems
+                      t={t}
+                      items={result.page.items}
+                      unreadable={result.page.unreadable}
+                      {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
+                    />
+                    <LibraryPager
+                      t={t}
+                      page={result.page}
+                      onPage={(offset) => {
+                        library.setOffset(offset)
+                      }}
+                    />
+                  </>
+                )}
+              </LibraryListState>
+            </div>
+          </div>
+        </div>
       </section>
     )
   }

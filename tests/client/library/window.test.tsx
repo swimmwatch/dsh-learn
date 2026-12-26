@@ -1,0 +1,572 @@
+import { afterEach, expect, test, vi } from 'vitest'
+
+import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
+import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
+
+const empty: CourseListPage = {
+  items: [],
+  total: 0,
+  offset: 0,
+  limit: 5,
+  hasMore: false,
+  unreadable: [],
+}
+
+function fixture() {
+  const requests: {
+    request: ListCoursesRequest
+    signal: AbortSignal
+    reply: (value: ListReply) => void
+    reject: (error: Error) => void
+  }[] = []
+  const page = document.implementation.createHTMLDocument()
+  let hidden = false
+  Object.defineProperty(page, 'hidden', { get: () => hidden })
+  const library = new LibraryWindow((request, signal) => {
+    const pending = Promise.withResolvers<ListReply>()
+    requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
+    return pending.promise
+  }, page)
+  disposals.push(() => {
+    library.dispose()
+  })
+  return {
+    library,
+    requests,
+    showCopy: () => library.attachCopy({}),
+    setPageHidden: (value: boolean) => {
+      hidden = value
+      page.dispatchEvent(new Event('visibilitychange'))
+    },
+    opened: (resumed = false) => {
+      library.onChange({ kind: 'opened', resumed })
+    },
+    reply: (index: number, pageResult = empty) => {
+      const request = requests[index]
+      if (!request) throw new Error('No page requested')
+      request.reply({ ok: true, value: pageResult })
+    },
+  }
+}
+
+const disposals: (() => void)[] = []
+afterEach(() => {
+  disposals.splice(0).forEach((dispose) => {
+    dispose()
+  })
+})
+
+// Failure changes library/window.ts: distinguish an empty section from an empty library.
+test.each([
+  { libraryPage: empty, libraryEmpty: true },
+  { libraryPage: { ...empty, total: 1 }, libraryEmpty: false },
+  {
+    libraryPage: {
+      ...empty,
+      unreadable: [{ courseId: 'damaged', title: null, problem: 'damaged' as const }],
+    },
+    libraryEmpty: false,
+  },
+])(
+  'classifies a searchless empty section via one visible unfiltered read: $libraryEmpty',
+  async ({ libraryPage, libraryEmpty }) => {
+    const { library, requests, opened, reply, showCopy } = fixture()
+    showCopy()
+    showCopy()
+    library.setView('completed')
+    opened()
+    reply(0)
+    await vi.waitFor(() => {
+      expect(requests.map(({ request }) => request)).toEqual([
+        { section: 'completed', offset: 0 },
+        { limit: 1 },
+      ])
+    })
+    reply(1, libraryPage)
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({
+        result: { kind: 'ready', page: { ...empty, unreadable: libraryPage.unreadable } },
+        libraryEmpty,
+      })
+    })
+  },
+)
+
+// Failure changes library/window.ts: stop hidden reads without losing the requested page.
+test.each([false, true])(
+  'defers empty-section classification while hidden (invalidated: %s)',
+  async (invalidated) => {
+    const { library, requests, opened, reply, showCopy, setPageHidden } = fixture()
+    showCopy()
+    opened()
+    setPageHidden(true)
+    reply(0)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(requests).toHaveLength(1)
+    if (invalidated) library.onChange({ kind: 'invalidated' })
+    setPageHidden(false)
+    await vi.waitFor(() => {
+      expect(requests[1]?.request).toEqual(
+        invalidated ? { section: 'in-progress', offset: 0 } : { limit: 1 },
+      )
+    })
+    requests[1]?.reply({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({
+        libraryEmpty: false,
+        result: { kind: 'failed' },
+      })
+    })
+    library.retry()
+    expect(requests[2]?.request).toEqual({ section: 'in-progress', offset: 0 })
+  },
+)
+
+// Failure changes library/window.ts: visible copy/request joining and selection lifetime.
+test('copies share a view, query, selected course, canonical offset and one in-flight request after remount', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  const closeFirst = showCopy()
+  const closeSecond = showCopy()
+  library.setView('completed')
+  library.setSearch('algebra')
+  library.setOffset(10)
+  library.setCourse('chosen')
+  opened()
+  closeFirst()
+  closeSecond()
+  showCopy()
+  expect(requests.map(({ request }) => request)).toEqual([
+    { section: 'completed', search: 'algebra', offset: 10 },
+  ])
+  const page = { ...empty, total: 7, offset: 5 }
+  reply(0, page)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { view: 'completed', search: 'algebra', offset: 5, courseId: 'chosen' },
+      result: { kind: 'ready', page },
+    })
+  })
+  library.setOffset(5)
+  library.setView('completed')
+  library.setSearch('algebra')
+  expect(requests).toHaveLength(1)
+  library.setView('all')
+  expect(requests[1]?.request).toEqual({ search: 'algebra', offset: 0 })
+})
+
+// Failure changes library/window.ts and the shared title-query rule, not the Remote.
+test.each([
+  { form: 'Russian case, ё and spaces', first: 'Алгебрё', second: ' алгебре ' },
+  { form: 'NFC and NFD', first: 'Café', second: 'cafe\u0301' },
+  { form: 'empty and whitespace', first: '', second: ' \t ' },
+  { form: 'valid trimmed boundary', first: 'ё'.repeat(200), second: ` ${'Е'.repeat(200)} ` },
+])('joins equivalent searches at the existing offset: $form', async ({ first, second }) => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  showCopy()
+  library.setView('completed')
+  library.setSearch(first)
+  library.setOffset(5)
+  opened()
+  library.setSearch(second)
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.request).toEqual({
+    section: 'completed',
+    offset: 5,
+    ...(first === '' ? {} : { search: first }),
+  })
+  expect(requests[0]?.signal.aborted).toBe(false)
+  expect(library.getSnapshot().selection).toMatchObject({ search: second, offset: 5 })
+  reply(0, { ...empty, total: 6, offset: 5 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result.kind).toBe('ready')
+  })
+  library.setSearch(first)
+  expect(requests).toHaveLength(1)
+})
+
+test('does not coalesce an overlong decomposed submission with the valid composed query', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  const valid = 'é'.repeat(101)
+  const tooLong = ` ${'e\u0301'.repeat(101)} `
+  showCopy()
+  library.setView('all')
+  library.setSearch(valid)
+  opened()
+  library.setSearch(tooLong)
+
+  expect(requests.map(({ request }) => request)).toEqual([
+    { search: valid, offset: 0 },
+    { search: tooLong, offset: 0 },
+  ])
+  expect(requests[0]?.signal.aborted).toBe(true)
+  library.setSearch(valid)
+  expect(requests.at(-1)?.request).toEqual({ search: valid, offset: 0 })
+  expect(requests[1]?.signal.aborted).toBe(true)
+})
+
+// Failure changes library/window.ts: the view gets the effective original spelling, not a fold.
+test('exposes the trimmed submitted query only where search is active', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  showCopy()
+  library.setView('completed')
+  library.setSearch('  Ё и Cafe\u0301  ')
+  opened()
+  expect(requests[0]?.request).toEqual({
+    section: 'completed',
+    search: '  Ё и Cafe\u0301  ',
+    offset: 0,
+  })
+  expect(library.getSnapshot().effectiveQuery).toBe('Ё и Cafe\u0301')
+  library.setView('my-learning')
+  expect(requests[1]?.request).toEqual({ section: 'in-progress', offset: 0 })
+  expect(library.getSnapshot().effectiveQuery).toBe('')
+  library.setView('completed')
+  expect(library.getSnapshot().effectiveQuery).toBe('Ё и Cafe\u0301')
+  library.setSearch(' \t ')
+  expect(requests[3]?.request).toEqual({ section: 'completed', search: ' \t ', offset: 0 })
+  expect(library.getSnapshot().effectiveQuery).toBe('')
+})
+
+test('does not coalesce oversized raw whitespace with an omitted query', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  const tooLarge = ' '.repeat(4 * 1024 * 1024)
+  showCopy()
+  library.setView('all')
+  opened()
+  library.setSearch(tooLarge)
+  library.setSearch('')
+
+  expect(requests).toHaveLength(3)
+  expect(requests[1]?.request.search?.length).toBe(4 * 1024 * 1024)
+  expect(requests[2]?.request).toEqual({ offset: 0 })
+})
+
+// Failure changes library/window.ts: stale read rejection, hidden dirty coalescing.
+test('one visible copy reads; hiding everything retains the subscription and collapses stale reads on show', async () => {
+  const { library, requests, opened, reply, setPageHidden, showCopy } = fixture()
+  const closeFirst = showCopy()
+  const closeSecond = showCopy()
+  library.setView('in-progress')
+  opened()
+  const initial = { ...empty, total: 7 }
+  reply(0, initial)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result.kind).toBe('ready')
+  })
+  closeFirst()
+  library.onChange({ kind: 'invalidated' })
+  expect(requests).toHaveLength(2)
+  setPageHidden(true)
+  library.setCourse('chosen')
+  library.onChange({ kind: 'invalidated', removed: 'other' })
+  expect(library.getSnapshot().selection.courseId).toBe('chosen')
+  library.onChange({ kind: 'invalidated', removed: 'chosen' })
+  expect(library.getSnapshot().selection.courseId).toBeNull()
+  reply(1, { ...empty, total: 8 })
+  closeSecond()
+  await Promise.resolve()
+  expect(library.getSnapshot().result).toEqual({ kind: 'ready', page: initial })
+  showCopy()
+  expect(requests).toHaveLength(2)
+  setPageHidden(false)
+  await vi.waitFor(() => {
+    expect(requests).toHaveLength(3)
+  })
+  library.onChange({ kind: 'invalidated' })
+  reply(2, { ...empty, total: 9 })
+  await vi.waitFor(() => {
+    expect(requests).toHaveLength(4)
+  })
+  reply(3, { ...empty, total: 10 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'ready', page: { ...empty, total: 10 } })
+  })
+})
+
+// Failure changes library/window.ts: physical readiness gate and in-memory state isolation.
+test('windows keep independent selection and only a non-resumed opening refreshes an unchanged view', async () => {
+  const left = fixture()
+  const right = fixture()
+  left.showCopy()
+  right.showCopy()
+  left.library.setView('all')
+  right.library.setView('in-progress')
+  left.opened()
+  right.opened()
+  left.reply(0)
+  right.reply(0, { ...empty, total: 1 })
+  await vi.waitFor(() => {
+    expect(left.library.getSnapshot().result.kind).toBe('ready')
+  })
+  expect(left.requests[0]?.request).toEqual({ offset: 0 })
+  expect(right.requests[0]?.request).toEqual({ section: 'in-progress', offset: 0 })
+  left.library.onChange({ kind: 'waiting' })
+  left.opened(true)
+  expect(left.requests).toHaveLength(1)
+  left.opened(false)
+  expect(left.requests).toHaveLength(2)
+  expect(right.requests).toHaveLength(1)
+})
+
+// Failure changes library/window.ts: resumed readiness must finish an interrupted visible read.
+test.each([
+  { stage: 'list', resultFirst: false, terminal: true, hidden: true },
+  { stage: 'list', resultFirst: true, terminal: false, hidden: false },
+  { stage: 'probe', resultFirst: false, terminal: false, hidden: false },
+  { stage: 'probe', resultFirst: true, terminal: true, hidden: false },
+])(
+  'resumes an interrupted $stage once (result first: $resultFirst, terminal: $terminal, hidden: $hidden)',
+  async ({ stage, resultFirst, terminal, hidden }) => {
+    const { library, requests, opened, reply, showCopy, setPageHidden } = fixture()
+    showCopy()
+    library.setView('completed')
+    opened()
+    if (stage === 'probe') {
+      reply(0)
+      await vi.waitFor(() => {
+        expect(requests[1]?.request).toEqual({ limit: 1 })
+      })
+    }
+    const count = requests.length
+    const failRead = () => {
+      requests[count - 1]?.reply({ ok: false, error: { code: 'gateway/internal' } })
+    }
+    if (resultFirst) {
+      failRead()
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
+      })
+    }
+    library.onChange({ kind: 'waiting' })
+    if (terminal) {
+      library.onChange({ kind: 'failed' })
+      expect(library.getSnapshot().result.kind).toBe('watch-failed')
+    }
+    if (!resultFirst) {
+      failRead()
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    setPageHidden(hidden)
+    expect(requests).toHaveLength(count)
+    opened(true)
+    if (hidden) expect(requests).toHaveLength(count)
+    setPageHidden(false)
+    expect(requests.slice(count).map(({ request }) => request)).toEqual([
+      { section: 'completed', offset: 0 },
+    ])
+    const page = { ...empty, total: 3 }
+    reply(count, page)
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+    })
+    library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(requests).toHaveLength(count + 1)
+  },
+)
+
+test.each([
+  { resultFirst: false, code: 'dsh-learn/storage-unavailable', reason: 'storage-unavailable' },
+  { resultFirst: true, code: 'dsh-learn/storage-unavailable', reason: 'storage-unavailable' },
+  { resultFirst: true, code: 'dsh-learn/invalid-input', reason: 'unavailable' },
+])(
+  'a known failure is repeated only on intent ($code, result first: $resultFirst)',
+  async ({ resultFirst, code, reason }) => {
+    const { library, requests, opened, showCopy } = fixture()
+    showCopy()
+    library.setView('completed')
+    opened()
+    if (!resultFirst) library.onChange({ kind: 'waiting' })
+    requests[0]?.reply({ ok: false, error: { code } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason })
+    })
+    if (resultFirst) library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(requests).toHaveLength(1)
+    expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason })
+    library.retry()
+    expect(requests[1]?.request).toEqual({ section: 'completed', offset: 0 })
+  },
+)
+
+test('a view intent during watch failure waits for acceptance and reads only the new view', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  const page = { ...empty, total: 3 }
+  reply(0, page)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+  })
+  library.onChange({ kind: 'failed' })
+  library.setView('completed')
+  expect(library.getSnapshot().result.kind).toBe('watch-failed')
+  expect(requests).toHaveLength(1)
+  opened(true)
+  expect(library.getSnapshot().result.kind).toBe('loading')
+  expect(requests[1]?.request).toEqual({ section: 'completed', offset: 0 })
+})
+
+// Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
+test('a replaced empty section response cannot launch an unfiltered probe', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  opened()
+  library.setView('all')
+  reply(0)
+  reply(1, { ...empty, total: 3 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { view: 'all' },
+      result: { kind: 'ready', page: { total: 3 } },
+    })
+  })
+  expect(requests.map(({ request }) => request)).toEqual([
+    { section: 'in-progress', offset: 0 },
+    { offset: 0 },
+  ])
+})
+
+// Failure changes library/window.ts: probe rejection must obey the classification revision.
+test.each([
+  { invalidated: false, kind: 'fatal', count: 2 },
+  { invalidated: true, kind: 'loading', count: 3 },
+])(
+  'a rejected empty-section probe only fails its current read (invalidated: $invalidated)',
+  async ({ invalidated, kind, count }) => {
+    const { library, requests, opened, reply, showCopy } = fixture()
+    showCopy()
+    opened()
+    reply(0)
+    await vi.waitFor(() => {
+      expect(requests[1]?.request).toEqual({ limit: 1 })
+    })
+    if (invalidated) library.onChange({ kind: 'invalidated' })
+    requests[1]?.reject(new Error('Probe invocation rejected'))
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result.kind).toBe(kind)
+      expect(requests).toHaveLength(count)
+    })
+  },
+)
+
+// Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
+test('a late reply cannot overwrite the latest page and a retry preserves its selection', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  opened()
+  library.setView('in-progress')
+  library.setSearch('new')
+  library.setOffset(5)
+  expect(requests[0]?.signal.aborted).toBe(true)
+  const latest = requests.at(-1)
+  if (!latest) throw new Error('No recent page requested')
+  latest.reply({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'storage-unavailable' })
+  })
+  reply(0, { ...empty, total: 999 })
+  library.retry()
+  expect(latest.request).toEqual({ section: 'in-progress', search: 'new', offset: 5 })
+  expect(requests.at(-1)?.request).toEqual(latest.request)
+  requests.at(-1)?.reply({ ok: false, error: { code: 'gateway/internal' } })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
+  })
+  library.onChange({ kind: 'failed' })
+  expect(library.getSnapshot().result.kind).toBe('watch-failed')
+  library.retry()
+  expect(requests).toHaveLength(4)
+})
+
+// Failure changes library/window.ts: paging back to page 1 is not an initial read.
+test('returning to page one preserves page intent on failure and retry', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('completed')
+  library.setSearch('algebra')
+  opened()
+  library.setOffset(5)
+  reply(1, { ...empty, total: 6, offset: 5 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result.kind).toBe('ready')
+  })
+
+  library.setOffset(0)
+  expect(library.getSnapshot()).toMatchObject({
+    result: { kind: 'loading' },
+    readIntent: { kind: 'page', page: 1 },
+  })
+  requests[2]?.reply({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      result: { kind: 'failed' },
+      readIntent: { kind: 'page', page: 1 },
+    })
+  })
+  library.retry()
+  expect(library.getSnapshot()).toMatchObject({
+    result: { kind: 'loading' },
+    readIntent: { kind: 'page', page: 1 },
+  })
+  expect(requests.slice(2).map(({ request }) => request)).toEqual([
+    { section: 'completed', search: 'algebra', offset: 0 },
+    { section: 'completed', search: 'algebra', offset: 0 },
+  ])
+
+  library.setView('all')
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'initial' })
+  library.setOffset(5)
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'page', page: 2 })
+  library.setSearch('geometry')
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'initial' })
+})
+
+// Failure changes library/window.ts: only the current read can publish a fatal outcome.
+test('a stale list rejection allows a new read whose current rejection remains fatal', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  library.onChange({ kind: 'invalidated' })
+  requests[0]?.reject(new Error('Superseded list invocation rejected'))
+  await vi.waitFor(() => {
+    expect(requests[1]?.request).toEqual({ offset: 0 })
+    expect(library.getSnapshot().result.kind).toBe('loading')
+  })
+  const page = { ...empty, total: 3 }
+  reply(1, page)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
+  })
+  library.onChange({ kind: 'invalidated' })
+  requests[2]?.reject(new Error('Current list invocation rejected'))
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  })
+})
+
+// Failure changes library/api.ts or window.ts: rejection is not an ordinary, retryable RPC reply.
+test('a rejected Remote call exposes a fatal outcome and is not retried in that window', async () => {
+  const { library, requests, opened, showCopy } = fixture()
+  showCopy()
+  opened()
+  requests[0]?.reject(new Error('Missing Client Context adapter'))
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  })
+  library.setView('all')
+  library.onChange({ kind: 'failed' })
+  library.onChange({ kind: 'invalidated' })
+  opened()
+  library.retry()
+  expect(requests).toHaveLength(1)
+  expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+})

@@ -40,6 +40,10 @@ import {
 } from '../../packages/learn/src/host/authoring/index.ts'
 import type { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
+import {
+  LIBRARY_CHANGES,
+  type LibraryChanges,
+} from '../../packages/learn/src/host/library/events/index.ts'
 import { bindCourseRecords } from '../../packages/learn/src/host/library/index.ts'
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
@@ -475,11 +479,28 @@ const authoredRequest: Parameters<ReturnType<typeof createCommitAuthoredCourse>>
   basis: { kind: 'confirmation', confirmationId: otherCourse, proposalId: stepId },
 }
 
+// Failure changes host/index.ts: exercise the one stream mounted before store readiness.
+async function openLibraryChanges(ctx: Context, mode?: 'drain' | 'observe') {
+  if (mode !== 'observe') return
+  const changes = ctx.get(LIBRARY_CHANGES) as LibraryChanges | undefined
+  assert.ok(changes)
+  const stream = changes.watch(null)
+  const { value: opened } = await stream.next()
+  assert.ok(opened)
+  expect(opened).toStrictEqual({
+    topic: 'opened',
+    cursor: { epoch: opened.cursor.epoch, sequence: 0 },
+    resumed: false,
+  })
+  return { stream, epoch: opened.cursor.epoch }
+}
+
 async function exerciseNativePublication(
   ctx: Context,
   path: string,
   dispose: () => Promise<void>,
   mode?: 'drain' | 'observe',
+  changes?: Awaited<ReturnType<typeof openLibraryChanges>>,
 ) {
   if (!mode) return
   type Publish = (input: typeof authoredRequest & { expectedBasis?: number }) => Promise<unknown>
@@ -512,12 +533,19 @@ async function exerciseNativePublication(
       published.then(() => assert.fail('Publication settled before the deciding acknowledgement')),
     ])
     if (mode === 'observe') {
+      assert.ok(changes)
       expect(observed).toEqual([])
       resume.resolve(undefined)
       await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
       expect(observed).toEqual([{ courseId, changeNumber: 1 }])
       expect(reentered).toEqual({ kind: 'course-changed' })
+      await expect(changes.stream.next()).resolves.toStrictEqual({
+        value: { topic: 'library', cursor: { epoch: changes.epoch, sequence: 1 } },
+        done: false,
+      })
+      const pending = changes.stream.next()
       await dispose()
+      await expect(pending).resolves.toStrictEqual({ value: undefined, done: true })
     } else {
       const unloading = dispose()
       await vi.waitFor(() => {
@@ -718,6 +746,7 @@ test.each<{
         ])
         expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       }
+      const changes = await openLibraryChanges(ctx, publication)
       if (stop) {
         await entered.promise
         const facility = ctx.storageDomain
@@ -755,7 +784,7 @@ test.each<{
           await expectLeftovers()
         } else await exerciseReading(ctx, openedTables, built, stamp)
       }
-      await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication)
+      await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication, changes)
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
@@ -771,6 +800,7 @@ test.each<{
             'course_files',
             'course_changes',
             'last_places',
+            'diagnostics',
             'set_aside_records',
             'store_state',
           ])

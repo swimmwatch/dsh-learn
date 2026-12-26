@@ -34,6 +34,9 @@ const moduleCompositionRecord = z
     return new Set(steps).size === steps.length
   })
 
+export const compositionKey = (courseId: string, moduleId: string, compositionNumber: number) =>
+  `${courseId}/${moduleId}/${String(compositionNumber)}`
+
 /**
  * Validate one keyed composition without looking up its plan or steps.
  * @param key The record key in courseId/moduleId/compositionNumber form.
@@ -44,6 +47,5 @@ export function parseModuleCompositionRecord(key: string, value: unknown) {
   const parsed = moduleCompositionRecord.safeParse(value)
   if (!parsed.success) return undefined
   const { courseId, moduleId, compositionNumber } = parsed.data
-  const expectedKey = `${courseId}/${moduleId}/${String(compositionNumber)}`
-  return key === expectedKey ? parsed.data : undefined
+  return key === compositionKey(courseId, moduleId, compositionNumber) ? parsed.data : undefined
 }

@@ -139,10 +139,10 @@ test('packs the generated Host and Web fixture without putting it in the product
     const product = pack(productRoot, root, `dsh-learn-${productManifest.version}.tgz`)
     assert.deepEqual(packageProblems(product), [])
     assert.doesNotMatch(contents(product, 'lib/client.js'), /__dshLearnRpcFixture/)
-    assert.doesNotMatch(contents(product, 'package.json'), /rpc-fixture|"\.\/typert"|"\.\/remote"/)
-    assert.ok(
-      [...product.keys()].every((path) => !/rpc-fixture|typert\.(?:host|remote-client)/.test(path)),
-    )
+    for (const [path, body] of product) {
+      assert.doesNotMatch(path, /rpc-fixture|protocol-build-only/)
+      assert.doesNotMatch(body.toString('utf8'), /rpc-fixture|__dshLearnRpcFixture/)
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

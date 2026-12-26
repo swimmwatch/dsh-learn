@@ -8,6 +8,7 @@ import {
   assertLocalBrowserEnvironment,
   browserErrorDetail,
   redactBrowserDetail,
+  redactStandEvidence,
 } from '../../scripts/stand/browser-safety.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -54,5 +55,15 @@ test('console detail drops sensitive values and keeps surrounding messages', () 
   assert.equal(
     redactBrowserDetail(detail, ['login value']),
     'Response refused\n[credential]\nValue [private]\nThe operation failed',
+  )
+})
+
+// Failure changes scripts/stand/browser-safety.ts, not the command transport.
+test('preserves diagnostics after the browser summary limit in owned CLI evidence', () => {
+  const normal = 'fixture command is waiting\n'.repeat(60)
+  const detail = `${normal}failed at http://127.0.0.1:1234/?private=fixture\nmarker=fixture%20secret\n`
+  assert.equal(
+    redactStandEvidence(detail, ['fixture secret']),
+    `${normal}failed at [url]\nmarker=[private]\n`,
   )
 })

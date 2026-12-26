@@ -1,0 +1,122 @@
+import { z } from 'zod'
+
+import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
+import { nativeDomain } from '../../storage/native-domain.ts'
+import type { RecordContract } from '../../storage/record-envelope.ts'
+import { isNativeRowKey, recordId, recordTimestamp } from '../../storage/record-formats.ts'
+import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { diagnosticKinds, diagnosticStates } from '../model.ts'
+
+const localId = z.string().min(1).max(64)
+const observation = z.strictObject({
+  source: z.string(),
+  description: z.string(),
+  observedAt: recordTimestamp,
+})
+const premise = z.strictObject({
+  premiseId: localId,
+  statement: z.string(),
+  outcome: z.enum(['observed', 'unverified']).nullable(),
+  doubtful: z.boolean(),
+  interpretation: z.string().nullable(),
+})
+const answer = z.strictObject({
+  text: z.string(),
+  outcome: z.enum(['correct', 'with-error', 'do-not-know']),
+  answeredAt: recordTimestamp,
+})
+const question = z.strictObject({
+  questionId: localId,
+  premiseId: localId,
+  text: z.string(),
+  answer: answer.nullable(),
+  clarifications: z.array(z.strictObject({ text: z.string(), addedAt: recordTimestamp })),
+})
+const diagnostic = z.strictObject({
+  diagnosticId: recordId,
+  courseId: recordId,
+  kind: z.enum(diagnosticKinds),
+  state: z.enum(diagnosticStates),
+  startedAt: recordTimestamp.nullable(),
+  finishedAt: recordTimestamp.nullable(),
+  usedObservations: z.array(observation),
+  premises: z.array(premise),
+  questions: z.array(question),
+})
+
+const table = 'diagnostics'
+const MAX_ANSWER_CHARACTERS = 2000
+type DiagnosticRecord = z.infer<typeof diagnostic>
+
+function validRequiredProgress({ state, startedAt, questions }: DiagnosticRecord): boolean {
+  if (state !== 'not-started' && startedAt === null) return false
+  // The final answer and finishedAt are written together.
+  if (state === 'in-progress' && !questions.some(({ answer }) => answer === null)) return false
+  return questions.every(
+    ({ answer }) =>
+      answer === null ||
+      (!exceedsCharacterLimit(answer.text, MAX_ANSWER_CHARACTERS) && answer.text.trim() !== ''),
+  )
+}
+
+function validFinished({ kind, premises, questions }: DiagnosticRecord): boolean {
+  if (
+    kind === 'required' &&
+    (questions.length === 0 || questions.some(({ answer }) => answer === null))
+  )
+    return false
+  const observed = new Set(
+    questions
+      .filter(({ answer }) => answer !== null && answer.outcome !== 'do-not-know')
+      .map(({ premiseId }) => premiseId),
+  )
+  return premises.every(({ premiseId, outcome, doubtful }) => {
+    const expected = !doubtful && observed.has(premiseId) ? 'observed' : 'unverified'
+    return outcome === expected
+  })
+}
+
+function validRecord(data: DiagnosticRecord): boolean {
+  const { kind, state, finishedAt, premises, questions } = data
+  const finished = state === 'finished'
+  if (finished !== (finishedAt !== null)) return false
+  if (kind === 'required' && !validRequiredProgress(data)) return false
+  const premiseIds = new Set(premises.map(({ premiseId }) => premiseId))
+  const questionIds = new Set(questions.map(({ questionId }) => questionId))
+  if (premiseIds.size !== premises.length || questionIds.size !== questions.length) return false
+  if (questions.some(({ premiseId }) => !premiseIds.has(premiseId))) return false
+  return !finished || validFinished(data)
+}
+
+/**
+ * @param key The stored diagnostic ID, which cannot identify the course.
+ * @param value The untrusted diagnostic data.
+ * @returns The strict, unmodified diagnostic or undefined for invalid data.
+ */
+export function parseDiagnosticRecord(key: string, value: unknown) {
+  const parsed = diagnostic.safeParse(value)
+  return parsed.success && parsed.data.diagnosticId === key && validRecord(parsed.data)
+    ? parsed.data
+    : undefined
+}
+
+const contract = {
+  version: nativeDomain.tables[table].recordVersion,
+  parse: parseDiagnosticRecord,
+  ownerOf: ({ courseId }) => courseId,
+} satisfies RecordContract<DiagnosticRecord>
+
+/**
+ * @param store The open Learn domain.
+ * @param store.table Provides the current diagnostics table.
+ * @param report The metadata-only storage diagnostic sink.
+ * @returns Classified diagnostic records without modifying their stored values.
+ */
+export function bindDiagnosticRecords(
+  store: { table(name: typeof table): { entries(): Iterable<[string, unknown]> } },
+  report: RecordDiagnosticSink,
+) {
+  return createRecordReader(table, store.table(table), contract, report, (key) =>
+    isNativeRowKey(nativeDomain.tables, table, key),
+  )
+}

@@ -168,6 +168,16 @@ test.each([
     'record-damaged',
   ],
   [
+    'only a later composition',
+    [
+      [compositionKey, undefined],
+      [`${courseId}/${moduleId}/3`, row({ ...composition, compositionNumber: 3 })],
+    ],
+    'composition',
+    compositionKey,
+    'record-damaged',
+  ],
+  [
     'composition from another plan',
     [[compositionKey, row({ ...composition, planVersion: 6 })]],
     'composition',

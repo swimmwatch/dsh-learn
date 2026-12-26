@@ -5,11 +5,13 @@ import {
   type UnreadableRecord,
 } from './record-envelope.ts'
 
-interface RecordDiagnostic {
+export interface RecordDiagnostic {
   table: string
   key: string
   problem: UnreadableRecord['problem']
 }
+
+export type RecordDiagnosticSink = (diagnostic: RecordDiagnostic) => void
 
 /**
  * Classify a table snapshot once while leaving native rows untouched.
@@ -25,7 +27,7 @@ export function createRecordReader<T>(
   table: string,
   rows: { entries(): Iterable<[string, unknown]> },
   contract: RecordContract<T>,
-  report: (diagnostic: RecordDiagnostic) => void,
+  report: RecordDiagnosticSink,
   validKey?: (key: string) => boolean,
 ) {
   const records = new Map<string, OccupiedRecord<T>>()
@@ -38,6 +40,9 @@ export function createRecordReader<T>(
     if (record.kind === 'unreadable') report({ table, key, problem: record.problem })
   }
   return {
+    entries() {
+      return records.entries()
+    },
     read(key: string) {
       return records.get(key) ?? { kind: 'missing' as const }
     },

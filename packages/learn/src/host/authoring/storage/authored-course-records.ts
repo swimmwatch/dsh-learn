@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { planContract } from './course-inventory.ts'
-import type { parsePlanVersionRecord } from './plan-version-record.ts'
+import { type parsePlanVersionRecord, planVersionKey } from './plan-version-record.ts'
 
 type Plan = NonNullable<ReturnType<typeof parsePlanVersionRecord>>
 interface PreparedTextModule {
@@ -46,7 +46,7 @@ export function authoredPlanRow(input: AuthoredContent, planVersion: number) {
   const { courseId, plan, createdAt } = input
   const row = {
     table: 'plan_versions',
-    key: `${courseId}/${String(planVersion)}`,
+    key: planVersionKey(courseId, planVersion),
     contract: planContract,
     value: {
       v: planContract.version,

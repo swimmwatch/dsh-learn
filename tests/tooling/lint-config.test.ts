@@ -368,6 +368,21 @@ const bans: [string, string, string, string][] = [
   ],
 ]
 
+test('only the public primitive subpath passes the Client Harness import restriction', async () => {
+  const path = 'packages/learn/src/client/a.ts'
+  for (const specifier of [
+    '@deepseek-ai/dsh-client-ui-primitives',
+    '@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts',
+    '@deepseek-ai/dsh-api-gateway/client',
+  ]) {
+    assert.ok((await rulesFor(path, `import '${specifier}'`)).includes('no-restricted-imports'))
+  }
+  assert.deepEqual(
+    await rulesFor(path, `import '@deepseek-ai/dsh-client-ui-primitives/client'`),
+    [],
+  )
+})
+
 for (const [name, filePath, code, rule] of bans) {
   test(`ESLint refuses ${name} in ${filePath}`, async () => {
     assert.ok((await rulesFor(filePath, code)).includes(rule), rule)

@@ -27,7 +27,7 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
 export function isNativeRowKey(tables: object, table: string, key: string): boolean {
   if (!Object.hasOwn(tables, table)) return false
   if (table === 'store_state') return key === profileKey
-  if (['courses', 'last_places', 'set_aside_records'].includes(table))
+  if (['courses', 'last_places', 'diagnostics', 'set_aside_records'].includes(table))
     return recordId.safeParse(key).success
   const parts = key.split('/')
   const formats = compositeKeyFormats.get(table)

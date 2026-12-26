@@ -11,6 +11,7 @@ import { build } from 'esbuild'
 
 // Modules the Web shell supplies to every plugin bundle (the shared baseline).
 const SHARED_MODULES = ['react', 'react/jsx-runtime']
+const LEARN_EXTERNALS = ['zod', '@deepseek-ai/dsh-client-ui-primitives/client']
 
 /**
  * Build the Host and its public types without requiring a Client entry.
@@ -52,8 +53,13 @@ export async function buildHost(workspaceRoot: string, packageRoot: string): Pro
  * Build the Host and Web Client of a plugin in a prepared workspace.
  * @param workspaceRoot - Absolute root of the Typert workspace.
  * @param packageRoot - Absolute root of the plugin package in that workspace.
+ * @param externals - Additional shell modules used by this Client build.
  */
-export async function buildPlugin(workspaceRoot: string, packageRoot: string): Promise<void> {
+export async function buildPlugin(
+  workspaceRoot: string,
+  packageRoot: string,
+  externals: string[] = [],
+): Promise<void> {
   const { name } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
     name: string
   }
@@ -66,7 +72,7 @@ export async function buildPlugin(workspaceRoot: string, packageRoot: string): P
     format: 'cjs',
     target: 'es2022',
     jsx: 'automatic',
-    external: SHARED_MODULES,
+    external: [...SHARED_MODULES, ...externals],
     logLevel: 'warning',
   })
   const [output] = client.outputFiles
@@ -96,6 +102,7 @@ if (
   await buildPlugin(
     fileURLToPath(new URL('../', import.meta.url)),
     fileURLToPath(new URL('../packages/learn/', import.meta.url)),
+    LEARN_EXTERNALS,
   )
   console.log('built Host, types and Web client')
 }

@@ -5,7 +5,8 @@
     "moduleResolution": "bundler",
     "lib": ["es2024", "dom", "dom.iterable"],
     "jsx": "react-jsx",
-    "types": []
+    "types": [],
+    "paths": { "dsh-learn/types": ["./packages/learn/src/host/types.ts"] }
   },
-  "include": ["packages/learn/src/client", "tests/client"]
+  "include": ["packages/learn/generated-remote.d.ts", "packages/learn/src/client", "tests/client"]
 }

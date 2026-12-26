@@ -2,25 +2,28 @@ import { isDeepStrictEqual } from 'node:util'
 
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { sampleReply } from '../../../scripts/stand/sample-course-ipc.ts'
-import { sampleCourse } from './sample.ts'
+import { notesCourse, sampleCourse } from './sample.ts'
 
 export type Learn = Pick<DshLearnService, 'publishCourseContent' | 'readAuthoredCourse'>
 type Readback = Awaited<ReturnType<Learn['readAuthoredCourse']>>
+const sampleCourses = [sampleCourse, notesCourse] as const
 
-const initial = {
-  kind: 'readable',
-  courseId: sampleCourse.courseId,
-  creationKey: sampleCourse.draft.creationKey,
-  changeNumber: 1,
-  planVersion: 1,
-  moduleIds: sampleCourse.plan.modules.map(({ moduleId }) => moduleId),
-  preparedModules: sampleCourse.preparedModules.map((module) => ({
-    ...module,
-    compositionNumber: 1,
-    stepVersion: 1,
-    presentationRevision: 0,
-  })),
-} satisfies Extract<Readback, { kind: 'readable' }>
+const initialReadback = (course: (typeof sampleCourses)[number]) =>
+  ({
+    kind: 'readable',
+    courseId: course.courseId,
+    creationKey: course.draft.creationKey,
+    changeNumber: 1,
+    planVersion: 1,
+    moduleIds: course.plan.modules.map(({ moduleId }) => moduleId),
+    preparedModules: course.preparedModules.map((module) => ({
+      ...module,
+      compositionNumber: 1,
+      stepVersion: 1,
+      presentationRevision: 0,
+    })),
+  }) satisfies Extract<Readback, { kind: 'readable' }>
+const initial = initialReadback(sampleCourse)
 
 const revised = (index: number, original: string) =>
   index === 0
@@ -60,26 +63,42 @@ function isChanged(current: Readback): boolean {
 
 /**
  * @param dshLearn The in-process Learn service owned by the disposable fixture.
- * @returns The sample state verified by exact readback.
+ * @param signal The lifetime of this fixture activation.
+ * @returns The first sample's state, after exact readback of the entire set.
  */
-export async function initializeSample(dshLearn: Learn): Promise<'initial' | 'changed'> {
-  const { courseId } = sampleCourse
-  const current = await dshLearn.readAuthoredCourse(courseId)
-  if (current.kind !== 'missing') {
-    if (isDeepStrictEqual(current, initial)) return 'initial'
-    if (isChanged(current)) return 'changed'
-    throw new Error(
-      `Disposable sample course does not match the initial publication or its change (${current.kind})`,
-    )
+export async function initializeSample(
+  dshLearn: Learn,
+  signal: AbortSignal,
+): Promise<'initial' | 'changed'> {
+  signal.throwIfAborted()
+  let state: 'initial' | 'changed' = 'initial'
+  // Publications are independent. A later start can reuse a course confirmed before an interruption.
+  for (const course of sampleCourses) {
+    const expected = initialReadback(course)
+    const current = await dshLearn.readAuthoredCourse(course.courseId)
+    signal.throwIfAborted()
+    if (isDeepStrictEqual(current, expected)) continue
+    if (course === sampleCourse && isChanged(current)) {
+      state = 'changed'
+      continue
+    }
+    if (current.kind !== 'missing') {
+      throw new Error(
+        `Disposable sample course does not match the expected publication (${current.kind})`,
+      )
+    }
+    const published = await dshLearn.publishCourseContent(course, signal)
+    signal.throwIfAborted()
+    if (published.kind !== 'confirmed' || published.changeNumber !== expected.changeNumber)
+      throw new Error(
+        `Disposable sample course publication was not confirmed at the initial version (${published.kind})`,
+      )
+    const stored = await dshLearn.readAuthoredCourse(course.courseId)
+    signal.throwIfAborted()
+    if (!isDeepStrictEqual(stored, expected))
+      throw new Error('Disposable sample course readback does not match the initial publication')
   }
-  const published = await dshLearn.publishCourseContent(sampleCourse)
-  if (published.kind !== 'confirmed' || published.changeNumber !== initial.changeNumber)
-    throw new Error(
-      `Disposable sample course publication was not confirmed at the initial version (${published.kind})`,
-    )
-  if (!isDeepStrictEqual(await dshLearn.readAuthoredCourse(courseId), initial))
-    throw new Error('Disposable sample course readback does not match the initial publication')
-  return 'initial'
+  return state
 }
 
 /**

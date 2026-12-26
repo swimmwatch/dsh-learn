@@ -1,0 +1,198 @@
+import type { ChangeCursor, ChangeEvent } from 'dsh-learn/types'
+
+import {
+  CHANGE_CURSOR_FIELDS,
+  changeSequenceProblem,
+  validChangeEpoch,
+} from '../shared/change-cursor.ts'
+import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts'
+
+export type ChangeNotice =
+  | { kind: 'waiting' | 'failed' }
+  | { kind: 'opened'; resumed: boolean }
+  | { kind: 'invalidated'; removed?: string }
+
+const LIST_TOPICS = new Set<string>([
+  'library',
+  'course',
+  'course-removed',
+  'lessons-opened',
+  'progress',
+] satisfies ChangeEvent['topic'][])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
+function isCursor(value: unknown): value is ChangeCursor {
+  return (
+    isRecord(value) &&
+    typeof value.epoch === 'string' &&
+    validChangeEpoch(value.epoch) &&
+    typeof value.sequence === 'number' &&
+    changeSequenceProblem(value.sequence) === undefined
+  )
+}
+
+function sameCursor(left: ChangeCursor, right: ChangeCursor | null): boolean {
+  return right !== null && left.epoch === right.epoch && left.sequence === right.sequence
+}
+
+function isInvalidCursor(error: unknown): boolean {
+  if (!isRecord(error) || error.code !== 'dsh-learn/invalid-input') return false
+  const { details } = error
+  return (
+    isRecord(details) &&
+    isArray(details.issues) &&
+    details.issues.some(
+      (issue: unknown) =>
+        isRecord(issue) &&
+        (issue.path === CHANGE_CURSOR_FIELDS.epoch || issue.path === CHANGE_CURSOR_FIELDS.sequence),
+    )
+  )
+}
+
+function readFrame(value: unknown) {
+  if (!isRecord(value) || typeof value.topic !== 'string' || !isCursor(value.cursor)) {
+    throw new Error('Invalid library change frame')
+  }
+  return {
+    topic: value.topic,
+    cursor: value.cursor,
+    resumed: value.resumed,
+    courseId: value.courseId,
+  }
+}
+
+function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | null): boolean {
+  if (
+    frame.topic !== 'opened' ||
+    typeof frame.resumed !== 'boolean' ||
+    (frame.resumed && !sameCursor(frame.cursor, requested))
+  ) {
+    throw new Error('Invalid library change opening')
+  }
+  return frame.resumed
+}
+
+function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
+  if (!LIST_TOPICS.has(topic)) return
+  const removed = topic === 'course-removed' && typeof courseId === 'string' ? courseId : undefined
+  return removed === undefined ? { kind: 'invalidated' } : { kind: 'invalidated', removed }
+}
+
+/**
+ * Subscribe once per window. Gateway owns generation pacing; the window owns its handled cursor.
+ * @param remote - Native Client Remote service.
+ * @param library - Mounted, scoped library namespace.
+ * @param notify - Window's library invalidation and readiness observer.
+ * @returns disposer for the logical subscription.
+ */
+export function startWatchChanges(
+  remote: ClientContext['remote'],
+  library: LibraryRemote,
+  notify: (notice: ChangeNotice) => void,
+): () => Promise<void> {
+  let cursor: ChangeCursor | null = null
+  let requested: ChangeCursor | null = null
+  let lastRecovery: ChangeCursor | null = null
+  let accepted = false
+  let disposed = false
+  let active: RemoteStream | undefined
+
+  function waiting(): void {
+    accepted = false
+    notify({ kind: 'waiting' })
+  }
+
+  function createStream(): RemoteStream {
+    const stream = remote.$stream({
+      name: 'dsh-learn/watchChanges',
+      async *open(signal) {
+        const after = cursor
+        requested = after
+        waiting()
+        try {
+          yield* library.watchChanges({ after }, signal)
+        } catch (error) {
+          if (after === null || !isInvalidCursor(error)) throw error
+          // Reset this semantic error before it can terminate the logical stream.
+          cursor = null
+          stream.restart()
+        }
+      },
+      ended: (opened) =>
+        opened
+          ? Object.assign(new Error('Library change stream ended'), {
+              code: 'gateway/carrier-lost',
+            })
+          : new Error('Library change stream ended before opening'),
+      carrierFailed: waiting,
+    })
+    return stream
+  }
+
+  async function consume(stream: RemoteStream): Promise<void> {
+    let generation: number | undefined
+    for await (const item of stream) {
+      if (item.signal.aborted) continue
+      const frame = readFrame(item.value)
+      if (item.generation !== generation || cursor === null) {
+        const resumed = opening(frame, requested)
+        item.accept()
+        generation = item.generation
+        cursor = frame.cursor
+        accepted = true
+        notify({ kind: 'opened', resumed })
+        continue
+      }
+      if (
+        frame.topic === 'opened' ||
+        frame.cursor.epoch !== cursor.epoch ||
+        frame.cursor.sequence !== cursor.sequence + 1
+      )
+        throw new Error('Unexpected library change cursor')
+      cursor = frame.cursor
+      const notice = noticeFor(frame.topic, frame.courseId)
+      if (notice) notify(notice)
+    }
+  }
+
+  async function run(): Promise<void> {
+    while (!disposed) {
+      const stream = createStream()
+      active = stream
+      try {
+        await consume(stream)
+        return
+      } catch (error) {
+        // Host history overrun is an unclassified terminal error. Try the cursor once,
+        // without interpreting diagnostic text or retrying again at the same cursor.
+        if (
+          !accepted ||
+          cursor === null ||
+          sameCursor(cursor, lastRecovery) ||
+          !isRecord(error) ||
+          error.code !== 'gateway/internal'
+        )
+          return
+        lastRecovery = cursor
+        waiting()
+        await stream.dispose()
+      }
+    }
+  }
+
+  function failed(): void {
+    if (!disposed) notify({ kind: 'failed' })
+  }
+  void run().then(failed, failed)
+  return async () => {
+    disposed = true
+    await active?.dispose()
+  }
+}

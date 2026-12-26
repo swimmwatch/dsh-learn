@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 4
+export const storeGeneration = 5
 
 const initialHistory = [
   {
@@ -43,7 +43,7 @@ const preservationHistory = [
   },
 ] as const
 
-export const generationHistory = [
+const cleanupReceiptHistory = [
   ...preservationHistory,
   {
     ...preservationHistory[2],
@@ -52,5 +52,14 @@ export const generationHistory = [
       ...preservationHistory[2].filePlacements,
       'course-files/<course-id>/<file-id>.cleanup',
     ],
+  },
+] as const
+
+export const generationHistory = [
+  ...cleanupReceiptHistory,
+  {
+    ...cleanupReceiptHistory[3],
+    generation: 5,
+    tables: { ...cleanupReceiptHistory[3].tables, diagnostics: 1 },
   },
 ] as const

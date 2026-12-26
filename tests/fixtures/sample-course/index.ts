@@ -13,9 +13,12 @@ interface Context {
   effect(register: () => () => void): unknown
 }
 
-async function initializeAndReportSample(dshLearn: Learn): Promise<void> {
-  const state = await initializeSample(dshLearn)
-  process.stdout.write(`dsh-learn sample readback: ${state}\n`)
+function commandEndpoint(run: string): string {
+  const home = process.env.DSH_HOME
+  if (!home || !isSampleRun(run)) throw new Error('Invalid disposable sample run')
+  const directory = standLayout(dirname(home)).run
+  assertPrivateSampleRun(directory)
+  return sampleEndpoint(directory, run)
 }
 
 /**
@@ -24,20 +27,14 @@ async function initializeAndReportSample(dshLearn: Learn): Promise<void> {
  */
 export async function apply(ctx: Context): Promise<void> {
   const run = process.env[SAMPLE_RUN_ENV]
-  if (run === undefined) return initializeAndReportSample(ctx.dshLearn)
-  const home = process.env.DSH_HOME
-  if (!home || !isSampleRun(run)) throw new Error('Invalid disposable sample run')
-  const directory = standLayout(dirname(home)).run
-  assertPrivateSampleRun(directory)
+  const endpoint = run === undefined ? undefined : commandEndpoint(run)
   const lifetime = new AbortController()
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  await initializeAndReportSample(ctx.dshLearn)
+  const state = await initializeSample(ctx.dshLearn, lifetime.signal)
   if (lifetime.signal.aborted) return
-  await listenSampleCommand(
-    sampleEndpoint(directory, run),
-    createSampleChange(ctx.dshLearn),
-    lifetime,
-  )
+  process.stdout.write(`dsh-learn sample readback: ${state}\n`)
+  if (endpoint !== undefined)
+    await listenSampleCommand(endpoint, createSampleChange(ctx.dshLearn), lifetime)
 }

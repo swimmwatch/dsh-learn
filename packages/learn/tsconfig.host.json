@@ -16,5 +16,5 @@
       "@deepseek-ai/dsh-typert-protocol": ["../protocol-build-only/lib/types/index.d.ts"]
     }
   },
-  "include": ["src/host/**/*.ts"]
+  "include": ["src/host/**/*.ts", "src/shared/**/*.ts"]
 }

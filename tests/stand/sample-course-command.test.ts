@@ -12,7 +12,7 @@ import {
   sampleRunArguments,
 } from '../../scripts/stand/sample-course-command.ts'
 import { apply } from '../fixtures/sample-course/index.ts'
-import { sampleCourse } from '../fixtures/sample-course/sample.ts'
+import { notesCourse, sampleCourse } from '../fixtures/sample-course/sample.ts'
 
 const run = '2d60dd4b-7f6a-4b13-88fd-000000000001'
 const target: { pid: number; sampleRun?: string } = { pid: 123, sampleRun: run }
@@ -115,25 +115,29 @@ test.skipIf(process.platform !== 'linux')(
         },
         dshLearn: {
           publishCourseContent,
-          readAuthoredCourse: () =>
-            Promise.resolve({
+          readAuthoredCourse: (id) => {
+            const course = [sampleCourse, notesCourse].find(({ courseId }) => courseId === id)
+            if (!course) return Promise.resolve({ kind: 'missing' })
+            const currentVersion = course === sampleCourse ? version : 1
+            return Promise.resolve({
               kind: 'readable',
-              courseId: sampleCourse.courseId,
-              creationKey: sampleCourse.draft.creationKey,
-              changeNumber: version,
-              planVersion: version,
-              moduleIds: sampleCourse.plan.modules.map(({ moduleId }) => moduleId),
-              preparedModules: sampleCourse.preparedModules.map((module, index) => ({
+              courseId: course.courseId,
+              creationKey: course.draft.creationKey,
+              changeNumber: currentVersion,
+              planVersion: currentVersion,
+              moduleIds: course.plan.modules.map(({ moduleId }) => moduleId),
+              preparedModules: course.preparedModules.map((module, index) => ({
                 ...module,
-                compositionNumber: version,
-                stepVersion: version,
+                compositionNumber: currentVersion,
+                stepVersion: currentVersion,
                 presentationRevision: 0,
                 text:
-                  version === 2 && index === 0
+                  currentVersion === 2 && index === 0
                     ? 'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.'
                     : module.text,
               })),
-            }),
+            })
+          },
         },
       })
       const stand = {

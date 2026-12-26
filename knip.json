@@ -12,7 +12,12 @@
       "ignoreUnresolved": ["../../lib/typert.remote-client.js"]
     },
     "packages/learn": {
-      "entry": ["src/host/index.ts", "src/host/types.ts", "src/client/index.ts"]
+      "entry": [
+        "src/host/index.ts",
+        "src/host/types.ts",
+        "src/client/index.ts",
+        "generated-remote.d.ts"
+      ]
     }
   },
   "ignore": [".agents/**", ".scratch/**"]

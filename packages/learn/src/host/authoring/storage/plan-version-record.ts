@@ -52,6 +52,9 @@ const planVersionRecord = z
       modules.reduce((sum, { maxPoints }) => sum + maxPoints, 0) >= rules.passThreshold,
   )
 
+export const planVersionKey = (courseId: string, planVersion: number) =>
+  `${courseId}/${String(planVersion)}`
+
 /**
  * Validate one plan snapshot without consulting live course state or sources.
  * @param key The record key in courseId/planVersion form.
@@ -62,5 +65,5 @@ export function parsePlanVersionRecord(key: string, value: unknown) {
   const parsed = planVersionRecord.safeParse(value)
   if (!parsed.success) return undefined
   const { courseId, planVersion } = parsed.data
-  return key === `${courseId}/${String(planVersion)}` ? parsed.data : undefined
+  return key === planVersionKey(courseId, planVersion) ? parsed.data : undefined
 }

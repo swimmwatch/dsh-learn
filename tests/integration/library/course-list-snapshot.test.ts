@@ -1,0 +1,368 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import { expect, test } from 'vitest'
+
+import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import {
+  bindCourseListSnapshot,
+  projectCourseListItem,
+} from '../../../packages/learn/src/host/library/index.ts'
+import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
+import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { publication } from '../../fixtures/storage/course-crash-profile.ts'
+import { withNativeStore } from '../fixtures/native-store.ts'
+
+const id = (number: number) => `51673b19-052a-4b6a-9c25-${String(number).padStart(12, '0')}`
+const courseId = id(1)
+const preparedId = id(2)
+const plannedId = id(3)
+const fixture = publication('Fixture only', 'Not stored as step content', 0)
+const { createdAt, preferences } = fixture
+const rules = { ...fixture.plan.rules, passThreshold: 7 }
+const courseData = {
+  courseId,
+  title: 'Geometry',
+  shortDescription: 'Shapes and proofs',
+  description: null,
+  iconFileId: null,
+  origin: { kind: 'created' },
+  state: 'active',
+  currentPlanVersion: 1,
+  currentCompositions: [{ moduleId: preparedId, compositionNumber: 1 }],
+  preferences,
+  mainSessionId: null,
+  lastPackageVersion: 0,
+  rules,
+  changeNumber: 1,
+  createdAt,
+  creationKey: 'fixture-course',
+  deletion: null,
+}
+const planData = {
+  ...fixture.plan,
+  courseId,
+  planVersion: 1,
+  createdAt,
+  rules,
+  modules: [
+    { ...fixture.plan.modules[0], moduleId: preparedId, weightPercent: 40, maxPoints: 6 },
+    { ...fixture.plan.modules[0], moduleId: plannedId, weightPercent: 60, maxPoints: 12 },
+  ],
+}
+const compositionData = {
+  courseId,
+  moduleId: preparedId,
+  compositionNumber: 1,
+  planVersion: 1,
+  lessons: [
+    {
+      lessonId: id(4),
+      title: 'First lesson',
+      steps: [5, 6].map((step) => ({
+        stepId: id(step),
+        stepVersion: 1,
+        presentationRevision: 0,
+        checkVersion: null,
+        learnerActions: [],
+      })),
+    },
+    {
+      lessonId: id(7),
+      title: 'Second lesson',
+      steps: [
+        {
+          stepId: id(8),
+          stepVersion: 1,
+          presentationRevision: 0,
+          checkVersion: null,
+          learnerActions: [],
+        },
+      ],
+    },
+  ],
+  reason: 'proposed-change',
+  operationId: null,
+  createdAt,
+}
+const row = (owner: string, data: unknown, v = 1) => ({ v, owner, data })
+const authority = { plan: readPlanVersion, composition: readModuleComposition }
+
+test('reads profile authority and preserves unreadable rows without loading step texts', async ({
+  onTestFinished,
+}) => {
+  const home = await mkdtemp(join(tmpdir(), 'dsh-learn-library-'))
+  onTestFinished(() => rm(home, { recursive: true, force: true }))
+  const database = (name: string) => join(home, 'profiles', name, 'dsh-learn', 'courses.sqlite')
+  const foreign = database('another-profile')
+  await mkdir(dirname(foreign), { recursive: true })
+  await withNativeStore(foreign, async (facility) => {
+    const store = await facility.open(nativeDomain)
+    try {
+      await store.table('courses').put(courseId, row(courseId, { ...courseData, title: 'Foreign' }))
+    } finally {
+      await store.close()
+    }
+  })
+
+  const path = database('current-profile')
+  await mkdir(dirname(path), { recursive: true })
+  await withNativeStore(path, async (facility) => {
+    const store = await facility.open(nativeDomain)
+    try {
+      await store
+        .table('courses')
+        .put(courseId, row(courseId, { ...courseData, currentPlanVersion: 2 }))
+      await store.table('plan_versions').put(`${courseId}/1`, row(courseId, planData))
+      await store
+        .table('plan_versions')
+        .put(
+          `${courseId}/2`,
+          row(courseId, { ...planData, planVersion: 2, rules: { ...rules, passThreshold: 8 } }),
+        )
+      await store.table('plan_versions').put(`${courseId}/3`, row(courseId, 'Staged plan', 2))
+      const compositionKey = `${courseId}/${preparedId}`
+      await store.table('compositions').put(`${compositionKey}/1`, row(courseId, compositionData))
+      await store
+        .table('compositions')
+        .put(`${compositionKey}/2`, row(courseId, 'Staged composition', 2))
+
+      const diagnostics: unknown[] = []
+      const accessedTables: string[] = []
+      const readSnapshot = bindCourseListSnapshot(
+        {
+          table(name) {
+            accessedTables.push(name)
+            return store.table(name)
+          },
+        },
+        (detail) => diagnostics.push(detail),
+        authority,
+      )
+      const snapshot = await readSnapshot()
+      expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
+      if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
+      expect(snapshot.courses).toHaveLength(1)
+      const [course] = snapshot.courses
+      if (course?.state !== 'active') throw new Error('Expected the active course')
+      expect(projectCourseListItem(course)).toStrictEqual({
+        courseId,
+        title: 'Geometry',
+        shortDescription: 'Shapes and proofs',
+        createdAt: '2026-01-02T03:04:05.000Z',
+        icon: null,
+        section: 'in-progress',
+        metrics: {
+          score: 0,
+          progressPercent: 0,
+          maxScore: 18,
+          preparedMaxScore: 6,
+          passThreshold: 7,
+          passed: false,
+          thresholdReachable: false,
+        },
+        counts: { modules: 2, preparedModules: 1, preparedLessons: 2, preparedSteps: 3 },
+        awaitingDiagnostic: false,
+        canContinue: true,
+        currentLesson: null,
+        lastActivityAt: null,
+      })
+      // The course-list adapter owns which tables are read to project a list item.
+      expect(accessedTables).not.toContain('step_contents')
+      expect(accessedTables).not.toContain('course_files')
+      expect(accessedTables).not.toContain('diagnostics')
+
+      const damaged = id(9)
+      const newer = id(10)
+      const foreignOwner = id(11)
+      const missingPlan = id(12)
+      const newerPlan = id(13)
+      const stagedPointer = id(14)
+      const newerComposition = id(15)
+      const unplannedPointer = id(16)
+      const draft = id(17)
+      const deleting = id(18)
+      const replacement = (courseId: string, title: string) => ({ ...courseData, courseId, title })
+      const rows = new Map([
+        [damaged, row(damaged, { courseId: damaged, title: 'Unproven damaged title' })],
+        [newer, row(newer, replacement(newer, 'Unproven newer title'), 2)],
+        [foreignOwner, row(courseId, courseData)],
+        ['untrusted-slot', row(courseId, courseData)],
+        [missingPlan, row(missingPlan, replacement(missingPlan, 'Known missing plan'))],
+        [newerPlan, row(newerPlan, replacement(newerPlan, 'Known newer plan'))],
+        [stagedPointer, row(stagedPointer, replacement(stagedPointer, 'Known staged pointer'))],
+        [
+          newerComposition,
+          row(newerComposition, replacement(newerComposition, 'Known newer composition')),
+        ],
+        [
+          unplannedPointer,
+          row(unplannedPointer, {
+            ...replacement(unplannedPointer, 'Known unplanned pointer'),
+            currentCompositions: [{ moduleId: id(99), compositionNumber: 1 }],
+          }),
+        ],
+        [
+          draft,
+          row(draft, {
+            ...replacement(draft, 'Draft'),
+            state: 'draft',
+            changeNumber: 0,
+            currentPlanVersion: null,
+            currentCompositions: [],
+            preferences: null,
+            rules: null,
+          }),
+        ],
+        [
+          deleting,
+          row(deleting, {
+            ...replacement(deleting, 'Deleting'),
+            state: 'deleting',
+            deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+          }),
+        ],
+      ])
+      for (const [id, value] of rows) await store.table('courses').put(id, value)
+      for (const id of [stagedPointer, newerComposition, unplannedPointer, draft])
+        await store.table('plan_versions').put(`${id}/1`, row(id, { ...planData, courseId: id }))
+      await store.table('plan_versions').put(`${newerPlan}/1`, row(newerPlan, 'Future plan', 2))
+      const staged = row(stagedPointer, {
+        ...compositionData,
+        courseId: stagedPointer,
+        planVersion: 2,
+      })
+      const stagedKey = `${stagedPointer}/${preparedId}/1`
+      await store.table('compositions').put(stagedKey, staged)
+      const futureKey = `${newerComposition}/${preparedId}/1`
+      const future = row(newerComposition, 'Future composition', 2)
+      await store.table('compositions').put(futureKey, future)
+      const unknownKey = `${unplannedPointer}/${id(99)}/1`
+      await store.table('compositions').put(
+        unknownKey,
+        row(unplannedPointer, {
+          ...compositionData,
+          courseId: unplannedPointer,
+          moduleId: id(99),
+        }),
+      )
+
+      const mixed = await readSnapshot()
+      expect(mixed.kind).toBe('snapshot')
+      if (mixed.kind !== 'snapshot')
+        throw new Error('Expected healthy courses beside unreadable records')
+      expect(mixed.courses).toHaveLength(3)
+      expect(mixed.courses).toEqual(
+        expect.arrayContaining([
+          course,
+          { courseId: draft, state: 'draft' },
+          { courseId: deleting, state: 'deleting' },
+        ]),
+      )
+      expect(
+        [...mixed.unreadable].sort((a, b) => a.courseId.localeCompare(b.courseId)),
+      ).toStrictEqual([
+        { courseId: damaged, title: null, problem: 'damaged' },
+        { courseId: newer, title: null, problem: 'newer-version' },
+        { courseId: foreignOwner, title: null, problem: 'damaged' },
+        { courseId: missingPlan, title: 'Known missing plan', problem: 'damaged' },
+        { courseId: newerPlan, title: 'Known newer plan', problem: 'newer-version' },
+        { courseId: stagedPointer, title: 'Known staged pointer', problem: 'damaged' },
+        { courseId: newerComposition, title: 'Known newer composition', problem: 'newer-version' },
+        { courseId: unplannedPointer, title: 'Known unplanned pointer', problem: 'damaged' },
+      ])
+      for (const [id, value] of rows) expect(store.table('courses').get(id)).toStrictEqual(value)
+      expect(store.table('compositions').get(stagedKey)).toStrictEqual(staged)
+      expect(store.table('compositions').get(futureKey)).toStrictEqual(future)
+      expect(diagnostics).toContainEqual({
+        table: 'compositions',
+        key: futureKey,
+        problem: 'newer-version',
+      })
+    } finally {
+      await store.close()
+    }
+  })
+})
+
+// COURSE-02 is enforced by library/storage/course-list.ts at the snapshot boundary.
+test.each(['lessonId', 'stepId'] as const)(
+  'marks a course with a repeated %s across current compositions as damaged',
+  async (repeated) => {
+    const damaged = id(19)
+    const lesson = compositionData.lessons[0]
+    const step = lesson?.steps[0]
+    if (!lesson || !step) throw new Error('Expected a prepared composition fixture')
+    const first = { ...compositionData, courseId: damaged }
+    const second = {
+      ...first,
+      moduleId: plannedId,
+      lessons: [
+        {
+          ...lesson,
+          lessonId: repeated === 'lessonId' ? lesson.lessonId : id(20),
+          steps: [{ ...step, stepId: repeated === 'stepId' ? step.stepId : id(21) }],
+        },
+      ],
+    }
+    const tables = {
+      courses: new Map([
+        [
+          damaged,
+          row(damaged, {
+            ...courseData,
+            courseId: damaged,
+            title: 'Conflicting modules',
+            currentCompositions: [
+              ...courseData.currentCompositions,
+              { moduleId: plannedId, compositionNumber: 1 },
+            ],
+          }),
+        ],
+        [courseId, row(courseId, { ...courseData, currentCompositions: [] })],
+      ]),
+      plan_versions: new Map([
+        [`${damaged}/1`, row(damaged, { ...planData, courseId: damaged })],
+        [`${courseId}/1`, row(courseId, planData)],
+      ]),
+      compositions: new Map([
+        [`${damaged}/${preparedId}/1`, row(damaged, first)],
+        [`${damaged}/${plannedId}/1`, row(damaged, second)],
+      ]),
+    }
+    const tablesByName = new Map(Object.entries(tables))
+    type Store = NonNullable<Parameters<typeof bindCourseListSnapshot>[0]>
+    const store: Store = {
+      table(name) {
+        const rows = tablesByName.get(name)
+        if (!rows) throw new Error(`Unexpected table read: ${name}`)
+        return { get: (key) => rows.get(key), entries: () => rows.entries() }
+      },
+    }
+    const snapshot = await bindCourseListSnapshot(store, () => {}, authority)()
+    expect(snapshot.kind).toBe('snapshot')
+    if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
+    expect(snapshot.unreadable).toStrictEqual([
+      { courseId: damaged, title: 'Conflicting modules', problem: 'damaged' },
+    ])
+    expect(snapshot.courses.map(({ courseId }) => courseId)).toStrictEqual([courseId])
+  },
+)
+
+test('reports an unavailable snapshot instead of an empty or partial library', async () => {
+  const ignore = () => {}
+  await expect(bindCourseListSnapshot(undefined, ignore, authority)()).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  const failed = {
+    table() {
+      throw new Error('Backend read interrupted')
+    },
+  }
+  await expect(bindCourseListSnapshot(failed, ignore, authority)()).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})

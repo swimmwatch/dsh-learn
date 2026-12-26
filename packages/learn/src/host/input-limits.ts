@@ -1,27 +1,18 @@
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
+import {
+  exceedsByteLimit,
+  exceedsCharacterLimit,
+  exceedsRequestByteLimit,
+  MAX_RPC_REQUEST_BYTES,
+} from '../shared/input-limits.ts'
 import type { ValidationIssue } from './types.ts'
-
-const MAX_RPC_REQUEST_BYTES = 4 * 1024 * 1024
-const utf8 = new TextEncoder()
 
 interface TextLimit {
   readonly path: string
   readonly value: string
   readonly max: number
   readonly unit?: 'characters' | 'bytes'
-}
-
-function exceedsCharacterLimit(value: string, max: number): boolean {
-  const characters = value[Symbol.iterator]()
-  for (let count = 0; count <= max; count++) {
-    if (characters.next().done) return false
-  }
-  return true
-}
-
-function exceedsByteLimit(value: string, max: number): boolean {
-  return value.length > max || utf8.encode(value).byteLength > max
 }
 
 /**
@@ -31,7 +22,7 @@ function exceedsByteLimit(value: string, max: number): boolean {
  */
 export function checkInputLimits(request: object, textFields: readonly TextLimit[] = []): void {
   const issues: ValidationIssue[] = []
-  if (exceedsByteLimit(JSON.stringify(request), MAX_RPC_REQUEST_BYTES)) {
+  if (exceedsRequestByteLimit(request)) {
     issues.push({ path: 'request', reason: 'too-large', limit: MAX_RPC_REQUEST_BYTES })
   }
   for (const { path, value, max, unit } of textFields) {

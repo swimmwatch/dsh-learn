@@ -1,0 +1,275 @@
+/// <reference lib="dom" />
+import { expect, type Locator, test, type TestInfo } from '@playwright/test'
+import type { Result } from 'axe-core'
+
+async function checkContrast(panel: Locator) {
+  const ratios = await panel.evaluate((element) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Cannot measure theme colors')
+    function luminance(colors: readonly string[], painter: CanvasRenderingContext2D) {
+      painter.clearRect(0, 0, 1, 1)
+      for (const color of colors) {
+        painter.fillStyle = color
+        painter.fillRect(0, 0, 1, 1)
+      }
+      const { data } = painter.getImageData(0, 0, 1, 1)
+      if (data[3] !== 255) throw new Error('Contrast backdrop is not opaque')
+      const channels = [...data].slice(0, 3).map((value) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      })
+      const [red = 0, green = 0, blue = 0] = channels
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    }
+    function sample(selector: string) {
+      const node = element.querySelector(selector)
+      if (!node) throw new Error(`Missing contrast sample: ${selector}`)
+      return node
+    }
+    function backgrounds(node: Element | null): string[] {
+      if (!node) return []
+      return [...backgrounds(node.parentElement), getComputedStyle(node).backgroundColor]
+    }
+    const contrast = (
+      role: string,
+      ink: readonly string[],
+      adjacent: readonly string[],
+      minimum = 3,
+    ) => {
+      const a = luminance(ink, context)
+      const b = luminance(adjacent, context)
+      return { role, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), minimum }
+    }
+    function outline(css: CSSStyleDeclaration) {
+      if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
+        throw new Error('Expected a rendered focus or progress outline')
+      return css.outlineColor
+    }
+
+    const field = sample('.dsh-learn-search-input')
+    const fieldCss = getComputedStyle(field)
+    if (
+      ['none', 'hidden'].includes(fieldCss.borderTopStyle) ||
+      parseFloat(fieldCss.borderTopWidth) <= 0
+    )
+      throw new Error('Expected a rendered search border')
+    const fieldSurround = backgrounds(field.parentElement)
+    const fieldInside = [...fieldSurround, fieldCss.backgroundColor]
+    const borderBacking = fieldCss.backgroundClip === 'border-box' ? fieldInside : fieldSurround
+    const border = [...borderBacking, fieldCss.borderTopColor]
+    const input = sample('.dsh-learn-search-input input:placeholder-shown')
+    const placeholder = getComputedStyle(input, '::placeholder')
+    if (placeholder.opacity !== '1') throw new Error('Expected an opaque search placeholder')
+    const inputInside = backgrounds(input)
+    const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
+    const selectedInside = backgrounds(selected)
+    const selectedCss = getComputedStyle(selected)
+    if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
+      throw new Error('Expected a rendered selection underline')
+    const progress = sample('.dsh-learn-course-progress')
+    const progressCss = getComputedStyle(progress)
+    const progressSurround = backgrounds(progress.parentElement)
+    const track = [...progressSurround, progressCss.backgroundColor]
+    const scale = [...progressSurround, outline(progressCss)]
+    // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
+    const fill = getComputedStyle(sample('.dsh-learn-course-progress > span')).backgroundColor
+
+    return [
+      contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
+      contrast('search border against outer surface', border, fieldSurround),
+      contrast('search border against field', border, fieldInside),
+      contrast('selected label', [...selectedInside, selectedCss.color], selectedInside, 4.5),
+      contrast(
+        'selected underline against button',
+        [...selectedInside, selectedCss.textDecorationColor],
+        selectedInside,
+      ),
+      contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
+      contrast('scale outline against row', scale, progressSurround),
+      contrast('scale outline against track', scale, track),
+      contrast('progress fill against track', [...track, fill], track),
+    ]
+  })
+  for (const { role, ratio, minimum } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(minimum)
+}
+
+async function checkScrollAndFocus(panel: Locator) {
+  const page = panel.page()
+  const viewport = page.viewportSize()
+  if (!viewport) throw new Error('The product scenario requires a fixed viewport')
+  const nav = panel.getByRole('button', { name: 'All Courses' })
+  const search = panel.getByRole('textbox', { name: 'Search by course title' })
+  await nav.press('Tab')
+  await expect(search).toBeFocused()
+  await checkContrast(panel)
+  await page.setViewportSize({ width: 1100, height: 360 })
+  try {
+    await expect(search).toBeFocused()
+    await expect(nav).toHaveAttribute('aria-current', 'page')
+    const last = panel.getByRole('list', { name: 'Courses' }).getByRole('listitem').last()
+    await panel.press('End')
+    await expect(last).toBeInViewport()
+    const scroll = await panel.evaluate(({ scrollTop, scrollWidth, clientWidth }) => ({
+      vertical: scrollTop,
+      fits: scrollWidth <= clientWidth,
+    }))
+    expect(scroll.vertical).toBeGreaterThan(0)
+    expect(scroll.fits).toBe(true)
+  } finally {
+    await page.setViewportSize(viewport)
+    await panel.evaluate((element) => {
+      element.scrollTop = 0
+    })
+  }
+}
+
+async function checkAxe(panel: Locator) {
+  const accessibility = await panel.evaluate(async (element) => {
+    // Transparent, click-through shell overlays obscure axe's contrast sample.
+    const layers = [...document.querySelectorAll<HTMLElement>('body *')].filter((node) => {
+      const css = getComputedStyle(node)
+      return (
+        ['fixed', 'absolute'].includes(css.position) &&
+        css.pointerEvents === 'none' &&
+        css.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        !node.contains(element) &&
+        !element.contains(node)
+      )
+    })
+    const prior = layers.map(({ style }) => {
+      const value = style.visibility
+      const priority = style.getPropertyPriority('visibility')
+      style.setProperty('visibility', 'hidden', 'important')
+      return () => {
+        style.setProperty('visibility', value, priority)
+      }
+    })
+    try {
+      const result = await window.axe.run(element, { elementRef: true })
+      // Emit only rule IDs and fixed region names, never axe's markup or generated selectors.
+      const regions = [
+        ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
+        ['.dsh-learn-view-nav', 'view navigation'],
+        ['.dsh-learn-search-input', 'search input'],
+        ['.dsh-learn-search', 'search form'],
+        ['.dsh-learn-view-header', 'view header'],
+        ['.dsh-learn-pager', 'pagination'],
+        ['[data-dsh-learn-list]', 'course list'],
+      ] as const
+      const summarize = (findings: readonly Result[]) =>
+        findings.map(({ id, nodes }) => ({
+          id,
+          regions: nodes.map(
+            ({ element: node }) =>
+              regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+          ),
+        }))
+      return {
+        violations: summarize(result.violations),
+        incomplete: summarize(result.incomplete),
+      }
+    } finally {
+      for (const restore of prior) restore()
+    }
+  })
+  expect(accessibility).toEqual({ violations: [], incomplete: [] })
+}
+
+function measurePane(panel: Locator) {
+  // The host updates the handle after a ResizeObserver notification and animation frame.
+  return panel.evaluate(
+    (element) =>
+      new Promise<number>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve(element.getBoundingClientRect().width)
+          })
+        })
+      }),
+  )
+}
+
+async function resizePane(panel: Locator, splitter: Locator, width: number) {
+  const before = await measurePane(panel)
+  const mouse = panel.page().mouse
+  // Allow one new grab only if the first gesture left the pane unchanged.
+  for (let attempt = 0; attempt < 2 && before !== width; attempt++) {
+    const handle = await splitter.boundingBox()
+    if (!handle) break
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await mouse.move(x, y)
+    await mouse.down()
+    try {
+      await mouse.move(x + before - width, y)
+    } finally {
+      await mouse.up()
+    }
+    const actual = await measurePane(panel)
+    if (actual !== before) return actual
+  }
+  return before
+}
+
+async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
+  const page = panel.page()
+  const viewport = page.viewportSize()
+  const original = await panel.boundingBox()
+  if (!viewport || !original) throw new Error('Cannot measure the library pane before capture')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const targets = [300, 480, 640, 1440]
+  const sizes: { target: number; actual: number; matched: boolean; image?: string }[] = []
+  if ((await splitter.count()) === 1) {
+    await page.setViewportSize({ width: 2300, height: viewport.height })
+    try {
+      for (const target of targets) {
+        const actual = await resizePane(panel, splitter, target)
+        const image = `panel-${mode}-target-${String(target)}-actual-${String(actual)}.png`
+        await panel.screenshot({ path: info.outputPath(image) })
+        sizes.push({ target, actual, matched: actual === target, image })
+      }
+    } finally {
+      await resizePane(panel, splitter, original.width)
+      await page.setViewportSize(viewport)
+    }
+  } else {
+    for (const target of targets) sizes.push({ target, actual: original.width, matched: false })
+  }
+  await info.attach(`pane-widths-${mode}`, {
+    body: JSON.stringify({ sizes }),
+    contentType: 'application/json',
+  })
+}
+
+/**
+ * @param panel - Actual installed DSH Learn pane.
+ * @param info - Private per-run artifact destination.
+ * @param theme - The native theme setting already applied by the caller.
+ * @param sample - Whether both real opt-in courses are present.
+ */
+export async function checkLibraryAppearance(
+  panel: Locator,
+  info: TestInfo,
+  theme: 'base' | 'claude',
+  sample: boolean,
+) {
+  let light: string | undefined
+  for (const scheme of ['light', 'dark'] as const) {
+    await test.step(`Check ${theme} ${scheme} appearance and accessibility`, async () => {
+      await panel.page().emulateMedia({ colorScheme: scheme })
+      await expect(
+        panel.getByRole('heading', { name: sample ? 'All Courses' : 'My Learning' }),
+      ).toBeVisible()
+      await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeAttached()
+      const color = () => panel.evaluate((element) => getComputedStyle(element).backgroundColor)
+      if (light !== undefined) await expect.poll(color).not.toBe(light)
+      else light = await color()
+      if (sample) await checkScrollAndFocus(panel)
+      await panel.screenshot({ path: info.outputPath(`panel-${theme}-${scheme}.png`) })
+      await checkAxe(panel)
+      if (sample) await capturePaneWidths(panel, info, `${theme}-${scheme}`)
+    })
+  }
+}

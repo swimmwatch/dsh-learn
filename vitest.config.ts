@@ -1,3 +1,4 @@
+import { transform } from 'esbuild'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -13,6 +14,22 @@ export default defineConfig({
     projects: [
       {
         extends: true,
+        plugins: [
+          {
+            name: 'learn-host-standard-decorators',
+            enforce: 'pre',
+            async transform(code, id) {
+              if (!id.endsWith('/packages/learn/src/host/rpc.ts')) return
+              // Keep source-level Host tests on the same decorator lowering as the Host build.
+              return transform(code, {
+                loader: 'ts',
+                target: 'node24',
+                sourcefile: id,
+                sourcemap: true,
+              })
+            },
+          },
+        ],
         test: { name: 'node', include: ['tests/{tooling,integration,host}/**/*.test.ts'] },
       },
       {

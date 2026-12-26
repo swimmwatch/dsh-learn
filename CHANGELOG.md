@@ -9,6 +9,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Add an isolated local execution server that qualifies pinned Python, Go and TypeScript runner profiles (#96).
 - Store course records and last place in private, profile-scoped SQLite, with safe writes and protection against incompatible records (#92).
 - Publish course changes atomically and recover interrupted writes without exposing partial course content (#112).
+- Browse and search the profile's course library in the sidebar, with saved progress and automatic refresh (#125).
 
 ### Changed
 

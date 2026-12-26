@@ -18,12 +18,19 @@ test('a late route teardown does not override owner shutdown', async () => {
   await expect(readiness.wait()).resolves.toBe('not-open')
 })
 
-test.each(['owner closes', 'gate revokes', 'no gate', 'binding removed'] as const)(
+// Failure changes host/storage/store-readiness.ts: keep the current readiness reason at dispatch.
+test.each([
+  ['owner closes', 'not-open'],
+  ['gate revokes', 'not-open'],
+  ['no gate', 'not-open'],
+  ['route closes', 'route-missing'],
+  ['binding removed', 'route-missing'],
+] as const)(
   'ready dispatch refuses when %s before it reaches the store',
-  async (change) => {
+  async (change, reason) => {
     const readiness = new StoreReadiness()
     readiness.gateActive = () => true
-    readiness.opened()
+    const removeRoute = readiness.opened()
     const store = { value: 'ready' }
     const request = readiness.useReady(
       () => (change === 'binding removed' ? undefined : store),
@@ -32,6 +39,22 @@ test.each(['owner closes', 'gate revokes', 'no gate', 'binding removed'] as cons
     if (change === 'owner closes') readiness.close()
     if (change === 'gate revokes') readiness.gateActive = () => false
     if (change === 'no gate') readiness.gateActive = undefined
-    await expect(request).resolves.toBeUndefined()
+    if (change === 'route closes') removeRoute()
+    await expect(request).resolves.toEqual({ kind: 'storage-unavailable', reason })
+  },
+)
+
+test.each(['not-open', 'route-missing'] as const)(
+  'dispatch keeps readiness outcome %s without looking up a store',
+  async (reason) => {
+    const readiness = new StoreReadiness()
+    readiness.report(reason)
+    const result = await readiness.useReady(
+      () => {
+        throw new Error('Looked up an unavailable store')
+      },
+      () => Promise.reject(new Error('Dispatched to an unavailable store')),
+    )
+    expect(result).toEqual({ kind: 'storage-unavailable', reason })
   },
 )
