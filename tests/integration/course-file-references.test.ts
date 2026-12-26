@@ -151,6 +151,21 @@ test('preserves an intact unreferenced file without live provenance for that can
     expect(rows.get(key)).toBe(captured)
   }))
 
+test('preserves a file and its matching metadata when proof is only temporary', (context) =>
+  fixture(context, async ({ key, captured, rows, path, attempt }) => {
+    await expect(attempt({ provenance: () => 'temporary' })).resolves.toBe('insufficient-inventory')
+    expect(existsSync(path)).toBe(true)
+    expect(rows.get(key)).toBe(captured)
+
+    let checks = 0
+    await expect(
+      attempt({ provenance: () => (++checks === 1 ? 'interrupted' : 'temporary') }),
+    ).resolves.toBe('insufficient-inventory')
+    expect(checks).toBe(2)
+    expect(existsSync(path)).toBe(true)
+    expect(rows.get(key)).toBe(captured)
+  }))
+
 test('preserves files and records when current eligibility cannot be verified', (context) =>
   fixture(context, async ({ store, file, key, captured, rows, path, attempt }) => {
     const state = store.table('store_state')

@@ -37,7 +37,7 @@ export async function removeCourseLeftover<T extends string>(
     if (blocked) return blocked
     try {
       const origin = proof.provenance(captured)
-      return origin === 'interrupted' || origin === 'temporary'
+      return origin === 'interrupted' || (origin === 'temporary' && metadata === undefined)
         ? undefined
         : 'insufficient-inventory'
     } catch {
