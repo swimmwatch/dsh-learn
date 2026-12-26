@@ -116,14 +116,20 @@ test.each([
   )
 })
 
-test('resumes at the replay floor but returns the current baseline for missed or future cursors', async () => {
+// Failure changes library/events/index.ts: slow consumers reset from their last handled event.
+test('resumes at the replay floor and resets a lagging reader from its last handled cursor', async () => {
   const changes = new LibraryChanges()
   const waiting = changes.watch(null)
   const { epoch } = (await opening(waiting)).cursor
-  for (let changeNumber = 1; changeNumber <= 1002; ++changeNumber) {
+  changes.publish({ topic: 'course', courseId: 'c', changeNumber: 1 })
+  const { value: handled } = await waiting.next()
+  if (handled?.topic !== 'course') throw new Error('Missing course invalidation')
+  expect(handled.cursor).toStrictEqual({ epoch, sequence: 1 })
+  for (let changeNumber = 2; changeNumber <= 1002; ++changeNumber) {
     changes.publish({ topic: 'course', courseId: 'c', changeNumber })
   }
-  const reset = [null, { epoch, sequence: 1 }, { epoch, sequence: 1003 }].map((after) =>
+  await expect(waiting.next()).rejects.toThrow('Change history evicted')
+  const reset = [handled.cursor, null, { epoch, sequence: 1003 }].map((after) =>
     changes.watch(after),
   )
   for (const stream of reset) {
@@ -146,6 +152,7 @@ test('resumes at the replay floor but returns the current baseline for missed or
   })
   await resumed.return?.()
   changes.publish({ topic: 'progress', courseId: 'c', stepId: 'step' })
+  changes.publish({ topic: 'library' })
   for (const stream of reset) {
     await expect(stream.next()).resolves.toStrictEqual({
       value: {
@@ -156,9 +163,12 @@ test('resumes at the replay floor but returns the current baseline for missed or
       },
       done: false,
     })
+    await expect(stream.next()).resolves.toStrictEqual({
+      value: { topic: 'library', cursor: { epoch, sequence: 1004 } },
+      done: false,
+    })
     await stream.return?.()
   }
-  await expect(waiting.next()).rejects.toThrow('Change history evicted')
 })
 
 // Failure changes library/events/index.ts: new lifetimes never resume old history.

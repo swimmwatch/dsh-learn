@@ -23,7 +23,7 @@ type TrialRunState =
   | 'memory-limit'
   | 'not-started'
 
-type Invalidation =
+export type Invalidation =
   | { topic: 'library' }
   | { topic: 'course'; courseId: CourseId; changeNumber: number }
   | { topic: 'course-removed'; courseId: CourseId }

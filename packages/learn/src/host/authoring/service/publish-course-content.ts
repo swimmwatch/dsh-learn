@@ -1,3 +1,4 @@
+import type { Invalidation } from '../../library/index.ts'
 import {
   admitCourseChange,
   type Admitted,
@@ -10,8 +11,6 @@ import type { CourseScope } from './course-publication-port.ts'
 type Refusal = { kind: 'cancelled' | 'unavailable' | 'course-changed' | 'interrupted-number' }
 type Confirmed = { kind: 'confirmed'; changeNumber: number }
 type Result = Refusal | Confirmed
-type PublicationInvalidation =
-  { topic: 'library' } | { topic: 'course'; courseId: string; changeNumber: number }
 
 /**
  * @param admission Native admission checks and owned prerequisites.
@@ -34,7 +33,7 @@ export function publishCourseContent<
   announce: (
     courseId: string,
     changeNumber: number,
-    invalidation: PublicationInvalidation,
+    invalidation: Extract<Invalidation, { topic: 'library' | 'course' }>,
   ) => void | Promise<void>,
 ) {
   return async (input: Input & PublicationRequest, signal?: AbortSignal): Promise<Result> => {
