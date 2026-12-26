@@ -2,6 +2,7 @@ import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 
 const id = (number: string) => `f5b0d12e-bc67-4a81-b800-0000000000${number}`
 const title = 'Чтение карты'
+const notesTitle = 'Ведение полевых заметок'
 const plannedModule = (moduleId: string, title: string, weightPercent: number) => ({
   moduleId,
   title,
@@ -34,35 +35,70 @@ const longText = `🧭 Представьте прогулку от библио
 
 Наконец, объясните дорогу другому человеку без карты. Упомяните начало пути, порядок поворотов, переход и два отличимых ориентира. Попросите собеседника нарисовать схему по вашим словам. Уточните только те места, где схемы расходятся. Это и будет ваш проверенный маршрут.`
 
+type Publication = Parameters<DshLearnService['publishCourseContent']>[0]
+
+const textCoursePlan = {
+  rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+  materials: [],
+  summary: null,
+  limitations: [],
+  coverage: [],
+  withoutFullBase: false,
+} satisfies Omit<Publication['plan'], 'modules' | 'courseTexts'>
+const preferences = {
+  language: 'ru',
+  detail: null,
+  readingLanguages: [],
+  exampleContext: null,
+  formatLimits: null,
+} satisfies NonNullable<Publication['preferences']>
+
 export const sampleCourse = {
   courseId: id('01'),
   expectedBasis: 0,
   draft: { creationKey: 'disposable-map-reading-sample', title },
   createdAt: '2026-01-01T00:00:00.000Z',
   plan: {
+    ...textCoursePlan,
     modules: [
       plannedModule(id('02'), 'Ориентирование карты', 30),
       plannedModule(id('03'), 'Обозначения на карте', 30),
       plannedModule(id('04'), 'Выбор маршрута', 40),
     ],
-    rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
-    materials: [],
     courseTexts: { title, shortDescription: 'Ориентиры и маршруты', description: null },
-    summary: null,
-    limitations: [],
-    coverage: [],
-    withoutFullBase: false,
   },
   preparedModules: [
     { moduleId: id('02'), lessonId: id('05'), stepId: id('06'), text: shortText },
     { moduleId: id('04'), lessonId: id('07'), stepId: id('08'), text: longText },
   ],
-  preferences: {
-    language: 'ru',
-    detail: null,
-    readingLanguages: [],
-    exampleContext: null,
-    formatLimits: null,
-  },
+  preferences,
   basis: { kind: 'confirmation', confirmationId: id('09'), proposalId: id('10') },
-} satisfies Parameters<DshLearnService['publishCourseContent']>[0]
+} satisfies Publication
+
+const observationModuleId = id('22')
+
+export const notesCourse = {
+  courseId: id('21'),
+  expectedBasis: 0,
+  draft: { creationKey: 'disposable-field-notes-sample', title: notesTitle },
+  createdAt: '2026-01-02T00:00:00.000Z',
+  plan: {
+    ...textCoursePlan,
+    modules: [plannedModule(observationModuleId, 'Наблюдение и вывод', 100)],
+    courseTexts: {
+      title: notesTitle,
+      shortDescription: 'Как записывать и проверять наблюдения',
+      description: null,
+    },
+  },
+  preparedModules: [
+    {
+      moduleId: observationModuleId,
+      lessonId: id('23'),
+      stepId: id('24'),
+      text: 'Запишите место, время и одно проверяемое наблюдение, прежде чем делать вывод.',
+    },
+  ],
+  preferences,
+  basis: { kind: 'confirmation', confirmationId: id('25'), proposalId: id('26') },
+} satisfies Publication
