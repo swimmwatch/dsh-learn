@@ -17,6 +17,9 @@ importers:
       '@deepseek-ai/dsh-api-gateway':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
+      '@deepseek-ai/dsh-storage-domain':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
       '@deepseek-ai/dsh-typert-generator':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
@@ -125,9 +128,18 @@ importers:
 
   packages/learn:
     dependencies:
+      '@deepseek-ai/dsh-storage-sqlite':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
       '@deepseek-ai/dsh-typert-protocol':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
+      fs-native-extensions:
+        specifier: 1.6.0
+        version: 1.6.0
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
 
 packages:
 
@@ -329,6 +341,23 @@ packages:
 
   '@deepseek-ai/dsh-error@0.3.0-rc.4':
     resolution: {integrity: sha512-VjkEBiRBJtbF3wwrtQX9yWndNGmUTtXbU5rI57iiJr3R8335IiP2bksAS+e2DZ3pL5+k+12nz1rvv229YL0/WQ==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+
+  '@deepseek-ai/dsh-storage-domain@0.3.0-rc.4':
+    resolution: {integrity: sha512-DGRYrTi2GM9WpEbHarCydCh3VVNNRoRSiA+eNK1bioGh8jZds2NBo8iob/ps1JAdD34LnUW7xrndpK4EqUcbpg==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+      '@deepseek-ai/dsh-storage': 0.3.0-rc.4
+
+  '@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4':
+    resolution: {integrity: sha512-8/qqh9OqZ0mq8dfH9Ij7J1ylnXlFLfTAKj/wGbmrii/s0CAL2JHbks+ZVJQjQmSTjVkUr3lnl3Xwz9MhTHteWw==}
+    peerDependencies:
+      '@deepseek-ai/cordis': ~4.2.1
+      '@deepseek-ai/dsh-storage': 0.3.0-rc.4
+
+  '@deepseek-ai/dsh-storage@0.3.0-rc.4':
+    resolution: {integrity: sha512-/Id4CWE1Onp05aIKwmOQnCgtuAqV4/ocuIViKzMYQMXC2AXTGKoDpXM6ywcESV1x6kkuAb10ZPJLS1KSWrCdDg==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.1
 
@@ -1135,6 +1164,28 @@ packages:
     resolution: {integrity: sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==}
     engines: {node: 18 || 20 || >=22}
 
+  bare-addon-resolve@1.12.0:
+    resolution: {integrity: sha512-MJHQVQXD2QI0O6Lq6kkRFARfJ2/vlS9NSHdK/aXtKn+0+ysbvFjjOIaKKvNXCBs3PBxX67rny81zo7ne/mceHg==}
+    peerDependencies:
+      bare-url: '*'
+    peerDependenciesMeta:
+      bare-url:
+        optional: true
+
+  bare-host-parser@1.0.0:
+    resolution: {integrity: sha512-Tzb/ty4aliZzZmMETMzQQUYhVs8s8cLSIweoJEA03xkrDfpLUvEyOkaGWunAxRaDBXMskP0HFvjpxMPCuNh7Nw==}
+
+  bare-module-resolve@1.12.6:
+    resolution: {integrity: sha512-tsoOqHmtF6VmNX4LYDBZwvQVkSmEagnbykNjK31LMxz/amyKfjCs4K976n7uJd1bvWfxbpLQ3Fy7qq8an6jR6Q==}
+    peerDependencies:
+      bare-url: '*'
+    peerDependenciesMeta:
+      bare-url:
+        optional: true
+
+  bare-semver@1.1.0:
+    resolution: {integrity: sha512-1Hw5qJ7hXdVt3uPUqjeFTuxyvBUJauvz5A1I2jk8gzjZMHp04n//6nV9MDbG9CMw78JHY2lGV0w6s//LrASm2w==}
+
   baseline-browser-mapping@2.11.46:
     resolution: {integrity: sha512-Jk24mGVzPSBapc3c6BQYCfVl0utM/TSF2m45rv7N751py9N6Xyfu+gDyAXEUxxREstjLmpCgHq4ucYuQaP9BQQ==}
     engines: {node: '>=6.0.0'}
@@ -1492,6 +1543,9 @@ packages:
     resolution: {integrity: sha512-9XNj/o4wrRFyhSMJOvsuyMwy8aUfBaZ1VrqHVfohyXf0Sw0e+yfKG+xZaY3arGCOMdwFsqObtzVOc1gU9KiT9w==}
     engines: {node: '>=18.3.0'}
     hasBin: true
+
+  fs-native-extensions@1.6.0:
+    resolution: {integrity: sha512-dBS7ZlniT1kbkXQl3xn30X0ukUXGTn7sExgPI474lGkGr+sfB3rcIOgaFKibQwTqbrjekj46cnCGo9U+BXhODA==}
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -2089,6 +2143,10 @@ packages:
     resolution: {integrity: sha512-sZuz1dYW/ZsfG17WSAG7eS85r5a0dDsvg+7BiiYR5o6lKCAtUrEwdmRmaGF6rwVj3LcmAeYkOWKEPlbPzN3Y3A==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
+  require-addon@1.3.0:
+    resolution: {integrity: sha512-j8pifaPNZI7ShKY3ihXZwF0qaEjua8zmlqPvDil0a8SBnyRvjCbAiEQuzO0UcoXH1sqU5U/ilXSjYd1W5NYwAA==}
+    engines: {bare: '>=1.10.0'}
+
   require-from-string@2.0.2:
     resolution: {integrity: sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==}
     engines: {node: '>=0.10.0'}
@@ -2416,6 +2474,9 @@ packages:
   whatwg-url@17.3.2:
     resolution: {integrity: sha512-geKklwTwLAni5atRuPoIyfEM4UnKir8/tK6UuloFwdtsZzf/7AHzqlKg0CAuY+ofhevq26WEub66RWVn9TTAAg==}
     engines: {node: ^22.14.0 || >=24.0.0}
+
+  which-runtime@1.4.0:
+    resolution: {integrity: sha512-0ugbP4CJW4e2D20jvEcC4973dCgIaHI4Rw1PT+26U9zEve7FyYdWAIwUnoeOYvoCfn+wXHoHTKb1KhkYlb60Pw==}
 
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
@@ -2755,6 +2816,23 @@ snapshots:
       '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.1
+
+  '@deepseek-ai/dsh-storage-domain@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.1
+      '@deepseek-ai/dsh-storage': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/schemastery': 3.20.1
+      zod: 4.6.6
+
+  '@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))':
+    dependencies:
+      '@deepseek-ai/cordis': 4.2.1
+      '@deepseek-ai/dsh-storage': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/schemastery': 3.20.1
+
+  '@deepseek-ai/dsh-storage@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
     dependencies:
       '@deepseek-ai/cordis': 4.2.1
 
@@ -3398,6 +3476,20 @@ snapshots:
 
   balanced-match@4.0.4: {}
 
+  bare-addon-resolve@1.12.0:
+    dependencies:
+      bare-host-parser: 1.0.0
+      bare-module-resolve: 1.12.6
+      bare-semver: 1.1.0
+
+  bare-host-parser@1.0.0: {}
+
+  bare-module-resolve@1.12.6:
+    dependencies:
+      bare-semver: 1.1.0
+
+  bare-semver@1.1.0: {}
+
   baseline-browser-mapping@2.11.46: {}
 
   bcp-47-match@3.0.0: {}
@@ -3796,6 +3888,13 @@ snapshots:
   formatly@0.3.0:
     dependencies:
       fd-package-json: 2.0.0
+
+  fs-native-extensions@1.6.0:
+    dependencies:
+      require-addon: 1.3.0
+      which-runtime: 1.4.0
+    transitivePeerDependencies:
+      - bare-url
 
   fsevents@2.3.3:
     optional: true
@@ -4471,6 +4570,12 @@ snapshots:
       '@eslint-community/regexpp': 4.12.4
       refa: 0.12.1
 
+  require-addon@1.3.0:
+    dependencies:
+      bare-addon-resolve: 1.12.0
+    transitivePeerDependencies:
+      - bare-url
+
   require-from-string@2.0.2: {}
 
   reserved-identifiers@1.2.0: {}
@@ -4733,6 +4838,8 @@ snapshots:
       webidl-conversions: 8.0.1
     transitivePeerDependencies:
       - '@noble/hashes'
+
+  which-runtime@1.4.0: {}
 
   which@2.0.2:
     dependencies:

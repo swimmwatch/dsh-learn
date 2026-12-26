@@ -6,7 +6,7 @@
 
 **Issue:** #14
 
-**Status:** needs-triage
+**Status:** resolved
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.3.1; [technical design](../../dsh-learn/technical-design.md) §8.1; [course structure](../../../docs/business-logic/course-structure.md#правила-хранение): COURSE-37, COURSE-39–COURSE-43, COURSE-87, COURSE-88, COURSE-101–COURSE-104; [storage](../../../docs/contracts/conventions.md#хранилище) and [the way to SQLite](../../../docs/contracts/conventions.md#как-направить-домен-на-sqlite); [records](../../../docs/contracts/entities.md#записи-хранилища); [persistence](../../../docs/contracts/entities/persistence.md), [generation](../../../docs/contracts/entities/persistence.md#storestaterecord), [one process](../../../docs/contracts/entities/persistence.md#один-процесс-на-базу); errors [`content-unavailable`, `storage-unavailable`, `write-failed`](../../../docs/contracts/conventions.md#подробности-ошибок); [trial of the storage](../../../docs/research/storage-and-lock.md)
 
@@ -28,7 +28,7 @@
 
 ## Goal
 
-A record that is written once is read back after a restart and an update of the plugin. One unreadable record closes only its own item, and the data and routes of other plugins stay as they were.
+A record that is written once is read back after a restart and an update of the plugin. One unreadable record closes only its own item, and the data and routes of other plugins stay as they were. The internal last-place workflow is the first consumer of the repository and native write-scope interfaces. The [adaptation register](../../dsh-learn-roadmap-54/map.md#adaptation-register) assigns each foundation mechanism its own tracked ticket, evidence or later owner; it adds no product operation.
 
 ## Scope
 
@@ -138,11 +138,13 @@ The diagnostics of DSH get table, key and the violated condition, never the cont
 
 ## Acceptance Criteria
 
-- [ ] In a `DSH_HOME` with two profiles, foreign storage routes, a default backend other than JSON and stored data, the storage routes of other plugins and of the other profile are byte for byte the same before installation and after installation, update, switching off and removal of the plugin, and the foreign domains open and return their data each time. Where the store cannot start, the plugin stays installed, answers `route-missing`, and no JSON store appears.
+- [ ] In a `DSH_HOME` with two profiles, foreign storage routes, a default backend other than JSON and stored data, the storage routes of other plugins and of the other profile are byte for byte the same before installation and after installation, update, switching off and removal of the plugin, and the foreign domains open and return their data each time. Where the store cannot start, the plugin stays installed, answers `route-missing`, and no JSON store appears. Capture packed dependency/MIT/native activation evidence plus partial-startup and reverse-disposal assertions ([tickets 01, 07, 11, 25](../../dsh-learn-roadmap-54/map.md#adaptation-register)).
 - [ ] The records of a course are read back after a restart, an update of the package and a change of the workspace, and are invisible to a second profile of the same `DSH_HOME` (COURSE-03, COURSE-04, COURSE-37, COURSE-39–COURSE-42, COURSE-87).
-- [ ] With one damaged and one newer record in the database the domain opens, only their items are refused with `record-damaged` and `record-newer`, the latter with the version that is needed, the other courses can be read and changed, and both records are unchanged on disk (COURSE-101, COURSE-103).
+- [ ] With one damaged and one newer record in the database the domain opens, only their items are refused with `record-damaged` and `record-newer`, the latter with the version that is needed, the other courses can be read and changed, and both records are unchanged on disk (COURSE-101, COURSE-103). Test typed fake ports and native adapters; assert no mutation on pre-dispatch cancellation, confirmed results after acknowledgement, intact separate preservation and no retry on unknown outcome. Assert correlated outcome logs without payloads or paths ([tickets 13–15 and 23](../../dsh-learn-roadmap-54/map.md#adaptation-register)).
 - [ ] An older version of the plugin opens a database to which a newer one added a table: it does not lower `generation`, removes no record, and answers that nothing may be cleaned. The same fence applies when the record of the generation cannot be read or is missing in an existing store; no stamp is written in those cases. A table, a kind of record or a reason to keep that is added without a higher `generation` fails `pnpm run check`. That files survive too is proved by Task 60.
-- [ ] A second DSH process on the same profile does not open the database file at all and answers `not-open`, while the first one keeps working; after the first was killed, the next start gets the lock on Linux, macOS and Windows.
+- [ ] A second DSH process on the same profile does not open the database file at all and answers `not-open`, while the first one keeps working; after the first was killed, the next start gets the lock on Linux, macOS and Windows. Record actual per-OS results through the existing CI and verify unchanged import and coverage gates ([tickets 02 and 26](../../dsh-learn-roadmap-54/map.md#adaptation-register)).
+
+**Required documentation acceptance (verified):** The project agent guide tells later agents how to use each adopted or deferred mechanism in the [adaptation register](../../dsh-learn-roadmap-54/map.md#adaptation-register). [Ticket 29](../../dsh-learn-roadmap-54/issues/29-adapt-agent-guidance.md#acceptance-criteria) records the verified owner, trigger, pinned source range and disposition. This acceptance is documentation only; existing DSH behavior and workflow remain unchanged.
 
 ## Testing
 
@@ -152,3 +154,71 @@ The diagnostics of DSH get table, key and the violated condition, never the cont
 ## Out of Scope
 
 The files of a course, changes of several records, the recovery and the sample course belong to [Write a course and recover after a failure](60-write-and-recover.md); operations, the stream and the library to [Task 05](05-course-library.md), the file route to [Read a text step](08-text-step.md), the deletion of a course to [Give the agent tools to read and change courses](13-agent-course-tools.md), the search data in Qdrant to [Build the course knowledge base and search it](47-course-knowledge-base.md). Moving data of other domains, repairing a damaged database and rewriting all records at an update are not built.
+
+## Preparation
+
+### Facts from the project
+
+- [PRD §8.3.1](../../dsh-learn/prd.md#831-локальное-хранение-курса-и-состояния), lines 281–289, [technical design §8.1](../../dsh-learn/technical-design.md#81-принято-sqlite-для-состояния-файлы-курса-на-диске), lines 379–387, and [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md), lines 3–7: native SQLite per profile, independent of chat, package and workspace.
+- [Storage conventions](../../../docs/contracts/conventions.md#хранилище), lines 55–79: private `storage`, `storageDomain` and `storage.backend.sqlite`, nested `ctx.inject`, no shared edits or JSON fallback. DSH `0.3.0-rc.4`: `dsh-app-boot/src/profile-context.ts:14–35`, `dsh/src/profile-boot.ts:325–340` provide launcher identity before plugins; installed composition reference:13–18 defines `isolate` and post-injection `!!js` config.
+- Installed `dsh-storage-domain/src/index.ts:103–142,197–207,217–234` loads/validates records and waits for all configured backends; `src/domain.ts:324–349` acknowledges before memory/event updates. SQLite is not bundled. The pinned [manifest](https://unpkg.com/@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4/package.json) says MIT; [backend](https://unpkg.com/@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4/src/index.ts), lines 44–47, 70–75, 102–124 and 167–182, opens at construction, before domain open. [Schema](https://unpkg.com/@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4/src/schema.ts), lines 35–73, preserves existing modes and creates owner-only paths.
+- [Storage trial](../../../docs/research/storage-and-lock.md), lines 15–45: strict native schema or non-JSON can stop open; two writers can see stale data. [Task 02](02-course-storage-design.md#native-routing-profiles-and-the-lock), lines 190–215 and 233–246: Linux fixture verified isolation, contention and crash-release; no packaged update or macOS/Windows proof. Reduced-schema timing is not a startup target.
+- [Catalogue](../../../docs/contracts/entities.md#записи-хранилища), lines 57–88; [course records](../../../docs/contracts/entities/course.md#courserecord), lines 169–215, 297–313, 355–386, 482–602; [change record](../../../docs/contracts/entities/changes.md#coursechangerecord), lines 190–224; [preserved value](../../../docs/contracts/entities/persistence.md#setasiderecord), lines 110–132. File metadata only; text/image step shapes per lines 134–143 of persistence.
+- [Persistence](../../../docs/contracts/entities/persistence.md#оболочка-и-проверка-записей), lines 16–40, 70–87, 103–143, 376–411: strict plugin schema, in-memory translation, damaged/newer distinct from missing. Non-JSON prevents open ([SQLite unit](https://unpkg.com/@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4/src/unit.ts), lines 74–105). Preserve the entire old value before an allowed last-place replacement; never overwrite an unreadable course record. A course with any newer record is read-only.
+- [Generation contract](../../../docs/contracts/entities/persistence.md#storestaterecord), lines 42–68: stamp only confirmed fresh or known lower generation. Native table creation does not prove freshness. Unknown generation, layout or ownership prevents unsafe mutation; Task 60 consumes the cleanup eligibility.
+- [Architecture](../../../docs/ARCHITECTURE.md#folder-map-and-imports), lines 9–24 and 26–36; [Host entry](../../../packages/learn/src/host/index.ts), lines 8–23; [existing integration](../../../tests/integration/host-service.test.ts), lines 9–27; [typed errors](../../../packages/learn/src/host/types.ts), lines 53–67. Reuse these seams, Vitest/temporary SQLite and the [stand guide](../../../docs/TEST-STAND.md#initialization-installation-and-lifecycle), lines 34–41. [Native write limits](../../dsh-learn-roadmap-54/spec.md#native-evidence-and-decision) cover single statements and backend `unknown-state`.
+- **Design: N/A.** [Design package](../../design-remaining-2084/coding-agent-current/README.md), lines 3–13, and [ownership map](../screens.md#screen-groups), lines 14–62 and 74–92: no Task 54 screen, state, component or snapshot.
+
+### Decided by Dot
+
+Under [workflow decisions](../../../WORKFLOW.md#decisions), lines 62–69, the following recommendations apply without changing their source status:
+
+1. **Q58/Q59:** retain published versions through course deletion; inline texts through 2,000 Unicode code points, otherwise immutable UTF-8 reference, not an input limit. [Task 02](02-course-storage-design.md#decided-by-dot), lines 173–176; [questions](../../../docs/business-logic/owner-questions.md#вопрос-58), lines 289–304; [StoredText](../../../docs/contracts/entities/common.md#storedtext), lines 1021–1035.
+2. **COURSE-09, 11, 12, 14, 43, 87, 88:** opaque non-reused UUIDs; no foreign match or guessed profile. Current pointers are authoritative, derived values are not stored. [Rules](../../../docs/business-logic/course-structure.md), lines 332–348, 395–401, 409–411.
+3. **COURSE-101/103:** preserve raw unreadable values and compatible reads; deny unsafe writes, including all writes to a course with newer records. Before whole replacement preserve the original. Log table/key and condition, never record contents. COURSE-102/104 stay with their owners ([rules](../../../docs/business-logic/course-structure.md#правила-хранение), lines 404–407).
+4. **Readiness:** retry the lock only on a call at least five seconds later, not polling. This is separate from the `Opening` wait. The Linux probe establishes semantics, not portable implementation; proof is required on all three systems.
+
+### Owner answers
+
+- 2026-12-25 UTC — The approved native storage and profile boundary stays in force. No new owner-only decision was needed. The existing Glossary and ADR 0001 cover the relevant terms and storage decisions; neither needs a change.
+- 2026-12-25 08:26:57 UTC — The owner confirmed a [service-owned repository interface](../../dsh-learn-roadmap-54/spec.md#owner-decision-repository-and-service), native constructor wiring, a typed fake and a real adapter test. Storage maps outcomes; the service sees no infrastructure types. No generic repository, framework or new operation.
+- 2026-12-25 08:29:43 UTC — The owner requested [transaction-scope adaptation](../../dsh-learn-roadmap-54/spec.md#owner-decision-transaction-manager-and-adoption). Verified native support covers one deciding write only; no second connection, cross-record rollback or change to Task 60.
+- 2026-12-25 08:32:51 and 08:33:34 UTC — The owner required [separate tracked mechanisms](../../dsh-learn-roadmap-54/map.md#adaptation-register), pinned references and measurable acceptance. Deferred items retain their named owners.
+
+## Comments
+
+- 2026-12-25 UTC — Claimed on `task-dsh-learn-roadmap-54` from `88fe0db79fbf04bb8c7aef9af4c92f9a84783407` (`origin/main`).
+- **Decided by Dot:** Directly verified Group 6 and the ready Group 7 ticket at `b9dcd354b0f310a6d85d88b7c8d8b7f9d3abf00e`. Progress at that checkpoint was 16 of 22 implementation tickets resolved. Approved Group 7 only.
+- Step 5 implementation and targeted final-review corrections [42–45](../../dsh-learn-roadmap-54/map.md#execution-order) are complete. The original final reviewers rechecked and cleared their three blockers. Integration code `81c475a5302a0384223888e83a7d669d257d73fb` passed 500 regular and 31 offline tests, 345/345 branches, frozen install, package, diff and full message lint. The adaptation register retains the named owners of deferred work and the inapplicable infrastructure disposition. The native fixtures, built Host and archive checks are local evidence, not actual three-OS CI or installed-product acceptance. Those remain unverified; Task 54 stays claimed, with step 6 and PR prohibited until Dot verifies this checkpoint.
+- **Decided by Dot:** Accepted step 6 on `05e660acca00074d3759cc2d547f27148d3f2988`, archive SHA-256 `dd73ff159f839f708ac11dc7460fbf45cd8801d8806c1f177ab4a383afe237cb`. Packed startup returned HTTP 401; 11 installed and six build/patch files matched exactly. Linux native checks passed 6/6: packed replacement without removal, reopen after restart and workspace change, profile isolation, missing private route without fallback, live disable/re-enable and removal. Both profile patches and the home patch matched their byte baselines; effective foreign SQLite default/explicit routes and seeded reads remained intact, including with a shared override.
+- Linux contention evidence: the traced contender did not open the private database or its sidecars; an early call at 1,701 ms remained `not-open`, and the call at 5,224 ms acquired the store. Orderly release and forced termination with the retained lock inode both allowed reacquisition. These are fixture observations, not timing guarantees. In the live re-enable retest, the first readiness wait was about 0.20 ms after the manager acknowledged the operation; this is not physical open or validation time.
+- Product first failures and repeats were retained: eight Loader entries initially collided; native regression proved the three ID collisions and the qualified IDs restored stock and foreign storage. Live re-enable originally reported failure before publishing the gate; Host now awaits the first lock attempt, and both same-process cycles passed. Two initial Playwright runs timed out at the Workspace menu; the test now covers the direct directory dialog and the `Add workspace…` branch. Final ordinary Playwright passed 2/2 on the exact product archive, including both themes and Task 45 unary/reconnect/resume/withdrawal. The rebuilt fixture matched the live-tested bytes; the first NodeNext import failure and passing repeat were retained. No page errors or accessibility violations. The disposable stand stopped and reset successfully; credential absence was checked by presence only. No model or lasting stand used.
+- [PR #92](https://github.com/swimmwatch/dsh-learn/pull/92), base `88fe0db79fbf04bb8c7aef9af4c92f9a84783407`. Main was unchanged and package source and lockfile matched the tested product. Local frozen install, `check` (501 regular and 31 offline), package and diff passed. On PR head `afd17dc6089127818ff52635b9871e5a8f93473a`, [CI](https://github.com/swimmwatch/dsh-learn/actions/runs/51872735761) passed Linux, macOS, Windows, package and commits. This CI evidence is separate from the Linux-only live stand. Recheck all five on the resolution commit before merging. Two nonblocking review findings and their dispositions remain in [45](../../dsh-learn-roadmap-54/issues/45-type-native-write-outcomes.md#comments).
+
+## Adaptation coverage
+
+The [implementation plan](../../dsh-learn-roadmap-54/map.md#adaptation-register) links each numbered ticket to pinned source sections. Before closing this Task, record the actual check and acceptance evidence for the current/native rows. Deferred rows keep their named owners and are not Task 54 release gates; the disposition of the not-applicable row is the result.
+
+| Mechanism | Ticket | Required evidence or owner |
+| --- | --- | --- |
+| Native package and configuration | 01 | Pin + MIT; lock-gated archive. |
+| Single-process access | 02 | Contention/crash release on three systems. |
+| Startup checks and readiness | 07 | Fail closed; distinct wait and retry. |
+| Typed storage outcomes | 08 | Missing, damaged, newer, unavailable. |
+| Native write failures and ordered preservation | 10 | Disk-full, unknown, separate preservation. |
+| Record validation | 12, 03–06 | Strict schemas in existing node project. |
+| Repository/service | 13 | Typed fake and real adapter. |
+| Transaction scope | 14 | Cancel before dispatch; no blind retry. |
+| Correlation and safe diagnostics | 15 | Opaque correlation; no payload. |
+| Composition and injection | 11 | Both ports in built Host; packed lifecycle. |
+| Post-commit feature events | 16 | Task 05 and feature writers. |
+| Transport adapters | 17 | Tasks 05/12 and later operation owners. |
+| Request forms and DTOs | 18 | Tasks 05/12 and later operation owners. |
+| Filtering and listing | 19 | Task 05. |
+| Shared predicates | 20 | First owner and demonstrated reuse. |
+| Publication and restart recovery | 21 | Task 60. |
+| Worker context | 22 | Tasks 17 and 60. |
+| Test traceability | 23 | Link fake, SQLite and composition outcomes. |
+| Unsupported infrastructure | 24 | Not applicable; final scope review. |
+| Resource lifecycle | 25 | Partial startup and reverse release. |
+| Import and CI gates | 26 | Discovery, full check, package, actual OS runs. |

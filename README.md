@@ -138,6 +138,8 @@ pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chr
 pnpm run stand stop
 ```
 
+The private storage route packages [`@deepseek-ai/dsh-storage-sqlite` 0.3.0-rc.4](https://www.npmjs.com/package/@deepseek-ai/dsh-storage-sqlite/v/0.3.0-rc.4) (MIT). It opens SQLite only while Learn holds the profile lock; it does not open the course domain yet.
+
 ## Continuous integration
 
 `.github/workflows/check.yml` runs `pnpm install --frozen-lockfile` and `pnpm run check` on Linux, macOS and Windows for pull requests. The Linux job uploads `coverage/` as the `coverage` artifact. The `package` job builds, packs and checks the archive with `check:package` on Linux: only the files listed in `files` (plus `package.json` and `README.md`), every `exports` target and the bundle patch, a client bundle registered under the package name, and no inlined React or `@deepseek-ai` module. The `commits` job runs commitlint (`@commitlint/config-conventional`) over every non-merge commit of the pull request and fails on an empty range. The stand, the browser panel check and the live model check run only on Linux by hand (the laptop and `homelab-worker`); they are unverified on macOS and Windows.

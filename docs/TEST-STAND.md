@@ -40,6 +40,17 @@ Run only the selected pair, not both. Offline stand regressions must use tempora
 - Before redirecting logs, verify canonical stand-local regular-file targets and reject symlink/hardlink redirection. Append evidence rather than truncating it. Keep token-bearing launch URLs private.
 - Refresh the existing stand page after a verified update. A passing stand does not prove that the main host loaded the candidate.
 
+### Task 54: packed storage acceptance (step 6)
+
+Use the isolated stand and existing profile, package-lifecycle, and private storage seams; do not add a diagnostic RPC or call a model. Use two profiles in one disposable `DSH_HOME`, including a path with spaces and Cyrillic. Save independent baselines before installing:
+
+- In each profile configure foreign SQLite as the default and an explicit foreign SQLite route. Seed identifiable foreign records and record the effective foreign rows, default, and reads. Capture the bytes of both profile patches and the home patch. Compare all three patches byte for byte and repeat the effective configuration and data reads after packed install, restart, actual packed update, disable, re-enable, and removal. Repeat the lifecycle with a pre-existing shared patch override of the foreign row.
+- Disable only Learn's private SQLite route. The Learn Host stays registered, readiness reports `route-missing`, and neither a substitute database nor a foreign fallback opens. Restore only that route.
+- Using the existing private fixture seam, save representative course records and the last place in one profile. Reopen them after restart, after an actual packed update, and in a different workspace. The second profile must not see them. Record representative native open and validation times for the final schemas; these are observations, not a performance cap.
+- Start two actual DSH processes on one disposable profile. The contender reports `not-open` and never opens the private database or its sidecars; the holder and foreign stores keep working. Verify no early retry and a later call after five seconds. Record orderly release and acquisition after killing the holder as separate cases; for the latter, leave the lock file in place and verify acquisition by a new process.
+
+Keep the Linux packed-stand evidence separate from Task 54 ticket 02's real-process contention and post-crash acquisition evidence from Linux, macOS, and Windows CI. Save the exact archive/build identity and expected and actual observations with the [product-check evidence](../WORKFLOW.md#product-check).
+
 ## Deterministic browser acceptance
 
 - Use a local protocol fixture with fake credentials and deterministic catalog, request and streaming responses. The real Harness, not the fixture, executes native tools.

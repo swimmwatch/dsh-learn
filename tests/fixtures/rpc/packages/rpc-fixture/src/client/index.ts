@@ -3,6 +3,7 @@ import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 
 import contribution from '../../lib/typert.remote-client.js'
 import type { EchoRequest, EchoValue, WatchCursor, WatchItem, WatchRequest } from '../host/types.ts'
+import { fixtureOrigin } from './stand-origin.js'
 
 // Package dependencies in dsh.client.inject do not inject Cordis services.
 export const inject = ['remote']
@@ -170,7 +171,7 @@ export async function apply(ctx: Parameters<typeof applyGateway>[0]): Promise<()
     if (remote === undefined) {
       throw new Error('RPC fixture namespace was not provided')
     }
-    if (page.location?.origin === 'http://127.0.0.1:43182') {
+    if (page.location?.origin === fixtureOrigin) {
       page.__dshLearnRpcFixture = Object.freeze(createProbe(scope, remote))
     }
   })
