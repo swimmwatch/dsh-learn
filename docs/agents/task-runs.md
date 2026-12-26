@@ -46,7 +46,7 @@ gh api graphql -f query='{user(login:"swimmwatch"){projectV2(number:13){items(fi
   "#\(.number) \(.title) | open blockers: \([.blockedBy.nodes[]|select(.state=="OPEN")|.title[0:2]]|join(" ")) | \(.body|capture("(?<s>Starts when:.*)";"").s? // "")"'
 ```
 
-Move the card of this Task, with `В работе`, `Ждёт владельца`, `Проверка` or, after a cancel, `Очередь`:
+Move the card of this Task, with `В работе`, `Ждёт владельца`, `Проверка`, for an acceptance Task `Приёмка` or, after a cancel, `Очередь`:
 
 ```sh
 gh project item-edit 13 --owner swimmwatch --url https://github.com/swimmwatch/dsh-learn/issues/<issue> --field Status --value "В работе"
