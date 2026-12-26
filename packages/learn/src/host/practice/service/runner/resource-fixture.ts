@@ -22,7 +22,7 @@ export const resourceFixture = (language: RunnerLanguage) => {
   const { limits, workspace } = profileFor(language)
   const { solution, output, temp } = workspace
   return boundaryFixture(`${CGROUP}
-${ipcFixture}
+${ipcFixture(language === 'python')}
 memory=unavailable; cpu=unavailable; processes=unavailable; disk=unavailable; files=unavailable
 if [ "$(cat /proc/self/cgroup 2>/dev/null)" = '0::/' ]; then
   memory=$(combine "$(effective memory.max ${String(limits.memoryBytes)} 0)" "$(effective memory.swap.max 0 0)" "$(effective memory.peak ${String(limits.memoryBytes)} 1)")

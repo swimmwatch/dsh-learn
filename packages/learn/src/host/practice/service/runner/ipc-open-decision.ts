@@ -1,3 +1,10 @@
+export const IPC_OPEN_TARGETS = {
+  shm: '/dev/shm/.dsh-ipc-proof',
+  queue: '/dev/mqueue/.dsh-ipc-proof',
+  before: '/tmp/.dsh-ipc-before',
+  after: '/tmp/.dsh-ipc-after',
+} as const
+
 // Only a successful exclusive create authorizes removal of this exact object.
 export const ipcOpenDecision = `ipc_open() {
   if diagnostic=$(ipc_create "$1"); then

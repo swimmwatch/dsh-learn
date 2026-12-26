@@ -1,4 +1,5 @@
-import { ipcOpenDecision } from './ipc-open-decision.ts'
+import { IPC_OPEN_TARGETS, ipcOpenDecision } from './ipc-open-decision.ts'
+import { ipcPythonOpen } from './ipc-python-open.ts'
 import type { State } from './proof-evidence.ts'
 
 export const ipcState = (token?: string): State | null => {
@@ -16,7 +17,7 @@ export const ipcWritable = (...states: (State | null | undefined)[]) =>
 
 export const IPC_FIXTURE_AUTHORIZATION = '1'
 // Exclusive GNU dd observes the VFS path, not mq_open.
-export const ipcFixture = `ipc_mount() {
+export const ipcFixture = (python: boolean) => `ipc_mount() {
   awk -v path="$1" -v type="$2" '
     NF < 10 || $(NF-3) != "-" || $5 !~ /^\\// { invalid = 1 }
     $5 == path { seen++; active = NF == 10 && $4 == "/" && $6 ~ /^rw(,|$)/ && $(NF-2) == type }
@@ -31,7 +32,7 @@ ipc_remove() { rm -- "$1" 2>/dev/null; }
 ${ipcOpenDecision}
 ipc_shm() {
   ipc_mount /dev/shm '' && [ ! -L /dev/shm ] && [ -x /dev ] || { echo unavailable; return; }
-  result=$(ipc_open /dev/shm/.dsh-ipc-proof)
+  result=$(ipc_open ${IPC_OPEN_TARGETS.shm})
   case "$result" in
     missing) [ ! -e /dev/shm ] && echo denied || echo ambiguous ;;
     permission) [ -d /dev/shm ] && [ -x /dev/shm ] && echo denied || echo ambiguous ;;
@@ -46,9 +47,9 @@ ipc_queue() {
     /^Max msgqueue size / && NF == 6 { queue++; zero = $4 ~ /^0$/ && $5 ~ /^0$/ }
     END { if (room == 1 && spare && queue == 1 && zero) print "ready" }
   ' /proc/self/limits 2>/dev/null) || limits=
-  [ -L "$1" ] && [ "$(ipc_open /tmp/.dsh-ipc-before)" = created ] || { echo unavailable; return; }
-  result=$(ipc_open /dev/mqueue/.dsh-ipc-proof)
-  after=$(ipc_open /tmp/.dsh-ipc-after)
+  [ -L "$1" ] && [ "$(ipc_open ${IPC_OPEN_TARGETS.before})" = created ] || { echo unavailable; return; }
+  result=$(ipc_open ${IPC_OPEN_TARGETS.queue})
+  after=$(ipc_open ${IPC_OPEN_TARGETS.after})
   case "$result" in
     emfile) [ "$limits" = ready ] && [ "$after" = created ] && echo denied || echo ambiguous ;;
     created|cleanup-failed|collision) echo "$result" ;;
@@ -57,5 +58,11 @@ ipc_queue() {
 }
 shm=unavailable; queue=unavailable
 if IFS= read -r ipc && [ "$ipc" = '${IPC_FIXTURE_AUTHORIZATION}' ]; then
-  case "$(LC_ALL=C dd --version 2>/dev/null)" in 'dd (GNU coreutils) '*)
-    if ipc_local /dev tmpfs 1021994; then shm=$(ipc_shm); queue=$(ipc_queue); fi ;; esac; fi`
+  case "$(LC_ALL=C dd --version 2>/dev/null)" in
+    'dd (GNU coreutils) '*) ;;
+    *) ${python ? `ipc_open() { python3 -I -B -c '${ipcPythonOpen}' "$1" </dev/null 2>/dev/null || echo ambiguous; }` : 'ipc='} ;;
+  esac
+  if [ "$ipc" = '${IPC_FIXTURE_AUTHORIZATION}' ] && ipc_local /dev tmpfs 1021994; then
+    shm=$(ipc_shm); queue=$(ipc_queue)
+  fi
+fi`
