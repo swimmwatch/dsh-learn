@@ -2,6 +2,7 @@ import { readDockerEngine } from './docker-engine.ts'
 import { readEngineStatus } from './engine-status.ts'
 import { type prove, trackProof } from './profile-proof.ts'
 import type { RunnerRecovery } from './restore-runner-state.ts'
+import type { RunnerProfile } from './status-contract.ts'
 
 export const profileVerification = (
   options: Parameters<typeof readEngineStatus>[0] & { recovery?: RunnerRecovery },
@@ -48,8 +49,12 @@ export const profileVerification = (
       observe(observed?.version ?? null, observed?.os === 'linux')
       return observed
     },
-    status: (readActiveChangeId: () => string | null) =>
-      readEngineStatus({ ...options, readProof: observe, readActiveChangeId }),
+    status: async (change: () => string | null, profiles: Map<string, RunnerProfile>) => {
+      const state = { readProof: observe, readActiveChangeId: change }
+      const snapshot = await readEngineStatus({ ...options, ...state })
+      const confirmed = recovery?.evidence().profiles ?? [...profiles.values()]
+      return { ...snapshot, profiles: snapshot.isolationVerifiedAt ? confirmed : [] }
+    },
     fence: (version: string, arch: unknown, signal: AbortSignal) => {
       const admitted = generation()
       return (now: Awaited<ReturnType<typeof readDockerEngine>>) => {

@@ -15,6 +15,8 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
+  const mayReplace = (renew: boolean, id: string, reason?: string) =>
+    !renew && (!reason || !recovery || !profiles.has(id))
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
     if (req.kind === 'verify' && ![...profiles.values()].some((p) => p.state === 'ready'))
@@ -48,7 +50,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
-    if (!renew && (!reason || !recovery || !profiles.has(id)))
+    if (mayReplace(renew, id, reason))
       profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })
@@ -59,10 +61,5 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     engine = await readEngine()
     return route()
   }
-  const readStatus = async () => {
-    const snapshot = await status(changes.activeChangeId)
-    const confirmed = recovery?.evidence().profiles ?? [...profiles.values()]
-    return { ...snapshot, profiles: snapshot.isolationVerifiedAt ? confirmed : [] }
-  }
-  return { changes, admitProfileChange, status: readStatus }
+  return { changes, admitProfileChange, status: () => status(changes.activeChangeId, profiles) }
 }

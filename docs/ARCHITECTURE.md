@@ -50,8 +50,13 @@ and an absence check rather than trusting a snapshot while start may still be pe
 [removal state](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/delete.go); separate inspect
 and mutation are not atomic against external administration.
 
-`profile-state.ts` sequences pull, current isolation proof and profile qualification. An observed
-Engine version change or loss of availability invalidates both stored proof and profile readiness.
+`profile-state.ts` sequences pull, current isolation proof and profile qualification. A known
+incompatible Engine or a failed explicit verification invalidates proof. An unavailable Engine
+hides readiness until it can be checked; stored profile facts are not proof for the current Engine.
+`pending-check-state.ts` validates that a stored run mark has exactly one active create-capable
+change. `restore-runner-state.ts` serializes writes, including the terminal removal and its
+profile facts in one snapshot. For selected removal, an installation/run mark alone cannot link
+a retained check to a profile. Without that link, the runner retains the object and profile facts.
 `profile-controls.ts` requires the existing exact, corroborated stop receipt for the fixed ordinary
 time control; a late natural exit keeps the ordinary result semantics but does not qualify the profile.
 `deadline-target.ts` identifies the fixed report wrapper and check command without adding a payload;
