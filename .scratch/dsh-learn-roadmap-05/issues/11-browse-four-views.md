@@ -6,7 +6,7 @@
 
 **Group:** 6
 
-**Status:** claimed
+**Status:** resolved
 
 ## Inputs
 
@@ -49,3 +49,5 @@
 
 - Later authorized operator: use a fresh Task-owned disposable profile with `--with-sample-course`, before any `change-sample`; provision compatible `dsh-claude-style` in that disposable profile, installed but disabled, with its normal palette/system color mode. Run `DSH_LEARN_STEP6_CHANGE_SAMPLE=1 pnpm run stand:browser <installed-chrome>` once; do not use `--rpc` for this path. Without the opt-in environment flag the ordinary case is only a ready-state base-theme smoke. The full scenario creates a second Workspace inside the disposable Workspace to exercise distinct native blank chats without a model, confirms one actual fixture change, observes a successful reread and enables/disables only the installed test theme. If fixture or theme preparation is unavailable, product evidence is missing, not passed.
 - Inspected Light 2295 anchors: All 300, In Progress 480, All 640 page 2 and same-view first-page fallback, My Learning 1440, and C-10/C-01/C-02, using their absolute original paths. For later page-2 edits use All 640 first page for layout and the returned canonical data; use the nearest captured same-view/width board for gaps (480/640 for index-only wider loading/page errors) plus the LIB rules. Full Dark references do not exist; verify semantic theme roles. Ignore future-action and Help controls in samples, and do not infer product data from them. Compare actual panel widths, not browser viewport widths; add authorized same-width captures when native pane sizing permits. No pixel-fidelity claim or runtime evidence in this ticket implementation.
+
+- 2026-12-26 — Resolved with implementation `350997fecb0c943d06507c323b76d76ca793506f` and correction `f2dceab9bd0f178746b0123356fff94cb9ead22c`. Same-reviewer checks closed all original findings on both axes. Standards noted a minor remaining evidence limitation: the contrast probe checks resolved paint but does not, by itself, prove the tested border or underline was drawn. Actual visual checks are still required at the product step. See [Group 6 outcome](../map.md#group-6-outcome) for the offline evidence; no browser scenario was run.
