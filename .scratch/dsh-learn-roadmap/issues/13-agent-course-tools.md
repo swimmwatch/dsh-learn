@@ -6,7 +6,7 @@
 
 **Issue:** #22
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.4; PRD §11 scenarios 13; [technical design](../../dsh-learn/technical-design.md) §4.3, §4; [agent actions](../../../docs/business-logic/plan-and-modules.md#действия-агента-с-курсами): AGENT; [course structure](../../../docs/business-logic/course-structure.md#правила-кто-и-как-меняет): COURSE-07–COURSE-09, COURSE-47–COURSE-53, COURSE-59–COURSE-73, COURSE-95–COURSE-98, COURSE-101, COURSE-103, COURSE-104; [teacher help](../../../docs/business-logic/teacher-help.md): TEACH-40–TEACH-58, TEACH-68, TEACH-69; contracts: [agent tools](../../../docs/contracts/tools.md), [confirmations](../../../docs/contracts/conventions.md#подтверждения), [unreadable records](../../../docs/contracts/entities/persistence.md#что-видно-если-запись-не-читается)
 
@@ -158,3 +158,7 @@ Full descriptions, the source of truth: [list](../../../docs/contracts/creation-
 ## Out of Scope
 
 Creating a course and the facts about the learner belong to [Onboard a new course in the chat](14-onboarding-profile.md), the plan and the confirmation of proposals to [Build a personal plan from the learner's sources](16-plan-from-sources.md), prepared content to [Prepare a module when the learner starts it](17-prepare-module.md), the teacher's help to [Get help from the AI teacher in the chat](20-teacher-help.md).
+
+## Comments
+
+- 2026-12-26 — Claimed in `dsh-learn-roadmap-13` on `task-dsh-learn-roadmap-13`, from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5` (`origin/main`).
