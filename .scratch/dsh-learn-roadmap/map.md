@@ -10,7 +10,7 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–62 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–63 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 | Step | What the owner can do then | Tasks in order |
 | --- | --- | --- |
@@ -19,12 +19,13 @@ Numbers are names, not an order: Tasks 45–62 were added later, and existing nu
 | 3 | Create an own course in the chat from links, files with text and pasted text, prepare a module and study it | 13, 14, 04, 48, 46, 47, 15, 16, 17 |
 | 4 | Use PDF files and scans, follow a long preparation, ask the teacher, watch video, read formulas and diagrams | 49, 18, 20, 06, 10, 09 |
 | 5 | Practise with every exercise type, attempts, scores and open work | 22, 24, 25, 26, 27, 23, 58, 36, 19, 28, 29, 30 |
-| 6 | Run and submit code | 03, 56, 31, 32, 57, 33, 34, 35, 62, 51, 52, 37 |
+| 6 | Run and submit code | 03, 56, 63, 31, 32, 57, 33, 34, 35, 62, 51, 52, 37 |
 | 7 | Use books, recordings and new source versions; see slides, and illustrations if their isolation is proved | 38, 53, 39, 40, 55, 50 |
 | 8 | Quote a step, export a course and install one | 41, 42, 43, 59, 44 |
 
 - The sample course of steps 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until step 3. To see the sample, the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of steps 1 and 2 repeats it.
-- Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
+- Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
+- Up to three Tasks run at once (owner, 2026-12-26). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the course creation of step 3 does not wait for step 2.
 - Tasks 03 and 04 are document Tasks without blockers. They can run beside steps 1 and 2.
 - Task 46 installs only what the knowledge base needs, Qdrant and the Qwen model. MinerU comes with Task 49 and faster-whisper with FFmpeg with Task 53, so the first own course does not wait for them.
 - Tasks 23 and 58 start when the full boards of their exercise kinds exist (owner, 2026-12-24). The boards are drawn in Penpot before step 5; this is no Task of the roadmap. If they are late, take the next ready Task of the list.
@@ -72,17 +73,17 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
 | 50 | 1 | See slides and interactive illustrations | 10, 17 | C-15 | 6 |
 | 12 | 1 | Continue where the learner left off | 07, 11 | — | 4 |
-| 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05, 21 | — | 4–5 |
+| 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05 | — | 4 |
 | 14 | 2 | Onboard a new course in the chat | 13 | — | 5–6 |
 | 48 | 2 | Add course materials in the chat and see what was read | 04, 14 | — | 4–5 |
 | 46 | 2 | Install the local material processing environment | 04, 14 | — | 5–6 |
 | 47 | 2 | Build the course knowledge base and search it | 46, 48 | — | 5–6 |
 | 15 | 2 | Run the short diagnostic without scores | 14, 48 | — | 3 |
 | 16 | 2 | Build a personal plan from the learner's sources | 15, 47 | — | 4 |
-| 17 | 2 | Prepare a module when the learner starts it | 16, 21 | — | 5–6 |
+| 17 | 2 | Prepare a module when the learner starts it | 16, 21 | — | 6–7 |
 | 18 | 2 | Follow long preparation and its errors | 17 | C-13 | 3 |
 | 19 | 2 | Change the plan and adapt the course | 17, 18 | — | 5–6 |
-| 20 | 2 | Get help from the AI teacher in the chat | 12, 13, 15, 21, 47 | — | 3 |
+| 20 | 2 | Get help from the AI teacher in the chat | 12, 13, 15, 17, 21, 47 | — | 3 |
 | 49 | 2 | Read documents and scans on this computer | 46, 47 | — | 5–6 |
 | 21 | 3 | Answer single and multiple choice exercises | 12 | CHOICE, C-03, C-13 | 6–7 |
 | 22 | 3 | Answer numeric and matching exercises | 17, 21 | NUMERIC-MATCHING, C-06, C-13 | 4–5 |
@@ -97,7 +98,8 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 29 | 3 | Revise open work and keep the best result | 26, 28 | GRADE-REVISION | 5–6 |
 | 30 | 3 | Ask for the full solution and correct a wrong check | 19, 20, 26, 27 | — | 4 |
 | 56 | 4 | Check code in a closed container | 03, 61 | — | 5 |
-| 31 | 4 | Choose and install the optional execution build | 14, 56 | — | 5 |
+| 63 | 4 | [Stop testing Docker on the learner's computer](issues/63-no-restriction-check-on-computers.md) | 56 | — | 2 |
+| 31 | 4 | Choose and install the optional execution build | 14, 63 | — | 5 |
 | 32 | 4 | Run and submit code in the panel | 24, 26, 31 | CODE, C-12 | 6 |
 | 57 | 4 | Try code with an own input | 32 | CODE-RUN, C-12 | 3–4 |
 | 33 | 4 | Handle an unavailable runner and resource limits | 57 | CODE-UNAVAILABLE | 4–5 |
