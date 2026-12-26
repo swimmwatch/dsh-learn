@@ -6,7 +6,7 @@
 
 **Issue:** #16
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §3, §8, §8.1, §8.3.1; PRD §11 scenarios 13; [technical design](../../dsh-learn/technical-design.md) §4, §8; [library rules](../../../docs/business-logic/library-and-navigation.md#1-библиотека-курсов): LIB; [passing](../../../docs/business-logic/attempts-scores-progress.md#порог-и-формальное-прохождение): PASS-04–PASS-06, PASS-12; contracts [`listCourses`](../../../docs/contracts/reading.md#listcourses) and [`watchChanges`](../../../docs/contracts/reading.md#watchchanges), [lists](../../../docs/contracts/conventions.md#списки), [streams](../../../docs/contracts/conventions.md#потоки); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -161,3 +161,7 @@ Full descriptions, the source of truth: [`listCourses`](../../../docs/contracts/
 ## Out of Scope
 
 The course description belongs to [Open a course's About page](06-course-about.md), the way back to the last step to [Continue where the learner left off](12-continue-where-left.md). Creating, changing and deleting courses starts with [Give the agent tools to read and change courses](13-agent-course-tools.md). The agent has its own list with drafts, `learn_course_read:list`. Sharing, a catalogue and an archive of courses are not product requirements.
+
+## Comments
+
+- 2026-12-26 — Claimed in `dsh-learn-roadmap-05` on `task-dsh-learn-roadmap-05`, from `9ba40665e77537d2d0c252779aabb1fd8637b1fa` (`origin/main`).
