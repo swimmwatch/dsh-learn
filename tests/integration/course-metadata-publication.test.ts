@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { ChangeCourse } from '../../packages/learn/src/host/authoring/service/change-course.ts'
 import { publishCourseContent } from '../../packages/learn/src/host/authoring/service/publish-course-content.ts'
@@ -268,9 +268,15 @@ test('publishes the whole authored view at the deciding ACK and preserves histor
   await expect(authoredPublicationFixture(onTestFinished, true)).resolves.toBeUndefined()
 })
 
+test('rereads queued authored changes for one course without blocking another', async ({
+  onTestFinished,
+}) => {
+  await expect(authoredPublicationFixture(onTestFinished, 'concurrent')).resolves.toBeUndefined()
+})
+
 async function authoredPublicationFixture(
   onTestFinished: (cleanup: () => Promise<void>) => void,
-  deciding: boolean,
+  deciding: boolean | 'concurrent',
 ) {
   const open = await temporaryDatabase(onTestFinished)
   const id = courseId
@@ -361,6 +367,62 @@ async function authoredPublicationFixture(
     }
     const basis = { kind: 'confirmation', confirmationId: otherId, proposalId: moduleId } as const
     const request = { ...input, preferences, basis }
+    if (deciding === 'concurrent') {
+      stop()
+      const entered = Promise.withResolvers<undefined>()
+      const resume = Promise.withResolvers<undefined>()
+      const gate = createCoursePublication(writer, { canChangeCourse: () => true }, () => true)
+      const commit = createCommitAuthoredCourse(writer)
+      const publish = publishCourseContent(
+        checkAuthoredCourse(writer, gate, prepare),
+        queue,
+        async (verified, signal) => {
+          if (verified.input.courseId === id && verified.changeNumber === 2) {
+            entered.resolve(undefined)
+            await resume.promise
+          }
+          return commit(verified, signal)
+        },
+        ignore,
+      )
+      const first = publish({ ...request, expectedBasis: 1 })
+      try {
+        await Promise.race([
+          entered.promise,
+          first.then(() => {
+            throw new Error('First change was not held')
+          }),
+        ])
+        const stale = publish({ ...request, expectedBasis: 1 })
+        const next = publish({ ...request, text: 'Follow-up' })
+        let independent: unknown
+        const otherChange = publish({ ...request, courseId: otherId }).then((result) => {
+          independent = result
+          return result
+        })
+        await vi.waitFor(() => {
+          expect(independent).toEqual({ kind: 'confirmed', changeNumber: 2 })
+        })
+        expect(store.table('courses').get(id)).toEqual(initial)
+        resume.resolve(undefined)
+        await expect(Promise.all([first, stale, next, otherChange])).resolves.toEqual([
+          { kind: 'confirmed', changeNumber: 2 },
+          { kind: 'course-changed' },
+          { kind: 'confirmed', changeNumber: 3 },
+          { kind: 'confirmed', changeNumber: 2 },
+        ])
+        expect([...store.table('plan_versions').entries()].map(([key]) => key).sort()).toEqual(
+          [`${id}/7`, `${id}/8`, `${id}/9`, `${otherId}/1`].sort(),
+        )
+        expect(store.table('course_changes').get(`${id}/3`)).toMatchObject({
+          data: { planVersion: 9 },
+        })
+      } finally {
+        resume.resolve(undefined)
+        await queue.dispose()
+      }
+      return
+    }
     if (deciding) {
       stop()
       input.plan.courseTexts = { title: 'Geometry II', shortDescription: null, description: null }
@@ -486,6 +548,9 @@ async function authoredPublicationFixture(
     }
     try {
       await expect(prepare(input, AbortSignal.abort())).resolves.toBeUndefined()
+      await expect(
+        queue.within(id, (signal) => prepare({ ...input, lessonId: 'invalid' }, signal)),
+      ).rejects.toThrow('Invalid authored composition')
       await expect(queue.within(id, (signal) => prepare(input, signal))).resolves.toMatchObject({
         planVersion: 8,
         moduleId,
@@ -494,7 +559,8 @@ async function authoredPublicationFixture(
       })
       const order = ['course_files', 'step_contents', 'plan_versions', 'compositions']
       expect(rows).toEqual(order.map((table) => [table, initial]))
-      for (const cancelAt of ['course_files', 'step_contents']) {
+      for (const cancelAt of ['course_files', 'step_contents', 'plan_versions']) {
+        const compositions = [...store.table('compositions').entries()]
         const controller = new AbortController()
         const unsubscribe = context.on('domain/changed', ({ table }) => {
           if (table === cancelAt) controller.abort()
@@ -503,6 +569,7 @@ async function authoredPublicationFixture(
           await expect(
             queue.within(id, (signal) => prepare(input, signal), controller.signal),
           ).resolves.toBeUndefined()
+          expect([...store.table('compositions').entries()]).toEqual(compositions)
         } finally {
           unsubscribe()
         }
@@ -622,6 +689,26 @@ async function authoredPublicationFixture(
       await expect(publish(request)).rejects.toMatchObject({
         outcome: { reason: 'record-damaged' },
       })
+      const compositions = store.table('compositions')
+      for (const mode of ['missing', 'changed']) {
+        disturbance.run = ({ compositionNumber, planVersion }) => {
+          const key = `${id}/${moduleId}/${String(compositionNumber)}`
+          if (mode === 'missing') return compositions.delete(key)
+          const row = envelopeSchema.parse(compositions.get(key))
+          expect(row.data).toMatchObject({ planVersion })
+          if (typeof row.data !== 'object' || row.data === null)
+            throw new Error('Missing composition data in fixture')
+          return compositions.put(key, { ...row, data: { ...row.data, planVersion: 1 } })
+        }
+        await expect(publish(request)).rejects.toMatchObject({
+          outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
+        })
+      }
+      disturbance.run = ({ stepVersion }) =>
+        store.table('step_contents').delete(`${id}/${moduleId}/${String(stepVersion)}/0`)
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
+      })
       disturbance.run = ({ stepVersion }) => {
         const key = `${id}/${moduleId}/${String(stepVersion)}/0`
         const row = envelopeSchema.parse(store.table('step_contents').get(key))
@@ -661,6 +748,7 @@ async function authoredPublicationFixture(
       await queue.dispose()
     }
   })
+  if (deciding === 'concurrent') return
   await open(async (store, _, directory) => {
     expect(store.table('courses').get(otherId)).toEqual(other)
     expect(store.table('course_changes').get(`${id}/1`)).toEqual(prior)

@@ -17,6 +17,7 @@ const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
  * @param writer Guarded native access for this profile opening.
  * @param gate Existing storage readiness, recovery eligibility and higher-number checks.
  * @param prepare Existing owned publication prerequisites.
+ * @returns The native admission port for authored course publication.
  */
 export function checkAuthoredCourse(
   writer: Writer,

@@ -1,3 +1,4 @@
+import { admitCourseChange } from './course-admission.ts'
 import type { CoursePublication, CourseScope, RenameCourse } from './course-publication-port.ts'
 
 type Refusal =
@@ -44,23 +45,13 @@ async function publish(
   signal: AbortSignal,
 ): Promise<Result> {
   const { courseId, expectedBasis, title } = input
-  const course = readEligibleCourse(repository, courseId)
-  if (!course) return { kind: 'unavailable' }
-  if (expectedBasis !== undefined && expectedBasis !== course.changeNumber)
-    return { kind: 'course-changed' }
-  const changeNumber = course.changeNumber + 1
-  if (!Number.isSafeInteger(changeNumber)) return { kind: 'unavailable' }
-  if (!repository.freeNumber(courseId, changeNumber)) return { kind: 'interrupted-number' }
+  const admission = admitCourseChange(repository, courseId, expectedBasis)
+  if (admission.kind !== 'admitted') return admission
+  const { course, changeNumber } = admission
   const cancelled = () => signal.aborted
   if (cancelled() || !(await repository.writeChange(input, changeNumber, signal)))
     return { kind: 'cancelled' }
   if (cancelled() || !(await course.writeTitle(title, changeNumber, signal)))
     return { kind: 'cancelled' }
   return { kind: 'confirmed', changeNumber }
-}
-
-function readEligibleCourse(repository: CoursePublication, courseId: string) {
-  if (!repository.available()) return
-  const course = repository.read(courseId)
-  if (course && course.state !== 'deleting' && repository.eligible(courseId)) return course
 }

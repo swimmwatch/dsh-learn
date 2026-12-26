@@ -4,13 +4,20 @@ import { authoredAuthority, type VerifiedPublication } from './authored-course-a
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { courseChangeContract } from './course-rename-records.ts'
 
-/** @param current Authority inputs captured before staging any dependents. */
+/**
+ * @param current Authority inputs captured before staging any dependents.
+ * @returns The validation callback for prepared publication data.
+ */
 export function verifyAuthoredAuthority(current: Omit<VerifiedPublication, 'prepared'>) {
   return (prepared: VerifiedPublication['prepared']) => {
-    const { courseId, basis, preferences } = current.input
+    const { courseId, preferences } = current.input
+    const basis: unknown = current.input.basis
     const { change, course } = authoredAuthority({ ...current, prepared })
     if (
-      basis?.kind !== 'confirmation' ||
+      typeof basis !== 'object' ||
+      basis === null ||
+      !('kind' in basis) ||
+      basis.kind !== 'confirmation' ||
       !coursePreferences.safeParse(preferences).success ||
       !courseChangeContract.parse(courseChangeKey.make(courseId, change.changeNumber), change) ||
       !courseRecordContract.parse(courseId, course)

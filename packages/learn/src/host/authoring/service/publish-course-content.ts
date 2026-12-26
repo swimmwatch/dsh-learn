@@ -1,19 +1,19 @@
-import type { CoursePublication, CourseScope } from './course-publication-port.ts'
+import {
+  admitCourseChange,
+  type CourseAdmissionPort,
+  type CourseAuthority,
+} from './course-admission.ts'
+import type { CourseScope } from './course-publication-port.ts'
 
 interface Request {
   courseId: string
   expectedBasis?: number
 }
 
-type Authority = Pick<NonNullable<ReturnType<CoursePublication['read']>>, 'state' | 'changeNumber'>
 type Refusal = { kind: 'cancelled' | 'unavailable' | 'course-changed' | 'interrupted-number' }
 type Result = Refusal | { kind: 'confirmed'; changeNumber: number }
 type Admitted<Input, Course> = { input: Input; course: Course; changeNumber: number }
-interface Admission<Input, Course, Prepared> extends Pick<
-  CoursePublication,
-  'available' | 'eligible' | 'freeNumber'
-> {
-  read(courseId: string): Course | undefined
+interface Admission<Input, Course, Prepared> extends CourseAdmissionPort<Course> {
   prepare(current: Admitted<Input, Course>, signal: AbortSignal): Promise<Prepared | undefined>
 }
 
@@ -22,8 +22,13 @@ interface Admission<Input, Course, Prepared> extends Pick<
  * @param queue The existing course scope; learner confirmation happens before this call.
  * @param commit The narrow authored write port, called only inside the active scope.
  * @param announce The confirmed-change observer, called after the scope is released.
+ * @returns The publication operation that reports a confirmed change or a refusal.
  */
-export function publishCourseContent<Input extends Request, Course extends Authority, Prepared>(
+export function publishCourseContent<
+  Input extends Request,
+  Course extends CourseAuthority,
+  Prepared,
+>(
   admission: Admission<Input, Course, Prepared>,
   queue: CourseScope,
   commit: (
@@ -39,15 +44,9 @@ export function publishCourseContent<Input extends Request, Course extends Autho
     const result = await queue.within(
       courseId,
       async (active): Promise<Result> => {
-        if (!admission.available()) return { kind: 'unavailable' }
-        const course = admission.read(courseId)
-        if (!course || course.state === 'deleting' || !admission.eligible(courseId))
-          return { kind: 'unavailable' }
-        if (expectedBasis !== undefined && expectedBasis !== course.changeNumber)
-          return { kind: 'course-changed' }
-        const changeNumber = course.changeNumber + 1
-        if (!Number.isSafeInteger(changeNumber)) return { kind: 'unavailable' }
-        if (!admission.freeNumber(courseId, changeNumber)) return { kind: 'interrupted-number' }
+        const fresh = admitCourseChange(admission, courseId, expectedBasis)
+        if (fresh.kind !== 'admitted') return fresh
+        const { course, changeNumber } = fresh
         const admitted = { input: request, course, changeNumber }
         const prepared = await admission.prepare(admitted, active)
         if (!prepared || active.aborted) return { kind: 'cancelled' }
