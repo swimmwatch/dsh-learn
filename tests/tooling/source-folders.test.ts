@@ -20,7 +20,10 @@ const hostFeatureFolders = new Set([
 ])
 const hostRootFolders = new Set(['storage', 'types'])
 const rootFiles = new Map([
-  ['host', new Set(['index.ts', 'input-limits.ts', 'rpc.ts', 'types.ts'])],
+  [
+    'host',
+    new Set(['index.ts', 'input-limits.ts', 'rpc.ts', 'sidebar-availability.ts', 'types.ts']),
+  ],
   ['client', new Set(['index.ts', 'locale.ts', 'host-types.ts', 'panel.tsx', 'watch-changes.ts'])],
 ])
 

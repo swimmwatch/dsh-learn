@@ -7,6 +7,7 @@ import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { DshLearnService } from './rpc.ts'
+import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
@@ -51,6 +52,8 @@ export async function apply(ctx: Context): Promise<void> {
   const readiness = new StoreReadiness()
   ctx.plugin(DshLearnService, {
     namespace: name,
+    readSidebarAvailability: () =>
+      readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
     useStore: (use) =>
       readiness.useReady(() => ctx.get(STORE_OPEN) as AuthoredCoursePort | undefined, use),
   })
