@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { type BigIntStats, linkSync, openSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './course-file-names.ts'
 import { retireCourseFilePair } from './course-file-placement.ts'
 import {
   identityAt,
@@ -11,19 +12,6 @@ import {
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
-export const ROOT_NAME = 'course-files'
-const TEMPORARY_SUFFIX = '.tmp'
-const FINAL_SUFFIX = '.blob'
-export const finalCourseFileName = (fileId: string) => `${fileId}${FINAL_SUFFIX}`
-export const temporaryCourseFileName = (fileId: string) => `${fileId}${TEMPORARY_SUFFIX}`
-export const temporaryCourseFileId = (name: string) =>
-  name.endsWith(TEMPORARY_SUFFIX)
-    ? recordId.safeParse(name.slice(0, -TEMPORARY_SUFFIX.length)).data
-    : undefined
-export const COURSE_FILE_PLACEMENTS = [
-  `${ROOT_NAME}/<course-id>/<file-id>${TEMPORARY_SUFFIX}`,
-  `${ROOT_NAME}/<course-id>/<file-id>${FINAL_SUFFIX}`,
-] as const
 /**
  * @param store The retained directory proof from the held profile gate.
  * @param courseId The owning course UUID, never a path.

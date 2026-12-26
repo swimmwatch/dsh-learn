@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 
 import { courseFileError } from './course-file-errors.ts'
+import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './course-file-names.ts'
 import { type FinalPlacement, isCourseFilePair, isPlacementFrom } from './course-file-placement.ts'
-import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './owned-course-path.ts'
 import {
   captureDirectory,
   identityAt,
@@ -11,12 +11,12 @@ import {
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
-function fileIdentity(path: string, id: string, temporary: string) {
+function fileIdentity(path: string, id: string, sibling: string) {
   const current = identityAt(path)
   if (!current) throw courseFileError(id, 'missing')
   if (
     !current.isFile() ||
-    (current.nlink !== 1n && !isCourseFilePair(current, identityAt(temporary)))
+    (current.nlink !== 1n && !isCourseFilePair(current, identityAt(sibling)))
   )
     throw courseFileError(id, 'unreadable')
   return current
@@ -26,9 +26,15 @@ function fileIdentity(path: string, id: string, temporary: string) {
  * @param store Directory proof from the selected profile's held store lock.
  * @param courseId The course authorized by the caller.
  * @param file A placement bound to the profile that supplied it.
+ * @param staged Select the temporary name only for verified cleanup resumption.
  * @returns The generated path and an identity check for use at the operation boundary.
  */
-export function ownedFinalFile(store: OwnedDirectory, courseId: string, file: FinalPlacement) {
+export function ownedCourseFile(
+  store: OwnedDirectory,
+  courseId: string,
+  file: FinalPlacement,
+  staged = false,
+) {
   const { fileId, relativePath } = file
   const name = finalCourseFileName(fileId)
   const validIds = [courseId, fileId].every((id) => recordId.safeParse(id).success)
@@ -43,15 +49,17 @@ export function ownedFinalFile(store: OwnedDirectory, courseId: string, file: Fi
     if (!identity.isDirectory()) throw courseFileError(fileId, 'unreadable')
   }
   const course = captureDirectory(directory)
-  const path = join(course.path, name)
-  const temporary = join(course.path, temporaryCourseFileName(fileId))
-  const initial = fileIdentity(path, fileId, temporary)
+  const temporary = temporaryCourseFileName(fileId)
+  const [selected, other] = staged ? [temporary, name] : [name, temporary]
+  const path = join(course.path, selected)
+  const sibling = join(course.path, other)
+  const initial = fileIdentity(path, fileId, sibling)
   return {
     path,
     verify(expected: typeof initial) {
       store.verify()
       course.verify()
-      const current = fileIdentity(path, fileId, temporary)
+      const current = fileIdentity(path, fileId, sibling)
       if (!sameIdentity(initial, current) || !sameIdentity(expected, current))
         throw courseFileError(fileId, 'altered')
       return current

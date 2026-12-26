@@ -1,11 +1,10 @@
-import { bindCourseFilePlacement } from '../../storage/course-file-placement.ts'
 import * as references from '../../storage/course-file-references.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { readCourseFile } from '../../storage/read-course-file.ts'
 import { removeCourseFile } from '../../storage/remove-course-file.ts'
 import { writeConfirmed } from '../../storage/store-write-errors.ts'
 import { courseFileKey } from './course-file-record.ts'
-import { matchesCourseFileMetadata, readCourseFileMetadata } from './course-file-repository.ts'
+import { matchesCourseFileMetadata } from './course-file-repository.ts'
 
 type Candidate =
   | { file: Parameters<typeof readCourseFile>[2]; metadata: unknown }
@@ -46,12 +45,8 @@ export async function removeCourseLeftover<T extends string>(
   if (blocked) return blocked
   let remove: () => boolean
   if ('remove' in candidate) {
-    if (metadata !== undefined) {
-      const current = readCourseFileMetadata(key, metadata)
-      if (!current) return 'insufficient-inventory'
-      // Missing or damaged content does not authorize metadata deletion.
-      await readCourseFile(directory, courseId, bindCourseFilePlacement(directory, current))
-    }
+    // Recorded stages use a durable receipt in the cleanup handoff.
+    if (metadata !== undefined) return 'insufficient-inventory'
     remove = () => candidate.remove()
   } else {
     if (!matchesCourseFileMetadata(key, metadata, candidate.file)) return 'insufficient-inventory'

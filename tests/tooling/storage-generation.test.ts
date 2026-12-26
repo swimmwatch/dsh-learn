@@ -75,6 +75,7 @@ test('requires a new generation when a strict persisted record shape changes', (
     [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
     [2, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
     [3, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
+    [4, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
   ])
   expect([...published.keys()]).toStrictEqual(generationHistory.map(({ generation }) => generation))
   const digest = createHash('sha256').update(JSON.stringify(liveRecordShapes())).digest('hex')
@@ -96,5 +97,6 @@ test('keeps published generation entries append-only', () => {
     '2844d65a9d2e8b91f2483771a48023ecb63cf0bd1b342ee2853ec2d590c95d14',
     'd063cb46bd0ee275f6f280f3be90e35d2b6d183688fdc7223a37d6450c0950bf',
     'e0b56f9e2aee8d64d22bef588caba4626cb8c17cc8102a60ba6a6af8df015af2',
+    'c7851363f9ea8c4382b9980a2b2073004a1369e1fdf90fa19149f2f294c9df9b',
   ])
 })

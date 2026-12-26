@@ -11,6 +11,7 @@ import { expect, test, type TestContext } from 'vitest'
 import { bindReadingCourseRecords } from '../../packages/learn/src/host/reading/storage/course-inventory.ts'
 import { captureCourseLeftoverFiles } from '../../packages/learn/src/host/reading/storage/course-leftover-inventory.ts'
 import { removeCourseLeftover } from '../../packages/learn/src/host/reading/storage/remove-course-leftover.ts'
+import { continueCourseFileCleanup } from '../../packages/learn/src/host/reading/storage/resume-course-file-cleanup.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { preservation } from '../../packages/learn/src/host/storage/set-aside-record.ts'
@@ -28,6 +29,40 @@ const spec = {
 const row = (data: unknown, owner = courseId, v = 1) => ({ v, owner, data })
 const bytes = 'x'.repeat(2001)
 type RemovalProof = Parameters<typeof removeCourseLeftover>[3]
+
+test('rechecks native permission and refuses a changed cleanup witness', async () => {
+  const directory = {
+    path: 'unused',
+    verify() {
+      throw new Error('No file should be read')
+    },
+  }
+  const file = { courseId, fileId: stepId }
+  const receipt = {
+    remaining: () => ({ using: 'none' as const }),
+    matches: () => true,
+    remove: () => false,
+    retire() {
+      throw new Error('A refused receipt must remain')
+    },
+  }
+  let checks = 0
+  const deleteMetadata = () => Promise.reject(new Error('No metadata deletion was authorized'))
+  await expect(
+    continueCourseFileCleanup(directory, file, undefined, {
+      receipt,
+      deleteMetadata,
+      check: () => (++checks === 2 ? 'referenced' : undefined),
+    }),
+  ).resolves.toBe('referenced')
+  await expect(
+    continueCourseFileCleanup(directory, file, undefined, {
+      receipt,
+      deleteMetadata,
+      check: () => undefined,
+    }),
+  ).resolves.toBe('insufficient-inventory')
+})
 
 test.for(['lock-bound directory', 'managed root'] as const)(
   'does not capture a staged file from a replaced %s',
@@ -167,7 +202,7 @@ test.for(['directory', 'file'] as const)(
       await writeFile(temporary(root), 'interrupted')
       await link(temporary(root), final(root))
       const [entry] = captureCourseLeftoverFiles(directory, (id) => id === courseId)
-      assert(entry)
+      assert(entry && 'provenance' in entry)
       let checks = 0
       await expect(
         removeCourseLeftover(

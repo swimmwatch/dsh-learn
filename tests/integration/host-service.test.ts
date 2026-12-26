@@ -7,6 +7,7 @@ import {
   openSync,
   read,
   renameSync,
+  rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -1135,6 +1136,195 @@ test('stages complete measured course bytes without trusting the display path or
       await store.close()
     })
   }))
+
+test('resumes only receipted course file cleanup across both interrupted handoffs', () =>
+  withLockedCourseFiles((directory, _home, databasePath) =>
+    withNativeStore(databasePath, async (facility) => {
+      const store = await facility.open(nativeDomain)
+      const queue = new CourseWriteQueue()
+      try {
+        await initializeStoreState(
+          store.table('store_state'),
+          {
+            updatedAt: value.openedAt,
+            pluginVersion: '1',
+          },
+          true,
+        )
+        await seedCourse(store, courseId)
+        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
+          bindCourseRecords(store, report),
+          bindPlanVersions(store, report),
+          ...bindReadingCourseRecords(store, report),
+          bindCourseChanges(store, report),
+        ])
+        const prepare = () => prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        const sweep = async () => (await prepare()).removeLeftovers?.()
+        const metadata = store.table('course_files')
+        const changeDuringRecheck = async (target: string, change: () => void) => {
+          const ready = await prepare()
+          const get = metadata.get.bind(metadata)
+          let reads = 0
+          const mock = vi.spyOn(metadata, 'get').mockImplementation((key) => {
+            if (key === target && ++reads === 2) change()
+            return get(key)
+          })
+          try {
+            await ready.removeLeftovers?.()
+          } finally {
+            mock.mockRestore()
+          }
+        }
+        const folder = join(directory.path, 'course-files', courseId)
+        const stage = async () => {
+          const bytes = 'Interrupted course text'
+          const { file } = await stageCourseFile(
+            directory,
+            courseId,
+            Readable.from([Buffer.from(bytes)]),
+            fileDisplay,
+          )
+          const key = `${courseId}/${file.fileId}`
+          const row = { v: 1, owner: courseId, data: file }
+          await metadata.put(key, row)
+          return {
+            key,
+            row,
+            bytes,
+            final: join(folder, file.relativePath),
+            temporary: join(folder, `${file.fileId}.tmp`),
+            receipt: join(folder, `${file.fileId}.cleanup`),
+          }
+        }
+        const stopAtTemporary = (target: Awaited<ReturnType<typeof stage>>) => {
+          vi.mocked(unlinkSync)
+            .mockImplementationOnce((path) => {
+              expect(path).toBe(target.final)
+              rmSync(target.final)
+            })
+            .mockImplementationOnce((path) => {
+              expect(path).toBe(target.temporary)
+              throw new Error('Stopped before temporary unlink')
+            })
+        }
+
+        const unproven = await stage()
+        await rm(unproven.final)
+        const partial = await stage()
+        vi.mocked(writeFileSync).mockImplementationOnce((path) => {
+          expect(path).toBe(partial.receipt)
+          appendFileSync(partial.receipt, 'partial receipt')
+        })
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+        await expect(readFile(partial.final, 'utf8')).resolves.toBe(partial.bytes)
+        await writeFile(partial.receipt, 'x'.repeat(194))
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+
+        const first = await stage()
+        stopAtTemporary(first)
+        await sweep()
+        await expect(readFile(first.final)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await expect(readFile(first.receipt, 'utf8')).resolves.not.toBe('')
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await writeFile(partial.receipt, await readFile(first.receipt))
+
+        const replacement = {
+          ...first.row,
+          data: { ...first.row.data, fileName: 'replacement.txt' },
+        }
+        await metadata.put(first.key, replacement)
+        await sweep()
+        expect(metadata.get(partial.key)).toEqual(partial.row)
+        await expect(readFile(partial.final, 'utf8')).resolves.toBe(partial.bytes)
+        expect(metadata.get(first.key)).toEqual(replacement)
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await metadata.put(first.key, first.row)
+
+        const pending = await prepare()
+        const preservedRows = store.table('set_aside_records')
+        await preservedRows.put(courseId, {
+          ...preserved,
+          data: { ...preserved.data, setAsideId: courseId, raw: { fileId: first.row.data.fileId } },
+        })
+        await pending.removeLeftovers?.()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await expect(readFile(first.temporary, 'utf8')).resolves.toBe(first.bytes)
+        await preservedRows.delete(courseId)
+
+        const movedReceipt = join(folder, 'detached-receipt')
+        const staleScan = await prepare()
+        await rename(first.receipt, movedReceipt)
+        await staleScan.removeLeftovers?.()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rename(movedReceipt, first.receipt)
+
+        const foreignLink = join(folder, 'foreign-link')
+        await link(first.temporary, foreignLink)
+        await sweep()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rm(foreignLink)
+        const detached = join(folder, 'original-temporary')
+        await rename(first.temporary, detached)
+        await writeFile(first.temporary, first.bytes)
+        await sweep()
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rm(first.temporary)
+        await rename(detached, first.temporary)
+        await changeDuringRecheck(first.key, () => {
+          renameSync(first.temporary, detached)
+        })
+        expect(metadata.get(first.key)).toEqual(first.row)
+        await rename(detached, first.temporary)
+
+        await sweep()
+        expect(metadata.get(first.key)).toBeUndefined()
+        for (const path of [first.temporary, first.receipt])
+          await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+
+        const second = await stage()
+        const nativeDelete = metadata.delete.bind(metadata)
+        const deletion = vi
+          .spyOn(metadata, 'delete')
+          .mockRejectedValueOnce(new Error('Stopped before metadata acknowledgement'))
+        await sweep()
+        expect(deletion).toHaveBeenCalledExactlyOnceWith(second.key)
+        expect(metadata.get(second.key)).toEqual(second.row)
+        for (const path of [second.final, second.temporary])
+          await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(readFile(second.receipt, 'utf8')).resolves.not.toBe('')
+        deletion.mockImplementationOnce(async (key) => {
+          const acknowledged = await nativeDelete(key)
+          await rename(second.receipt, movedReceipt)
+          return acknowledged
+        })
+        await sweep()
+        expect(metadata.get(second.key)).toBeUndefined()
+        await rename(movedReceipt, second.receipt)
+        await sweep()
+        await expect(readFile(second.receipt)).rejects.toMatchObject({ code: 'ENOENT' })
+
+        expect(metadata.get(unproven.key)).toEqual(unproven.row)
+        await expect(readFile(unproven.temporary, 'utf8')).resolves.toBe(unproven.bytes)
+        await rm(unproven.temporary)
+        await sweep()
+        expect(metadata.get(unproven.key)).toEqual(unproven.row)
+
+        const stale = await stage()
+        await changeDuringRecheck(stale.key, () => {
+          renameSync(stale.temporary, detached)
+        })
+        expect(metadata.get(stale.key)).toEqual(stale.row)
+        await expect(readFile(stale.final, 'utf8')).resolves.toBe(stale.bytes)
+        await expect(readFile(stale.receipt)).rejects.toMatchObject({ code: 'ENOENT' })
+      } finally {
+        await queue.dispose()
+        await store.close()
+      }
+    }),
+  ))
 
 test('retires only the paired staging name and keeps a failed retirement readable', () =>
   withLockedCourseFiles(async (directory) => {
