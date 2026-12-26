@@ -136,7 +136,7 @@ During integration, 01 and 02 stayed `claimed` as original acceptance trackers: 
 
 ### Final review remainder: ordinary deadline attribution
 
-- The verified, unmerged correction `3c64c70239264038722753fcc8f01830072859c1` passed 1146 main tests, 31 offline helpers and 1701/1701 branches. D4 is accepted. [39](issues/39-ordinary-deadline-evidence.md) records the remaining D6 blocker, pinned native evidence and the exact boundary between a supported correction and a contract change. This publication carries documentation only; do not merge the candidate or start physical verification on the strength of the plan.
+- The owner answered D6 at 2026-12-26 07:43 UTC: ordinary confirmed native Docker stop for a still-active exact owned check at deadline, excluding already-known natural completion and unconfirmed stop. Learner contribution and attempts remain separate. [39](issues/39-ordinary-deadline-evidence.md) records the revised bounded implementation and tests for Dot's direct reading before code work. D4 is accepted; keep the tested chain through `31f2259f590f9135cfafadef6406cd49a353a7b6` local. The Task card remains waiting for the separate Go permission answer. Documentation only: no code, integration, or physical verification on the strength of this plan.
 
 ### Product check: independent evidence and remaining runner entry
 
