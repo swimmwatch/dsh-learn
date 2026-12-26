@@ -1,10 +1,18 @@
-import { CHANGE, type RunnerChange, safeChangeFailureReason } from './change-contract.ts'
+import { CHANGE, type RunnerChange } from './change-contract.ts'
 import { decodeChangeReply } from './change-reply.ts'
 import type { IsolationProof } from './engine-status.ts'
-import { envelope, fields, object, text, uuid, validPendingCheck } from './pending-check-state.ts'
-import { ISOLATION_LIMITS, type RunnerProfile } from './status-contract.ts'
+import {
+  envelope,
+  fields,
+  object,
+  text,
+  timestamp,
+  uuid,
+  validPendingCheck,
+} from './pending-check-state.ts'
+import { isSavedQualification } from './qualification-codec.ts'
+import { ISOLATION_LIMITS } from './status-contract.ts'
 export const STATE_VERSION = 1
-const time = (value: unknown) => text(value) && Number.isFinite(Date.parse(value))
 const list = <T>(value: unknown, check: (item: unknown) => item is T, key: keyof T): value is T[] =>
   Array.isArray(value) &&
   value.every(check) &&
@@ -14,25 +22,11 @@ const change = (value: unknown): value is RunnerChange => {
   const reply = decodeChangeReply({ status: CHANGE.ok, body: value }, value.changeId, false)
   return reply?.status === CHANGE.ok && reply.body.reason === value.reason
 }
-const limits = (value: unknown) =>
-  fields(value, 'cpus diskBytes files memoryBytes outputBytes processes reportBytes timeMs') &&
-  Object.values(value).every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0)
-const PROFILE = 'architecture emulated imageDigest languageProfileId limits reason state verifiedAt'
-const digest = (value: unknown) => typeof value === 'string' && /^sha256:[a-f\d]{64}$/u.test(value)
-const profile = (value: unknown): value is RunnerProfile => {
-  if (!fields(value, PROFILE) || ![value.languageProfileId, value.architecture].every(text))
-    return false
-  if (!digest(value.imageDigest) || !limits(value.limits) || typeof value.emulated !== 'boolean')
-    return false
-  const { reason, state, verifiedAt } = value
-  if (state === 'ready') return reason === null && time(verifiedAt)
-  return state === 'error' && safeChangeFailureReason(reason) === reason && verifiedAt === null
-}
 const check = (c: unknown) => fields(c, 'limit passed') && c.passed === true && c.limit
 const proof = (value: unknown): value is IsolationProof | null => {
   if (!fields(value, 'checks engineVersion serverVersion verifiedAt')) return value === null
   const { engineVersion, serverVersion, verifiedAt, checks } = value
-  if (!text(engineVersion) || !text(serverVersion) || !time(verifiedAt)) return false
+  if (!text(engineVersion) || !text(serverVersion) || !timestamp(verifiedAt)) return false
   if (!Array.isArray(checks) || checks.length !== ISOLATION_LIMITS.length) return false
   const result = new Set(checks.map(check))
   return ISOLATION_LIMITS.every((limit) => result.has(limit))
@@ -43,7 +37,10 @@ export const decodeChangeState = (v: unknown, owner: string) => {
   if (v.version !== STATE_VERSION) return { status: 'unsupported' } as const
   if (v.installationId !== owner) return { status: 'mismatched' } as const
   const { changes, profiles, proof: storedProof, pendingRunId, checkProfiles } = v
-  if (!list(changes, change, 'changeId') || !list(profiles, profile, 'languageProfileId'))
+  if (
+    !list(changes, change, 'changeId') ||
+    !list(profiles, isSavedQualification, 'languageProfileId')
+  )
     return invalid
   if (!validPendingCheck(changes, pendingRunId) || !proof(storedProof)) return invalid
   const state = {

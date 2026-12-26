@@ -22,6 +22,7 @@ export const fields = (value: unknown, keys: string): value is Record<string, un
 }
 export const text = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== ''
+export const timestamp = (value: unknown) => text(value) && Number.isFinite(Date.parse(value))
 export const uuid = (value: unknown): value is string =>
   typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value)
 type Link = [runId: string, profileId: ProfileId]

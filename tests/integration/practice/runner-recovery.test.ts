@@ -149,14 +149,22 @@ test('does not revive proof after observing a non-Linux Engine at the same versi
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   await seed(home.path, { profiles: [installedPython], proof: storedProof })
   let os = 'linux'
+  let arch = 'x86_64'
   const docker = {
     command: async (args: string[]) =>
       args[0] === 'info'
-        ? JSON.stringify({ OSType: os, Architecture: 'x86_64', ServerVersion: '29' })
+        ? JSON.stringify({ OSType: os, Architecture: arch, ServerVersion: '29' })
         : emptyDocker(args),
     launch: vi.fn(child),
   }
   await using runner = await connect(home.path, docker)
+  expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
+  arch = 'arm64'
+  expect(await client.getStatus(...runner.args)).toMatchObject({
+    isolationVerifiedAt: null,
+    profiles: [],
+  })
+  arch = 'x86_64'
   expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: storedAt })
   os = 'windows'
   expect(await client.getStatus(...runner.args)).toMatchObject({ isolationVerifiedAt: null })
@@ -826,6 +834,28 @@ test.each(['failed', 'stopped'] as const)('preserves a completed %s change', asy
   expect(await client.getChange(...runner.args, id)).toMatchObject(terminal)
   expect(await client.stopChange(...runner.args, id)).toMatchObject(terminal)
   expect(await client.stopChange(...runner.args, retry)).toMatchObject({ status: 404 })
+})
+
+test.each([
+  ['unknown ID', { languageProfileId: 'python-3.13-other' }],
+  ['wrong pin', { imageDigest: installedTypescript.imageDigest }],
+  ['wrong architecture', { architecture: 'arm64' }],
+  ['unsupported emulation', { emulated: true }],
+  ['wrong limit', { limits: { ...installedPython.limits, cpus: 2 } }],
+  ['wrong error reason', { state: 'error', reason: 'docker-unavailable', verifiedAt: null }],
+])('preserves unreadable qualification bytes for %s on restart', async (_label, change) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [{ ...installedPython, ...change }], proof: storedProof })
+  const file = join(home.path, 'change-state.json')
+  const bytes = await readFile(file)
+  const docker = { command: emptyDocker, launch: vi.fn(child) }
+  const listen = async () => {
+    await using runner = await connect(home.path, docker)
+    return runner.listening
+  }
+  await expect(listen()).rejects.toThrow('Runner state could not be loaded')
+  expect(await readFile(file)).toEqual(bytes)
+  expect(docker.launch).not.toHaveBeenCalled()
 })
 
 test('refuses uncertain writes before downloading and refuses corrupt state on restart', async () => {

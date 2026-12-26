@@ -26,16 +26,24 @@ const running = {
   controlRuns: [{ languageProfileId: 'python-3.13-r1', solution: 'correct', passed: true }],
 }
 const verifiedAt = '2026-01-02T03:04:05.000Z'
-const caps = 'cpus diskBytes files memoryBytes outputBytes processes reportBytes timeMs'
 const profile = {
   languageProfileId: 'python-3.13-r1',
   state: 'ready',
   reason: null,
   verifiedAt,
-  imageDigest: `sha256:${'a'.repeat(64)}`,
+  imageDigest: 'sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
   architecture: 'amd64',
   emulated: false,
-  limits: Object.fromEntries(caps.split(' ').map((cap) => [cap, cap === 'cpus' ? 0.5 : 100])),
+  limits: {
+    cpus: 1,
+    diskBytes: 620_756_992,
+    files: 41_000,
+    memoryBytes: 536_870_912,
+    outputBytes: 32_768,
+    processes: 256,
+    reportBytes: 2_048,
+    timeMs: 15_000,
+  },
 }
 const limits =
   'network user privileges filesystem docker-access time memory cpu processes disk files output report'
@@ -66,7 +74,18 @@ test('creates only a confirmed reopenable record for this installation', async (
 test('preserves interrupted and completed changes, completed profiles and Engine proof', async () => {
   await using home = await tempHome()
   const completed = { ...running, ...failure, changeId: anotherId }
-  const failed = { ...profile, ...error, languageProfileId: 'go-1.27-r1' }
+  const failed = {
+    ...profile,
+    ...error,
+    languageProfileId: 'go-1.27-r1',
+    imageDigest: 'sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565',
+    limits: {
+      ...profile.limits,
+      memoryBytes: 1_073_741_824,
+      reportBytes: 1_048_576,
+      timeMs: 20_000,
+    },
+  }
   const state = { changes: [running, completed], profiles: [profile, failed], proof }
   await writeFile(file(home.path), JSON.stringify({ ...envelope, ...state }))
   const storage = open(home.path)
