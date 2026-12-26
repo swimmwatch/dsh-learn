@@ -327,6 +327,84 @@ test('recovers the accepted change by ID without replay and permits an exact pin
   expect(pulls).toEqual([pin])
 })
 
+test.each(['verifying-isolation', 'control-runs'] as const)(
+  'restarts an accepted change in %s without inferring a pending create',
+  async (step) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    await seed(home.path, {
+      changes: [
+        { changeId: id, request: install, state: 'running', step, reason: null, controlRuns: [] },
+      ],
+    })
+    const launch = () => {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 1))
+      return process
+    }
+    await using runner = await connect(home.path, { command: emptyDocker, launch })
+    expect(await client.getChange(...runner.args, id)).toMatchObject({ body: { state: 'failed' } })
+    expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, retry)).toMatchObject({
+        body: { state: 'failed' },
+      })
+    })
+  },
+)
+
+test('rejects a pending create mark without a related change', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { pendingRunId: '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b77' })
+  await expect(connect(home.path, { command: emptyDocker, launch: child })).rejects.toThrow(
+    'Runner state could not be loaded',
+  )
+})
+
+test('stopping an accepted proof before dispatch leaves no pending create', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  await seed(home.path, { profiles: [installedPython] })
+  const entered = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<string>()
+  const create = vi.fn(async () => '')
+  const docker = {
+    command(args: string[]) {
+      if (args[0] === 'create') return create()
+      if (args[1] === 'ls' && args.includes('--quiet')) {
+        entered.resolve(undefined)
+        return release.promise
+      }
+      return emptyDocker(args)
+    },
+    launch() {
+      const process = child()
+      queueMicrotask(() => process.emit('close', 1))
+      return process
+    },
+  }
+  await using runner = await connect(home.path, docker)
+  expect(await client.putChange(...runner.args, id, { kind: 'verify' })).toMatchObject({
+    status: 202,
+  })
+  await entered.promise
+  try {
+    expect(await client.stopChange(...runner.args, id)).toMatchObject({
+      body: { state: 'stopped' },
+    })
+  } finally {
+    release.resolve('')
+  }
+  await vi.waitFor(async () => {
+    const response = await client.putChange(...runner.args, retry, install)
+    expect(response.status === 202 || response.status === 200).toBe(true)
+  })
+  await vi.waitFor(async () => {
+    expect(await client.getChange(...runner.args, retry)).toMatchObject({
+      body: { state: 'failed' },
+    })
+  })
+  expect(create).not.toHaveBeenCalled()
+})
+
 test('does not reopen admission on an empty inventory after unconfirmed create', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const create = vi.fn(() => Promise.reject(new Error('Unconfirmed create')))

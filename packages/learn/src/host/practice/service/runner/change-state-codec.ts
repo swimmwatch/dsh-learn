@@ -30,39 +30,39 @@ const limits = (value: unknown) =>
 const PROFILE = 'architecture emulated imageDigest languageProfileId limits reason state verifiedAt'
 const digest = (value: unknown) => typeof value === 'string' && /^sha256:[a-f\d]{64}$/u.test(value)
 const profile = (value: unknown): value is RunnerProfile => {
-  if (!fields(value, PROFILE)) return false
-  if (![value.languageProfileId, value.architecture].every(text)) return false
-  if (!digest(value.imageDigest) || !limits(value.limits)) return false
-  const { state, emulated, verifiedAt } = value
-  if (typeof emulated !== 'boolean') return false
-  return state === 'ready'
-    ? value.reason === null && time(verifiedAt)
-    : state === 'error' && reason(value.reason) && verifiedAt === null
+  if (!fields(value, PROFILE) || ![value.languageProfileId, value.architecture].every(text))
+    return false
+  if (!digest(value.imageDigest) || !limits(value.limits) || typeof value.emulated !== 'boolean')
+    return false
+  const { state, verifiedAt } = value
+  if (state === 'ready') return value.reason === null && time(verifiedAt)
+  return state === 'error' && reason(value.reason) && verifiedAt === null
 }
-const checkLimit = (c: unknown) => fields(c, 'limit passed') && c.passed === true && c.limit
+const check = (c: unknown) => fields(c, 'limit passed') && c.passed === true && c.limit
 const proof = (value: unknown): value is IsolationProof | null => {
   if (!fields(value, 'checks engineVersion serverVersion verifiedAt')) return value === null
   const { engineVersion, serverVersion, verifiedAt, checks } = value
-  if (![text(engineVersion), text(serverVersion), time(verifiedAt)].every(Boolean)) return false
+  if (!text(engineVersion) || !text(serverVersion) || !time(verifiedAt)) return false
   if (!Array.isArray(checks) || checks.length !== ISOLATION_LIMITS.length) return false
-  const result = new Set(checks.map(checkLimit))
+  const result = new Set(checks.map(check))
   return ISOLATION_LIMITS.every((limit) => result.has(limit))
 }
 const envelope = (v: unknown): v is Record<string, unknown> & { pendingRunId?: string } => {
   const keys = 'changes installationId profiles proof version'
   return fields(v, keys) || (fields(v, `${keys} pendingRunId`) && uuid(v.pendingRunId))
 }
+const phase = /^(?:install-profile:control-runs|(?:install-profile|verify):verifying-isolation)$/u
 export const decodeChangeState = (v: unknown, owner: string) => {
   const invalid = { status: 'invalid' } as const
-  if (!envelope(v)) return invalid
-  if (![text(v.installationId), Number.isSafeInteger(v.version)].every(Boolean)) return invalid
+  if (!envelope(v) || !text(v.installationId) || !Number.isSafeInteger(v.version)) return invalid
   if (v.version !== STATE_VERSION) return { status: 'unsupported' } as const
   if (v.installationId !== owner) return { status: 'mismatched' } as const
   const { changes, profiles, proof: storedProof, pendingRunId } = v
   if (!list(changes, change, 'changeId') || !list(profiles, profile, 'languageProfileId'))
     return invalid
-  if (changes.filter((item) => item.state === 'running').length > 1) return invalid
-  if (!proof(storedProof)) return invalid
+  const [active, extra] = changes.filter((item) => item.state === 'running')
+  if (extra || !proof(storedProof)) return invalid
+  if (pendingRunId && !phase.test(`${active?.request.kind}:${active?.step}`)) return invalid
   const state = { changes, profiles, proof: storedProof, ...(pendingRunId && { pendingRunId }) }
   return { status: 'loaded', state } as const
 }

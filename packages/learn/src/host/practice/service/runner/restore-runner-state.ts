@@ -18,11 +18,8 @@ export const restoreRunnerState = async (home: string | undefined, installationI
   const evidence = { profiles: initial.profiles, proof: initial.proof }
   const staged = { ...evidence }
   const current = () => Array.from(changes.values(), (item) => item.current())
-  const checkSteps = new Set(['verifying-isolation', 'control-runs'])
-  let creating = initial.changes.find(
-    (c) => c.state === 'running' && checkSteps.has(String(c.step)),
-  )
   let pendingRunId = initial.pendingRunId
+  let creating = pendingRunId ? initial.changes.find((c) => c.state === 'running') : undefined
   let pending = Promise.resolve<unknown>(undefined)
   const save = (invalidate = false) => {
     if (invalidate) staged.proof = null
@@ -45,13 +42,16 @@ export const restoreRunnerState = async (home: string | undefined, installationI
     return after
   }
   const stage = (next: Partial<typeof staged>) => Object.assign(staged, next)
-  const create = async <T>(runId: string | undefined, run: () => Promise<T>) => {
+  const create = async (runId: string, run: () => Promise<string>) => {
     const active = [...changes.values()].find((item) => item.current().state === 'running')
     assert(active && !creating, 'Check creation requires one active change and no pending create')
     creating = active.current()
     pendingRunId = runId
     await save()
-    active.signal.throwIfAborted()
+    if (active.signal.aborted) {
+      creating = pendingRunId = undefined
+      active.signal.throwIfAborted()
+    }
     const result = await run()
     creating = pendingRunId = undefined
     return result

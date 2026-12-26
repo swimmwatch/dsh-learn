@@ -1,14 +1,8 @@
 import { observeDockerCheck, runDockerCheckCommand } from './docker-check-adapter.ts'
-import type { DockerReportDriver } from './docker-engine.ts'
 import { OWNERSHIP_LABELS } from './owned-objects.ts'
 const INSTALLATION = `${OWNERSHIP_LABELS.installation}=`
 const RUN = `${OWNERSHIP_LABELS.run}=`
 const LIST = ['container', 'ls', '--all', '--quiet', '--no-trunc']
-const marks = (installationId: string, runId: string) => [
-  INSTALLATION + installationId,
-  RUN + runId,
-]
-
 const markedRun = (args: readonly string[], installationId: string) => {
   const [owner, run, extra] = args.filter((arg) => arg.startsWith('--label=dsh-learn.'))
   if (
@@ -24,12 +18,11 @@ const markedRun = (args: readonly string[], installationId: string) => {
   if (!runId) throw new Error('Missing Docker check run mark')
   return runId
 }
-
-// Server-built arguments only. The pending fence is local to this instance, not persistent.
 export const dockerCheckCreate = (
   installationId: string,
   command = runDockerCheckCommand,
-): DockerReportDriver['create'] => {
+  dispatch = (_runId: string, run: () => Promise<string>) => run(),
+) => {
   let pending: string | undefined
   let active = false
   const confirm = async (id: string, runId: string) => {
@@ -39,31 +32,37 @@ export const dockerCheckCreate = (
     return id
   }
   const lookup = async (runId: string) => {
-    const filters = marks(installationId, runId).map((mark) => `--filter=label=${mark}`)
+    const filters = [
+      `--filter=label=${INSTALLATION}${installationId}`,
+      `--filter=label=${RUN}${runId}`,
+    ]
     const id = (await command([...LIST, ...filters])).trim()
     return id ? confirm(id, runId) : undefined
   }
-  return async (args) => {
+  const create = async (args: readonly string[]) => {
     const runId = markedRun(args, installationId)
     if (active || (pending !== undefined && pending !== runId))
       throw new Error('Unresolved Docker create')
     active = true
     try {
-      let id: string | undefined
-      if (pending === undefined) {
-        if (await lookup(runId)) throw new Error('Docker check already exists')
-        pending = runId
-        id = await command([...args])
-          .then((stdout) => confirm(stdout.trim(), runId))
-          .catch(() => undefined)
+      const settle = async (id?: string) => {
+        // Empty inventory cannot rule out a create still being processed by Docker.
+        id ??= await lookup(runId)
+        if (!id) throw new Error('Unresolved Docker create')
+        pending = undefined
+        return id
       }
-      // An empty list cannot rule out a create still being processed by the Engine.
-      id ??= await lookup(runId)
-      if (!id) throw new Error('Unresolved Docker create')
-      pending = undefined
-      return id
+      if (pending !== undefined) return await settle()
+      if (await lookup(runId)) throw new Error('Docker check already exists')
+      return await dispatch(runId, async () => {
+        pending = runId
+        const expectCreated = (stdout: string) => confirm(stdout.trim(), runId)
+        const submitted = command([...args]).then(expectCreated)
+        return settle(await submitted.catch(() => undefined))
+      })
     } finally {
       active = false
     }
   }
+  return Object.assign(create, { blocked: () => pending !== undefined })
 }

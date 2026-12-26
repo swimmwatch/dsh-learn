@@ -6,7 +6,6 @@ import { dockerCheckCreate } from './docker-check-create.ts'
 import { discoverDockerChecks } from './docker-check-discovery.ts'
 import { dockerCheckStart } from './docker-check-streams.ts'
 import { recoverInterruptedCheck } from './owned-cleanup.ts'
-import { OWNERSHIP_LABELS } from './owned-objects.ts'
 import type { RunnerRecovery } from './restore-runner-state.ts'
 import type { RunnerProfile } from './status-contract.ts'
 
@@ -20,14 +19,7 @@ export const ownedCheckScope = (
   recovery: RunnerRecovery,
 ) => {
   const cleanup = dockerCheckCleanup(installationId, command)
-  const rawCreate = dockerCheckCreate(installationId, command)
-  const mark = `--label=${OWNERSHIP_LABELS.run}=`
-  const create: typeof rawCreate = recovery
-    ? (args) =>
-        recovery.create(args.find((arg) => arg.startsWith(mark))?.slice(mark.length), () =>
-          rawCreate(args),
-        )
-    : rawCreate
+  const create = dockerCheckCreate(installationId, command, recovery?.create)
   const startCheck = dockerCheckStart(command, launch)
   const runner = checkRunner({ ...cleanup, create, startCheck }, installationId)
   const reconcile = async () => {
