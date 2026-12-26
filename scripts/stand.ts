@@ -300,8 +300,7 @@ function running(): boolean {
 
 function runningPid(): number | undefined {
   if (lasting) {
-    const mainPid = systemctl('show', '-p', 'MainPID', '--value', unitName).stdout
-    const pid = Number(mainPid)
+    const pid = Number(systemctl('show', '-p', 'MainPID', '--value', unitName).stdout)
     return pid || undefined
   }
   const state = readState()
@@ -520,7 +519,11 @@ async function stop(): Promise<void> {
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
     throw new Error("the lasting stand holds the owner's data; it is never reset")
-  const hasProcesses = running() ? true : standPids().length > 0
+  let hasProcesses = running()
+  if (!hasProcesses) {
+    const processes = standPids()
+    hasProcesses = processes.length > 0
+  }
   if (hasProcesses) throw new Error('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
   // a provider key. The file is never read, so only an explicit flag may discard it.
@@ -545,11 +548,13 @@ function status(): void {
     pid === undefined ? 'stopped' : `running on port ${String(instance.port)} (pid ${String(pid)})`,
   )
   if (lasting) {
+    const logUnit = console.log.bind(console)
     const enabled = systemctl('is-enabled', unitName)
-    console.log(`unit ${unitName}: ${enabled.stdout || 'not installed'}`)
+    logUnit(`unit ${unitName}: ${enabled.stdout || 'not installed'}`)
   }
+  const logProcesses = console.log.bind(console)
   const processes = standPids().join(', ')
-  console.log(`stand processes: ${processes || 'none'}`)
+  logProcesses(`stand processes: ${processes || 'none'}`)
   if (existsSync(currentArchivePath)) {
     console.log(`installed archive: ${readFileSync(currentArchivePath, 'utf8').trim()}`)
   }

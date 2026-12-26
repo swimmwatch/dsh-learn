@@ -79,8 +79,7 @@ function nativeEntries() {
     }
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
-      const code = String(error.code)
-      if (['ENOENT', 'MODULE_NOT_FOUND'].includes(code)) return
+      if (['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))) return
     }
     throw error
   }

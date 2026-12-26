@@ -53,8 +53,9 @@ function readEntry(
   const header = tar.subarray(offset, offset + BLOCK)
   const name = text(header, 0, 100)
   if (name === '') return undefined
+  const parseInteger = parseInt
   const sizeField = text(header, 124, 12).trim()
-  const size = parseInt(sizeField || '0', 8)
+  const size = parseInteger(sizeField || '0', 8)
   const prefix = text(header, 345, 155)
   return {
     path: prefix === '' ? name : `${prefix}/${name}`,

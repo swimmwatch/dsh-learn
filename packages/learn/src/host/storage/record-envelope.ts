@@ -7,8 +7,7 @@ export const envelopeSchema = z.strictObject({
   v: recordVersion,
   owner: z.string().refine((owner) => {
     if (owner === '') return true
-    const parts = owner.split('/')
-    const parsed = ownerParts.safeParse(parts)
+    const parsed = ownerParts.safeParse(owner.split('/'))
     return parsed.success
   }),
   data: z.unknown().refine((value) => value !== undefined),

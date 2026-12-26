@@ -228,7 +228,11 @@ export class LibraryWindow {
     const result = listResult(displayed)
     const { kind } = result
     if (selection.view !== learningView) this.#cancelRecent()
-    const keepRead = kind === 'fatal' ? true : equalRequests(listRequest(current), request)
+    let keepRead = kind === 'fatal'
+    if (!keepRead) {
+      const previousRequest = listRequest(current)
+      keepRead = equalRequests(previousRequest, request)
+    }
     if (keepRead) {
       const readIntent =
         intent === 'view' ? ({ kind: 'initial' } as const) : this.#snapshot.readIntent
