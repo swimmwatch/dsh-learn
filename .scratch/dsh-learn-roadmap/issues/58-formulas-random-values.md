@@ -4,15 +4,13 @@
 
 **Blocked by:** 23
 
-**Starts when:** the full boards of its exercise kinds exist in Penpot (owner, 2026-12-24).
-
 **Issue:** #43
 
 **Status:** needs-triage
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.1; PRD §11 scenarios 7; exercises: [MATH](../../../docs/business-logic/exercises.md#формула), [GEN](../../../docs/business-logic/exercises.md#условие-со-случайными-значениями), [EX](../../../docs/business-logic/exercises.md#общие-правила-заданий); contracts [`submitAnswer`](../../../docs/contracts/exercises.md#submitanswer), [`resetDraft`](../../../docs/contracts/exercises.md#resetdraft), [notation and comparison of formulas](../../../docs/contracts/entities/server-only.md#formulakey), [values in the text](../../../docs/contracts/entities/server-only.md#variantparameter); `.scratch/dsh-learn/stepik-task-types-reference.md`; [screens](../screens.md), [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md); [trial of the comparison](../../../docs/research/formulas-and-selectors.md#formulas)
 
-**Designs:** C-16, C-13: the formula and the condition with random values; the full boards are drawn before the start.
+**Designs:** C-16, C-13: the formula and the condition with random values.
 
 **Owns:** rules MATH, GEN
 
@@ -37,7 +35,7 @@ The learner answers with a formula in any equivalent notation, and practises a c
 - `formula` and random values open for writing by the agent: check on the server, instruction for the bundled skill of [Task 17](17-prepare-module.md), samples. The name of the kind also joins the list of the planning skill of [Task 16](16-plan-from-sources.md).
 - Forms, texts and states follow the sheet C-16 and the built forms of Tasks [21](21-choice-exercises.md)–[23](23-other-task-types.md). The layout follows the width of the panel: a long formula scrolls inside its field, the page does not. Only the palette differs from the sheet, with these deviations: after a technical failure the learner returns to the answer instead of «Повторить проверку» (EX-36); under a shown result «Отправить» is off (EX-32); the values belong to the learner's draft and not to a single attempt, as the sheet says «выбрано для попытки» (GEN-03).
 - Open question, with the recommendation that applies until the answer: new values by «Начать сначала» and after a success ([question 18](../../../docs/business-logic/owner-questions.md#вопрос-18), yes).
-- The full boards of both are drawn before this Task starts (owner, 2026-12-24); until they exist it does not start. They win over the sheet.
+- No full boards are drawn for them (owner, 2026-12-26): the frame of the step, the buttons and all states follow the full boards of the numeric exercise, and only the form follows the sheet. This is no missing design. What looks wrong is corrected at the acceptance of milestone 4.
 
 ## Business logic
 
@@ -154,7 +152,7 @@ This Task owns no operation: the operations of Tasks 08, 12 and 21 carry any exe
 - [ ] An unreadable formula creates no request; an undecided one is a technical failure that uses no attempt, keeps the input and offers another notation and the dispute in the chat (MATH-05, MATH-06, MATH-08).
 - [ ] Values stay after a reload, an edit, a failure and a restart and change by «Начать сначала» and with a new attempt after a success. An answer to earlier values is graded by them, and the history shows the values of each attempt (GEN-01–GEN-04, GEN-07–GEN-10).
 - [ ] Neither a key, an expression nor the allowed values are in any answer to the panel or in the text of a step, and `@{…}` of a parameter never appears. A step whose values give no answer, or one that the form refuses, does not become ready (GEN-05, GEN-06, EX-18).
-- [ ] Both work with the keyboard alone and at 300, 480, 640 and 1440 px, match their full boards apart from the deviations named in Scope in the loading, empty, input error, checking, correct, wrong and failed states, show one loading indicator per request, and have at least 3:1 contrast of borders, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark (EX-24, NAV-46).
+- [ ] Both work with the keyboard alone and at 300, 480, 640 and 1440 px, match the sheet, and in the frame and the states the boards of the numeric exercise, apart from the deviations named in Scope, in the loading, empty, input error, checking, correct, wrong and failed states, show one loading indicator per request, and have at least 3:1 contrast of borders, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark (EX-24, NAV-46).
 
 ## Testing
 

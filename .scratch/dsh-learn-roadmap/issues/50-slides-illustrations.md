@@ -2,7 +2,7 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**Blocked by:** 10, 17
+**Blocked by:** 10, 17, 67
 
 **Issue:** #65
 
@@ -130,6 +130,7 @@ None of the operations belongs to this Task: it shows blocks that the operations
 
 ## Dependencies
 
+- Blocking: [Accept milestone 4: exercises, attempts and points](67-accept-exercises.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Watch a video step and read formulas](10-media-step.md) supplies the media block with loading, error and retry, and sheet C-15.
 - Inherited through it: [Read a text step](08-text-step.md) for the step, its files over authenticated HTTP and the sources; [Mark theory as studied and see progress](11-mark-studied-progress.md) for «Изучено».
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the writing of a step and its checks; it refuses slides and illustrations until this Task opens them.

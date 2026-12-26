@@ -2,7 +2,7 @@
 
 **Stage:** Stage 5: books and large materials
 
-**Blocked by:** 16, 49
+**Blocked by:** 16, 49, 67
 
 **Issue:** #60
 
@@ -117,6 +117,7 @@ Full description, the source of truth: [`learn_stop:processing-rest`](../../../d
 
 ## Dependencies
 
+- Blocking: [Accept milestone 4: exercises, attempts and points](67-accept-exercises.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Build a personal plan from the learner's sources](16-plan-from-sources.md) supplies the plan and its sources, which large materials feed.
 - Blocking: [Read documents and scans on this computer](49-local-documents.md) supplies the processing request, its operation with parts and continuation, the page check and MinerU.
 - Inherited: [Decide how books and large materials are processed](04-material-processing-design.md) supplies the formats, limits and data handling; [Build the course knowledge base and search it](47-course-knowledge-base.md) supplies the base that grows with every result and the stop of an operation; [Add course materials in the chat and see what was read](48-add-materials.md) supplies the choice about gaps.

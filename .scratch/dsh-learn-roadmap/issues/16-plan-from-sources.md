@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 15, 47
+**Blocked by:** 15, 47, 65
 
 **Issue:** #29
 
@@ -140,6 +140,7 @@ Full descriptions, the source of truth: [plan](../../../docs/contracts/creation-
 
 ## Dependencies
 
+- Blocking: [Accept milestone 2: study and start an own course](65-accept-own-start.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Run the short diagnostic without scores](15-start-diagnostic.md) supplies the observations and the unverified prerequisites.
 - Blocking: [Build the course knowledge base and search it](47-course-knowledge-base.md) supplies the search on which the plan is based, its states and the search by words as the fallback.
 - Inherited: [Add course materials in the chat and see what was read](48-add-materials.md) owns adding and reading materials, their local copies and the choice about unread parts; [Onboard a new course in the chat](14-onboarding-profile.md) supplies the goal, the preferences and the practice choice; [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the question with buttons.

@@ -2,7 +2,7 @@
 
 **Stage:** Stage 3: exercises, scores and attempts
 
-**Blocked by:** 17, 21
+**Blocked by:** 17, 21, 66
 
 **Issue:** #37
 
@@ -131,6 +131,7 @@ This Task owns no operation: the operations of Tasks 08, 12 and 21 carry any exe
 
 ## Dependencies
 
+- Blocking: [Accept milestone 3: an own course from own materials](66-accept-own-course.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Answer single and multiple choice exercises](21-choice-exercises.md) supplies the submission, its refusals, the states of the form, the result area, `resetDraft`, the record of the shown order and the recovery after a failure.
 - Inherited: [Continue where the learner left off](12-continue-where-left.md) supplies the autosave and the conflict of two drafts.
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the writing and the check of a step, which refuses `numeric` and `matching` until this Task opens them with the check on the server, the instruction for the skill and samples.

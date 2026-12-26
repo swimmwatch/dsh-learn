@@ -2,7 +2,7 @@
 
 **Stage:** Stage 5: books and large materials
 
-**Blocked by:** 49
+**Blocked by:** 49, 67
 
 **Issue:** #61
 
@@ -146,6 +146,7 @@ The time limit of a job is its length multiplied by the measured speed and the m
 
 ## Dependencies
 
+- Blocking: [Accept milestone 4: exercises, attempts and points](67-accept-exercises.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Read documents and scans on this computer](49-local-documents.md) supplies the processing request, its operation, the worker and MinerU, which also reads the frames.
 - Inherited: [Install the local material processing environment](46-processing-environment.md) supplies the environment to which this Task adds faster-whisper with FFmpeg. [Add course materials in the chat and see what was read](48-add-materials.md) supplies the recording as a material and the choice about unread parts.
 - Related, not blocking: [Watch a video step and read formulas](10-media-step.md) shows a video with its transcript; [Build a course from books and large files](38-books-large-files.md) adds the ways to work with very long processing.

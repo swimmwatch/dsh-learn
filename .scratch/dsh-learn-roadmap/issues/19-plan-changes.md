@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 17, 18
+**Blocked by:** 17, 18, 66
 
 **Issue:** #45
 
@@ -142,6 +142,7 @@ Full descriptions, the source of truth: [`learn_plan_propose:change`](../../../d
 
 ## Dependencies
 
+- Blocking: [Accept milestone 3: an own course from own materials](66-accept-own-course.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the prepared content, its drafts and checks, and the publication that adaptation must respect.
 - Inherited: [Build a personal plan from the learner's sources](16-plan-from-sources.md) supplies the plan, its checks and the confirmation with buttons.
 - Blocking: [Follow long preparation and its errors](18-long-preparation.md) supplies the stop, restart and discard of a preparation; this Task opens them for a built replacement.

@@ -4,8 +4,6 @@
 
 **Blocked by:** 17, 22, 24
 
-**Starts when:** the full boards of its exercise kinds exist in Penpot (owner, 2026-12-24).
-
 **Issue:** #42
 
 **Status:** needs-triage
@@ -32,12 +30,11 @@ The learner answers any of the five formats in the lesson step and gets a result
 
 - **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
 - Five forms: `sorting`, `table`, `gaps`, `text`, `parsons`, and the Select of C-09 for a gap with a list, its first user. The kinds open for writing by the agent: check on the server, instruction for the bundled skill of [Task 17](17-prepare-module.md), samples. The name of the kind also joins the list of the planning skill of [Task 16](16-plan-from-sources.md).
-- The forms come from the sheet C-16, Parsons from the sheet C-12. The full boards are drawn before the start and then win over the sheets. States, buttons and texts follow the common table of [exercises](../../../docs/business-logic/exercises.md#состояния-формы-и-отправки) and the built forms of Tasks [21](21-choice-exercises.md) and [22](22-numeric-matching.md): sorting moves items as matching does, a gap with a number uses the numeric field, a gap with a list uses the Select.
+- The forms come from the sheet C-16, Parsons from the sheet C-12. No full boards are drawn for them (owner, 2026-12-26): the frame of the step, the buttons, the loading, error and result states follow the full boards `NUMERIC-MATCHING` and `CHOICE`, and only the form itself follows the sheet. This is no missing design. What looks wrong is corrected at the acceptance of milestone 4. States, buttons and texts follow the common table of [exercises](../../../docs/business-logic/exercises.md#состояния-формы-и-отправки) and the built forms of Tasks [21](21-choice-exercises.md) and [22](22-numeric-matching.md): sorting moves items as matching does, a gap with a number uses the numeric field, a gap with a list uses the Select.
 - Where C-16 differs from the rules, the rules win: text takes any string, not a number (TEXT-01); a table gives points for a row, not for a cell (TABLE-06); sorting does not open in the correct order (SORT-04); after a technical failure the learner returns to the answer instead of «Повторить проверку» (EX-36); under a shown result «Отправить» is off (EX-32), and «Начать сначала» stands beside «Изменить ответ».
 - The checks run in the plugin server as data, never as code of the author: the short text has no `check()` as in Stepik, and Parsons blocks are not executed. A text pattern comes from the agent or from the package of another author, so it runs apart from DSH and with a limit of time.
 - The layout follows the width of the panel: a wide table scrolls inside its own area, the blocks of Parsons stand one list under the other on a narrow panel. Match density and shapes of the sheets; only the palette differs.
 - Open question, with the recommendation that applies until the answer: points of a table for a correct row ([question 17](../../../docs/business-logic/owner-questions.md#вопрос-17), yes).
-- The full boards of the five formats are drawn before this Task starts (owner, 2026-12-24); until they exist it does not start.
 
 ## Business logic
 
@@ -149,7 +146,7 @@ This Task owns no operation: the operations of Tasks 08, 12 and 21 carry any exe
 - [ ] Gaps and text are graded by the examples above, by pattern, list and parts, with and without the case. Places of wrong gaps appear only when the exercise allows it. A pattern that would run almost forever stops after 1 second, costs no attempt and does not hold DSH (GAP-01–GAP-06, TEXT-01–TEXT-10).
 - [ ] The agent can prepare each format; a key against the conditions, an unreadable pattern and a sample judged otherwise than marked are refused at the writing or the check, before the learner sees the step (Task 17).
 - [ ] An empty or malformed answer creates no request and changes no shown points. The input of every format is autosaved and survives a reload and a restart without an attempt (EX-10–EX-15, EX-45).
-- [ ] Every format works with the keyboard alone and at 300, 480, 640 and 1440 px, matches its full board apart from the deviations named in Scope in the loading, empty, input error, checking, correct, partial, wrong and failed states, shows one loading indicator per request, and has at least 3:1 contrast of borders, marks, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark (EX-24, NAV-46).
+- [ ] Every format works with the keyboard alone and at 300, 480, 640 and 1440 px, matches its sheet, and in the frame and the states the boards of numeric and matching exercises, apart from the deviations named in Scope, in the loading, empty, input error, checking, correct, partial, wrong and failed states, shows one loading indicator per request, and has at least 3:1 contrast of borders, marks, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark (EX-24, NAV-46).
 
 ## Testing
 
