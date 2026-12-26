@@ -352,6 +352,11 @@ interface LearnPreviewPreparationRequest {
   courseId: CourseId
   moduleIds: ModuleId[]
   action: 'prepare' | 'resume' | 'restart' | 'replace' | 'edit' // What the learner asked for. edit is a small change of ready content and needs no start
+  agreed?: ModuleAgreedInput[] // What the learner answered or asked for about these modules before the start. Not with resume and edit
+}
+interface ModuleAgreedInput {
+  moduleId: ModuleId // One of moduleIds, at most once
+  text: string // 1–2,000 characters: the wishes in plain words, no new topics beyond the plan
 }
 // Recipients, scope, time and cost of processing materials. Exactly one of materialIds, places and operationId.
 interface LearnPreviewProcessingRequest {

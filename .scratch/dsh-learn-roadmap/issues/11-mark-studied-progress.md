@@ -2,7 +2,7 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**Blocked by:** 08
+**Blocked by:** 08, 64
 
 **Issue:** #19
 
@@ -137,6 +137,7 @@ Full description, the source of truth: [`markStudied`](../../../docs/contracts/r
 
 ## Dependencies
 
+- Blocking: [Accept milestone 1: open and read a course](64-accept-reading.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Read a text step](08-text-step.md) supplies the step with its version, the place under the material and the reading that settles an unknown outcome.
 - Inherited: [Navigate a course's program in any order](07-course-program.md) supplies the program, the markers and the lesson header; [See the course library in the panel](05-course-library.md) the metrics function and the stream; [Write a course and recover after a failure](60-write-and-recover.md) the queue of a course, [Store courses safely](54-safe-storage.md) the way a table is added. This Task adds the table `studied_marks`.
 - Related, not blocking: [Watch a video step and read formulas](10-media-step.md) shows the mark on the video step and proves it there. [Continue where the learner left off](12-continue-where-left.md) builds on the stored completion.

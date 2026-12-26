@@ -2,7 +2,7 @@
 
 **Stage:** Stage 6: export, import, quoting and the rest
 
-**Blocked by:** 08, 09, 10, 21
+**Blocked by:** 08, 09, 10, 21, 68
 
 **Issue:** #66
 
@@ -112,12 +112,13 @@ None of the operations belongs to this Task: the panel builds the quote from the
 **Used operations:**
 
 - [`getStep`](../../../docs/contracts/reading.md#getstep) of Task 08 supplies the shown step. Quoting sends no new request.
-- [`learn_step_read:step`](../../../docs/contracts/creation-course.md#learn_step_readstep) of Task 13 lets the agent read the step by the identifiers of the quote. After a deletion it answers `dsh-learn/entity-not-found` or `dsh-learn/course-not-found`; the quote stays.
+- [`learn_step_read:step`](../../../docs/contracts/creation-course.md#learn_step_readstep) of Task 17 lets the agent read the step by the identifiers of the quote. After a deletion it answers `dsh-learn/entity-not-found` or `dsh-learn/course-not-found`; the quote stays.
 
 No stream, event or list belongs to this Task.
 
 ## Dependencies
 
+- Blocking: [Accept milestone 5: code and large materials](68-accept-code-large.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Read a text step](08-text-step.md) supplies the shown step, its version, its sources and blocks whose text can be selected.
 - Blocking: [See Mermaid diagrams in lessons](09-lesson-diagrams.md), [Watch a video step and read formulas](10-media-step.md) and [Answer single and multiple choice exercises](21-choice-exercises.md) supply the diagram, the formula, and the condition with an answer field, which criterion 4 quotes.
 - Inherited: [Verify the DSH 0.3.0-rc.4 interfaces the plugin builds on](01-dsh-interfaces.md) supplies the contract of the current draft or a documented gap. A gap does not unblock the insertion.

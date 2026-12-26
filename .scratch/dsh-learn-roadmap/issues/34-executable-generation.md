@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 17, 30, 33
+**Blocked by:** 17, 30, 33, 68
 
 **Issue:** #55
 
@@ -159,6 +159,7 @@ This Task owns no operation. It fills in the parts of these that need the engine
 
 ## Dependencies
 
+- Blocking: [Accept milestone 5: code and large materials](68-accept-code-large.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the drafts, reports, corrections, the refusal of a publication and the skill that this Task extends.
 - Blocking: [Handle an unavailable runner and resource limits](33-runner-unavailable-limits.md) supplies the proof of the restrictions and the opened gate. Code that an agent wrote is as untrusted as the learner's, so it does not run before that.
 - Blocking: [Ask for the full solution and correct a wrong check](30-solutions-and-corrections.md) supplies the draft `check-correction`, the call `learn_regrade_propose:check` and the confirmation, which this Task extends with runs.

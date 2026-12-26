@@ -1,0 +1,69 @@
+import { coordinateChanges } from './change-coordinator.ts'
+import { shippedProfileIds as ids } from './check-profile-scope.ts'
+import { readDockerEngine } from './docker-engine.ts'
+import { readEngineStatus } from './engine-status.ts'
+import { qualifyProfile as qualify } from './profile-controls.ts'
+import { profileQualification } from './qualification-codec.ts'
+import { isRemoval, type ownedCheckScope } from './remove-profile.ts'
+import type { RunnerRecovery } from './restore-runner-state.ts'
+import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
+type Runner = ReturnType<typeof ownedCheckScope>['runner']
+type Pin = ReturnType<typeof pins>[number]
+export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
+type Options = Pick<
+  Parameters<typeof readEngineStatus>[0],
+  'serverVersion' | 'callDocker' | 'host'
+> & {
+  admitted: () => boolean
+  recovery: RunnerRecovery
+}
+export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
+  const { recovery, callDocker } = options
+  const readEngine = () => readDockerEngine(callDocker)
+  let engine: Awaited<ReturnType<typeof readEngine>>
+  let selected: { pin: Pin; arch: unknown }
+  const profiles = new Map(recovery?.profiles().map((p) => [p.languageProfileId, p]))
+  const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
+    if (!options.admitted()) return 'docker-unavailable'
+    if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
+    if (isRemoval(req)) return
+    const { os, architecture: arch } = engine
+    const pin = pins(os, arch, options.host).find(
+      ({ language }) => ids[language] === req.languageProfileId,
+    )
+    if (!pin) return 'profile-not-found'
+    selected = { pin, arch }
+  }
+  const apply: Parameters<typeof coordinateChanges>[2] = async (request, signal, report) => {
+    if (isRemoval(request)) return runner.remove(request, report, profiles)
+    const { pin, arch } = selected
+    const confirm = async () => {
+      const current = await readEngine()
+      signal.throwIfAborted()
+      if (current?.os !== 'linux' || !current.version || current.architecture !== arch)
+        throw new Error('Engine became unavailable or changed platform during qualification')
+    }
+    await pull(pin, signal)
+    await confirm()
+    const { language } = pin
+    const id = ids[language]
+    runner.select(id)
+    const reason = await qualify(runner, language, id, signal, report, confirm)
+    signal.throwIfAborted()
+    profiles.set(id, profileQualification(pin, reason))
+    recovery?.stage([...profiles.values()])
+    return reason
+  }
+  const changes = coordinateChanges(Object.values(ids), admit, apply, recovery)
+  const admitProfileChange = async <T>(route: () => T | Promise<T>) => {
+    engine = await readEngine()
+    return route()
+  }
+  const status = () =>
+    readEngineStatus({
+      ...options,
+      readActiveChangeId: changes.activeChangeId,
+      readProfiles: recovery?.profiles ?? (() => [...profiles.values()]),
+    })
+  return { changes, admitProfileChange, status }
+}

@@ -57,6 +57,24 @@ The standard commands, once the corresponding package scripts exist, are:
 - A build is not proof that a running host loaded it. For UI changes, verify the actual interface after the required build and refresh, including light/dark themes, focus, disabled and error states, and keep the axe-core checks of the component tests and `stand:browser` free of violations.
 - Before writing a commit, pull request or changelog entry, read [Contributing](docs/CONTRIBUTING.md). `lint:commit` checks one message from stdin and never creates a commit; the CI `commits` job checks every non-merge commit of a pull request. Commits follow [Permission to change the project](#permission-to-change-the-project); hooks, release automation and publishing require a separate request.
 
+## End of a turn in a Task Session
+
+Every end of a turn of a Task Session wakes Dot, so it has to mean something (owner, 2026-12-26).
+
+- End the turn when the step is finished, or when you need Dot or the owner: a decision, an approval, a blocker. Then end it at once, also while other subagents still work.
+- While only subagents or jobs work for you, wait inside the turn: `wait_agent` with `timeout_ms: 3600000`, handle what arrived, wait again. This replaces the general rule of the Host to end the turn while waiting.
+- Subagents are not Task Sessions. They finish their assignment and end as usual.
+
+## What to test
+
+Test the code of this repository; take the tools it uses as working (owner, 2026-12-26).
+
+- Ours: the rules of the Task, the arguments, configuration and records we hand to a tool, our reading of its answers, and our handling of its documented failures.
+- Working as documented: Docker, SQLite, DSH, Cordis, the Exercism Test Runners, Node, the operating system and every library.
+- One integration test per adapter shows that our call reaches the real tool and that we read its normal answer. Every further case uses a substitute at the adapter.
+- Before a test or an experiment, name the file of ours that changes if it fails. Without such a file, leave it out.
+- Reading the documentation, the types and the source of a dependency is welcome when it helps to write our code correctly. Testing the dependency itself is not (owner, 2026-12-26). When a real call fails, look for the mistake in our call first.
+
 ## Code navigation with CodeGraph
 
 Use an existing local index for cross-file flows, callers and change impact before editing. Start with `codegraph_explore` naming the relevant symbols; returned source counts as read. Use `codegraph_node` with `file` for current source and dependents, and `codegraph_callers` for targeted caller lookup. Use native text search for literals and graph gaps; inferred edges do not replace tests.

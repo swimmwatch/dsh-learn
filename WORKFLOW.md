@@ -5,7 +5,7 @@ approvals:
   specification: automatic
   merge: automatic
   deployment: owner
-max_active_tasks: 2
+max_active_tasks: 3
 models:
   ordinary: openai-codex/gpt-6.2-sol
   complex: openai-codex/gpt-6.2-sol
@@ -24,7 +24,7 @@ prohibited:
   - "Do not push to main directly, force-push or rewrite published history."
   - "No sudo or system changes, no Git hooks, release automation or publishing."
   - "Keep secrets, tokens, keys, Host or Session references and Dot conversation addresses out of commits, pull requests, the tracker and reports."
-  - "Do not change GitHub settings, other pull requests or issues. Of the board only the card of this Task's own issue is moved."
+  - "Do not change GitHub settings, other pull requests or issues. Of the board only the card of this Task's own issue is moved. An acceptance Task may also create and change the issues, blockers, milestones and cards that the plan confirmed by the owner names."
 ---
 
 # DSH Learn Project workflow
@@ -36,7 +36,7 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 - Local Markdown ([issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md)). A Task is `.scratch/<feature>/issues/<NN>-<slug>.md`, identifier `<feature>-<NN>`. Dot lists `.scratch` with `browse_workspace` and reads exact paths with `read_file_lines`.
 - **Roadmap Tasks** are the larger Tasks of `.scratch/dsh-learn-roadmap/issues/` ([map](.scratch/dsh-learn-roadmap/map.md)), grouped in stages 0–6: design decisions, reading with progress, course creation, exercises and scores, code execution, books, export and import. Each is one capability the learner sees, 3–6 tickets and one pull request. Each has a GitHub issue, named in its header, and a card on the [board](docs/agents/issue-tracker.md#board-of-the-roadmap). Each is raw, `Status: needs-triage` on `origin/main`; it is ready when every Task in `Blocked by:` is `resolved`, its `Starts when:` holds and no `task-<id>` branch exists. Its spec and tickets go to `.scratch/<feature>-<NN>/`.
 - **Small Tasks** are other Tasks with `Status: ready-for-agent`, resolved blockers, acceptance criteria and test seams. Any other Task, a raw one outside the roadmap included, goes to the owner.
-- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Tasks without a blocker between them may run side by side, two at most. Inside one Task the tickets of a group run in parallel.
+- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Tasks without a blocker between them may run side by side, three at most (owner, 2026-12-26). Inside one Task the tickets of a group run in parallel.
 
 ### One source of truth
 
@@ -53,11 +53,13 @@ Task Sessions and subagents use `openai-codex`. Dot selects the provider and mod
 | Work | Who | Model |
 | --- | --- | --- |
 | Every step of a Task, from the claim to the lasting stand | Session `<id>` | `gpt-6.2-sol` |
-| Implementer, merger and review work inside a step | Subagents of that Session | `gpt-6.2-sol` |
+| Implementer and review work inside a step | Subagents of that Session | `gpt-6.2-sol` |
 | Exploration, product check, test runs and audits | Subagents of that Session | `gpt-6.1-terra` |
 | Browser scenarios, screenshots, simple test runs | Subagents of that Session | `gpt-6-luna` |
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. One Task has one Session, named `<id>`, for all its steps and ticket groups (owner, 2026-12-25); DSH compacts a long history itself. Dot opens another one, `<id> 2`, only when the Session cannot go on: it is lost, or stuck as `stuck` defines ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
+
+**Turns and prompts.** A Task Session waits for its subagents inside its turn and ends it only when the step is finished or it needs Dot ([rule](AGENTS.md#end-of-a-turn-in-a-task-session)). Every prompt of a step with subagents says so. A prompt sent with `mode: "queue"` is read only after the turn; what a running Session must take in at once, such as a word of the owner or a correction, goes with `mode: "steer"`. When a turn ended although subagents still work and nothing is asked, Dot reads the status once and does nothing else.
 
 ## Decisions
 
@@ -65,7 +67,10 @@ Approved by the owner on 2026-12-24:
 
 - Dot itself accepts a rule with the status `предложение` and an [open question](docs/business-logic/owner-questions.md) that has a recommendation. It records each under `Decided by Dot` with the reason and lists them in the report. The status in the documents stays, so the owner can still decide otherwise.
 - This section wins over a mark in a Task file, such as "the owner decides" or an open question with a recommendation: Dot decides it.
-- To the owner go only decisions that may lose or disclose data, touch security, visibly change the product, or contradict something he approved.
+- Dot waits for the owner only when a decision may lose or disclose data, touches security, costs money beyond model calls or is hard to undo (owner, 2026-12-26).
+- A decision that visibly changes the product or departs from something he approved does not wait when it has a recommendation and can be undone. Dot sends the owner the question with its options, takes the recommended one, records it as `Decided by Dot, open to the owner` and goes on. His later answer wins; before the merge it is applied in this Task. Without a recommendation Dot waits.
+- [What to test](AGENTS.md#what-to-test) wins over a criterion, a spec or a ticket that asks to prove how a tool itself behaves. Dot replaces that point with the test of our call, or with evidence already recorded, and notes it under `Decided by Dot`. Rules of the product stay in force.
+- An acceptance is never decided by Dot, whatever it recommends: only the owner accepts ([Milestones and acceptance](#milestones-and-acceptance)).
 - A finding or a wish that adds a confirmation, a limit or a check which neither the Task nor its rules ask for is not added.
 
 ## Stuck runs
@@ -74,12 +79,22 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 
 1. A technical failure (check script, stand, browser, environment, CI, unknown cause) never waits for the owner. After `stuck.attempts` failures at the same goal, also with different errors, Dot changes the method instead of repeating it: a subagent without the history finds the cause from the full error text, or a simpler established tool replaces the failing one. Dot records it under `Decided by Dot` and tells the owner in one message.
 2. A Task moves to `Ждёт владельца` only for a decision that [Decisions](#decisions) leaves to the owner. Its criteria are never weakened to get past a failure.
-3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message.
+3. If no other card is ready, Dot does not stop: it goes on with every part of the waiting Task that the answer does not touch. It stops only when nothing is left to do without the owner, and says so in one message. An acceptance is the exception: there Dot stops at once.
 4. When the usage limit of the model is exhausted, the scheduled check tries again.
+
+## Milestones and acceptance
+
+Decided by the owner on 2026-12-26. The [map](.scratch/dsh-learn-roadmap/map.md#order-of-work) has six milestones. Each ends with an acceptance Task, 64–69, in which the owner tries the product and gives his remarks. [Acceptance](docs/agents/acceptance.md) holds the steps, the stand and the form of the message.
+
+- **When:** the acceptance Task is ready as soon as every Task of its milestone is `resolved`. It is taken at once and alone; the Tasks of the next milestone are blocked by it.
+- **During the acceptance Dot carries out no work:** no Task, ticket, correction, refactoring or change of the plan, small Tasks included. It answers the owner, keeps the stand running and writes his remarks down.
+- **What the owner gets:** one message in Russian that says briefly what works now, where to go, what to look at and which steps to try, with the expected result of each.
+- **After his remarks** Dot sorts them into corrections, changes of later Tasks, new Tasks and points without a change. The owner confirms the list. Then Dot corrects, brings the later Tasks and their sources in line with the remarks, and shows only what changed.
+- **End:** only the owner's own «принято» resolves the Task and opens the next milestone. Silence never does.
 
 ## Size, evidence and designs
 
-- A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, within 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). Too large: split before work; found during work: stop, commit what passes, split.
+- A ticket is one behaviour or one screen state group, with its inputs as sections and files with line ranges, its screen and state IDs, its expected changed files and at most 5 criteria, planned for 40 KB of inputs and a change of 300 lines ([task size](docs/agents/task-size.md)). The numbers serve the split before work. During work the implementer finishes the behaviour; only a second behaviour becomes a new ticket.
 - A fact comes with its file and line or command output; DSH and library APIs are checked in the installed version; without a source it is a question. A fresh reviewer checks each report against the ticket's sources.
 - Designs are inputs: the [design package](.scratch/design-remaining-2084/coding-agent-current/README.md) and the Task's [screen groups](.scratch/dsh-learn-roadmap/screens.md). Implementers look at a state's snapshot before writing code and use the tokens and components of `DESIGN.md`. A missing design or a contradiction with the PRD goes to the owner.
 
@@ -99,6 +114,8 @@ After every step of this route and after every ticket group of step 5, Dot sends
 
 **Document Tasks** (stage 0, Tasks 44 and 61) keep steps 1, 2, 7 and 9: after the claim and `/grill-with-docs`, the Session edits the technical design or writes the review (no skill) and commits it; then it runs the code-review skill command, whose reviewers are fresh subagents, with the fixed point `origin/main` and the Task file as the specification, and fixes as [Review](#review) says. The product check does not apply; the lasting stand is not updated.
 
+**Acceptance Tasks** (64–69) follow [Acceptance](docs/agents/acceptance.md#steps) instead of this route.
+
 ## Route: small Task
 
 The Session carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps as [Review](#review) says; the product check through subagents on `gpt-6.1-terra` and `gpt-6-luna`; then steps 7–9.
@@ -115,14 +132,15 @@ Dot approves a spec or a ticket plan only after it has read the file itself. If 
 
 Approved by the owner on 2026-12-24, for every route. "Clean" in this file means this section.
 
-1. One full review. It names the severity of each finding: critical, major or minor.
+1. One full review. It starts from the rule table that `ticket-self-check` left in each ticket and names the severity of each finding: critical, major or minor.
 2. One check of the corrections by the same reviewers: their findings and the changed lines, no new full review.
 3. Only an open critical or major finding stops the merge. If the check finds one, it is corrected and checked alone; after `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 4. Minor findings are corrected without another round, or listed in the outcome entry when the Task works without them.
+5. A correction belongs to the ticket whose code it changes and is recorded in its Comments; it gets no ticket of its own.
 
 ## Product check
 
-The Session tests the running product; Dot compares the evidence with the Task and asks for specific points to be verified, without testing itself. Commands: [disposable stand](docs/agents/task-runs.md#disposable-stand); the second active Task run adds `--port 43182`.
+The Session tests the running product; Dot compares the evidence with the Task and asks for specific points to be verified, without testing itself. Commands: [disposable stand](docs/agents/task-runs.md#disposable-stand); each active Task run uses its own port.
 
 1. **Fresh stand**: stop, `reset --discard-credentials`, `start`. Expected: `stand ready … HTTP 401`.
 2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.
@@ -132,7 +150,8 @@ The Session tests the running product; Dot compares the evidence with the Task a
 6. **Browser checks** are ordinary Playwright tests in the repository, with assertions and the normal report. No own browser driver, protocol client or report parser is written; `agent-browser` serves only to look at a page. Until Task 45 has added Playwright, `stand:browser` stays as it is.
 7. **Full error text**: the output of every check, error output included, goes to a file under `.local/task-runs/<id>/` and is never discarded, for example with `2>/dev/null`. Only keys and login URLs are removed.
 8. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
-9. The stand runs on Linux only; CI covers Linux, macOS and Windows.
+9. **What the owner can try:** the outcome entry says in at most three lines what became visible, where, and how to check it, or that nothing did. The next acceptance is built from these lines.
+10. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 
 ## Pull request and merge
 

@@ -10,6 +10,7 @@ Group by feature first, then by layer. The feature folders are `library` (course
 | --- | --- |
 | `src/host/index.ts` | Host composition: assemble the store, feature modules and native DSH registrations. No feature rules or feature-specific readiness gates. |
 | `src/host/<feature>/service.ts` or `service/`; `model.ts` or `model/` | The workflow owns the rules and receives the narrow storage interface it needs. The model takes explicit values and performs no I/O. Split either layer by responsibility under its directory; the same import rules apply. Other features use `<feature>/index.ts`, not these layers. |
+| `src/host/practice/service/runner-client.ts`; `src/host/practice/service/runner/` | The plugin-side client reads and validates status over private native IPC. The runner side owns the listener, its socket or pipe lifecycle, authentication and bounded `/v1` dispatch to supplied status and change handlers. The Host-only practice model normalizes bounded execution evidence; the cleanup workflow acts through the exact-ownership inventory interface. These modules do not register DSH RPC, browser routes or process admission. |
 | `src/host/<feature>/storage/` | Owns access to the feature's tables and records. Implements the storage interface without calling the workflow or transport. |
 | `src/host/storage/` | Host-only store infrastructure: opening and locking the store, the record envelope and generation fence ([Task 54](../.scratch/dsh-learn-roadmap/issues/54-safe-storage.md)), per-course write serialization and startup recovery coordination ([Task 60](../.scratch/dsh-learn-roadmap/issues/60-write-and-recover.md)). Feature storage owns its table-specific reads, writes and recovery decisions; composition supplies their implementations to the common store. |
 | `src/host/rpc.ts` | The one registered RPC service delegates to feature public modules. Only Host composition imports this adapter. |
@@ -20,6 +21,44 @@ Group by feature first, then by layer. The feature folders are `library` (course
 | `src/client/watch-changes.ts` | Owns one generated `watchChanges` subscription and cursor per window, shared by all panel copies. Client composition starts and disposes it; feature hooks subscribe rather than opening their own stream. |
 | `src/client/<feature>/` | `api.ts` calls the generated client and maps codes to client outcomes. Hooks own requests and state; components render state and forward intent. A save workflow gets its own pure state module when needed. Locale keys are feature-prefixed, with English as fallback and a Russian translation for each key. |
 | `src/shared/` | Browser-safe types, constants and pure rules needed by both halves. Use the generated RPC types rather than restating them here. |
+
+The internal check workflow lives in `src/host/practice/service/runner/`. In that directory,
+`check-input.ts` validates request files and builds the TAR stream; `container-settings.ts` owns
+the work paths and prepares the container and stream bounds. `docker-engine.ts` builds the wrapper
+that extracts the files and frames the report before exit, and declares the `DockerReportDriver`
+boundary that tests substitute for transfer, start/exit confirmation, drain and inspection.
+`check-output.ts` collects bounded streams and classifies completed evidence through the Host model;
+`check-run.ts` composes those owners with `container-run.ts` for single-check admission and
+`owned-cleanup.ts` for reconciliation. `owned-objects.ts` owns exact identity and mark validation
+for lifecycle observations and cleanup. Substituted driver tests do not establish physical Docker
+behavior. Restriction evidence belongs to release verification, not profile installation.
+
+`install-profile.ts` composes the native `docker-check-*` driver and the substituted command/launch
+seam. `local-docker.ts` projects only the Docker CLI's selected endpoint and pins native commands
+and attached processes to a local Unix socket. It rejects nonlocal and unknown endpoints; changing
+the selected socket requires restarting the runner. This checks the transport, not administrator
+control of the socket or daemon. `docker-check-create.ts` reconciles creates by exact labels;
+`docker-check-streams.ts` observes start, exit and bounded drain. `docker-check-cleanup.ts` must
+confirm exact inactivity before freeing the check slot: for `created`, it uses non-forced removal
+and an absence check rather than trusting a snapshot while start may still be pending. This uses
+[Moby start serialization](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/start.go) and
+[removal state](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/delete.go); separate inspect
+and mutation are not atomic against external administration.
+
+`profile-state.ts` sequences the pinned pull and the six qualification controls. An unavailable
+Engine hides but does not erase stored profile facts. An Engine version change alone does not
+invalidate them, rerun controls or change the release admission gate.
+`pending-check-state.ts` validates that a stored run mark has exactly one active create-capable
+change. `check-profile-scope.ts` records the selected shipped profile before dispatch and retains
+the run association until exact cleanup. `restore-runner-state.ts` uses the same durable queue for
+these links and the terminal removal with its profile facts. An installation/run mark alone is not
+a profile link. Without a recorded association, selected removal retains the object and profile facts.
+`profile-controls.ts` requires the existing exact, corroborated stop receipt for the fixed ordinary
+time control; a late natural exit keeps the ordinary result semantics but does not qualify the profile.
+`deadline-target.ts` identifies the fixed report wrapper and check command without adding a payload;
+`docker-check-stop-evidence.ts` correlates the terminal observation with Engine events. The extra
+causal check is scoped to qualification because generic learner code cannot supply the same fixed
+fixture guarantee. See the [local runner and result precedence contract](contracts/exercises.md#предел-раньше-отчёта).
 
 Within a Host feature, adapters call its workflow; the workflow depends on its storage interface and pure model, not the other way around. Storage can import the workflow's interface with `import type`. Only Host composition and feature storage use the common storage infrastructure; that infrastructure does not import feature code. A feature must not import Host composition or the root RPC adapter. Client components (`.tsx`) use hooks (`use-*.ts`), not `api.ts`; hooks can use `api.ts` but must not import `.tsx` components. The feature API uses the generated RPC contribution or the native authenticated file transport as appropriate. Cross-feature imports in either half go through the target's public module. Client imports only client, shared and its declared public dependencies, including the generated contribution and public types; it never imports Host source. Shared code imports neither half. Neither client nor shared imports Node APIs or uses Host environment or credentials.
 

@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 12, 13, 15, 21, 47
+**Blocked by:** 12, 13, 15, 17, 21, 47
 
 **Issue:** #33
 
@@ -20,7 +20,7 @@
 
 ## Context
 
-[Task 13](13-agent-course-tools.md) lets the agent read a course and a step and link a conversation to a course, [Task 47](47-course-knowledge-base.md) lets it search the materials. Nothing yet tells the agent how to teach: to ask what is unclear, to give a hint and not the answer, to name the source, to leave points and marks alone. PRD §8.2 and scenario 13 keep the teacher in the chat that the learner chose. The panel is not a chat, and the step open in it is not the subject of a question.
+[Task 13](13-agent-course-tools.md) lets the agent read a course and link a conversation to it, [Task 17](17-prepare-module.md) lets it read a step, [Task 47](47-course-knowledge-base.md) lets it search the materials. Nothing yet tells the agent how to teach: to ask what is unclear, to give a hint and not the answer, to name the source, to leave points and marks alone. PRD §8.2 and scenario 13 keep the teacher in the chat that the learner chose. The panel is not a chat, and the step open in it is not the subject of a question.
 
 ## Goal
 
@@ -94,7 +94,7 @@ Nothing is written. No question, hint or observation becomes a record of DSH Lea
 | Name | Fields that matter here | Stored or derived |
 | --- | --- | --- |
 | [DraftSlot](../../../docs/contracts/entities/practice.md#draftslot) | `state`: `none`, `loaded` or `failed`; `draft` | Derived from the [DraftRecord](../../../docs/contracts/entities/practice.md#draftrecord) that Task 12 stores |
-| [AgentStepView](../../../docs/contracts/entities/course.md#agentstepview) | content, open part of the exercise, `variant`, `effective`, `lastSubmission`, `isCurrentVersion` | Derived; read by Task 13. No key, solution or unsent answer |
+| [AgentStepView](../../../docs/contracts/entities/course.md#agentstepview) | content, open part of the exercise, `variant`, `effective`, `lastSubmission`, `isCurrentVersion` | Derived; read by Task 17. No key, solution or unsent answer |
 | [MaterialTextPage](../../../docs/contracts/entities/materials.md#materialtextpage) | fragments with source, version and place, `recognised`, `checkOriginal`, `searchMode`, `gaps` | Derived; read by Tasks 47 and 48 |
 | [LearnerView](../../../docs/contracts/entities/learner.md#learnerview), [DiagnosticHistory](../../../docs/contracts/entities/learner.md#diagnostichistory) | facts that apply in this course, observations and unchecked premises | Stored by Tasks 14 and 15 |
 | [ConversationView](../../../docs/contracts/entities/course.md#conversationview) | `role`, `available`, `title` | Derived; the link is stored by Task 13 |
@@ -112,7 +112,7 @@ Full description, the source of truth: [`learn_step_read:draft`](../../../docs/c
 **Used and extended operations.**
 
 - `learn_course_read:list`, `learn_course_read:course` (Task 13): find the named course, its modules, lessons, steps and conversations. The first successful reading makes the other tools visible.
-- `learn_step_read:step` (Task 13): the step with the open part of the exercise, the counted result and the last submission at every question; the version of that submission when it is not the current one.
+- `learn_step_read:step` (Task 17): the step with the open part of the exercise, the counted result and the last submission at every question; the version of that submission when it is not the current one.
 - `learn_material_read:search`, `learn_material_read:text` (Tasks 47 and 48): support in the materials and the place around a hit. While the search goes by words, the teacher says so once.
 - `learn_profile_read:learner`, `learn_course_read:diagnostic` (Tasks 14 and 15): facts, language, detail and observations for the choice of an explanation.
 - `learn_learner_write:facts` (Task 14) and `learn_course_write:link-conversation` (Task 13): only on a direct request, never as a result of help.
@@ -120,7 +120,8 @@ Full description, the source of truth: [`learn_step_read:draft`](../../../docs/c
 
 ## Dependencies
 
-- Blocking: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the reading of a course and a step in the current chat, the delivery of instructions and the link of a conversation to a course.
+- Blocking: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the reading of a course in the current chat, the delivery of instructions and the link of a conversation to a course.
+- Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the reading of a step with `learn_step_read:step`.
 - Blocking: [Build the course knowledge base and search it](47-course-knowledge-base.md) supplies the search over the materials (TEACH-70).
 - Blocking: [Run the short diagnostic without scores](15-start-diagnostic.md) supplies the observations that the teacher may take into account.
 - Blocking: [Continue where the learner left off](12-continue-where-left.md) stores the drafts that `learn_step_read:draft` reads. It does not switch chats when it restores a place.

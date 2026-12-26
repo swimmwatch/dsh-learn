@@ -17,6 +17,11 @@ interface ScreenGroup {
   rule: string
 }
 
+interface Milestone {
+  tasks: string[]
+  acceptance: string
+}
+
 interface Universe {
   prd: string[]
   td: string[]
@@ -163,6 +168,45 @@ function taskProblems(tasks: Task[]): string[] {
       .filter((id) => !ids.has(id))
       .map((id) => `${task.id} is blocked by unknown ${id}`),
   ])
+}
+
+/**
+ * Read the milestones from the table of the map: `| 1 | text | 01, 02 | 64 |`.
+ * @param markdown - text of map.md.
+ * @returns milestones in order.
+ */
+export function parseMilestones(markdown: string): Milestone[] {
+  return [...markdown.matchAll(/^\| \d \| [^|]+ \| (\d\d(?:, \d\d)*) \| (\d\d) \|$/gm)].map(
+    ([, tasks = '', acceptance = '']) => ({ tasks: tasks.split(', '), acceptance }),
+  )
+}
+
+/**
+ * List where the roadmap would not stop for the owner between two milestones.
+ * @param tasks - parsed Task files.
+ * @param milestones - milestones in order.
+ * @returns problems; empty when every acceptance follows its milestone and precedes the next.
+ */
+export function milestoneProblems(tasks: Task[], milestones: Milestone[]): string[] {
+  const blockers = new Map(tasks.map((task) => [task.id, task.blockedBy]))
+  const listed = milestones.flatMap((milestone) => [...milestone.tasks, milestone.acceptance])
+  return [
+    ...tasks
+      .filter(({ id }) => listed.filter((other) => other === id).length !== 1)
+      .map(({ id }) => `${id} is not in exactly one milestone`),
+    ...milestones.flatMap((milestone, index) => {
+      const own = blockers.get(milestone.acceptance) ?? []
+      const before = milestones[index - 1]?.acceptance
+      return [
+        ...milestone.tasks
+          .filter((id) => !own.includes(id))
+          .map((id) => `${milestone.acceptance} does not wait for ${id}`),
+        ...milestone.tasks
+          .filter((id) => before !== undefined && !reaches(blockers, id, before))
+          .map((id) => `${id} does not wait for ${String(before)}`),
+      ]
+    }),
+  ]
 }
 
 /**

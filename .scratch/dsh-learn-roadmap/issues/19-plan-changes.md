@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 17, 18
+**Blocked by:** 17, 18, 66
 
 **Issue:** #45
 
@@ -55,7 +55,7 @@ The learner asks in the chat to change the plan or a prepared lesson, sees what 
 | ADAPT-20, PLAN-36, PLAN-40 | A changed plan is a new version with the rules in force; earlier versions stay with reason and time |
 | ONB-32, MAT-11, MAT-13, MAT-82, PROG-15 | A new material, or a changed fact about the learner that affects the rest, leads to a separate proposal. Steps and weights change the figures only after the shown consequences. Adapting a ready step to a new source version is a change of content |
 | ADAPT-21–ADAPT-24 | Changing prepared content is its own action; agreeing to a plan alone does not replace it. Names the kind of each change, several kinds separately in one proposal, and the progress before and after |
-| ADAPT-25, ADAPT-26, COURSE-75 | A request to prepare a ready module again starts a new content after showing what will be prepared. The old content stays open until the learner agrees to the replacement with its real consequences. A step with the same meaning keeps identifier and version |
+| ADAPT-25, ADAPT-26, COURSE-75 | A request to prepare a ready module again starts a new content after the questions of MOD-49, if any, and after showing what will be prepared. The old content stays open until the learner agrees to the replacement with its real consequences. A step with the same meaning keeps identifier and version |
 | ADAPT-27, ADAPT-36–ADAPT-38 | The maximum of a prepared module changes only with its exercises, and a prepared module goes only by a combined proposal: two parts and one answer to a question that names both and the consequences for attempts and points; applied together, a refusal rejects all (owner, 2026-12-24). Attempts and marks stay in the history |
 | ADAPT-28, ADAPT-32 | The rules hold for an installed course; its packaged materials count as its basis |
 | ADAPT-41 | When a change spoils a built replacement, the question names the module and says whether its drafts stay |
@@ -142,6 +142,7 @@ Full descriptions, the source of truth: [`learn_plan_propose:change`](../../../d
 
 ## Dependencies
 
+- Blocking: [Accept milestone 3: an own course from own materials](66-accept-own-course.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Prepare a module when the learner starts it](17-prepare-module.md) supplies the prepared content, its drafts and checks, and the publication that adaptation must respect.
 - Inherited: [Build a personal plan from the learner's sources](16-plan-from-sources.md) supplies the plan, its checks and the confirmation with buttons.
 - Blocking: [Follow long preparation and its errors](18-long-preparation.md) supplies the stop, restart and discard of a preparation; this Task opens them for a built replacement.

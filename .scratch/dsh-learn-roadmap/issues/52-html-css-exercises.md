@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 23, 30, 32
+**Blocked by:** 23, 30, 32, 68
 
 **Issue:** #58
 
@@ -136,6 +136,7 @@ The preview has a white ground in every theme: it shows the learner's page, not 
 
 ## Dependencies
 
+- Blocking: [Accept milestone 5: code and large materials](68-accept-code-large.md). The owner tries the milestone before; his remarks may change this Task.
 - Blocking: [Run and submit code in the panel](32-run-submit-code.md) supplies the CodeMirror 6 editor with autosave, reset with confirmation and highlighting. The execution environment itself is not needed.
 - Blocking: [Answer the other Stepik task types](23-other-task-types.md) supplies the worker thread with its limit of time.
 - Blocking: [Ask for the full solution and correct a wrong check](30-solutions-and-corrections.md) supplies the dispute and the review of past answers after a corrected check.
