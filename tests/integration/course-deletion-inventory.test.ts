@@ -408,6 +408,18 @@ test('keeps damaged known-address rows but requires foreign and opaque file refe
       controlledInventory([...slots, ['courses', otherCourseId, raw]]).previewEvidence(courseId),
     ).toStrictEqual(damagedRefusal)
   }
+  const onlyMetadata: RowSlot[] = [
+    ...slots,
+    ['course_files', `${courseId}/${fileId}`, file],
+    [
+      'courses',
+      otherCourseId,
+      { ...anotherCourse, data: { ...anotherCourse.data, iconFileId: fileId } },
+    ],
+  ]
+  expect(controlledInventory(onlyMetadata, () => []).previewEvidence(courseId)).toStrictEqual(
+    damagedRefusal,
+  )
   const preservedId = '1046f024-7bee-48cc-89a5-5492657112bc'
   const preserved = {
     v: 1,

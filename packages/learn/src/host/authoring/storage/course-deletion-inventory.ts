@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto'
 
+import {
+  courseCleanupName,
+  finalCourseFileName,
+  temporaryCourseFileName,
+} from '../../storage/course-file-names.ts'
 import { storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
@@ -113,8 +118,20 @@ function hasExternalReference(
   store: Reader,
   ownedRows: ReadonlyMap<NativeTable, ReadonlySet<string>>,
   files: CourseDeletionScope['inventory']['files'],
+  fileKeys: Iterable<string>,
 ) {
   const ids = new Set(files.flatMap(({ fileId, name }) => [fileId, name]))
+  // An absent blob does not make its still-occupied metadata row unreferenced.
+  for (const key of fileKeys) {
+    const id = key.slice(key.lastIndexOf('/') + 1)
+    for (const reference of [
+      id,
+      finalCourseFileName(id),
+      temporaryCourseFileName(id),
+      courseCleanupName(id),
+    ])
+      ids.add(reference)
+  }
   if (!ids.size) return false
   return [...ownedRows].some(([table, owned]) => {
     return [...store.table(table).entries()].some(([key, raw]) => {
@@ -195,7 +212,7 @@ function takeScope(
   } catch {
     return unavailable(courseId)
   }
-  if (hasExternalReference(store, owned, files)) return unavailable(courseId)
+  if (hasExternalReference(store, owned, files, fileRows.keys())) return unavailable(courseId)
   return Object.freeze({
     courseId,
     generation: storeGeneration,
