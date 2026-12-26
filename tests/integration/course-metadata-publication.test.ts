@@ -8,6 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { ChangeCourse } from '../../packages/learn/src/host/authoring/service/change-course.ts'
 import { publishCourseContent } from '../../packages/learn/src/host/authoring/service/publish-course-content.ts'
 import { createAuthoredCoursePublication } from '../../packages/learn/src/host/authoring/storage/authored-course-publication.ts'
+import { bindAuthoredPublication } from '../../packages/learn/src/host/authoring/storage/bind-authored-publication.ts'
 import { checkAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/check-authored-course.ts'
 import { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import {
@@ -274,9 +275,15 @@ test('rereads queued authored changes for one course without blocking another', 
   await expect(authoredPublicationFixture(onTestFinished, 'concurrent')).resolves.toBeUndefined()
 })
 
+test('establishes and reuses a guarded authored draft across SQLite reopen', async ({
+  onTestFinished,
+}) => {
+  await expect(authoredPublicationFixture(onTestFinished, 'draft')).resolves.toBeUndefined()
+})
+
 async function authoredPublicationFixture(
   onTestFinished: (cleanup: () => Promise<void>) => void,
-  deciding: boolean | 'concurrent',
+  deciding: boolean | 'concurrent' | 'draft',
 ) {
   const open = await temporaryDatabase(onTestFinished)
   const id = courseId
@@ -285,6 +292,13 @@ async function authoredPublicationFixture(
   const text = '🪐'.repeat(2001)
   const reserved = { v: 1, owner: id, data: {} }
   const interrupted = changeRow(id, 3, 'Interrupted')
+  const ignore = () => {}
+  const snapshots = (store: Store, report: Parameters<typeof bindCourseRecords>[1]) => [
+    bindCourseRecords(store, report),
+    bindCourseChanges(store, report),
+    bindPlanVersions(store, report),
+    ...bindReadingCourseRecords(store, report),
+  ]
   let checkHistory: ((store: Store, directory: string) => Promise<void>) | undefined
   await open(async (store, context, directory) => {
     await store.table('courses').put(id, initial)
@@ -295,13 +309,9 @@ async function authoredPublicationFixture(
     await store
       .table('step_contents')
       .put(`${id}/${moduleId}/9/0`, { ...reserved, owner: `${id}/${moduleId}` })
-    const ignore = () => {}
-    const writer = createRecordWriter(store, createGenerationFence(generation), (course) => [
-      bindCourseRecords(store, ignore).course(course),
-      bindCourseChanges(store, ignore).course(course),
-      bindPlanVersions(store, ignore).course(course),
-      ...bindReadingCourseRecords(store, ignore).map((reader) => reader.course(course)),
-    ])
+    const writer = createRecordWriter(store, createGenerationFence(generation), (course) =>
+      snapshots(store, ignore).map((reader) => reader.course(course)),
+    )
     let cancelDuringStaging: AbortController | undefined
     const staging: { failure?: Error } = {}
     const owned = captureDirectory(directory)
@@ -367,6 +377,104 @@ async function authoredPublicationFixture(
     }
     const basis = { kind: 'confirmation', confirmationId: otherId, proposalId: moduleId } as const
     const request = { ...input, preferences, basis }
+    if (deciding === 'draft') {
+      stop()
+      const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41d'
+      const draft = { creationKey: 'fixture-draft', title: 'Geometry draft' }
+      const candidate = { ...request, courseId, draft, expectedBasis: 0 }
+      const read = (store: Store) => bindCourseRecords(store, ignore).course(courseId).records
+      const publisher = (
+        store: Store,
+        directory: string,
+        scope: CourseWriteQueue,
+        guard: () => boolean,
+      ) => {
+        const { admission, commit } = bindAuthoredPublication(
+          store,
+          generation,
+          captureDirectory(directory),
+          (report) => snapshots(store, report),
+        ).ready({ canChangeCourse: guard }, () => true)
+        return publishCourseContent(admission, scope, commit, ignore)
+      }
+      const after = new AbortController()
+      const stopAfterDraft = context.on('domain/changed', ({ table }) => {
+        if (table === 'courses') after.abort()
+      })
+      let before: AbortController | undefined
+      const publish = publisher(store, directory, queue, () => {
+        before?.abort()
+        return true
+      })
+      try {
+        await expect(publish(candidate, after.signal)).resolves.toEqual({ kind: 'cancelled' })
+        expect(read(store)).toMatchObject([
+          [
+            courseId,
+            {
+              kind: 'readable',
+              data: {
+                state: 'draft',
+                title: 'Geometry draft',
+                creationKey: 'fixture-draft',
+                changeNumber: 0,
+                currentPlanVersion: null,
+                currentCompositions: [],
+                preferences: null,
+                mainSessionId: null,
+              },
+            },
+          ],
+        ])
+        expect(store.table('course_changes').get(`${courseId}/1`)).toBeUndefined()
+        const unused = '93e371c6-5518-4d58-bf62-3b3667e2a41c'
+        await expect(publish({ ...candidate, courseId: 'invalid' })).resolves.toEqual({
+          kind: 'unavailable',
+        })
+        await expect(
+          publish({ ...candidate, courseId: unused, draft: { ...draft, creationKey: '' } }),
+        ).resolves.toEqual({ kind: 'unavailable' })
+        before = new AbortController()
+        await expect(publish({ ...candidate, courseId: unused }, before.signal)).resolves.toEqual({
+          kind: 'cancelled',
+        })
+        expect(store.table('courses').get(unused)).toBeUndefined()
+      } finally {
+        stopAfterDraft()
+        await queue.dispose()
+      }
+      const original = read(store)
+      checkHistory = async (reopened, directory) => {
+        const queue = new CourseWriteQueue()
+        try {
+          const publish = publisher(reopened, directory, queue, () => true)
+          const conflict = { ...candidate, draft: { ...draft, creationKey: 'different-key' } }
+          await expect(publish(conflict)).resolves.toEqual({ kind: 'unavailable' })
+          expect(read(reopened)).toEqual(original)
+          await expect(
+            publish({ ...candidate, draft: { ...draft, title: 'Do not replace' } }),
+          ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+          expect(read(reopened)).toMatchObject([
+            [
+              courseId,
+              {
+                data: {
+                  state: 'active',
+                  title: 'Geometry draft',
+                  creationKey: 'fixture-draft',
+                  changeNumber: 1,
+                  createdAt,
+                },
+              },
+            ],
+          ])
+          expect(reopened.table('courses').get(otherId)).toEqual(other)
+        } finally {
+          await queue.dispose()
+        }
+      }
+      return
+    }
     if (deciding === 'concurrent') {
       stop()
       const entered = Promise.withResolvers<undefined>()

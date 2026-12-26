@@ -1,21 +1,14 @@
 import {
   admitCourseChange,
-  type CourseAdmissionPort,
+  type Admitted,
   type CourseAuthority,
+  type PublicationAdmission,
+  type PublicationRequest,
 } from './course-admission.ts'
 import type { CourseScope } from './course-publication-port.ts'
 
-interface Request {
-  courseId: string
-  expectedBasis?: number
-}
-
 type Refusal = { kind: 'cancelled' | 'unavailable' | 'course-changed' | 'interrupted-number' }
 type Result = Refusal | { kind: 'confirmed'; changeNumber: number }
-type Admitted<Input, Course> = { input: Input; course: Course; changeNumber: number }
-interface Admission<Input, Course, Prepared> extends CourseAdmissionPort<Course> {
-  prepare(current: Admitted<Input, Course>, signal: AbortSignal): Promise<Prepared | undefined>
-}
 
 /**
  * @param admission Native admission checks and owned prerequisites.
@@ -25,11 +18,11 @@ interface Admission<Input, Course, Prepared> extends CourseAdmissionPort<Course>
  * @returns The publication operation that reports a confirmed change or a refusal.
  */
 export function publishCourseContent<
-  Input extends Request,
+  Input extends PublicationRequest,
   Course extends CourseAuthority,
   Prepared,
 >(
-  admission: Admission<Input, Course, Prepared>,
+  admission: PublicationAdmission<Input, Course, Prepared>,
   queue: CourseScope,
   commit: (
     verified: Admitted<Input, Course> & { prepared: Prepared },
@@ -37,15 +30,20 @@ export function publishCourseContent<
   ) => Promise<boolean>,
   announce: (courseId: string, changeNumber: number) => void | Promise<void>,
 ) {
-  return async (input: Input & Request, signal?: AbortSignal): Promise<Result> => {
+  return async (input: Input & PublicationRequest, signal?: AbortSignal): Promise<Result> => {
     if (!admission.available()) return { kind: 'unavailable' }
     const request = structuredClone(input)
-    const { courseId, expectedBasis } = request
+    const { courseId, expectedBasis, draft } = request
     const result = await queue.within(
       courseId,
       async (active): Promise<Result> => {
-        const fresh = admitCourseChange(admission, courseId, expectedBasis)
+        const selectDraft =
+          draft === undefined
+            ? undefined
+            : (current: Course | undefined) => admission.draft(request, draft, current)
+        const fresh = admitCourseChange(admission, courseId, expectedBasis, selectDraft)
         if (fresh.kind !== 'admitted') return fresh
+        if (fresh.establish && !(await fresh.establish(active))) return { kind: 'cancelled' }
         const { course, changeNumber } = fresh
         const admitted = { input: request, course, changeNumber }
         const prepared = await admission.prepare(admitted, active)

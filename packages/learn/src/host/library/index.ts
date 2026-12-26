@@ -1,3 +1,4 @@
+export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
   courseDescription,
