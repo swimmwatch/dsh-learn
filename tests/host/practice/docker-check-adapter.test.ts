@@ -40,7 +40,6 @@ test('renders one inspect object for a freshly created check but none for an ali
       '.State.Running': false,
       '.State.OOMKilled': false,
       '.State.ExitCode': 0,
-      '.HostConfig.IpcMode': 'none',
       '.Path': '/bin/sh',
       '.Args': ['-c', 'exit 0'],
       '.State.FinishedAt': '0001-01-01T00:00:00Z',
@@ -57,7 +56,6 @@ test('renders one inspect object for a freshly created check but none for an ali
     running: false,
     exitCode: 0,
     oomKilled: false,
-    ipcMode: 'none',
     stopEvidence: ['/bin/sh', ['-c', 'exit 0'], '0001-01-01T00:00:00Z'],
   })
   await expect(observeDockerCheck(owned, inspect('b'.repeat(64)))).resolves.toBeUndefined()

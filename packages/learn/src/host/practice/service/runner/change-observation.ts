@@ -61,8 +61,8 @@ export const reportRemoval = (item: ReturnType<typeof observeChange>, recovery: 
       item.update(finished)
       removed = true
     }
-    recovery?.stage({ profiles })
-    if (recovery) await recovery.save(false, { ...item.current(), ...finished }, publish)
+    recovery?.stage(profiles)
+    if (recovery) await recovery.save({ ...item.current(), ...finished }, publish)
     else publish()
   }
   return Object.assign(item.report, { confirmRemoval, removed: () => removed })

@@ -1,10 +1,9 @@
 import { checkReport } from './check-report.ts'
 import { ContainerRunner } from './container-run.ts'
-import type { DockerReportDriver } from './docker-engine.ts'
-import { type CheckOperation, proofRunner } from './proof-operation.ts'
+import type { CheckLaunch, DockerReportDriver } from './docker-engine.ts'
 const busy = () => ({ outcome: { kind: 'busy' } as const, failures: [] })
 const notActive = () => Promise.reject(new Error('No active check'))
-const IDLE: CheckOperation = { create: notActive, start: notActive }
+const IDLE: CheckLaunch = { create: notActive, start: notActive }
 export const checkRunner = (driver: DockerReportDriver, installationId: string) => {
   let active = IDLE
   let pending: ReturnType<ContainerRunner['run']> | undefined
@@ -13,15 +12,14 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
     {
       create: (args) => active.create(args),
       start: (...args) => active.start(...args),
-      inspect: (target) => active.inspect?.(target) ?? driver.inspect(target),
+      inspect: driver.inspect.bind(driver),
       stop: driver.stop.bind(driver),
       remove: driver.remove.bind(driver),
     },
     installationId,
   )
   const unavailable = () => fenced || active !== IDLE || !lifecycle.isInactive()
-  function execute(operation: CheckOperation, ...args: Parameters<ContainerRunner['run']>) {
-    if (unavailable()) return Promise.resolve(busy())
+  function execute(operation: CheckLaunch, ...args: Parameters<ContainerRunner['run']>) {
     active = operation
     pending = lifecycle.run(...args).finally(() => {
       active = IDLE
@@ -32,7 +30,6 @@ export const checkRunner = (driver: DockerReportDriver, installationId: string) 
   const report = checkReport(driver, execute)
   return {
     stop: lifecycle.stop.bind(lifecycle),
-    runProof: proofRunner(driver, execute),
     run: (...args: Parameters<typeof report>) =>
       unavailable() ? Promise.resolve(busy()) : report(...args),
     async withInactive(action: () => Promise<void>): Promise<boolean> {

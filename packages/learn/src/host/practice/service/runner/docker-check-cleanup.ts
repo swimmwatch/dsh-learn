@@ -13,11 +13,11 @@ export const dockerCheckCleanup = (
     if (result !== id) throw new Error('Unconfirmed Docker check identity')
     return true
   }
-  const readOwned = async ({ kind, id, runId }: ObjectRef, proof = false) => {
+  const readOwned = async ({ kind, id, runId }: ObjectRef) => {
     if (kind !== 'container' || !/^[a-f0-9]{64}$/u.test(id) || !installationId || !runId) return
     const container = { kind, id, runId, installationId } as const
     if (!(await listed(id))) return
-    const state = await observeDockerCheck(container, command, proof)
+    const state = await observeDockerCheck(container, command)
     if (!state) throw new Error('Unconfirmed owned Docker check')
     return { container, state }
   }
@@ -39,10 +39,7 @@ export const dockerCheckCleanup = (
   }
   return {
     async inspect(target) {
-      const observed = await readOwned(target, true)
-      if (!observed) return
-      const { dockerExposure } = observed.state
-      return dockerExposure ? { ...observed.container, dockerExposure } : observed.container
+      return (await readOwned(target))?.container
     },
     async stop(expected, beforeStop) {
       if (expected.installationId !== installationId) return

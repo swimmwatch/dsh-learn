@@ -8,28 +8,19 @@ import { expect, test, vi } from 'vitest'
 import { readEngineStatus } from '../../../packages/learn/src/host/practice/service/runner/engine-status.ts'
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
 import { shippedRunnerProfiles } from '../../../packages/learn/src/host/practice/service/runner/runner-profiles.ts'
-import { ISOLATION_LIMITS } from '../../../packages/learn/src/host/practice/service/runner/status-contract.ts'
 import { getStatus } from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const token = Buffer.alloc(32, 4).toString('base64url')
 const engine = { OSType: 'linux', Architecture: 'x86_64', ServerVersion: '29.1.3', Images: 0 }
 
-test('IPC distinguishes an empty available Engine from a verified setup without pulling or probing', async () => {
+test('IPC reports Engine availability and version without starting work', async () => {
   const info = { ...engine }
   const callDocker = vi.fn(() => Promise.resolve(JSON.stringify(info)))
-  let verified = false
-  const proof = {
-    engineVersion: '29.1.3',
-    serverVersion: '0.1.0',
-    verifiedAt: '2026-12-24T10:00:00.000Z',
-    checks: ISOLATION_LIMITS.map((limit) => ({ limit, passed: true })),
-  }
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const { server } = await startRunnerServer(home.path, Readable.from([token]), () =>
     readEngineStatus({
       serverVersion: '0.1.0',
       callDocker,
-      readProof: () => (verified ? proof : null),
       host: { platform: 'linux', arch: 'x64' },
     }),
   )
@@ -38,19 +29,13 @@ test('IPC distinguishes an empty available Engine from a verified setup without 
   const readStatus = () => getStatus(typeof address === 'string' ? address : '', token)
   const empty = await readStatus()
   expect(empty.docker).toEqual({ available: true, engineVersion: '29.1.3', reason: null })
-  expect(empty.isolationVerifiedAt).toBeNull()
   expect(empty.profiles).toEqual([])
-  expect(callDocker.mock.calls).toEqual([['docker', ['info', '--format', expect.any(String)]]])
-  verified = true
-  expect((await readStatus()).isolationVerifiedAt).toBe('2026-12-24T10:00:00.000Z')
-  for (const change of [{ ServerVersion: '29.2.0' }, { Architecture: 'aarch64' }]) {
-    Object.assign(info, engine, change)
-    const status = await readStatus()
-    expect([status.docker.available, status.isolationVerifiedAt]).toEqual([true, null])
-  }
-  Object.assign(info, engine)
-  proof.checks[0] = { limit: 'network', passed: false }
-  expect((await readStatus()).isolationVerifiedAt).toBeNull()
+  info.ServerVersion = '29.2.0'
+  expect((await readStatus()).docker).toEqual({
+    available: true,
+    engineVersion: '29.2.0',
+    reason: null,
+  })
   info.OSType = 'windows'
   expect((await readStatus()).docker.available).toBe(false)
   callDocker.mockRejectedValueOnce(new Error('Synthetic Docker failure'))
@@ -58,6 +43,9 @@ test('IPC distinguishes an empty available Engine from a verified setup without 
   callDocker.mockResolvedValueOnce('{}').mockResolvedValueOnce('{"OSType":"linux"}')
   expect((await readStatus()).docker.available).toBe(false)
   expect((await readStatus()).docker.engineVersion).toBeNull()
+  expect(callDocker.mock.calls).toEqual(
+    Array.from({ length: 6 }, () => ['docker', ['info', '--format', expect.any(String)]]),
+  )
 })
 
 test('only the three measured upstream pins and their baselines are shipped', () => {

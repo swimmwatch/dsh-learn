@@ -165,121 +165,12 @@ const runnerWith = (startCheck: ReturnType<typeof dockerCheckStart>) =>
     {
       create: () => Promise.resolve(owned.id),
       startCheck,
-      inspect: () => Promise.resolve({ ...owned, dockerExposure: { ipcNamespaceIsolated: true } }),
+      inspect: () => Promise.resolve(owned),
       stop: async () => {},
       remove: async () => {},
     },
     owned.installationId,
   )
-
-const resourceReport =
-  '\nDSH_PROOF_V1 run observed non-root observed observed observed observed observed observed observed observed denied denied\n'
-
-test('sends one fixture authorization only after exact running IPC observation', async () => {
-  const child = processStreams()
-  const running = Promise.withResolvers<string>()
-  const command = commandScript()
-    .mockResolvedValueOnce(observation('created', { ipcMode: 'none' }))
-    .mockReturnValueOnce(running.promise)
-    .mockResolvedValue(observation('exited'))
-  const runner = runnerWith(dockerCheckStart(command, () => child))
-  const received: Buffer[] = []
-  child.stdin.on('data', (chunk: Buffer) => received.push(chunk))
-  const inputEnd = once(child.stdin, 'end')
-  const run = runner.runProof('python', owned.runId, 'resources')
-  await vi.waitFor(() => {
-    expect(command).toHaveBeenCalledTimes(2)
-  })
-  expect(command.mock.calls[1]?.[0]).toEqual([
-    'container',
-    'inspect',
-    '--format',
-    expect.stringContaining('{{json .HostConfig.IpcMode}}'),
-    owned.id,
-  ])
-  const beforeConfirmation = Buffer.concat(received)
-  running.resolve(observation('running', { ipcMode: 'none' }))
-  await inputEnd
-  child.stdout.end(resourceReport)
-  child.stderr.end()
-  child.emit('close', 0)
-  const { evidence } = await run
-  expect(beforeConfirmation).toHaveLength(0)
-  expect(Buffer.concat(received).toString()).toBe('1\n')
-  expect(evidence.filter(({ passed }) => passed).map(({ limit }) => limit)).toEqual([
-    'memory',
-    'cpu',
-    'processes',
-    'disk',
-    'files',
-  ])
-})
-
-test.each([
-  observation('running'),
-  observation('running', { ipcMode: 'host' }),
-  observation('running', { ipcMode: 'container:other' }),
-  observation('running', { ipcMode: 'shareable' }),
-  observation('exited', { ipcMode: 'none' }),
-])('does not send the fixture token or credit unconfirmed IPC: %s', async (state) => {
-  const child = processStreams()
-  const command = commandScript()
-    .mockResolvedValueOnce(observation('created', { ipcMode: 'none' }))
-    .mockResolvedValueOnce(state)
-    .mockResolvedValue(observation('exited', { ipcMode: 'none' }))
-  const runner = runnerWith(dockerCheckStart(command, () => child))
-  const receive = vi.fn()
-  child.stdin.on('data', receive)
-  const inputEnd = once(child.stdin, 'end')
-  const run = runner.runProof('python', owned.runId, 'resources')
-  await inputEnd
-  child.stdout.end(resourceReport)
-  child.stderr.end()
-  child.emit('close', 0)
-  const { evidence } = await run
-  expect(receive).not.toHaveBeenCalled()
-  expect(evidence.filter(({ passed }) => passed).map(({ limit }) => limit)).toEqual([
-    'memory',
-    'cpu',
-    'processes',
-  ])
-})
-
-test.each([
-  { state: observation('running', { ipcMode: 'none', id: 'b'.repeat(64) }) },
-  { state: observation('running', { ipcMode: 'none', installationId: 'other' }) },
-  { state: observation('running', { ipcMode: 'none', runId: 'other' }) },
-  { state: observation('running', { ipcMode: 'none', running: false }) },
-  { state: '\n' },
-  { failure: 'inspect' },
-  { failure: 'attachment' },
-  { failure: 'close' },
-])('does not send the fixture token on a failed running gate: %j', async ({ state, failure }) => {
-  const child = processStreams()
-  const running = Promise.withResolvers<string>()
-  const command = commandScript()
-    .mockResolvedValueOnce(observation('created', { ipcMode: 'none' }))
-    .mockReturnValueOnce(running.promise)
-    .mockResolvedValue(observation('exited'))
-  const runner = runnerWith(dockerCheckStart(command, () => child))
-  const receive = vi.fn()
-  child.stdin.on('data', receive)
-  const run = runner.runProof('python', owned.runId, 'resources')
-  await vi.waitFor(() => {
-    expect(command).toHaveBeenCalledTimes(2)
-  })
-  if (failure === 'attachment') child.emit('error', new Error('Lost local attachment'))
-  if (failure === 'close') {
-    child.stdout.end(resourceReport)
-    child.stderr.end()
-    child.emit('close', 0)
-  }
-  if (failure === 'inspect') running.reject(new Error('Engine observation unavailable'))
-  else running.resolve(state ?? observation('running', { ipcMode: 'none' }))
-  const { evidence } = await run
-  expect(receive).not.toHaveBeenCalled()
-  expect(evidence.slice(4, 6).map(({ passed }) => passed)).toEqual([false, false])
-})
 
 test('declines oversized input before the native stream can be opened', async () => {
   const launch = vi.fn(processStreams)

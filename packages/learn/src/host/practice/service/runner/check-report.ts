@@ -3,8 +3,7 @@ import { checkOutput } from './check-output.ts'
 import type { ContainerRunner } from './container-run.ts'
 import type { CheckCeilings } from './container-settings.ts'
 import { reportCommand } from './deadline-target.ts'
-import { type DockerReportDriver, reportContainerArgs } from './docker-engine.ts'
-import type { CheckOperation } from './proof-operation.ts'
+import { type CheckLaunch, type DockerReportDriver, reportContainerArgs } from './docker-engine.ts'
 import { reportStop } from './report-stop.ts'
 import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
 
@@ -17,7 +16,7 @@ type Request = Readonly<{
   ceilings?: CheckCeilings
 }>
 type Run = ContainerRunner['run']
-type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
+type Execute = (operation: CheckLaunch, ...args: Parameters<Run>) => ReturnType<Run>
 const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
 const invalid = () => ({ outcome: { ...NOT_STARTED, detail: 'Bad input' }, failures: [] })
 const finishReport = (
@@ -52,7 +51,7 @@ export const checkReport =
     let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
     let output: ReturnType<typeof checkOutput> | undefined
     const exit = reportStop(driver)
-    const operation: CheckOperation = {
+    const operation: CheckLaunch = {
       create: (base) => driver.create(reportContainerArgs(base, command)),
       start: async (container, bounds, started, exited) => {
         output = checkOutput(bounds)

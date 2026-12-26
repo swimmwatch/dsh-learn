@@ -1,7 +1,6 @@
-import { ISOLATION_LIMITS, RUNNER_ERRORS } from './status-contract.ts'
+import { RUNNER_ERRORS } from './status-contract.ts'
 export type RunnerChangeRequest =
-  | { kind: 'install-profile' | 'remove-profile'; languageProfileId: string }
-  | { kind: 'verify' | 'remove-all' }
+  { kind: 'install-profile' | 'remove-profile'; languageProfileId: string } | { kind: 'remove-all' }
 export const CHANGE = { ok: 200, accepted: 202, path: '/v1/changes', deadlineMs: 10_000 } as const
 const MAX_CHANGE_WAIT_MS = 30_000
 export const isChangeWait = (ms: number) =>
@@ -30,13 +29,7 @@ export const matchChangeError = (code: unknown, status: number | undefined, put:
   if (code === 'change-not-found' ? !put : put || !(code in CHANGE_ERRORS)) return { code, status }
 }
 export const CHANGE_STATES = ['running', 'finished', 'failed', 'stopped'] as const
-export const CHANGE_STEPS = [
-  'downloading',
-  'verifying-isolation',
-  'control-runs',
-  'waiting-for-runs',
-  'removing',
-] as const
+export const CHANGE_STEPS = ['downloading', 'control-runs', 'waiting-for-runs', 'removing'] as const
 const READINESS_CONTROLS = [
   'correct',
   'wrong',
@@ -50,7 +43,6 @@ const DOWNLOAD_FAILURES = ['docker-unavailable', 'pinned-digest-not-found', 'no-
 export type DownloadFailureReason = (typeof DOWNLOAD_FAILURES)[number]
 const NAMED_FAILURE_REASONS = [
   ...DOWNLOAD_FAILURES,
-  ...ISOLATION_LIMITS.map((limit) => `isolation:${limit}` as const),
   ...READINESS_CONTROLS.map((control) => `control:${control}` as const),
 ]
 export const safeChangeFailureReason = (reason: unknown) =>

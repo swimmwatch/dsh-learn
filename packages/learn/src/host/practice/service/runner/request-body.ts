@@ -16,7 +16,7 @@ function changeBody(value: unknown): RunnerChangeRequest | undefined {
   if (typeof value !== 'object' || value === null || !('kind' in value)) return
   const { kind } = value
   const keys = Object.keys(value).length
-  if (keys === 1) return kind === 'verify' || kind === 'remove-all' ? { kind } : undefined
+  if (keys === 1) return kind === 'remove-all' ? { kind } : undefined
   if (keys === 2 && 'languageProfileId' in value) return profileBody(kind, value.languageProfileId)
 }
 function profileBody(kind: unknown, id: unknown): RunnerChangeRequest | undefined {

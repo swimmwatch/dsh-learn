@@ -9,19 +9,7 @@ export type ObjectRef = Readonly<{
   runId?: string
 }>
 export type OwnedObject = ObjectRef & Readonly<{ installationId: string }>
-export type DockerExposure = Readonly<{
-  mountsIsolated?: boolean
-  devicesIsolated?: boolean
-  namespacesIsolated?: boolean
-  // Verified effective private IPC, not merely a requested mode or a local mount.
-  ipcNamespaceIsolated?: boolean
-}>
-export type InventoryObject = ObjectRef &
-  Readonly<{
-    installationId?: string | undefined
-    // Effective observations for this exact object only, never requested settings.
-    dockerExposure?: DockerExposure
-  }>
+export type InventoryObject = ObjectRef & Readonly<{ installationId?: string | undefined }>
 
 export const matchesOwnership = (
   expected: OwnedObject,
@@ -42,7 +30,7 @@ export type StopReceipt = Readonly<{
   oomKilled?: boolean
 }>
 type StopEvidence = StopReceipt | Readonly<{ ordinaryStop: OwnedObject }>
-export const confirmsSignalStop = (expected: OwnedObject, receipt?: StopReceipt) =>
+const confirmsSignalStop = (expected: OwnedObject, receipt?: StopReceipt) =>
   receipt?.termination === 'signal' &&
   receipt.oomKilled === false &&
   matchesOwnership(expected, receipt.container)

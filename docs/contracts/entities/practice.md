@@ -1429,7 +1429,7 @@ interface PracticeChoiceRecord {
 
 ### ExecutionEnvironmentRecord
 
-Последняя проверенная готовность среды. Перед запуском проверяется заново, MOD-12.
+Последняя проверенная готовность среды. Перед запуском проверяется заново, MOD-12. Допуск выпуска по LIMIT-18 от этой записи не зависит.
 
 ```ts
 interface ExecutionEnvironmentRecord {
@@ -1438,7 +1438,6 @@ interface ExecutionEnvironmentRecord {
   pendingChange: EnvironmentChange | null
   completedParts: string[]
   serverVersion: string | null
-  limitsVerifiedAt: Timestamp | null
   checkedAt: Timestamp
 }
 ```
@@ -1450,7 +1449,6 @@ interface ExecutionEnvironmentRecord {
 | `pendingChange` | `EnvironmentChange \| null` | да или `null` | хранится | меняется | агент | Незавершённая установка, обновление или удаление |
 | `completedParts` | `string[]` | да | хранится | меняется | агент | Что уже поставлено, ENV-12 |
 | `serverVersion` | `string \| null` | да или `null` | хранится | меняется | только сервер | Версия сервера выполнения |
-| `limitsVerifiedAt` | `Timestamp \| null` | да или `null` | хранится | меняется | агент | Когда на этом компьютере подтверждены ограничения окружения, LIMIT-15. `null` — среда не готова |
 | `checkedAt` | `Timestamp` | да | хранится | меняется | агент | Последняя проверка |
 
 ### EnvironmentChange

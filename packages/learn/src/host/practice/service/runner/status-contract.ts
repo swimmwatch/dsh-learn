@@ -4,28 +4,11 @@ export interface RunnerStatus {
   apiVersion: number
   serverVersion: string
   docker: { available: boolean; engineVersion: string | null; reason: string | null }
-  isolation: { limit: (typeof ISOLATION_LIMITS)[number]; passed: boolean; detail: string | null }[]
-  isolationVerifiedAt: string | null
   profiles: RunnerProfile[]
   activeRuns: number
   changeId: string | null
 }
 
-export const ISOLATION_LIMITS = [
-  'network',
-  'user',
-  'privileges',
-  'filesystem',
-  'docker-access',
-  'time',
-  'memory',
-  'cpu',
-  'processes',
-  'disk',
-  'files',
-  'output',
-  'report',
-] as const
 export const PROFILE_STATES = ['ready', 'error', 'removing'] as const
 
 export interface RunnerProfile {

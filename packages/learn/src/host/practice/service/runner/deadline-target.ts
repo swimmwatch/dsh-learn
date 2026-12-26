@@ -13,8 +13,6 @@ export const reportCommand = (
 ) => [timeRunId === undefined ? 'check' : controlPurpose(timeRunId), ...runner, exerciseSlug]
 const controlCommands = PROFILES.map(({ command }) => JSON.stringify([...command, 'probe']))
 const array = (value: unknown): value is readonly unknown[] => Array.isArray(value)
-const isFixedProof = (program: string, command: readonly unknown[], runId: string) =>
-  command.length === 1 && command[0] === runId && /^sleep [1-9]\d*$/u.test(program)
 const isFixedControl = (program: string, command: readonly unknown[]) =>
   program === CHECK_COMMAND && controlCommands.includes(JSON.stringify(command))
 export const fixedDeadlineFixture = (value: unknown, runId: string) => {
@@ -23,7 +21,6 @@ export const fixedDeadlineFixture = (value: unknown, runId: string) => {
   if (path !== '/bin/sh' || !array(args)) return
   const [flag, program, purpose, ...command] = args
   if (flag !== '-c' || typeof program !== 'string') return
-  // Only the fixed benign proof and the built-in ordinary time control can earn a receipt.
-  if (purpose === 'proof' && isFixedProof(program, command, runId)) return { finishedAt }
+  // Only the built-in ordinary time control can earn a fixed deadline receipt.
   if (purpose === controlPurpose(runId) && isFixedControl(program, command)) return { finishedAt }
 }

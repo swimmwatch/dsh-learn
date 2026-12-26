@@ -22,7 +22,7 @@ const NOT_FOUND = 404
 const CONFLICT = 409
 const INSUFFICIENT_STORAGE = 507
 const install = { kind: 'install-profile', languageProfileId: profile } as const
-const verify = { kind: 'verify' } as const
+const removeAll = { kind: 'remove-all' } as const
 async function connect(home: string, run: Parameters<typeof coordinateChanges>[2]) {
   const token = Buffer.alloc(32, 3).toString('base64url')
   const admit = ({ kind }: { kind: string }) => (kind === 'remove-profile' ? 'no-space' : undefined)
@@ -68,7 +68,7 @@ test('admits one change and observes completion over native IPC', async () => {
   expect(accepted.body.request).toEqual(install)
   expect(accepted.body.reason).toBeNull()
   expect((await client.getStatus(...args)).changeId).toBe(id)
-  expect(await client.putChange(...args, id, verify)).toEqual({ ...accepted, status: OK })
+  expect(await client.putChange(...args, id, removeAll)).toEqual({ ...accepted, status: OK })
   expect(await client.putChange(...args, id, unknown)).toEqual({ ...accepted, status: OK })
   expect(await client.putChange(...args, other, install)).toMatchObject(
     error(CONFLICT, 'change-in-progress'),
@@ -102,7 +102,7 @@ test('admits one change and observes completion over native IPC', async () => {
   )
 })
 
-test.each(['isolation:network', 'control:time-limit'] as const)(
+test.each(['pinned-digest-not-found', 'control:time-limit'] as const)(
   'reports %s after installation fails over native IPC',
   async (reason) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
@@ -125,24 +125,24 @@ test.each(['isolation:network', 'control:time-limit'] as const)(
 )
 
 test.each([
-  ['verify', 'stopped', null],
-  ['remove-all', 'running', 'removing'],
-] as const)('stops or preserves %s as %s', async (kind, state, step) => {
+  [install, 'stopped', null],
+  [removeAll, 'running', 'removing'],
+] as const)('stops or preserves %j as %s', async (request, state, step) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pending = Promise.withResolvers<undefined>()
   await using runner = await connect(home.path, (_, signal, report) => {
-    if (kind === 'remove-all') report('removing', [])
+    if (request.kind === 'remove-all') report('removing', [])
     signal.addEventListener('abort', () => {
       pending.resolve(undefined)
     })
     return pending.promise
   })
   const { args } = runner
-  await client.putChange(...args, id, { kind })
+  await client.putChange(...args, id, request)
   const stopped = await client.stopChange(...args, id)
   expect(stopped).toMatchObject({ status: OK, body: { state, step, reason: null } })
   expect(await client.stopChange(...args, id)).toEqual(stopped)
-  if (kind === 'remove-all') {
+  if (request.kind === 'remove-all') {
     pending.reject(new Error('/private/path fake file content'))
     const failed = await client.getChange(...args, id, 100)
     expect(failed).toMatchObject({ body: { state: 'failed', reason: 'Runner operation failed' } })

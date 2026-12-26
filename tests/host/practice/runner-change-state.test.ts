@@ -22,7 +22,7 @@ vi.mock('node:fs/promises', async (original) => {
 const tempHome = () => mkdtempDisposable(join(tmpdir(), 'runner-state-'))
 const file = (home: string) => join(home, 'change-state.json')
 const open = (home: string) => runnerChangeState(home, 'installation-a')
-const empty = { changes: [], profiles: [], proof: null }
+const empty = { changes: [], profiles: [] }
 const envelope = { version: 1, installationId: 'installation-a', ...empty }
 const anotherId = '00000000-0000-0000-0000-000000000001'
 const running = {
@@ -53,17 +53,8 @@ const profile = {
     timeMs: 15_000,
   },
 }
-const limits =
-  'network user privileges filesystem docker-access time memory cpu processes disk files output report'
-const proof = {
-  engineVersion: '29.1.3',
-  serverVersion: 'test',
-  verifiedAt,
-  checks: limits.split(' ').map((limit) => ({ limit, passed: true })),
-}
 const changes = (...values: unknown[]) => ({ ...envelope, changes: values })
 const profiles = (...values: unknown[]) => ({ ...envelope, profiles: values })
-const withProof = (value: unknown) => ({ ...envelope, proof: value })
 const withLimit = (cpus: unknown) => profiles({ ...profile, limits: { ...profile.limits, cpus } })
 const failure = { state: 'failed', step: null, reason: 'Runner operation failed' }
 const error = { state: 'error', reason: 'control:wrong', verifiedAt: null }
@@ -79,7 +70,7 @@ test('creates only a confirmed reopenable record for this installation', async (
   await expect(foreign.write(empty)).resolves.toBe('unconfirmed')
 })
 
-test('preserves interrupted and completed changes, completed profiles and Engine proof', async () => {
+test('preserves interrupted and completed changes and completed profiles', async () => {
   await using home = await tempHome()
   const completed = { ...running, ...failure, changeId: anotherId }
   const failed = {
@@ -94,7 +85,7 @@ test('preserves interrupted and completed changes, completed profiles and Engine
       timeMs: 20_000,
     },
   }
-  const state = { changes: [running, completed], profiles: [profile, failed], proof }
+  const state = { changes: [running, completed], profiles: [profile, failed] }
   await writeFile(file(home.path), JSON.stringify({ ...envelope, ...state }))
   const storage = open(home.path)
   const read = await storage.read()
@@ -113,6 +104,9 @@ test.each([
   changes({ ...running, changeId: 1 }),
   changes({ ...running, changeId: 'bogus' }),
   changes({ ...running, step: 5 }),
+  changes({ ...running, step: 'verifying-isolation' }),
+  changes({ ...running, request: { kind: 'verify' } }),
+  changes({ ...running, ...failure, reason: 'isolation:network' }),
   changes({ ...running, ...failure, reason: 'raw text' }),
   changes(running, running),
   changes(running, { ...running, changeId: anotherId }),
@@ -128,12 +122,8 @@ test.each([
   profiles({ ...profile, state: 'removing' }),
   profiles({ ...profile, ...error, reason: 'raw text' }),
   profiles({ ...profile, ...error, verifiedAt }),
-  withProof({}),
-  withProof({ ...proof, verifiedAt: 'bad' }),
-  withProof({ ...proof, checks: 1 }),
-  withProof({ ...proof, checks: [] }),
-  withProof({ ...proof, checks: [...proof.checks.slice(1), {}] }),
-  withProof({ ...proof, checks: [...proof.checks.slice(1), { limit: 'network', passed: false }] }),
+  { ...envelope, proof: null },
+  { ...envelope, firstProofFailure: { reason: 'isolation:network' } },
 ])('rejects invalid restart state %# without replacing it', async (value) => {
   await using home = await tempHome()
   const original = JSON.stringify(value)

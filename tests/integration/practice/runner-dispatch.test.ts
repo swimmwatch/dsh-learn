@@ -20,9 +20,9 @@ const UNAUTHORIZED = 401
 const CONTENT_TOO_LARGE = 413
 const reply = {
   changeId,
-  request: { kind: 'verify' },
+  request: { kind: 'install-profile', languageProfileId: 'python-3.13-r1' },
   state: 'running',
-  step: 'verifying-isolation',
+  step: 'downloading',
   controlRuns: [],
   reason: null,
 }
@@ -112,8 +112,9 @@ test('rejects malformed UTF-8, JSON and invalid change bodies without echoing in
       'null',
       '"verify"',
       '{}',
-      '{"kind":"verify","note":"fixture-only"}',
-      '{"kind":"verify","languageProfileId":"fixture-only"}',
+      '{"kind":"verify"}',
+      '{"kind":"remove-all","note":"fixture-only"}',
+      '{"kind":"remove-all","languageProfileId":"fixture-only"}',
       '{"kind":"install-profile"}',
       '{"kind":"remove-profile","languageProfileId":10}',
       '{"kind":"remove-profile","languageProfileId":""}',
@@ -129,7 +130,7 @@ test('rejects malformed UTF-8, JSON and invalid change bodies without echoing in
 test('accepts 16 MiB and rejects declared or streamed overflow before the end', async () => {
   await withRunner(async (socketPath, seen) => {
     const bytes = 16_777_216
-    const body = Buffer.from('{"kind":"verify"}'.padEnd(bytes))
+    const body = Buffer.from('{"kind":"remove-all"}'.padEnd(bytes))
     const put = { method: 'PUT', signal: AbortSignal.timeout(4_000) }
     expect((await call(socketPath, put, (req) => req.end(body))).status).toBe(ACCEPTED)
     const headers = { authorization, 'content-length': String(bytes + 1) }
