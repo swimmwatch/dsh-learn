@@ -86,7 +86,7 @@ test.each([
     reply(1, libraryPage)
     await vi.waitFor(() => {
       expect(library.getSnapshot()).toMatchObject({
-        result: { kind: 'ready', page: empty },
+        result: { kind: 'ready', page: { ...empty, unreadable: libraryPage.unreadable } },
         libraryEmpty,
       })
     })
@@ -208,6 +208,29 @@ test('does not coalesce an overlong decomposed submission with the valid compose
   expect(requests[1]?.signal.aborted).toBe(true)
 })
 
+// Failure changes library/window.ts: the view gets the effective original spelling, not a fold.
+test('exposes the trimmed submitted query only where search is active', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  showCopy()
+  library.setView('completed')
+  library.setSearch('  Ё и Cafe\u0301  ')
+  opened()
+  expect(requests[0]?.request).toEqual({
+    section: 'completed',
+    search: '  Ё и Cafe\u0301  ',
+    offset: 0,
+  })
+  expect(library.getSnapshot().effectiveQuery).toBe('Ё и Cafe\u0301')
+  library.setView('my-learning')
+  expect(requests[1]?.request).toEqual({ section: 'in-progress', offset: 0 })
+  expect(library.getSnapshot().effectiveQuery).toBe('')
+  library.setView('completed')
+  expect(library.getSnapshot().effectiveQuery).toBe('Ё и Cafe\u0301')
+  library.setSearch(' \t ')
+  expect(requests[3]?.request).toEqual({ section: 'completed', search: ' \t ', offset: 0 })
+  expect(library.getSnapshot().effectiveQuery).toBe('')
+})
+
 test('does not coalesce oversized raw whitespace with an omitted query', () => {
   const { library, requests, opened, showCopy } = fixture()
   const tooLarge = ' '.repeat(4 * 1024 * 1024)
@@ -307,6 +330,29 @@ test('a replaced empty section response cannot launch an unfiltered probe', asyn
   ])
 })
 
+// Failure changes library/window.ts: probe rejection must obey the classification revision.
+test.each([
+  { invalidated: false, kind: 'fatal', count: 2 },
+  { invalidated: true, kind: 'loading', count: 3 },
+])(
+  'a rejected empty-section probe only fails its current read (invalidated: $invalidated)',
+  async ({ invalidated, kind, count }) => {
+    const { library, requests, opened, reply, showCopy } = fixture()
+    showCopy()
+    opened()
+    reply(0)
+    await vi.waitFor(() => {
+      expect(requests[1]?.request).toEqual({ limit: 1 })
+    })
+    if (invalidated) library.onChange({ kind: 'invalidated' })
+    requests[1]?.reject(new Error('Probe invocation rejected'))
+    await vi.waitFor(() => {
+      expect(library.getSnapshot().result.kind).toBe(kind)
+      expect(requests).toHaveLength(count)
+    })
+  },
+)
+
 // Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
 test('a late reply cannot overwrite the latest page and a retry preserves its selection', async () => {
   const { library, requests, opened, reply, showCopy } = fixture()
@@ -331,8 +377,52 @@ test('a late reply cannot overwrite the latest page and a retry preserves its se
     expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
   })
   library.onChange({ kind: 'failed' })
+  expect(library.getSnapshot().result.kind).toBe('watch-failed')
   library.retry()
   expect(requests).toHaveLength(4)
+})
+
+// Failure changes library/window.ts: paging back to page 1 is not an initial read.
+test('returning to page one preserves page intent on failure and retry', async () => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('completed')
+  library.setSearch('algebra')
+  opened()
+  library.setOffset(5)
+  reply(1, { ...empty, total: 6, offset: 5 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result.kind).toBe('ready')
+  })
+
+  library.setOffset(0)
+  expect(library.getSnapshot()).toMatchObject({
+    result: { kind: 'loading' },
+    readIntent: { kind: 'page', page: 1 },
+  })
+  requests[2]?.reply({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      result: { kind: 'failed' },
+      readIntent: { kind: 'page', page: 1 },
+    })
+  })
+  library.retry()
+  expect(library.getSnapshot()).toMatchObject({
+    result: { kind: 'loading' },
+    readIntent: { kind: 'page', page: 1 },
+  })
+  expect(requests.slice(2).map(({ request }) => request)).toEqual([
+    { section: 'completed', search: 'algebra', offset: 0 },
+    { section: 'completed', search: 'algebra', offset: 0 },
+  ])
+
+  library.setView('all')
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'initial' })
+  library.setOffset(5)
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'page', page: 2 })
+  library.setSearch('geometry')
+  expect(library.getSnapshot().readIntent).toEqual({ kind: 'initial' })
 })
 
 // Failure changes library/api.ts or window.ts: rejection is not an ordinary, retryable RPC reply.

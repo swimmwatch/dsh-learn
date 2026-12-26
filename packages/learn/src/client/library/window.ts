@@ -1,5 +1,6 @@
 import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
+import { DEFAULT_COURSE_PAGE_SIZE } from '../../shared/course-page.ts'
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { LibraryRemote } from '../host-types.ts'
@@ -17,9 +18,13 @@ interface Selection {
   readonly courseId: string | null
 }
 
+type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
+
 type Snapshot = {
   readonly selection: Selection
-  readonly result: LoadResult | { readonly kind: 'loading' }
+  readonly result: LoadResult | { readonly kind: 'loading' } | { readonly kind: 'watch-failed' }
+  readonly effectiveQuery: string
+  readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
   readonly libraryEmpty: boolean
 }
@@ -30,6 +35,16 @@ function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
     ...(view === 'all' ? {} : { section: view === 'my-learning' ? 'in-progress' : view }),
     ...(view === 'my-learning' || search === '' ? {} : { search }),
   }
+}
+
+function displayQuery(request: ListCoursesRequest): string {
+  return request.search?.trim() ?? ''
+}
+
+function describeRead(kind: ReadIntent['kind'], offset: number): ReadIntent {
+  return kind === 'initial'
+    ? { kind }
+    : { kind, page: Math.floor(offset / DEFAULT_COURSE_PAGE_SIZE) + 1 }
 }
 
 function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boolean {
@@ -63,6 +78,8 @@ export class LibraryWindow {
   #snapshot: Snapshot = {
     selection: { view: INITIAL_VIEW, search: '', offset: 0, courseId: null },
     result: { kind: 'loading' },
+    effectiveQuery: '',
+    readIntent: { kind: 'initial' },
     loadingCopy: undefined,
     libraryEmpty: false,
   }
@@ -107,17 +124,17 @@ export class LibraryWindow {
 
   /** @param view - Library view intent. */
   setView(view: View): void {
-    if (view !== this.#snapshot.selection.view) this.#select({ view, offset: 0 })
+    if (view !== this.#snapshot.selection.view) this.#select({ view, offset: 0 }, 'view')
   }
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
-    if (search !== this.#snapshot.selection.search) this.#select({ search }, true)
+    if (search !== this.#snapshot.selection.search) this.#select({ search }, 'search')
   }
 
   /** @param offset - Requested page offset. */
   setOffset(offset: number): void {
-    this.#select({ offset })
+    this.#select({ offset }, 'page')
   }
 
   /** @param courseId - Selected course, independently of the active conversation. */
@@ -126,7 +143,7 @@ export class LibraryWindow {
   }
 
   retry(): void {
-    this.#invalidate()
+    if (this.#snapshot.result.kind === 'failed') this.#invalidate()
   }
 
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
@@ -139,7 +156,7 @@ export class LibraryWindow {
       case 'failed':
         this.#opened = false
         this.#cancelRead()
-        this.#publish({ result: { kind: 'failed', reason: 'unavailable' } })
+        this.#publish({ result: { kind: 'watch-failed' } })
         break
       case 'opened':
         this.#opened = true
@@ -176,19 +193,27 @@ export class LibraryWindow {
     if (this.#snapshot.loadingCopy !== loadingCopy) this.#publish({ loadingCopy })
   }
 
-  #select(patch: Partial<Selection>, resetOffsetOnChange = false): void {
+  #select(patch: Partial<Selection>, intent: 'view' | 'search' | 'page'): void {
     const current = this.#snapshot.selection
     const selection = { ...current, ...patch }
+    const request = listRequest(selection)
+    const effectiveQuery = displayQuery(request)
+    const { kind } = this.#snapshot.result
     if (
-      this.#snapshot.result.kind === 'fatal' ||
-      equalRequests(listRequest(current), listRequest(selection))
+      kind === 'fatal' ||
+      kind === 'watch-failed' ||
+      equalRequests(listRequest(current), request)
     ) {
-      this.#publish({ selection })
+      const readIntent =
+        intent === 'view' ? ({ kind: 'initial' } as const) : this.#snapshot.readIntent
+      this.#publish({ selection, effectiveQuery, readIntent })
       return
     }
     this.#cancelRead()
     this.#publish({
-      selection: resetOffsetOnChange ? { ...selection, offset: 0 } : selection,
+      selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
+      effectiveQuery,
+      readIntent: describeRead(intent === 'page' ? 'page' : 'initial', selection.offset),
       result: { kind: 'loading' },
     })
     this.#invalidate()
@@ -240,7 +265,7 @@ export class LibraryWindow {
       this.#finish(pending, result)
       return
     }
-    const emptyWithoutSearch = isEmpty(result.page) && !request.search?.trim()
+    const emptyWithoutSearch = isEmpty(result.page) && displayQuery(request) === ''
     if (emptyWithoutSearch && request.section !== undefined) {
       if (this.#pending !== pending || pending.revision !== this.#revision) {
         this.#finish(pending, result)
@@ -255,18 +280,23 @@ export class LibraryWindow {
 
   async #classifySection(pending: PendingRead, page: CourseListPage): Promise<void> {
     const probe = await loadCourseList(this.#read, { limit: 1 }, pending.abort.signal)
-    if (probe.kind === 'ready') this.#finish(pending, { kind: 'ready', page }, isEmpty(probe.page))
-    else this.#finish(pending, probe)
+    // The classification belongs to that section snapshot, even if its invocation rejects.
+    if (pending.revision !== this.#revision) this.#finish(pending, undefined)
+    else if (probe.kind === 'ready') {
+      const sectionPage = { ...page, unreadable: probe.page.unreadable }
+      this.#finish(pending, { kind: 'ready', page: sectionPage }, isEmpty(probe.page))
+    } else this.#finish(pending, probe)
   }
 
-  #finish(pending: PendingRead, result: LoadResult, libraryEmpty = false): void {
+  #finish(pending: PendingRead, result: LoadResult | undefined, libraryEmpty = false): void {
     if (this.#pending !== pending) return
     this.#pending = undefined
-    if (result.kind === 'fatal' || pending.revision === this.#revision) {
-      const selection = this.#snapshot.selection
+    if (result && (result.kind === 'fatal' || pending.revision === this.#revision)) {
+      const { selection, readIntent } = this.#snapshot
+      const offset = result.kind === 'ready' ? result.page.offset : selection.offset
       this.#publish({
-        selection:
-          result.kind === 'ready' ? { ...selection, offset: result.page.offset } : selection,
+        selection: { ...selection, offset },
+        readIntent: describeRead(readIntent.kind, offset),
         result,
         libraryEmpty,
       })

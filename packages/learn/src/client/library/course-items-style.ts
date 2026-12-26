@@ -106,6 +106,15 @@ export const courseItemStyles = `
   font-size: 14px;
   line-height: 1.5;
 }
+.dsh-learn-course-row:not(.dsh-learn-course-row--compact) > .dsh-learn-course-facts {
+  display: grid;
+  justify-items: start;
+  row-gap: 8px;
+}
+.dsh-learn-course-row:not(.dsh-learn-course-row--compact)
+  > :is(.dsh-learn-course-facts, .dsh-learn-course-note, .dsh-learn-course-progress) {
+  margin-inline: 12px;
+}
 .dsh-learn-course-note {
   margin: 0;
   color: var(--dsw-alias-label-secondary);

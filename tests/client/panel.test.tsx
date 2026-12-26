@@ -1,5 +1,5 @@
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type { ClientContext, ListReply } from '../../packages/learn/src/client/host-types.ts'
@@ -21,7 +21,9 @@ afterEach(cleanup)
 type Dicts = Record<string, Record<string, string>>
 type Remote = ClientContext['remote']
 
-function standInRemote(reply: ListReply | Promise<ListReply>) {
+type ListResponse = ListReply | Promise<ListReply>
+
+function standInRemote(reply: ListResponse | (() => ListResponse)) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
@@ -60,7 +62,7 @@ function standInRemote(reply: ListReply | Promise<ListReply>) {
     listCourses: (request: ListCoursesRequest) => {
       calls.push('list')
       requests.push(request)
-      return Promise.resolve(reply)
+      return Promise.resolve(typeof reply === 'function' ? reply() : reply)
     },
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
@@ -106,7 +108,7 @@ const normalPage: CourseListPage = {
 async function mountPlugin(
   applyClient: typeof apply,
   language: string,
-  reply: ListReply | Promise<ListReply> = { ok: true, value: normalPage },
+  reply: ListResponse | (() => ListResponse) = { ok: true, value: normalPage },
 ) {
   const standIn = standInRemote(reply)
   const dictionaries = new Map<string, Dicts>()
@@ -193,7 +195,7 @@ test('the built Client mounts one generated contribution and reads the visible t
   menu.focus()
   const loading = screen.getByRole('status')
   expect(loading.textContent.trim()).toBe('Loading courses…')
-  expect(loading.querySelector('[data-state=ongoing]')).not.toBeNull()
+  expect(loading.querySelector('[aria-hidden="true"]')?.childElementCount).toBe(3)
   expect(mounted.requests).toEqual([])
   await act(() => {
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
@@ -269,10 +271,18 @@ test('one visible copy shows loading and another takes over without duplicating 
   }
 })
 
-// Failure changes library/api.ts or panel.tsx: the visible result must not carry operator diagnostics.
-test('a failed list renders only the localized outcome, never the Remote diagnostic', async () => {
+// Failure changes library/window.ts or panel.tsx: Retry must issue the same list read.
+test('Retry of a failed list reads the same request and never shows the Remote diagnostic', async () => {
   const error = { code: 'dsh-learn/storage-unavailable', message: 'Operator read failure' }
-  const mounted = await mountPlugin(apply, 'ru', { ok: false, error })
+  const replies: ListReply[] = [
+    { ok: false, error },
+    { ok: true, value: normalPage },
+  ]
+  const mounted = await mountPlugin(apply, 'ru', () => {
+    const reply = replies.shift()
+    if (!reply) throw new Error('Unexpected list read')
+    return reply
+  })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   await act(() => {
@@ -280,9 +290,67 @@ test('a failed list renders only the localized outcome, never the Remote diagnos
     return Promise.resolve()
   })
   expect(screen.getByRole('alert').textContent).toContain('Не удалось загрузить курсы.')
-  expect(screen.getByRole('button', { name: 'Повторить загрузку' })).toBeDefined()
   expect(screen.queryByText(error.message)).toBeNull()
   expect(screen.queryByRole('list')).toBeNull()
+  await act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку' }))
+    return Promise.resolve()
+  })
+  expect(mounted.requests).toEqual([
+    { section: 'in-progress', offset: 0 },
+    { section: 'in-progress', offset: 0 },
+  ])
+  expect(screen.getByText('Concurrency in Python')).toBeDefined()
+  unmount()
+  await mounted.dispose()
+})
+
+// Failure changes library/window.ts or list-state.tsx: a terminal watch cannot retry a list.
+test('a terminal watch failure reports unavailability without a Retry control', async () => {
+  const mounted = await mountPlugin(apply, 'ru')
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'not-an-opening', cursor: { epoch: 'one', sequence: 0 } })
+    return Promise.resolve()
+  })
+  expect(screen.getByRole('alert').textContent).toContain('Не удалось загрузить курсы.')
+  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(mounted.requests).toEqual([])
+  unmount()
+  await mounted.dispose()
+})
+
+// Failure changes library/window.ts or panel.tsx: the probe supplies summaries, not matching rows.
+test('an empty section shows the unreadable summary found by the unfiltered probe', async () => {
+  const replies: ListReply[] = [
+    { ok: true, value: { ...normalPage, items: [], total: 0 } },
+    {
+      ok: true,
+      value: {
+        ...normalPage,
+        limit: 1,
+        unreadable: [{ courseId: 'damaged', title: 'Geometry', problem: 'damaged' }],
+      },
+    },
+  ]
+  const mounted = await mountPlugin(apply, 'ru', () => {
+    const reply = replies.shift()
+    if (!reply) throw new Error('Unexpected list read')
+    return reply
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  expect(mounted.requests).toEqual([{ section: 'in-progress', offset: 0 }, { limit: 1 }])
+  expect(screen.getByText('Geometry')).toBeDefined()
+  expect(screen.getByText('Курс не читается')).toBeDefined()
+  expect(screen.queryByText('Concurrency in Python')).toBeNull()
+  expect(screen.queryByText('Курсов пока нет')).toBeNull()
   unmount()
   await mounted.dispose()
 })

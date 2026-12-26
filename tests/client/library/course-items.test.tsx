@@ -44,7 +44,7 @@ const course: Item = {
   createdAt: '2026-01-02T00:00:00Z',
 }
 
-// course-items.tsx and course-items-copy.ts change if the visible facts or action guard fail.
+// course-items.tsx, course-items-style.ts and copy own the visible facts and action guard.
 test('formal passing follows the supplied result independently of materials and points', () => {
   const passed: Item = {
     ...course,
@@ -54,9 +54,12 @@ test('formal passing follows the supplied result independently of materials and 
   const { rerender } = render(<CourseItems items={[passed]} unreadable={[]} t={t('ru')} />)
   const row = () => within(screen.getByRole('listitem'))
   expect(row().getByText('Синтаксис')).toBeDefined()
-  expect(row().getByText('Материалы: 40%')).toBeDefined()
+  const materials = row().getByText('Материалы: 40%')
   expect(row().getByText('Баллы: 18 из 30')).toBeDefined()
   expect(row().getByText('Формально пройден')).toBeDefined()
+  const facts = materials.parentElement
+  if (!facts) throw new Error('Missing course facts')
+  expect(getComputedStyle(facts).display).toBe('grid')
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()

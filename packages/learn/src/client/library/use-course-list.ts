@@ -11,14 +11,9 @@ import type { LibraryWindow } from './window.ts'
 export function useCourseList(library: LibraryWindow, visible: boolean) {
   const [copy] = useState<object>(() => ({}))
   useEffect(() => (visible ? library.attachCopy(copy) : undefined), [copy, library, visible])
-  const { result, selection, libraryEmpty, loadingCopy } = useSyncExternalStore(
-    library.subscribe,
-    library.getSnapshot,
-  )
+  const { loadingCopy, ...snapshot } = useSyncExternalStore(library.subscribe, library.getSnapshot)
   return {
-    result,
-    selection,
-    libraryEmpty,
-    showLoading: visible && loadingCopy === copy && result.kind === 'loading',
+    ...snapshot,
+    showLoading: visible && loadingCopy === copy && snapshot.result.kind === 'loading',
   }
 }

@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-import { DEFAULT_COURSE_PAGE_SIZE } from '../shared/course-page.ts'
 import type { LocaleService, Translate } from './host-types.ts'
 import { CourseItems } from './library/course-items.tsx'
 import { LibraryListState } from './library/list-state.tsx'
@@ -36,17 +35,19 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
-    const { result, selection, showLoading, libraryEmpty } = useCourseList(library, visible)
-    const requestedPage = Math.floor(selection.offset / DEFAULT_COURSE_PAGE_SIZE) + 1
+    const { result, readIntent, effectiveQuery, showLoading, libraryEmpty } = useCourseList(
+      library,
+      visible,
+    )
     return (
       <section style={panelStyle} data-dsh-learn-panel="">
         <h2 style={headingStyle}>{t('libraryTitle')}</h2>
         <div data-dsh-learn-list={result.kind}>
           <LibraryListState
             t={t}
-            selection={selection}
+            effectiveQuery={effectiveQuery}
             result={result}
-            requestedPage={requestedPage}
+            readIntent={readIntent}
             showLoading={showLoading}
             libraryEmpty={libraryEmpty}
             onRetry={() => {
