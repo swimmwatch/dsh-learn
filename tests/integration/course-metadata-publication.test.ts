@@ -160,6 +160,14 @@ test('refuses a higher interrupted change across a number gap until numbered rec
       expect(notices).toEqual([])
       await changes.delete(`${courseId}/03`)
 
+      const plans = store.table('plan_versions')
+      const malformedPlanKey = `${courseId}/01`
+      await plans.put(malformedPlanKey, { v: 1, owner: courseId, data: null })
+      await expect(recoverCourseChanges(store, generation, courseId)).resolves.toBe(false)
+      expect(changes.get(`${courseId}/3`)).toEqual(interrupted)
+      expect(store.table('courses').get(courseId)).toEqual(before)
+      await plans.delete(malformedPlanKey)
+
       await expect(recoverCourseChanges(store, generation, courseId)).resolves.toBe(true)
       await expect(service.rename(rename)).resolves.toEqual({ kind: 'confirmed', changeNumber: 2 })
       expect(notices).toEqual([2])
