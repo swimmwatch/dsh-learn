@@ -1,7 +1,9 @@
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useSyncExternalStore } from 'react'
 
+import { DEFAULT_COURSE_PAGE_SIZE } from '../shared/course-page.ts'
 import type { LocaleService, Translate } from './host-types.ts'
+import { CourseItems } from './library/course-items.tsx'
+import { LibraryListState } from './library/list-state.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import type { LibraryWindow } from './library/window.ts'
 
@@ -21,12 +23,6 @@ const headingStyle = {
   color: 'var(--dsw-alias-label-primary)',
 } as const
 
-const bodyStyle = {
-  margin: 0,
-  fontSize: '13px',
-  color: 'var(--dsw-alias-label-secondary)',
-} as const
-
 /**
  * Build the tab component bound to the locale and window state.
  * @param locale - Client locale service.
@@ -40,33 +36,32 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
-    const { result, showLoading } = useCourseList(library, visible)
-    const errorKey =
-      result.kind === 'fatal'
-        ? 'libraryFatal'
-        : result.kind === 'failed'
-          ? 'libraryUnavailable'
-          : null
+    const { result, selection, showLoading, libraryEmpty } = useCourseList(library, visible)
+    const requestedPage = Math.floor(selection.offset / DEFAULT_COURSE_PAGE_SIZE) + 1
     return (
       <section style={panelStyle} data-dsh-learn-panel="">
         <h2 style={headingStyle}>{t('libraryTitle')}</h2>
-        {showLoading && (
-          <p role="status" style={bodyStyle}>
-            <StateDot state="ongoing" /> {t('libraryLoading')}
-          </p>
-        )}
-        {errorKey && (
-          <p role="alert" style={bodyStyle}>
-            {t(errorKey)}
-          </p>
-        )}
-        {result.kind === 'ready' && (
-          <ul>
-            {result.page.items.map((item) => (
-              <li key={item.courseId}>{item.title}</li>
-            ))}
-          </ul>
-        )}
+        <div data-dsh-learn-list={result.kind}>
+          <LibraryListState
+            t={t}
+            selection={selection}
+            result={result}
+            requestedPage={requestedPage}
+            showLoading={showLoading}
+            libraryEmpty={libraryEmpty}
+            onRetry={() => library.retry()}
+            onClearSearch={() => library.setSearch('')}
+          >
+            {result.kind === 'ready' && (
+              <CourseItems
+                t={t}
+                items={result.page.items}
+                unreadable={result.page.unreadable}
+                recentItems={selection.view === 'my-learning' ? [] : undefined}
+              />
+            )}
+          </LibraryListState>
+        </div>
       </section>
     )
   }

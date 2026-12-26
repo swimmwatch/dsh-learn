@@ -207,8 +207,8 @@ test('renders the ready DSH Learn library in light and dark', async ({ page }, i
     await test.step(`Check ${scheme} text, theme and accessibility`, async () => {
       await page.emulateMedia({ colorScheme: scheme })
       await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
-      // The ready view renders this list even when the ordinary stand has no courses.
-      await expect(panel.getByRole('list')).toBeAttached()
+      // A loaded empty state is also ready; it does not need an empty list element.
+      await expect(panel.locator('[data-dsh-learn-list="ready"]')).toBeAttached()
       const colors = () => panel.evaluate((element) => getComputedStyle(element).backgroundColor)
       if (light !== undefined) await expect.poll(colors).not.toBe(light)
       else light = await colors()
