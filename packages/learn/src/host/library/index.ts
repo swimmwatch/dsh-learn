@@ -1,9 +1,4 @@
-export {
-  type CourseListFacts,
-  type CourseListRead,
-  projectCourseListItem,
-  sectionFor,
-} from './model.ts'
+export { type CourseListFacts, projectCourseListItem, sectionFor } from './model.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
