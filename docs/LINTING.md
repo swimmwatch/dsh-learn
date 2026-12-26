@@ -53,6 +53,8 @@ Review [expression readability](../AGENTS.md#expression-readability) separately 
 
 The logical-operand rule targets only `&&` and `||`, including in initializers and returns. Its diagnostic covers nested call or constructor work and member or indexed lookups chained from a call result or computed lookup. Negation and optional chaining do not hide those shapes. A standalone guard without either operator is out of scope. Within an operand, plain dotted access, a single call or a single terminal lookup is not enough for a finding. Builder names confer no exception. The enclosing operand does not include work inside a deferred callback body; compound expressions inside that body are checked on their own.
 
+For directly invoked async literals with a possible suspension, the rule checks only the straight-line prefix it can recognize syntactically, including work in a direct `await` operand. It stops before the continuation and does not infer reachability across branching statements, loops, nested blocks or complex expressions that contain `await`. It treats `for await` and `await using` as boundaries. For class literals, setup such as heritage, computed names and static initialization can count when the class is created; constructor bodies and instance initializers count only when `new` directly constructs the literal. The rule does not resolve constructor names, inheritance or calls into callbacks.
+
 The rule has no automatic rewrite or length limit. Ordinary `pnpm run lint` reports violations as errors in maintained TypeScript, TSX and JavaScript in Host, Client and shared code, tests and scripts, with existing exclusions intact.
 
 ## Project adaptations

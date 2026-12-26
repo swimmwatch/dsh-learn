@@ -52,8 +52,24 @@ test.each([
   'ready || !((function () { return accepts(read()) }) as () => boolean)?.()',
   'ready && new (function () { accepts(read()) })()',
   'ready && (async () => accepts(read()))()',
+  'ready && (async () => { await accepts(read()) })()',
+  'ready && (async () => { accepts(read()); await pending })()',
+  'ready && (async () => { const entry = await accepts(read()); return entry })()',
   'ready && (function* (entry = accepts(read())) { yield entry })()',
 ])('reports work in the immediately invoked function in %s', async (code) => {
+  const findings = await readabilityFindings('packages/learn/src/host/readability.ts', code)
+  assert.deepEqual(
+    findings.map(({ line, column }) => [line, column]),
+    [[1, 10]],
+  )
+})
+
+test.each([
+  'ready && new class { constructor() { accepts(read()) } }()',
+  'ready && new class { value = accepts(read()) }()',
+  'ready && register(class { static value = accepts(read()) })',
+  'ready && register(class { [read()]() {} })',
+])('reports immediate work for a class literal in %s', async (code) => {
   const findings = await readabilityFindings('packages/learn/src/host/readability.ts', code)
   assert.deepEqual(
     findings.map(({ line, column }) => [line, column]),
@@ -106,8 +122,12 @@ test.each([
   'ready && (() => () => accepts(read()))()',
   'ready && (function* () { yield accepts(read()) })()',
   'ready && (async () => { await pending; return accepts(read()) })()',
+  'ready && (async () => { await accepts(await pending) })()',
+  'ready && (async () => { if (paused) await pending; accepts(read()) })()',
   'ready && (async () => { for await (const entry of pending) accepts(read(entry)) })()',
   'ready && (async () => { { await using resource = open() } return accepts(read()) })()',
+  'ready && register(class { value = accepts(read()) })',
+  'ready && register(class { constructor() { accepts(read()) } })',
   'cached ?? accepts(read())',
 ])('allows the readable guard %s', async (code) => {
   assert.deepEqual(await readabilityFindings('packages/learn/src/host/readability.ts', code), [])
