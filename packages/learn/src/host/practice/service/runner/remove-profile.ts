@@ -1,5 +1,6 @@
 import type { RunnerChangeRequest } from './change-contract.ts'
 import type { reportRemoval } from './change-observation.ts'
+import { trackCheckProfiles } from './check-profile-scope.ts'
 import { checkRunner } from './check-run.ts'
 import type { runDockerCheckCommand } from './docker-check-adapter.ts'
 import { dockerCheckCleanup } from './docker-check-cleanup.ts'
@@ -19,8 +20,9 @@ export const ownedCheckScope = (
   launch: NonNullable<Parameters<typeof dockerCheckStart>[1]>,
   recovery: RunnerRecovery,
 ) => {
-  const cleanup = dockerCheckCleanup(installationId, command)
-  const create = dockerCheckCreate(installationId, command, recovery?.create)
+  const scope = trackCheckProfiles(dockerCheckCleanup(installationId, command), recovery?.create)
+  const cleanup = scope.inventory
+  const create = dockerCheckCreate(installationId, command, scope.invoke)
   const startCheck = dockerCheckStart(command, launch)
   const runner = checkRunner({ ...cleanup, create, startCheck }, installationId)
   const reconcile = async () => {
@@ -47,18 +49,17 @@ export const ownedCheckScope = (
       if (create.blocked()) throw new Error('Unresolved Docker create')
       const observed = await discoverDockerChecks(installationId, command)
       if (observed.kind !== 'known') throw new Error('Unconfirmed Docker check inventory')
-      if (request.kind === 'remove-all') {
-        const result = await recoverInterruptedCheck(cleanup, installationId, observed.containers)
-        if (result.failures.length) throw new Error('Unconfirmed Docker check cleanup')
-      } else if (observed.containers.length) {
-        // Existing check labels do not establish profile association. Keep both objects and facts.
-        throw new Error('Unconfirmed Docker check profile association')
-      }
+      const owned =
+        request.kind === 'remove-all'
+          ? observed.containers
+          : scope.forProfile(observed.containers, request.languageProfileId)
+      const result = await recoverInterruptedCheck(cleanup, installationId, owned)
+      if (result.failures.length) throw new Error('Unconfirmed Docker check cleanup')
       await report.confirmRemoval(keep)
       profiles.clear()
       for (const profile of keep) profiles.set(profile.languageProfileId, profile)
     })
     if (!inactive) throw new Error('Unconfirmed check inactivity')
   }
-  return { runner: Object.assign(runner, { remove }), reconcile }
+  return { runner: Object.assign(runner, { remove, select: scope.select }), reconcile }
 }

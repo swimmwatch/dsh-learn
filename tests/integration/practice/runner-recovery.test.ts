@@ -303,6 +303,92 @@ test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
   },
 )
 
+test('retries exact selected residual cleanup without touching another profile', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const other = { ...installedPython, languageProfileId: 'typescript-r1' }
+  await seed(home.path, { profiles: [installedPython, other], proof: storedProof })
+  const checks = new Map<
+    string,
+    { id: string; installationId: string; runId: string; status: string }
+  >()
+  const mutations: string[] = []
+  let removeFails = true
+  const listing = (args: string[], last: string) => {
+    if (last.startsWith('id=')) return checks.has(last.slice(3)) ? last.slice(3) : ''
+    if (args.includes('--quiet')) return ''
+    return [...checks.values()].map((row) => `${JSON.stringify(row)}\n`).join('')
+  }
+  const docker: NonNullable<Parameters<typeof startProfileRunnerServer>[3]> = {
+    async command(args) {
+      const last = args.at(-1) ?? ''
+      if (args[0] === 'info') return emptyDocker(args)
+      if (args[0] === 'create') {
+        const runId =
+          args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
+        const id = (checks.size ? 'b' : 'a').repeat(64)
+        checks.set(id, { id, installationId: 'owner', runId, status: 'created' })
+        return id
+      }
+      if (args[1] === 'ls') return listing(args, last)
+      if (args[1] === 'inspect') {
+        return JSON.stringify({
+          ...checks.get(last),
+          running: false,
+          oomKilled: false,
+          exitCode: 0,
+        })
+      }
+      expect(args.slice(0, 2)).toEqual(['container', 'rm'])
+      mutations.push(last)
+      if (removeFails) throw new Error('Unconfirmed removal')
+      checks.delete(last)
+      return ''
+    },
+    launch(args) {
+      const process = child()
+      const row = checks.get(args.at(-1) ?? '')
+      if (row) row.status = 'exited'
+      queueMicrotask(() => {
+        process.stdout.end()
+        process.stderr.end()
+        process.emit('close', 0)
+      })
+      return process
+    },
+  }
+  await using runner = await connect(home.path, docker)
+  const prepareOther = {
+    kind: 'install-profile',
+    languageProfileId: other.languageProfileId,
+  } as const
+  const remove = {
+    kind: 'remove-profile',
+    languageProfileId: installedPython.languageProfileId,
+  } as const
+  const removeId = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b71'
+  const recoveredId = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b72'
+  const change = async (
+    changeId: string,
+    request: typeof install | typeof prepareOther | typeof remove,
+    state: string,
+  ) => {
+    expect(await client.putChange(...runner.args, changeId, request)).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, changeId)).toMatchObject({ body: { state } })
+    })
+  }
+  await change(id, install, 'failed')
+  await change(retry, prepareOther, 'failed')
+  expect(mutations.splice(0)).toEqual(['a'.repeat(64), 'b'.repeat(64)])
+  await change(removeId, remove, 'failed')
+  expect((await client.getStatus(...runner.args)).profiles).toEqual([installedPython, other])
+  removeFails = false
+  await change(recoveredId, remove, 'finished')
+  expect(mutations).toEqual(['a'.repeat(64), 'a'.repeat(64)])
+  expect([...checks.keys()]).toEqual(['b'.repeat(64)])
+  expect((await client.getStatus(...runner.args)).profiles).toEqual([other])
+})
+
 test.each(['owned', 'foreign', 'unknown'])('checks selected removal scope: %s', async (mode) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const other = { ...installedPython, languageProfileId: 'typescript-r1' }

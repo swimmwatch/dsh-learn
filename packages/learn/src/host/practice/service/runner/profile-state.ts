@@ -1,10 +1,10 @@
 import { coordinateChanges } from './change-coordinator.ts'
+import { shippedProfileIds as ids } from './check-profile-scope.ts'
 import { qualifyProfile as qualify } from './profile-controls.ts'
 import { prove } from './profile-proof.ts'
 import { isRemoval, type ownedCheckScope } from './remove-profile.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
 import { profileVerification } from './verify-profile.ts'
-const ids = { python: 'python-3.13-r1', go: 'go-1.27-r1', typescript: 'typescript-r1' } as const
 type Runner = ReturnType<typeof ownedCheckScope>['runner']
 type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
@@ -40,12 +40,13 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     const renew = request.kind === 'verify'
     if (!renew) await pull(pin, signal).then(confirm)
     const { language, imageDigest, architecture, emulated, limits } = pin
+    const id = ids[language]
+    runner.select(id)
     const proof = await proveFor(version, renew, confirm, () => {
       report('verifying-isolation', [])
       return prove(runner, language, signal)
     })
     if (typeof proof === 'string') return proof
-    const id = ids[language]
     const reason = renew ? undefined : await qualify(runner, language, id, signal, report, confirm)
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
