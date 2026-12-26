@@ -98,14 +98,15 @@ function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'searc
  */
 export function LibraryViewHeader({ t, view, total, search, onSearch }: ViewHeaderProps) {
   const { label, searchable } = viewDefinitions[view]
+  const resultCount = (total: number) => (
+    <p>{t('libraryResultCount').replace('{total}', String(total))}</p>
+  )
   return (
     <header className="dsh-learn-view-header">
       <h2>{t(label)}</h2>
       {searchable && (
         <>
-          {total !== undefined && (
-            <p>{t('libraryResultCount').replace('{total}', String(total))}</p>
-          )}
+          {total !== undefined && resultCount(total)}
           <TitleSearch t={t} search={search} onSearch={onSearch} />
         </>
       )}

@@ -17,11 +17,16 @@ export const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 export const fields = (value: unknown, keys: string): value is Record<string, unknown> => {
   const names = keys.split(' ')
-  if (!object(value) || Object.keys(value).length !== names.length) return false
+  if (!object(value)) return false
+  const ownKeys = Object.keys(value)
+  if (ownKeys.length !== names.length) return false
   return names.every((key) => Object.hasOwn(value, key))
 }
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim() !== ''
-export const timestamp = (value: unknown) => text(value) && Number.isFinite(Date.parse(value))
+export const timestamp = (value: unknown) => {
+  if (!text(value)) return false
+  return Number.isFinite(Date.parse(value))
+}
 export const uuid = (value: unknown): value is string =>
   typeof value === 'string' && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value)
 type Link = [runId: string, profileId: ProfileId]
@@ -31,10 +36,11 @@ const link = (value: unknown): value is Link =>
   value.length === 2 &&
   uuid(value[0]) &&
   profileIds.some((id) => id === value[1])
-const links = (value: unknown): value is Link[] =>
-  Array.isArray(value) &&
-  value.every(link) &&
-  new Set(value.map(([id]) => id)).size === value.length
+const links = (value: unknown): value is Link[] => {
+  if (!Array.isArray(value) || !value.every(link)) return false
+  const uniqueRunIds = new Set(value.map(([id]) => id))
+  return uniqueRunIds.size === value.length
+}
 type StoredChecks = { pendingRunId?: string; checkProfiles?: Link[] }
 export const envelope = (value: unknown): value is Record<string, unknown> & StoredChecks => {
   if (!object(value)) return false

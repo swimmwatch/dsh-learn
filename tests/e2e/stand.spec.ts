@@ -187,7 +187,9 @@ async function openLibrary(page: Page) {
 }
 
 function isLibraryRead(url: string, method: string) {
-  return method === 'POST' && new URL(url).pathname === '/api/dsh-learn/listCourses'
+  if (method !== 'POST') return false
+  const address = new URL(url)
+  return address.pathname === '/api/dsh-learn/listCourses'
 }
 
 function responseField(value: unknown, key: string): unknown {
@@ -196,10 +198,9 @@ function responseField(value: unknown, key: string): unknown {
 
 function isFilteredPage(body: unknown) {
   const result = responseField(body, 'result')
-  return (
-    responseField(result, 'ok') === true &&
-    responseField(responseField(result, 'value'), 'total') === 1
-  )
+  if (responseField(result, 'ok') !== true) return false
+  const page = responseField(result, 'value')
+  return responseField(page, 'total') === 1
 }
 
 async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
@@ -430,11 +431,13 @@ async function loadedFixture(page: Page) {
       const batch = graph.batches.find((row) => row.entries.includes(id))
       const observed = (ref: string) => {
         const url = new URL(ref, document.baseURI)
-        const loaded =
-          window.__fixtureScriptLoads.has(url.href) ||
-          performance
-            .getEntriesByName(url.href)
-            .some((timing) => (timing as PerformanceResourceTiming).initiatorType === 'script')
+        let loaded = window.__fixtureScriptLoads.has(url.href)
+        if (!loaded) {
+          const timings = performance.getEntriesByName(url.href)
+          loaded = timings.some(
+            (timing) => (timing as PerformanceResourceTiming).initiatorType === 'script',
+          )
+        }
         return url.origin === location.origin && loaded ? url : undefined
       }
       if (!entry) return { advertised: false }

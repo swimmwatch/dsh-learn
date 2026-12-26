@@ -16,8 +16,11 @@ type ByteRange = { offset: number; length: number }
 const isByteIndex = (value: number) => Number.isSafeInteger(value) && value >= 0
 const inBounds = (range: ByteRange | undefined, size: number) =>
   !range || ([range.offset, range.length].every(isByteIndex) && range.length <= size - range.offset)
-const matchesChecksum = (hash: Hash | undefined, checksum: string) =>
-  !hash || formatChecksum(hash.digest('hex')) === checksum.toLowerCase()
+const matchesChecksum = (hash: Hash | undefined, checksum: string) => {
+  if (!hash) return true
+  const actual = formatChecksum(hash.digest('hex'))
+  return actual === checksum.toLowerCase()
+}
 
 async function readExact(fd: number, { offset, length }: ByteRange, hash?: Hash) {
   const bytes = Buffer.alloc(length)
@@ -57,7 +60,9 @@ export async function readCourseFile(
       if (placement.verify(opened).size !== size) throw courseFileError(fileId, 'altered')
       const hash = range ? undefined : createHash('sha256')
       const bytes = await readExact(descriptor, range ?? { offset: 0, length: byteSize }, hash)
-      if (!bytes || placement.verify(opened).size !== size) throw courseFileError(fileId, 'altered')
+      if (!bytes) throw courseFileError(fileId, 'altered')
+      const verified = placement.verify(opened)
+      if (verified.size !== size) throw courseFileError(fileId, 'altered')
       if (!matchesChecksum(hash, checksum)) throw courseFileError(fileId, 'altered')
       return bytes
     } finally {

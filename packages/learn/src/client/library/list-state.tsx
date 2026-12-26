@@ -71,6 +71,11 @@ function ReadyListState({
 
 function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps) {
   const canRetry = result.kind === 'failed'
+  const requestedPageDetail = (intent: Extract<Snapshot['readIntent'], { kind: 'page' }>) => (
+    <p style={styles.detail}>
+      {t('libraryUnavailablePage').replace('{page}', String(intent.page))}
+    </p>
+  )
   return (
     <div style={styles.stack}>
       <div role="alert" style={styles.stack}>
@@ -78,11 +83,7 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
           <StateDot state="error" /> {t('libraryUnavailable')}
         </h3>
         <p style={styles.paragraph}>{t('libraryUnavailableHint')}</p>
-        {canRetry && readIntent.kind === 'page' && (
-          <p style={styles.detail}>
-            {t('libraryUnavailablePage').replace('{page}', String(readIntent.page))}
-          </p>
-        )}
+        {canRetry && readIntent.kind === 'page' && requestedPageDetail(readIntent)}
       </div>
       {canRetry && (
         <Button

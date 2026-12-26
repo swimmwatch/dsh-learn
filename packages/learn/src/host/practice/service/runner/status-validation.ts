@@ -4,10 +4,14 @@ type Check = (value: unknown) => boolean
 type Shape<T> = Record<keyof T, Check>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-const matches = (value: unknown, shape: Record<string, Check>) =>
-  isRecord(value) &&
-  Object.keys(value).length === Object.keys(shape).length &&
-  Object.entries(shape).every(([key, check]) => check(value[key]))
+const matches = (value: unknown, shape: Record<string, Check>) => {
+  if (!isRecord(value)) return false
+  const fieldCount = Object.keys(value).length
+  const expectedCount = Object.keys(shape).length
+  if (fieldCount !== expectedCount) return false
+  const checks = Object.entries(shape)
+  return checks.every(([key, check]) => check(value[key]))
+}
 const isString = (value: unknown) => typeof value === 'string'
 const isBoolean = (value: unknown) => typeof value === 'boolean'
 const nullableString = (value: unknown) => value === null || isString(value)

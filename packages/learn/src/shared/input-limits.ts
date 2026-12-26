@@ -20,7 +20,9 @@ export function exceedsCharacterLimit(value: string, max: number): boolean {
  * @returns Whether the encoded text exceeds the limit.
  */
 export function exceedsByteLimit(value: string, max: number): boolean {
-  return value.length > max || utf8.encode(value).byteLength > max
+  if (value.length > max) return true
+  const bytes = utf8.encode(value)
+  return bytes.byteLength > max
 }
 
 /**

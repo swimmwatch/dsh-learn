@@ -78,12 +78,9 @@ function nativeEntries() {
       client: resolve('@deepseek-ai/dsh-client-connection/client'),
     }
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      ['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))
-    )
-      return
+    if (error instanceof Error && 'code' in error) {
+      if (['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))) return
+    }
     throw error
   }
 }

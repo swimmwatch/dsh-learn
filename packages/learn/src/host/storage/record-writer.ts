@@ -18,7 +18,8 @@ interface Write<T> {
 
 function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
   const record = classifyRecord(key, value, contract)
-  const ownerMatchesCourse = record.owner && record.owner.split('/', 1)[0] === courseId
+  const { owner } = record
+  const ownerMatchesCourse = owner ? owner.split('/', 1)[0] === courseId : owner
   if (value.v !== contract.version || record.kind !== 'readable' || !ownerMatchesCourse)
     throw new TypeError('Invalid course record write')
   return { v: contract.version, owner: record.owner, data: record.data }
