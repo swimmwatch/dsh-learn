@@ -1,14 +1,14 @@
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RenameCourse } from '../service/course-publication-port.ts'
+import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { parseCourseChangeRecord } from './course-change-record.ts'
 
 const contract = {
-  version: nativeDomain.tables.course_changes.recordVersion,
+  version: nativeDomain.tables[courseChangesTable].recordVersion,
   parse: parseCourseChangeRecord,
   ownerOf: ({ courseId }: { courseId: string }) => courseId,
+  ownerFromKey: courseChangeKey.owner,
 }
-
-export const changeKey = (courseId: string, number: number) => `${courseId}/${String(number)}`
 
 /**
  * @param input The metadata-only rename and its direct-request basis.
@@ -18,8 +18,8 @@ export const changeKey = (courseId: string, number: number) => `${courseId}/${St
 export function renameChange(input: RenameCourse, number: number) {
   const { courseId, title, sessionId, createdAt } = input
   return {
-    table: 'course_changes' as const,
-    key: changeKey(courseId, number),
+    table: courseChangesTable,
+    key: courseChangeKey.make(courseId, number),
     courseId,
     contract,
     value: {

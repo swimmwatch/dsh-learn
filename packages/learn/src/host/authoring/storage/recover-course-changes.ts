@@ -9,10 +9,10 @@ import { nativeDomain, type openNativeDomain } from '../../storage/native-domain
 import { preservation } from '../../storage/set-aside-record.ts'
 import type { StoreGeneration } from '../../storage/store-state.ts'
 import { readConfirmed, writeConfirmed } from '../../storage/store-write-errors.ts'
+import { courseChangeKey, courseChangesTable as table } from './course-change-key.ts'
 import { bindCourseChanges, bindPlanVersions } from './course-inventory.ts'
 
 const ignoreDiagnostic = () => {}
-const table = 'course_changes'
 const header = z.object({ owner: z.unknown().optional(), v: z.unknown().optional() })
 
 /**
@@ -52,7 +52,7 @@ export async function recoverCourseChanges(
   })
   if (!snapshot) return false
   for (const { key, record, raw } of snapshot.records) {
-    if (Number(key.split('/')[1]) <= snapshot.changeNumber) continue
+    if (courseChangeKey.number(key) <= snapshot.changeNumber) continue
     if (record.kind === 'unreadable') {
       // Scope and the preserved source-key parser establish the course owner.
       const sameSource = snapshot.saved.records.some(([, row]) => {

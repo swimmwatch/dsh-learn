@@ -4,7 +4,7 @@ import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
-import { courseChangeNumberFromKey } from './course-inventory.ts'
+import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { renameChange } from './course-rename-records.ts'
 
 /**
@@ -53,9 +53,9 @@ export function createCoursePublication(
     },
     freeNumber(courseId, number) {
       const scope = writer.requireCourseMutation(courseId)
-      const changes = scope?.find(({ table }) => table === 'course_changes')
+      const changes = scope?.find(({ table }) => table === courseChangesTable)
       // Leave all out-of-force numbers to numbered recovery, including beyond a gap.
-      return changes?.records.every(([key]) => courseChangeNumberFromKey(key) < number) === true
+      return changes?.records.every(([key]) => courseChangeKey.number(key) < number) === true
     },
     writeChange(input, number, signal) {
       return writer.write({ ...renameChange(input, number), signal })
