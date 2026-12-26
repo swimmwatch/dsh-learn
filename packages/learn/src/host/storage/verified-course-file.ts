@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 
+import { type FinalPlacement, isPlacementFrom } from './course-file-placement.ts'
 import { finalCourseFileName, ROOT_NAME } from './owned-course-path.ts'
 import {
   captureDirectory,
@@ -11,7 +12,6 @@ import { recordId } from './record-formats.ts'
 import { StoreError } from './store-error.ts'
 
 type FileFailure = 'missing' | 'altered' | 'unreadable'
-export type FinalPlacement = { fileId: string; courseId: string; relativePath: string }
 
 export const courseFileError = (id: string, reason: FileFailure) =>
   new StoreError(
@@ -35,15 +35,15 @@ function fileIdentity(path: string, id: string) {
 /**
  * @param store Directory proof from the selected profile's held store lock.
  * @param courseId The course authorized by the caller.
- * @param file A placement from that profile, not a supplied filesystem path.
+ * @param file A placement bound to the profile that supplied it.
  * @returns The generated path and an identity check for use at the operation boundary.
  */
 export function ownedFinalFile(store: OwnedDirectory, courseId: string, file: FinalPlacement) {
   const { fileId, relativePath } = file
   const name = finalCourseFileName(fileId)
   const validIds = [courseId, fileId].every((id) => recordId.safeParse(id).success)
-  if (file.courseId !== courseId || !validIds || relativePath !== name)
-    throw courseFileError(fileId, 'unreadable')
+  const owned = isPlacementFrom(file, store) && file.courseId === courseId
+  if (!owned || !validIds || relativePath !== name) throw courseFileError(fileId, 'unreadable')
   store.verify()
   const root = join(store.path, ROOT_NAME)
   const directory = join(root, courseId)

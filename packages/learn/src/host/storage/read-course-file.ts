@@ -2,6 +2,7 @@ import { createHash, type Hash } from 'node:crypto'
 import { close, constants, fstatSync, openSync, read } from 'node:fs'
 import { promisify } from 'node:util'
 
+import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
 import * as owned from './verified-course-file.ts'
 
@@ -10,7 +11,7 @@ const closeFile = promisify(close)
 const READ_CHUNK_SIZE = 64 * 1024
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 
-type FileMetadata = owned.FinalPlacement & { byteSize: number; checksum: string }
+type FileMetadata = FinalPlacement & { byteSize: number; checksum: string }
 type ByteRange = { offset: number; length: number }
 const isByteIndex = (value: number) => Number.isSafeInteger(value) && value >= 0
 const inBounds = ({ offset, length }: ByteRange, size: number) =>
@@ -33,7 +34,7 @@ async function readExact(fd: number, { offset, length }: ByteRange, hash?: Hash)
 /**
  * @param store Directory proof from the selected profile's held store lock.
  * @param courseId The course authorized by the caller.
- * @param file Immutable metadata read from that profile.
+ * @param file Immutable metadata bound to that profile at ingestion.
  * @param range Optional zero-based offset and exact length, bounded by the recorded size.
  * @returns The verified byte contents of the complete file or exact range.
  */

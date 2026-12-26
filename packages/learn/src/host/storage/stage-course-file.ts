@@ -1,6 +1,7 @@
 import { type BigIntStats, close, fstatSync } from 'node:fs'
 import { promisify } from 'node:util'
 
+import { bindCourseFilePlacement } from './course-file-placement.ts'
 import { ownedCoursePath } from './owned-course-path.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
 import { writeVerifiedCourseBytes } from './staged-course-bytes.ts'
@@ -43,8 +44,10 @@ export async function stageCourseFile<Role extends string>(
       const { fileId, relativePath } = placement
       const createdAt = new Date().toISOString()
       const verified = { fileId, courseId, relativePath, byteSize, checksum, createdAt }
+      const metadata = { ...verified, role, audience, fileName, mediaType }
+      const bound = bindCourseFilePlacement(store, metadata)
       placement.publish(identity)
-      return { ...verified, role, audience, fileName, mediaType }
+      return bound
     } finally {
       try {
         // Keep the handle open while checking ownership so its inode cannot be reused.

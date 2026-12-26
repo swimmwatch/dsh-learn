@@ -1,12 +1,13 @@
 import { unlinkSync } from 'node:fs'
 
+import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
-import { fileAccessError, type FinalPlacement, ownedFinalFile } from './verified-course-file.ts'
+import { fileAccessError, ownedFinalFile } from './verified-course-file.ts'
 
 /**
  * @param store Directory proof from the selected profile's held store lock.
  * @param courseId The course authorized by the caller.
- * @param file A managed placement from that profile.
+ * @param file A managed placement bound to that profile at ingestion.
  * @param isEligible The caller's current decision under its operation scope.
  * @returns Whether the owned file was removed.
  */

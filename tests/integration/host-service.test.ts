@@ -33,12 +33,15 @@ import { expect, test, vi } from 'vitest'
 
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import type { LastPlaceService } from '../../packages/learn/src/host/reading/service/last-place.ts'
+import { parseCourseFileRecord } from '../../packages/learn/src/host/reading/storage/course-file-record.ts'
+import { bindCourseFilePlacement } from '../../packages/learn/src/host/storage/course-file-placement.ts'
 import { generationHistory } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import type { OwnedDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { tryAcquireProfileLock } from '../../packages/learn/src/host/storage/profile-lock.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { readCourseFile } from '../../packages/learn/src/host/storage/read-course-file.ts'
+import { classifyRecord } from '../../packages/learn/src/host/storage/record-envelope.ts'
 import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -916,6 +919,76 @@ const unavailableFile = (id: string, reason: string) => ({
   outcome: { kind: 'content-unavailable', entity: 'file', id, reason },
 })
 
+async function loadOwnedPlacement(
+  store: OwnedDirectory,
+  databasePath: string,
+  staged: Awaited<ReturnType<typeof stageForAccess>>['file'],
+) {
+  const key = `${courseId}/${staged.fileId}`
+  let data: ReturnType<typeof parseCourseFileRecord>
+  await withNativeStore(databasePath, async (facility) => {
+    const native = await facility.open(nativeDomain)
+    try {
+      const files = native.table('course_files')
+      await files.put(key, { v: 1, owner: courseId, data: { ...staged } })
+      const row = classifyRecord(key, files.get(key), {
+        version: 1,
+        parse: parseCourseFileRecord,
+        ownerOf: (value) => value.courseId,
+      })
+      if (row.kind === 'readable') data = row.data
+    } finally {
+      await native.close()
+    }
+  })
+  assert(data)
+  return bindCourseFilePlacement(store, data)
+}
+
+test('rejects placement from another locked profile even when all file IDs and bytes match', () =>
+  withLockedCourseFiles(async (store, home, databasePath) => {
+    const staged = await stageForAccess(store)
+    const file = await loadOwnedPlacement(store, databasePath, staged.file)
+    const { fileId, relativePath, byteSize, checksum } = file
+    const unbound = { fileId, courseId, relativePath, byteSize, checksum }
+    // @ts-expect-error Metadata without the profile proof must not be accepted by the file API.
+    const unboundRead = readCourseFile(store, courseId, unbound)
+    await expect(unboundRead).rejects.toMatchObject(unavailableFile(fileId, 'unreadable'))
+    const ownSentinel = join(home, 'sentinel')
+    await writeFile(ownSentinel, 'own sentinel')
+    await withLockedCourseFiles(async (foreign, foreignHome, foreignDatabase) => {
+      vi.mocked(randomUUID).mockReturnValueOnce(staged.file.fileId)
+      const same = await stageForAccess(foreign)
+      const foreignFile = await loadOwnedPlacement(foreign, foreignDatabase, same.file)
+      const foreignSentinel = join(foreignHome, 'sentinel')
+      await writeFile(foreignSentinel, 'foreign sentinel')
+      expect(same.file).toMatchObject({
+        courseId,
+        fileId: file.fileId,
+        relativePath: file.relativePath,
+      })
+      const attemptedReads = await Promise.allSettled([
+        readCourseFile(foreign, courseId, file),
+        readCourseFile(foreign, courseId, file, { offset: 1, length: 3 }),
+      ])
+      const [attemptedRemoval] = await Promise.allSettled([
+        Promise.resolve().then(() => removeCourseFile(foreign, courseId, file, () => true)),
+      ])
+      const rejected = { status: 'rejected', reason: unavailableFile(file.fileId, 'unreadable') }
+      expect([...attemptedReads, attemptedRemoval]).toMatchObject([rejected, rejected, rejected])
+      expect(openSync).not.toHaveBeenCalledWith(same.path, expect.any(Number))
+      await expect(readCourseFile(foreign, courseId, foreignFile)).resolves.toEqual(
+        Buffer.from('éabc'),
+      )
+      await expect(readCourseFile(store, courseId, file)).resolves.toEqual(Buffer.from('éabc'))
+      expect(removeCourseFile(store, courseId, file, () => true)).toBe(true)
+      await expect(readFile(staged.path)).rejects.toMatchObject({ code: 'ENOENT' })
+      await expect(readFile(same.path, 'utf8')).resolves.toBe('éabc')
+      await expect(readFile(ownSentinel, 'utf8')).resolves.toBe('own sentinel')
+      await expect(readFile(foreignSentinel, 'utf8')).resolves.toBe('foreign sentinel')
+    }, 'another profile')
+  }))
+
 async function stageForAccess(store: OwnedDirectory) {
   const source = Readable.from([Buffer.from('éabc')])
   const file = await stageCourseFile(store, courseId, source, fileDisplay)
@@ -943,7 +1016,7 @@ test('removes only the owned file after the caller confirms current eligibility'
     const { file, directory } = await stageForAccess(store)
     const source = join(home, 'исходный файл.txt')
     await writeFile(source, 'source')
-    const candidate = { ...file, fileName: source }
+    const candidate = bindCourseFilePlacement(store, { ...file, fileName: source })
     expect(removeCourseFile(store, courseId, candidate, () => false)).toBe(false)
     expect(removeCourseFile(store, courseId, candidate, () => true)).toBe(true)
     await expect(readdir(directory)).resolves.toEqual([])
@@ -952,7 +1025,7 @@ test('removes only the owned file after the caller confirms current eligibility'
 
 test('reports damage, failed I/O and missing content without returning file bytes', () =>
   withLockedCourseFiles(async (store) => {
-    const { file, path } = await stageForAccess(store)
+    const { file, path, directory } = await stageForAccess(store)
     const readWhole = () => readCourseFile(store, courseId, file)
     const rejects = (reason: string) =>
       expect(readWhole()).rejects.toMatchObject(unavailableFile(file.fileId, reason))
@@ -968,6 +1041,8 @@ test('reports damage, failed I/O and missing content without returning file byte
       await rejects(reason)
     }
     await rm(path)
+    await rejects('missing')
+    await rm(directory, { recursive: true })
     await rejects('missing')
   }))
 
@@ -995,25 +1070,17 @@ test('rejects escaped or mismatched placements and leaves external bytes untouch
     const { file, directory, path } = await stageForAccess(store)
     const sentinel = join(home, file.relativePath)
     await writeFile(sentinel, 'éabc')
-    const refuses = async (
-      target: typeof file,
-      owner = target.courseId,
-      profile = store,
-      reason = 'unreadable',
-    ) => {
-      const expected = unavailableFile(target.fileId, reason)
-      await expect(readCourseFile(profile, owner, target)).rejects.toMatchObject(expected)
-      const remove = () => removeCourseFile(profile, owner, target, () => true)
+    const refuses = async (target: typeof file, owner = target.courseId) => {
+      const expected = unavailableFile(target.fileId, 'unreadable')
+      await expect(readCourseFile(store, owner, target)).rejects.toMatchObject(expected)
+      const remove = () => removeCourseFile(store, owner, target, () => true)
       expect(remove).toThrow(expect.objectContaining(expected))
     }
-    await refuses({ ...file, relativePath: `../../../${file.relativePath}` })
-    await refuses({ ...file, relativePath: `..\\..\\${file.relativePath}` })
-    await refuses({ ...file, courseId: 'invalid' })
+    for (const relativePath of [`../../../${file.relativePath}`, `..\\..\\${file.relativePath}`]) {
+      await refuses(bindCourseFilePlacement(store, { ...file, relativePath }))
+    }
+    await refuses(bindCourseFilePlacement(store, { ...file, courseId: 'invalid' }))
     await refuses(file, otherCourse)
-    await withLockedCourseFiles(
-      (otherStore) => refuses(file, courseId, otherStore, 'missing'),
-      'another profile',
-    )
     await rm(path)
     await link(sentinel, path)
     await refuses(file)
