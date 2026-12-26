@@ -4,7 +4,7 @@
 
 **Blocked by:** [14](14-seed-disposable-course.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** Implementation with offline regressions, D7/T5 (story 14).
 
@@ -14,9 +14,9 @@
 
 **Expected files:** `scripts/stand.ts`, `S/sample-course-command.ts`, `F/sample-course/index.ts`, `O/sample-course-command.test.ts`, `README.md`, this record. Estimate: 6 files, 225–285 changed lines, up to 7 full code reads. Prefer one bounded stand-local command handoff with fixture-scoped disposal, not a worker or second service.
 
-- [ ] An authorized live disposable fixture can receive the command while the panel remains open and apply the change through the in-process internal service (step 6 evidence). Offline use substitutes to verify the command arguments, response interpretation and single dispatch in our script/fixture, without recreating the host or starting a stand.
-- [ ] Refuse missing/stopped/lasting or unowned fixture targets. No credential/launch URL reads, product endpoint, duplicate dispatch or automatic retry. Dispose the fixture's command resources on stop.
-- [ ] README explains starting, opening, changing and restarting the sample through the existing isolated stand and SSH tunnel approach, without exposing login data. Live operator evidence belongs to step 6.
+- [x] Implement the command and verify arguments, response interpretation and single dispatch offline. Actual change with the panel open belongs to step 6.
+- [x] Refuse missing/stopped/lasting or unowned fixture targets. No credential/launch URL reads, product endpoint, duplicate dispatch or automatic retry. Dispose the fixture's command resources on stop.
+- [x] README explains starting, opening, changing and restarting the sample through the existing isolated stand and SSH tunnel approach, without exposing login data. Live operator evidence belongs to step 6.
 
 **Decided by Dot:** 2026-12-26 12:42 MSK — apply the [standing test rule](../map.md#decided-by-dot-test-scope): failures should identify our command routing or fixture handler, not DSH, IPC or the OS. Avoid redundant environment tests.
 
@@ -33,5 +33,7 @@
 | D7/T5: one deliberate change, no duplicate dispatch or retry; confirm only the owned initial version, and refuse a missing sample or cancelled request | `changeSampleCourse`, [`createSampleChange`'s guard after readback](../../../tests/fixtures/sample-course/publication.ts#L85-L96) and `publishCourseContent` with expected basis | `change-sample sends one request to the recorded owned fixture and reports confirmation`, `an unconfirmed reply or failed handoff never causes another send` and `a change request cannot seed a missing sample or write after disposal`. The last case now aborts while the substituted read is pending, then supplies a publishable initial sample and verifies no publication. |
 | D7/T5 and Task 60 lines 35–38: stop disposes the fixture command; a reopened course retains the confirmed state, including skipped dependent allocations; no cleanup or recovery rule changes | Fixture `apply` Cordis effect, the `listenSampleCommand` abort cleanup, stopped-run socket cleanup, `initializeSample` and `isChanged` | Local handoff case asserts disposal and no second publication; startup test reopens the exact changed contents/version with skipped allocations; reuse the native publication/cleanup and recovery cases, not a second storage adapter |
 | README lines 70–98 and 100–112: show start/open/change/stop/restart and port-forwarding without revealing sign-in data | README [Disposable sample course](../../../README.md#disposable-sample-course): substitute the chosen port in SSH and the browser, keep or return to the placeholder panel, do not blindly retry, and use only fixture readback for exact state in Step 6. | Traced to the current panel and `initializeSample`, which accepts both matching states; `stand ready` does not distinguish them. No live/operator verification in this ticket. |
-| T5 and offline guide lines 20–32: use ordinary offline tooling and substitutes; one real connection only for the new handoff; no host, browser, model, credential or login URL accesses | Stand regressions; Linux-only exchange and portable substituted cases, using the existing `check` and CI | Focused logs and required full check; platform-specific CI results are not claimed here |
+| T5 and offline guide lines 20–32: use ordinary offline tooling and substitutes; one real integration case for the new handoff; no host, browser, model, credential or login URL accesses | Stand regressions; Linux-only exchange and portable substituted cases, using the existing `check` and CI | Focused logs and required full check. The same real case retains an extra delivery also covered by a substitute; platform-specific CI results are not claimed here. |
 | T5 and first/third acceptance criteria: real Linux stand sample creation, change with the panel open, exact content on restart, stop during change and consistent reopen, and operator SSH flow | Same command and README; no live run by this implementer | **Deferred to step 6:** all live/operator observations and actual durability on the packed disposable stand. Ticket 16 and the Task coordinate archive exclusion and CI separately; no power-loss claim. |
+
+- 2026-12-26 (UTC) — Implementation `25f7e6ef27357014e7cb4267c78390aec958cf99`; merge `f8a72f3d2573a6a628a3614476338f02143042d7`; reviewed correction `ce2ea69b996fe9d8893cb62fd05fac014f15270d`. Initial full check failed lint; final checks passed 618 node/client + 41 offline, 807/807 branches. Targeted review verified the operator instructions, the shared flag and cancellation during readback. The existing extra delivery on the same local IPC seam is historical redundant coverage; left unchanged after reviewers confirmed no blocker. Live operator evidence remains in step 6.
