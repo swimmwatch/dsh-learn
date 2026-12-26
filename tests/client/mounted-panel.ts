@@ -157,7 +157,7 @@ export async function mountPlugin(
     },
     betterSidebar: {
       registerTab: (tab) => {
-        expect(standIn.calls).toEqual(['listCourses', 'watchChanges'])
+        expect(standIn.calls).toEqual(['getProgram', 'listCourses', 'watchChanges'])
         tabs.push(tab)
         return () => {
           tabs.pop()
