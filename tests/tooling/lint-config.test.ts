@@ -21,6 +21,94 @@ async function rulesFor(filePath: string, code: string): Promise<(string | null)
   return result.messages.map((message) => message.ruleId)
 }
 
+const readabilityRule = 'readability/complex-logical-operand'
+const readabilityEslint = new ESLint({
+  cwd: root,
+  // Temporary severity override; the repository config still owns registration and file matching.
+  overrideConfig: [tseslint.configs.disableTypeChecked, { rules: { [readabilityRule]: 'error' } }],
+})
+
+async function readabilityFindings(filePath: string, code: string) {
+  const [result] = await readabilityEslint.lintText(code, { filePath })
+  assert.ok(result, filePath)
+  assert.equal(result.fatalErrorCount, 0, filePath)
+  return result.messages.filter(({ ruleId }) => ruleId === readabilityRule)
+}
+
+test('reports the nested call operand without offering a rewrite', async () => {
+  const [finding, ...others] = await readabilityFindings(
+    'packages/learn/src/host/readability.ts',
+    'if (ready && accepts(read())) proceed()',
+  )
+  assert.ok(finding)
+  assert.deepEqual(others, [])
+  assert.equal(
+    finding.message,
+    'Name the complex logical operand or its intermediate result without moving guarded work.',
+  )
+  assert.deepEqual([finding.line, finding.column, finding.endColumn], [1, 14, 29])
+  assert.equal(finding.fix, undefined)
+  assert.equal(finding.suggestions, undefined)
+})
+
+test.each([
+  ['ready && read().status', 23],
+  ['ready && rows[index]?.valid', 28],
+  ['ready && read()[index]', 23],
+  ['ready && (rows?.[index]).valid', 31],
+  ['ready && rows[index]!.valid', 28],
+])('reports the chained lookup in %s', async (code, endColumn) => {
+  const findings = await readabilityFindings('packages/learn/src/shared/readability.ts', code)
+  assert.deepEqual(
+    findings.map(({ line, column, endColumn }) => [line, column, endColumn]),
+    [[1, 10, endColumn]],
+  )
+})
+
+test.each([
+  ['scripts/readability.ts', 'const available = ready || !accepts(read())', 1, 28],
+  [
+    'tests/host/readability.test.ts',
+    'function check() {\n  return ready && accepts(new Entry())\n}',
+    2,
+    19,
+  ],
+  ['eslint.config.js', 'new Entry(read()) || ready', 1, 1],
+  [
+    'packages/learn/src/client/readability.tsx',
+    'const panel = <>{ready && accepts?.(read())}</>',
+    1,
+    27,
+  ],
+])('uses the registered scope and diagnostic in %s', async (filePath, code, line, column) => {
+  const findings = await readabilityFindings(filePath, code)
+  assert.deepEqual(
+    findings.map(({ line, column }) => [line, column]),
+    [[line, column]],
+  )
+})
+
+test.each([
+  'ready && !validator.isValid(value)',
+  'session?.user && entries[index]',
+  'if (accepts(read())) proceed()',
+  'ready && register(() => accepts(read()))',
+  'cached ?? accepts(read())',
+])('allows the readable guard %s', async (code) => {
+  assert.deepEqual(await readabilityFindings('packages/learn/src/host/readability.ts', code), [])
+})
+
+test.each([
+  ['ready && register(() => active && accepts(read()))', 35],
+  ['ready && accepts(read()) && enabled', 10],
+])('reports only the innermost offending operand in %s', async (code, column) => {
+  const findings = await readabilityFindings('packages/learn/src/host/readability.ts', code)
+  assert.deepEqual(
+    findings.map(({ line, column }) => [line, column]),
+    [[1, column]],
+  )
+})
+
 const bans: [string, string, string, string][] = [
   [
     'a focused test',
@@ -491,7 +579,7 @@ test('an unused disable directive is an error', async () => {
   assert.equal(result?.errorCount, 1)
 })
 
-test('private state, generated output and installed skills are not linted', async () => {
+test('private state, generated output, dependencies and installed skills are not linted', async () => {
   for (const path of [
     '.local/a.ts',
     'lib/client.js',
@@ -499,14 +587,18 @@ test('private state, generated output and installed skills are not linted', asyn
     'coverage/a.js',
     '.agents/skills/a.ts',
     '.scratch/a.ts',
+    'node_modules/vendor/index.js',
+    'packages/learn/node_modules/vendor/index.js',
   ]) {
-    assert.ok(await eslint.isPathIgnored(path), path)
+    assert.ok(await readabilityEslint.isPathIgnored(path), path)
   }
   assert.equal(await eslint.isPathIgnored('scripts/a.ts'), false)
 })
 
 test('ESLint ignores the generated protocol declarations but not maintained code', async () => {
-  assert.ok(await eslint.isPathIgnored('packages/protocol-build-only/lib/types/index.d.ts'))
+  assert.ok(
+    await readabilityEslint.isPathIgnored('packages/protocol-build-only/lib/types/index.d.ts'),
+  )
   for (const path of [
     'scripts/prepare-rpc-protocol.ts',
     'packages/learn/src/host/a.ts',
