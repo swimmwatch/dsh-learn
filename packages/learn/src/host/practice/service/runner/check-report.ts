@@ -1,0 +1,47 @@
+import { type CheckFile, EXERCISE_SLUG, prepareCheckInput } from './check-input.ts'
+import { checkOutput } from './check-output.ts'
+import type { ContainerRunner } from './container-run.ts'
+import type { CheckCeilings } from './container-settings.ts'
+import { reportCommand } from './deadline-target.ts'
+import { type DockerReportDriver, reportContainerArgs } from './docker-engine.ts'
+import type { CheckOperation } from './proof-operation.ts'
+import { type RunnerLanguage, runnerProfile } from './runner-profiles.ts'
+
+type Request = Readonly<{
+  language: RunnerLanguage
+  runId: string
+  exerciseSlug: string
+  solutionPath: string
+  files: readonly CheckFile[]
+  ceilings?: CheckCeilings
+}>
+type Run = ContainerRunner['run']
+type Execute = (operation: CheckOperation, ...args: Parameters<Run>) => ReturnType<Run>
+const NOT_STARTED = { kind: 'failed', reason: 'container-not-started', detail: 'No start' } as const
+const invalid = () => ({ outcome: { ...NOT_STARTED, detail: 'Bad input' }, failures: [] })
+
+export const checkReport =
+  (driver: DockerReportDriver, execute: Execute) =>
+  async (request: Request, timeControl?: boolean) => {
+    const { language, runId, exerciseSlug, files, solutionPath, ceilings } = request
+    const profile = runnerProfile(language)
+    if (!profile || !EXERCISE_SLUG.test(exerciseSlug)) return invalid()
+    const input = prepareCheckInput(files, solutionPath, profile.workspace.solution)
+    if (!input) return invalid()
+    const command = reportCommand(profile.command, exerciseSlug, timeControl ? runId : undefined)
+    let observation: Awaited<ReturnType<DockerReportDriver['startCheck']>> | undefined
+    let output: ReturnType<typeof checkOutput> | undefined
+    const operation: CheckOperation = {
+      create: (base) => driver.create(reportContainerArgs(base, command)),
+      start: async (container, bounds, started, exited) => {
+        output = checkOutput(bounds)
+        const io = { stdin: input.stdin, stdout: output.stdout, stderr: output.stderr, exited }
+        observation = await driver.startCheck(container, started, io)
+      },
+    }
+    const done = await execute(operation, language, runId, ceilings)
+    if (!output && done.outcome.kind === 'failed') return { ...done, outcome: NOT_STARTED }
+    if (!output || done.outcome.kind === 'busy') return done
+    const paths = { imageDigest: profile.imageDigest, solutionPath, otherPaths: input.otherPaths }
+    return { ...done, outcome: output.result(observation, done.outcome.kind, paths) }
+  }

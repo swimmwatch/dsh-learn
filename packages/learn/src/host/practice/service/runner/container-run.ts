@@ -16,6 +16,7 @@ const COMPLETED = { kind: 'completed' } as const
 /** Owns the check slot for one runner installation. */
 export class ContainerRunner {
   private active: { runId: string; stop: ContainerStop } | undefined
+  readonly isInactive = () => this.active === undefined
   private readonly driver: DockerCheckDriver
   private readonly installationId: string
 

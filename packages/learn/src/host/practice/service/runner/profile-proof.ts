@@ -39,27 +39,29 @@ export const prove = async (runner: Runner, language: RunnerLanguage, signal: Ab
     const extras = applicable.map(({ limit }) => limit).filter((limit) => !limits.includes(limit))
     const [failure] = [...gaps, ...extras, ...limits.filter(() => failures.length > 0)]
     if (failure) return `isolation:${failure}` as const
-    checks.push(...applicable)
+    checks.push(...applicable.map(({ limit, passed }) => ({ limit, passed })))
   }
   return checks
 }
 
-export const trackProof = () => {
-  let version: string | null = null
+export const trackProof = (proof: IsolationProof | null, discard?: () => void) => {
+  let version: string | null = proof?.engineVersion ?? null
   let generation = 0
-  let proof: IsolationProof | null = null
+  const current = () => (proof?.engineVersion === version ? proof : null)
   return {
     observe: (engineVersion: string | null, available: boolean) => {
       const next = available ? engineVersion : null
-      if (next !== version) {
-        version = next
-        generation++
+      if (next !== version) generation++
+      version = next
+      const observed = discard && proof ? (engineVersion ?? proof.engineVersion) : next
+      if (proof && observed !== proof.engineVersion) {
         proof = null
+        discard?.()
       }
-      return proof
+      return current()
     },
     generation: () => generation,
-    current: () => proof,
+    current,
     record: (next: IsolationProof | null) => {
       proof = next
     },
