@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 1: refactoring beside the acceptance
 
-**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 13, 45, 54, 56, 60, 61, 63
+**Blocked by:** 01, 02, 03, 04, 05, 06, 07, 08, 13, 45, 54, 56, 60, 61, 63, 77
 
 **Issue:** #115
 
