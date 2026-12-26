@@ -195,3 +195,4 @@ Creating a course and the facts about the learner belong to [Onboard a new cours
 
 - 2026-12-26 — Claimed in `dsh-learn-roadmap-13` on `task-dsh-learn-roadmap-13`, from `f01a1e4c5de6e2c054e90de53cb630ff1571d2a5` (`origin/main`).
 - 2026-12-26 — Preparation recorded. Specification, tickets, implementation and stand checks were not started.
+- 2026-12-26 — Reserved disposable port 43182 at the first start, the Group 2 activation smoke at `076909aa18d793b5c8f2c17f20078e5608ac5550`. Port 43180 was reserved by another active Task. The disposable stand reached HTTP 401 and was stopped; keep 43182 for the rest of this Task. No model or product scenario ran.
