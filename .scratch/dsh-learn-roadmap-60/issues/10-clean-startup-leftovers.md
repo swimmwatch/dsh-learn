@@ -4,7 +4,7 @@
 
 **Blocked by:** [08](08-protect-referenced-files.md), [09](09-publish-course-content.md) (needs the authoritative publication path and its live records for capture/race proof).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Kind:** Implementation, D5/D6/T4 (COURSE-82, 91, 101, 103; adaptations 21/22).
 
@@ -14,6 +14,12 @@
 
 **Expected files:** `H/storage/startup-recovery.ts`, `H/reading/storage/course-leftover-inventory.ts`, `H/reading/index.ts`, `H/index.ts`, `I/startup-course-leftovers.test.ts`, this record. Estimate: 6 files, 240–290 changed lines, up to 8 full code reads. Compose only along the 06 handoff; use its existing lifetime and do not duplicate open/close control.
 
-- [ ] Capture only proven owned leftovers before first response, including incomplete temporary files and finalized orphans without metadata where ownership is provable. Keep hidden version rows, saved work, unmanaged files and unknown/unreadable evidence; do not treat absent metadata alone as proof.
-- [ ] Remove in the background through 08 with current eligibility rechecked at deletion. A file newly staged after capture, or a candidate now needed by a concurrent course write, is not removed. Verify before/after queries against the same temporary store, not a duplicated mock scanner.
-- [ ] Stop or drain background removals at disposal using the same store lifetime. Step 2 and compatible reads retain their behavior. The two-build policy proof and actual process kill matrix remain in 12/13.
+- [x] Capture only proven owned leftovers before first response, including incomplete temporary files and finalized orphans without metadata where ownership is provable. Keep hidden version rows, saved work, unmanaged files and unknown/unreadable evidence; do not treat absent metadata alone as proof.
+- [x] Remove in the background through 08 with current eligibility rechecked at deletion. A file newly staged after capture, or a candidate now needed by a concurrent course write, is not removed. Verify before/after queries against the same temporary store, not a duplicated mock scanner.
+- [x] Stop or drain background removals at disposal using the same store lifetime. Step 2 and compatible reads retain their behavior. The two-build policy proof and actual process kill matrix remain in 12/13.
+
+## Comments
+
+- 2026-12-26 (UTC) — Startup captures only a readable owned single-link temporary file with no final name, or a same-identity two-link temporary/final pair. The pair is removed final name first; an unpaired final file, collisions, foreign links and unreadable or uncertain evidence are retained. The deletion guard uses fresh generation, ownership, metadata and references in the same course queue; identity and change time are checked again. The same temporary store proves that saved work, retained versions and post-capture files and references survive. Disposal drains background work before the store closes; Step 2 and compatible reads are unchanged.
+- Original `9f2d4dea6d0104397eb7b76c23990808be2d35b0`: 266 changed lines in six code/test files, 52 focused tests, 576 node/client + 31 offline, 747/747 branches. The paired-placement regression first failed (exit 1), then passed; the first three full checks exited 2, 1 and 1, then passed (0). Integration was held because separately recapturing a directory could lose the lock-owned ancestor identity. The exact correction `b3f3ec691e66208392f7d493700442a4e92c166e` (116 lines/four files; 53 focused, 579 + 31, 749/749 branches) retains the directory chain and proves ancestor replacement and final removal refusal without unlinking. Net at that point: 364 lines/eight files.
+- Final correction `3e05720d8b27f36a8bab40eaa23ea8ad0a9de924` (95 lines/six files, max 69 physical production lines) puts the course existence query in Library and isolates local course, candidate, proof and queued removal failures. Loss of the retained root proof still stops traversal. A failing lookup no longer hides independent candidates; the failed candidate's file remains. Saved focused check: 56/56. Final 10 net excluding 11: 441 lines/11 files, not within the original cumulative write caps. See the [Group 6 outcome](../map.md#group-6-outcome) for read accounting, reviews and fresh aggregate evidence.
