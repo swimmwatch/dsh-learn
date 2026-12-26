@@ -4,12 +4,12 @@ import { dirname, join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
-import { planContract } from '../../../packages/learn/src/host/authoring/index.ts'
+import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
 import {
   bindCourseListSnapshot,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
-import { compositionRecordContract } from '../../../packages/learn/src/host/reading/index.ts'
+import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
@@ -87,6 +87,7 @@ const compositionData = {
   createdAt,
 }
 const row = (owner: string, data: unknown, v = 1) => ({ v, owner, data })
+const authority = { plan: readPlanVersion, composition: readModuleComposition }
 
 test('reads profile authority and preserves unreadable rows without loading step texts', async ({
   onTestFinished,
@@ -94,7 +95,6 @@ test('reads profile authority and preserves unreadable rows without loading step
   const home = await mkdtemp(join(tmpdir(), 'dsh-learn-library-'))
   onTestFinished(() => rm(home, { recursive: true, force: true }))
   const database = (name: string) => join(home, 'profiles', name, 'dsh-learn', 'courses.sqlite')
-  const contracts = { plan: planContract, composition: compositionRecordContract }
   const foreign = database('another-profile')
   await mkdir(dirname(foreign), { recursive: true })
   await withNativeStore(foreign, async (facility) => {
@@ -129,10 +129,16 @@ test('reads profile authority and preserves unreadable rows without loading step
         .put(`${compositionKey}/2`, row(courseId, 'Staged composition', 2))
 
       const diagnostics: unknown[] = []
+      const accessedTables: string[] = []
       const readSnapshot = bindCourseListSnapshot(
-        store,
+        {
+          table(name) {
+            accessedTables.push(name)
+            return store.table(name)
+          },
+        },
         (detail) => diagnostics.push(detail),
-        contracts,
+        authority,
       )
       const snapshot = await readSnapshot()
       expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
@@ -162,6 +168,9 @@ test('reads profile authority and preserves unreadable rows without loading step
         currentLesson: null,
         lastActivityAt: null,
       })
+      // The course-list adapter owns which tables are read to project a list item.
+      expect(accessedTables).not.toContain('step_contents')
+      expect(accessedTables).not.toContain('course_files')
 
       const damaged = id(9)
       const newer = id(10)
@@ -276,10 +285,73 @@ test('reads profile authority and preserves unreadable rows without loading step
   })
 })
 
+// COURSE-02 is enforced by library/storage/course-list.ts at the snapshot boundary.
+test.each(['lessonId', 'stepId'] as const)(
+  'marks a course with a repeated %s across current compositions as damaged',
+  async (repeated) => {
+    const damaged = id(19)
+    const lesson = compositionData.lessons[0]
+    const step = lesson?.steps[0]
+    if (!lesson || !step) throw new Error('Expected a prepared composition fixture')
+    const first = { ...compositionData, courseId: damaged }
+    const second = {
+      ...first,
+      moduleId: plannedId,
+      lessons: [
+        {
+          ...lesson,
+          lessonId: repeated === 'lessonId' ? lesson.lessonId : id(20),
+          steps: [{ ...step, stepId: repeated === 'stepId' ? step.stepId : id(21) }],
+        },
+      ],
+    }
+    const tables = {
+      courses: new Map([
+        [
+          damaged,
+          row(damaged, {
+            ...courseData,
+            courseId: damaged,
+            title: 'Conflicting modules',
+            currentCompositions: [
+              ...courseData.currentCompositions,
+              { moduleId: plannedId, compositionNumber: 1 },
+            ],
+          }),
+        ],
+        [courseId, row(courseId, { ...courseData, currentCompositions: [] })],
+      ]),
+      plan_versions: new Map([
+        [`${damaged}/1`, row(damaged, { ...planData, courseId: damaged })],
+        [`${courseId}/1`, row(courseId, planData)],
+      ]),
+      compositions: new Map([
+        [`${damaged}/${preparedId}/1`, row(damaged, first)],
+        [`${damaged}/${plannedId}/1`, row(damaged, second)],
+      ]),
+    }
+    const tablesByName = new Map(Object.entries(tables))
+    type Store = NonNullable<Parameters<typeof bindCourseListSnapshot>[0]>
+    const store: Store = {
+      table(name) {
+        const rows = tablesByName.get(name)
+        if (!rows) throw new Error(`Unexpected table read: ${name}`)
+        return { get: (key) => rows.get(key), entries: () => rows.entries() }
+      },
+    }
+    const snapshot = await bindCourseListSnapshot(store, () => {}, authority)()
+    expect(snapshot.kind).toBe('snapshot')
+    if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
+    expect(snapshot.unreadable).toStrictEqual([
+      { courseId: damaged, title: 'Conflicting modules', problem: 'damaged' },
+    ])
+    expect(snapshot.courses.map(({ courseId }) => courseId)).toStrictEqual([courseId])
+  },
+)
+
 test('reports an unavailable snapshot instead of an empty or partial library', async () => {
-  const contracts = { plan: planContract, composition: compositionRecordContract }
   const ignore = () => {}
-  await expect(bindCourseListSnapshot(undefined, ignore, contracts)()).resolves.toStrictEqual({
+  await expect(bindCourseListSnapshot(undefined, ignore, authority)()).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'not-open',
   })
@@ -288,7 +360,7 @@ test('reports an unavailable snapshot instead of an empty or partial library', a
       throw new Error('Backend read interrupted')
     },
   }
-  await expect(bindCourseListSnapshot(failed, ignore, contracts)()).resolves.toStrictEqual({
+  await expect(bindCourseListSnapshot(failed, ignore, authority)()).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })

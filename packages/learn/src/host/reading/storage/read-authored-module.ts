@@ -1,7 +1,11 @@
-import { mismatchedRecord, requireDependentRecord } from '../../storage/record-read-errors.ts'
+import {
+  dependentRecordError,
+  mismatchedRecord,
+  requireDependentRecord,
+} from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredTextChecksum } from './authored-step-record.ts'
-import { compositionRecordContract, courseContract } from './course-inventory.ts'
+import { courseContract, readModuleComposition } from './course-inventory.ts'
 import type { createStoredText } from './stored-text.ts'
 
 const contents = courseContract('step_contents')
@@ -20,19 +24,16 @@ export function bindAuthoredModuleReadback(
   return async (
     courseId: string,
     planVersion: number,
-    { moduleId, compositionNumber }: { moduleId: string; compositionNumber: number },
+    pointer: Parameters<typeof readModuleComposition>[2],
   ) => {
-    const compositionKey = `${courseId}/${moduleId}/${String(compositionNumber)}`
-    const composition = requireDependentRecord(
-      'composition',
-      compositionKey,
-      read('compositions', compositionKey),
-      compositionRecordContract,
-    )
+    const { moduleId, compositionNumber } = pointer
+    const { key, record } = readModuleComposition(read, courseId, pointer)
+    if (record.kind === 'unreadable') throw dependentRecordError('composition', key, record)
+    const composition = record.data
     const lesson = only(composition.lessons)
     const step = lesson && only(lesson.steps)
     if (composition.planVersion !== planVersion || !lesson || !step)
-      throw mismatchedRecord('composition', compositionKey)
+      throw mismatchedRecord('composition', key)
 
     const { stepId, stepVersion, presentationRevision } = step
     const contentKey = `${courseId}/${stepId}/${String(stepVersion)}/${String(presentationRevision)}`

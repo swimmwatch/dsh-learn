@@ -4,7 +4,8 @@ import { nextVersion } from '../../storage/next-owned-version.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { courseContract } from './course-inventory.ts'
+import { compositionKey } from './composition-record.ts'
+import { compositionRecordContract, COMPOSITIONS_TABLE } from './course-inventory.ts'
 
 interface AuthoredComposition {
   courseId: string
@@ -16,8 +17,8 @@ interface AuthoredComposition {
   planVersion: number
 }
 
-const table = 'compositions'
-const contract = courseContract(table)
+const table = COMPOSITIONS_TABLE
+const contract = compositionRecordContract
 const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
 
 /**
@@ -33,7 +34,7 @@ export function prepareAuthoredComposition(
 ) {
   const { courseId, moduleId, lessonId, stepId, title, createdAt, planVersion } = input
   const compositionNumber = nextVersion(scope, table, `${courseId}/${moduleId}`)
-  const key = `${courseId}/${moduleId}/${String(compositionNumber)}`
+  const key = compositionKey(courseId, moduleId, compositionNumber)
   const make = (stepVersion: number) => ({
     compositionNumber,
     moduleId,

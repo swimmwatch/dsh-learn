@@ -1,14 +1,16 @@
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
-import type { RecordContract } from '../../storage/record-envelope.ts'
+import { classifyRecord, type RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
-import { parseModuleCompositionRecord } from './composition-record.ts'
+import { compositionKey, parseModuleCompositionRecord } from './composition-record.ts'
 import { parseCourseFileRecord } from './course-file-record.ts'
 import { lastPlaceContract } from './last-place-repository.ts'
 import { parseStepContentRecord } from './step-content-record.ts'
 
+export const COMPOSITIONS_TABLE = 'compositions'
+
 const courseParsers = {
-  compositions: parseModuleCompositionRecord,
+  [COMPOSITIONS_TABLE]: parseModuleCompositionRecord,
   step_contents: parseStepContentRecord,
   course_files: parseCourseFileRecord,
 } as const
@@ -16,6 +18,7 @@ const courseParsers = {
 type CourseTable = keyof typeof courseParsers
 type Report = Parameters<typeof createRecordReader>[3]
 type CourseOwned = { courseId: string; stepId?: string }
+type CompositionPointer = { moduleId: string; compositionNumber: number }
 
 /**
  * @param table The native Reading table.
@@ -39,7 +42,23 @@ export function courseContract<T extends CourseTable>(
   }
 }
 
-export const compositionRecordContract = courseContract('compositions')
+export const compositionRecordContract = courseContract(COMPOSITIONS_TABLE)
+
+/**
+ * @param read Synchronous access within the current store opening.
+ * @param courseId The owning course.
+ * @param pointer The exact composition named by the course.
+ * @returns The classified composition metadata and its address for diagnostics.
+ */
+export function readModuleComposition(
+  read: (table: typeof COMPOSITIONS_TABLE, key: string) => unknown,
+  courseId: string,
+  pointer: CompositionPointer,
+) {
+  const table = COMPOSITIONS_TABLE
+  const key = compositionKey(courseId, pointer.moduleId, pointer.compositionNumber)
+  return { table, key, record: classifyRecord(key, read(table, key), compositionRecordContract) }
+}
 
 /**
  * @param store The open Learn domain.

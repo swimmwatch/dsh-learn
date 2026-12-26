@@ -2,7 +2,7 @@ import type { publishCourseContent } from './service/publish-course-content.ts'
 import type { VerifiedPublication } from './storage/authored-course-authority.ts'
 import type { bindAuthoredCourseReadback } from './storage/read-authored-course.ts'
 
-export { bindCourseChanges, bindPlanVersions, planContract } from './storage/course-inventory.ts'
+export { bindCourseChanges, bindPlanVersions, readPlanVersion } from './storage/course-inventory.ts'
 export { parsePlanVersionRecord } from './storage/plan-version-record.ts'
 export { sourceRef } from './storage/source-reference.ts'
 

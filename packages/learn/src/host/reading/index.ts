@@ -8,7 +8,7 @@ export { createAuthoredStepContent } from './storage/authored-step-content.ts'
 export {
   bindLastPlaces,
   bindReadingCourseRecords,
-  compositionRecordContract,
+  readModuleComposition,
 } from './storage/course-inventory.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { createStoredText } from './storage/stored-text.ts'

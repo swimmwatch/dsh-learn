@@ -1,8 +1,8 @@
 import type { bindAuthoredCourseDrafts } from '../../library/index.ts'
 import type { bindAuthoredModuleReadback } from '../../reading/index.ts'
-import { mismatchedRecord, requireDependentRecord } from '../../storage/record-read-errors.ts'
+import { dependentRecordError, mismatchedRecord } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { planContract } from './course-inventory.ts'
+import { readPlanVersion } from './course-inventory.ts'
 
 type ReadModule = ReturnType<typeof bindAuthoredModuleReadback>
 
@@ -28,14 +28,9 @@ export function bindAuthoredCourseReadback(
     if (course.state !== 'active') return { kind: course.state, ...identity }
 
     const planVersion = course.currentPlanVersion
-    const key = `${courseId}/${String(planVersion)}`
-    const plan = requireDependentRecord(
-      'plan-version',
-      key,
-      read('plan_versions', key),
-      planContract,
-    )
-    const moduleIds = plan.modules.map(({ moduleId }) => moduleId)
+    const { key, record: plan } = readPlanVersion(read, courseId, planVersion)
+    if (plan.kind === 'unreadable') throw dependentRecordError('plan-version', key, plan)
+    const moduleIds = plan.data.modules.map(({ moduleId }) => moduleId)
     const preparedModules: Awaited<ReturnType<ReadModule>>[] = []
     for (const pointer of course.currentCompositions) {
       if (!moduleIds.includes(pointer.moduleId)) throw mismatchedRecord('course', courseId)

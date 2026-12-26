@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
+import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { createRecordReader } from '../../storage/record-reader.ts'
@@ -58,11 +58,12 @@ export const courseRecordContract = {
 
 /**
  * @param store The open Learn domain.
+ * @param store.table Provides the current courses table.
  * @param report The sink for classified courses.
  * @returns The courses reader for this snapshot.
  */
 export function bindCourseRecords(
-  store: Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>,
+  store: { table(name: 'courses'): { entries(): Iterable<[string, unknown]> } },
   report: Parameters<typeof createRecordReader>[3],
 ) {
   return createRecordReader('courses', store.table('courses'), courseRecordContract, report)
