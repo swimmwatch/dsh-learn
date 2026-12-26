@@ -51,7 +51,7 @@ The script. Dot adapts it to what was really merged, keeps at most ten steps and
 
 - Is the judgement of open work fair and useful?
 - Are points, attempts and progress understandable without an explanation?
-- Which exercise type feels wrong to use?
+- Which exercise type feels wrong to use? Order, table, gaps, Parsons and formula were built from samples, without a full board.
 
 ## Data
 

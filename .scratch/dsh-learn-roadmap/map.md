@@ -28,7 +28,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 - Up to three Tasks run at once (owner, 2026-12-26). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the creation of a course does not wait for them.
 - Tasks 03 and 04 are document Tasks without blockers. They ran beside the first Tasks.
 - Task 46 installs only what the knowledge base needs, Qdrant and the Qwen model. MinerU comes with Task 49 and faster-whisper with FFmpeg with Task 53, so the first own course does not wait for them.
-- Tasks 23 and 58 start when the full boards of their exercise kinds exist (owner, 2026-12-24). The boards are drawn in Penpot before milestone 4; this is no Task of the roadmap. Dot reminds the owner in the invitations of acceptances 2 and 3. If they are late, take the next ready Task of the milestone.
+- Tasks 23 and 58 build their forms from the sheets C-16 and C-12 and everything around them from the full boards of the numeric and matching exercises. No boards are drawn before (owner, 2026-12-26, instead of his decision of 2026-12-24).
 - Task 55 connects MinerU Cloud, Deepgram and OpenAI Embeddings (owner, 2026-12-24), only when a learner asks for it. Everything works locally without it.
 
 ## Panel platform

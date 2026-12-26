@@ -30,7 +30,7 @@ The owner goes the whole way from own materials to a prepared module and studies
 
 - The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. While this Task runs, no other Task does.
 - **Not visible yet:** Exercises with a choice only; other kinds, attempts and a change of the plan come with milestone 4.
-- **For the next milestone the owner is asked for:** The full boards in Penpot for the exercise kinds of Tasks 23 and 58. Without them these two Tasks wait.
+- **For the next milestone the owner is asked for:** Nothing.
 
 ## Business logic
 
