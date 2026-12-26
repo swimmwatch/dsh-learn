@@ -11,6 +11,7 @@ import {
   storeGeneration,
 } from '../../packages/learn/src/host/storage/generation-history.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { setAsideV2 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
 function recordShape(checker: ts.TypeChecker, type: ts.Type): string {
   if (type.isUnion()) {
@@ -29,7 +30,7 @@ function recordShape(checker: ts.TypeChecker, type: ts.Type): string {
   return `{${fields.sort().join(',')}}`
 }
 
-// Discover the public parsers of strict feature records, not the native raw JSON descriptors.
+// Discover strict feature records and include the shared preservation input shape explicitly.
 function liveRecordShapes() {
   const host = resolve('packages/learn/src/host')
   const files = ts.sys.readDirectory(host, ['.ts'], undefined, ['*/storage/*.ts'])
@@ -40,7 +41,8 @@ function liveRecordShapes() {
     types: [],
   })
   const checker = program.getTypeChecker()
-  const shapes = new Set<string>()
+  const setAsideShape = setAsideV2.toJSONSchema({ io: 'input' })
+  const shapes = new Set([`set_aside_records/v2:${JSON.stringify(setAsideShape)}`])
   for (const file of files) {
     const source = program.getSourceFile(file)
     const owner = source && checker.getSymbolAtLocation(source)
@@ -72,7 +74,7 @@ test('requires a new generation when a strict persisted record shape changes', (
   const published = new Map([
     [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
     [2, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
-    [3, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
+    [3, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
   ])
   expect([...published.keys()]).toStrictEqual(generationHistory.map(({ generation }) => generation))
   const digest = createHash('sha256').update(JSON.stringify(liveRecordShapes())).digest('hex')

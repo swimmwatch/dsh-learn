@@ -7,7 +7,7 @@ import { dependentRecordError } from './record-read-errors.ts'
 import { createRecordReader } from './record-reader.ts'
 import { putConfirmed, readConfirmed } from './store-write-errors.ts'
 
-const preserved = z.strictObject({
+export const setAsideV2 = z.strictObject({
   setAsideId: recordId,
   table: z.enum(['last_places', 'course_changes']),
   key: z.string().min(1),
@@ -17,12 +17,12 @@ const preserved = z.strictObject({
 })
 const isSetAsideId = (key: string) => recordId.safeParse(key).success
 const fromV1 = (data: unknown) =>
-  preserved.safeParse(data).data?.table === 'last_places' ? data : undefined
-const contract: RecordContract<z.infer<typeof preserved>> = {
+  setAsideV2.safeParse(data).data?.table === 'last_places' ? data : undefined
+const contract: RecordContract<z.infer<typeof setAsideV2>> = {
   version: nativeDomain.tables.set_aside_records.recordVersion,
   translations: new Map([[1, fromV1]]),
   parse(id, data) {
-    const source = preserved.safeParse(data).data
+    const source = setAsideV2.safeParse(data).data
     if (source?.setAsideId !== id) return
     const { table, key } = source
     if (table === 'last_places' || isNativeRowKey(nativeDomain.tables, table, key)) return source
