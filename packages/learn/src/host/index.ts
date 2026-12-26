@@ -2,10 +2,12 @@ import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
 import { bindCourseChanges, bindPlanVersions } from './authoring/index.ts'
+import { recoverCourseChanges } from './authoring/storage/recover-course-changes.ts'
 import { bindCourseRecords } from './library/index.ts'
 import { bindReadingCourseRecords, createReading } from './reading/index.ts'
 import { activatePrivateStore } from './storage/private-store.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
+import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
@@ -18,17 +20,30 @@ class DshLearnService extends TypertRemoteService {
 
 type ReadingInputs = Parameters<typeof createReading>
 
-function assembleReading(
-  store: ReadingInputs[0],
+function assembleStore(
+  store: Parameters<typeof recoverCourseChanges>[0],
   generation: ReadingInputs[1],
   logger: ReadingInputs[2],
 ) {
-  return createReading(store, generation, logger, (diagnose) => [
-    bindCourseRecords(store, diagnose),
-    bindPlanVersions(store, diagnose),
-    ...bindReadingCourseRecords(store, diagnose),
-    bindCourseChanges(store, diagnose),
-  ])
+  return {
+    steps: {
+      2: {
+        *courses() {
+          for (const [id] of store.table('courses').entries()) yield id
+        },
+        recover: (id: string) => recoverCourseChanges(store, generation, id),
+      },
+    },
+    service(eligibility: CourseChangeEligibility) {
+      const reading = createReading(store, generation, logger, (diagnose) => [
+        bindCourseRecords(store, diagnose),
+        bindPlanVersions(store, diagnose),
+        ...bindReadingCourseRecords(store, diagnose),
+        bindCourseChanges(store, diagnose),
+      ])
+      return Object.assign(reading, eligibility)
+    },
+  }
 }
 
 /** @param ctx - owning Host context; private storage is optional. */
@@ -36,7 +51,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleReading)
+  activatePrivateStore(ctx, readiness, assembleStore)
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     readiness.close()

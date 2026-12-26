@@ -44,6 +44,7 @@ import { readCourseFile } from '../../packages/learn/src/host/storage/read-cours
 import { classifyRecord } from '../../packages/learn/src/host/storage/record-envelope.ts'
 import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-course-file.ts'
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
+import type { CourseChangeEligibility } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 vi.mock('node:crypto', { spy: true })
@@ -266,12 +267,14 @@ function storeWarnings(ctx: Context) {
     .map(({ args }): unknown[] => args)
 }
 
-async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDomain']['open']>>) {
-  await store.table('courses').put(courseId, {
+type OpenStore = Awaited<ReturnType<Context['storageDomain']['open']>>
+
+async function seedCourse(store: OpenStore, id: string) {
+  await store.table('courses').put(id, {
     v: 1,
-    owner: courseId,
+    owner: id,
     data: {
-      courseId,
+      courseId: id,
       title: 'Geometry',
       shortDescription: null,
       description: null,
@@ -290,6 +293,10 @@ async function seedHealthyReading(store: Awaited<ReturnType<Context['storageDoma
       deletion: null,
     },
   })
+}
+
+async function seedHealthyReading(store: OpenStore) {
+  await seedCourse(store, courseId)
   const text = { kind: 'inline', text: 'Triangle' }
   await store.table('step_contents').put(`${stepOwner}/1/0`, {
     v: 1,
@@ -381,9 +388,15 @@ async function reopenDamagedInventory(
     incompatible: boolean
     stop: string | undefined
     stamp: StampFixture | undefined
+    numbered: string | undefined
   },
 ) {
-  if (variant.built || variant.incompatible || variant.stop || variant.stamp) return
+  if (
+    [variant.built, variant.incompatible, variant.stop, variant.stamp, variant.numbered].some(
+      Boolean,
+    )
+  )
+    return
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
     await store.table('courses').put('unknown-owner', null)
@@ -409,6 +422,7 @@ test.each<{
   incompatible: boolean
   stop?: string | undefined
   stamp?: StampFixture
+  numbered?: 'confirmed' | 'refused'
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -423,14 +437,34 @@ test.each<{
   { built: false, incompatible: false, stop: 'open' },
   { built: false, incompatible: true, stop: 'open' },
   { built: false, incompatible: false, stop: 'stamp' },
+  { built: false, incompatible: false, numbered: 'confirmed' },
+  { built: false, incompatible: false, numbered: 'refused' },
+  { built: false, incompatible: false, numbered: 'confirmed', stop: 'recovery' },
 ])(
-  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp)',
-  async ({ built, incompatible, stop, stamp }) => {
+  'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered)',
+  async ({ built, incompatible, stop, stamp, numbered }) => {
     const { Context, host } = await loadHost()
     const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh Learn composition ')))
     const ctx = new Context()
     const path = await profile(ctx, home, 'reading')
-    await seedExistingStore(path, !stop, incompatible, stamp)
+    const interruptedKey = `${courseId}/1`
+    const otherKey = `${otherCourse}/1`
+    if (numbered) {
+      await withNativeStore(path, async (facility) => {
+        const store = await facility.open(nativeDomain)
+        await store.table('store_state').put('profile', {
+          ...futureStamp,
+          data: { ...futureStamp.data, generation: publishedGeneration },
+        })
+        const changes = store.table('course_changes')
+        for (const id of [courseId, otherCourse]) {
+          await seedCourse(store, id)
+          await changes.put(`${id}/1`, { v: 1, owner: id, data: null })
+        }
+        await store.table('last_places').put(courseId, lastPlace)
+        await store.close()
+      })
+    } else await seedExistingStore(path, !stop, incompatible, stamp)
     const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
     const learn = createRequire(new URL('../../packages/learn/package.json', import.meta.url))
     const storageUrl = pathToFileURL(peers.resolve('@deepseek-ai/dsh-storage')).href
@@ -454,7 +488,7 @@ test.each<{
       await resume.promise
     }
     let openedTables: string[] | undefined
-    const observeOpen = stop || built || stamp
+    const observeOpen = [stop, built, stamp, numbered].some(Boolean)
     const pause = observeOpen
       ? ctx.inject(['storageDomain'], (child) => {
           const facility = child.storageDomain
@@ -469,6 +503,17 @@ test.each<{
                 vi.spyOn(rows, 'put').mockImplementationOnce(async (...args) => {
                   await put(...args)
                   await holdAcknowledgement()
+                })
+              }
+              if (numbered) {
+                const rows = store.table('course_changes')
+                const remove = rows.delete.bind(rows)
+                vi.spyOn(rows, 'delete').mockImplementation(async (key) => {
+                  if (key !== interruptedKey) return remove(key)
+                  if (numbered === 'refused') throw new Error('Fixture delete refusal')
+                  const deleted = await remove(key)
+                  await holdAcknowledgement()
+                  return deleted
                 })
               }
               return store
@@ -486,11 +531,17 @@ test.each<{
       await plugin
       expect(ctx.get('dshLearn')).toBeDefined()
       const state = readiness(ctx)
+      if (numbered === 'confirmed') {
+        await Promise.race([
+          entered.promise,
+          state.wait().then(() => assert.fail('Readiness settled before recovery acknowledgement')),
+        ])
+        expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
+      }
       if (stop) {
         await entered.promise
         const facility = ctx.storageDomain
-        if (incompatible) expect(facility.get('dsh_learn')).toBeUndefined()
-        else expect(facility.get('dsh_learn')).toBeDefined()
+        expect(facility.get('dsh_learn') !== undefined).toBe(!incompatible)
         const pending = state.wait()
         const unloading = plugin.dispose()
         await vi.waitFor(() => {
@@ -506,10 +557,22 @@ test.each<{
         await expect(state.wait()).resolves.toBe('not-open')
         await vi.waitFor(() => expect(releaseProbe(path)).resolves.toBe('acquired'))
       } else {
+        resume.resolve(undefined)
         await expect(state.wait()).resolves.toBe('ready')
         expect(await releaseProbe(path)).toBe('contended')
         expect(ctx.storageDomain.get('dsh_learn')).toBeDefined()
-        await exerciseReading(ctx, openedTables, built, stamp)
+        if (numbered) {
+          const store = ctx.storageDomain.get('dsh_learn')
+          assert.ok(store)
+          const changes = store.table('course_changes')
+          expect(changes.get(interruptedKey) !== undefined).toBe(numbered === 'refused')
+          expect(changes.get(otherKey)).toBeUndefined()
+          const reading = ctx.get('dshLearnPrivateStore') as LastPlaceService &
+            CourseChangeEligibility
+          expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
+          expect(reading.canChangeCourse(courseId)).toBe(numbered === 'confirmed')
+          expect(reading.canChangeCourse(otherCourse)).toBe(true)
+        } else await exerciseReading(ctx, openedTables, built, stamp)
       }
       await plugin.dispose()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
@@ -540,7 +603,7 @@ test.each<{
             })
           await store.close()
         })
-      await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp })
+      await reopenDamagedInventory(ctx, path, { built, incompatible, stop, stamp, numbered })
     } finally {
       resume.resolve(undefined)
       await plugin.dispose()
