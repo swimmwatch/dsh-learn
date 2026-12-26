@@ -1,3 +1,4 @@
+import { ipcGoOpen } from './ipc-go-open.ts'
 import { IPC_OPEN_TARGETS } from './ipc-open-decision.ts'
 import { ipcPythonOpen } from './ipc-python-open.ts'
 
@@ -44,7 +45,7 @@ const supported = process.platform === "linux" && process.release.name === "node
 console.log(supported ? attempt(path) : "ambiguous")`
 
 export const ipcOpenFallback = {
-  go: 'ipc=',
+  go: ipcGoOpen,
   python: `ipc_open() { python3 -I -B -c '${ipcPythonOpen}' "$1" </dev/null 2>/dev/null || echo ambiguous; }`,
   typescript: `ipc_open() { node --input-type=commonjs -e '${ipcNodeOpen}' -- "$1" </dev/null 2>/dev/null || echo ambiguous; }`,
 } as const
