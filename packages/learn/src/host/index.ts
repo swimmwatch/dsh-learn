@@ -18,33 +18,38 @@ class DshLearnService extends TypertRemoteService {
   }
 }
 
-const assembleStore: Assemble = (store, generation, logger, { directory, queue }) => {
-  const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
-    bindCourseRecords(store, diagnose),
-    bindPlanVersions(store, diagnose),
-    ...bindReadingCourseRecords(store, diagnose),
-    bindCourseChanges(store, diagnose),
-  ]
-  const authored = bindAuthoredPublication(store, generation, directory, snapshots)
-  return {
-    steps: authored.steps,
-    service(eligibility) {
-      const reading = createReading(store, generation, logger, snapshots)
-      const { admission, commit } = authored.ready(eligibility, () => !queue.signal.aborted)
-      const publish = publishCourseContent(admission, queue, commit, (_id, changeNumber) => {
-        logger.info('Course publication confirmed %o', { changeNumber })
-      })
-      return Object.assign(reading, eligibility, { publishCourseContent: publish })
-    },
+// In-process Cordis observers only; this is not a Remote stream or a journal.
+const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
+
+const assembleStore =
+  (ctx: Context): Assemble =>
+  (store, generation, logger, { directory, queue }) => {
+    const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
+      bindCourseRecords(store, diagnose),
+      bindPlanVersions(store, diagnose),
+      ...bindReadingCourseRecords(store, diagnose),
+      bindCourseChanges(store, diagnose),
+    ]
+    const authored = bindAuthoredPublication(store, generation, directory, snapshots)
+    return {
+      steps: authored.steps,
+      service(eligibility) {
+        const reading = createReading(store, generation, logger, snapshots)
+        const { admission, commit } = authored.ready(eligibility, () => !queue.signal.aborted)
+        const publish = publishCourseContent(admission, queue, commit, (courseId, changeNumber) =>
+          ctx.parallel(coursePublicationConfirmed, Object.freeze({ courseId, changeNumber })),
+        )
+        return Object.assign(reading, eligibility, { publishCourseContent: publish })
+      },
+    }
   }
-}
 
 /** @param ctx - owning Host context; private storage is optional. */
 export async function apply(ctx: Context): Promise<void> {
   ctx.plugin(DshLearnService)
   const readiness = new StoreReadiness()
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleStore)
+  activatePrivateStore(ctx, readiness, assembleStore(ctx))
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     readiness.close()

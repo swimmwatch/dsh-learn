@@ -467,10 +467,10 @@ async function exerciseNativePublication(
   ctx: Context,
   path: string,
   dispose: () => Promise<void>,
-  enabled?: boolean,
+  mode?: 'drain' | 'observe',
 ) {
-  if (!enabled) return
-  type Publish = (input: typeof authoredRequest) => Promise<unknown>
+  if (!mode) return
+  type Publish = (input: typeof authoredRequest & { expectedBasis?: number }) => Promise<unknown>
   const service = ctx.get('dshLearnPrivateStore') as { publishCourseContent: Publish }
   expect(service.publishCourseContent).toBeTypeOf('function')
   const courses = ctx.storageDomain.get('dsh_learn')?.table('courses')
@@ -483,24 +483,44 @@ async function exerciseNativePublication(
     entered.resolve(undefined)
     await resume.promise
   })
+  const observed: unknown[] = []
+  let reentered: unknown
+  const stop =
+    mode === 'observe'
+      ? ctx.on(Symbol.for('dsh-learn/course-publication-confirmed'), async (event: unknown) => {
+          observed.push(event)
+          reentered = await service.publishCourseContent({ ...authoredRequest, expectedBasis: 0 })
+          throw new Error('Internal observer failed')
+        })
+      : undefined
   const published = service.publishCourseContent(authoredRequest)
   try {
     await Promise.race([
       entered.promise,
       published.then(() => assert.fail('Publication settled before the deciding acknowledgement')),
     ])
-    const unloading = dispose()
-    await vi.waitFor(() => {
-      expect(readGate(ctx)).toBeUndefined()
-    })
-    expect(await releaseProbe(path)).toBe('contended')
-    resume.resolve(undefined)
-    await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
-    await unloading
+    if (mode === 'observe') {
+      expect(observed).toEqual([])
+      resume.resolve(undefined)
+      await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+      expect(observed).toEqual([{ courseId, changeNumber: 1 }])
+      expect(reentered).toEqual({ kind: 'course-changed' })
+      await dispose()
+    } else {
+      const unloading = dispose()
+      await vi.waitFor(() => {
+        expect(readGate(ctx)).toBeUndefined()
+      })
+      expect(await releaseProbe(path)).toBe('contended')
+      resume.resolve(undefined)
+      await expect(published).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+      await unloading
+    }
     await expect(service.publishCourseContent(authoredRequest)).resolves.toEqual({
       kind: 'unavailable',
     })
   } finally {
+    stop?.()
     resume.resolve(undefined)
   }
   await withNativeStore(path, async (facility) => {
@@ -557,7 +577,7 @@ test.each<{
   stop?: string | undefined
   stamp?: StampFixture
   numbered?: 'confirmed' | 'refused'
-  publication?: boolean
+  publication?: 'drain' | 'observe'
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -575,7 +595,8 @@ test.each<{
   { built: false, incompatible: false, numbered: 'confirmed' },
   { built: false, incompatible: false, numbered: 'refused' },
   { built: false, incompatible: false, numbered: 'confirmed', stop: 'recovery' },
-  { built: true, incompatible: false, numbered: 'confirmed', publication: true },
+  { built: true, incompatible: false, numbered: 'confirmed', publication: 'drain' },
+  { built: true, incompatible: false, numbered: 'confirmed', publication: 'observe' },
 ])(
   'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication)',
   async ({ built, incompatible, stop, stamp, numbered, publication }) => {
