@@ -60,8 +60,7 @@ export const startProfileRunnerServer = async (
   const route = changeRoutes(install.changes)
   const handle: typeof route = (request) =>
     confirmRecovery(recovery, () => {
-      const kind = request.operation === 'putChange' && request.body.kind
-      return kind === 'install-profile' || kind === 'verify'
+      return request.operation === 'putChange'
         ? install.admitProfileChange(() => route(request))
         : route(request)
     })

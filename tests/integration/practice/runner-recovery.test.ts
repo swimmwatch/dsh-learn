@@ -88,6 +88,79 @@ test.each(['exact', 'changed', 'unknown'])(
   },
 )
 
+test.each(['exact', 'changed', 'unknown', 'uncertain', 'write'])(
+  'fences remove-all: %s',
+  async (mode) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const owned = { id: 'a'.repeat(64), installationId: 'owner', runId: 'check' }
+    const foreign = { id: 'b'.repeat(64), installationId: 'other', runId: 'foreign' }
+    const entered = Promise.withResolvers<undefined>()
+    const resume = Promise.withResolvers<undefined>()
+    let present = false
+    let inspections = 0
+    const mutations: string[][] = []
+    const launch = vi.fn(child)
+    const listing = async () => {
+      if (present) {
+        entered.resolve(undefined)
+        await resume.promise
+        if (mode === 'unknown') return 'unconfirmed inventory'
+      }
+      return (present ? [owned, foreign] : [foreign])
+        .map((row) => `${JSON.stringify(row)}\n`)
+        .join('')
+    }
+    await using runner = await connect(home.path, {
+      launch,
+      async command(args) {
+        if (args[0] === 'info') return emptyDocker(args)
+        if (args[1] === 'ls') {
+          if (args.includes('--quiet')) return present ? owned.id : ''
+          return listing()
+        }
+        if (args[1] === 'inspect') {
+          expect(args.at(-1)).toBe(owned.id)
+          if (++inspections > 1 && mode === 'changed') return JSON.stringify(foreign)
+          return JSON.stringify({
+            ...owned,
+            status: 'exited',
+            running: false,
+            oomKilled: false,
+            exitCode: 0,
+          })
+        }
+        mutations.push(args)
+        present = mode === 'uncertain'
+        return ''
+      },
+    })
+    present = true
+    const remove = { kind: 'remove-all' } as const
+    expect(await client.putChange(...runner.args, id, remove)).toMatchObject({ status: 202 })
+    await entered.promise
+    try {
+      const running = { status: 200, body: { changeId: id, state: 'running', step: 'removing' } }
+      expect(await client.stopChange(...runner.args, id)).toMatchObject(running)
+      expect(await client.putChange(...runner.args, id, install)).toMatchObject(running)
+      expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 409 })
+      if (mode === 'write') await writeFile(join(home.path, 'change-state.json'), '{')
+    } finally {
+      resume.resolve(undefined)
+    }
+    await vi.waitFor(async () => {
+      const change = await client.getChange(...runner.args, id)
+      if (mode === 'write')
+        expect(change).toMatchObject({ status: 500, body: { error: { code: 'internal' } } })
+      else
+        expect(change).toMatchObject({ body: { state: mode === 'exact' ? 'finished' : 'failed' } })
+    })
+    expect(mutations).toEqual(
+      mode === 'changed' || mode === 'unknown' ? [] : [['container', 'rm', owned.id]],
+    )
+    expect(launch).not.toHaveBeenCalled()
+  },
+)
+
 test('recovers the accepted change by ID without replay and permits an exact pin with a new ID', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pulls: string[][] = []
@@ -159,6 +232,57 @@ test('does not reopen admission on an empty inventory after unconfirmed create',
   expect(launch).toHaveBeenCalledOnce()
 })
 
+test('allows a new change only after cleaning the recovered exact create', async () => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const owned = { id: 'a'.repeat(64), installationId: 'owner', runId: '' }
+  const created = { status: 'created', running: false, oomKilled: false, exitCode: 0 }
+  let visible = false
+  const launch = vi.fn(() => {
+    const process = child()
+    queueMicrotask(() => process.emit('close', 0))
+    return process
+  })
+  const create = vi.fn((args: string[]) => {
+    owned.runId = args.find((arg) => arg.startsWith('--label=dsh-learn.run='))?.split('=')[2] ?? ''
+    throw new Error('Unconfirmed create')
+  })
+  const mutations: string[][] = []
+  const docker = {
+    launch,
+    async command(args: string[]) {
+      if (args[0] === 'create') return create(args)
+      if (args[0] === 'info') return emptyDocker(args)
+      if (args[1] === 'ls') {
+        if (!visible) return ''
+        return args.includes('--quiet') ? owned.id : `${JSON.stringify(owned)}\n`
+      }
+      if (args[1] === 'inspect') return JSON.stringify({ ...owned, ...created })
+      mutations.push(args)
+      visible = false
+      return ''
+    },
+  }
+  const failed = { status: 200, body: { changeId: id, state: 'failed', request: install } }
+  {
+    await using runner = await connect(home.path, docker)
+    expect(await client.putChange(...runner.args, id, install)).toMatchObject({ status: 202 })
+    await vi.waitFor(async () => {
+      expect(await client.getChange(...runner.args, id)).toMatchObject(failed)
+    })
+  }
+  visible = true
+  await using runner = await connect(home.path, docker)
+  expect(await client.putChange(...runner.args, id, install)).toMatchObject(failed)
+  expect(mutations).toEqual([['container', 'rm', owned.id]])
+  expect(create).toHaveBeenCalledOnce()
+  expect(launch).toHaveBeenCalledOnce()
+  expect(await client.putChange(...runner.args, retry, install)).toMatchObject({ status: 202 })
+  await vi.waitFor(async () => {
+    const reply = await client.getChange(...runner.args, retry)
+    expect(reply).toMatchObject({ body: { state: 'failed' } })
+  })
+})
+
 test.each(['failed', 'stopped'] as const)('preserves a completed %s change', async (state) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const pull = child()
@@ -196,7 +320,8 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
   const rejected = { status: 500, body: { error: { code: 'internal' } } }
   {
     await using runner = await connect(home.path, docker)
-    await writeFile(file, '{')
+    const state = { version: 1, installationId: 'owner', changes: [], profiles: [], proof: null }
+    await writeFile(file, JSON.stringify({ ...state, pendingRunId: 'invalid' }))
     expect(await client.putChange(...runner.args, id, install)).toMatchObject(rejected)
     expect(await client.putChange(...runner.args, retry, install)).toMatchObject(rejected)
     expect(await client.getChange(...runner.args, id)).toMatchObject(rejected)
@@ -207,7 +332,7 @@ test('refuses uncertain writes before downloading and refuses corrupt state on r
 
 function completingDocker() {
   const operations: string[] = []
-  const state = { engine: '29.1.3' }
+  const state = { engine: '29.1.3', failCleanup: false }
   const container = 'a'.repeat(64)
   const ready = (status: string, message?: string) => {
     const result = { name: 'probe', status, message }
@@ -247,7 +372,8 @@ function completingDocker() {
       return container
     },
     inspect: () => `{
-      "id":"${container}","installationId":"owner","runId":"${runId}","status":"${phase}",
+      "id":"${container}","installationId":"${state.failCleanup && phase === 'exited' ? 'other' : 'owner'}",
+      "runId":"${runId}","status":"${phase}",
       "running":${String(phase === 'running')},"oomKilled":${String(oom())},"exitCode":${String(exitCode())},
       "ipcMode":"none","stopEvidence":${JSON.stringify(['/bin/sh', argv, new Date(finishedAt).toISOString()])},
       "privateIpc":true,"foreignMount":false,"namespaceModes":[true,true,true,true,true],
@@ -365,6 +491,19 @@ test('restores a qualified profile and durably invalidates proof when the Engine
     expect(renewed.isolationVerifiedAt).not.toBeNull()
     expect(renewed.profiles).toEqual(installed.profiles)
     expect(operations).toEqual(['boundary', 'resources', 'proof'])
+    const remove = { kind: 'remove-profile', languageProfileId: 'typescript-r1' } as const
+    const removal = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7f'
+    expect(await client.putChange(...runner.args, removal, remove)).toMatchObject({ status: 202 })
+    await finish(runner, removal)
+    expect(await client.getStatus(...runner.args)).toMatchObject({ profiles: [] })
+    state.failCleanup = true
+    const interrupted = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7a'
+    await client.putChange(...runner.args, interrupted, prepare)
+    await expire()
+    await finish(runner, interrupted, 'failed')
+    const denied = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b79'
+    expect(await client.putChange(...runner.args, denied, remove)).toMatchObject({ status: 202 })
+    await finish(runner, denied, 'failed')
   } finally {
     vi.useRealTimers()
   }

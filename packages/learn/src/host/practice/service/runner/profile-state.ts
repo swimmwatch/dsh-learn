@@ -1,11 +1,11 @@
 import { coordinateChanges } from './change-coordinator.ts'
-import type { checkRunner } from './check-run.ts'
 import { qualifyProfile as qualify } from './profile-controls.ts'
 import { prove } from './profile-proof.ts'
+import { isRemoval, type ownedCheckScope } from './remove-profile.ts'
 import { shippedRunnerProfiles as pins } from './runner-profiles.ts'
 import { profileVerification } from './verify-profile.ts'
 const ids = { python: 'python-3.13-r1', go: 'go-1.27-r1', typescript: 'typescript-r1' } as const
-type Runner = ReturnType<typeof checkRunner>
+type Runner = ReturnType<typeof ownedCheckScope>['runner']
 type Pin = ReturnType<typeof pins>[number]
 export type Pull = (pin: Pick<Pin, 'architecture' | 'image'>, signal: AbortSignal) => Promise<void>
 type Options = Parameters<typeof profileVerification>[0] & { admitted: () => boolean }
@@ -15,12 +15,13 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
-  const mayReplace = (id: string, reason?: string) => !reason || !recovery || !profiles.has(id)
+  const mayReplace = (renew: boolean, id: string, reason?: string) =>
+    !renew && (!reason || !recovery || !profiles.has(id))
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
-    const canVerify = req.kind === 'verify' && profiles.size > 0
-    if (req.kind !== 'install-profile' && !canVerify) return 'profile-not-found'
+    if (req.kind === 'verify' && profiles.size === 0) return 'profile-not-found'
     if (engine?.os !== 'linux' || !engine.version) return 'docker-unavailable'
+    if (isRemoval(req)) return
     const { os, architecture: arch, version } = engine
     const pin = pins(os, arch, options.host).find(({ language }) =>
       req.kind === 'install-profile'
@@ -31,6 +32,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     selected = { pin, version, arch }
   }
   const apply: Parameters<typeof coordinateChanges>[2] = async (request, signal, report) => {
+    if (isRemoval(request)) return runner.remove(request, report, profiles)
     const { pin, version, arch } = selected
     const assertCurrent = fence(version, arch, signal)
     const confirm = () => readEngine().then(assertCurrent)
@@ -47,7 +49,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     assertCurrent(engine)
     const meta = { languageProfileId: id, imageDigest, architecture, emulated, limits }
     const result = { reason: reason ?? null, verifiedAt: reason ? null : new Date().toISOString() }
-    if (!renew && mayReplace(id, reason))
+    if (mayReplace(renew, id, reason))
       profiles.set(id, { ...meta, ...result, state: reason ? 'error' : 'ready' })
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })
