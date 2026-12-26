@@ -1,0 +1,38 @@
+# Task 06 implementation map
+
+**Plan:** [Approved specification](spec.md) and [Task preparation](../dsh-learn-roadmap/issues/06-course-about.md#preparation) at `c65dc2e7595995ca46fa56d771c8b71d1660e47c`. These are local tickets for review. Do not start implementation before the owner has read and approved the plan and the next step is authorized.
+
+## Groups and blocking edges
+
+| Group | Ticket | Direct prerequisites | Demonstrable result and exclusive edit ownership in the group |
+| --- | --- | --- | --- |
+| 1 | [01 — Open About and return to the same library](issues/01-open-from-library.md) | — | Use the real 05 row/card response to open the selected course header and known summary, then return to the same list and focus. Own the entry, window selection and panel composition; no fake read or target. |
+| 2 | [02 — Read the confirmed course and show its summary](issues/02-read-confirmed-summary.md) | 01 | The installed panel reads native `getCourse` for that selection and shows the returned header, counts and threshold. Own the addressed snapshot, shared calculation, generated RPC and initial Client call plus base summary. |
+| 3 | [03 — Read the description and topics safely](issues/03-read-description-and-topics.md) | 02 | The successful About read shows the full/partial/absent description, ordered topic captions, and the learner's formal result, progress and diagnostic explanation. Own the ready content/copy, the one safe Markdown path and separate composed tests. |
+| 3 | [04 — Keep About current and recover from read failures](issues/04-keep-about-current.md) | 02 | Preserve the last good page while refreshing; recover or return to the library on the applicable typed outcome. Own event delivery to the existing window, request state and state presentation/copy; do not edit the ready content or its tests. |
+| 4 | [05 — Fit the page and use only available destinations](issues/05-fit-and-verify-about.md) | 03, 04 | Lay out the assembled ready/loading/error screen, expose only live program/continue destinations, and extend the ordinary installed-panel scenario. Own final layout, control placement and browser assertions; not a new driver or fixture. |
+
+Only direct edges are listed. 02 uses 01's selection, panel entry and existing summary renderer so the native read needs only a small Client handoff. 03 and 04 consume the same completed response and already mounted About surface from 02. Use separate files for these actual responsibilities, not to meet a count: 03 edits the ready content, Markdown and ready-copy fragment; 04 edits the window, change adapter, state presentation and state-copy registration. The state path reuses the summary for the row fallback and keeps the existing ready content mounted on refresh without editing either renderer. No shared test file or Host root is being edited by both. 05 requires both actual ready and non-ready DOM to finish responsive placement and the installed refresh scenario. The review/check boundary between groups comes from the route, not an additional dependency.
+
+## Acceptance and evidence
+
+| Spec acceptance | Work that delivers it |
+| --- | --- |
+| AC1–AC2 — Entries, return/focus, read-only and chat independence | 01 entry and return; 02 native read without writes; 04 removal and freshness. |
+| AC3 — Program and continuation guards | 01 keeps the title on About; 05 connects and tests only available destinations. |
+| AC4 — Stored description, topics and safe text | 02 supplies the canonical description and topic data; 03 presents it and owns the shared safe renderer. |
+| AC5–AC6 — Confirmed counts, captions and distinct metrics/results | 02 projects the values and displays confirmed counts/threshold; 03 displays status, points, progress and the topic captions without actions. |
+| AC7 — Installed course awaiting diagnosis | 02 projects the flag; 03 displays LIB-56; 05 never offers continuation for that course. |
+| AC8–AC9 — Typed states, freshness and visibility | 02 classifies addressed native errors; 04 owns presentation, request identity, retry, removal and visible-copy behavior. |
+| AC10–AC11 — Widths, themes, accessibility and installed update | 05 finishes the visual states and extends the existing normal Playwright scenario; the product run is due later. |
+
+- [Shared mechanisms](../../docs/ARCHITECTURE.md#shared-mechanisms) (66–83), the [Task 54 register](../dsh-learn-roadmap-54/map.md#adaptation-register) (60–72), [Task 05](../dsh-learn-roadmap/issues/05-course-library.md#comments) and [ADR 0001](../../docs/adr/0001-course-storage-and-recovery.md#публикация-и-восстановление) (5–11) precede any new mechanism. 02 is the only ticket to edit Host composition, the native transport declaration or the snapshot owner. Keep the existing generation/build path. 04 consumes the 05/60 confirmed publication event and cursor; it does not add another writer or publication adapter.
+- Test at the [agreed seams](spec.md#testing-decisions) (84–93). Record the production file to fix before each check. Keep one real normal integration for the new native read adapter in 02; use typed substitutes for other paths, the existing temporary native store for owned record rules, and the composed `apply(ctx)` for Client behavior. 05 uses the existing normal Playwright runner, theme/profile scope and the one explicit fixture update already in that scenario. Preserve the existing library checks while observing the About reread in the same run. No vendor proof, additional fixture endpoint, proxy, model or test-only production property.
+- [LIB-ABOUT](spec.md#lib-about-screen-trace) (142–161) is the screen trace. The snapshot paths in the tickets are relative to the [Light 2295 capture root](../dsh-learn-roadmap/screens.md#where-the-designs-are) (7–12). Open captures at their absolute source paths; do not copy them. The 480 ready capture has geometry only: use the 640 ready text. The 1440 loading board is index-only. For Dark, use semantic roles and actual rendered checks, not full-board exports. The product scenarios and all 12 indexed states remain those of the approved spec.
+- Sizes are forecasts, not limits during implementation. Do not split by line count or create one file per function. Before the first code step, reconcile the then-current `origin/main` and the published interfaces named below in the Task worktree. If 07 has already landed, reuse its shipped route, preserving title-to-About, and connect only real targets. If 06 lands first, the 07 integration uses the same window and actual program destination; there is no cross-Task blocking edge. Read sources and hand off published contracts; do not edit another Task's branch or worktree.
+
+## Not in this Task
+
+- 07 owns the program and lessons; 06 only opens its real destination when present. 12 owns the actual Continue action and last-place/draft persistence. 08 owns the authenticated file/icon route and full lesson content; the first of 06/08 provides the one safe text path, and the other reuses it. Until 08's file route exists, use the common icon. 13 owns agent tools, its agent view and update/deletion writes, not the panel. Its confirmed events are consumed through the existing stream.
+- No creation, drafting UI, editing, preparing modules, diagnosis launch, chat action, grading or score/progress/threshold writes. No catalog, public course page, new UI framework, second render/store/window/transport or synthetic action targets.
+- No separate evidence-only ticket, vendor tests, proof of carrier replacements or storage crashes, new visual exports, personal data or model calls. No stand action, implementation, pull request or merge in planning. The actual normal product check remains a later authorized step.
