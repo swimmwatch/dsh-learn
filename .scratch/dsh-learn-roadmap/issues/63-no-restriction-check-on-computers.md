@@ -6,7 +6,7 @@
 
 **Issue:** #97
 
-**Status:** claimed
+**Status:** resolved
 
 **Sources:** owner's decision of 2026-12-26, quoted in Context; [code practice](../../../docs/business-logic/code-practice.md#пределы-и-изоляция): LIMIT-13, LIMIT-15, ENV-34, ENV-36; contracts [`getStatus`](../../../docs/contracts/exercises.md#getstatus), [`putChange`](../../../docs/contracts/exercises.md#putchange), [container of one check](../../../docs/contracts/exercises.md#контейнер-одной-проверки), [causes of unavailability](../../../docs/contracts/exercises.md#причины-недоступности); [What to test](../../../AGENTS.md#what-to-test)
 
@@ -109,7 +109,13 @@ Weaker restrictions, another container runtime, the control runs of a language, 
 - **Archive and offline evidence.** `pnpm run check:package` at `225bac2` exited 0; only Markdown differs through `9b9d140`. Inspection of the retained allowlisted build files and runner source found no retired proof markers; no archive was rebuilt. The exact create arguments for all three base languages, the version-only status read, typed changes and recovery remain covered by [ticket 01](../../dsh-learn-roadmap-63/issues/01-qualify-without-self-check.md#ticket-self-check). Evidence: `.local/task-runs/dsh-learn-roadmap-63/`, prefixes `group-2-package` and `step6-packed-identity`.
 - **Disposable stand/panel not applicable.** The execution server is not wired into the packed Host or Web entries; this change adds no panel, chat, mounting or model behavior. Port 43182 was not used. No learner submission, trial run, other native language or Docker restriction matrix was run as part of this step.
 
-**What the owner can try:** Nothing new in the panel or chat. Internal profile qualification is shorter; the native Python case verifies readiness and owned cleanup. Learner execution under LIMIT-18 is not activated.
+## Outcome
+
+- [PR #110](https://github.com/swimmwatch/dsh-learn/pull/110) closes #97. Base `5171f7ddbbd733158c2b4125bd7726e28dd72159` was merged with both sides unchanged. The tree comparison `b9824af..2088e5d` found only Markdown changes: this Task record and nine unrelated module-preparation documents. There were no changes to runner, tests, tooling or dependency inputs. The changelog was recorded under `Unreleased` for #110.
+- Required `pnpm run check` at `2088e5d` exited 0: 1035 passed, 2 native skipped, 31 offline stand checks passed and 1404/1404 branches covered. Whitespace and full commit messages passed. The [review-head CI run](https://github.com/swimmwatch/dsh-learn/actions/runs/51949720279) at `5ed920e8d024004627505ea578646b54e600c416` passed all five jobs: Linux, macOS, Windows, package and commits. The resolved commit still requires CI on its own exact head before merge.
+- Both tickets are resolved. [Final review](../../dsh-learn-roadmap-63/issues/02-align-readiness-guidance.md#comments) is clean after targeted confirmation by the original reviewers. The [product check](#product-check) passed with one native Python case at `b9824af`; the documentation-only merge did not warrant repeating it. The prior local packed check and marker inspection remain applicable, and the PR package job passed. No disposable stand, model, UI scenario or learner execution was run.
+
+**What the owner can try:** Nothing new in the panel or chat. The native Python case verifies shorter internal qualification and exact owned cleanup. LIMIT-18 was not opened.
 
 ## Comments
 
