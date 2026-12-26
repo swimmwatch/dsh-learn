@@ -7,11 +7,11 @@ A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
 ## Steps
 
 1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs.
-2. **Survey** with `/improve-codebase-architecture` and the [text](#texts) below. `pnpm run measure`, which Task 71 adds, gives the numbers; one fresh subagent per area answers the [checklist](refactoring-checklist.md) in one pass, all of them in parallel, and one more compares the areas for items 6 to 11. The areas are the feature folders, the shared storage, the client, and scripts with tests. The result is `.scratch/dsh-learn-roadmap-<NN>/checklist.md` in the form of the [record](#record). Done when every cell of the table is filled.
+2. **Survey**, complex, with `/improve-codebase-architecture` and the [text](#texts) below. `pnpm run measure`, which Task 71 adds, gives the numbers; one fresh `reviewer` subagent per area answers the [checklist](refactoring-checklist.md) in one pass, all of them in parallel, and one more compares the areas for items 6 to 11. The areas are the feature folders, the shared storage, the client, and scripts with tests. The result is `.scratch/dsh-learn-roadmap-<NN>/checklist.md` in the form of the [record](#record). Done when every cell of the table is filled.
 3. **Choose.** Dot reads the record itself and decides which findings become tickets ([limits](#what-a-finding-is)). The others stay in the record with their reason.
-4. **`/to-spec`**, then **`/to-tickets`**, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
+4. **`/to-spec`**, then **`/to-tickets`**, both complex, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
 5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
-6. **Second pass.** Other fresh subagents answer the items with findings again, and groups A to C for the changed files, and `pnpm run measure` runs again. Done when no critical or major finding is open and the record has both columns of numbers. A number that got worse has its reason there.
+6. **Second pass.** Other fresh `reviewer` subagents answer the items with findings again, and groups A to C for the changed files, and `pnpm run measure` runs again. Done when no critical or major finding is open and the record has both columns of numbers. A number that got worse has its reason there.
 7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
 8. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
 

@@ -1,6 +1,12 @@
 # Texts for the larger-Task route
 
-[WORKFLOW.md](../../WORKFLOW.md#route-larger-task) adds each text verbatim after the skill command of its step; `<id>`, `<k>` and paths are filled in.
+[WORKFLOW.md](../../WORKFLOW.md#route-larger-task) adds each text verbatim after the skill command of its step; `<id>`, `<k>` and paths are filled in. Every step that may start subagents also gets the text of [Roles](#roles).
+
+## Roles
+
+Dot fills in the values from `models` and `reasoning` of [WORKFLOW.md](../../WORKFLOW.md) and leaves out roles that the step does not need:
+
+> Start subagents only with all three fields. Implementer: `provider` …, `model` …, `reasoning_effort` …. Researcher: …. Reviewer: …. Simple work: …. Use `subagent` for them, not `subagent_fork` or `workflow`, which take no effort. Continue an existing subagent only for work of its own role. If a value is refused, report the refusal and stop this part; take no other value. End your report with one line per role: model, effort, number of subagents.
 
 ## `/grill-with-docs` (step 2)
 
@@ -16,7 +22,7 @@
 
 ## `/implement-spec` (step 5)
 
-> The integration branch is this Task branch `task-<id>`; open no draft pull request. The seams in the spec were agreed: tests use them without asking again. Start implementer and review subagents with `provider: openai-codex`, model `gpt-6.2-sol`, and exploration subagents on the same provider with `gpt-6.1-terra`. Each ticket is built on a local branch `ticket-<id>-<NN>` in a worktree under `~/workspaces/dsh-learn-worktrees/`, never pushed; implementers run `pnpm run check` there and start no stand. Every commit message is a Conventional Commit. A ticket is resolved by `Status: resolved` and a Comments entry, committed on the Task branch.
+> The integration branch is this Task branch `task-<id>`; open no draft pull request. The seams in the spec were agreed: tests use them without asking again. Start subagents as [Roles](#roles) says. Each ticket is built on a local branch `ticket-<id>-<NN>` in a worktree under `~/workspaces/dsh-learn-worktrees/`, never pushed; implementers run `pnpm run check` there and start no stand. Every commit message is a Conventional Commit. A ticket is resolved by `Status: resolved` and a Comments entry, committed on the Task branch.
 >
 > Work only group `<k>`: the tickets whose blockers are all resolved on the Task branch, built in parallel by separate implementer subagents. An implementer reads only its ticket's inputs, looks at the snapshots of its states before writing code, and uses the tokens and components of `DESIGN.md`. Every fact it relies on comes from a file and line or a command's output; DSH and library APIs are checked in the installed packages; without a source it stops and asks. The planned size is no stop during work: the implementer finishes its behaviour and reports only a second behaviour for a new ticket. It tests as [What to test](../../AGENTS.md#what-to-test) says and calls the skill `ticket-self-check` before it reports done. Long output goes to files under `.local/task-runs/<id>/`; subagents return at most 15 lines.
 >
