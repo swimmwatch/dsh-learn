@@ -32,9 +32,9 @@ export const libraryViewStyles = `
   color: var(--dsw-alias-label-secondary);
 }
 .dsh-learn-view-nav button[aria-current] {
-  color: var(--dsw-alias-link);
+  color: var(--dsw-alias-label-primary);
   font-weight: 600;
-  text-decoration: underline;
+  text-decoration: underline var(--dsw-alias-state-business-primary);
   text-underline-offset: 3px;
 }
 .dsh-learn-view-header {
@@ -63,6 +63,10 @@ export const libraryViewStyles = `
   height: auto;
   min-block-size: 36px;
   border: 1px solid var(--dsw-alias-label-secondary);
+}
+.dsh-learn-library .dsh-learn-search-input input::placeholder {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
 }
 .dsh-learn-pager {
   margin-block-start: 24px;

@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
+import type { Result } from 'axe-core'
 
 async function checkContrast(panel: Locator) {
   const ratios = await panel.evaluate((element) => {
@@ -31,10 +32,15 @@ async function checkContrast(panel: Locator) {
       if (!node) return []
       return [...backgrounds(node.parentElement), getComputedStyle(node).backgroundColor]
     }
-    const contrast = (role: string, ink: readonly string[], adjacent: readonly string[]) => {
+    const contrast = (
+      role: string,
+      ink: readonly string[],
+      adjacent: readonly string[],
+      minimum = 3,
+    ) => {
       const a = luminance(ink, context)
       const b = luminance(adjacent, context)
-      return { role, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
+      return { role, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), minimum }
     }
     function outline(css: CSSStyleDeclaration) {
       if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
@@ -44,13 +50,24 @@ async function checkContrast(panel: Locator) {
 
     const field = sample('.dsh-learn-search-input')
     const fieldCss = getComputedStyle(field)
+    if (
+      ['none', 'hidden'].includes(fieldCss.borderTopStyle) ||
+      parseFloat(fieldCss.borderTopWidth) <= 0
+    )
+      throw new Error('Expected a rendered search border')
     const fieldSurround = backgrounds(field.parentElement)
     const fieldInside = [...fieldSurround, fieldCss.backgroundColor]
     const borderBacking = fieldCss.backgroundClip === 'border-box' ? fieldInside : fieldSurround
     const border = [...borderBacking, fieldCss.borderTopColor]
+    const input = sample('.dsh-learn-search-input input:placeholder-shown')
+    const placeholder = getComputedStyle(input, '::placeholder')
+    if (placeholder.opacity !== '1') throw new Error('Expected an opaque search placeholder')
+    const inputInside = backgrounds(input)
     const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
     const selectedInside = backgrounds(selected)
-    const selectionInk = getComputedStyle(selected).textDecorationColor
+    const selectedCss = getComputedStyle(selected)
+    if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
+      throw new Error('Expected a rendered selection underline')
     const progress = sample('.dsh-learn-course-progress')
     const progressCss = getComputedStyle(progress)
     const progressSurround = backgrounds(progress.parentElement)
@@ -60,11 +77,13 @@ async function checkContrast(panel: Locator) {
     const fill = getComputedStyle(sample('.dsh-learn-course-progress > span')).backgroundColor
 
     return [
+      contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
       contrast('search border against outer surface', border, fieldSurround),
       contrast('search border against field', border, fieldInside),
+      contrast('selected label', [...selectedInside, selectedCss.color], selectedInside, 4.5),
       contrast(
         'selected underline against button',
-        [...selectedInside, selectionInk],
+        [...selectedInside, selectedCss.textDecorationColor],
         selectedInside,
       ),
       contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
@@ -73,7 +92,7 @@ async function checkContrast(panel: Locator) {
       contrast('progress fill against track', [...track, fill], track),
     ]
   })
-  for (const { role, ratio } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(3)
+  for (const { role, ratio, minimum } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(minimum)
 }
 
 async function checkScrollAndFocus(panel: Locator) {
@@ -128,10 +147,28 @@ async function checkAxe(panel: Locator) {
       }
     })
     try {
-      const result = await window.axe.run(element)
+      const result = await window.axe.run(element, { elementRef: true })
+      // Emit only rule IDs and fixed region names, never axe's markup or generated selectors.
+      const regions = [
+        ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
+        ['.dsh-learn-view-nav', 'view navigation'],
+        ['.dsh-learn-search-input', 'search input'],
+        ['.dsh-learn-search', 'search form'],
+        ['.dsh-learn-view-header', 'view header'],
+        ['.dsh-learn-pager', 'pagination'],
+        ['[data-dsh-learn-list]', 'course list'],
+      ] as const
+      const summarize = (findings: readonly Result[]) =>
+        findings.map(({ id, nodes }) => ({
+          id,
+          regions: nodes.map(
+            ({ element: node }) =>
+              regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+          ),
+        }))
       return {
-        violations: result.violations.map(({ id }) => id),
-        incomplete: result.incomplete.map(({ id }) => id),
+        violations: summarize(result.violations),
+        incomplete: summarize(result.incomplete),
       }
     } finally {
       for (const restore of prior) restore()
