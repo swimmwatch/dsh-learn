@@ -6,7 +6,7 @@
 
 **Issue:** #34
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §8.1; [rules of the page](../../../docs/business-logic/library-and-navigation.md#2-страница-о-курсе): ABOUT; [library rules](../../../docs/business-logic/library-and-navigation.md#12-правила): LIB-20, LIB-43, LIB-48, LIB-54–LIB-56; [course structure](../../../docs/business-logic/course-structure.md): COURSE-35, COURSE-36; [captions of a module](../../../docs/business-logic/plan-and-modules.md#готовность-и-подпись-модуля); contract [`getCourse`](../../../docs/contracts/reading.md#getcourse); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -141,3 +141,7 @@ Later Tasks change values, not fields: [Task 11](11-mark-studied-progress.md) th
 ## Out of Scope
 
 The program with its lessons belongs to [Navigate a course's program in any order](07-course-program.md), the change of the threshold to [Pass a course by its score threshold](25-pass-threshold.md), the change of the title and the description to [Give the agent tools to read and change courses](13-agent-course-tools.md). A price, reviews and a public page of a course are not product requirements.
+
+## Comments
+
+- 2026-12-26 — Claimed dsh-learn-roadmap-06: Open a course's About page, on `task-dsh-learn-roadmap-06`.
