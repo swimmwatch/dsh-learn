@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempDisposable } from 'node:fs/promises'
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
@@ -23,12 +23,21 @@ const childProcess = () =>
     stderr: new PassThrough(),
   })
 
-async function connect(home: string, docker: Parameters<typeof startProfileRunnerServer>[3]) {
+async function connect(
+  home: string,
+  docker: Parameters<typeof startProfileRunnerServer>[3],
+  durable = false,
+) {
   const token = Buffer.alloc(32, 4).toString('base64url')
   const { server, socketPath } = await startProfileRunnerServer(
     home,
     Readable.from([token]),
-    { installationId: 'owner', serverVersion: 'test', host: { platform: 'linux', arch: 'x64' } },
+    {
+      installationId: 'owner',
+      serverVersion: 'test',
+      host: { platform: 'linux', arch: 'x64' },
+      ...(durable && { exclusivePrivateHome: home }),
+    },
     docker,
   )
   return Object.assign(server, { args: [socketPath, token] as const })
@@ -378,29 +387,81 @@ test.each([
   },
 )
 
-test('blocks a different image after named first-proof failure and retries proof on the same pin', async () => {
+test.each([false, true])(
+  'blocks a different image after named first-proof failure (restart: %s)',
+  async (restart) => {
+    await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+    const { docker, steps, info } = proofDocker('contrary', false)
+    const fail = async (
+      runner: Awaited<ReturnType<typeof connect>>,
+      changeId: string,
+      request: typeof install | { kind: 'install-profile'; languageProfileId: 'typescript-r1' },
+    ) => {
+      await client.putChange(...runner.args, changeId, request)
+      expect(await client.getChange(...runner.args, changeId, 1_000)).toMatchObject({
+        body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
+      })
+    }
+    const retry = async (runner: Awaited<ReturnType<typeof connect>>) => {
+      const other = { ...install, languageProfileId: 'typescript-r1' } as const
+      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bb', other)
+      expect(steps).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
+      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bc', install)
+      expect(steps.filter((step) => step === 'boundary')).toHaveLength(2)
+      info.version = '29.2.0'
+      await fail(runner, 'c5935b4d-b752-4fa2-b872-610b5c2e45bd', other)
+      expect(steps.filter((step) => step === 'pull')).toHaveLength(3)
+      expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+    }
+    if (restart) {
+      {
+        await using first = await connect(home.path, docker, true)
+        await fail(first, id, install)
+      }
+      await using restored = await connect(home.path, docker, true)
+      await retry(restored)
+    } else {
+      await using first = await connect(home.path, docker)
+      await fail(first, id, install)
+      await retry(first)
+    }
+  },
+)
+
+const storedFailure = {
+  languageProfileId: 'python-3.13-r1',
+  imageDigest: image.split('@')[1],
+  architecture: 'amd64',
+  engineVersion: '29.1.3',
+  reason: 'isolation:memory',
+}
+test.each([
+  ['wrong shape', { ...storedFailure, extra: true }],
+  ['unknown pin', { ...storedFailure, imageDigest: 'sha256:unknown' }],
+  ['unknown ID', { ...storedFailure, languageProfileId: 'typescript-r1' }],
+  ['wrong architecture', { ...storedFailure, architecture: 'arm64' }],
+  ['unknown Engine', { ...storedFailure, engineVersion: 'unavailable' }],
+  ['unproven failure', { ...storedFailure, reason: 'isolation:unknown' }],
+])('preserves unreadable first-proof state: %s', async (_label, firstProofFailure) => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
-  const { docker, steps, info } = proofDocker('contrary', false)
-  await using runner = await connect(home.path, docker)
-  const fail = async (
-    changeId: string,
-    request: typeof install | { kind: 'install-profile'; languageProfileId: 'typescript-r1' },
-  ) => {
-    await client.putChange(...runner.args, changeId, request)
-    expect(await client.getChange(...runner.args, changeId, 1_000)).toMatchObject({
-      body: { state: 'failed', reason: 'isolation:memory', controlRuns: [] },
-    })
+  const file = join(home.path, 'change-state.json')
+  const bytes = JSON.stringify({
+    version: 1,
+    installationId: 'owner',
+    changes: [],
+    profiles: [],
+    proof: null,
+    firstProofFailure,
+  })
+  await writeFile(file, bytes)
+  const { docker, steps } = proofDocker('contrary', false)
+  const listen = async () => {
+    await using runner = await connect(home.path, docker, true)
+    return runner.listening
   }
-  await fail(id, install)
-  const other = { ...install, languageProfileId: 'typescript-r1' } as const
-  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bb', other)
-  expect(steps).toEqual(['pull', 'boundary', 'remove', 'resources', 'remove'])
-  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bc', install)
-  expect(steps.filter((step) => step === 'boundary')).toHaveLength(2)
-  info.version = '29.2.0'
-  await fail('c5935b4d-b752-4fa2-b872-610b5c2e45bd', other)
-  expect(steps.filter((step) => step === 'pull')).toHaveLength(3)
-  expect((await client.getStatus(...runner.args)).isolationVerifiedAt).toBeNull()
+  await expect(listen()).rejects.toThrow('Runner state could not be loaded')
+  expect(await readFile(file, 'utf8')).toBe(bytes)
+  expect(steps).toEqual([])
 })
 
 async function checkControl(stopped: boolean) {

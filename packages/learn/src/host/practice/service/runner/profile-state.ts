@@ -17,7 +17,7 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   let engine: Awaited<ReturnType<typeof readEngine>>
   let selected: { pin: Pin; version: string; arch: unknown }
   const profiles = new Map(recovery?.evidence().profiles.map((p) => [p.languageProfileId, p]))
-  const gate = firstProofGate()
+  const gate = firstProofGate(recovery)
   const admit: Parameters<typeof coordinateChanges>[1] = (req) => {
     if (!options.admitted()) return 'docker-unavailable'
     if (req.kind === 'verify' && ![...profiles.values()].some((p) => p.state === 'ready'))
@@ -50,11 +50,11 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
       return prove(runner, language, signal)
     })
     if (typeof proof === 'string') return gate.reject(selected, renew, proof, confirm)
-    gate.clear()
     const reason = await (renew
       ? undefined
       : qualify(runner, language, id, signal, report, confirm))
     assertCurrent(engine)
+    gate.clear()
     if (!renew) profiles.set(id, profileQualification(pin, reason))
     record(proof)
     recovery?.stage({ profiles: [...profiles.values()], proof })

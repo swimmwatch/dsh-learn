@@ -14,7 +14,8 @@ export const restoreRunnerState = async (home: string | undefined, installationI
     loaded.status === 'loaded' ? loaded.state : { changes: [], profiles: [], proof: null }
   const changes = new Map(initial.changes.map((c) => [c.changeId, observeChange(interrupted(c))]))
   const links = new Map(initial.checkProfiles)
-  const evidence = { profiles: initial.profiles, proof: initial.proof }
+  const { profiles, proof, firstProofFailure } = initial
+  const evidence = { profiles, proof, firstProofFailure: firstProofFailure ?? undefined }
   const staged = { ...evidence }
   let pendingRunId = initial.pendingRunId
   let creating = pendingRunId ? initial.changes.find((c) => c.state === 'running') : undefined
@@ -29,6 +30,7 @@ export const restoreRunnerState = async (home: string | undefined, installationI
       const snapshot = { ...next, profiles, changes: trail }
       assert((await file.write(snapshot)) === 'confirmed', 'Runner state could not be saved')
       publish?.()
+      evidence.firstProofFailure = snapshot.firstProofFailure
       return Object.assign(evidence, { profiles: snapshot.profiles, proof: snapshot.proof })
     })
     void pending.catch(() => {})

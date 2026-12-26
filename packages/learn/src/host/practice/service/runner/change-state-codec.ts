@@ -1,6 +1,7 @@
 import type { RunnerChange } from './change-contract.ts'
 import { decodeChangeRecord } from './change-record.ts'
 import type { IsolationProof } from './engine-status.ts'
+import { type FirstProofFailure, isFirstProofFailure } from './first-proof-gate.ts'
 import {
   envelope,
   fields,
@@ -31,25 +32,35 @@ const proof = (value: unknown): value is IsolationProof | null => {
   const result = new Set(checks.map(check))
   return ISOLATION_LIMITS.every((limit) => result.has(limit))
 }
-export const decodeChangeState = (v: unknown, owner: string) => {
+const decodeGate = (
+  value: unknown,
+): { firstProofFailure?: FirstProofFailure | undefined } | undefined => {
+  if (value === undefined) return {}
+  if (isFirstProofFailure(value)) return { firstProofFailure: value }
+}
+export const decodeChangeState = (value: unknown, owner: string) => {
   const invalid = { status: 'invalid' } as const
-  if (!envelope(v)) return invalid
-  if (v.version !== STATE_VERSION) return { status: 'unsupported' } as const
-  if (v.installationId !== owner) return { status: 'mismatched' } as const
-  const { changes, profiles, proof: storedProof, pendingRunId, checkProfiles } = v
+  if (!envelope(value)) return invalid
+  const {
+    version,
+    installationId,
+    changes,
+    profiles,
+    proof: storedProof,
+    firstProofFailure,
+    ...metadata
+  } = value
+  if (version !== STATE_VERSION) return { status: 'unsupported' } as const
+  if (installationId !== owner) return { status: 'mismatched' } as const
   if (
     !list(changes, change, 'changeId') ||
     !list(profiles, isSavedQualification, 'languageProfileId')
   )
     return invalid
-  if (!validPendingCheck(changes, pendingRunId) || !proof(storedProof)) return invalid
-  const state = {
-    changes,
-    profiles,
-    proof: storedProof,
-    ...(pendingRunId && { pendingRunId }),
-    ...(checkProfiles && { checkProfiles }),
-  }
+  if (!validPendingCheck(changes, metadata.pendingRunId) || !proof(storedProof)) return invalid
+  const gate = decodeGate(firstProofFailure)
+  if (!gate) return invalid
+  const state = { ...metadata, ...gate, changes, profiles, proof: storedProof }
   return { status: 'loaded', state } as const
 }
 export type ChangeState = (ReturnType<typeof decodeChangeState> & { status: 'loaded' })['state']

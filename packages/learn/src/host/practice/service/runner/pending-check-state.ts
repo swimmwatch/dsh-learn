@@ -40,6 +40,7 @@ type StoredChecks = { pendingRunId?: string; checkProfiles?: Link[] }
 export const envelope = (value: unknown): value is Record<string, unknown> & StoredChecks => {
   if (!object(value)) return false
   const { pendingRunId, checkProfiles, ...data } = value
+  delete data.firstProofFailure
   if (!fields(data, 'changes installationId profiles proof version')) return false
   return (
     text(data.installationId) &&
