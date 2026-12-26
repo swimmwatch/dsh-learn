@@ -39,6 +39,8 @@ export function courseContract<T extends CourseTable>(
   }
 }
 
+export const compositionRecordContract = courseContract('compositions')
+
 /**
  * @param store The open Learn domain.
  * @param report The sink for classified lesson data.

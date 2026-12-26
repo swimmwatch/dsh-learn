@@ -1,0 +1,95 @@
+export interface CourseModuleFacts {
+  maxPoints: number
+  prepared: { lessons: number; steps: number } | null
+}
+
+export interface ActiveCourseListFacts {
+  state: 'active'
+  courseId: string
+  title: string
+  shortDescription: string | null
+  iconFileId: string | null
+  createdAt: string
+  origin: 'created' | 'package'
+  modules: readonly CourseModuleFacts[]
+  score: number
+  passThreshold: number
+  progressPercent: number
+  lastActivityAt: string | null
+}
+
+export type CourseListFacts =
+  ActiveCourseListFacts | { state: 'draft' | 'deleting'; courseId: string }
+
+export interface UnreadableCourse {
+  courseId: string
+  title: string | null
+  problem: 'damaged' | 'newer-version'
+}
+
+export type CourseListRead =
+  | {
+      kind: 'snapshot'
+      courses: readonly CourseListFacts[]
+      unreadable: readonly UnreadableCourse[]
+    }
+  | { kind: 'storage-unavailable'; reason: 'not-open' | 'read-failed' }
+
+/**
+ * @param facts The current score and configured pass threshold, independent of progress.
+ * @returns The course's computed library section.
+ */
+export function sectionFor(facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>) {
+  return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
+}
+
+/**
+ * @param course Facts for one selected active course.
+ * @param awaitingDiagnostic Whether the required diagnostic still blocks study.
+ * @returns The library item without reading text or any files.
+ */
+export function projectCourseListItem(course: ActiveCourseListFacts, awaitingDiagnostic: boolean) {
+  const { courseId, title, shortDescription, createdAt, lastActivityAt, modules } = course
+  const { score, passThreshold, progressPercent } = course
+  const counts = {
+    modules: modules.length,
+    preparedModules: 0,
+    preparedLessons: 0,
+    preparedSteps: 0,
+  }
+  let maxScore = 0
+  let preparedMaxScore = 0
+  for (const { maxPoints, prepared } of modules) {
+    maxScore += maxPoints
+    if (!prepared) continue
+    preparedMaxScore += maxPoints
+    counts.preparedModules += 1
+    counts.preparedLessons += prepared.lessons
+    counts.preparedSteps += prepared.steps
+  }
+  const section = sectionFor(course)
+  const passed = section === 'completed'
+  return {
+    courseId,
+    title,
+    shortDescription,
+    createdAt,
+    lastActivityAt,
+    // The authenticated file route is not yet available to the library.
+    icon: null,
+    currentLesson: null,
+    section,
+    counts,
+    metrics: {
+      score,
+      maxScore,
+      preparedMaxScore,
+      passThreshold,
+      progressPercent,
+      passed,
+      thresholdReachable: passThreshold <= preparedMaxScore,
+    },
+    awaitingDiagnostic,
+    canContinue: !awaitingDiagnostic && !(passed && progressPercent === 100),
+  }
+}

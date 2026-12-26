@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 ## Inputs
 
@@ -26,3 +26,19 @@
 - [ ] A damaged or newer course record is preserved and represented separately with the contract's problem and a title only when proven. Healthy courses remain usable.
 - [ ] From the same snapshot, the projection derives plan/prepared counts and maxima and exposes separate points, materials progress and threshold result. Typed examples below, at and above threshold put courses in the correct section regardless of percentage. No synthetic scores, activity or lesson are returned for unstudied authored samples.
 - [ ] The feature passes the typed snapshot facts needed by 04, without a Gateway DTO or native handle in the service. Build full list items only after selection; no text/media read for a page. 05 supplies the diagnostic fact to this projection rather than starting diagnosis.
+
+## Comments
+
+- 2026-12-26 — Implemented the snapshot and selected-item projection. The library adapter consumes the existing plan and composition record contracts by injection; Host wiring belongs to the later operation adapter. Row fields needed only after selection are projected separately. No file link is manufactured before the authenticated file route (Task 08); the snapshot preserves the icon ID.
+
+| Rule | Code | Named test |
+| --- | --- | --- |
+| D1, LIB-01–03/46, Task 54 13/19/21: use one current profile's recovered native store, without a workspace-based scope, second store, cached result or transport dependency | `bindCourseListSnapshot`, `capture` in `storage/course-list.ts`; existing readiness and recovery owner unchanged | `reads profile authority and preserves unreadable rows without loading step texts` (different profile, repeat read) |
+| D1/D3, Task 60 deciding `CourseRecord`: only the exact current plan and composition pointers; validate their keys, course ownership and module membership; keep a retained earlier composition but not one from a staged future plan | `readModules`, `readPointer`; `planContract`, `compositionRecordContract` | `reads profile authority and preserves unreadable rows without loading step texts` (staged alternatives, retained composition, future and unplanned pointers) |
+| D3, `listCourses` 129/158–175, Task 54 19/20, LIB-40: supply both active and nonactive state facts plus a separate unreadable collection for the page service; no filters, order or count in storage | `capture`, `CourseListRead`, `CourseListFacts`; ticket 04 owns actual filtering, ordering, `total` and paging | `reads profile authority and preserves unreadable rows without loading step texts` (typed active/draft/deleting facts and separate unreadable entries) |
+| D1/T1, Task 54 08: absent native store and failed read are typed failures, not empty or partial success | `bindCourseListSnapshot`, existing `readConfirmed` | `reports an unavailable snapshot instead of an empty or partial library` |
+| COURSE-101, `UnreadableCourse`, persistence 89–94, Task 54 08/12/15: preserve damaged and newer rows; report only metadata; a title comes from the strictly readable course row, not untrusted dependent data | `capture`, `readModules`, `bindCourseRecords`, existing version/owner classifier | `reads profile authority and preserves unreadable rows without loading step texts` (damaged, newer, unknown key, foreign owner, missing plan and unreadable composition; rows unchanged) |
+| D3/D4, `CourseListItem`, `CourseCounts`, `CourseMetrics`: derive prepared module/lesson/step counts, total and prepared maxima, and threshold reachability from the current plan and compositions; use authoritative course threshold | `readModules`, `projectCourseListItem` | `reads profile authority and preserves unreadable rows without loading step texts` (2 plan modules; 1 prepared, 2 lessons, 3 steps; 18/6 maxima, threshold 7 despite a different plan snapshot threshold) |
+| D4, LIB-14–17/47–48/51–54, PASS-04–06/12: independent points, progress and threshold result including equality; earned pass can be lost; 100% material alone does not pass | `sectionFor`, `projectCourseListItem`; status captions belong to ticket 09 | `uses score $score and threshold rather than $progressPercent% progress for the section`; `recomputes a lost pass without resetting points or material progress` |
+| D4, `listCourses` 163–171: unstudied authored courses have zero score/progress and no fabricated activity/lesson; passing with unfinished material does not disable continuation | `capture`, `projectCourseListItem` | `reads profile authority and preserves unreadable rows without loading step texts`; `uses score $score and threshold rather than $progressPercent% progress for the section` |
+| D3/D5, Architecture `listCourses` example and Task 54 13/19: item projection is pure, accepts the diagnostic fact, never opens content or starts diagnosis; diagnostics storage belongs to ticket 05 | `projectCourseListItem`, `bindCourseListSnapshot` | `uses supplied diagnostic wait without starting study or hiding the course`; `reads profile authority and preserves unreadable rows without loading step texts` |

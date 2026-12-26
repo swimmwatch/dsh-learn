@@ -1,10 +1,9 @@
 import { mismatchedRecord, requireDependentRecord } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredTextChecksum } from './authored-step-record.ts'
-import { courseContract } from './course-inventory.ts'
+import { compositionRecordContract, courseContract } from './course-inventory.ts'
 import type { createStoredText } from './stored-text.ts'
 
-const compositions = courseContract('compositions')
 const contents = courseContract('step_contents')
 
 const only = <T>(items: readonly T[]) => (items.length === 1 ? items[0] : undefined)
@@ -28,7 +27,7 @@ export function bindAuthoredModuleReadback(
       'composition',
       compositionKey,
       read('compositions', compositionKey),
-      compositions,
+      compositionRecordContract,
     )
     const lesson = only(composition.lessons)
     const step = lesson && only(lesson.steps)

@@ -1,3 +1,9 @@
+export {
+  type CourseListFacts,
+  type CourseListRead,
+  projectCourseListItem,
+  sectionFor,
+} from './model.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
@@ -6,6 +12,7 @@ export {
   courseRules,
 } from './storage/course-fields.ts'
 export { hasStoredCourse } from './storage/course-ids.ts'
+export { bindCourseListSnapshot } from './storage/course-list.ts'
 export {
   bindCourseRecords,
   courseRecordContract,
