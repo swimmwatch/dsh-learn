@@ -52,6 +52,15 @@ Run the independent tickets of each group together once approved. The numbers in
 - CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step, not this group. macOS and Windows: not run
 - Stop after Group 2; Group 3 awaits Dot's instruction.
 
+## Group 3 outcome
+
+- 2026-12-26 — [07](issues/07-expose-native-library-operations.md#comments) resolved. The fixed review range was `4b1911884313a2e417342d96687677207764de91...fdbf2f6639dadeae34263b4a96a9f72c617b1107`. Standards: one major and two minors; Spec: one major and one minor. The same reviewers closed all five on `63d86ce80af67445db1b3fa13332e3aa9b288bbb`; no second full review or open issues.
+- The worker fast-forwarded the exact verified ticket commits. Initial frozen install and focused 155/155 passed. Corrected full `check`: 1,269 Node/Client passed, two skipped, 46 offline passed, 2,179/2,179 branches, exit 0. `check:package`, message lint and whitespace checks passed. The normal native integration actually ran, exercised both generated operations on the recovered profile and received `opened` and a confirmed event. Full safe stdout/stderr/exit under `.local/task-runs/dsh-learn-roadmap-05/07/` in the ticket worktree (initial and correction separated).
+- One ordinary disposable activation at `fdbf2f6639dadeae34263b4a96a9f72c617b1107` on reserved port 43180 passed installed archive identity, readiness and HTTP 401; stop passed and released the port. No model, sample flag or browser. The correction changed the diagnostic sink, not the mount wiring. Evidence under `.local/task-runs/dsh-learn-roadmap-05/group-3-mount/`; not a product check.
+- Handoff for 08: the packed `dsh-learn/remote` is the generated contribution for native `ctx.remote.$mount()`, and `dsh-learn/types` provides the DTOs. The same `dsh-learn` namespace registers only `listCourses` and `watchChanges`; keep native carrier/reopen and the last handled cursor on the Client side. The product Web plugin does not mount this contribution yet. User copy must come from codes/details, not the English RPC diagnostic messages.
+- CI remains off. Actual PR title, changelog, base/head and tree checks are for the later PR step. macOS and Windows: not run
+- Stop after Group 3; Group 4 awaits Dot's instruction.
+
 ## Light state inventory
 
 The PNG filename is the exact board ID. Paths below are relative to the documented capture root; an index-only entry lists its ID and has no captured PNG. This is a path inventory, not a visual pass. Keep the 2295/2345 page-2 caveat and the accepted nearest-reference rule; full Dark screenshots do not exist. Boards specify reference widths, not hard breakpoints.
