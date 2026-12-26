@@ -40,16 +40,18 @@ The script. Dot adapts it to what was really merged, keeps at most ten steps and
 | --- | --- | --- | --- |
 | 1 | Ask to process the PDF and the scan | Volume and time come first; unread pages are named | [49](49-local-documents.md) |
 | 2 | Ask for the plan, correct it once, approve it with the button | One proposal with modules, sources and settings; the course then stands in the library, and nothing is prepared | [16](16-plan-from-sources.md) |
-| 3 | Ask to prepare the first module. Meanwhile ask how it goes, stop it and continue | The state is always clear, and nothing finished is lost | [18](18-long-preparation.md) |
-| 4 | Open the module when it is ready | The whole module at once, with lessons and exercises within the plan | [17](17-prepare-module.md) |
-| 5 | Study one lesson completely | Explanation, example and exercise fit together and to your level; every claim has a source or the mark of a supplement | [17](17-prepare-module.md) |
-| 6 | Look at a diagram enlarged and in words; watch the video of a step, read its formulas | Both work without leaving the step | [09](09-lesson-diagrams.md), [10](10-media-step.md) |
-| 7 | In another chat ask the teacher for a hint to a named step | A hint and not the answer; points and marks stay | [20](20-teacher-help.md) |
+| 3 | Ask to prepare the first module and answer the questions of the agent. For another module say «готовь сразу» | Questions only about what the plan left open; the second time none | [17](17-prepare-module.md) |
+| 4 | While it is prepared ask how it goes, stop it and continue | The state is always clear, and nothing finished is lost | [18](18-long-preparation.md) |
+| 5 | Open the module when it is ready | The whole module at once, with lessons and exercises within the plan | [17](17-prepare-module.md) |
+| 6 | Study one lesson completely | Explanation, example and exercise fit together and to your level; every claim has a source or the mark of a supplement | [17](17-prepare-module.md) |
+| 7 | Look at a diagram enlarged and in words; watch the video of a step, read its formulas | Both work without leaving the step | [09](09-lesson-diagrams.md), [10](10-media-step.md) |
+| 8 | In another chat ask the teacher for a hint to a named step | A hint and not the answer; points and marks stay | [20](20-teacher-help.md) |
 
 **Questions to the owner:**
 
 - Is this a course you would really learn from? Level, tone, length, examples
 - Can the sources be trusted, and is it visible where the model added something?
+- Did the questions before the module make it better, or were they in the way?
 - Is the time of the preparation acceptable?
 
 ## Data
