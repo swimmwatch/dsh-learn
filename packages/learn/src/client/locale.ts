@@ -7,6 +7,7 @@ const en = {
   libraryTitle: 'Courses',
   libraryLoading: 'Loading courses…',
   libraryUnavailable: 'Could not load courses.',
+  libraryFatal: 'Could not start the library.',
 }
 
 type MessageKey = keyof typeof en
@@ -17,6 +18,7 @@ const ru: Record<MessageKey, string> = {
   libraryTitle: 'Курсы',
   libraryLoading: 'Загрузка курсов…',
   libraryUnavailable: 'Не удалось загрузить курсы.',
+  libraryFatal: 'Не удалось запустить библиотеку.',
 }
 
 export const dictionaries = { en, ru }

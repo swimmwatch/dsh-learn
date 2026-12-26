@@ -40,18 +40,24 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
-    const { result } = useCourseList(library, visible)
+    const { result, showLoading } = useCourseList(library, visible)
+    const errorKey =
+      result.kind === 'fatal'
+        ? 'libraryFatal'
+        : result.kind === 'failed'
+          ? 'libraryUnavailable'
+          : null
     return (
       <section style={panelStyle} data-dsh-learn-panel="">
         <h2 style={headingStyle}>{t('libraryTitle')}</h2>
-        {result.kind === 'loading' && (
+        {showLoading && (
           <p role="status" style={bodyStyle}>
             <StateDot state="ongoing" /> {t('libraryLoading')}
           </p>
         )}
-        {result.kind === 'failed' && (
+        {errorKey && (
           <p role="alert" style={bodyStyle}>
-            {t('libraryUnavailable')}
+            {t(errorKey)}
           </p>
         )}
         {result.kind === 'ready' && (

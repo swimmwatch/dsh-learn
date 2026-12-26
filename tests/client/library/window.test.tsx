@@ -34,6 +34,7 @@ function fixture() {
   return {
     library,
     requests,
+    showCopy: () => library.attachCopy({}),
     setPageHidden: (value: boolean) => {
       hidden = value
       page.dispatchEvent(new Event('visibilitychange'))
@@ -58,9 +59,9 @@ afterEach(() => {
 
 // Failure changes library/window.ts: visible copy/request joining and selection lifetime.
 test('copies share a view, query, selected course, canonical offset and one in-flight request after remount', async () => {
-  const { library, requests, opened, reply } = fixture()
-  const closeFirst = library.attachCopy(true)
-  const closeSecond = library.attachCopy(true)
+  const { library, requests, opened, reply, showCopy } = fixture()
+  const closeFirst = showCopy()
+  const closeSecond = showCopy()
   library.setView('completed')
   library.setSearch('algebra')
   library.setOffset(10)
@@ -68,14 +69,14 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   opened()
   closeFirst()
   closeSecond()
-  library.attachCopy(true)
+  showCopy()
   expect(requests.map(({ request }) => request)).toEqual([
     { section: 'completed', search: 'algebra', offset: 10 },
   ])
   const page = { ...empty, total: 7, offset: 5 }
   reply(0, page)
   await vi.waitFor(() => {
-    expect(library.getSnapshot()).toEqual({
+    expect(library.getSnapshot()).toMatchObject({
       selection: { view: 'completed', search: 'algebra', offset: 5, courseId: 'chosen' },
       result: { kind: 'ready', page },
     })
@@ -88,18 +89,83 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   expect(requests[1]?.request).toEqual({ search: 'algebra', offset: 0 })
 })
 
+// Failure changes library/window.ts and the shared title-query rule, not the Remote.
+test.each([
+  { form: 'Russian case, ё and spaces', first: 'Алгебрё', second: ' алгебре ' },
+  { form: 'NFC and NFD', first: 'Café', second: 'cafe\u0301' },
+  { form: 'empty and whitespace', first: '', second: ' \t ' },
+  { form: 'valid trimmed boundary', first: 'ё'.repeat(200), second: ` ${'Е'.repeat(200)} ` },
+])('joins equivalent searches at the existing offset: $form', async ({ first, second }) => {
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
+  showCopy()
+  library.setView('completed')
+  library.setSearch(first)
+  library.setOffset(5)
+  opened()
+  library.setSearch(second)
+
+  expect(requests).toHaveLength(1)
+  expect(requests[0]?.request).toEqual({
+    section: 'completed',
+    offset: 5,
+    ...(first === '' ? {} : { search: first }),
+  })
+  expect(requests[0]?.signal.aborted).toBe(false)
+  expect(library.getSnapshot().selection).toMatchObject({ search: second, offset: 5 })
+  reply(0, { ...empty, total: 6, offset: 5 })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result.kind).toBe('ready')
+  })
+  library.setSearch(first)
+  expect(requests).toHaveLength(1)
+})
+
+test('does not coalesce an overlong decomposed submission with the valid composed query', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  const valid = 'é'.repeat(101)
+  const tooLong = ` ${'e\u0301'.repeat(101)} `
+  showCopy()
+  library.setView('all')
+  library.setSearch(valid)
+  opened()
+  library.setSearch(tooLong)
+
+  expect(requests.map(({ request }) => request)).toEqual([
+    { search: valid, offset: 0 },
+    { search: tooLong, offset: 0 },
+  ])
+  expect(requests[0]?.signal.aborted).toBe(true)
+  library.setSearch(valid)
+  expect(requests.at(-1)?.request).toEqual({ search: valid, offset: 0 })
+  expect(requests[1]?.signal.aborted).toBe(true)
+})
+
+test('does not coalesce oversized raw whitespace with an omitted query', () => {
+  const { library, requests, opened, showCopy } = fixture()
+  const tooLarge = ' '.repeat(4 * 1024 * 1024)
+  showCopy()
+  library.setView('all')
+  opened()
+  library.setSearch(tooLarge)
+  library.setSearch('')
+
+  expect(requests).toHaveLength(3)
+  expect(requests[1]?.request.search?.length).toBe(4 * 1024 * 1024)
+  expect(requests[2]?.request).toEqual({ offset: 0 })
+})
+
 // Failure changes library/window.ts: stale read rejection, hidden dirty coalescing.
 test('one visible copy reads; hiding everything retains the subscription and collapses stale reads on show', async () => {
-  const { library, requests, opened, reply, setPageHidden } = fixture()
-  const closeFirst = library.attachCopy(true)
-  const closeSecond = library.attachCopy(true)
+  const { library, requests, opened, reply, setPageHidden, showCopy } = fixture()
+  const closeFirst = showCopy()
+  const closeSecond = showCopy()
   opened()
   reply(0)
   await vi.waitFor(() => {
     expect(library.getSnapshot().result.kind).toBe('ready')
   })
   closeFirst()
-  library.attachCopy(false)
   library.onChange({ kind: 'invalidated' })
   expect(requests).toHaveLength(2)
   setPageHidden(true)
@@ -112,7 +178,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   closeSecond()
   await Promise.resolve()
   expect(library.getSnapshot().result).toEqual({ kind: 'ready', page: empty })
-  library.attachCopy(true)
+  showCopy()
   expect(requests).toHaveLength(2)
   setPageHidden(false)
   await vi.waitFor(() => {
@@ -133,8 +199,8 @@ test('one visible copy reads; hiding everything retains the subscription and col
 test('windows keep independent selection and only a non-resumed opening refreshes an unchanged view', async () => {
   const left = fixture()
   const right = fixture()
-  left.library.attachCopy(true)
-  right.library.attachCopy(true)
+  left.showCopy()
+  right.showCopy()
   left.library.setView('all')
   left.opened()
   right.opened()
@@ -155,8 +221,8 @@ test('windows keep independent selection and only a non-resumed opening refreshe
 
 // Failure changes library/window.ts or api.ts: cancellation, error categories, retry identity.
 test('a late reply cannot overwrite the latest page and a retry preserves its selection', async () => {
-  const { library, requests, opened, reply } = fixture()
-  library.attachCopy(true)
+  const { library, requests, opened, reply, showCopy } = fixture()
+  showCopy()
   opened()
   library.setView('in-progress')
   library.setSearch('new')
@@ -176,12 +242,26 @@ test('a late reply cannot overwrite the latest page and a retry preserves its se
   await vi.waitFor(() => {
     expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
   })
-  library.retry()
-  requests.at(-1)?.reject(new Error('Assembly error'))
-  await vi.waitFor(() => {
-    expect(library.getSnapshot().result).toEqual({ kind: 'failed', reason: 'unavailable' })
-  })
   library.onChange({ kind: 'failed' })
   library.retry()
-  expect(requests).toHaveLength(5)
+  expect(requests).toHaveLength(4)
+})
+
+// Failure changes library/api.ts or window.ts: rejection is not an ordinary, retryable RPC reply.
+test('a rejected Remote call exposes a fatal outcome and is not retried in that window', async () => {
+  const { library, requests, opened, showCopy } = fixture()
+  showCopy()
+  opened()
+  library.onChange({ kind: 'invalidated' })
+  requests[0]?.reject(new Error('Missing Client Context adapter'))
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  })
+  library.setView('all')
+  library.onChange({ kind: 'failed' })
+  library.onChange({ kind: 'invalidated' })
+  opened()
+  library.retry()
+  expect(requests).toHaveLength(1)
+  expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
 })

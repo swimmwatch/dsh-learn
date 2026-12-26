@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { exceedsCharacterLimit } from '../../input-limits.ts'
+import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import { isNativeRowKey, recordId, recordTimestamp } from '../../storage/record-formats.ts'

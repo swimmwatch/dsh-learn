@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 import type { LibraryWindow } from './window.ts'
 
@@ -6,12 +6,11 @@ import type { LibraryWindow } from './window.ts'
  * Render the window's snapshot and account for this copy's current visibility.
  * @param library - The window-scoped library owner.
  * @param visible - The Better Sidebar copy is active in its pane.
- * @returns the shared library snapshot.
+ * @returns The shared result and whether this copy renders its loading indicator.
  */
-export function useCourseList(
-  library: LibraryWindow,
-  visible: boolean,
-): ReturnType<LibraryWindow['getSnapshot']> {
-  useEffect(() => library.attachCopy(visible), [library, visible])
-  return useSyncExternalStore(library.subscribe, library.getSnapshot)
+export function useCourseList(library: LibraryWindow, visible: boolean) {
+  const [copy] = useState<object>(() => ({}))
+  useEffect(() => (visible ? library.attachCopy(copy) : undefined), [copy, library, visible])
+  const { result, loadingCopy } = useSyncExternalStore(library.subscribe, library.getSnapshot)
+  return { result, showLoading: visible && loadingCopy === copy && result.kind === 'loading' }
 }

@@ -150,9 +150,9 @@ async function clickIfVisible(page: Page, name: string): Promise<void> {
   if (shown) await button.click()
 }
 
-test('preserves the DSH Learn placeholder in light and dark', async ({ page }, info) => {
+test('renders the ready DSH Learn library in light and dark', async ({ page }, info) => {
   await test.step('Sign in to the disposable stand', () => signIn(page, false))
-  await test.step('Open the placeholder from the native sidebar', async () => {
+  await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
     await clickIfVisible(page, 'Close')
     await test.step('Select the disposable Workspace through the native picker', async () => {
@@ -207,6 +207,8 @@ test('preserves the DSH Learn placeholder in light and dark', async ({ page }, i
     await test.step(`Check ${scheme} text, theme and accessibility`, async () => {
       await page.emulateMedia({ colorScheme: scheme })
       await expect(panel.getByRole('heading', { name: 'Courses' })).toBeVisible()
+      // The ready view renders this list even when the ordinary stand has no courses.
+      await expect(panel.getByRole('list')).toBeAttached()
       const colors = () => panel.evaluate((element) => getComputedStyle(element).backgroundColor)
       if (light !== undefined) await expect.poll(colors).not.toBe(light)
       else light = await colors()

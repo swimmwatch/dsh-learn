@@ -1,4 +1,4 @@
-import { exceedsCharacterLimit } from '../input-limits.ts'
+import { courseSearch, foldTitle } from '../../shared/course-search.ts'
 import type { CourseListPage, ListCoursesRequest, ValidationIssue } from '../types.ts'
 import {
   type ActiveCourseListFacts,
@@ -11,7 +11,6 @@ const FIRST_OFFSET = 0
 const DEFAULT_LIMIT = 5
 const MIN_LIMIT = 1
 const MAX_LIMIT = 50
-const MAX_SEARCH_CHARACTERS = 200
 const LIBRARY_ORDER = 'library'
 
 type ListCoursesOutcome =
@@ -30,27 +29,18 @@ function pagingIssue(
   if (value > max) return { path, reason: 'too-large', limit: max }
 }
 
-function validateBounds(offset: number, limit: number, search: string): ValidationIssue[] {
-  const issues = [
+function validatePaging(offset: number, limit: number): ValidationIssue[] {
+  return [
     pagingIssue('offset', offset, FIRST_OFFSET),
     pagingIssue('limit', limit, MIN_LIMIT, MAX_LIMIT),
   ].filter((issue) => issue !== undefined)
-  if (exceedsCharacterLimit(search, MAX_SEARCH_CHARACTERS)) {
-    issues.push({ path: 'search', reason: 'too-long', limit: MAX_SEARCH_CHARACTERS })
-  }
-  return issues
-}
-
-function foldTitle(value: string) {
-  return value.normalize('NFC').toLowerCase().replaceAll('ё', 'е')
 }
 
 function selectCourses(
   courses: Extract<CourseListRead, { kind: 'snapshot' }>['courses'],
   { section, hasActivity }: ListCoursesRequest,
-  search: string,
+  needle: string,
 ) {
-  const needle = foldTitle(search)
   const active = courses.filter((course) => course.state === 'active')
   return active.filter(
     (course) =>
@@ -103,17 +93,18 @@ export function createLibraryService(
       request: ListCoursesRequest,
       signal?: AbortSignal,
     ): Promise<ListCoursesOutcome> {
-      const { offset: requestedOffset = FIRST_OFFSET, limit = DEFAULT_LIMIT, search = '' } = request
-      const trimmedSearch = search.trim()
-      const issues = validateBounds(requestedOffset, limit, trimmedSearch)
+      const { offset: requestedOffset = FIRST_OFFSET, limit = DEFAULT_LIMIT } = request
+      const search = courseSearch(request.search)
+      const issues = validatePaging(requestedOffset, limit)
+      if (search.kind === 'too-long') {
+        issues.push({ path: 'search', reason: 'too-long', limit: search.limit })
+        return { kind: 'invalid-input', issues }
+      }
       if (issues.length > 0) return { kind: 'invalid-input', issues }
 
       const snapshot = await readSnapshot(signal)
       if (snapshot.kind === 'storage-unavailable') return snapshot
-      const selected = orderCourses(
-        selectCourses(snapshot.courses, request, trimmedSearch),
-        request,
-      )
+      const selected = orderCourses(selectCourses(snapshot.courses, request, search.value), request)
       const total = selected.length
       const offset = pageOffset(requestedOffset, total, limit)
       const items = selected

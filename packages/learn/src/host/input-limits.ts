@@ -1,9 +1,12 @@
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 
+import {
+  exceedsByteLimit,
+  exceedsCharacterLimit,
+  exceedsRequestByteLimit,
+  MAX_RPC_REQUEST_BYTES,
+} from '../shared/input-limits.ts'
 import type { ValidationIssue } from './types.ts'
-
-const MAX_RPC_REQUEST_BYTES = 4 * 1024 * 1024
-const utf8 = new TextEncoder()
 
 interface TextLimit {
   readonly path: string
@@ -13,30 +16,13 @@ interface TextLimit {
 }
 
 /**
- * @param value The text whose Unicode code points are counted.
- * @param max The inclusive limit.
- * @returns Whether the value exceeds the limit, without traversing it past that bound.
- */
-export function exceedsCharacterLimit(value: string, max: number): boolean {
-  const characters = value[Symbol.iterator]()
-  for (let count = 0; count <= max; count++) {
-    if (characters.next().done) return false
-  }
-  return true
-}
-
-function exceedsByteLimit(value: string, max: number): boolean {
-  return value.length > max || utf8.encode(value).byteLength > max
-}
-
-/**
  * Check input at the application shape step, after access, without altering it.
  * @param request - the JSON-shaped request, after native wire validation for RPC callers.
  * @param textFields - present fields to check, with dot-separated paths and integer limits.
  */
 export function checkInputLimits(request: object, textFields: readonly TextLimit[] = []): void {
   const issues: ValidationIssue[] = []
-  if (exceedsByteLimit(JSON.stringify(request), MAX_RPC_REQUEST_BYTES)) {
+  if (exceedsRequestByteLimit(request)) {
     issues.push({ path: 'request', reason: 'too-large', limit: MAX_RPC_REQUEST_BYTES })
   }
   for (const { path, value, max, unit } of textFields) {

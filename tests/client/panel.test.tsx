@@ -1,14 +1,16 @@
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type { ClientContext, ListReply } from '../../packages/learn/src/client/host-types.ts'
-import { apply, PANEL_ID } from '../../packages/learn/src/client/index.ts'
+import { apply } from '../../packages/learn/src/client/index.ts'
 import type {
   CourseListPage,
   ListCoursesRequest,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
+import { loadBuiltClient } from './built-client.ts'
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('./native-primitives.ts')
   return loadNativePrimitives(importActual)
@@ -19,7 +21,7 @@ afterEach(cleanup)
 type Dicts = Record<string, Record<string, string>>
 type Remote = ClientContext['remote']
 
-function standInRemote(reply: ListReply) {
+function standInRemote(reply: ListReply | Promise<ListReply>) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
@@ -101,7 +103,11 @@ const normalPage: CourseListPage = {
   unreadable: [],
 }
 
-async function mountPlugin(language: string, reply: ListReply = { ok: true, value: normalPage }) {
+async function mountPlugin(
+  applyClient: typeof apply,
+  language: string,
+  reply: ListReply | Promise<ListReply> = { ok: true, value: normalPage },
+) {
   const standIn = standInRemote(reply)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
@@ -152,8 +158,8 @@ async function mountPlugin(language: string, reply: ListReply = { ok: true, valu
       }
     },
   }
-  const dispose = await apply(ctx)
-  const tab = tabs.find(({ id }) => id === PANEL_ID)
+  const dispose = await applyClient(ctx)
+  const tab = tabs.find(({ id }) => id === 'dsh-learn:panel')
   if (!tab) throw new Error('DSH Learn did not register its tab')
   function switchTo(next: string) {
     active = next
@@ -162,15 +168,29 @@ async function mountPlugin(language: string, reply: ListReply = { ok: true, valu
   return { ...standIn, tab, tabs, dictionaries, switchTo, dispose }
 }
 
-// Client index, watch-changes, library window and panel change if this ordinary flow fails.
-test('Client mounts one generated contribution and only reads the opened visible tab after accept', async () => {
-  const mounted = await mountPlugin('en')
+// Build, Client composition, window and panel change if this ordinary installed-format flow fails.
+test('the built Client mounts one generated contribution and reads the visible tab after accept', async () => {
+  const { id, plugin, requested } = loadBuiltClient(primitives)
+  expect(id).toBe('dsh-learn')
+  expect([...plugin.inject]).toEqual(['betterSidebar', 'locale', 'remote'])
+  expect(requested).toEqual(
+    new Set(['react', 'react/jsx-runtime', 'zod', '@deepseek-ai/dsh-client-ui-primitives/client']),
+  )
+  const mounted = await mountPlugin(plugin.apply, 'en')
   const Copy = mounted.tab.component
   expect(mounted.tabs).toHaveLength(1)
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.requests).toEqual([])
   const chat = (sessionId: string) => ({ visible: true, scope: { sessionId } })
-  const { container, rerender, unmount } = render(<Copy {...chat('a')} />)
+  const sidebar = (sessionId: string) => (
+    <>
+      <button type="button">Sidebar menu</button>
+      <Copy {...chat(sessionId)} />
+    </>
+  )
+  const { container, rerender, unmount } = render(sidebar('a'))
+  const menu = screen.getByRole('button', { name: 'Sidebar menu' })
+  menu.focus()
   const loading = screen.getByRole('status')
   expect(loading.textContent.trim()).toBe('Loading courses…')
   expect(loading.querySelector('[data-state=ongoing]')).not.toBeNull()
@@ -181,9 +201,11 @@ test('Client mounts one generated contribution and only reads the opened visible
   })
   expect(mounted.calls).toEqual(['listCourses', 'watchChanges', 'accept', 'list'])
   expect(mounted.requests).toEqual([{ section: 'in-progress', offset: 0 }])
-  expect(screen.getByText('Concurrency in Python')).toBeDefined()
-  rerender(<Copy {...chat('b')} />)
-  expect(screen.getByText('Concurrency in Python')).toBeDefined()
+  expect(screen.getByRole('listitem').textContent).toBe('Concurrency in Python')
+  expect(document.activeElement).toBe(menu)
+  rerender(sidebar('b'))
+  expect(screen.getByRole('listitem').textContent).toBe('Concurrency in Python')
+  expect(document.activeElement).toBe(menu)
   expect(mounted.requests).toHaveLength(1)
   expect(await accessibilityViolations(container)).toEqual([])
   act(() => {
@@ -198,10 +220,57 @@ test('Client mounts one generated contribution and only reads the opened visible
   expect(mounted.dictionaries.size).toBe(0)
 })
 
+// Failure changes panel.tsx, use-course-list.ts or window.ts: only the visible owner shows loading.
+test('one visible copy shows loading and another takes over without duplicating a read', async () => {
+  const pending = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, 'en', pending.promise)
+  const Copy = mounted.tab.component
+  const pageHidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const first = render(<Copy visible />)
+  const second = render(<Copy visible />)
+  const firstStatus = () => first.container.querySelector('[role=status]')
+  const secondStatus = () => second.container.querySelector('[role=status]')
+  function setHidden(hidden: boolean) {
+    act(() => {
+      pageHidden.mockReturnValue(hidden)
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+  try {
+    expect(firstStatus()).not.toBeNull()
+    expect(secondStatus()).toBeNull()
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    first.rerender(<Copy visible={false} />)
+    expect(firstStatus()).toBeNull()
+    expect(secondStatus()).not.toBeNull()
+    first.rerender(<Copy visible />)
+    setHidden(true)
+    expect(screen.queryByRole('status')).toBeNull()
+    setHidden(false)
+    expect(secondStatus()).not.toBeNull()
+    second.unmount()
+    expect(firstStatus()).not.toBeNull()
+    expect(mounted.requests).toEqual([{ section: 'in-progress', offset: 0 }])
+    await act(() => {
+      pending.resolve({ ok: true, value: normalPage })
+      return Promise.resolve()
+    })
+    expect(screen.getByRole('listitem').textContent).toBe('Concurrency in Python')
+    expect(screen.queryByRole('status')).toBeNull()
+  } finally {
+    first.unmount()
+    pageHidden.mockRestore()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes library/api.ts or panel.tsx: the visible result must not carry operator diagnostics.
 test('a failed list renders only the localized outcome, never the Remote diagnostic', async () => {
   const error = { code: 'dsh-learn/storage-unavailable', message: 'Operator read failure' }
-  const mounted = await mountPlugin('ru', { ok: false, error })
+  const mounted = await mountPlugin(apply, 'ru', { ok: false, error })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   await act(() => {
@@ -210,6 +279,25 @@ test('a failed list renders only the localized outcome, never the Remote diagnos
   })
   expect(screen.getByRole('alert').textContent).toBe('Не удалось загрузить курсы.')
   expect(screen.queryByText(error.message)).toBeNull()
+  expect(screen.queryByRole('list')).toBeNull()
+  unmount()
+  await mounted.dispose()
+})
+
+test('a rejected list call renders a distinct localized fatal message without diagnostics', async () => {
+  const pending = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, 'ru', pending.promise)
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    pending.reject(new Error('Missing Client Context adapter'))
+    return Promise.resolve()
+  })
+  expect(screen.getByRole('alert').textContent).toBe('Не удалось запустить библиотеку.')
   expect(screen.queryByRole('list')).toBeNull()
   unmount()
   await mounted.dispose()

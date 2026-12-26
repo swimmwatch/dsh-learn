@@ -1,10 +1,11 @@
 import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
-import type { LibraryRemote } from '../host-types.ts'
+import type { LibraryRemote, ListReply } from '../host-types.ts'
 
 export type LoadResult =
   | { readonly kind: 'ready'; readonly page: CourseListPage }
   | { readonly kind: 'failed'; readonly reason: 'storage-unavailable' | 'unavailable' }
+  | { readonly kind: 'fatal' }
 
 /**
  * Read the native page; neither diagnostic text nor transport envelopes reach the view.
@@ -18,7 +19,13 @@ export async function loadCourseList(
   request: ListCoursesRequest,
   signal: AbortSignal,
 ): Promise<LoadResult> {
-  const reply = await remote(request, signal)
+  let reply: ListReply
+  try {
+    reply = await remote(request, signal)
+  } catch {
+    // Gateway returns carrier failures as replies. A rejected invocation is a local fault.
+    return { kind: 'fatal' }
+  }
   if (reply.ok) return { kind: 'ready', page: reply.value }
   return {
     kind: 'failed',

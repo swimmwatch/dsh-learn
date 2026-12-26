@@ -1,5 +1,7 @@
 import type { ListCoursesRequest } from 'dsh-learn/types'
 
+import { courseSearch } from '../../shared/course-search.ts'
+import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { LibraryRemote } from '../host-types.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import type { LoadResult } from './api.ts'
@@ -18,6 +20,7 @@ interface Selection {
 type Snapshot = {
   readonly selection: Selection
   readonly result: LoadResult | { readonly kind: 'loading' }
+  readonly loadingCopy: object | undefined
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -29,8 +32,16 @@ function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
 }
 
 function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boolean {
+  if (left.offset !== right.offset || left.section !== right.section) return false
+  if (left.search === right.search) return true
+  const current = courseSearch(left.search)
+  const next = courseSearch(right.search)
   return (
-    left.offset === right.offset && left.section === right.section && left.search === right.search
+    current.kind === 'query' &&
+    next.kind === 'query' &&
+    current.value === next.value &&
+    !exceedsRequestByteLimit(left) &&
+    !exceedsRequestByteLimit(right)
   )
 }
 
@@ -46,6 +57,7 @@ export class LibraryWindow {
   #snapshot: Snapshot = {
     selection: { view: INITIAL_VIEW, search: '', offset: 0, courseId: null },
     result: { kind: 'loading' },
+    loadingCopy: undefined,
   }
   #opened = false
   #pageVisible: boolean
@@ -73,15 +85,16 @@ export class LibraryWindow {
   }
 
   /**
-   * @param visible - Whether this copy is the exposed tab in its pane.
+   * @param copy - The identity of a currently visible tab copy.
    * @returns A cleanup for this copy only.
    */
-  attachCopy(visible: boolean): () => void {
-    const copy = {}
-    if (visible) this.#visibleCopies.add(copy)
+  attachCopy(copy: object): () => void {
+    this.#visibleCopies.add(copy)
+    this.#updateLoadingCopy()
     this.#readIfVisible()
     return () => {
       this.#visibleCopies.delete(copy)
+      this.#updateLoadingCopy()
     }
   }
 
@@ -92,7 +105,7 @@ export class LibraryWindow {
 
   /** @param search - Submitted title query. */
   setSearch(search: string): void {
-    if (search !== this.#snapshot.selection.search) this.#select({ search, offset: 0 })
+    if (search !== this.#snapshot.selection.search) this.#select({ search }, true)
   }
 
   /** @param offset - Requested page offset. */
@@ -111,6 +124,7 @@ export class LibraryWindow {
 
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
   readonly onChange = (notice: ChangeNotice): void => {
+    if (this.#snapshot.result.kind === 'fatal') return
     switch (notice.kind) {
       case 'waiting':
         this.#opened = false
@@ -146,18 +160,30 @@ export class LibraryWindow {
 
   readonly #updatePageVisibility = (): void => {
     this.#pageVisible = !this.#document.hidden
+    this.#updateLoadingCopy()
     this.#readIfVisible()
   }
 
-  #select(patch: Partial<Selection>): void {
+  #updateLoadingCopy(): void {
+    const loadingCopy = this.#pageVisible ? this.#visibleCopies.values().next().value : undefined
+    if (this.#snapshot.loadingCopy !== loadingCopy) this.#publish({ loadingCopy })
+  }
+
+  #select(patch: Partial<Selection>, resetOffsetOnChange = false): void {
     const current = this.#snapshot.selection
     const selection = { ...current, ...patch }
-    if (equalRequests(listRequest(current), listRequest(selection))) {
+    if (
+      this.#snapshot.result.kind === 'fatal' ||
+      equalRequests(listRequest(current), listRequest(selection))
+    ) {
       this.#publish({ selection })
       return
     }
     this.#cancelRead()
-    this.#publish({ selection, result: { kind: 'loading' } })
+    this.#publish({
+      selection: resetOffsetOnChange ? { ...selection, offset: 0 } : selection,
+      result: { kind: 'loading' },
+    })
     this.#invalidate()
   }
 
@@ -175,10 +201,10 @@ export class LibraryWindow {
   #readIfVisible(): void {
     if (
       !this.#opened ||
-      !this.#pageVisible ||
-      this.#visibleCopies.size === 0 ||
+      this.#snapshot.loadingCopy === undefined ||
       !this.#dirty ||
-      this.#pending
+      this.#pending ||
+      this.#snapshot.result.kind === 'fatal'
     )
       return
     const pending = { abort: new AbortController(), revision: this.#revision }
@@ -189,19 +215,13 @@ export class LibraryWindow {
   }
 
   async #performRead(request: ListCoursesRequest, pending: PendingRead): Promise<void> {
-    let result: LoadResult
-    try {
-      result = await loadCourseList(this.#read, request, pending.abort.signal)
-    } catch {
-      result = { kind: 'failed', reason: 'unavailable' }
-    }
-    this.#finish(pending, result)
+    this.#finish(pending, await loadCourseList(this.#read, request, pending.abort.signal))
   }
 
   #finish(pending: PendingRead, result: LoadResult): void {
     if (this.#pending !== pending) return
     this.#pending = undefined
-    if (pending.revision === this.#revision) {
+    if (result.kind === 'fatal' || pending.revision === this.#revision) {
       const selection = this.#snapshot.selection
       this.#publish({
         selection:
