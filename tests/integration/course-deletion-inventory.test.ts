@@ -1,0 +1,565 @@
+import { link, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { expect, test, vi } from 'vitest'
+
+import {
+  bindCourseDeletionInventory,
+  isRemainingDeletionScope,
+} from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
+import * as registryOwner from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import * as receipts from '../../packages/learn/src/host/reading/storage/course-cleanup-receipt.ts'
+import { bindCourseDeletionFiles } from '../../packages/learn/src/host/reading/storage/course-deletion-files.ts'
+import { courseBytesFingerprint } from '../../packages/learn/src/host/reading/storage/owned-leftover-cleanup.ts'
+import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import {
+  captureDirectory,
+  identityAt,
+} from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
+
+const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+const otherCourseId = '78933731-ade9-4414-95bf-d90a2766753b'
+const fileId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
+const stagedFileId = '8d8a07dd-f2aa-4ca3-839e-5d1af213362c'
+const at = '2026-01-02T03:04:05.000Z'
+const stamp = { v: 1, owner: '', data: { generation: 6, pluginVersion: '1.0.0', updatedAt: at } }
+const course = {
+  v: 1,
+  owner: courseId,
+  data: {
+    courseId,
+    title: 'Geometry',
+    shortDescription: null,
+    description: null,
+    iconFileId: null,
+    origin: { kind: 'created' },
+    state: 'draft',
+    currentPlanVersion: null,
+    currentCompositions: [],
+    preferences: null,
+    mainSessionId: null,
+    lastPackageVersion: 0,
+    rules: null,
+    changeNumber: 7,
+    createdAt: at,
+    creationKey: 'fixture-course',
+    deletion: null,
+  },
+}
+const rejectWrite = () => Promise.reject(new Error('Read-only test port'))
+const file = {
+  v: 1,
+  owner: courseId,
+  data: {
+    courseId,
+    fileId,
+    role: 'step-text',
+    audience: 'server',
+    relativePath: `${fileId}.blob`,
+    fileName: 'lesson.txt',
+    mediaType: 'text/plain',
+    byteSize: 3,
+    checksum: 'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    createdAt: at,
+  },
+}
+
+test('captures one native snapshot of an authored course, managed files and owned rows only', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-delete-proof-'))
+  const folder = join(root, 'course-files', courseId)
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, `${fileId}.blob`), 'abc')
+  await writeFile(join(folder, `${stagedFileId}.tmp`), 'authored temporary')
+  await writeFile(join(root, 'course-export.zip'), 'authored export')
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await openNativeDomain(facility, () => {})
+    await store.table('store_state').put('profile', stamp)
+    await store.table('courses').put(courseId, course)
+    await store.table('courses').put(otherCourseId, {
+      ...course,
+      owner: otherCourseId,
+      data: { ...course.data, courseId: otherCourseId },
+    })
+    await store.table('course_files').put(`${courseId}/${fileId}`, file)
+    await store.table('conversation_links').put(`${courseId}/YQA`, {
+      v: 1,
+      owner: courseId,
+      data: { courseId, sessionId: 'a', linkedAt: at },
+    })
+    const inventory = bindCourseDeletionInventory(
+      store,
+      bindCourseDeletionFiles(captureDirectory(root)),
+    )
+    const observed = inventory.previewEvidence(courseId)
+    if (observed.kind !== 'readable') throw new Error('Expected readable course evidence')
+    expect(observed.scope.authorityChecksum).toMatch(/^sha256:[a-f0-9]{64}$/)
+    expect(observed).toMatchObject({
+      kind: 'readable',
+      title: 'Geometry',
+      changeNumber: 7,
+      links: [{ sessionId: 'a', linkedAt: at }],
+      scope: {
+        courseId,
+        generation: 6,
+
+        inventory: {
+          rows: [
+            { table: 'conversation_links', key: `${courseId}/YQA` },
+            { table: 'course_files', key: `${courseId}/${fileId}` },
+          ],
+          files: [
+            { fileId, name: `${fileId}.blob` },
+            { fileId: stagedFileId, name: `${stagedFileId}.tmp` },
+          ],
+        },
+      },
+    })
+  })
+})
+
+type TablePort = Parameters<typeof bindCourseDeletionInventory>[0]['table']
+type NativeTable = Parameters<TablePort>[0]
+type RowSlot = [NativeTable, string, unknown]
+const stampSlot: RowSlot = ['store_state', 'profile', stamp]
+const authoritySlot: RowSlot = ['courses', courseId, course]
+const fixtureFile = { fileId, name: `${fileId}.blob`, checksum: file.data.checksum }
+const damage = { ...course, data: { courseId, state: 'broken' } }
+const pending = {
+  ...course,
+  data: {
+    ...course.data,
+    state: 'deleting',
+    deletion: { confirmedAt: at, sessionIds: [], lastFailure: 'disk-full' },
+  },
+}
+
+function controlledInventory(
+  slots: RowSlot[],
+  files = () => [fixtureFile],
+  overrideGet?: (table: NativeTable, key: string, value: unknown) => unknown,
+) {
+  function table(name: NativeTable): ReturnType<TablePort> {
+    const rows = new Map(slots.filter(([slot]) => slot === name).map(([, key, raw]) => [key, raw]))
+    return {
+      get: (key) => (overrideGet ? overrideGet(name, key, rows.get(key)) : rows.get(key)),
+      entries: () => rows.entries(),
+      keys: () => rows.keys(),
+      size: rows.size,
+      put: rejectWrite,
+      delete: rejectWrite,
+      deleteMany: rejectWrite,
+      update: rejectWrite,
+    }
+  }
+  // The domain describes each generic table with the same string key and unknown raw value.
+  return bindCourseDeletionInventory({ table: table as TablePort }, files)
+}
+
+test('requires known generation and refuses damaged scope with newer, shared or contradictory ownership', () => {
+  const cases: { slots: RowSlot[]; reason: string; requiredVersion?: string }[] = [
+    { slots: [authoritySlot], reason: 'record-damaged' },
+    {
+      slots: [
+        [
+          'store_state',
+          'profile',
+          { ...stamp, data: { ...stamp.data, generation: 7, pluginVersion: '9.0.0' } },
+        ],
+        authoritySlot,
+      ],
+      reason: 'record-newer',
+      requiredVersion: '9.0.0',
+    },
+    {
+      slots: [
+        stampSlot,
+        ['courses', courseId, damage],
+        ['course_changes', `${courseId}/1`, { ...damage, v: 2 }],
+      ],
+      reason: 'record-newer',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
+        ['last_places', courseId, { ...damage, owner: otherCourseId }],
+      ],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [stampSlot, authoritySlot, ['last_places', otherCourseId, damage]],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
+        ['set_aside_records', stagedFileId, { ...damage, owner: courseId }],
+      ],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
+        [
+          'courses',
+          otherCourseId,
+          {
+            ...course,
+            owner: otherCourseId,
+            data: { ...course.data, courseId: otherCourseId, iconFileId: fileId },
+          },
+        ],
+      ],
+      reason: 'record-damaged',
+    },
+  ]
+  for (const { slots, reason, requiredVersion } of cases) {
+    const expected = {
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason,
+      ...(requiredVersion ? { requiredVersion } : {}),
+    }
+    expect(controlledInventory(slots).previewEvidence(courseId)).toStrictEqual(expected)
+  }
+})
+
+test('distinguishes proved damaged authority, known pending, absent and unreadable storage', () => {
+  const damaged = controlledInventory([stampSlot, ['courses', courseId, damage]]).previewEvidence(
+    courseId,
+  )
+  if (damaged.kind !== 'damaged') throw new Error('Expected damaged course evidence')
+  expect(damaged.scope.authorityChecksum).toMatch(/^sha256:[a-f0-9]{64}$/)
+  expect(damaged.scope).toMatchObject({ courseId, generation: 6 })
+  expect(damaged).not.toHaveProperty('changeNumber')
+  expect(
+    controlledInventory([stampSlot, ['courses', courseId, pending]]).previewEvidence(courseId),
+  ).toStrictEqual({ kind: 'course-deleting', courseId, lastFailure: 'disk-full' })
+  expect(controlledInventory([stampSlot], () => []).previewEvidence(courseId)).toStrictEqual({
+    kind: 'course-not-found',
+    courseId,
+  })
+  const unavailable = bindCourseDeletionInventory(
+    {
+      table() {
+        throw new Error('test backend unavailable')
+      },
+    },
+    () => [],
+  )
+  expect(unavailable.previewEvidence(courseId)).toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  const unproved = controlledInventory([stampSlot, authoritySlot], () => {
+    throw new Error('test unproved placement')
+  })
+  expect(unproved.previewEvidence(courseId)).toMatchObject({
+    kind: 'content-unavailable',
+    reason: 'record-damaged',
+  })
+})
+
+test('allows absent proved slots but rejects a new or moved placement and replaced evidence', () => {
+  const original = controlledInventory([
+    stampSlot,
+    authoritySlot,
+    ['course_files', `${courseId}/${fileId}`, file],
+  ]).capture(courseId)
+  const absent = controlledInventory([stampSlot], () => []).capture(courseId)
+  if ('kind' in original || 'kind' in absent) throw new Error('Expected captured evidence')
+  expect(isRemainingDeletionScope(original, absent)).toBe(true)
+  expect(
+    isRemainingDeletionScope(original, {
+      ...original,
+      inventory: { ...original.inventory, files: [{ ...fixtureFile, name: `${fileId}.tmp` }] },
+    }),
+  ).toBe(false)
+  expect(
+    isRemainingDeletionScope(original, {
+      ...original,
+      inventory: { ...original.inventory, files: [{ ...fixtureFile, checksum: 'changed' }] },
+    }),
+  ).toBe(false)
+  expect(isRemainingDeletionScope(original, { ...original, generation: 7 })).toBe(false)
+  expect(isRemainingDeletionScope(original, { ...original, courseId: otherCourseId })).toBe(false)
+  expect(isRemainingDeletionScope(original, { ...original, authorityChecksum: 'changed' })).toBe(
+    false,
+  )
+  expect(
+    isRemainingDeletionScope(original, {
+      ...original,
+      inventory: {
+        ...original.inventory,
+        rows: [{ table: 'course_files', key: `${courseId}/${fileId}`, checksum: 'changed' }],
+      },
+    }),
+  ).toBe(false)
+})
+
+const damagedRefusal = {
+  kind: 'content-unavailable',
+  entity: 'course',
+  id: courseId,
+  reason: 'record-damaged',
+}
+
+test('requires complete classification and never promotes inconsistent or unavailable evidence', () => {
+  const inspect = registryOwner.inspectPublicationInventory
+  using mock = vi.spyOn(registryOwner, 'inspectPublicationInventory')
+  mock.mockImplementationOnce((store) => {
+    const inventory = inspect(store)
+    return {
+      ...inventory,
+      course(id) {
+        const course = inventory.course(id)
+        return { ...course, scope: course.scope.filter(({ table }) => table !== 'diagnostics') }
+      },
+    }
+  })
+  expect(controlledInventory([stampSlot, authoritySlot]).capture(courseId)).toStrictEqual(
+    damagedRefusal,
+  )
+  mock.mockImplementationOnce((store) => {
+    const inventory = inspect(store)
+    return {
+      ...inventory,
+      course(id) {
+        const observed = inventory.course(id)
+        const row = observed.scope.find(({ table }) => table === 'courses')?.records[0]?.[1]
+        if (!row) throw new Error('Missing fixture authority')
+        row.owner = otherCourseId
+        return observed
+      },
+    }
+  })
+  expect(controlledInventory([stampSlot, authoritySlot]).capture(courseId)).toStrictEqual(
+    damagedRefusal,
+  )
+  expect(controlledInventory([stampSlot, authoritySlot]).previewEvidence('invalid')).toStrictEqual({
+    kind: 'course-not-found',
+    courseId: 'invalid',
+  })
+  expect(
+    controlledInventory([
+      stampSlot,
+      authoritySlot,
+      ['courses', 'unexpected', null],
+    ]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  expect(
+    controlledInventory([
+      stampSlot,
+      authoritySlot,
+      ['confirmations', stagedFileId, null],
+    ]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  const slots: RowSlot[] = [
+    stampSlot,
+    authoritySlot,
+    ['course_files', `${courseId}/${fileId}`, file],
+  ]
+  expect(
+    controlledInventory(slots, undefined, (table, _key, raw) =>
+      table === 'course_files' ? undefined : raw,
+    ).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  expect(
+    controlledInventory(slots, undefined, (table, _key, raw) => {
+      if (table === 'course_files') throw new Error('test backend unavailable')
+      return raw
+    }).previewEvidence(courseId),
+  ).toStrictEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+})
+
+test('keeps damaged known-address rows but requires foreign and opaque file references to be resolved', () => {
+  const slots: RowSlot[] = [
+    stampSlot,
+    authoritySlot,
+    [
+      'conversation_links',
+      `${courseId}/YQA`,
+      { v: 1, owner: courseId, data: { courseId, sessionId: 'a', linkedAt: 'unreadable' } },
+    ],
+    ['conversation_links', `${courseId}/YgA`, { data: { courseId, sessionId: 'b' } }],
+  ]
+  const known = controlledInventory(slots).previewEvidence(courseId)
+  expect(known).toMatchObject({
+    kind: 'readable',
+    links: [],
+    scope: { inventory: { rows: [{ key: `${courseId}/YgA` }, { key: `${courseId}/YQA` }] } },
+  })
+  const anotherCourse = {
+    ...course,
+    owner: otherCourseId,
+    data: { ...course.data, courseId: otherCourseId },
+  }
+  for (const raw of [
+    null,
+    { ...anotherCourse, v: 2 },
+    { ...anotherCourse, data: { ...anotherCourse.data, original: { [fileId]: 'shared bytes' } } },
+  ]) {
+    expect(
+      controlledInventory([...slots, ['courses', otherCourseId, raw]]).previewEvidence(courseId),
+    ).toStrictEqual(damagedRefusal)
+  }
+  const preservedId = '1046f024-7bee-48cc-89a5-5492657112bc'
+  const preserved = {
+    v: 1,
+    owner: courseId,
+    data: {
+      setAsideId: preservedId,
+      table: 'last_places',
+      key: courseId,
+      raw: null,
+      problem: 'damaged',
+      at,
+    },
+  }
+  const diagnostic = {
+    v: 1,
+    owner: courseId,
+    data: {
+      diagnosticId: stagedFileId,
+      courseId,
+      kind: 'required',
+      state: 'not-started',
+      startedAt: null,
+      finishedAt: null,
+      usedObservations: [],
+      premises: [],
+      questions: [],
+    },
+  }
+  const result = controlledInventory([
+    ...slots,
+    ['set_aside_records', preservedId, preserved],
+    ['diagnostics', stagedFileId, diagnostic],
+  ]).capture(courseId)
+  if ('kind' in result) throw new Error('Expected scope with classified owned records')
+  expect(result.inventory.rows.map(({ table }) => table)).toStrictEqual([
+    'conversation_links',
+    'conversation_links',
+    'diagnostics',
+    'set_aside_records',
+  ])
+})
+
+test('reads only a matching synthetic already-acknowledged damaged deletion as pending', () => {
+  const damaged: RowSlot = ['courses', courseId, damage]
+  const before = controlledInventory([stampSlot, damaged]).previewEvidence(courseId)
+  if (before.kind !== 'damaged') throw new Error('Expected proof for the authored damaged fixture')
+  const confirmationId = 'e050a2e3-bb7a-4bfc-bdc4-fb9b41cc70a8'
+  const marker = {
+    confirmationId,
+    courseId,
+    shown: 'Fixture prior state',
+    answers: [{ kind: 'decision', part: 'main', approved: true }],
+    sessionId: 'old-fixture',
+    callId: 'fixture-call',
+    answeredAt: at,
+  }
+  const subject = { kind: 'delete-damaged-course', basis: before.scope, sessionIds: [] }
+  const prior = (storedSubject: unknown): RowSlot => [
+    'confirmations',
+    confirmationId,
+    { v: 1, owner: courseId, data: { ...marker, subject: storedSubject } },
+  ]
+  const expected = { kind: 'course-deleting', courseId, lastFailure: null }
+  expect(
+    controlledInventory([stampSlot, damaged, prior(subject)]).previewEvidence(courseId),
+  ).toStrictEqual(expected)
+  expect(controlledInventory([stampSlot, prior(subject)]).previewEvidence(courseId)).toStrictEqual(
+    expected,
+  )
+  expect(
+    controlledInventory([stampSlot, damaged, prior(null)]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  for (const other of [
+    { kind: 'delete-course', changeNumber: 1, sessionIds: [] },
+    { ...subject, basis: { ...before.scope, generation: 5 } },
+    { ...subject, basis: { ...before.scope, authorityChecksum: file.data.checksum } },
+  ])
+    expect(
+      controlledInventory([stampSlot, damaged, prior(other)]).previewEvidence(courseId),
+    ).toMatchObject({ kind: 'damaged' })
+})
+
+async function fileFixture(placements: readonly [name: string, contents: string][]) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-delete-files-'))
+  const folder = join(root, 'course-files', courseId)
+  await mkdir(folder, { recursive: true })
+  for (const [name, contents] of placements) await writeFile(join(folder, name), contents)
+  return { root, folder, observe: bindCourseDeletionFiles(captureDirectory(root)) }
+}
+const fileRows = new Map<string, unknown>([[`${courseId}/${fileId}`, file]])
+
+test('rejects unknown names, foreign metadata, altered bytes and unrelated staging beside a final name', async () => {
+  const ordinary = await fileFixture([
+    [`${fileId}.blob`, 'abd'],
+    [`${fileId}.tmp`, 'abc'],
+  ])
+  expect(() => ordinary.observe(courseId, fileRows)).toThrow('Unknown managed file placement')
+  const altered = await fileFixture([[`${fileId}.blob`, 'abd']])
+  expect(() => altered.observe(courseId, fileRows)).toThrow(
+    'Managed file checksum differs from its record',
+  )
+  expect(() => altered.observe(courseId, new Map())).toThrow('Unknown managed file placement')
+  const unknown = await fileFixture([['learner-original.md', 'original']])
+  expect(() => unknown.observe(courseId, new Map())).toThrow('Unknown managed file name')
+  const surprising = { ...file, data: { ...file.data, relativePath: 'course-export.zip' } }
+  expect(() =>
+    ordinary.observe(courseId, new Map([[`${courseId}/${fileId}`, surprising]])),
+  ).toThrow('Unknown file metadata placement')
+  const foreign = { ...file, owner: otherCourseId, data: { ...file.data, courseId: otherCourseId } }
+  expect(() =>
+    ordinary.observe(courseId, new Map([[`${otherCourseId}/${fileId}`, foreign]])),
+  ).toThrow('Unknown file metadata placement')
+  expect(ordinary.observe(otherCourseId, new Map())).toStrictEqual([])
+  expect(() => ordinary.observe('../another-course', new Map())).toThrow(
+    'Invalid managed directory identity',
+  )
+  const empty = await mkdtemp(join(tmpdir(), 'dsh-learn-no-files-'))
+  expect(bindCourseDeletionFiles(captureDirectory(empty))(courseId, fileRows)).toStrictEqual([])
+})
+
+test('checks a known interrupted pair and a retained receipt, without producing either during inspection', async () => {
+  const pair = await fileFixture([[`${fileId}.tmp`, 'abc']])
+  await link(join(pair.folder, `${fileId}.tmp`), join(pair.folder, `${fileId}.blob`))
+  expect(pair.observe(courseId, fileRows).map(({ name }) => name)).toStrictEqual([
+    `${fileId}.blob`,
+    `${fileId}.tmp`,
+  ])
+
+  const receiptName = `${fileId}.cleanup`
+  const partial = await fileFixture([
+    [receiptName, 'fixture receipt'],
+    [`${fileId}.tmp`, 'abc'],
+  ])
+  const retired = await fileFixture([[receiptName, 'fixture receipt']])
+  const retiredSlot = identityAt(join(partial.folder, `${fileId}.tmp`))
+  if (!retiredSlot) throw new Error('Missing fixture temporary file')
+  const original = receipts.courseCleanupReceipt
+  using mock = vi
+    .spyOn(receipts, 'courseCleanupReceipt')
+    .mockImplementation((folder, id, path) => ({
+      ...original(folder, id, path),
+      capture: () => ({
+        bytes: courseBytesFingerprint(retiredSlot),
+        matches: (raw) => raw === file,
+        unchanged: () => true,
+      }),
+    }))
+  expect(partial.observe(courseId, fileRows).map(({ name }) => name)).toStrictEqual([
+    receiptName,
+    `${fileId}.tmp`,
+  ])
+  expect(retired.observe(courseId, new Map()).map(({ name }) => name)).toStrictEqual([receiptName])
+  expect(() => partial.observe(courseId, new Map())).toThrow('Cleanup bytes lack recorded metadata')
+  expect(mock).toHaveBeenCalled()
+})

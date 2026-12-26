@@ -1,0 +1,313 @@
+import { createHash } from 'node:crypto'
+
+import { storeGeneration } from '../../storage/generation-history.ts'
+import { nativeDomain } from '../../storage/native-domain.ts'
+import { envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
+import {
+  courseAtNativeKey,
+  formatChecksum,
+  isNativeRowKey,
+  profileKey,
+  recordId,
+} from '../../storage/record-formats.ts'
+import { readStoreGeneration } from '../../storage/store-state.ts'
+import type { CourseDeletionScope, DeletionRefusal } from '../service/preview-course-deletion.ts'
+import { parseConfirmationRecord, parseConversationLinkRecord } from './course-agent-records.ts'
+import { inspectPublicationInventory } from './publication-inventory.ts'
+
+type NativeTable = keyof typeof nativeDomain.tables
+type Reader = Parameters<typeof inspectPublicationInventory>[0]
+type Inventory = ReturnType<typeof inspectPublicationInventory>
+type Registry = ReturnType<Inventory['course']>['scope']
+interface CourseState {
+  scope: Registry
+  course: ReturnType<Inventory['courses']['read']>
+  authority: unknown
+}
+type Files = (
+  courseId: string,
+  rows: ReadonlyMap<string, unknown>,
+) => CourseDeletionScope['inventory']['files']
+const tables = Object.keys(nativeDomain.tables) as NativeTable[]
+const checksum = (raw: unknown) =>
+  formatChecksum(createHash('sha256').update(JSON.stringify(raw)).digest('hex'))
+const ownField = (raw: unknown, key: string): unknown =>
+  Object.getOwnPropertyDescriptor(Object(raw), key)?.value
+const unavailable = (
+  id: string,
+  reason: 'record-newer' | 'record-damaged' = 'record-damaged',
+  requiredVersion?: string,
+) =>
+  ({
+    kind: 'content-unavailable',
+    entity: 'course',
+    id,
+    reason,
+    ...(requiredVersion === undefined ? {} : { requiredVersion }),
+  }) as const
+const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' } as const
+
+function validRegistry(registry: Registry) {
+  const names = new Set(registry.map(({ table }) => table))
+  return (
+    names.size === registry.length &&
+    tables.every((table) => table === 'store_state' || names.has(table))
+  )
+}
+
+const envelopeOwner = (raw: unknown) => recordOwnerSchema.safeParse(ownField(raw, 'owner')).data
+const declaredCourse = (raw: unknown) => ownField(ownField(raw, 'data'), 'courseId')
+const ownerCourse = (owner: string | null | undefined) => owner?.split('/', 1)[0]
+
+function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: string) {
+  const addressed = courseAtNativeKey(table, key)
+  const candidates = [addressed, ownerCourse(envelopeOwner(raw)), declaredCourse(raw)]
+  if (candidates.includes(courseId)) {
+    const version = ownField(raw, 'v')
+    if (typeof version === 'number' && version > nativeDomain.tables[table].recordVersion)
+      return 'record-newer'
+    if (candidates.some((candidate) => candidate !== undefined && candidate !== courseId))
+      return 'record-damaged'
+  }
+  if (!isNativeRowKey(nativeDomain.tables, table, key)) return 'record-damaged'
+}
+
+function rawScopeProblem(store: Reader, courseId: string) {
+  let damaged = false
+  for (const table of tables) {
+    for (const [key, raw] of store.table(table).entries()) {
+      const problem = rawRowProblem(table, key, raw, courseId)
+      if (problem === 'record-newer') return problem
+      if (problem === 'record-damaged') damaged = true
+    }
+  }
+  if (damaged) return 'record-damaged'
+}
+
+function rowOwned(
+  table: NativeTable,
+  key: string,
+  raw: unknown,
+  row: Registry[number]['records'][number][1],
+  courseId: string,
+) {
+  if (ownerCourse(row.owner) !== courseId) return false
+  if (row.kind === 'readable') return true
+  // A damaged opaque row cannot independently corroborate its owner's envelope.
+  if (table === 'course_files' || courseAtNativeKey(table, key) !== courseId) return false
+  const owner = ownField(raw, 'owner')
+  const declared = declaredCourse(raw)
+  return (
+    (owner === undefined || recordOwnerSchema.safeParse(owner).data === row.owner) &&
+    (declared === undefined || declared === courseId)
+  )
+}
+
+function namesFile(value: unknown, ids: ReadonlySet<string>): boolean {
+  if (typeof value === 'string') return ids.has(value)
+  if (!value || typeof value !== 'object') return false
+  return Object.entries(value).some(([key, child]) => ids.has(key) || namesFile(child, ids))
+}
+
+function hasExternalReference(
+  store: Reader,
+  ownedRows: ReadonlyMap<NativeTable, ReadonlySet<string>>,
+  files: CourseDeletionScope['inventory']['files'],
+) {
+  const ids = new Set(files.flatMap(({ fileId, name }) => [fileId, name]))
+  if (!ids.size) return false
+  return [...ownedRows].some(([table, owned]) => {
+    return [...store.table(table).entries()].some(([key, raw]) => {
+      if (owned.has(key)) return false
+      const envelope = envelopeSchema.safeParse(raw).data
+      return (
+        !envelope || envelope.v > nativeDomain.tables[table].recordVersion || namesFile(raw, ids)
+      )
+    })
+  })
+}
+
+const isTable = (table: string): table is NativeTable => Object.hasOwn(nativeDomain.tables, table)
+function collectRows(store: Reader, courseId: string, registry: Registry) {
+  const rows: CourseDeletionScope['inventory']['rows'][number][] = []
+  const owned = new Map<NativeTable, Set<string>>()
+  for (const { table, records, unreadableProfileRecords } of registry) {
+    if (!isTable(table) || unreadableProfileRecords.length) return
+    owned.set(table, new Set(records.map(([key]) => key)))
+    for (const [key, record] of records) {
+      const raw = store.table(table).get(key)
+      if (raw === undefined || !rowOwned(table, key, raw, record, courseId)) return
+      if (table !== 'courses') rows.push(Object.freeze({ table, key, checksum: checksum(raw) }))
+    }
+  }
+  rows.sort((a, b) => a.table.localeCompare(b.table, 'en') || a.key.localeCompare(b.key, 'en'))
+  return { rows: Object.freeze(rows), owned }
+}
+
+const rowsIn = (registry: Registry, name: string) =>
+  registry.flatMap<Registry[number]['records'][number]>(({ table, records }) =>
+    table === name ? records : [],
+  )
+
+function verifiedLinks(registry: Registry) {
+  const links = rowsIn(registry, 'conversation_links')
+  return Object.freeze(
+    links
+      .flatMap(([key, row]) => {
+        const link = row.kind === 'readable' && parseConversationLinkRecord(key, row.data)
+        return link ? [Object.freeze({ sessionId: link.sessionId, linkedAt: link.linkedAt })] : []
+      })
+      .sort((a, b) => a.sessionId.localeCompare(b.sessionId, 'en')),
+  )
+}
+
+function isDamagedDecision(registry: Registry, authority: unknown) {
+  return rowsIn(registry, 'confirmations').some(([key, row]) => {
+    const confirmation =
+      row.kind === 'readable' ? parseConfirmationRecord(key, row.data) : undefined
+    const subject = confirmation?.subject
+    return (
+      subject?.kind === 'delete-damaged-course' &&
+      subject.basis.generation === storeGeneration &&
+      (authority === undefined || subject.basis.authorityChecksum === checksum(authority))
+    )
+  })
+}
+
+function takeScope(
+  store: Reader,
+  captureFiles: Files,
+  courseId: string,
+  registry: Registry,
+  authority: unknown,
+): CourseDeletionScope | DeletionRefusal {
+  const observed = collectRows(store, courseId, registry)
+  if (!observed) return unavailable(courseId)
+  const { rows, owned } = observed
+  const fileRows = new Map(
+    rows
+      .filter(({ table }) => table === 'course_files')
+      .map(({ key }) => [key, store.table('course_files').get(key)]),
+  )
+  let files: ReturnType<Files>
+  try {
+    files = captureFiles(courseId, fileRows)
+  } catch {
+    return unavailable(courseId)
+  }
+  if (hasExternalReference(store, owned, files)) return unavailable(courseId)
+  return Object.freeze({
+    courseId,
+    generation: storeGeneration,
+    authorityChecksum: authority === undefined ? null : checksum(authority),
+    inventory: Object.freeze({
+      rows,
+      files: Object.freeze(files.map((file) => Object.freeze({ ...file }))),
+    }),
+  })
+}
+
+/**
+ * A re-observed scope can have fewer slots, but cannot acquire, move or replace a slot.
+ * @param expected The exact scope retained by the caller.
+ * @param current The new proof, not an unclassified directory listing.
+ * @returns Whether every remaining slot matches without treating new evidence as authorized.
+ */
+export function isRemainingDeletionScope(
+  expected: CourseDeletionScope,
+  current: CourseDeletionScope,
+) {
+  if (expected.courseId !== current.courseId || expected.generation !== current.generation)
+    return false
+  if (
+    current.authorityChecksum !== null &&
+    current.authorityChecksum !== expected.authorityChecksum
+  )
+    return false
+  const rows = new Map(
+    expected.inventory.rows.map(({ table, key, checksum }) => [`${table}/${key}`, checksum]),
+  )
+  const files = new Map(
+    expected.inventory.files.map(({ fileId, name, checksum }) => [`${fileId}/${name}`, checksum]),
+  )
+  return (
+    current.inventory.rows.every(
+      ({ table, key, checksum }) => rows.get(`${table}/${key}`) === checksum,
+    ) &&
+    current.inventory.files.every(
+      ({ fileId, name, checksum }) => files.get(`${fileId}/${name}`) === checksum,
+    )
+  )
+}
+
+/**
+ * Bind a read-only inventory. The caller supplies the same profile's managed-file evidence port.
+ * @param store The open Learn domain.
+ * @param captureFiles The locked profile's read-only physical inventory.
+ * @returns A preview read and an independent capture for rechecking a known target.
+ */
+export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) {
+  function readState(courseId: string): CourseState | DeletionRefusal {
+    try {
+      const generation = readStoreGeneration(store.table('store_state').get(profileKey))
+      if (generation.kind === 'newer')
+        return unavailable(courseId, 'record-newer', generation.pluginVersion)
+      if (generation.kind !== 'current') return unavailable(courseId)
+      if (!recordId.safeParse(courseId).success)
+        return { kind: 'course-not-found', courseId } as const
+      const inventory = inspectPublicationInventory(store)
+      const { scope } = inventory.course(courseId)
+      const authority = store.table('courses').get(courseId)
+      const course = inventory.courses.read(courseId)
+      if (!validRegistry(scope)) return unavailable(courseId)
+      const problem = rawScopeProblem(store, courseId)
+      if (problem) return unavailable(courseId, problem)
+      return { scope, course, authority }
+    } catch {
+      return readFailed
+    }
+  }
+  function capture(courseId: string, state: CourseState) {
+    try {
+      return takeScope(store, captureFiles, courseId, state.scope, state.authority)
+    } catch {
+      return readFailed
+    }
+  }
+  return {
+    capture(courseId: string): CourseDeletionScope | DeletionRefusal {
+      const state = readState(courseId)
+      return 'scope' in state ? capture(courseId, state) : state
+    },
+    previewEvidence(courseId: string) {
+      const state = readState(courseId)
+      if (!('scope' in state)) return state
+      const { course, scope, authority } = state
+      if (course.kind === 'readable' && course.data.state === 'deleting')
+        return {
+          kind: 'course-deleting',
+          courseId,
+          lastFailure: course.data.deletion.lastFailure,
+        } as const
+      if (course.kind !== 'readable' && isDamagedDecision(scope, authority))
+        return { kind: 'course-deleting', courseId, lastFailure: null } as const
+      const proof = capture(courseId, state)
+      if ('kind' in proof) return proof
+      const links = verifiedLinks(scope)
+      if (course.kind === 'readable')
+        return Object.freeze({
+          kind: 'readable' as const,
+          scope: proof,
+          title: course.data.title,
+          changeNumber: course.data.changeNumber,
+          links,
+        })
+      if (proof.authorityChecksum === null) return { kind: 'course-not-found', courseId } as const
+      return Object.freeze({
+        kind: 'damaged' as const,
+        scope: Object.freeze({ ...proof, authorityChecksum: proof.authorityChecksum }),
+        links,
+      })
+    },
+  }
+}
