@@ -14,5 +14,7 @@
 
 **Expected files:** `tests/tooling/package.test.ts`, this record. Estimate: 2 files, 35–80 changed lines, up to 4 full code reads. Append assertions to the existing pack check; do not repack in a duplicate test.
 
-- [ ] Inspect archive paths, manifest and built entries for absence of fixture plugin, fixture dependency/content and a public sample operation or test-only route. The normal Learn package remains valid.
+- [ ] Use the existing package test/check to verify our archive configuration: no fixture plugin, fixture dependency/content or public sample operation. Failure points to our manifest/build inputs or fixture placement, not the packer. Add a narrow assertion only where existing validation does not already catch the leak.
 - [ ] Run the existing package check after all slices merge, including 15, without installing to a profile or starting DSH. Report the exact archive/build identity separately during the deferred live check.
+
+**Decided by Dot:** 2026-12-26 12:42 MSK — apply the [standing test rule](../map.md#decided-by-dot-test-scope) and reuse the required archive check. Do not pack a second time in a duplicate test or test package tooling.
