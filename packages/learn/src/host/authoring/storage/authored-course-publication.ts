@@ -7,21 +7,11 @@ import {
 } from '../../reading/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
+import type { VerifiedPublication } from './authored-course-authority.ts'
 import { type AuthoredContent, authoredCourseRecords } from './authored-course-records.ts'
+import { nextVersion } from './authored-versions.ts'
 
 type Writer = ReturnType<typeof createRecordWriter>
-type Scope = NonNullable<ReturnType<Writer['requireCourseMutation']>>
-
-function nextVersion(scope: Scope, table: string, owner: string) {
-  const inventory = scope.find((entry) => entry.table === table)
-  assert(inventory, 'Missing authored version inventory')
-  const highest = inventory.records
-    .filter(([key]) => key.startsWith(`${owner}/`))
-    .reduce((max, [key]) => Math.max(max, Number(key.split('/').at(-1))), 0)
-  const next = highest + 1
-  assert(Number.isSafeInteger(next), 'Authored version exhausted')
-  return next
-}
 
 /**
  * Prepares immutable dependents inside the caller's existing course scope; these rows confer no authority.
@@ -35,7 +25,11 @@ export function createAuthoredCoursePublication(
   files: Pick<ReturnType<typeof createStoredText>, 'write'>,
   steps: ReturnType<typeof createAuthoredStepContent>,
 ) {
-  return async (input: AuthoredContent, signal: AbortSignal) => {
+  return async (
+    input: AuthoredContent,
+    signal: AbortSignal,
+    verifyAuthority?: (pointers: VerifiedPublication['prepared']) => void,
+  ) => {
     if (signal.aborted) return
     const admitted = structuredClone(input)
     const { courseId, plan, stepId, createdAt } = admitted
@@ -53,6 +47,7 @@ export function createAuthoredCoursePublication(
       const row = classifyRecord<{ courseId: string }>(key, value, contract)
       assert(row.kind === 'readable', 'Invalid authored course dependents')
     }
+    verifyAuthority?.({ planVersion, moduleId, compositionNumber })
     const text = await files.write(courseId, admitted.text, signal).catch((error: unknown) => {
       if (!signal.aborted || error !== signal.reason) throw error
       return undefined

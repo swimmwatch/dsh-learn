@@ -360,6 +360,7 @@ async function authoredPublicationFixture(
       formatLimits: null,
     }
     const basis = { kind: 'confirmation', confirmationId: otherId, proposalId: moduleId } as const
+    const request = { ...input, preferences, basis }
     if (deciding) {
       stop()
       input.plan.courseTexts = { title: 'Geometry II', shortDescription: null, description: null }
@@ -427,6 +428,23 @@ async function authoredPublicationFixture(
           }),
       )
       try {
+        // @ts-expect-error Exercise a malformed runtime basis at the internal service seam.
+        const nullBasis = publish({ ...request, expectedBasis: null })
+        await expect(nullBasis).resolves.toEqual({ kind: 'course-changed' })
+        const invalid = [
+          { ...request, basis: { ...basis, confirmationId: 'not-an-id' } },
+          { ...request, preferences: { ...preferences, language: '' } },
+        ]
+        for (const candidate of invalid) {
+          await expect(publish(candidate)).rejects.toThrow(TypeError)
+          expect(store.table('courses').get(id)).toEqual(initial)
+          expect([...store.table('course_files').entries()]).toEqual([])
+          expect([...store.table('step_contents').entries()]).toHaveLength(1)
+          expect([...store.table('plan_versions').entries()]).toHaveLength(1)
+          expect([...store.table('compositions').entries()]).toHaveLength(1)
+          expect([...store.table('course_changes').entries()]).toEqual([[`${id}/1`, prior]])
+        }
+        expect(observed).toEqual([])
         await expect(publish({ ...input, preferences, basis }, controller.signal)).resolves.toEqual(
           {
             kind: 'confirmed',
@@ -511,8 +529,8 @@ async function authoredPublicationFixture(
       const admission = checkAuthoredCourse(
         writer,
         gate,
-        async (request, signal) => {
-          const prepared = await prepare(request, signal)
+        async (...args) => {
+          const prepared = await prepare(...args)
           if (prepared) await disturbance.run?.(prepared)
           return prepared
         },
@@ -529,53 +547,52 @@ async function authoredPublicationFixture(
           expect(prepared.moduleId).toBe(moduleId)
           expect(store.table('courses').get(id)).toEqual(initial)
           cancelled.abort()
-          return createCommitAuthoredCourse(writer)(
-            { ...verified, input: { ...input, preferences, basis } },
-            signal,
-          )
+          return createCommitAuthoredCourse(writer)(verified, signal)
         },
         ignore,
       )
-      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await expect(publish(request)).resolves.toEqual({ kind: 'unavailable' })
       eligible = true
       const closing = queue.within(id, () => {
         available = false
         return Promise.resolve()
       })
-      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await expect(publish(request)).resolves.toEqual({ kind: 'unavailable' })
       await closing
-      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await expect(publish(request)).resolves.toEqual({ kind: 'unavailable' })
       available = true
       for (const absent of ['invalid-uuid', moduleId])
-        await expect(publish({ ...input, courseId: absent })).resolves.toEqual({
+        await expect(publish({ ...request, courseId: absent })).resolves.toEqual({
           kind: 'unavailable',
         })
       await store.table('courses').put(id, { ...initial, data: {} })
-      await expect(publish(input)).rejects.toMatchObject({ outcome: { reason: 'record-damaged' } })
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { reason: 'record-damaged' },
+      })
       await store.table('courses').put(id, courseRow(id, 'Geometry', Number.MAX_SAFE_INTEGER))
-      await expect(publish(input)).resolves.toEqual({ kind: 'unavailable' })
+      await expect(publish(request)).resolves.toEqual({ kind: 'unavailable' })
       await store.table('courses').put(id, initial)
-      await expect(publish(input, AbortSignal.abort())).resolves.toEqual({ kind: 'cancelled' })
+      await expect(publish(request, AbortSignal.abort())).resolves.toEqual({ kind: 'cancelled' })
       cancelDuringStaging = new AbortController()
-      await expect(publish(input, cancelDuringStaging.signal)).resolves.toEqual({
+      await expect(publish(request, cancelDuringStaging.signal)).resolves.toEqual({
         kind: 'cancelled',
       })
       cancelDuringStaging = undefined
       staging.failure = new Error('Owned directory proof failed')
-      await expect(publish(input)).rejects.toMatchObject({
+      await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'write-failed', reason: 'backend-error' },
       })
       delete staging.failure
-      await expect(publish({ ...input, expectedBasis: 0 })).resolves.toEqual({
+      await expect(publish({ ...request, expectedBasis: 0 })).resolves.toEqual({
         kind: 'course-changed',
       })
       await store.table('course_changes').put(`${id}/3`, interrupted)
-      await expect(publish(input)).resolves.toEqual({ kind: 'interrupted-number' })
+      await expect(publish(request)).resolves.toEqual({ kind: 'interrupted-number' })
       expect(store.table('course_changes').get(`${id}/3`)).toEqual(interrupted)
       expect(handoffs).toBe(0)
       expect([...store.table('course_files').entries()]).toEqual(metadata)
       await store.table('course_changes').delete(`${id}/3`)
-      await expect(publish(input, cancelled.signal)).resolves.toEqual({ kind: 'cancelled' })
+      await expect(publish(request, cancelled.signal)).resolves.toEqual({ kind: 'cancelled' })
       expect(handoffs).toBe(1)
       const knownFiles = new Set([...store.table('course_files').entries()].map(([key]) => key))
       disturbance.run = () => {
@@ -587,12 +604,12 @@ async function authoredPublicationFixture(
         rmSync(join(directory, 'course-files', id, `${fileId}.blob`))
         return Promise.resolve()
       }
-      await expect(publish(input)).rejects.toMatchObject({
+      await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'file', reason: 'missing' },
       })
       disturbance.run = (prepared) =>
         store.table('plan_versions').delete(`${id}/${String(prepared.planVersion)}`)
-      await expect(publish(input)).rejects.toMatchObject({
+      await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'plan-version', reason: 'record-damaged' },
       })
       disturbance.run = ({ planVersion }) =>
@@ -607,7 +624,9 @@ async function authoredPublicationFixture(
             createdAt,
           },
         })
-      await expect(publish(input)).rejects.toMatchObject({ outcome: { reason: 'record-damaged' } })
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { reason: 'record-damaged' },
+      })
       disturbance.run = ({ stepVersion }) => {
         const key = `${id}/${moduleId}/${String(stepVersion)}/0`
         const row = envelopeSchema.parse(store.table('step_contents').get(key))
@@ -619,7 +638,7 @@ async function authoredPublicationFixture(
           data: { ...content, blocks: [block, { ...block, blockId: 'extra' }] },
         })
       }
-      await expect(publish(input)).rejects.toMatchObject({
+      await expect(publish(request)).rejects.toMatchObject({
         outcome: { kind: 'content-unavailable', entity: 'step-version', reason: 'record-damaged' },
       })
       expect(handoffs).toBe(1)

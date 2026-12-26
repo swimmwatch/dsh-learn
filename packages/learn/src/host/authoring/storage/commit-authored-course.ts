@@ -1,8 +1,23 @@
-import { courseRecordContract } from '../../library/index.ts'
+import { coursePreferences, courseRecordContract } from '../../library/index.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredAuthority, type VerifiedPublication } from './authored-course-authority.ts'
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
 import { courseChangeContract } from './course-rename-records.ts'
+
+/** @param current Authority inputs captured before staging any dependents. */
+export function verifyAuthoredAuthority(current: Omit<VerifiedPublication, 'prepared'>) {
+  return (prepared: VerifiedPublication['prepared']) => {
+    const { courseId, basis, preferences } = current.input
+    const { change, course } = authoredAuthority({ ...current, prepared })
+    if (
+      basis?.kind !== 'confirmation' ||
+      !coursePreferences.safeParse(preferences).success ||
+      !courseChangeContract.parse(courseChangeKey.make(courseId, change.changeNumber), change) ||
+      !courseRecordContract.parse(courseId, course)
+    )
+      throw new TypeError('Invalid authored course authority')
+  }
+}
 
 /**
  * @param writer The guarded writer for this store opening.

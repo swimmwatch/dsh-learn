@@ -7,13 +7,13 @@ import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import type { EntityKind } from '../../types.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
+import type { VerifiedPublication } from './authored-course-authority.ts'
 import type { createAuthoredCoursePublication } from './authored-course-publication.ts'
 import { authoredCourseRecords } from './authored-course-records.ts'
-
-type Gate = Pick<CoursePublication, 'available' | 'eligible' | 'freeNumber'>
+import { verifyAuthoredAuthority } from './commit-authored-course.ts'
 type Writer = ReturnType<typeof createRecordWriter>
+type Admitted = Omit<VerifiedPublication, 'prepared'>
 type Row<T> = { table: Parameters<Writer['read']>[0]; key: string; contract: RecordContract<T> }
-type ReadingRow = NonNullable<ReturnType<ReturnType<typeof courseContract>['parse']>>
 const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
 
 /**
@@ -21,11 +21,10 @@ const damaged = { kind: 'unreadable', owner: null, problem: 'damaged' } as const
  * @param gate Existing storage readiness, recovery eligibility and higher-number checks.
  * @param prepare Existing owned publication prerequisites.
  * @param files Whole-text verification in the same locked profile.
- * @returns The scoped authored admission port.
  */
 export function checkAuthoredCourse(
   writer: Writer,
-  gate: Gate,
+  gate: Pick<CoursePublication, 'available' | 'eligible' | 'freeNumber'>,
   prepare: ReturnType<typeof createAuthoredCoursePublication>,
   files: Pick<ReturnType<typeof createStoredText>, 'read'>,
 ) {
@@ -48,14 +47,15 @@ export function checkAuthoredCourse(
       if (row.kind !== 'readable') throw dependentRecordError('course', courseId, row)
       return row.data
     },
-    async prepare(input: Parameters<typeof prepare>[0], signal: AbortSignal) {
-      const prepared = await prepare(input, signal)
+    async prepare(current: Admitted, signal: AbortSignal) {
+      const { input } = current
+      const prepared = await prepare(input, signal, verifyAuthoredAuthority(current))
       if (!prepared || signal.aborted) return
       const [plan, composition] = authoredCourseRecords(input, prepared)
       required('plan-version', plan, plan.value.data)
       required('composition', composition, composition.value.data)
       const key = `${input.courseId}/${input.stepId}/${String(prepared.stepVersion)}/0`
-      const step = required<ReadingRow>('step-version', {
+      const step = required('step-version', {
         table: 'step_contents',
         key,
         contract: courseContract('step_contents'),
