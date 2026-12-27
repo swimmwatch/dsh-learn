@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test } from 'vitest'
 
-import { CourseOperationFailure } from '../../../packages/learn/src/host/course-operation-failure.ts'
+import { CourseOperationFailure } from '../../../packages/learn/src/host/authoring/index.ts'
 import { registerCourseTools } from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 
 type Context = Parameters<typeof registerCourseTools>[0]

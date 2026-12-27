@@ -275,7 +275,9 @@ test('requires known generation and refuses damaged scope with newer, shared or 
       reason,
       ...(requiredVersion ? { requiredVersion } : {}),
     }
-    expect(controlledInventory(slots).previewEvidence(courseId)).toStrictEqual(expected)
+    const inventory = controlledInventory(slots)
+    expect(inventory.previewEvidence(courseId)).toStrictEqual(expected)
+    expect(inventory.capture(courseId)).toStrictEqual(expected)
   }
 })
 
@@ -559,16 +561,23 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
     confirmationId,
     courseId,
     shown: 'Fixture prior state',
-    answers: [{ kind: 'decision', part: 'main', approved: true }],
     sessionId: 'old-fixture',
     callId: 'fixture-call',
     answeredAt: at,
   }
   const subject = { kind: 'delete-damaged-course', basis: before.scope, sessionIds: [] }
-  const prior = (storedSubject: unknown): RowSlot => [
+  const prior = (storedSubject: unknown, approved = true): RowSlot => [
     'confirmations',
     confirmationId,
-    { v: 1, owner: courseId, data: { ...marker, subject: storedSubject } },
+    {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...marker,
+        subject: storedSubject,
+        answers: [{ kind: 'decision', part: 'main', approved }],
+      },
+    },
   ]
   const expected = { kind: 'course-deleting', courseId, lastFailure: null }
   expect(
@@ -612,6 +621,9 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
   ).toStrictEqual(damagedRefusal)
   expect(
     controlledInventory([stampSlot, damaged, prior(null)]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  expect(
+    controlledInventory([stampSlot, damaged, prior(subject, false)]).previewEvidence(courseId),
   ).toStrictEqual(damagedRefusal)
   expect(
     controlledInventory([stampSlot, authoritySlot, prior(subject)]).previewEvidence(courseId),

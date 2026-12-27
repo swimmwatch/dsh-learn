@@ -9,7 +9,7 @@ import {
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
-import { CourseOperationFailure } from '../../course-operation-failure.ts'
+import { CourseOperationFailure } from '../../authoring/index.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'

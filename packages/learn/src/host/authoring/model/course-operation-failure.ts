@@ -1,4 +1,4 @@
-import type { EntityKind, StorageUnavailableReason } from './types.ts'
+import type { EntityKind, StorageUnavailableReason } from '../../types.ts'
 
 // A port failure carries facts, not backend details or a transport error message.
 type CourseOperationOutcome =

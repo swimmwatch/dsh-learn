@@ -1,9 +1,9 @@
-import { CourseOperationFailure } from '../../course-operation-failure.ts'
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
+import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseLinkRepository } from '../service/link-course-conversation.ts'
 import {
   bindCourseAgentRecords,

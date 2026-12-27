@@ -202,23 +202,26 @@ function verifiedLinks(registry: Registry) {
   )
 }
 
-function damagedDecision(registry: Registry, current: CourseDeletionScope) {
+function readDamagedDecision(registry: Registry) {
   for (const [key, row] of rowsIn(registry, 'confirmations')) {
     const confirmation =
       row.kind === 'readable' ? parseConfirmationRecord(key, row.data) : undefined
     const subject = confirmation?.subject
-    if (subject?.kind !== 'delete-damaged-course') continue
-    // The deciding slot is added after the basis is captured; no other slot is exempt.
-    const rows = current.inventory.rows.filter(
-      (entry) => entry.table !== 'confirmations' || entry.key !== key,
-    )
-    return isRemainingDeletionScope(subject.basis, {
-      ...current,
-      inventory: { ...current.inventory, rows },
-    })
-      ? 'verified'
-      : 'unverified'
+    if (subject?.kind === 'delete-damaged-course') return { key, basis: subject.basis }
   }
+}
+
+type DamagedDecision = NonNullable<ReturnType<typeof readDamagedDecision>>
+
+function matchesDamagedDecision({ key, basis }: DamagedDecision, current: CourseDeletionScope) {
+  // The deciding slot is added after the basis is captured; no other slot is exempt.
+  const rows = current.inventory.rows.filter(
+    (entry) => entry.table !== 'confirmations' || entry.key !== key,
+  )
+  return isRemainingDeletionScope(basis, {
+    ...current,
+    inventory: { ...current.inventory, rows },
+  })
 }
 
 function takeScope(
@@ -292,10 +295,10 @@ function previewFromProof(
   course: CourseState['course'],
   scope: Registry,
   proof: CourseDeletionScope,
+  decision: DamagedDecision | undefined,
 ): ProvenCourse | DeletionRefusal {
-  const decision = damagedDecision(scope, proof)
   if (decision) {
-    if (decision === 'verified' && course.kind !== 'readable')
+    if (course.kind !== 'readable' && matchesDamagedDecision(decision, proof))
       return { kind: 'course-deleting', courseId, lastFailure: null }
     return unavailable(courseId)
   }
@@ -347,8 +350,9 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
       if (!validRegistry(scope)) return unavailable(courseId)
       const problem = rawScopeProblem(store, courseId)
       if (problem) return unavailable(courseId, problem)
+      const decision = readDamagedDecision(scope)
       const proof = takeScope(store, captureFiles, courseId, scope, authority)
-      return 'kind' in proof ? proof : { scope, proof }
+      return 'kind' in proof ? proof : { scope, proof, decision }
     } catch {
       return readFailed
     }
@@ -369,7 +373,7 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
         return { kind: 'course-deleting', courseId, lastFailure: course.data.deletion.lastFailure }
       const result = capture(courseId, authority)
       if ('kind' in result) return result
-      return previewFromProof(courseId, course, result.scope, result.proof)
+      return previewFromProof(courseId, course, result.scope, result.proof, result.decision)
     },
   }
 }
