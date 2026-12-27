@@ -37,11 +37,11 @@ function standFixture(overrides: Partial<StopEffects> = {}) {
     sessionMembers: () => [],
     processInfo: () => undefined,
     signal: (pid, signal) => receipts.push(`${signal}:${String(pid)}`),
-    waitGone: async (pids) => pids().length === 0,
+    waitGone: (pids) => Promise.resolve(pids().length === 0),
     hasLaunchUrl: () => false,
-    async portFree(port) {
+    portFree(port) {
       receipts.push(`port:${String(port)}`)
-      return true
+      return Promise.resolve(true)
     },
     cleanup: (target) => receipts.push(`delete-state:${target.sampleRun ?? ''}`),
     reportStopped: () => receipts.push('report-success'),
@@ -160,7 +160,7 @@ test('retains the recorded run if signaling fails or the port remains occupied',
   })
   assert.deepEqual(unconfirmed.receipts, [])
 
-  const { receipts, effects } = standFixture({ portFree: async () => false })
+  const { receipts, effects } = standFixture({ portFree: () => Promise.resolve(false) })
   await assert.rejects(stopRecordedStand(state, scope, effects), {
     message: 'port 43210 still in use',
   })

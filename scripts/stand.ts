@@ -511,10 +511,10 @@ interface StopEffects {
   inspect(pid: number): Launcher | undefined
   sessionMembers(session: number): LinuxProcess[]
   processInfo(pid: number): LinuxProcess | undefined
-  signal(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
+  signal: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void
   waitGone(pids: () => number[], seconds: number): Promise<boolean>
   hasLaunchUrl(): boolean
-  portFree(port: number): Promise<boolean>
+  portFree: (port: number) => Promise<boolean>
   cleanup(state: State): void
   reportStopped(): void
 }
@@ -563,7 +563,8 @@ function sameProcess(current: LinuxProcess | undefined, recorded: LinuxProcess):
 function readLinuxStat(pid: number, stat: string): LinuxProcess | undefined {
   // comm is parenthesized and may contain spaces and closing parentheses.
   const end = stat.lastIndexOf(')')
-  if (end < 0 || !stat.startsWith(`${String(pid)} (`)) throw refusal()
+  if (end < 0) throw refusal()
+  if (!stat.startsWith(`${String(pid)} (`)) throw refusal()
   const fields = stat.slice(end + 2).split(' ')
   const [status, , pgrp, sid] = fields
   const birth = fields[19] // starttime is field 22; the suffix starts at field 3.
