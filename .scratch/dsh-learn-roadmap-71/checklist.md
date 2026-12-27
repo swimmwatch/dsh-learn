@@ -2724,7 +2724,8 @@ Footprint is a read-only estimate from the existing frozen Linux installation: f
 ### Pinned baseline
 
 - Measured source: `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, tree `281e8fc8c241821085b5f47206e041c91463614e` (1,640 tracked entries). The input was a read-only archive materialization of this tree with no new measurement tool, installed dependencies or refactors in it.
-- Tool: `581753fb035fadeba8903782754a6e83f5bde0ec`, `scripts/measure.ts` blob `3202cafad898d2e17dce5ce21e055e88458da8f4`. The committed tool was invoked from the snapshot with the ticket workspace's frozen dependencies and Node 24.22.3. The measurement exited `0` with empty stderr. The ticket workspace's ignored `.local/task-runs/dsh-learn-roadmap-71/` holds `baseline.stdout.json`, `baseline.stderr`, `baseline.exit` and `baseline.pins`.
+- Corrected tool: `b4d57659a8a5d2f0c2e15506b5968591605aeb12`, `scripts/measure.ts` blob `240cd78ba3a94d58c4a21408f4dcc60718add0bb`. The committed tool was invoked immediately from the same snapshot with the ticket workspace's frozen dependencies and Node 24.22.3. It exited `0` with empty stderr. All 1,640 snapshot files were verified against the pin after replay. The ignored ticket evidence directory `.local/task-runs/dsh-learn-roadmap-71/` holds `correction-baseline.stdout.json`, `correction-baseline.stderr`, `correction-baseline.exit`, `correction-baseline.pins` and `correction-archive-proof.*`.
+- The initial receipt stays at `9aa4067a1795dabb6c73e7ee25f5a4bad78e1a9e` (tool `581753fb035fadeba8903782754a6e83f5bde0ec`); its local `baseline.*` evidence was not overwritten. Use the corrected tool for the comparable second pass.
 
 Replay from a clean checkout of the tool revision, after installing its frozen dependencies:
 
@@ -2732,25 +2733,32 @@ Replay from a clean checkout of the tool revision, after installing its frozen d
 set -euo pipefail
 tool_root=$(pwd -P)
 source=29105af4e7c268448ce39c1e206c4249fdfd4e6d
-tool=581753fb035fadeba8903782754a6e83f5bde0ec
+tool=b4d57659a8a5d2f0c2e15506b5968591605aeb12
+blob=240cd78ba3a94d58c4a21408f4dcc60718add0bb
 test "$(git rev-parse HEAD)" = "$tool"
-test "$(git hash-object --no-filters scripts/measure.ts)" = "$(git rev-parse "$tool:scripts/measure.ts")"
+test "$(git rev-parse "$tool:scripts/measure.ts")" = "$blob"
+test "$(git hash-object --no-filters scripts/measure.ts)" = "$blob"
 evidence="$tool_root/.local/task-runs/dsh-learn-roadmap-71"
 mkdir -p "$evidence"
 snapshot=$(mktemp -d "$evidence/pinned-source.XXXXXX")
 git archive --format=tar "$source" | tar -xf - -C "$snapshot"
 chmod -R a-w "$snapshot"
+report=$(mktemp -d "$evidence/correction-replay.XXXXXX")
+printf 'source=%s\ntool=%s\nblob=%s\n' "$source" "$tool" "$blob" >"$report/baseline.pins"
 (cd "$snapshot" && node "$tool_root/scripts/measure.ts") \
-  >"$evidence/baseline.stdout.json" 2>"$evidence/baseline.stderr" && result=0 || result=$?
-printf '%s\n' "$result" >"$evidence/baseline.exit"
+  >"$report/baseline.stdout.json" 2>"$report/baseline.stderr" && result=0 || result=$?
+printf '%s\n' "$result" >"$report/baseline.exit"
 test "$result" = 0
+test ! -s "$report/baseline.stderr"
 ```
 
 **Scope and method.** Counts cover first-party code under the roles in `scripts/measure.ts`: Learn source and its authored declaration shim, root and script tooling, authored archival probes and prototype code, and test code and code fixtures (including archival tests). Source is product + tooling + archive; tests are disjoint. The tool selects files by role paths and code extensions in its working directory. Documentation, data/configuration/lockfiles other than executable configuration code and the archival Dockerfile, upstream exercises, generated artifacts and captures are not counted. This is a diagnostic subset of the full Survey inventory, not a way to classify that inventory. Compare using the same scope; the later tool and its test contribute to tooling and test totals. The dated figures on `65d166e` are not this baseline.
 
-Physical lines include blank and comment lines, accept LF/CRLF/CR, count an unterminated last line and do not count a trailing newline as an extra blank line. The median is over all included files; the largest tie is broken by first path in lexical order. Folder counts are direct child files, not subtrees. Syntax and relationship counters apply only to included JS/TS: they use the TypeScript parser and checker without installed dependencies, ambient libraries or project aliases. Importers are distinct other files with a resolved syntactic import or re-export (including literal dynamic and type imports), not import statements; the metric requires exactly one importer in total and in the same folder. Export counts are deduplicated declaration symbols, including types and values. Users are distinct other files with actual resolved identifier references, not bare imports, forwarding export clauses or textual name hits. “Outside tests” means that sole user is not in the tests role. Computed or unresolved references, ordinary `require` calls, runtime use and external consumers are not accounted for.
+Physical lines include blank and comment lines, accept LF/CRLF/CR, count an unterminated last line and do not count a trailing newline as an extra blank line. The median is over all included files; the largest tie is broken by first path in lexical order. Folder counts are direct child files, not subtrees. Static relationships apply to included JS/TS: the TypeScript parser and checker run without installed dependencies, ambient libraries or project aliases. Importers are distinct other files with a resolved import or re-export, including type imports, literal `import()` and literal CommonJS `require()` (not a shadowing local function). The metric requires exactly one importer in total and in the same folder. Export totals count deduplicated declaration symbols, including types and values. Users are distinct other files with resolved identifier references (including references to named bindings directly destructured from a resolved load). Unused bindings, simple forwarding and text hits are not users. “Outside tests” means the sole user is not in the tests role. Computed or unresolved loads, indirect data flow through promises, objects or wrappers, runtime use and external consumers are not resolved.
 
-`Parameters`/`ReturnType` count unqualified type references with type arguments, not comments, strings or name matches alone elsewhere. Wide functions require a body and count declared parameters, not call arguments or signatures. Empty catch blocks have no statements; a comment does not make one nonempty. Repeated helper names count files with a named function declaration with a body or a function/arrow assigned at a variable declaration; they are signals, not proof of duplicate behavior. The diagnostic applies no threshold or check gate.
+`Parameters`/`ReturnType` count unqualified type references with type arguments, not comments, strings or name matches alone elsewhere. The JS/TS wide-function metric requires a body and counts declared parameters, not call arguments or signatures. Empty JS/TS catch blocks have no statements; a comment does not make one nonempty. Repeated names include JS/TS named declarations and arrow/function variable bindings, plus source lines starting Python named `def`/`async def` headers or Go `func Name(` headers outside ordinary multiline literals/comments. Names are case-sensitive and counted once per file, not proof of duplicate behavior. This narrow source scan accepts intentionally invalid probe inputs, does not parse Python or Go, and does not infer extra functions from embedded fixture strings. It also counts arity for simple one-line Python signatures, not complex or multiline signatures. The pinned Go probes have no wide signatures or catch constructs; included SQL is query-only, HTML references external JS, and CSS and the archival Dockerfile have no applicable function/catch counters. The diagnostic applies no threshold or check gate.
+
+**Correction at the same pin.** `.scratch/dsh-learn/review-dispatch.cjs:19` now has its same-folder importer `.scratch/dsh-learn/review-dispatch.test.cjs:2`, which is also the sole user of `selectRepairBlockIds` (for example at line 9). `loadNativePrimitives` now has 15 users instead of zero, including `tests/client/step-window.test.tsx:14–16`; it does not enter the one-user totals. The Python `run` in `.scratch/experiments/exercism/trial.py:58` and `probe.py:242` moves `run` from seven to nine files; `runswap.py:5` under `.scratch/experiments/mineru/` adds the wide signature. The authored Go probes contribute 31 files with `Describe` and two with `Depict`.
 
 | Role | Files | Lines |
 | --- | ---: | ---: |
@@ -2764,13 +2772,13 @@ Physical lines include blank and comment lines, accept LF/CRLF/CR, count an unte
 | --- | --- |
 | Median | 66 lines |
 | Largest | `tests/integration/host-service.test.ts`, 1,820 lines |
-| Files with one importer total, in the same folder | 42 |
+| Files with one importer total, in the same folder | 43 |
 | Distinct exported symbols | 854 |
 | Exported symbols with one user | 301; 258 with their sole user outside tests |
 | Utility type references | `Parameters`: 210; `ReturnType`: 323 |
-| Functions with more than four parameters | 51 |
+| Functions with more than four parameters | 52 |
 | Empty catches | 15 |
-| Repeated helper names | 144 (listed below) |
+| Repeated helper names | 157 (listed below) |
 
 | Folder over 20 files | Direct files |
 | --- | ---: |
@@ -2783,15 +2791,16 @@ Physical lines include blank and comment lines, accept LF/CRLF/CR, count an unte
 
 | Files per name | Repeated names |
 | ---: | --- |
-| 2 | `abort`, `acknowledge`, `activate`, `active`, `admit`, `archivedRun`, `array`, `candidate`, `cards`, `code`, `confirm`, `consume`, `courseContract`, `courseMetrics`, `create`, `createCourseFileHandler`, `createLibraryService`, `createPanel`, `database`, `depict`, `dispose`, `draft`, `expectView`, `failRead`, `failed`, `fields`, `filePath`, `finish`, `finishReport`, `frame`, `getStatus`, `handle`, `history`, `ignore`, `invalidInput`, `isTable`, `launch`, `lesson`, `list`, `locateStep`, `log`, `lookup`, `namesFile`, `nativeEntries`, `openAbout`, `openLibrary`, `opening`, `outcome`, `parse`, `plannedModule`, `prepareModel`, `provenance`, `readExact`, `readFrame`, `readState`, `records`, `recover`, `refusal`, `reopen`, `retry`, `select`, `serve`, `settle`, `sh`, `stage`, `step`, `storageUnavailable`, `subscribe`, `success`, `t`, `tar`, `unchanged`, `update`, `uuid`, `view`, `wait`, `withFakePeer`, `withRunner` |
-| 3 | `bind`, `cancelled`, `chooseLesson`, `clean`, `close`, `connect`, `course`, `envelope`, `fail`, `failure`, `file`, `invocation`, `link`, `nativeFailure`, `observation`, `openLesson`, `profile`, `pts`, `publication`, `publish`, `put`, `reject`, `reply`, `rows`, `send`, `snapshot`, `snapshots`, `unreadable`, `verify`, `write` |
-| 4 | `call`, `execute`, `id`, `ignoreDiagnostic`, `inspect`, `invalid`, `isRecord`, `readPending`, `record`, `remove`, `start`, `status`, `stop` |
-| 5 | `answer`, `check`, `error`, `load`, `notify`, `prepare`, `substitute`, `table`, `text` |
-| 6 | `matches`, `open`, `report`, `seed` |
-| 7 | `apply`, `change`, `ready`, `run` |
+| 2 | `Depict`, `abort`, `acknowledge`, `activate`, `active`, `admit`, `archivedRun`, `array`, `candidate`, `cards`, `code`, `confirm`, `consume`, `courseContract`, `courseMetrics`, `create`, `createCourseFileHandler`, `createLibraryService`, `createPanel`, `database`, `dispose`, `docker`, `draft`, `expectView`, `failRead`, `failed`, `fields`, `filePath`, `fill`, `finish`, `finishReport`, `frame`, `getStatus`, `handle`, `history`, `ignore`, `invalidInput`, `isTable`, `launch`, `lesson`, `list`, `locateStep`, `log`, `lookup`, `main`, `measure`, `namesFile`, `nativeEntries`, `openAbout`, `openLibrary`, `opening`, `overlap`, `parse`, `plannedModule`, `prepareModel`, `probe`, `provenance`, `readExact`, `readFrame`, `readState`, `records`, `recover`, `refusal`, `reopen`, `retry`, `runs`, `scan`, `select`, `serve`, `settle`, `sh`, `stage`, `step`, `storageUnavailable`, `subscribe`, `success`, `t`, `take`, `tar`, `unchanged`, `update`, `uuid`, `view`, `wait`, `withFakePeer`, `withRunner` |
+| 3 | `bind`, `cancelled`, `chooseLesson`, `close`, `connect`, `course`, `depict`, `envelope`, `fail`, `file`, `init`, `invocation`, `link`, `nativeFailure`, `observation`, `openLesson`, `outcome`, `profile`, `pts`, `publication`, `publish`, `put`, `reject`, `reply`, `rows`, `save`, `send`, `snapshot`, `snapshots`, `unreadable`, `verify`, `write` |
+| 4 | `call`, `clean`, `execute`, `failure`, `id`, `ignoreDiagnostic`, `invalid`, `isRecord`, `readPending`, `record`, `remove`, `start`, `status`, `stop` |
+| 5 | `answer`, `check`, `error`, `inspect`, `load`, `notify`, `prepare`, `substitute`, `table` |
+| 6 | `matches`, `open`, `report`, `seed`, `text` |
+| 7 | `apply`, `change`, `ready` |
 | 8 | `capture` |
-| 9 | `row` |
+| 9 | `row`, `run` |
 | 10 | `unavailable` |
 | 17 | `read` |
 | 18 | `fixture` |
-| 26 | `describe` |
+| 31 | `Describe` |
+| 46 | `describe` |
