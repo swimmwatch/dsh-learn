@@ -4,11 +4,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { test, vi } from 'vitest'
 
+import { packageProblems, readArchive } from '../../scripts/package-check/archive.ts'
 import {
   assertComposedConfig,
   installGateway,
+  packCandidate,
   prepareModel,
-  readCandidate,
   standFailureMessage,
   systemctlOrThrow,
   waitReady,
@@ -23,7 +24,9 @@ const { childResult } = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({ spawnSync: childResult }))
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(() => false),
+  mkdirSync: vi.fn(),
   readFileSync: vi.fn(() => 'records: {dt-gateway/gateway-key: {kind: api-key, key: fake-key}}'),
+  rmSync: vi.fn(),
   writeFileSync: vi.fn(),
 }))
 vi.mock('../../scripts/package-check/archive.ts', () => ({
@@ -157,14 +160,45 @@ test('refuses unverifiable installed Gateway versions without quoting the manife
   })
 })
 
-test('rejects candidate archives without displaying filesystem or package checker details', () => {
-  const loadCandidate = () => readCandidate(archivePath)
-  vi.mocked(readFileSync).mockImplementationOnce(() => {
-    throw writeError('ENOENT')
+test.each(['ENOENT', 'EACCES'])('rejects the supplied archive at its first read: %s', (code) => {
+  const read = vi.mocked(readFileSync).mockClear()
+  const write = vi.mocked(writeFileSync).mockClear()
+  read.mockImplementationOnce(() => {
+    throw writeError(code)
   })
-  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+  assert.throws(
+    () => packCandidate(archivePath),
+    (error) => {
+      assert.equal(standFailureMessage(error), 'the archive is not installable')
+      return true
+    },
+  )
+  assert.deepEqual(read.mock.calls, [[archivePath]])
+  assert.deepEqual(write.mock.calls, [])
+})
+
+test('rejects candidate archives without displaying package checker details', () => {
   vi.mocked(readFileSync).mockReturnValueOnce(Buffer.from('inert archive input'))
-  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+  assert.throws(() => packCandidate(archivePath), { message: 'the archive is not installable' })
+})
+
+test('checks and copies the same supplied bytes before verifying the stored archive', () => {
+  const bytes = Buffer.from('inert archive input')
+  const files = new Map([['package.json', Buffer.from('{"name":"fixture-package"}')]])
+  const read = vi.mocked(readFileSync).mockClear()
+  const parse = vi.mocked(readArchive).mockClear()
+  const write = vi.mocked(writeFileSync).mockClear()
+  read.mockReturnValueOnce(bytes).mockReturnValueOnce(bytes)
+  parse.mockReturnValueOnce(files).mockReturnValueOnce(files)
+  vi.mocked(packageProblems).mockReturnValueOnce([]).mockReturnValueOnce([])
+
+  const candidate = packCandidate(archivePath)
+  assert(candidate.path.endsWith('fixture-package-4c5117e992cb.tgz'))
+  assert.deepEqual(read.mock.calls, [[archivePath], [candidate.path]])
+  assert.deepEqual(parse.mock.calls, [[bytes], [bytes]])
+  assert.deepEqual(write.mock.calls, [[candidate.path, bytes, { mode: 0o600 }]])
+  assert.equal(candidate.name, 'fixture-package')
+  assert.deepEqual(candidate.files, files)
 })
 
 test('rejects composed configuration without quoting matching child output', () => {

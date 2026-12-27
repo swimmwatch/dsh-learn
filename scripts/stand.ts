@@ -201,18 +201,15 @@ function preflight(): void {
   if (!version.includes(DSH_VERSION)) throw new StandOperatorError(`dsh ${DSH_VERSION} is required`)
 }
 
-/**
- * @param path - The archive selected by the stand.
- * @returns The checked archive for installation.
- */
-export function readCandidate(path: string): Archive {
+function readCandidate(path: string): { archive: Archive; bytes: Buffer } {
   try {
-    const files = readArchive(readFileSync(path))
+    const bytes = readFileSync(path)
+    const files = readArchive(bytes)
     if (packageProblems(files).length === 0) {
       const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
         name: string
       }
-      return { path, name, files }
+      return { archive: { path, name, files }, bytes }
     }
   } catch {
     // Archive parsing and reads can include external paths or untrusted manifest text.
@@ -220,8 +217,12 @@ export function readCandidate(path: string): Archive {
   throw new StandOperatorError('the archive is not installable')
 }
 
-// Build and pack the checkout, or take a given archive, and keep it under a content name.
-function packCandidate(given?: string): Archive {
+/**
+ * Build and pack the checkout, or keep a supplied archive under a content name.
+ * @param given - The supplied archive, if any.
+ * @returns The checked stand-local copy for installation.
+ */
+export function packCandidate(given?: string): Archive {
   const incoming = join(layout.packages, 'incoming')
   rmSync(incoming, { recursive: true, force: true })
   mkdirSync(incoming, { recursive: true, mode: 0o700 })
@@ -237,15 +238,14 @@ function packCandidate(given?: string): Archive {
     if (packed === undefined) throw new StandOperatorError('pnpm pack produced no archive')
     source = join(incoming, packed)
   }
-  const bytes = readFileSync(source)
-  const { name } = readCandidate(source)
+  const { archive, bytes } = readCandidate(source)
   const path = join(
     layout.packages,
-    archiveFileName(name, createHash('sha256').update(bytes).digest('hex')),
+    archiveFileName(archive.name, createHash('sha256').update(bytes).digest('hex')),
   )
   writeFileSync(path, bytes, { mode: 0o600 })
   rmSync(incoming, { recursive: true, force: true })
-  return readCandidate(path)
+  return readCandidate(path).archive
 }
 
 /**
@@ -557,7 +557,8 @@ async function start(
 
 function previousArchive(): Archive | undefined {
   if (!existsSync(currentArchivePath)) return undefined
-  return readCandidate(readFileSync(currentArchivePath, 'utf8').trim())
+  const path = readFileSync(currentArchivePath, 'utf8').trim()
+  return readCandidate(path).archive
 }
 
 /**
