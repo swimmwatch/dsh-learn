@@ -16,12 +16,15 @@ import { parseModuleCompositionRecord } from '../../../packages/learn/src/host/r
 import { parseCourseFileRecord } from '../../../packages/learn/src/host/reading/storage/course-file-record.ts'
 import { parseStepContentRecord } from '../../../packages/learn/src/host/reading/storage/step-content-record.ts'
 import { measureStoredText } from '../../../packages/learn/src/host/reading/storage/stored-text-schema.ts'
+import { bindCourseFilePlacement } from '../../../packages/learn/src/host/storage/course-file-placement.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import type { OwnedDirectory } from '../../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import {
   PROFILE_GATE,
   STORE_OPEN,
 } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
+import { readCourseFile } from '../../../packages/learn/src/host/storage/read-course-file.ts'
+import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
 import { profileKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { stageCourseFile } from '../../../packages/learn/src/host/storage/stage-course-file.ts'
 import {
@@ -35,6 +38,7 @@ import { longText, plannedModule, sampleCourse } from './sample.ts'
 
 const id = (suffix: string) => `f5b0d12e-bc67-4a81-b800-0000000001${suffix}`
 const courseId = id('00')
+const belongsToFixture = (id: string) => id === courseId || id.startsWith(`${courseId}/`)
 const createdAt = '2026-01-03T00:00:00.000Z'
 const title = 'Маршрут по кварталу'
 const created = { courseId, createdAt }
@@ -110,6 +114,8 @@ type Table = keyof typeof nativeDomain.tables
 type Facility = Pick<NativeContext['storageDomain'], 'get'>
 type Store = NonNullable<ReturnType<Facility['get']>>
 type Parser<T> = (key: string, value: unknown) => T | undefined
+type FileRecord = NonNullable<ReturnType<typeof parseCourseFileRecord>>
+type Display = Pick<FileRecord, 'role' | 'audience' | 'fileName' | 'mediaType'>
 type Step = NonNullable<ReturnType<typeof parseStepContentRecord>>
 type Block = Step['blocks'][number]
 
@@ -150,15 +156,53 @@ const authority = {
   deletion: null,
 } satisfies NonNullable<ReturnType<typeof parseCourseRecord>>
 
-function seedRows(store: Store, directory: OwnedDirectory) {
+function fixtureEnvelope<T>(table: Table, key: string, data: T) {
+  const owner = key.split('/', table === 'step_contents' ? 2 : 1).join('/')
+  return { v: nativeDomain.tables[table].recordVersion, owner, data }
+}
+
+async function verifyFile(
+  store: Store,
+  directory: OwnedDirectory,
+  display: Display,
+  bytes: Buffer,
+) {
+  const matching = []
+  for (const [key, raw] of store.table('course_files').entries()) {
+    if (!belongsToFixture(key)) continue
+    const envelope = envelopeSchema.safeParse(raw).data
+    const file = parseCourseFileRecord(key, envelope?.data)
+    if (file?.fileName === display.fileName) matching.push(file)
+  }
+  const [file] = matching
+  assert(
+    file && matching.length === 1,
+    `Missing or ambiguous reading fixture file: ${display.fileName}`,
+  )
+  const expected = { ...file, ...display, byteSize: bytes.byteLength }
+  assert.deepEqual(file, expected, `Reading fixture file metadata differs: ${display.fileName}`)
+  const placement = bindCourseFilePlacement(directory, file)
+  const actual = await readCourseFile(directory, courseId, placement)
+  directory.verify()
+  assert.deepEqual(actual, bytes, `Reading fixture file bytes differ: ${display.fileName}`)
+  return file
+}
+
+function seedRows(store: Store, directory: OwnedDirectory, repeat: Set<string> | undefined) {
   async function put<T>(table: Table, key: string, parse: Parser<T>, data: NoInfer<T>) {
     directory.verify()
-    assert(key === courseId || key.startsWith(`${courseId}/`), 'Not a reading fixture key')
+    assert(belongsToFixture(key), 'Not a reading fixture key')
     assert(parse(key, data), `Invalid reading fixture ${table} row`)
     const rows = store.table(table)
+    const envelope = fixtureEnvelope(table, key, data)
+    if (repeat) {
+      assert.deepEqual(rows.get(key), envelope, `Reading fixture ${table} differs`)
+      repeat.delete(`${table}/${key}`)
+      return
+    }
     assert.equal(rows.get(key), undefined, `Reading fixture will not replace a ${table} row`)
-    const owner = key.split('/', table === 'step_contents' ? 2 : 1).join('/')
-    await rows.put(key, { v: nativeDomain.tables[table].recordVersion, owner, data })
+    await rows.put(key, envelope)
+    directory.verify()
   }
   async function file(
     role: 'record-text' | 'step-media' | 'material-result' | 'material-original',
@@ -167,15 +211,18 @@ function seedRows(store: Store, directory: OwnedDirectory) {
     mediaType: string,
     body: string,
   ) {
-    const bytes = Readable.from([Buffer.from(body)])
-    const staged = await stageCourseFile(directory, courseId, bytes, {
-      role,
-      audience,
-      fileName,
-      mediaType,
-    })
+    directory.verify()
+    const bytes = Buffer.from(body)
+    const display = { role, audience, fileName, mediaType }
+    if (repeat) {
+      const data = await verifyFile(store, directory, display, bytes)
+      await put('course_files', `${courseId}/${data.fileId}`, parseCourseFileRecord, data)
+      return data
+    }
+    const staged = await stageCourseFile(directory, courseId, Readable.from([bytes]), display)
     const data = { ...staged.file }
     await put('course_files', `${courseId}/${data.fileId}`, parseCourseFileRecord, data)
+    directory.verify()
     staged.retire()
     return data
   }
@@ -367,22 +414,11 @@ async function seed(store: Store, directory: OwnedDirectory) {
   directory.verify()
   assert.equal(readStoreGeneration(store.table('store_state').get(profileKey)).kind, 'current')
   const stored = store.table('courses').get(courseId)
-  if (stored !== undefined) {
-    assert.deepEqual(stored, {
-      v: nativeDomain.tables.courses.recordVersion,
-      owner: courseId,
-      data: authority,
-    })
-    return
-  }
-  for (const table of Object.keys(nativeDomain.tables)) {
-    const keys = store.table(table).keys()
-    assert(
-      !Array.from(keys).some((key) => key.startsWith(`${courseId}/`)),
-      'Disposable reading fixture already has unconfirmed records',
-    )
-  }
-  const rows = seedRows(store, directory)
+  const occupied = occupiedSlots(store)
+  const repeat = stored === undefined ? undefined : occupied
+  if (repeat) assert.deepEqual(stored, fixtureEnvelope('courses', courseId, authority))
+  else assert.equal(occupied.size, 0, 'Disposable reading fixture already has unconfirmed records')
+  const rows = seedRows(store, directory, repeat)
   const { put } = rows
   await seedSources(rows)
   await seedContent(rows)
@@ -437,6 +473,22 @@ async function seed(store: Store, directory: OwnedDirectory) {
   })
   // Only the final authority makes the complete fixture visible to ordinary product reads.
   await put('courses', courseId, parseCourseRecord, authority)
+  directory.verify()
+  if (repeat) assert.equal(repeat.size, 0, 'Disposable reading fixture has unexpected records')
+}
+
+function occupiedSlots(store: Store) {
+  const slots = new Set<string>()
+  for (const table of Object.keys(nativeDomain.tables)) {
+    for (const [key, raw] of store.table(table).entries()) {
+      if (belongsToFixture(key)) slots.add(`${table}/${key}`)
+      else if (table === 'set_aside_records') {
+        const envelope = envelopeSchema.safeParse(raw).data
+        if (envelope && belongsToFixture(envelope.owner)) slots.add(`${table}/${key}`)
+      }
+    }
+  }
+  return slots
 }
 
 /**
@@ -449,28 +501,31 @@ export async function initializeReadingFixture(
   profile: string,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted()
   const gate = get(PROFILE_GATE) as { directory: OwnedDirectory } | undefined
   const readiness = get(STORE_READINESS) as Pick<StoreReadiness, 'useReady'> | undefined
   const facility = get('storageDomain') as Facility | undefined
   const path = join(profile, 'dsh-learn')
   if (gate?.directory.path !== path || !readiness || !facility)
     throw new Error('Disposable sample does not own the native profile opening')
+  const { directory } = gate
   const ready = await readiness.useReady(
     () => get(STORE_OPEN),
     async (binding) => {
       // Borrow the owner’s ready handle; never open, register, or close a domain here.
       const store = facility.get(nativeDomain.name)
       assert(store, 'Disposable sample native domain is not open')
-      await seed(store, {
-        path,
-        verify() {
-          signal.throwIfAborted()
-          if (get(PROFILE_GATE) !== gate || get(STORE_OPEN) !== binding)
-            throw new Error('Disposable sample lost the native profile opening')
-          gate.directory.verify()
-        },
-      })
+      const verify = () => {
+        signal.throwIfAborted()
+        const sameBindings = get(PROFILE_GATE) === gate && get(STORE_OPEN) === binding
+        if (!sameBindings || facility.get(nativeDomain.name) !== store)
+          throw new Error('Disposable sample lost the native profile opening')
+        directory.verify()
+      }
+      await seed(store, { path, verify })
+      return verify
     },
   )
   if (ready.kind !== 'ready') throw new Error('Disposable sample native profile is not ready')
+  ready.value()
 }
