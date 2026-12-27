@@ -6,7 +6,7 @@
 
 **Issue:** #100
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** acceptance ([steps](../../../docs/agents/acceptance.md)).
 
@@ -70,8 +70,8 @@ This Task owns no operation.
 - [x] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [x] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
 - [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
-- [ ] Every remark has a decision that he confirmed. Corrections stand in later or new Tasks, first in the next milestone; the changed plan is merged with its sources, and the roadmap test passes.
-- [ ] The owner wrote «принято» or confirmed the list of his remarks, and the entry quotes him with the time. The refactoring is merged, and the script passed again on that build.
+- [x] Every remark has a decision that he confirmed. Corrections stand in later or new Tasks, first in the next milestone; the changed plan is merged with its sources, and the roadmap test passes.
+- [x] The owner confirmed the list and the refactoring is merged. He explicitly accepted the recorded evidence in place of a full replay and waived the outstanding supplemental checks as closure blockers; the full replay was not completed. See [Owner answers](#owner-answers) and [Outcome](#outcome).
 
 ## Testing
 
@@ -96,6 +96,13 @@ All 13 [issue comments and remarks](https://github.com/swimmwatch/dsh-learn/issu
 - 2026-12-27 19:44 MSK (16:44 UTC) — «Давай это во всех следующих этапов учтём». Every later milestone waits for the previous acceptance and refactoring. The approved [stage-order commit](https://github.com/swimmwatch/dsh-learn/commit/398d4a769058fff16b8c4099e0413820d5815a95) is merged into this plan, including only its authorized roadmap tooling and test changes. Sync the remaining native stage gates when the plan merges; this does not change Task 71 or its position.
 - 2026-12-27 19:44 MSK (16:44 UTC) — «Попроси также ещё сделать отдельные задачи на добавление анимаций и переходов, которые поддерживаются в dsh sdk». [84: Нативные анимации DSH в списках, вкладках и меню](84-native-panel-motion.md) covers the appropriate native controls and rows; [85: Плавные переходы между страницами и появление содержимого](85-panel-transitions.md) covers shared page/content transitions. Both follow 80–82 and neither blocks 11.
 - 2026-12-27 19:46 MSK (16:46 UTC) — «Ещё добавь отдельную задачу на рефакторинг и приёмку дизайна вместе с плагином DSH Claude Style. Нужно чтобы дизайн нашего плагина выглядел нормально с другими плагинами темами для DSH». [86: Панель в DSH Claude Style и других темах](86-panel-theme-acceptance.md) runs last in milestone 2, using the [pinned Claude Style evidence](https://github.com/swimmwatch/dsh-learn/blob/d3024f1721217809cf435d48135c89b5f14170ea/acceptance-1/themes/claude-light-step-1440.png) and the all-screen theme checks. The extra theme list needs separate approval before isolated installation.
+- 2026-12-28 00:36:42 MSK (2026-12-27 21:36:42 UTC) — «Давай не усложнять проверки. До этого такого не было, тут у тебя опять какая-то фигня появилась. Делай только то, что нужно. Ты уже задачу выполнил. Давай сливай и начинай делать параллельно другие задачи, следующий этап». The owner accepts the evidence already gathered and directs closure and the start of milestone 2 after merge. For this closure he waives a full new replay, new model runs and the outstanding supplemental checks as blockers; none is recorded as a pass. This does not change the default acceptance rule or authorize bypassing stand ownership checks.
+
+## Outcome
+
+- The invitation build passed all seven script steps. The [approved plan](https://github.com/swimmwatch/dsh-learn/pull/145) merged as `5290115cd4c2e09044e0238c57b2dd2e2ef2466b`: all 13 comments and 41 remarks are traced, Tasks 79–86 are recorded, and the 14 deferred native edges and 18 milestone 2 blocker sets were verified.
+- [Task 71](71-refactor-milestone-1.md#outcome) merged in [PR #147](https://github.com/swimmwatch/dsh-learn/pull/147) at `961e7a277f75df6f8948544066569145f2ec32d2`, retaining the plan and the newer refactoring criteria for 72–76. Dot verified that the lasting stand was updated and operational. The closure introduces no product, design or plan change; its product check is not applicable. macOS and Windows: not run for this closure.
+- The [installed refactored-build evidence](../../dsh-learn-roadmap-71/checklist.md#independent-product-continuation-on-the-five-installed-synthetic-courses) on 43180 covered the four library sections, search, About and Back, reading/navigation, the pinned source and PDF, Next without credit, and native chat search, description, rename, refusal and deletion of only the separate target. Page two and safe cleanup were not completed on that build. This was not a complete replay; the owner accepted these limits. The 43180 stand remains reserved and outside this closure's cleanup.
 
 ## Comments
 
