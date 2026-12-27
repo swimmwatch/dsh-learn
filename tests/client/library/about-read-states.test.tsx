@@ -100,9 +100,20 @@ test('retains the matching row only after unavailable storage and retries the sa
     )
     expect(about.getByText('1 модуль')).toBeDefined()
     const retry = about.getByRole('button', { name: 'Повторить загрузку' })
+    expect(retry.getAttribute('aria-disabled')).toBe('false')
+    retry.focus()
     fireEvent.click(retry)
+    expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(retry)
+    expect(document.activeElement).toBe(retry)
+    expect(about.getByRole('alert').textContent).toContain('Описание не загрузилось')
+    expect(about.getByText('1 модуль')).toBeDefined()
+    await act(async () => {
+      fireEvent.click(retry)
+      await Promise.resolve()
+    })
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+    expect(document.activeElement).toBe(retry)
     await act(async () => {
       retried.resolve({ ok: true, value: confirmed })
       await retried.promise

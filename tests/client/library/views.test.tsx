@@ -289,6 +289,64 @@ test('paging uses the returned limit and corrected offset, never calling current
   }
 })
 
+// Failure changes library/window.ts or the mounted list's page and error presentation.
+test('a failed request for page 2 keeps the filter and retries that page', async () => {
+  const pending = Promise.withResolvers<ListReply>()
+  const second = { ...other, title: 'Python exercises' }
+  const page = { ...normalPage, items: [course], total: 2, limit: 1, hasMore: true }
+  const nextPage = vi
+    .fn<() => ListReply | Promise<ListReply>>()
+    .mockReturnValueOnce(pending.promise)
+    .mockReturnValue({ ok: true, value: { ...page, items: [second], offset: 1, hasMore: false } })
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return { ok: true, value: { ...normalPage, items: [], total: 0 } }
+      return request.offset === 1 ? nextPage() : { ok: true, value: page }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('Completed')
+    const search = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(search, { target: { value: 'Python' } })
+    await click('Search')
+    const before = mounted.requests.length
+    await click('Page 2')
+    expect(screen.getByRole('status').textContent).toBe('Loading page 2…')
+    expect(screen.queryByRole('navigation', { name: 'Course pages' })).toBeNull()
+    search.focus()
+
+    await act(async () => {
+      pending.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+      await pending.promise
+    })
+    const failure = within(screen.getByRole('alert'))
+    expect(failure.getByRole('heading', { name: 'Could not load courses.' })).toBeDefined()
+    expect(
+      failure.getByText('Requested page 2. Your search and filter have been kept.'),
+    ).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+    expect(document.activeElement).toBe(search)
+    await click('Retry loading')
+
+    expect(mounted.requests.slice(before)).toEqual([
+      { section: 'completed', search: 'Python', offset: 1 },
+      { section: 'completed', search: 'Python', offset: 1 },
+    ])
+    expect(search).toHaveProperty('value', 'Python')
+    expect(screen.getByRole('heading', { name: 'Completed' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Page 2' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Python exercises' })).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
 // Failure changes library view/search controls, panel composition, or the shared window.
 test('section views use their own requests and native title submission preserves the query on view changes', async () => {
   const mounted = await mountPlugin(apply, {
