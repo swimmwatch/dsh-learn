@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — the exercise must use its completed procedure and record, not a parallel format.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs and snapshots:** None; synthetic workflow evidence only.
 
@@ -58,3 +58,5 @@
 | D6 and T4: retain only evidence supported by the new pin | [Host/10](../../../docs/agents/refactoring-survey-example.md#item-answers), [Resume](../../../docs/agents/refactoring-survey-example.md#resume) | Read Q/R/B at `S1` and `S2`: B:2 changes only equality, Q calls the pure policy and R still uses a language comparison, so Host/10 and cross-area 10 do not depend on equality. |
 | D4, AC 4 and T4: merge by common root cause | [Synthetic eligibility contract](../../../docs/agents/refactoring-survey-example.md#synthetic-eligibility-contract), [F-1](../../../docs/agents/refactoring-survey-example.md#findings) | Compare the explicit single-verdict contract with Q's delegation and the matching inline predicates at `S1`; check that both original IDs and their locations and item references remain. |
 | WORKFLOW: dated entries are list items | Comments above | Both dated entries start with `- 2026-12-27 —`. |
+
+- 2026-12-27 — Group 3 reviewed `3b5e5fd33695cb027ef6fdf5a619b0b55830f210` from `ba2e118c53f01b997181eaf7c40052d722510783`. Standards found a major retention error in Host/10 and a minor comment-format issue; Spec found a major gap in the common-root-cause evidence. Correction `3c4b87470edcf17b82d49237c315bd39a7f89201` makes Host/10 independent of the changed boundary, fixes the dated comment and states an independent synthetic eligibility contract for F-1. The same reviewers closed all three points on targeted recheck. The first targeted check on the correction used an incorrect table-row selector (exit 1); the corrected check passed. `pnpm run check` passed on both implementation trees: 1,515 passed, 3 skipped, then 47 offline tests passed. No helper, live survey or ticket selection.
