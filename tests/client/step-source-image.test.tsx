@@ -262,10 +262,17 @@ test('lists surviving saved files before the pinned passage and offers PDF downl
     'Download: Worksheet.pdf',
     'Download: Appendix.txt',
   ])
-  expect(links[0]?.getAttribute('href')).toBe(
+  const download = detail.getByRole('link', { name: 'Download: Worksheet.pdf' })
+  expect(download.getAttribute('href')).toBe(
     '/dsh-learn/files/4c4a31e5-5f29-4209-bee3-bb8b2c4cd179/25f6bbcb-06e3-48ca-849a-c6e9a5815450',
   )
-  expect(links[0]?.getAttribute('download')).toBe('Worksheet.pdf')
+  expect(download.getAttribute('download')).toBe('Worksheet.pdf')
+  // Failure changes lesson-styles.ts: the base Light accent is not readable on the dialog card.
+  dialog.style.setProperty('--dsw-alias-state-business-primary', '#4176e6')
+  dialog.style.setProperty('--dsw-alias-label-primary', '#0f1115')
+  const paint = getComputedStyle(download)
+  expect(paint.color).toBe('rgb(15, 17, 21)')
+  expect(paint.textDecorationLine).toBe('underline')
   expect(detail.getByText('The index file is missing.')).toBeTruthy()
   const place = detail.getByText('Pages 7–8')
   expect(saved.compareDocumentPosition(place)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)

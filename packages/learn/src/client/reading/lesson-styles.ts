@@ -106,7 +106,10 @@ export const lessonStyles = `
 .dsh-learn-step-image:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .dsh-learn-source-dialog[role="dialog"] { max-block-size: 100%; }
 .dsh-learn-source-content { overflow: auto; overflow-wrap: anywhere; }
-.dsh-learn-source-content a { color: var(--dsw-alias-state-business-primary); }
+.dsh-learn-source-content a {
+  color: var(--dsw-alias-label-primary);
+  text-decoration-line: underline;
+}
 .dsh-learn-source-content a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .dsh-learn-source-excerpt { white-space: pre-wrap; }
 .dsh-learn-step-credit, .dsh-learn-step-theory, .dsh-learn-step-skip {

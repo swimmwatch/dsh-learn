@@ -66,3 +66,12 @@ Edit `packages/learn/src/client/reading/step-material.tsx` and `packages/learn/s
 | Final review rule | Code | Test |
 | --- | --- | --- |
 | STEP-18/21/25 and criterion 4: a recorded image with no verifiable link is unavailable, not omitted; retain alternatives, sources and neighboring material. Do not fetch or retry without a link. | `StepImage` uses the existing unavailable label for `fileUnavailable: true`; `StepBody` keeps the block and its source actions. A failed transfer of an issued link still offers local retry. | Mounted `shows an unavailable image without fetching or dropping its text and source`; existing `retries one authorized image…` verifies omission and authorized retry separately. |
+
+### Source link contrast correction self-check
+
+The installed read-only continuation found one settled base Light `color-contrast` violation in `Learn saved file download`: `rgb(65, 118, 230)` on white, 4.23:1. The Light 2295 C-07 board distinguishes illustrative Learn-owned content from SDK references. [DESIGN](../../../DESIGN.md#L204-L227) does not treat the SDK accent as universally safe text.
+
+| Rule | Code or unchanged boundary | Test or evidence |
+| --- | --- | --- |
+| D6 and story 32: dialog text links remain readable and recognizable without relying on color alone. | [Lesson styles](../../../packages/learn/src/client/reading/lesson-styles.ts#L107-L114) use the host primary text role and an explicit underline only for source detail links; the existing `:focus-visible` outline stays. Installed DSH uses the same primary role for native dialog descriptions. | Mounted [`lists surviving saved files…`](../../../tests/client/step-source-image.test.tsx#L238-L284) projects distinct base Light roles. It failed with the accent paint before the fix and now verifies the primary text paint and underline. Installed contrast is for the product executor to recheck. |
+| D3/D4/D6 and criteria 2–3: keep the exact saved PDF Download, the separate eligible original action, native dialog focus and existing protections. | Source markup, issued URLs, permissions, CSP, native chrome, shared Markdown and the global palette are unchanged. | Existing mounted pin, Download, original-only and focus tests stay in place; no preview or outcome was added. |
