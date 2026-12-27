@@ -9,17 +9,23 @@ import { profileKey } from './record-formats.ts'
 import { preservation } from './set-aside-record.ts'
 import { prepareStartupRecovery, type StartupRecoveryPlan } from './startup-recovery.ts'
 import type { StoreReadiness } from './store-readiness.ts'
-import { initializeStoreState } from './store-state.ts'
+import { initializeStoreState, type StoreGeneration } from './store-state.ts'
 
 type Context = Parameters<typeof applyDomain>[0]
 type Gate = { directory: OwnedDirectory; takeFreshness(): boolean; fail(): void }
 type OpenStore = Awaited<ReturnType<typeof openNativeDomain>>
 type Scope = { directory: OwnedDirectory; queue: CourseWriteQueue }
+export type StoreAssembly = {
+  store: OpenStore
+  generation: StoreGeneration
+  logger: ReturnType<Context['logger']>
+  scope: Scope
+}
 export type Assemble = (
-  store: OpenStore,
-  generation: Awaited<ReturnType<typeof initializeStoreState>>,
-  logger: ReturnType<Context['logger']>,
-  scope: Scope,
+  store: StoreAssembly['store'],
+  generation: StoreAssembly['generation'],
+  logger: StoreAssembly['logger'],
+  scope: StoreAssembly['scope'],
 ) => StartupRecoveryPlan
 
 /**
@@ -42,7 +48,7 @@ export function activatePrivateStore(
     const queue = new CourseWriteQueue()
     const scope = { directory: gate.directory, queue }
     const report = logger.warn.bind(logger, 'Private store %o')
-    let store: Parameters<Assemble>[0] | undefined
+    let store: OpenStore | undefined
     const startup = (async () => {
       const opened = await openNativeDomain(child.storageDomain, report)
       store = opened

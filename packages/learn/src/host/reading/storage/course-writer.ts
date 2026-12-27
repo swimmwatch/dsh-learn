@@ -6,7 +6,9 @@ import { createRecordWriter } from '../../storage/record-writer.ts'
 import { bindLastPlaces } from './course-inventory.ts'
 
 type Report = Parameters<typeof createRecordReader>[3]
-type CourseInventory = (report: Report) => Pick<ReturnType<typeof createRecordReader>, 'course'>[]
+export type CourseInventory = (
+  report: Report,
+) => Pick<ReturnType<typeof createRecordReader>, 'course'>[]
 
 /**
  * @param store The open Learn domain.

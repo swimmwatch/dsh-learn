@@ -37,8 +37,8 @@ type RootExecution = Omit<Caller, 'parent' | 'toolStep'> & {
 type Outcome = Awaited<ReturnType<ReturnType<typeof deciding.decideCourseDeletion>>>
 type Cleanup = ReturnType<typeof cleanupStore.bindCourseDeletionCleanup>
 type Pending = NonNullable<ReturnType<Cleanup['readPending']>>
-type Scope = Parameters<privateStore.Assemble>[3]
-type Store = Parameters<privateStore.Assemble>[0]
+type Scope = privateStore.StoreAssembly['scope']
+type Store = privateStore.StoreAssembly['store']
 type TableName = Parameters<Store['table']>[0]
 type Questions = NonNullable<
   Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
@@ -1106,12 +1106,12 @@ test('pending courses are hidden from link restoration and both unrelated startu
     })
     expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
     records('courses').set(otherId, course(otherId))
-    const { steps } = plan
-    assert(steps[1] && steps[2] && steps[6])
-    await steps[1](signal)
+    const { resumeDeletions, recoverNumberedPublications, captureLeftovers } = plan.steps
+    assert(resumeDeletions && recoverNumberedPublications && captureLeftovers)
+    await resumeDeletions(signal)
     expect(f.recover).toHaveBeenCalledExactlyOnceWith(signal)
-    expect([...steps[2].courses()]).not.toContain(courseId)
-    expect([...steps[2].courses()]).toContain(otherId)
+    expect([...recoverNumberedPublications.courses()]).not.toContain(courseId)
+    expect([...recoverNumberedPublications.courses()]).toContain(otherId)
     const remove = vi.fn(() => true)
     using capture = vi
       .spyOn(leftovers, 'captureCourseLeftoverFiles')
@@ -1123,8 +1123,8 @@ test('pending courses are hidden from link restoration and both unrelated startu
           remove,
         }
       })
-    const step6 = await steps[6]({ canChangeCourse: () => true }, signal)
-    await step6(signal)
+    const removeLeftovers = await captureLeftovers({ canChangeCourse: () => true }, signal)
+    await removeLeftovers(signal)
     expect(capture).toHaveBeenCalledOnce()
     expect(remove).not.toHaveBeenCalled()
   }))

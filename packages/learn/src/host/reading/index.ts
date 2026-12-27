@@ -1,6 +1,11 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
 import { LastPlaceService } from './service/last-place.ts'
-import { type AgentCourseRequest, readAgentCourse } from './service/read-agent-course.ts'
+import {
+  type AgentCourseRequest,
+  readAgentCourse,
+  type ReadPorts,
+} from './service/read-agent-course.ts'
+import type { ReadingOpening } from './storage/bind-course-leftovers.ts'
 import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
@@ -41,7 +46,7 @@ export { storedText } from './storage/stored-text-schema.ts'
  * @param ports Authoritative course snapshot and current-profile conversation metadata.
  * @returns The course read scoped to the calling Agent's conversation and model provider.
  */
-export function bindAgentCourseReader(ports: Parameters<typeof readAgentCourse>[2]) {
+export function bindAgentCourseReader(ports: ReadPorts) {
   return (request: AgentCourseRequest, agent: CourseToolInvocation['agent'], signal: AbortSignal) =>
     readAgentCourse(
       request,
@@ -55,27 +60,18 @@ export function bindAgentCourseReader(ports: Parameters<typeof readAgentCourse>[
 }
 
 /**
- * @param store The open Learn domain.
- * @param generation The established profile generation.
- * @param logger The private metadata-only log sink.
- * @param snapshots The course inventory bound by Host composition.
+ * @param storage The current opening and the Host-composed course inventory and log sink.
  * @returns The internal reading workflow for this opening.
  */
-export function createReading(
-  store: Parameters<typeof createReadingWriter>[0],
-  generation: Parameters<typeof createReadingWriter>[1],
-  logger: Required<Parameters<typeof createLastPlaceTransactions>>[1] & {
-    warn(format: string, metadata: object): void
-  },
-  snapshots: Parameters<typeof createReadingWriter>[3],
-): LastPlaceService {
+export function createReading(storage: ReadingOpening): LastPlaceService {
+  const { store, generation, logger, bindCourseInventory } = storage
   const { writer, report, requiredVersion } = createReadingWriter(
     store,
     generation,
     (detail) => {
       logger.warn('Private store %o', detail)
     },
-    snapshots,
+    bindCourseInventory,
   )
   return new LastPlaceService(
     createLastPlaceRepository(store, report, requiredVersion),

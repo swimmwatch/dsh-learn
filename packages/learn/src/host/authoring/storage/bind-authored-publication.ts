@@ -26,7 +26,7 @@ export function bindAuthoredPublication(
 ) {
   return {
     steps: {
-      2: {
+      recoverNumberedPublications: {
         courses: () => inspectPublicationInventory(store).courseIds(),
         recover: (id: string) => recoverCourseChanges(store, generation, id),
       },
