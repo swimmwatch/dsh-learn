@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 03, 04, 05 (which requires 02).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -22,10 +22,10 @@ Edit `packages/learn/src/host/index.ts`, `packages/learn/src/host/rpc.ts`, `pack
 
 ## Acceptance criteria
 
-- [ ] The actual mounted readiness/profile scope binds 01/02/03/04/05, including source ownership facts for the existing recovery checks, without moving feature decisions into `apply`, bypassing the store fence, adding a write, or replacing 07/13 projection owners.
-- [ ] `getStep` and `getSource` are registered on the existing generated typed RPC with public request/response declarations, typed error paths/codes and no server-only fields; one normal composed flow verifies both and the generated/package checks retain prior methods.
-- [ ] One ordinary authenticated native GET/HEAD prefix resource with a disposer serves the file through the owned handler/stream. Use one real normal authorized HTTP response to assert our fixture bytes and required headers (not an in-process `readResource` substitute, and not a carrier proof matrix). 03/04 already own all failure permutations through substitutes/temporary storage.
-- [ ] No stand-only production hook, redundant host service, test gate waiver or PDF CSP exception. If native manifest/entry wiring changes, hand off the activation check to the existing later workflow gate.
+- [x] The actual mounted readiness/profile scope binds 01/02/03/04/05, including source ownership facts for the existing recovery checks, without moving feature decisions into `apply`, bypassing the store fence, adding a write, or replacing 07/13 projection owners.
+- [x] `getStep` and `getSource` are registered on the existing generated typed RPC with public request/response declarations, typed error paths/codes and no server-only fields; one normal composed flow verifies both and the generated/package checks retain prior methods.
+- [x] One ordinary authenticated native GET/HEAD prefix resource with a disposer serves the file through the owned handler/stream. Use one real normal authorized HTTP response to assert our fixture bytes and required headers (not an in-process `readResource` substitute, and not a carrier proof matrix). 03/04 already own all failure permutations through substitutes/temporary storage.
+- [x] No stand-only production hook, redundant host service, test gate waiver or PDF CSP exception. If native manifest/entry wiring changes, hand off the activation check to the existing later workflow gate.
 
 ## Comments
 
@@ -53,3 +53,4 @@ Existing Client tests only separate the generated descriptor assertion from the 
 
 - 2026-12-27 — Both normal native adapter tests ran on `0.3.0-rc.4`, including real authenticated GET/HEAD on an isolated loopback socket. `pnpm run check` exited 0 (1,711 passed, 3 skipped, 3,774/3,774 branches, 47 offline helper tests); `pnpm run check:package` exited 0 on the same product sources. The ordinary adapter tracers failed before registration as expected. Earlier check runs caught type/lint findings, outdated descriptor-count expectations and incomplete branch coverage; separate stdout, stderr and real exits are under `.local/task-runs/dsh-learn-roadmap-08/` (`06-check-ninth` and `06-package-final` are the passing gates). No stand or installed-product activation ran; activation remains with the coordinated later gate.
 - 2026-12-27 — Group 3 review corrections: the focused lifetime, validation, shutdown and erasure regressions failed before their respective fixes and passed afterward. The final `pnpm run check` exited 0: 1,720 passed, 3 unrelated skips, 3,792/3,792 branches and 47 offline helper tests. `pnpm run check:package` exited 0 on the same production diff. The two existing normal native adapter checks ran against `0.3.0-rc.4`; the only real HTTP was the existing authorized loopback GET/HEAD. Full stdout, stderr and exit statuses are under `.local/task-runs/dsh-learn-roadmap-08/` (`group3-fix-check-first`, `group3-fix-package` and `group3-fix-*-red`). Host composition forwards the bound profile signal and validates input before readiness, but native registration, manifest, wire declarations and generations are unchanged. No stand or installed-product activation ran. The stream rechecks authorization at demand/byte boundaries; it does not subscribe or retract bytes already emitted.
+- 2026-12-27 — Resolved after the Standards and Spec rechecks; all original findings closed. The separate installed-product activation was run once at the first mounting change, then stopped. The corrective diff preserved that native registration and passed both real adapter checks and the aggregate and package gates. See the [group 3 outcome](../map.md#group-3-outcome) for exact revisions and evidence.
