@@ -53,7 +53,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  const state = await initializeSample(ctx.dshLearn, lifetime.signal)
+  const state = await initializeSample(ctx.dshLearn, lifetime.signal, run !== undefined)
   if (lifetime.signal.aborted) return
   if (get && profile !== undefined) {
     // Keep staging in the awaited startup of the fixture that injects the gate and ready binding.

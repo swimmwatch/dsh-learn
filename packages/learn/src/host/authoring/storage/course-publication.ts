@@ -1,4 +1,4 @@
-import { courseRecordContract } from '../../library/index.ts'
+import { courseRecordContract, type parseCourseRecord } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
@@ -6,7 +6,44 @@ import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import type { CoursePublication } from '../service/course-publication-port.ts'
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
-import { renameChange } from './course-rename-records.ts'
+import { directCourseChange } from './course-rename-records.ts'
+
+type Writer = ReturnType<typeof createRecordWriter>
+
+/**
+ * @param writer The guarded writer for this store opening.
+ * @param courseId The addressed course.
+ * @returns Current authority, or undefined if the course does not exist.
+ */
+export function readPublicationCourse(writer: Writer, courseId: string) {
+  const raw = courseRecordContract.ownerFromKey(courseId) && writer.read('courses', courseId)
+  if (raw === undefined) return
+  const record = classifyRecord(courseId, raw, courseRecordContract)
+  if (record.kind !== 'readable') throw dependentRecordError('course', courseId, record)
+  return record.data
+}
+
+/**
+ * @param writer The guarded writer for this store opening.
+ * @param data Authority containing the incremented metadata change number.
+ * @param signal The active course signal.
+ * @returns Whether the authority write was acknowledged.
+ */
+export function writePublicationCourse(
+  writer: Writer,
+  data: NonNullable<ReturnType<typeof parseCourseRecord>>,
+  signal: AbortSignal,
+) {
+  const { courseId } = data
+  return writer.write({
+    table: 'courses',
+    key: courseId,
+    courseId,
+    value: { v: courseRecordContract.version, owner: courseId, data },
+    contract: courseRecordContract,
+    signal,
+  })
+}
 
 /**
  * @param writer The guarded writer for this store opening.
@@ -22,27 +59,13 @@ export function createCoursePublication(
   return {
     available,
     read(courseId) {
-      const raw = courseRecordContract.ownerFromKey(courseId) && writer.read('courses', courseId)
-      if (raw === undefined) return
-      const record = classifyRecord(courseId, raw, courseRecordContract)
-      if (record.kind !== 'readable') throw dependentRecordError('course', courseId, record)
+      const course = readPublicationCourse(writer, courseId)
+      if (!course) return
       return {
-        state: record.data.state,
-        changeNumber: record.data.changeNumber,
-        writeTitle(title, number, signal) {
-          return writer.write({
-            table: 'courses',
-            key: courseId,
-            courseId,
-            value: {
-              v: courseRecordContract.version,
-              owner: courseId,
-              data: { ...record.data, title, changeNumber: number },
-            },
-            contract: courseRecordContract,
-            signal,
-          })
-        },
+        state: course.state,
+        changeNumber: course.changeNumber,
+        writeTitle: (title, number, signal) =>
+          writePublicationCourse(writer, { ...course, title, changeNumber: number }, signal),
       }
     },
     eligible(courseId) {
@@ -63,7 +86,8 @@ export function createCoursePublication(
       return changes?.records.every(([key]) => courseChangeKey.number(key) < number) === true
     },
     writeChange(input, number, signal) {
-      return writer.write({ ...renameChange(input, number), signal })
+      const record = directCourseChange(input, number, [{ field: 'title', value: input.title }])
+      return writer.write({ ...record, signal })
     },
   }
 }

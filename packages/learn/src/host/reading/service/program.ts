@@ -89,8 +89,12 @@ function completion(lessons: readonly { completedSteps: number; totalSteps: numb
   return { done, total }
 }
 
-// Keep ModuleView independent of the panel RPC so the agent read can reuse it.
-function projectModule(module: ModuleFact, index: number): ModuleView {
+/**
+ * @param module Planned metadata and the facts of published lessons, if prepared.
+ * @param index The module's zero-based position in the plan.
+ * @returns The module view shared by the panel and the agent read.
+ */
+export function projectModule(module: ModuleFact, index: number): ModuleView {
   const { lessons: published, ...planned } = module
   const number = String(index + 1)
   const lessons =

@@ -60,10 +60,14 @@ export function bindPlanVersions(store: Store, report: Report) {
 
 /**
  * @param store The open Learn domain.
+ * @param store.table The course changes snapshot source.
  * @param report The sink for classified course changes.
  * @returns The course changes reader for this snapshot.
  */
-export function bindCourseChanges(store: Store, report: Report) {
+export function bindCourseChanges(
+  store: { table(name: typeof courseChangesTable): Parameters<typeof createRecordReader>[1] },
+  report: Report,
+) {
   return createRecordReader(
     courseChangesTable,
     store.table(courseChangesTable),

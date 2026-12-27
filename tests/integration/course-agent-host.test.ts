@@ -1,0 +1,590 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+import { expect, test, vi } from 'vitest'
+
+import * as finishing from '../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
+import type { prepareCourseDeletionQuestion } from '../../packages/learn/src/host/authoring/tools/course-question.ts'
+import { apply } from '../../packages/learn/src/host/index.ts'
+import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
+import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
+import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
+import { pythonCourses } from '../fixtures/sample-course/sample.ts'
+import {
+  courseId,
+  files,
+  initializeProfile,
+  publication,
+  stepId as retainedCourseId,
+} from '../fixtures/storage/course-crash-profile.ts'
+import { mountNativeCourseLocale } from './fixtures/native-course-locale.ts'
+import { type Context, withNativeStore } from './fixtures/native-store.ts'
+
+type Agent = NonNullable<Parameters<Context['tools']['execute']>[0]['agent']>
+type Call = Parameters<Context['tools']['execute']>[0]['calls'][number]
+type Plugin<T> = { default: new (ctx: Context) => T }
+type Questions = NonNullable<
+  Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
+>
+const resolve = createRequire(new URL('../../packages/learn/package.json', import.meta.url)).resolve
+const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
+const archiveId = 'synthetic-archive-target'
+const keptId = 'synthetic-kept'
+const sharedId = 'synthetic-shared'
+const skillName = 'dsh-learn-course-management'
+
+type Workspace = {
+  readonly archivedSessionIds: readonly string[]
+  archiveSession(id: string): Promise<void>
+}
+
+async function mountArchive(ctx: Context, records: { header: { id: string } }[]) {
+  const install = process.env.DSH_INSTALL_DIR
+  if (!install) {
+    const archivedSessionIds: string[] = []
+    const workspace: Workspace = {
+      archivedSessionIds,
+      archiveSession: (id) => {
+        archivedSessionIds.push(id)
+        return Promise.resolve()
+      },
+    }
+    ctx.provide('workspaceRegistry', workspace)
+    return
+  }
+  const installed = createRequire(join(install, 'package.json')).resolve
+  const { default: WorkspaceRegistry } = (await import(
+    pathToFileURL(installed('@deepseek-ai/dsh-workspace')).href
+  )) as Plugin<Workspace>
+  ctx.provide('sessionPersistence', { list: () => Promise.resolve(records) })
+  await ctx.plugin(WorkspaceRegistry)
+}
+
+function nativePrompt() {
+  const tools = createRequire(resolve('@deepseek-ai/dsh-tools'))
+  const agent = createRequire(tools.resolve('@deepseek-ai/dsh-agent'))
+  type Prompt = Context['systemPrompt']
+  return import(pathToFileURL(agent.resolve('@deepseek-ai/dsh-system-prompt')).href) as Promise<
+    Plugin<Prompt>
+  >
+}
+
+async function call(
+  ctx: Context,
+  agent: Agent,
+  name: string,
+  request: object,
+  id = name,
+  signal = new AbortController().signal,
+) {
+  const { results } = await ctx.tools.execute({
+    agent,
+    calls: [
+      { type: 'tool-call', id: id as Call['id'], name, arguments: JSON.stringify({ request }) },
+    ],
+    signal,
+  })
+  assert(results[0])
+  return results[0].result
+}
+
+function observeArchive(workspace: Workspace) {
+  return { workspace, archiveSession: vi.spyOn(workspace, 'archiveSession') }
+}
+
+async function deletion(
+  ctx: Context,
+  agent: Agent,
+  sibling: Agent,
+  learn: DshLearnService,
+  stream: AsyncIterator<ChangeEvent>,
+  { workspace, archiveSession }: ReturnType<typeof observeArchive>,
+) {
+  expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject({
+    isError: false,
+    value: { answer: { totalConversations: 4 } },
+  })
+
+  let approve = false
+  const prompt = Promise.withResolvers<undefined>()
+  const respond = Promise.withResolvers<undefined>()
+  const secondPrompt = Promise.withResolvers<undefined>()
+  const secondAnswer = Promise.withResolvers<undefined>()
+  let questionId: string | undefined
+  const ask = vi.fn<Questions['ask']>(async ({ agent: callingAgent, questions }) => {
+    const [main, archives] = questions
+    assert(main)
+    if (callingAgent === agent) questionId = main.id
+    if (!approve) return { answers: [{ id: main.id, selected: ['Оставить курс'] }] }
+    if (callingAgent === sibling) {
+      secondPrompt.resolve(undefined)
+      await secondAnswer.promise
+      return { answers: [{ id: main.id, selected: ['Удалить курс'] }] }
+    }
+    const option = archives?.options.find(({ label }) =>
+      label.endsWith('«Selected» — архивировать'),
+    )
+    assert(archives && option)
+    prompt.resolve(undefined)
+    await respond.promise
+    return {
+      answers: [
+        { id: main.id, selected: ['Удалить курс'] },
+        { id: archives.id, selected: [option.label] },
+      ],
+    }
+  })
+  ctx.provide('userQuestions', { ask } satisfies Questions)
+  const request = { kind: 'course', courseId }
+  const declined = await call(ctx, agent, 'learn_discard', request, 'decline')
+  assert(questionId)
+  const archiveQuestion = ask.mock.calls[0]?.[0].questions[1]
+  expect(archiveQuestion).toMatchObject({ question: 'Архивировать беседы', multiSelect: true })
+  expect(archiveQuestion?.detail).toContain('История переписки сохранится.')
+  const archiveLabels = archiveQuestion?.options.map(({ label }) => label.slice(label.indexOf('«')))
+  expect(archiveLabels?.sort()).toEqual([
+    '«Kept» — архивировать',
+    '«Selected» — архивировать',
+    '«Shared» — архивировать (общая беседа)',
+  ])
+  expect(declined).toMatchObject({
+    isError: false,
+    value: {
+      answer: {
+        result: 'declined',
+        confirmationId: questionId,
+        changeNumber: null,
+        approvedParts: [],
+      },
+    },
+  })
+  expect(archiveSession).not.toHaveBeenCalled()
+  const opening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+  try {
+    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 3 } } })
+  } finally {
+    await opening.return?.()
+  }
+  approve = true
+  expect(await call(ctx, sibling, 'learn_course_read', { view: 'list' })).toMatchObject({
+    isError: false,
+  })
+  const signal = new AbortController()
+  const callId = 'approve-once'
+  const confirming = call(ctx, agent, 'learn_discard', request, callId, signal.signal)
+  const competing = (async () => {
+    await Promise.race([prompt.promise, confirming])
+    return call(ctx, sibling, 'learn_discard', request, 'overlapping')
+  })()
+  let confirmed: Awaited<typeof confirming>
+  try {
+    await Promise.race([secondPrompt.promise, competing])
+    respond.resolve(undefined)
+    confirmed = await confirming
+  } finally {
+    respond.resolve(undefined)
+    secondAnswer.resolve(undefined)
+  }
+  expect(await competing).toMatchObject({
+    isError: true,
+    error: { info: { code: 'dsh-learn/course-deleting' } },
+  })
+  expect(confirmed).toMatchObject({
+    isError: false,
+    value: {
+      answer: {
+        result: 'applied',
+        confirmationId: questionId,
+        changeNumber: null,
+        approvedParts: ['main'],
+        failedSessions: [],
+      },
+    },
+  })
+  expect(archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
+  expect(workspace.archivedSessionIds).toEqual([archiveId])
+  expect(await stream.next()).toMatchObject({
+    value: { topic: 'course-removed', courseId, cursor: { sequence: 4 } },
+  })
+  expect(await stream.next()).toMatchObject({
+    value: { topic: 'library', cursor: { sequence: 5 } },
+  })
+  await expect(learn.getProgram({ courseId })).rejects.toMatchObject({
+    code: 'dsh-learn/course-deleting',
+  })
+  await expect(learn.listCourses({})).resolves.toMatchObject({ total: 0 })
+  expect(await call(ctx, agent, 'learn_discard', request, 'repeat')).toMatchObject({
+    isError: true,
+    error: { info: { code: 'dsh-learn/course-deleting' } },
+  })
+  expect(ask).toHaveBeenCalledTimes(3)
+  signal.abort()
+}
+
+async function linkArchiveCandidates(ctx: Context, agent: Agent, sibling: Agent) {
+  for (const [id, sessionId] of [
+    [courseId, agent.session.id],
+    [courseId, archiveId],
+    [courseId, keptId],
+    [courseId, sharedId],
+    [retainedCourseId, sharedId],
+    [retainedCourseId, sibling.session.id],
+  ]) {
+    expect(
+      await call(ctx, agent, 'learn_course_write', {
+        kind: 'link-conversation',
+        courseId: id,
+        role: 'additional',
+        sessionId,
+      }),
+    ).toMatchObject({ isError: false })
+  }
+}
+
+async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promise<void>) {
+  const tools = () =>
+    ctx.tools
+      .getAll(agent)
+      .map(({ name }) => name)
+      .sort()
+  const learnSection = async () => {
+    const assembly = await ctx.systemPrompt.assemble()
+    return assembly.sections.find(({ name }) => name === 'dsh-learn')
+  }
+  expect(tools()).toEqual(['learn_course_read', 'learn_course_write', 'learn_discard'])
+  expect(await ctx.skills.get(skillName)).toBeDefined()
+  expect((await learnSection())?.text).toContain(skillName)
+  await dispose()
+  expect(tools()).toEqual([])
+  expect(await ctx.skills.get(skillName)).toBeUndefined()
+  expect(await learnSection()).toBeUndefined()
+}
+
+// Registration, publication and recovery wiring belong to packages/learn/src/host/index.ts.
+test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
+  const dir = join(home, 'profiles', 'test-profile')
+  const cleanup = vi
+    .fn<() => Promise<{ kind: 'finished' }>>()
+    .mockResolvedValue({ kind: 'finished' })
+  const finish = finishing.finishCourseDeletion
+  const substituted = vi
+    .spyOn(finishing, 'finishCourseDeletion')
+    .mockImplementation((repo, effects) => {
+      const workflow = finish(repo, effects)
+      return {
+        ...workflow,
+        async live(ack) {
+          const result = await workflow.live(ack)
+          return result.kind === 'ready' ? { ...result, cleanup } : result
+        },
+      }
+    })
+  try {
+    await initializeProfile(home)
+    const original = join(home, 'original.txt')
+    const material = 'Synthetic geometry notes. '.repeat(2001)
+    await writeFile(original, material)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      const [tools, skill, pipeline, prompt] = await Promise.all([
+        load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+        load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+        load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+          '@deepseek-ai/dsh-tools/pipeline',
+        ),
+        nativePrompt(),
+      ])
+      let modelReadFails = false
+      const agent = {
+        ctx,
+        model: {
+          current: () => {
+            if (modelReadFails) throw new Error('Unconfirmed synthetic readback')
+            return undefined
+          },
+        },
+        session: { id: 'course-agent', header: {}, requestHeader: () => undefined },
+      } as Agent
+      const sibling = {
+        ...agent,
+        session: { ...agent.session, id: 'course-agent-sibling' as Agent['session']['id'] },
+      }
+      const live = [agent, sibling]
+      const agents = {
+        list: () => live,
+        get: (id) => live.find(({ session }) => session.id === id),
+      } satisfies Pick<Context['agents'], 'get' | 'list'>
+      const titles = new Map<string, string>([
+        [agent.session.id, 'Current'],
+        [sibling.session.id, 'Other only'],
+        [archiveId, 'Selected'],
+        [keptId, 'Kept'],
+        [sharedId, 'Shared'],
+      ])
+      const records = [...titles.keys()].map((id) => ({ header: { id } }))
+      ctx.provide('agents', agents)
+      ctx.provide('sessionQuery', { listSessions: () => Promise.resolve(records) })
+      ctx.provide('sessionProjections', {
+        register: () => Promise.resolve({}),
+        getProjectionsFromCache: ({ id }: { id: string }) => ({
+          values: { title: titles.get(id) },
+        }),
+      })
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      const infrastructure = ctx.plugin(async (scope) => {
+        await scope.plugin(prompt.default)
+        await scope.plugin(tools.default)
+        await scope.plugin(skill.default)
+        await mountArchive(scope, records)
+      })
+      await infrastructure
+      ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+      const mount = ctx.plugin({ apply })
+      try {
+        await mount
+        const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+        expect(await readiness.wait()).toBe('ready')
+        const learn = ctx.get('dshLearn') as DshLearnService
+        const archive = observeArchive(ctx.get('workspaceRegistry') as Workspace)
+        await expect(
+          learn.publishCourseContent(publication('Original geometry', material, 0)),
+        ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+        const [copyName] = await readdir(files(home))
+        assert(copyName)
+        expect(copyName).toMatch(/\.blob$/)
+        const copy = join(files(home), copyName)
+        await expect(readFile(copy, 'utf8')).resolves.toBe(material)
+        const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+        const opening = await stream.next()
+        assert(!opening.done && opening.value.topic === 'opened')
+        const list = await call(ctx, agent, 'learn_course_read', {
+          view: 'list',
+          search: 'geometry',
+        })
+        expect(list).toMatchObject({ isError: false, value: { answer: { total: 1 } } })
+        const update = { kind: 'update', courseId, title: 'Revised geometry' }
+        expect(await call(ctx, agent, 'learn_course_write', update)).toMatchObject({
+          isError: false,
+          value: { answer: { texts: { title: 'Revised geometry' } } },
+        })
+        expect(await call(ctx, agent, 'learn_course_write', update)).toMatchObject({
+          isError: false,
+        })
+        const nextOpening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+        try {
+          expect(await nextOpening.next()).toMatchObject({ value: { cursor: { sequence: 2 } } })
+          expect(await stream.next()).toMatchObject({
+            value: { topic: 'course', courseId, changeNumber: 2 },
+          })
+          modelReadFails = true
+          expect(
+            await call(ctx, agent, 'learn_course_write', {
+              ...update,
+              title: 'Saved without readback',
+            }),
+          ).toMatchObject({ isError: true })
+          modelReadFails = false
+          expect(await stream.next()).toMatchObject({
+            value: { topic: 'course', courseId, changeNumber: 3 },
+          })
+          await expect(learn.listCourses({ search: 'Saved without' })).resolves.toMatchObject({
+            total: 1,
+          })
+          await linkArchiveCandidates(ctx, agent, sibling)
+          await deletion(ctx, agent, sibling, learn, stream, archive)
+          expect(cleanup).not.toHaveBeenCalled()
+          await expect(readFile(copy, 'utf8')).resolves.toBe(material)
+        } finally {
+          await nextOpening.return?.()
+          await stream.return?.()
+        }
+        const store = facility.get('dsh_learn')
+        assert(store)
+        const retained = store.table('courses').get(retainedCourseId)
+        const stamp = store.table('store_state').get('profile')
+        const keptLinks = [...store.table('conversation_links').entries()].filter(([key]) =>
+          key.startsWith(`${retainedCourseId}/`),
+        )
+        expect(retained).toMatchObject({ owner: retainedCourseId, data: { state: 'draft' } })
+        expect(keptLinks).toHaveLength(2)
+        await checkWithdrawal(ctx, agent, () => mount.dispose())
+        await expect(readFile(copy, 'utf8')).resolves.toBe(material)
+
+        const reopened = ctx.plugin({ apply })
+        try {
+          await reopened
+          const ready = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+          expect(await ready.wait()).toBe('ready')
+          const after = facility.get('dsh_learn')
+          assert(after)
+          expect([...after.table('courses').entries()]).toEqual([[retainedCourseId, retained]])
+          expect([...after.table('conversation_links').entries()]).toEqual(keptLinks)
+          expect([...after.table('course_files').entries()]).toEqual([])
+          expect(after.table('store_state').get('profile')).toEqual(stamp)
+          await expect(readFile(copy, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+          await expect(readFile(original, 'utf8')).resolves.toBe(material)
+          expect(archive.archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
+          expect(archive.workspace.archivedSessionIds).toEqual([archiveId])
+        } finally {
+          await reopened.dispose()
+        }
+      } finally {
+        await mount.dispose()
+        await infrastructure.dispose()
+      }
+    })
+  } finally {
+    substituted.mockRestore()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+async function verifyLocaleSorting(
+  ctx: Context,
+  agent: Agent,
+  locale: Awaited<ReturnType<typeof mountNativeCourseLocale>>,
+) {
+  const readList = () =>
+    call(ctx, agent, 'learn_course_read', { view: 'list', search: 'Python', sort: 'title' })
+  await locale?.set('en-x')
+  const fallback = await readList()
+  expect(fallback.isError ? fallback.error.info?.code : null).toBeNull()
+  expect(fallback).toMatchObject({ value: { answer: { total: 2 } } })
+  if (!locale) return
+
+  for (const [index, course] of pythonCourses.entries()) {
+    const title = index === 0 ? 'Python Ångström' : 'Python Zebra'
+    expect(
+      await call(ctx, agent, 'learn_course_write', {
+        kind: 'update',
+        courseId: course.courseId,
+        title,
+      }),
+    ).toMatchObject({ isError: false })
+  }
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Ångström' }, { title: 'Python Zebra' }] } },
+  })
+  await locale.set('sv')
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Zebra' }, { title: 'Python Ångström' }] } },
+  })
+  await locale.set('zz-ZZ')
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Ångström' }, { title: 'Python Zebra' }] } },
+  })
+}
+
+// Failure changes the Agent lookup in packages/learn/src/host/index.ts or the list's locale lookup.
+test.each(['source', 'built'] as const)(
+  'native composed %s course list finds both Python fixtures with a sibling Agent registry',
+  async (hostKind) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'lp4-')))
+    const dir = join(home, 'profiles', 'test-profile')
+    try {
+      await initializeProfile(home)
+      await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+        const toolsRequire = createRequire(resolve('@deepseek-ai/dsh-tools'))
+        const [tools, skill, pipeline, scopes] = await Promise.all([
+          load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+          load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+          load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+            '@deepseek-ai/dsh-tools/pipeline',
+          ),
+          import(pathToFileURL(toolsRequire.resolve('@deepseek-ai/dsh-scope')).href) as Promise<{
+            createScope(ctx: Context, key: object): { ctx: Context; dispose(): Promise<void> }
+          }>,
+        ])
+        const agent = {
+          ctx,
+          model: { current: () => undefined },
+          session: { id: 'product-fixture', header: {}, requestHeader: () => undefined },
+        } as Agent
+        const agentScope = scopes.createScope(ctx, agent)
+        Object.assign(agent, { ctx: agentScope.ctx })
+        ctx.provide('systemPrompt', {
+          tools: () => () => undefined,
+          getSectionOrder: () => 0,
+          section: () => () => undefined,
+        })
+        const locale = await mountNativeCourseLocale(ctx, home, dir)
+        if (!locale) ctx.provide('profileContext', { home, name: 'test-profile', dir })
+        const infrastructure = ctx.plugin(async (scope) => {
+          // A sibling service requires strict Cordis lookup; a root provision masks missing injects.
+          scope.provide('agents', { list: () => [agent], get: () => agent })
+          await scope.plugin(tools.default)
+          await scope.plugin(skill.default)
+        })
+        await infrastructure
+        ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+        const host =
+          hostKind === 'source'
+            ? { apply }
+            : ((await import(
+                new URL('../../packages/learn/lib/index.js', import.meta.url).href
+              )) as {
+                apply: typeof apply
+              })
+        const mount = ctx.plugin(host)
+        try {
+          await mount
+          const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+          expect(await readiness.wait()).toBe('ready')
+          const learn = ctx.get('dshLearn') as DshLearnService
+          for (const course of pythonCourses)
+            expect(await learn.publishCourseContent(course)).toEqual({
+              kind: 'confirmed',
+              changeNumber: 1,
+            })
+          const observed: unknown[] = []
+          ctx.on('tools/result', (_exec, result) => {
+            observed.push(result)
+            return undefined
+          })
+          const result = await call(ctx, agent, 'learn_course_read', {
+            view: 'list',
+            search: 'Python',
+            sort: 'title',
+          })
+          expect(result).toMatchObject({
+            isError: false,
+            value: {
+              answer: {
+                total: 2,
+                items: [
+                  { title: 'Python: наблюдаемость backend' },
+                  { title: 'Python: потоки, процессы и асинхронность' },
+                ],
+              },
+            },
+          })
+          const block = result.content[0]
+          assert(block?.type === 'text')
+          expect(block.text).toContain('learn_course_read:list done.')
+          expect(observed[0]).toBe(result)
+          await verifyLocaleSorting(ctx, agent, locale)
+          expect(
+            await call(ctx, agent, 'learn_course_read', {
+              view: 'course',
+              courseId: '00000000-0000-4000-8000-000000000001',
+            }),
+          ).toMatchObject({
+            isError: true,
+            error: { info: { code: 'dsh-learn/course-not-found' } },
+          })
+        } finally {
+          await mount.dispose()
+          await agentScope.dispose()
+          await infrastructure.dispose()
+          await locale?.dispose()
+        }
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)

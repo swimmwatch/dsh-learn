@@ -51,6 +51,15 @@ export class LibraryChanges {
   readonly #lifetime = new AbortController()
   #sequence = 0
 
+  courseRemoved = (courseId: string): void => {
+    this.publish({ topic: 'course-removed', courseId })
+    this.publish({ topic: 'library' })
+  }
+
+  courseUpdated = (acknowledged: { courseId: string; changeNumber: number }): void => {
+    this.publish({ topic: 'course', ...acknowledged })
+  }
+
   publish(change: Invalidation): void {
     if (this.#lifetime.signal.aborted) return
     const cursor = this.#cursor(++this.#sequence)
