@@ -10,13 +10,13 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–77 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–78 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a milestone starts before the acceptance of the one before.
 
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
-| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06 | 71 | 64 |
+| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
 | 2 | Mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 11, 14, 12, 48, 46, 21, 47, 15 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
@@ -25,7 +25,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 
 - The sample course of milestones 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until milestone 3. For an acceptance Dot starts the [acceptance stand](../../docs/agents/acceptance.md#acceptance-stand). At any other time the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of milestones 1 and 2 repeats it.
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
-- Up to three Tasks run at once (owner, 2026-12-26). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the creation of a course does not wait for them.
+- Up to five independent Tasks run at once, as set by [the workflow](../../WORKFLOW.md#tasks-and-the-tracker) (owner, 2026-12-27). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the creation of a course does not wait for them.
 - Tasks 03 and 04 are document Tasks without blockers. They ran beside the first Tasks.
 - Task 46 installs only what the knowledge base needs, Qdrant and the Qwen model. MinerU comes with Task 49 and faster-whisper with FFmpeg with Task 53, so the first own course does not wait for them.
 - Tasks 23 and 58 build their forms from the sheets C-16 and C-12 and everything around them from the full boards of the numeric and matching exercises. No boards are drawn before (owner, 2026-12-26, instead of his decision of 2026-12-24).
@@ -66,6 +66,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 60 | 1 | Write a course and recover after a failure | 54 | — | 3 |
 | 05 | 1 | See the course library in the panel | 01, 02, 45, 60 | LIB-LIST, LIB-LOAD, LIB-ERROR, C-01, C-02, C-05, C-08, C-10 | 5–6 |
 | 77 | 1 | [Make complex source expressions readable](issues/77-expression-readability.md) | 05 | — | 3 |
+| 78 | 1 | [Make the refactoring survey complete and use design patterns deliberately](issues/78-refactoring-survey-and-patterns.md) | — | — | 3 |
 | 06 | 1 | Open a course's About page | 05 | LIB-ABOUT | 3 |
 | 07 | 1 | Navigate a course's program in any order | 05 | NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, C-11 | 4 |
 | 08 | 1 | Read a text step | 07 | TEXT-STEP, C-04, C-07, C-14 | 5–6 |
