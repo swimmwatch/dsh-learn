@@ -107,6 +107,8 @@ function pngData(bytes: Buffer, start: number) {
 
 const JPEG_PREFIX = 0xff
 const JPEG_BASELINE = 0xc0
+const JPEG_SEGMENT_MARKER_MIN = 0xc0
+const JPEG_SEGMENT_MARKER_MAX = 0xfe
 const JPEG_FIRST_RESTART = 0xd0
 const JPEG_LAST_RESTART = 0xd7
 const JPEG_START = 0xd8
@@ -178,7 +180,10 @@ function jpegScanEnd(bytes: Buffer, start: number) {
 }
 
 const jpegSegmentMarker = (code: number) =>
-  code >= 0xc0 && code <= 0xfe && code !== JPEG_START && !isRestart(code)
+  code >= JPEG_SEGMENT_MARKER_MIN &&
+  code <= JPEG_SEGMENT_MARKER_MAX &&
+  code !== JPEG_START &&
+  !isRestart(code)
 
 function jpegSegment(bytes: Buffer, offset: number) {
   if (bytes[offset] !== JPEG_PREFIX) return
@@ -201,7 +206,11 @@ function jpegFrame(bytes: Buffer, { code, start, size, end }: JpegSegment) {
   const precision = bytes.readUInt8(start + 2)
   if (!validJpegSamplePrecision(code, precision, lossless)) return
   const components = new Map<number, number | null>()
-  for (let offset = start + 8; offset < end; offset += 3) {
+  for (
+    let offset = start + JPEG_FRAME_HEADER_BYTES;
+    offset < end;
+    offset += JPEG_FRAME_COMPONENT_BYTES
+  ) {
     const id = bytes.readUInt8(offset)
     if (components.has(id)) return
     components.set(id, lossless ? null : bytes.readUInt8(offset + 2))

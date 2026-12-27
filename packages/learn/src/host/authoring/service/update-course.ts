@@ -117,15 +117,16 @@ function draftEdit(request: Request, repository: CourseUpdateRepository) {
   if (!isDeepStrictEqual(current, next)) return { next, save }
 }
 
-async function iconEdit(
-  iconPath: string | undefined,
-  course: Course,
-  load: Caller['loadIcon'],
-  repository: CourseUpdateRepository,
-  signal: AbortSignal,
-) {
+async function iconEdit(facts: {
+  iconPath: string | undefined
+  course: Course
+  loadIcon: Caller['loadIcon']
+  repository: CourseUpdateRepository
+  signal: AbortSignal
+}) {
+  const { iconPath, course, loadIcon, repository, signal } = facts
   if (iconPath === undefined) return
-  const result = await load(iconPath, signal)
+  const result = await loadIcon(iconPath, signal)
   if ('kind' in result) return result
   const { courseId, iconFileId } = course
   if (iconFileId !== null && repository.sameIcon(courseId, iconFileId, result)) return
@@ -141,14 +142,15 @@ async function readSaved(caller: Caller, courseId: string, signal: AbortSignal):
   }
 }
 
-async function saveEdits(
-  repository: CourseUpdateRepository,
-  draft: ReturnType<typeof draftEdit>,
-  current: ReadyCourse,
-  change: Omit<Publication, 'createdAt' | 'changeNumber'> & { changeNumber: number | undefined },
-  now: () => string,
-  signal: AbortSignal,
-) {
+async function saveEdits(facts: {
+  repository: CourseUpdateRepository
+  draft: ReturnType<typeof draftEdit>
+  current: ReadyCourse
+  change: Omit<Publication, 'createdAt' | 'changeNumber'> & { changeNumber: number | undefined }
+  now: () => string
+  signal: AbortSignal
+}) {
+  const { repository, draft, current, change, now, signal } = facts
   const { changeNumber } = change
   if (changeNumber === undefined && !draft) return true
   repository.admit(current.course.courseId, changeNumber)
@@ -176,7 +178,13 @@ async function publishUpdate(facts: {
   const { repository, request, current, caller, signal, readSharedDetail, now } = facts
   const { courseId } = request
   const { course } = current
-  const icon = await iconEdit(request.iconPath, course, caller.loadIcon, repository, signal)
+  const icon = await iconEdit({
+    iconPath: request.iconPath,
+    course,
+    loadIcon: caller.loadIcon,
+    repository,
+    signal,
+  })
   if (signal.aborted) return aborted
   if (icon && 'kind' in icon) return icon
   const fields = exactTexts(request, course)
@@ -189,7 +197,7 @@ async function publishUpdate(facts: {
   const effectiveEdit = icon ? icon : Object.keys(fields).length > 0
   const changeNumber = effectiveEdit ? course.changeNumber + 1 : undefined
   const change = { fields, icon, changeNumber, sessionId: caller.sessionId }
-  if (!(await saveEdits(repository, draft, current, change, now, signal))) return aborted
+  if (!(await saveEdits({ repository, draft, current, change, now, signal }))) return aborted
   const acknowledged = activeAcknowledgement(course, changeNumber)
   const readback = await readSaved(caller, courseId, signal)
   return { kind: 'readback' as const, readback, acknowledged }
