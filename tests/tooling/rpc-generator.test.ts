@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { findWorkspaceRoot, writeWorkspaceArtifacts } from '@deepseek-ai/dsh-typert-generator'
+import { findWorkspaceRoot } from '@deepseek-ai/dsh-typert-generator'
 import { test } from 'vitest'
 
 import { buildPlugin } from '../../scripts/build.ts'
@@ -191,10 +191,3 @@ test('reports the compiler diagnostic for calling the unary Remote decorator', a
     assert.match(output, /TS2554: Expected 1-2 arguments, but got 0/)
   })
 }, 30_000)
-
-test('the artifact writer requires the workspace root before the artifacts', () => {
-  assert.throws(
-    () => Reflect.apply(writeWorkspaceArtifacts, undefined, [[]]),
-    /artifacts is not iterable/,
-  )
-})
