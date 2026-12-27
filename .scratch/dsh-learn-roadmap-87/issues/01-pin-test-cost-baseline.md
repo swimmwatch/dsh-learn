@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -22,10 +22,10 @@
 
 ## Acceptance criteria
 
-- [ ] Before any measured source changes, pin the actual revision, toolchain and lockfile, workload, project and coverage selection, worker settings, cache conditions and memory measurement scope. Record the exact commands and success/exit expectations for repeating the comparison.
-- [ ] Capture elapsed time, peak memory with its process/worker scope, and actual exit results for the generation group, the routine suite and only the other groups whose costs could drive a change. Record what a measurement cannot see; do not report controller-only RSS as suite peak.
-- [ ] Use one baseline routine run by default and declare the same small sample budget for each focused group on both revisions. Allow at most one confirmatory routine pair if variation, a failure or a relevant base change could change the decision. Reuse comparable gate output and do not spend the budget on archive, vendor, stand or model checks.
-- [ ] Identify the old generation check and any other actionable cost lead with its owned file, distinguishing observed cost or failure from hypotheses. Keep failures and reruns separately and do not treat Task 71's timeouts as this baseline or as leak evidence.
+- [x] Before any measured source changes, pin the actual revision, toolchain and lockfile, workload, project and coverage selection, worker settings, cache conditions and memory measurement scope. Record the exact commands and success/exit expectations for repeating the comparison.
+- [x] Capture elapsed time, peak memory with its process/worker scope, and actual exit results for the generation group, the routine suite and only the other groups whose costs could drive a change. Record what a measurement cannot see; do not report controller-only RSS as suite peak.
+- [x] Use one baseline routine run by default and declare the same small sample budget for each focused group on both revisions. Allow at most one confirmatory routine pair if variation, a failure or a relevant base change could change the decision. Reuse comparable gate output and do not spend the budget on archive, vendor, stand or model checks.
+- [x] Identify the old generation check and any other actionable cost lead with its owned file, distinguishing observed cost or failure from hypotheses. Keep failures and reruns separately and do not treat Task 71's timeouts as this baseline or as leak evidence.
 
 ## Comments
 
@@ -96,3 +96,6 @@
   | Spec line 52 and [What to test](../../../AGENTS.md#what-to-test): no vendor probes or unowned experiments; don't infer a leak | Generation cost sample names its owned test; opt-in diagnostic is outside this baseline ticket | Both existing seams pass; no extra compiler trial, vendor replay or application RED/GREEN warranted for this evidence-only change |
   | Spec lines 65–70 and line 54: no screen, product, or stand operation | Ticket comments only; existing offline helper project reused | No screen verification or running product/browser/model stand |
   | Review correction: validate the documentation without running a new measurement | Comments only; compare the recipe, measurement values and overlap with the unchanged sampler and retained receipts | Passed: 17 local link targets including 11 anchors, both shell blocks (`bash -n` only), receipt consistency, and `git diff --check`; group gate remains an integration check |
+
+- 2026-12-27 — Group 1 review from `e23015322851ef8dac90aba678cdb2b65a2b25b7`: Standards reported one major (replay directory) and one minor (document verification); Spec reported one major (overlap disclosure) and one minor (sampler/preflight replay). Both original reviewers rechecked only their findings in `0a4ad40ba5972f90eeb233bde5c34651957391ce` and closed all findings. Quiet comparability remains unconfirmed; correction did not rerun or replace the baseline.
+- 2026-12-27 — Required integration `pnpm run check` on `0a4ad40ba5972f90eeb233bde5c34651957391ce` with `VITEST_MAX_WORKERS=2`: exit `0`; 2,252 Node/client tests passed, 3 skipped, 121 offline helpers passed. Logs and exit status: `.local/task-runs/dsh-learn-roadmap-87/group1-required.HQ8M0C/`. This was a workflow gate, not a second timing or memory sample. Resolved ticket 01; only tracker Markdown changed. No shared DSL-14/88 files, stand or model touched; group 2 not started.
