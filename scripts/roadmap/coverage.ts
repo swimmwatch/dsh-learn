@@ -191,7 +191,7 @@ export function parseMilestones(markdown: string): Milestone[] {
  * @param tasks - parsed Task files.
  * @param milestones - milestones in order.
  * @returns problems; empty when refactoring and acceptance follow their milestone and the
- *   acceptance precedes the next.
+ *   both precede the next.
  */
 export function milestoneProblems(tasks: Task[], milestones: Milestone[]): string[] {
   const blockers = new Map(tasks.map((task) => [task.id, task.blockedBy]))
@@ -205,16 +205,19 @@ export function milestoneProblems(tasks: Task[], milestones: Milestone[]): strin
       .filter(({ id }) => listed.filter((other) => other === id).length !== 1)
       .map(({ id }) => `${id} is not in exactly one milestone`),
     ...milestones.flatMap((milestone, index) => {
-      const before = milestones[index - 1]?.acceptance
+      const previous = milestones[index - 1]
+      const before = previous ? [previous.acceptance, previous.refactoring] : []
       return [
         ...[milestone.refactoring, milestone.acceptance].flatMap((last) =>
           milestone.tasks
             .filter((id) => !blockers.get(last)?.includes(id))
             .map((id) => `${last} does not wait for ${id}`),
         ),
-        ...milestone.tasks
-          .filter((id) => before !== undefined && !reaches(blockers, id, before))
-          .map((id) => `${id} does not wait for ${String(before)}`),
+        ...before.flatMap((last) =>
+          milestone.tasks
+            .filter((id) => !reaches(blockers, id, last))
+            .map((id) => `${id} does not wait for ${last}`),
+        ),
       ]
     }),
   ]

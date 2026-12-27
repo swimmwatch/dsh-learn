@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 46, 47, 65
+**Blocked by:** 46, 47, 65, 72
 
 **Issue:** #31
 

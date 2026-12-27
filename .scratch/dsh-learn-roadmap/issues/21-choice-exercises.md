@@ -31,7 +31,7 @@ In a lesson step the learner chooses one option or several, submits the answer o
 - **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
 - The exercise step for `single-choice` and `multiple-choice`: condition, options (C-03), maximum, scoring and success texts, buttons, result (C-13). The `CHOICE` group holds normal, loading, required, incorrect, check-failed, retained-selection and checking states. Anchors at 640 px: single check failed `6355b972-e08b-8059-8008-f1051e8a558b`, single retained selection `6355b972-e08b-8059-8008-f1051e8aa63b`, multiple check failed `6355b972-e08b-8059-8008-f1051e8ac014`.
 - The common part of every type: accepting a submission, one attempt per result, the repeat of a request, the unknown outcome, the recovery after a restart. Later types add a form, a check and refusals.
-- Density and shapes follow the indexed board; «Следующий шаг» is the button of the text step.
+- Density and shapes follow the indexed board; «Следующий шаг» is the corrected button of the [text step](82-polish-text-lesson-outline.md). Reuse the shared frame, loading and control states, and the progress presentation integrated by Task 11. Keep the choice and the place of the actions when a check or refresh is pending.
 - **Deviations from the boards.** `single / incorrect` `6355b972-e08b-8059-8008-f1051e8aa6a5` and `multiple / incorrect` `6355b972-e08b-8059-8008-f1051e8ac100` show «Отправить на проверку» active under a result: here it is off or removed until he returns to the answer (EX-32). Both miss «Начать сначала», which stands beside «Изменить ответ». After a technical failure «Отправить» stays active as drawn.
 - No board shows the scoring text and the success condition before sending: follow C-16 and C-13 ([screens](../screens.md#requirements-with-an-interface-and-no-screen)).
 - Open question, with the recommendation that applies until the answer: how the answer to an earlier version is shown ([question 38](../../../docs/business-logic/owner-questions.md#вопрос-38), apart from the form and never filled in).
@@ -49,7 +49,7 @@ In a lesson step the learner chooses one option or several, submits the answer o
 | EX-10–EX-13, EX-38, EX-39 | An empty or malformed answer is not sent, or is refused by the server without an attempt. An invalid answer, a wrong answer and a technical failure have different messages. «Отправить» is off for one option without a choice and on for several, where it shows the message |
 | EX-14, EX-15, EX-46, EX-47 | The choice is saved as a draft at the times of EX-46; it stays after a wrong answer and a failure, and in the panel's memory until a save is confirmed |
 | EX-16, EX-29–EX-33 | A submission keeps an unchangeable snapshot with its versions. The panel creates its identifier before sending; a double press, a network repeat and a status request use the same one, and the first accepted snapshot counts. «Не принята» is final and costs nothing |
-| EX-17, EX-28 | While an answer is checked it cannot be sent again. Leaving the step, closing the panel or switching the chat does not stop the check |
+| EX-17, EX-28 | While an answer is checked, «Отправить» is disabled and the answer cannot be sent again. Leaving the step, closing the panel or switching the chat does not stop the check |
 | EX-18, EX-19 | The key never reaches the browser. The message to a wrong answer names neither the correct option nor how far it was |
 | EX-21 | «Следующий шаг» works with any result and during the check |
 | EX-24, EX-26 | Everything works from the keyboard. There is no timer, deadline or penalty |
@@ -66,7 +66,7 @@ In a lesson step the learner chooses one option or several, submits the answer o
 | SCORE-01–SCORE-06 | Whole points from 0 to the maximum. Attempts do not add up; the best result counts by default |
 | SCORE-11, PROG-04 | An exercise with a maximum of 0 is checked, completes the step on success and changes neither the sum nor the threshold |
 | COURSE-101–COURSE-103 | A submission that cannot be read does not close the step: it counts in no points, no limit and is not active, and the step says «Одна попытка не читается и в баллы не входит». An unreadable draft gives an empty form and «Сохранённый ответ не читается». If the content or the check of a step cannot be read, the step shows its error, and attempts and points stay. A course changed by a newer plugin takes no answers: «Обновите плагин» |
-| NAV-46 | Each request shows one loading indicator: a skeleton for the exercise, the button and the result area for a check |
+| NAV-46 | Each request shows one loading indicator: a skeleton for the exercise read, or an indicator in the result area only for an answer check. The disabled submit button has no second indicator |
 
 Proposals in this section, not confirmed by the owner: COURSE-101, COURSE-102, COURSE-103, EX-12, EX-46, EX-47, EX-18, EX-27, EX-28, EX-29, EX-30, EX-31, EX-32, EX-33, EX-35, EX-37, EX-39, EX-40, EX-41, EX-42, CHOICE-05, CHOICE-07, CHOICE-09, CHOICE-11, CHOICE-15, CHOICE-17, ATT-18, SCORE-02, RULE-13. The other rules are approved or come from the design.
 
@@ -170,7 +170,7 @@ The order of all eleven reasons is fixed from the start: `attachment-not-ready` 
 
 - [ ] Both types are graded by the exact rules, a partial rule included: for correct A and B, choice A gives 1 of 2 without success, A and C gives 0. The browser never receives the key, and a message to a wrong answer does not name the correct option (scenario 7, EX-05, EX-18, EX-19, CHOICE-06–CHOICE-14, CHOICE-17).
 - [ ] Before sending, the learner sees the maximum, the scoring, the success condition and the counted result. An exercise with a maximum of 0 completes the step on success and changes neither the points nor the threshold (EX-02, EX-03, SCORE-11).
-- [ ] Normal, loading, required, checking, incorrect, check-failed and retained-selection states match the indexed boards apart from the deviations named in Scope, with one loading indicator and at least 3:1 contrast of borders, state and focus in base Light and Dark and in `dsh-claude-style` Light and Dark. A message about a missing choice changes no points and no next step (EX-45, NAV-46).
+- [ ] Normal, loading, required, checking, incorrect, check-failed and retained-selection states match the indexed boards apart from the deviations named in Scope. While an answer is pending, only the result area shows the waiting indicator and «Отправить» is disabled without a second indicator. In base Light and Dark and in `dsh-claude-style` Light and Dark, meaningful states, scales, inputs and focus reach at least 3:1 contrast by tone; buttons with readable labels and cards keep soft DSH borders and progress uses a muted solid track with an accent fill. A message about a missing choice changes no points and no next step (EX-17, EX-45, NAV-46; [design acceptance](../../../docs/agents/design-acceptance.md#what-has-to-match)).
 - [ ] A result costs exactly one attempt and a failure none. A double press, a repeated request, a lost answer and a restart of DSH during the check end in one submission with one outcome (EX-28–EX-36, ATT-01–ATT-08).
 - [ ] An unsent choice survives a reload and a restart and costs no attempt. The order of the options survives them too and changes only by «Начать сначала»; an exercise may show a subset (EX-14, CHOICE-10, CHOICE-15, CHOICE-16).
 
@@ -181,7 +181,7 @@ The order of all eleven reasons is fixed from the start: `attachment-not-ready` 
 - A test that no answer of `getStep`, `submitAnswer` or the stream contains the key, a note or a comment before a result.
 - Two presses in a row with the check ending between them: one submission, one attempt.
 - Component tests through `apply(ctx)`: states, keyboard, focus, the unknown outcome and its recovery from `sessionStorage`.
-- On the disposable stand: one path with a wrong and a correct answer, one lost connection during a check, one restart; compare with the `CHOICE` snapshots. Run `pnpm run check`.
+- On the disposable stand, extend the shared Russian fixture from [Task 79](79-stabilize-panel-loading.md) through Tasks 11 and 12 with the `CHOICE` states. Check a wrong and a correct answer, a lost connection and a restart; compare with the live boards. Exercise short and long pending states and retry without moving «Следующий шаг», dropping the choice or changing the rules of an attempt. Run `pnpm run check`.
 
 ## Out of Scope
 

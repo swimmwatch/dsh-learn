@@ -2,7 +2,7 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**Blocked by:** 08, 64
+**Blocked by:** 08, 64, 71, 80, 81, 82
 
 **Issue:** #19
 
@@ -34,9 +34,9 @@ The learner marks a theory step as studied, the mark survives a restart, and the
 - The mark is made for the step kinds `text` and `video` alike. This Task delivers it on the text step and builds the control so that [Task 10](10-media-step.md) places it on the video step. No board shows it there: it follows the text step, and the missing drawing blocks nothing.
 - One server function calculates completion and progress for every operation. The panel, the agent and the library never calculate them on their own.
 - The shared overlay «Не удалось получить ответ» of `REQ-STATUS` for an action whose outcome is unknown: the title, the text «Данные и подтверждённый результат сохранены. Продолжите проверку этой же операции — без повторной отправки.», the button «Проверить статус», closing by Escape, focus. The boards are 268 and 440 px wide; anchor at 640 px `bb65c48f-7d07-8089-8008-f32f9f2711b8`. Its user passes the check to run; [Task 21](21-choice-exercises.md) and [Task 32](32-run-submit-code.md) reuse it. A failed read never opens it: it shows its own error with a retry.
-- From sheet C-13 the scale of progress and the lines of progress and points, for the lesson header, the program and the library. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat (PRD lines 89 and 248).
+- From sheet C-13 the scale of progress and the lines of progress and points, integrated into the corrected library, About/program and lesson/outline surfaces. Reuse their track, action placement and reserved loading geometry; a progress refresh does not move the learner or change the separately shown points. The percentage always comes from the server: the card «изучено 8 из 20 шагов · 40%» divides steps by steps, which is right for a module only, because the progress of a course is weighted (PROG-05). The cards of attempts, results, the threshold and preparation belong to Tasks 18 and 21–29. The card «Диагностика завершена · 0 баллов» and the form that changes the limit are built by nobody: both belong to the chat (PRD lines 89 and 248).
 - Numbers on the boards are samples. The saved board still says «Шаги: 2/6»; the product shows 3/6 after the mark ([contradictions](../../../docs/business-logic/attempts-scores-progress.md#противоречия-источников)).
-- Layout, density and shapes follow the indexed board at the width of the panel; only the palette differs (PRD §8.1, line 264). Resizing keeps the step, the focus and a running save.
+- Composition, hierarchy, details, states and density follow the indexed board at the panel width. Use the DSH theme's font family, colours, radii, borders and shadows; localized wording, real data and parts expressly left for a later Task may differ as set out in [design acceptance](../../../docs/agents/design-acceptance.md#what-has-to-match). Resizing keeps the step, the focus and a running save.
 - No open question blocks this Task.
 
 ## Business logic
@@ -138,7 +138,9 @@ Full description, the source of truth: [`markStudied`](../../../docs/contracts/r
 ## Dependencies
 
 - Blocking: [Accept milestone 1: open and read a course](64-accept-reading.md). The owner tries the milestone before; his remarks may change this Task.
+- Blocking: [Refactor the project after milestone 1](71-refactor-milestone-1.md). Start milestone 2 on the refactored reading build, as the owner confirmed.
 - Blocking: [Read a text step](08-text-step.md) supplies the step with its version, the place under the material and the reading that settles an unknown outcome.
+- Blocking: the corrected [library](80-polish-course-library.md), [About and program](81-polish-about-program.md) and [lesson and outline](82-polish-text-lesson-outline.md) each supply places where this Task shows progress or the mark. Their common frame and fixture come from [Task 79](79-stabilize-panel-loading.md).
 - Inherited: [Navigate a course's program in any order](07-course-program.md) supplies the program, the markers and the lesson header; [See the course library in the panel](05-course-library.md) the metrics function and the stream; [Write a course and recover after a failure](60-write-and-recover.md) the queue of a course, [Store courses safely](54-safe-storage.md) the way a table is added. This Task adds the table `studied_marks`.
 - Related, not blocking: [Watch a video step and read formulas](10-media-step.md) shows the mark on the video step and proves it there. [Continue where the learner left off](12-continue-where-left.md) builds on the stored completion.
 
@@ -148,14 +150,14 @@ Full description, the source of truth: [`markStudied`](../../../docs/contracts/r
 - [ ] Three of six completed steps give 50% whatever the lengths of the lessons and the points; modules with weights 20, 50 and 30 at 5 of 5, 3 of 6 and not prepared give 45%; weights 84, 8 and 8 with everything completed give 100% (scenario 14; PROG-01–PROG-08, PROG-13, PROG-16, PROG-17).
 - [ ] After a confirmed change of the meaning of a studied step, and after a correction of its presentation, the step stays studied and no percentage falls. A press on an outdated version stores nothing and shows the new content (STUDY-10, STUDY-12, STUDY-13).
 - [ ] A lost answer ends in one mark and one truth: the panel reads the step by itself; if that fails, the overlay «Не удалось получить ответ» opens and «Проверить статус» reads again. Until a read confirms the mark, the step is not shown as studied. A failed write shows the error state and can be repeated (STUDY-06, LIB-29).
-- [ ] Saving and saved match the boards at 300, 480 and 640 px, the failed state its board at 640 px, the overlay its boards of 268 and 440 px; at other widths the failed state follows the layout of the saved one. All have one loading indicator, keyboard use and visible focus. In base Light and Dark and in `dsh-claude-style` Light and Dark they are usable, and borders, scales, state and focus have at least 3:1 contrast (STUDY-05, NAV-46).
+- [ ] Saving and saved match the boards at 300, 480 and 640 px, the failed state its board at 640 px, the overlay its boards of 268 and 440 px; at other widths the failed state follows the layout of the saved one. All have one loading indicator, keyboard use and visible focus. In base Light and Dark and in `dsh-claude-style` Light and Dark, meaningful states, scales, inputs and focus reach at least 3:1 contrast by tone. Buttons with readable labels and cards keep soft DSH borders, and progress uses a muted solid track with an accent fill (STUDY-05, NAV-46; [design acceptance](../../../docs/agents/design-acceptance.md#what-has-to-match)).
 
 ## Testing
 
 - Table tests of the calculation: all examples of [the document](../../../docs/business-logic/attempts-scores-progress.md#расчёты), uneven lessons, modules without content, a maximum of 0, partial points without success, rounding at 33.3 and just below 100.
 - Service tests on a temporary store: every refusal and the order of checks; a repeat after a new version; a removed step with an old mark; two marks at once; a failed write; reopening the store; a profile written before this Task opens with the new table empty and its courses unchanged. The service accepts a step of kind `video` that a test passes to it behind the store, and refuses an exercise the same way; the stored video step is proved by Task 10.
 - Component tests through `apply(ctx)` with fake Client services: each transition of the table, a late answer, a first read that succeeds and never opens the overlay, focus into and out of it, Escape, a second panel after `progress`; a second copy of the tab in one window during a save, with exactly one request; `progress` while hidden, with one reading when shown.
-- On the disposable stand: mark a step, restart DSH, cut the connection during a save; compare with the `STUDIED` and `REQ-STATUS` snapshots. Run `pnpm run check`.
+- On the disposable stand, extend the shared Russian fixture only with the new mark states. Mark a step, restart DSH, cut the connection during a save; compare `STUDIED` and `REQ-STATUS` with the live boards. Observe the corrected library, About/program and lesson/outline rereads without jumps, showing progress apart from points. Run `pnpm run check`.
 
 ## Out of Scope
 
