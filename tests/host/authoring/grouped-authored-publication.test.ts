@@ -13,6 +13,7 @@ import { createGenerationFence } from '../../../packages/learn/src/host/storage/
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
 
 type Store = Parameters<typeof createRecordWriter>[0]
+type TableName = Parameters<Store['table']>[0]
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41a'
 const firstId = '93e371c6-5518-4d58-bf62-3b3667e2a41b'
@@ -115,36 +116,36 @@ function fixture({
   const rows = new Map<string, unknown>([[`courses:${courseId}`, initial]])
   const stagedFiles = new Map<string, string>()
   const events: string[] = []
-  const puts: [table: Parameters<Store['table']>[0], key: string][] = []
+  const puts: [table: TableName, key: string][] = []
   const unsupported = () => {
     throw new Error('Unexpected grouped publication table operation')
   }
-  const store: Store = {
-    table(table) {
-      return {
-        get(key) {
-          const address = `${table}:${key}`
-          return address === unavailableKey ? undefined : rows.get(address)
-        },
-        put(key, value) {
-          puts.push([table, key])
-          events.push(table)
-          rows.set(`${table}:${key}`, value)
-          if (table === 'step_contents' && key === `${courseId}/${firstStep}/1/0`)
-            return acknowledgeFirstStep?.() ?? Promise.resolve()
-          return Promise.resolve()
-        },
-        entries: unsupported,
-        keys: unsupported,
-        get size() {
-          return unsupported()
-        },
-        delete: unsupported,
-        deleteMany: unsupported,
-        update: unsupported,
-      }
-    },
+  function table(name: TableName): ReturnType<Store['table']> {
+    return {
+      get(key) {
+        const address = `${name}:${key}`
+        return address === unavailableKey ? undefined : rows.get(address)
+      },
+      put(key, value) {
+        puts.push([name, key])
+        events.push(name)
+        rows.set(`${name}:${key}`, value)
+        if (name === 'step_contents' && key === `${courseId}/${firstStep}/1/0`)
+          return acknowledgeFirstStep?.() ?? Promise.resolve()
+        return Promise.resolve()
+      },
+      entries: unsupported,
+      keys: unsupported,
+      get size() {
+        return unsupported()
+      },
+      delete: unsupported,
+      deleteMany: unsupported,
+      update: unsupported,
+    }
   }
+  // Every table in the Learn domain has string keys and unknown raw values.
+  const store: Store = { table: table as Store['table'] }
   const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () =>
     ['plan_versions', 'compositions', 'step_contents'].map((table) => ({
       table,
