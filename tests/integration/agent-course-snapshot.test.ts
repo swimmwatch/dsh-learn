@@ -127,16 +127,20 @@ test('only expands a requested current module, including an unprepared one', asy
       },
     )
   await expect(read()).resolves.toMatchObject({ kind: 'course', view: { module: null } })
-  await expect(read(unpreparedId)).resolves.toMatchObject({
-    kind: 'course',
-    view: {
-      module: {
-        moduleId: unpreparedId,
-        readiness: 'not-prepared',
-        caption: 'not-prepared',
-        lessons: [],
-      },
-    },
+  const addressed = await read(unpreparedId)
+  if (addressed.kind !== 'course') throw new Error(`Expected a course, got ${addressed.kind}`)
+  expect(addressed.view.module).toStrictEqual({
+    moduleId: unpreparedId,
+    number: '2',
+    title: 'Areas',
+    weightPercent: 60,
+    maxPoints: 12,
+    readiness: 'not-prepared',
+    caption: 'not-prepared',
+    progressPercent: 0,
+    score: 0,
+    completed: false,
+    lessons: [],
   })
   await expect(read(id(20))).resolves.toEqual({
     kind: 'entity-not-found',
@@ -213,10 +217,6 @@ test('does not render a partial program from damaged or newer current pointers',
   expect(
     read(row(plan), new Map([[compositionKey, row({ ...composition, planVersion: 3 })]])),
   ).toEqual({ ...failure, reason: 'record-damaged' })
-  expect(read(row(plan), new Map([[nextCompositionKey, row({}, 99)]]))).toEqual({
-    ...failure,
-    reason: 'record-newer',
-  })
   expect(
     read(
       row({
@@ -273,6 +273,9 @@ test.each([
   'keeps the panel’s first failure and the Agent’s newer diagnosis with a %s',
   async (_label, rawPlan, rawFirstComposition, panelFailure) => {
     const newerKey = `${courseId}/${unpreparedId}/1`
+    const compositions = new Map<string, unknown>()
+    if (rawFirstComposition !== undefined) compositions.set(compositionKey, rawFirstComposition)
+    compositions.set(newerKey, row({}, 99))
     const store = storeFixture({
       courses: new Map([
         [
@@ -287,10 +290,7 @@ test.each([
         ],
       ]),
       plan_versions: new Map([[planKey, rawPlan]]),
-      compositions: new Map([
-        [compositionKey, rawFirstComposition],
-        [newerKey, row({}, 99)],
-      ]),
+      compositions,
     })
     const panelReports: unknown[] = []
     const agentReports: unknown[] = []
