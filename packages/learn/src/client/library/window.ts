@@ -32,7 +32,9 @@ type Snapshot = {
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
   readonly libraryEmpty: boolean
+  readonly rowItems: readonly CourseListPage['items'][number][]
   readonly recentItems: readonly CourseListPage['items'][number][] | undefined
+  readonly returnedAbout: Selection['about']
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -92,7 +94,9 @@ export class LibraryWindow {
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
     libraryEmpty: false,
+    rowItems: [],
     recentItems: undefined,
+    returnedAbout: null,
   }
   #opened = false
   #pageVisible: boolean
@@ -151,9 +155,20 @@ export class LibraryWindow {
     this.#select({ offset }, 'page')
   }
 
-  /** @param about - Open About using the selected list item, or return to the library. */
-  setAbout(about: Selection['about']): void {
-    this.#publish({ selection: { ...this.#snapshot.selection, about } })
+  /**
+   * @param item - The course represented by the entry control.
+   * @returns Whether the entry still belongs to the available rows or cards.
+   */
+  openAbout(item: NonNullable<Selection['about']>): boolean {
+    const { selection, rowItems, recentItems } = this.#snapshot
+    if (!rowItems.includes(item) && !recentItems?.includes(item)) return false
+    this.#publish({ selection: { ...selection, about: item }, returnedAbout: null })
+    return true
+  }
+
+  returnToLibrary(): void {
+    const { selection } = this.#snapshot
+    this.#publish({ selection: { ...selection, about: null }, returnedAbout: selection.about })
   }
 
   retry(): void {
@@ -251,6 +266,7 @@ export class LibraryWindow {
         kind === 'ready' ? result.page.limit : undefined,
       ),
       result: displayed.kind === 'watch-failed' ? { ...displayed, previous: loading } : loading,
+      rowItems: [],
     })
     this.#invalidate()
   }
@@ -268,13 +284,17 @@ export class LibraryWindow {
   }
 
   #forgetRemovedCourse(courseId: string): void {
-    const { selection, recentItems } = this.#snapshot
-    const remaining = recentItems?.filter((item) => item.courseId !== courseId)
+    const { selection, rowItems, recentItems } = this.#snapshot
+    const keep = (item: NonNullable<Selection['about']>) => item.courseId !== courseId
+    const rows = rowItems.filter(keep)
+    const cards = recentItems?.filter(keep)
     const closed = selection.about?.courseId === courseId
-    if (!closed && remaining?.length === recentItems?.length) return
+    if (!closed && rows.length === rowItems.length && cards?.length === recentItems?.length) return
+    // Hide confirmed removals from the cached entries, leaving the server page and pager intact.
     this.#publish({
       selection: closed ? { ...selection, about: null } : selection,
-      recentItems: remaining,
+      rowItems: rows,
+      recentItems: cards,
     })
   }
 
@@ -382,17 +402,17 @@ export class LibraryWindow {
       const result = carrierPossible
         ? ({ kind: 'failed', reason: 'unavailable' } as const)
         : outcome
-      const { selection, readIntent } = this.#snapshot
-      const offset = result.kind === 'ready' ? result.page.offset : selection.offset
-      this.#publish({
-        selection: { ...selection, offset },
-        readIntent:
-          result.kind === 'ready'
-            ? describeRead(readIntent.kind, offset, result.page.limit)
-            : readIntent,
-        result,
-        libraryEmpty,
-      })
+      if (result.kind === 'ready') {
+        const { selection, readIntent } = this.#snapshot
+        const { offset, limit, items } = result.page
+        this.#publish({
+          selection: { ...selection, offset },
+          readIntent: describeRead(readIntent.kind, offset, limit),
+          result,
+          libraryEmpty,
+          rowItems: items,
+        })
+      } else this.#publish({ result, libraryEmpty, rowItems: [] })
     }
     this.#readIfVisible()
   }

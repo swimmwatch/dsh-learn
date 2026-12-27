@@ -38,3 +38,22 @@ const ru: Record<keyof typeof en, string> = {
 
 /** About copy merged into the shared Client locale namespace. */
 export const aboutDictionaries = { en, ru }
+
+/** Localized count messages for the facts in the About summary. */
+export const aboutCountMessages = {
+  modules: {
+    one: 'libraryAboutModulesOne',
+    few: 'libraryAboutModulesFew',
+    other: 'libraryAboutModulesOther',
+  },
+  preparedLessons: {
+    one: 'libraryAboutLessonsOne',
+    few: 'libraryAboutLessonsFew',
+    other: 'libraryAboutLessonsOther',
+  },
+  preparedSteps: {
+    one: 'libraryAboutStepsOne',
+    few: 'libraryAboutStepsFew',
+    other: 'libraryAboutStepsOther',
+  },
+} as const satisfies Record<string, Record<'one' | 'few' | 'other', keyof typeof en>>

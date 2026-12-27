@@ -136,7 +136,6 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   library.setView('completed')
   library.setSearch('algebra')
   library.setOffset(10)
-  library.setAbout(chosen)
   opened()
   closeFirst()
   closeSecond()
@@ -144,14 +143,21 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   expect(requests.map(({ request }) => request)).toEqual([
     { section: 'completed', search: 'algebra', offset: 10 },
   ])
-  const page = { ...empty, total: 7, offset: 5 }
+  const completed = {
+    ...chosen,
+    section: 'completed' as const,
+    metrics: { ...chosen.metrics, score: 20, maxScore: 20, passThreshold: 10, passed: true },
+  }
+  const page = { ...empty, items: [completed], total: 7, offset: 5 }
   reply(0, page)
   await vi.waitFor(() => {
     expect(library.getSnapshot()).toMatchObject({
-      selection: { view: 'completed', search: 'algebra', offset: 5, about: chosen },
+      selection: { view: 'completed', search: 'algebra', offset: 5 },
       result: { kind: 'ready', page },
     })
   })
+  expect(library.openAbout(completed)).toBe(true)
+  expect(library.getSnapshot().selection.about).toBe(completed)
   library.setOffset(5)
   library.setView('completed')
   library.setSearch('algebra')
@@ -256,7 +262,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   const closeSecond = showCopy()
   library.setView('in-progress')
   opened()
-  const initial = { ...empty, total: 7 }
+  const initial = { ...empty, items: [chosen], total: 7 }
   reply(0, initial)
   await vi.waitFor(() => {
     expect(library.getSnapshot().result.kind).toBe('ready')
@@ -265,7 +271,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   library.onChange({ kind: 'invalidated' })
   expect(requests).toHaveLength(2)
   setPageHidden(true)
-  library.setAbout(chosen)
+  library.openAbout(chosen)
   library.onChange({ kind: 'invalidated', removed: 'other' })
   expect(library.getSnapshot().selection.about).toBe(chosen)
   library.onChange({ kind: 'invalidated', removed: chosen.courseId })

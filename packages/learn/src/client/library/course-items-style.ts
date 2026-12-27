@@ -84,15 +84,6 @@ export const courseItemStyles = `
   margin: 0 0 12px;
   font-weight: 600;
 }
-.dsh-learn-course-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 48px;
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-label-primary);
-}
 .dsh-learn-course-card .dsh-learn-course-icon {
   background: var(--dsw-alias-bg-layer-1);
 }
@@ -104,11 +95,6 @@ export const courseItemStyles = `
 .dsh-learn-course-card .dsh-learn-course-icon,
 .dsh-learn-course-row--compact .dsh-learn-course-icon {
   color: var(--dsw-alias-link);
-}
-.dsh-learn-course-icon :is(svg, img) {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
 }
 .dsh-learn-course-facts {
   display: flex;

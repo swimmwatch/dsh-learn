@@ -40,7 +40,9 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       effectiveQuery,
       showLoading,
       libraryEmpty,
+      rowItems,
       recentItems,
+      returnedAbout,
     } = useCourseList(library, visible)
     const { view, search, about } = selection
     const source = useRef<{
@@ -58,8 +60,8 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         return
       }
       source.current = null
-      if (about === null && visible && entry.button.isConnected) entry.button.focus()
-    }, [about, visible])
+      if (returnedAbout === entry.about && visible && entry.button.isConnected) entry.button.focus()
+    }, [about, returnedAbout, visible])
     return (
       <section
         className="dsh-learn-library"
@@ -106,11 +108,12 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                   <>
                     <CourseItems
                       t={t}
-                      items={result.page.items}
+                      items={rowItems}
                       unreadable={result.page.unreadable}
                       onOpenAbout={(item, button) => {
-                        source.current = { button, about: item, focusOnOpen: true }
-                        library.setAbout(item)
+                        if (library.openAbout(item)) {
+                          source.current = { button, about: item, focusOnOpen: true }
+                        }
                       }}
                       {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                     />
@@ -133,7 +136,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             t={t}
             back={back}
             onBack={() => {
-              library.setAbout(null)
+              library.returnToLibrary()
             }}
           />
         )}
