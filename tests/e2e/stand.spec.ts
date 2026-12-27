@@ -1183,21 +1183,49 @@ function dsl83ClientResponse(response: Response): boolean {
   return resources?.includes(betterSidebarBundle) === true
 }
 
-async function matchesDsl83Client(response: Response | undefined): Promise<boolean> {
-  if (!response) return false
+function matchesDsl83Client(observed: Buffer | undefined): boolean {
+  if (!observed) return false
   try {
     const profile = join(stand, 'dsh-home', 'profiles', 'web', 'node_modules')
     const bundlePath = join('dsh-better-sidebar', 'lib', 'client.js')
     const artifact = realpathSync(join(profile, bundlePath))
     if (!artifact.startsWith(`${profile}${sep}`)) return false
     if (!artifact.endsWith(`${sep}${bundlePath}`)) return false
-    const expected = readFileSync(artifact)
+    // The documented combo route serves executable bytes without bundle-local debugger trailers.
+    const expected = readFileSync(artifact, 'utf8')
+      .replace(/(?:\r?\n)?\/\/# sourceURL=[^\r\n]*(?:\r?\n)?$/u, '')
+      .replace(/(?:\r?\n)?\/\/# sourceMappingURL=[^\r\n]*(?:\r?\n)?$/u, '')
     if (expected.length === 0) return false
-    const observed = await response.body()
     return observed.includes(expected)
   } catch {
     return false // Report only a match result, never browser URLs or bundle contents.
   }
+}
+
+const approvedDsl83Notice = [
+  'Preview Notice',
+  'DeepSeek Harness 0.2 is still in preview, and many areas need continued improvement and refinement.',
+  'We welcome feedback and suggestions from all developers and users.',
+  'The new desktop app now targets a broad range of users, while developer-related advanced features can be enabled in the settings.',
+  'DeepSeek Harness’s product features and plugin APIs are expected to continue rapid iteration and evolution, and will gradually stabilize over time.',
+  'We look forward to exploring the limits of intelligence together with users and developers around the world, building on open-source, reusable, and composable infrastructure.',
+  'We welcome everyone to bring their ideas to life with DeepSeek Harness and participate in the community to enrich the plugin ecosystem.',
+  'Continue',
+].join(' ')
+
+async function acknowledgeDsl83PreviewNotice(page: Page) {
+  const notice = page.getByRole('dialog', { name: 'Preview Notice', exact: true })
+  const shown = await notice.waitFor({ timeout: 3500 }).then(
+    () => true,
+    () => false,
+  )
+  if (!shown) return
+  await expect(notice, 'Unapproved preview notice; no acknowledgement was made').toHaveText(
+    approvedDsl83Notice,
+    { useInnerText: true },
+  )
+  await notice.getByRole('button', { name: 'Continue', exact: true }).click()
+  await expect(notice).toBeHidden()
 }
 
 async function selectExistingDsl83Workspace(page: Page) {
@@ -1230,17 +1258,20 @@ async function selectExistingDsl83Workspace(page: Page) {
 async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
   const clientResponse = page
     .waitForResponse(dsl83ClientResponse, { timeout: 12_000 })
+    .then((response) => response.body())
     .catch(() => undefined)
   await test.step('Sign in once to the verified DSL-83 stand', () =>
     signIn(page, DSL83_OBSERVATION))
   const matched = await test.step('Identify the Client script served in this browser', async () => {
-    const matches = await matchesDsl83Client(await clientResponse)
+    const matches = matchesDsl83Client(await clientResponse)
     const evidence = matches
-      ? 'Better Sidebar Client asset matches the installed artifact recorded as 0.36.0'
+      ? 'Better Sidebar Client executable matches the installed artifact recorded as 0.36.0'
       : 'Better Sidebar Client asset match was not observed'
     writeFileSync(info.outputPath('dsl83-client.txt'), `${evidence}\n`, { mode: 0o600 })
     return matches
   })
+  await test.step('Acknowledge only the approved informational Preview Notice', () =>
+    acknowledgeDsl83PreviewNotice(page))
   await test.step('Select only the existing disposable workspace', () =>
     selectExistingDsl83Workspace(page))
   const sidebar = page.locator('[data-sidebar-right-panel]:visible')
