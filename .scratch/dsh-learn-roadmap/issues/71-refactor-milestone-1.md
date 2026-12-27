@@ -6,7 +6,7 @@
 
 **Issue:** #115
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
 
@@ -72,3 +72,7 @@ This Task owns no operation.
 ## Out of Scope
 
 New features, dependencies and settings; changes that only follow taste; remarks of the owner, which belong to the acceptance.
+
+## Comments
+
+- 2026-12-27 — Claimed on branch `task-dsh-learn-roadmap-71`. Reserved disposable stand port 43180.
