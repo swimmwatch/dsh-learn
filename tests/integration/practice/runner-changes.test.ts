@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { coordinateChanges } from '../../../packages/learn/src/host/practice/service/runner/change-coordinator.ts'
 import { changeRoutes } from '../../../packages/learn/src/host/practice/service/runner/change-routes.ts'
 import { readEngineStatus } from '../../../packages/learn/src/host/practice/service/runner/engine-status.ts'
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
+import { profileInstallation } from '../../../packages/learn/src/host/practice/service/runner/profile-state.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
@@ -147,4 +148,73 @@ test.each([
     const failed = await client.getChange(...args, id, 100)
     expect(failed).toMatchObject({ body: { state: 'failed', reason: 'Runner operation failed' } })
   }
+})
+
+test('cancels the exact control of the selected profile without publishing qualification', async () => {
+  type Runner = Parameters<typeof profileInstallation>[1]
+  const active = Promise.withResolvers<Parameters<Runner['run']>>()
+  const complete = Promise.withResolvers<Awaited<ReturnType<Runner['run']>>>()
+  const run = vi.fn<Runner['run']>((...args) => {
+    active.resolve(args)
+    return complete.promise
+  })
+  const stop = vi.fn<Runner['stop']>(() => {
+    complete.resolve({ outcome: { kind: 'busy' }, failures: [] })
+    return true
+  })
+  const select = vi.fn<Runner['select']>((value) => value)
+  const pull = vi.fn<Parameters<typeof profileInstallation>[2]>(() => Promise.resolve())
+  const engine = vi.fn(() =>
+    Promise.resolve('{"OSType":"linux","Architecture":"x86_64","ServerVersion":"29.1.3"}'),
+  )
+  const unexpected = () => {
+    throw new Error('Unexpected removal or inactivity check during qualification')
+  }
+  const { changes, admitProfileChange, status } = profileInstallation(
+    {
+      serverVersion: 'test',
+      callDocker: engine,
+      host: { platform: 'linux', arch: 'x64' },
+      admitted: () => true,
+      recovery: undefined,
+    },
+    { run, stop, select, remove: unexpected, withInactive: unexpected },
+    pull,
+  )
+  await admitProfileChange(() => changes.put(id, install))
+  const [request, requireTimeReceipt] = await active.promise
+  expect(engine).toHaveBeenCalledTimes(2)
+  expect(pull).toHaveBeenCalledWith(
+    expect.objectContaining({ architecture: 'amd64', language: 'python' }),
+    expect.any(AbortSignal),
+  )
+  expect(select.mock.calls).toEqual([['python-3.13-r1']])
+  expect(requireTimeReceipt).toBe(false)
+  expect(request).toMatchObject({
+    language: 'python',
+    exerciseSlug: 'probe',
+    solutionPath: 'probe.py',
+  })
+  expect(request.files.map(({ path }) => path)).toEqual(['probe_test.py', 'probe.py'])
+  expect(request.files[1]?.contentBase64).toBe(
+    Buffer.from(
+      'def describe(number):\n    if number == 0:\n        return "zero"\n' +
+        '    return "negative" if number < 0 else "positive"\n',
+    ).toString('base64'),
+  )
+  const stopped = {
+    changeId: id,
+    request: install,
+    state: 'stopped',
+    step: null,
+    reason: null,
+    controlRuns: [],
+  }
+  expect(changes.stop(id)).toEqual(stopped)
+  expect(changes.stop(id)).toEqual(stopped)
+  expect(pull.mock.calls[0]?.[1].aborted).toBe(true)
+  expect(stop.mock.calls).toEqual([[request.runId]])
+  expect((await status()).profiles).toEqual([])
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(await changes.get(id, 0)).toEqual(stopped)
 })
