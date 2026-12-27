@@ -3,6 +3,9 @@ import type { EntityKind } from '../types.ts'
 import { classifyRecord, type RecordContract, type UnreadableRecord } from './record-envelope.ts'
 import { StoreError } from './store-error.ts'
 
+export const recordReadReason = (problem: UnreadableRecord['problem']) =>
+  problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer
+
 export const newerRecordAdvice = (version?: string) =>
   version
     ? `Обновите DSH Learn до версии ${version} или новее.`
@@ -28,7 +31,7 @@ export function dependentRecordError(
       kind: 'content-unavailable',
       entity,
       id,
-      reason: damaged ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
+      reason: recordReadReason(record.problem),
     },
     damaged ? 'Запись повреждена.' : newerRecordAdvice(requiredVersion?.(record.version)),
   )

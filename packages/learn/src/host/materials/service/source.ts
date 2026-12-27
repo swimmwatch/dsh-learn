@@ -8,12 +8,16 @@ import {
 } from '../model/source-availability.ts'
 import {
   exactExcerpt,
+  isErasedResult,
   sameSource,
   type SourceFragment,
   type SourceReference,
 } from '../model/source-fragment.ts'
 
-type CourseBasis = { courseId: string; changeNumber: number }
+export type CourseBasis = { courseId: string; changeNumber: number }
+export type ResultPin = Pick<SourceReference, 'materialId' | 'materialVersion'> & {
+  resultNumber: number
+}
 type PublishedSource =
   | ({ kind: 'published'; ref: SourceReference } & CourseBasis)
   | { kind: 'unmatched' }
@@ -33,6 +37,7 @@ type Classified<T> =
   | { kind: 'readable'; value: T }
   | { kind: 'missing' }
   | { kind: 'unreadable'; reason: RecordReadReason }
+type FragmentRead = Classified<readonly SourceFragment[]> | { kind: 'erased' }
 
 type MaterialFacts = MaterialVersionBasis & { title: string }
 type VersionFacts = {
@@ -43,7 +48,7 @@ type VersionFacts = {
   noCopyReason: string | null
 }
 
-type SourceFacts = {
+export type SourceFacts = {
   // Reading gates one course snapshot and searches only published candidates, including removed history.
   findPublishedSource(
     courseId: string,
@@ -62,11 +67,7 @@ type SourceFacts = {
     number: number,
     signal?: AbortSignal,
   ): Awaitable<Classified<VersionFacts>>
-  readFragments(
-    basis: CourseBasis,
-    pin: Pick<SourceReference, 'materialId' | 'materialVersion'> & { resultNumber: number },
-    signal?: AbortSignal,
-  ): Awaitable<Classified<readonly SourceFragment[]>>
+  readFragments(basis: CourseBasis, pin: ResultPin, signal?: AbortSignal): Awaitable<FragmentRead>
   // The capability checks same-course placement and browser audience and supplies path-free names.
   readCopyFile(
     basis: CourseBasis,
@@ -87,6 +88,29 @@ const unavailableVersion = (ref: SourceReference, reason: RecordReadReason | 'mi
   return unreadable('material-version', id, reason)
 }
 
+function projectContent(
+  ref: SourceReference,
+  version: VersionFacts,
+  content: FragmentRead,
+  copies: ReadonlyMap<string, CopyFileEvidence>,
+) {
+  if (version.erased || content.kind === 'erased') {
+    return { excerpt: null, ...sourceAvailability(null, 'Версия источника стёрта.', []) }
+  }
+  const resultErased = isErasedResult(ref.resultNumber, version.erasedResultNumber)
+  const excerpt =
+    content.kind === 'readable' && !resultErased ? exactExcerpt(ref, content.value) : null
+  // Only still-associated copies with verified evidence can produce opening actions.
+  const currentCopies = version.copyFileIds.map((fileId) => ({
+    fileId,
+    evidence: copies.get(fileId) ?? { kind: 'missing' as const, fileName: null },
+  }))
+  return {
+    excerpt,
+    ...sourceAvailability(version.origin.address, version.noCopyReason, currentCopies),
+  }
+}
+
 /**
  * @param facts Course authority, exact published proof lookup and classified source evidence.
  * @returns The source proof workflow and projection for a previously proved reference.
@@ -105,33 +129,27 @@ export function createSourceService(facts: SourceFacts) {
     return result.kind === 'readable' && !result.value.erased
   }
 
-  async function readExcerpt(
+  async function readResult(
     basis: CourseBasis,
     ref: SourceReference,
     erasedThrough: number | null,
     signal?: AbortSignal,
-  ) {
+  ): Promise<FragmentRead> {
     const { materialId, materialVersion, resultNumber } = ref
-    if (resultNumber === null) return null
-    if (erasedThrough !== null && resultNumber <= erasedThrough) return null
-    const result = await facts.readFragments(
-      basis,
-      { materialId, materialVersion, resultNumber },
-      signal,
-    )
-    signal?.throwIfAborted()
-    if (result.kind === 'unreadable') return unavailableVersion(ref, result.reason)
-    return result.kind === 'readable' ? exactExcerpt(ref, result.value) : null
+    if (resultNumber === null || isErasedResult(resultNumber, erasedThrough)) {
+      return { kind: 'missing' }
+    }
+    return facts.readFragments(basis, { materialId, materialVersion, resultNumber }, signal)
   }
 
-  async function readCopies(basis: CourseBasis, version: VersionFacts, signal?: AbortSignal) {
-    const copies = []
-    for (const fileId of version.copyFileIds) {
+  async function readCopies(basis: CourseBasis, ids: readonly string[], signal?: AbortSignal) {
+    const copies = new Map<string, CopyFileEvidence>()
+    for (const fileId of ids) {
       const evidence = await facts.readCopyFile(basis, fileId, signal)
       signal?.throwIfAborted()
-      copies.push({ fileId, evidence })
+      copies.set(fileId, evidence)
     }
-    return sourceAvailability(version.origin.address, version.noCopyReason, copies)
+    return copies
   }
 
   async function projectProvenSource(
@@ -141,23 +159,29 @@ export function createSourceService(facts: SourceFacts) {
     pinned: VersionFacts,
     signal?: AbortSignal,
   ) {
-    const { origin, erased, erasedResultNumber } = pinned
     const olderVersion = await isOlder(basis, material, ref, signal)
-    const excerpt = erased ? null : await readExcerpt(basis, ref, erasedResultNumber, signal)
-    if (excerpt !== null && typeof excerpt !== 'string') return excerpt
-    const access = erased
-      ? sourceAvailability(null, 'Версия источника стёрта.', [])
-      : await readCopies(basis, pinned, signal)
+    const content = pinned.erased
+      ? ({ kind: 'erased' } as const)
+      : await readResult(basis, ref, pinned.erasedResultNumber, signal)
     signal?.throwIfAborted()
+    if (content.kind === 'unreadable') return unavailableVersion(ref, content.reason)
+    const copyIds = content.kind === 'erased' ? [] : pinned.copyFileIds
+    const copies = await readCopies(basis, copyIds, signal)
+    // The exact version may be erased while either verification is in flight.
+    const check = facts.readVersion(basis, ref.materialId, ref.materialVersion, signal)
+    const current = 'then' in check ? await check : check
+    signal?.throwIfAborted()
+    if (current.kind !== 'readable') {
+      return unavailableVersion(ref, current.kind === 'missing' ? 'missing' : current.reason)
+    }
     return {
       kind: 'source' as const,
       source: {
         title: material.title,
         ref,
         olderVersion,
-        excerpt,
-        readAt: origin.readAt,
-        ...access,
+        readAt: current.value.origin.readAt,
+        ...projectContent(ref, current.value, content, copies),
       },
     }
   }

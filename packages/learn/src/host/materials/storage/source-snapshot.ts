@@ -1,4 +1,3 @@
-import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import { readPlanVersion } from '../../authoring/index.ts'
 import { courseRecordContract, type PublishedCourseStore } from '../../library/index.ts'
 import { courseFileKey, type CourseFileUse, readCourseFileMetadata } from '../../reading/index.ts'
@@ -13,23 +12,24 @@ import {
   type UnreadableRecord,
 } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
+import { recordReadReason } from '../../storage/record-read-errors.ts'
 import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
-import type { createSourceService } from '../service/source.ts'
+import { isErasedResult } from '../model/source-fragment.ts'
+import type { CourseBasis, ResultPin, SourceFacts } from '../service/source.ts'
 import {
   materialKey,
   materialVersionKey,
+  type MaterialVersionRecord,
   parseMaterialRecord,
   parseMaterialVersionRecord,
   parseProcessingResultRecord,
   processedContent,
   processingResultKey,
+  type ProcessingResultRecord,
 } from './source-records.ts'
 
-type Facts = Parameters<typeof createSourceService>[0]
-type Basis = Parameters<Facts['readMaterial']>[0]
-type Pin = Parameters<Facts['readFragments']>[1]
-type Table = Parameters<PublishedCourseStore['table']>[0]
+type Table = keyof typeof nativeDomain.tables
 type MaterialFile = { courseId: string; fileId: string; role: string }
 type SourceTable = 'materials' | 'material_versions' | 'processing_results'
 
@@ -97,7 +97,7 @@ const missing = { kind: 'missing' } as const
 const unreadable = (problem: UnreadableRecord['problem']) =>
   ({
     kind: 'unreadable',
-    reason: problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
+    reason: recordReadReason(problem),
   }) as const
 
 function project<T, U>(row: OccupiedRecord<T> | typeof missing, value: (data: T) => U) {
@@ -106,15 +106,7 @@ function project<T, U>(row: OccupiedRecord<T> | typeof missing, value: (data: T)
   return { kind: 'readable', value: value(row.data) } as const
 }
 
-const isErased = ({
-  storedState,
-}: NonNullable<ReturnType<typeof materialVersionsContract.parse>>) => storedState === 'erased'
-function resultErased(version: Parameters<typeof isErased>[0], resultNumber: number) {
-  return (
-    isErased(version) ||
-    (version.erasedResultNumber !== null && resultNumber <= version.erasedResultNumber)
-  )
-}
+const isErased = ({ storedState }: MaterialVersionRecord) => storedState === 'erased'
 
 function decodeContent(bytes: Uint8Array) {
   let raw: unknown
@@ -140,10 +132,7 @@ function owningOriginal(fileId: string, readers: ReturnType<typeof sourceInvento
   return erased
 }
 
-function isPrivateResultFile(
-  fileId: string,
-  { contentFileId, text }: NonNullable<ReturnType<typeof processingResultsContract.parse>>,
-) {
+function isPrivateResultFile(fileId: string, { contentFileId, text }: ProcessingResultRecord) {
   return fileId === contentFileId || (text?.kind === 'file' && fileId === text.fileId)
 }
 
@@ -160,7 +149,8 @@ function owningResult(fileId: string, readers: ReturnType<typeof sourceInventory
     const version = versions.read(materialVersionKey(courseId, materialId, materialVersion))
     if (version.kind !== 'readable') return undefined
     if (materials.read(materialKey(courseId, materialId)).kind !== 'readable') return undefined
-    erased = resultErased(version.data, resultNumber) || erased === true
+    const erasedResult = isErasedResult(resultNumber, version.data.erasedResultNumber)
+    erased = isErased(version.data) || erasedResult || erased === true
   }
   return erased
 }
@@ -185,7 +175,7 @@ export function bindSourceSnapshot(
     return record
   }
 
-  function plannedVersion({ courseId, changeNumber }: Basis, materialId: string) {
+  function plannedVersion({ courseId, changeNumber }: CourseBasis, materialId: string) {
     const course = row('courses', courseId, courseRecordContract)
     if (course.kind === 'unreadable') return unreadable(course.problem)
     if (course.kind !== 'readable' || course.data.state !== 'active') return unreadable('damaged')
@@ -211,10 +201,12 @@ export function bindSourceSnapshot(
       materialVersionsContract,
     )
 
-  function pinnedVersion(courseId: string, pin: Pin) {
+  function pinnedVersion(courseId: string, pin: ResultPin) {
     const version = versionRow(courseId, pin.materialId, pin.materialVersion)
     if (version.kind === 'unreadable') return unreadable(version.problem)
-    if (version.kind === 'missing' || resultErased(version.data, pin.resultNumber)) return missing
+    if (version.kind === 'missing') return missing
+    if (isErased(version.data)) return { kind: 'erased' } as const
+    if (isErasedResult(pin.resultNumber, version.data.erasedResultNumber)) return missing
     return version
   }
 
@@ -295,7 +287,7 @@ export function bindSourceSnapshot(
       const current = pinnedVersion(courseId, pin)
       return current.kind === 'readable' ? content : current
     },
-  } satisfies Pick<Facts, 'readMaterial' | 'readVersion' | 'readFragments'> & {
+  } satisfies Pick<SourceFacts, 'readMaterial' | 'readVersion' | 'readFragments'> & {
     readMaterialFileUse: (file: MaterialFile) => CourseFileUse | undefined
   }
 }

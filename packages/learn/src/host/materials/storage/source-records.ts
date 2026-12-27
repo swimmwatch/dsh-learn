@@ -3,35 +3,39 @@ import { z } from 'zod'
 import { sourceRef } from '../../authoring/index.ts'
 import { storedText } from '../../reading/index.ts'
 import * as formats from '../../storage/record-formats.ts'
+import { samePlace } from '../model/source-fragment.ts'
 
-const material = z.strictObject({
-  courseId: formats.recordId,
-  materialId: formats.recordId,
-  title: z.string(),
-  kind: z.enum(['file', 'link', 'chat-text', 'source-course']),
-  addedBy: z.enum(['learner', 'agent', 'package-author']),
-  purpose: z.enum(['basis', 'fact-check']),
-  storedState: z.enum(['candidate', 'recorded', 'excluded']),
-  packageTransfer: z.enum(['allowed', 'forbidden', 'undecided']),
-  packagedState: z.enum(['included', 'external', 'provided-by-recipient']).nullable(),
-  firstReadVersion: formats.recordVersion.nullable(),
-  acceptedVersions: z
-    .array(
-      z.strictObject({
-        materialVersion: formats.recordVersion,
-        changeNumber: formats.recordCounter,
-      }),
-    )
-    .refine((versions) =>
-      versions.every(({ changeNumber }, index) => {
-        const previous = versions[index - 1]
-        return !previous || previous.changeNumber < changeNumber
-      }),
-    ),
-  sourceLocation: z.string().nullable(),
-  transcriptOf: formats.materialVersionRef.nullable(),
-  addedAt: formats.recordTimestamp,
-})
+const material = z
+  .strictObject({
+    courseId: formats.recordId,
+    materialId: formats.recordId,
+    title: z.string(),
+    kind: z.enum(['file', 'link', 'chat-text', 'source-course']),
+    addedBy: z.enum(['learner', 'agent', 'package-author']),
+    purpose: z.enum(['basis', 'fact-check']),
+    storedState: z.enum(['candidate', 'recorded', 'excluded']),
+    packageTransfer: z.enum(['allowed', 'forbidden', 'undecided']),
+    packagedState: z.enum(['included', 'external', 'provided-by-recipient']).nullable(),
+    firstReadVersion: formats.recordVersion.nullable(),
+    acceptedVersions: z
+      .array(
+        z.strictObject({
+          materialVersion: formats.recordVersion,
+          changeNumber: formats.recordCounter,
+        }),
+      )
+      .refine((versions) =>
+        versions.every(({ changeNumber }, index) => {
+          const previous = versions[index - 1]
+          // An installation can accept several versions in the same change; their order is significant.
+          return !previous || previous.changeNumber <= changeNumber
+        }),
+      ),
+    sourceLocation: z.string().nullable(),
+    transcriptOf: formats.materialVersionRef.nullable(),
+    addedAt: formats.recordTimestamp,
+  })
+  .refine(({ kind, sourceLocation }) => kind !== 'chat-text' || sourceLocation === null)
 
 const origin = z.strictObject({ address: z.string(), readAt: formats.recordTimestamp })
 const seconds = z.number().nonnegative()
@@ -59,6 +63,7 @@ const version = z
     if ((copyState === 'full') !== (noCopyReason === null)) return false
     return copyState === 'none' || checksum !== null
   })
+export type MaterialVersionRecord = z.infer<typeof version>
 
 const { locator, fragmentKind } = sourceRef.shape
 const processingKind = z.enum(['documents', 'speech', 'search-data', 'image-description'])
@@ -95,19 +100,24 @@ const gap = z.strictObject({
   processingKind: processingKind.nullable(),
   remedy: z.string().nullable(),
 })
-const result = z.strictObject({
-  courseId: formats.recordId,
-  ...formats.materialVersionRef.shape,
-  resultNumber: formats.recordVersion,
-  operationId: formats.recordId.nullable(),
-  contentFileId: formats.recordId.nullable(),
-  text: storedText.nullable(),
-  imageFileIds: z.array(formats.recordId),
-  manifest,
-  gaps: z.array(gap).refine((gaps) => new Set(gaps.map(({ gapId }) => gapId)).size === gaps.length),
-  includedPartCount: formats.recordCounter,
-  createdAt: formats.recordTimestamp,
-})
+const result = z
+  .strictObject({
+    courseId: formats.recordId,
+    ...formats.materialVersionRef.shape,
+    resultNumber: formats.recordVersion,
+    operationId: formats.recordId.nullable(),
+    contentFileId: formats.recordId.nullable(),
+    text: storedText.nullable(),
+    imageFileIds: z.array(formats.recordId),
+    manifest,
+    gaps: z
+      .array(gap)
+      .refine((gaps) => new Set(gaps.map(({ gapId }) => gapId)).size === gaps.length),
+    includedPartCount: formats.recordCounter,
+    createdAt: formats.recordTimestamp,
+  })
+  .refine(({ contentFileId, text }) => contentFileId !== null || text === null)
+export type ProcessingResultRecord = z.infer<typeof result>
 
 const coordinate = z.number().min(0).max(1)
 const box = z
@@ -124,10 +134,20 @@ const fragment = z.strictObject({
   imageFileId: formats.recordId.nullable(),
   area: area.nullable(),
 })
-export const processedContent = z.strictObject({
-  fragments: z.array(fragment),
-  frames: z.array(z.strictObject({ at: seconds, imageFileId: formats.recordId })),
-})
+export const processedContent = z
+  .strictObject({
+    fragments: z.array(fragment),
+    frames: z.array(z.strictObject({ at: seconds, imageFileId: formats.recordId })),
+  })
+  .refine(({ fragments }) => {
+    const places = new Map<string, z.infer<typeof locator>>()
+    for (const { locator } of fragments) {
+      const previous = places.get(locator.label)
+      if (previous && !samePlace(previous, locator)) return false
+      places.set(locator.label, locator)
+    }
+    return true
+  })
 
 export const materialKey = (courseId: string, materialId: string) => `${courseId}/${materialId}`
 export const materialVersionKey = (courseId: string, materialId: string, number: number) =>

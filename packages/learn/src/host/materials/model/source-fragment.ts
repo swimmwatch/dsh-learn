@@ -6,7 +6,17 @@ type Locator = SourceReference['locator']
 
 export type SourceFragment = Pick<SourceReference, 'locator' | 'fragmentKind'> & { text: string }
 
-function samePlace(a: Locator, b: Locator): boolean {
+export const isErasedResult = (
+  resultNumber: number | null,
+  erasedThrough: number | null,
+): boolean => resultNumber !== null && erasedThrough !== null && resultNumber <= erasedThrough
+
+/**
+ * @param a One place in the source.
+ * @param b The place to compare against it.
+ * @returns Whether the locator fields refer to the same place.
+ */
+export function samePlace(a: Locator, b: Locator): boolean {
   return a.kind === b.kind && a.label === b.label && a.start === b.start && a.end === b.end
 }
 

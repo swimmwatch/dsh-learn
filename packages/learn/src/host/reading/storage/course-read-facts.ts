@@ -1,15 +1,12 @@
-import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import {
   applyRecipientDiagnostic,
   courseRecordContract,
   type PublishedCourseStore,
   readRecipientDiagnostics,
 } from '../../library/index.ts'
-import { classifyRecord, type UnreadableRecord } from '../../storage/record-envelope.ts'
+import { classifyRecord } from '../../storage/record-envelope.ts'
+import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
-
-export const recordReadReason = (problem: UnreadableRecord['problem']) =>
-  problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer
 
 export type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,

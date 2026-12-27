@@ -220,6 +220,45 @@ test('projects only title and version basis from the exact course and acting pla
   })
 })
 
+test('uses the last installed version at the same change when the plan has no reference', async ({
+  onTestFinished,
+}) => {
+  await withSourceStore(onTestFinished, async (store, directory) => {
+    await seedAuthority(store, [])
+    const installed = [
+      { materialVersion: 1, changeNumber: 4 },
+      { materialVersion: 3, changeNumber: 4 },
+      { materialVersion: 4, changeNumber: 5 },
+    ]
+    const materials = store.table('materials')
+    await materials.put(materialKey, envelope({ ...material, acceptedVersions: installed }))
+    const versions = store.table('material_versions')
+    await versions.put(versionKey, envelope(version))
+    await versions.put(`${materialKey}/3`, envelope({ ...version, materialVersion: 3 }))
+    const snapshot = bindSourceSnapshot(store, () => {}, directory)
+    const source = createSourceService({
+      ...snapshot,
+      findPublishedSource: () => ({ ...basis, kind: 'published', ref }),
+      readCopyFile: () => {
+        throw new Error('No copy should be read')
+      },
+    })
+    expect(snapshot.readMaterial(basis, materialId)).toMatchObject({
+      kind: 'readable',
+      value: { acceptedVersions: installed, plannedMaterialVersion: null },
+    })
+    await expect(source.getSource({ courseId, stepId: materialId, ref })).resolves.toMatchObject({
+      kind: 'source',
+      source: { ref, olderVersion: true },
+    })
+    await materials.put(
+      materialKey,
+      envelope({ ...material, acceptedVersions: [...installed].reverse() }),
+    )
+    expect(snapshot.readMaterial(basis, materialId)).toStrictEqual(damagedRead)
+  })
+})
+
 test('reads the immutable pinned excerpt and keeps the erasure marker after restoration', async ({
   onTestFinished,
 }) => {
@@ -270,6 +309,124 @@ test('reads the immutable pinned excerpt and keeps the erasure marker after rest
       kind: 'source',
       source: { excerpt: null, availability: 'original-only' },
     })
+  })
+})
+
+const erasedSource = {
+  kind: 'source',
+  source: {
+    ref,
+    availability: 'unavailable',
+    excerpt: null,
+    originalUrl: null,
+    files: [],
+    noCopyReason: 'Версия источника стёрта.',
+  },
+}
+
+test('withholds the original when the version is erased during pinned result verification', async ({
+  onTestFinished,
+}) => {
+  await withSourceStore(onTestFinished, async (store, directory) => {
+    await seedAuthority(store, [])
+    await store.table('materials').put(materialKey, envelope(material))
+    const versions = store.table('material_versions')
+    const content = await seedBytes(store, directory, JSON.stringify(processed('Pinned text.')))
+    await store
+      .table('processing_results')
+      .put(resultKey, envelope({ ...result, contentFileId: content.fileId }))
+    const snapshot = bindSourceSnapshot(store, () => {}, directory)
+    const restored = { ...version, erasedResultNumber: 1 }
+    const erase = () => versions.put(versionKey, envelope({ ...restored, storedState: 'erased' }))
+    for (const restore of [false, true]) {
+      await versions.put(versionKey, envelope(version))
+      const source = createSourceService({
+        ...snapshot,
+        findPublishedSource: () => ({ ...basis, kind: 'published', ref }),
+        readFragments: async (...args) => {
+          if (!restore) {
+            const verification = snapshot.readFragments(...args)
+            await erase()
+            return verification
+          }
+          await erase()
+          const verification = await snapshot.readFragments(...args)
+          await versions.put(versionKey, envelope(restored))
+          return verification
+        },
+        readCopyFile: () => {
+          throw new Error('No copy should be read')
+        },
+      })
+      await expect(source.getSource({ courseId, stepId: materialId, ref })).resolves.toMatchObject(
+        erasedSource,
+      )
+    }
+  })
+})
+
+test('rechecks the pinned version after verifying copies without hiding an unreadable record', async ({
+  onTestFinished,
+}) => {
+  await withSourceStore(onTestFinished, async (store, directory) => {
+    await seedAuthority(store, [])
+    await store.table('materials').put(materialKey, envelope(material))
+    const fullCopy = { ...version, copyState: 'full', copyFileIds: [copyId], noCopyReason: null }
+    const versions = store.table('material_versions')
+    const content = await seedBytes(store, directory, JSON.stringify(processed('Pinned text.')))
+    await store
+      .table('processing_results')
+      .put(resultKey, envelope({ ...result, contentFileId: content.fileId }))
+    const restored = { ...fullCopy, erasedResultNumber: 1 }
+    for (const [updated, expected] of [
+      [envelope({ ...restored, storedState: 'erased' }), erasedSource],
+      [
+        envelope(restored),
+        {
+          kind: 'source',
+          source: {
+            availability: 'copy',
+            excerpt: null,
+            originalUrl: 'https://example.test/geometry',
+            files: [{ fileId: copyId, url: '/dsh-learn/files/copy' }],
+          },
+        },
+      ],
+      [
+        envelope(fullCopy, 2),
+        { kind: 'content-unavailable', entity: 'material-version', reason: 'record-newer' },
+      ],
+      [undefined, { kind: 'content-unavailable', entity: 'material-version', reason: 'missing' }],
+      [
+        envelope({ ...restored, copyFileIds: [resultId] }),
+        { kind: 'source', source: { availability: 'original-only', files: [], excerpt: null } },
+      ],
+    ] as const) {
+      await versions.put(versionKey, envelope(fullCopy))
+      const snapshot = bindSourceSnapshot(store, () => {}, directory)
+      const source = createSourceService({
+        ...snapshot,
+        findPublishedSource: () => ({ ...basis, kind: 'published', ref }),
+        readVersion: (...args) => Promise.resolve(snapshot.readVersion(...args)),
+        readCopyFile: async () => {
+          if (updated === undefined) await versions.delete(versionKey)
+          else await versions.put(versionKey, updated)
+          return {
+            kind: 'verified',
+            file: {
+              url: '/dsh-learn/files/copy',
+              fileName: 'geometry.pdf',
+              mediaType: 'application/pdf',
+              byteSize: 64,
+              downloadable: true,
+            },
+          }
+        },
+      })
+      await expect(source.getSource({ courseId, stepId: materialId, ref })).resolves.toMatchObject(
+        expected,
+      )
+    }
   })
 })
 
@@ -425,6 +582,19 @@ test('never substitutes an inferred material or plan when the exact authority is
   })
 })
 
+test('requires a chat text material to have no source location', async ({ onTestFinished }) => {
+  await withSourceStore(onTestFinished, async (store, directory) => {
+    await seedAuthority(store, [])
+    const snapshot = bindSourceSnapshot(store, () => {}, directory)
+    const materials = store.table('materials')
+    const chat = { ...material, kind: 'chat-text' }
+    await materials.put(materialKey, envelope(chat))
+    expect(snapshot.readMaterial(basis, materialId)).toStrictEqual(damagedRead)
+    await materials.put(materialKey, envelope({ ...chat, sourceLocation: null }))
+    expect(snapshot.readMaterial(basis, materialId)).toMatchObject({ kind: 'readable' })
+  })
+})
+
 test('rejects invalid stored states, counters and nested result facts without coercion', async ({
   onTestFinished,
 }) => {
@@ -456,7 +626,8 @@ test('rejects invalid stored states, counters and nested result facts without co
       { ...result, includedPartCount: '1' },
       { ...result, manifest: { ...result.manifest, coveredParts: [{ ...locator, end: 1 }] } },
       { ...result, gaps: [gap, gap] },
-      { ...result, text: { kind: 'inline', text: 'Private', extra: true } },
+      { ...result, text: { kind: 'inline', text: 'Content not read.' } },
+      { ...result, contentFileId: copyId, text: { kind: 'inline', text: 'Private', extra: true } },
     ]) {
       await results.put(resultKey, envelope(data))
       await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual(damagedRead)
@@ -466,6 +637,37 @@ test('rejects invalid stored states, counters and nested result facts without co
       kind: 'readable',
       value: [],
     })
+  })
+})
+
+test('requires a fragment label to identify one place but accepts both fragment kinds there', async ({
+  onTestFinished,
+}) => {
+  await withSourceStore(onTestFinished, async (store, directory) => {
+    const snapshot = bindSourceSnapshot(store, () => {}, directory)
+    await store.table('material_versions').put(versionKey, envelope(version))
+    const results = store.table('processing_results')
+    const valid = processed('Description.')
+    const file = await seedBytes(store, directory, JSON.stringify(valid))
+    await results.put(resultKey, envelope({ ...result, contentFileId: file.fileId }))
+    await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual({
+      kind: 'readable',
+      value: [
+        { locator, fragmentKind: 'verbatim', text: 'Verbatim neighbor.' },
+        { locator, fragmentKind: 'derived', text: 'Description.' },
+      ],
+    })
+    const ambiguous = {
+      ...valid,
+      fragments: valid.fragments.map((fragment) =>
+        fragment.fragmentKind === 'verbatim'
+          ? { ...fragment, locator: { ...locator, start: 3, end: 3 } }
+          : fragment,
+      ),
+    }
+    const bad = await seedBytes(store, directory, JSON.stringify(ambiguous))
+    await results.put(resultKey, envelope({ ...result, contentFileId: bad.fileId }))
+    await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual(damagedRead)
   })
 })
 
@@ -493,6 +695,15 @@ test('retained, foreign, malformed and lost result bytes cannot furnish an excer
       await results.put(resultKey, envelope({ ...result, contentFileId: fileId }))
       await expect(read()).resolves.toStrictEqual(damagedRead)
     }
+    await results.put(
+      resultKey,
+      envelope({
+        ...result,
+        contentFileId: copyId,
+        text: { kind: 'inline', text: 'Not evidence.' },
+      }),
+    )
+    await expect(read()).resolves.toStrictEqual(damagedRead)
     const slow = await seedBytes(
       store,
       directory,

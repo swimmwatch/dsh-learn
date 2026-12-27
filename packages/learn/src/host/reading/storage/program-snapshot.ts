@@ -4,11 +4,12 @@ import {
   type PublishedModuleReaders,
   readPublishedModules,
 } from '../../library/index.ts'
+import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
-import { readCourseDiagnostic, readCourseState, recordReadReason } from './course-read-facts.ts'
+import { readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
 
 function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
   return { kind: 'content-unavailable', courseId, reason }

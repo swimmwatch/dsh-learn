@@ -6,6 +6,7 @@ import {
   readPublishedModules,
 } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
+import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
@@ -13,12 +14,7 @@ import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead, StepRequest } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract, courseContract } from './course-inventory.ts'
-import {
-  type ActiveCourse,
-  readCourseDiagnostic,
-  readCourseState,
-  recordReadReason,
-} from './course-read-facts.ts'
+import { type ActiveCourse, readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 
