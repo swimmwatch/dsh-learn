@@ -4,7 +4,7 @@
 
 **Blocked by:** [13](13-test-owned-rpc-build.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates TA-2. Original Survey findings remain assigned as in the map.
 
@@ -25,3 +25,7 @@
 
 - [ ] Delete only the direct vendor root-discovery registration and now-unused import after ticket 13. The owned explicit root/build path and invalid configured workspace/alias assertions must survive independently. No change to native build or its gate.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `b433aa0859f955a3378664559e9c5e2ca48881a6` (checked ticket `5362cd708a8596e657f30131ff7f21a6c999a9d1` against exact Task parent `68c06ed98f25b9068a2b3c764838fb8e2ebb07a7`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2251 passed + 3 existing skips; 118 offline. TA-2 removed only direct vendor root discovery (expanded cases 8 to 7, registrations 4 to 3). The owned build passes explicit roots and keeps ordinary growth/rebuild, independent project and alias refusal, remaining diagnostics and no Remote output evidence. Combined independent review is pending. No stand.
