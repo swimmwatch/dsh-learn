@@ -1,6 +1,10 @@
 import type { CourseToolInvocation } from '../authoring/index.ts'
 import { LastPlaceService } from './service/last-place.ts'
-import { type AgentCourseRequest, readAgentCourse } from './service/read-agent-course.ts'
+import {
+  type AgentCourseRequest,
+  readAgentCourse,
+  type ReadPorts,
+} from './service/read-agent-course.ts'
 import type { ReadingOpening } from './storage/bind-course-leftovers.ts'
 import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
@@ -42,7 +46,7 @@ export { storedText } from './storage/stored-text-schema.ts'
  * @param ports Authoritative course snapshot and current-profile conversation metadata.
  * @returns The course read scoped to the calling Agent's conversation and model provider.
  */
-export function bindAgentCourseReader(ports: Parameters<typeof readAgentCourse>[2]) {
+export function bindAgentCourseReader(ports: ReadPorts) {
   return (request: AgentCourseRequest, agent: CourseToolInvocation['agent'], signal: AbortSignal) =>
     readAgentCourse(
       request,

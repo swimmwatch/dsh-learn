@@ -57,7 +57,7 @@ interface ConversationContext {
   chatModelProvider: string | null
 }
 
-interface ReadPorts {
+export interface ReadPorts {
   readSnapshot(
     request: AgentCourseRequest,
     callingSessionId: string,

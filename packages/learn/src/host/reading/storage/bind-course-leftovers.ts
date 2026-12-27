@@ -8,13 +8,13 @@ import { writeConfirmed } from '../../storage/store-write-errors.ts'
 import { courseFileKey } from './course-file-record.ts'
 import { bindLastPlaces } from './course-inventory.ts'
 import { captureCourseLeftoverFiles } from './course-leftover-inventory.ts'
-import type { createReadingWriter } from './course-writer.ts'
+import type { CourseInventory } from './course-writer.ts'
 import { removeCourseLeftover } from './remove-course-leftover.ts'
 import { continueCourseFileCleanup } from './resume-course-file-cleanup.ts'
 
 export type ReadingStorage = {
   store: Pick<StoreAssembly['store'], 'table'>
-  bindCourseInventory: Parameters<typeof createReadingWriter>[3]
+  bindCourseInventory: CourseInventory
 }
 
 export type ReadingOpening = ReadingStorage & {
