@@ -164,15 +164,16 @@ async function saveEdits(
 const activeAcknowledgement = ({ state, courseId }: Course, changeNumber: number | undefined) =>
   state === 'active' && changeNumber !== undefined ? { courseId, changeNumber } : null
 
-async function publishUpdate(
-  repository: CourseUpdateRepository,
-  request: Request,
-  current: ReadyCourse,
-  caller: Caller,
-  signal: AbortSignal,
-  readSharedDetail: () => string | null,
-  now: () => string,
-) {
+async function publishUpdate(facts: {
+  repository: CourseUpdateRepository
+  request: Request
+  current: ReadyCourse
+  caller: Caller
+  signal: AbortSignal
+  readSharedDetail: () => string | null
+  now: () => string
+}) {
+  const { repository, request, current, caller, signal, readSharedDetail, now } = facts
   const { courseId } = request
   const { course } = current
   const icon = await iconEdit(request.iconPath, course, caller.loadIcon, repository, signal)
@@ -215,7 +216,15 @@ export function updateCourse(
         const current = repository.inspect(courseId)
         if (current.kind !== 'ready') return current
         if (current.course.state === 'active' && request.language === null) return invalidLanguage
-        return publishUpdate(repository, request, current, caller, active, readSharedDetail, now)
+        return publishUpdate({
+          repository,
+          request,
+          current,
+          caller,
+          signal: active,
+          readSharedDetail,
+          now,
+        })
       },
       signal,
     )
