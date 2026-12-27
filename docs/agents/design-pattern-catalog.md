@@ -34,7 +34,7 @@ Gamma, Helm, Johnson and Vlissides catalogued 23 patterns in [Design Patterns: E
 | --- | --- | --- | --- | --- | --- |
 | Chain of Responsibility | Pass a request through candidates until one handles it or the chain ends. | Eligible independent handlers and their priority can vary. | The recipient is known or every step must run as an ordered workflow. | Decouples sender and receiver; order and unhandled cases need explicit reasoning. | [Refactoring.Guru][chain] |
 | Command | Represent an invocation as a value separate from the caller. | It must be queued, recorded or given a defined undo operation. | The work is a direct call with no independent lifetime. | Lets invocation move in time or between callers; replay or undo is separate behaviour to implement. | [Refactoring.Guru][command] |
-| Interpreter | Represent the rules of a small language and evaluate expressions built from them. | A compact, composable grammar must be evaluated against different contexts. | A lookup or predicate suffices, or the grammar calls for dedicated parsing tools. | Keeps each rule local; node types, diagnostics and evaluation cost grow with the grammar. | [GoF book preview, Interpreter][gof-preview] |
+| Interpreter | Represent the rules of a small language and evaluate expressions built from them. | A compact, composable grammar must be evaluated against different contexts. | A lookup or predicate suffices, or the grammar calls for dedicated parsing tools. | Keeps each rule local; node types, diagnostics and evaluation cost grow with the grammar. | [UAH course notes][interpreter]; [GoF preview index][gof-preview] |
 | Iterator | Traverse a collection without exposing its representation. | Clients need interchangeable or lazy traversal over a structure. | Native iteration already exposes the needed order and lifetime. | Decouples traversal; mutation during iteration and cleanup still need a contract. | [Refactoring.Guru][iterator] |
 | Mediator | Put interaction rules between peers in one coordinator. | Many peers otherwise know one another's workflow details. | A pair of collaborators can communicate directly. | Removes peer-to-peer coupling; the coordinator can accumulate unrelated rules. | [Refactoring.Guru][mediator] |
 | Memento | Capture and later restore state without exposing the owner's internals. | Local undo or snapshots need a stable boundary around private state. | The proposed restore cannot undo external side effects. | Keeps the state representation private; snapshots cost space and require lifetime rules. | [Refactoring.Guru][memento] |
@@ -87,22 +87,35 @@ const sampleLabel = await displayLabel(sampleRepository, 'demo-01')
 
 In Learn, a [native write scope](../ARCHITECTURE.md#native-write-scopes) can prepare one supported deciding-record write, not expose an arbitrary database transaction. A separately acknowledged preservation write is not rolled back. In ordered course publication the deciding record comes last; the [publication and recovery decision](../adr/0001-course-storage-and-recovery.md#публикация-и-восстановление) places cross-record and file recovery with their existing owners.
 
-In this sketch the injected scope returns after release, and `confirmed` requires native acknowledgement. It can stop before dispatch on cancellation; after dispatch it waits for the native outcome. Unknown is neither success nor rollback: stop and reread authoritative state after reopening rather than retrying or cleaning up blindly. The feature chooses what to invalidate after confirmation and scope release.
+In this sketch `writeScope` can stop before dispatch on cancellation; after dispatch it waits for the native outcome. `confirmed` requires native acknowledgement. Unknown is neither success nor rollback: stop and reread authoritative state after reopening rather than retrying or cleaning up blindly. A write scope does not release a course queue that encloses it. For a queued course operation, the queue returns after releasing that operation; the feature publishes invalidation only after that return and confirmation, not inside the queue callback after the write.
 
 ```ts
-type ExhibitWrite = Readonly<{ id: string; label: string }>
+type ExhibitWrite = Readonly<{ courseId: string; id: string; label: string }>
 type WriteOutcome = 'confirmed' | 'not-written' | 'unknown'
 type ExhibitWriteScope = {
   within(prepare: () => ExhibitWrite, signal?: AbortSignal): Promise<WriteOutcome>
 }
+type ExhibitCourseQueue = {
+  withinCourse(
+    courseId: string,
+    run: (active: AbortSignal) => Promise<WriteOutcome>,
+    signal?: AbortSignal,
+  ): Promise<WriteOutcome | undefined>
+}
 
 async function publishSampleExhibit(
-  scope: ExhibitWriteScope,
+  request: Readonly<{ courseId: string; signal?: AbortSignal }>,
+  queue: ExhibitCourseQueue,
+  writeScope: ExhibitWriteScope,
   invalidate: (topic: 'exhibit-list') => void | Promise<void>,
-  signal?: AbortSignal,
 ): Promise<WriteOutcome> {
-  const outcome = await scope.within(() => ({ id: 'demo-01', label: 'Copper seed' }), signal)
-  if (outcome !== 'confirmed') return outcome
+  const { courseId, signal } = request
+  const outcome = await queue.withinCourse(
+    courseId,
+    (active) => writeScope.within(() => ({ courseId, id: 'demo-01', label: 'Copper seed' }), active),
+    signal,
+  )
+  if (outcome !== 'confirmed') return outcome ?? 'not-written'
 
   try {
     await invalidate('exhibit-list')
@@ -153,6 +166,7 @@ function usePendingExhibits(controller: ExhibitWindowView): number {
 [proxy]: https://refactoring.guru/design-patterns/proxy
 [chain]: https://refactoring.guru/design-patterns/chain-of-responsibility
 [command]: https://refactoring.guru/design-patterns/command
+[interpreter]: https://www.cs.uah.edu/~rcoleman/CS307/DesignPatterns/DP19-Interpreter.html
 [iterator]: https://refactoring.guru/design-patterns/iterator
 [mediator]: https://refactoring.guru/design-patterns/mediator
 [memento]: https://refactoring.guru/design-patterns/memento
