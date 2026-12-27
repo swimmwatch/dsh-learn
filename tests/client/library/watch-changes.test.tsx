@@ -10,6 +10,11 @@ import type { WatchChangesRequest } from '../../../packages/learn/src/host/types
 type Options = Parameters<ClientContext['remote']['$stream']>[0]
 type Delivery = RemoteStream extends AsyncIterable<infer Item> ? Item : never
 
+/**
+ * Keep carrier openings, deliveries and logical stream failure under separate test control so
+ * recovery assertions do not depend on transport timers or conflate a generation with a stream.
+ * @returns A controlled subscription and observations of resume requests, acceptance and notices.
+ */
 function standIn() {
   let pending = Promise.withResolvers<IteratorResult<Delivery>>()
   let options: Options | undefined

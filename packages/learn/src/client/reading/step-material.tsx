@@ -108,6 +108,17 @@ function NextStep({
 
 type Ready = Extract<StepReadState, { kind: 'ready' }>
 
+/**
+ * All block-level source controls share one selection for the displayed material. The parent
+ * keys this body by edition so changing that edition clears the selection and its pending read.
+ * @param props - Displayed edition plus source capabilities of this panel copy.
+ * @param props.t - Supplies Markdown affordances, source labels, and attribution copy.
+ * @param props.view - The retained material edition, which may lag published navigation metadata.
+ * @param props.address - Course and step scope used to resolve sources and files.
+ * @param props.getSource - Source read capability, absent in copies that cannot initiate reads.
+ * @param props.sourceRecovery - Window actions for sources whose recorded context no longer exists.
+ * @returns Blocks and their shared source detail surface.
+ */
 function StepBody({
   t,
   view,

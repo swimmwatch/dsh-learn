@@ -28,6 +28,18 @@ type ReadyProps = Pick<
   page: Extract<Snapshot['result'], { kind: 'ready' }>['page']
 }
 
+/**
+ * An empty result is not proof of an empty library. Keep unreadable records visible even when
+ * a title search has no matches; only a confirmed unfiltered read establishes emptiness.
+ * @param props - Ready list presentation with its original request scope.
+ * @param props.t - Supplies distinct copy for search, view, and whole-library emptiness.
+ * @param props.effectiveQuery - The query actually sent for this view, not the input draft.
+ * @param props.libraryEmpty - Whether the window confirmed the whole library is empty.
+ * @param props.onClearSearch - Submit an empty query from the no-match state.
+ * @param props.children - Existing entries, including records that could not be read.
+ * @param props.page - Server result whose unreadable records are separate from the result count.
+ * @returns The entries, plus empty-state guidance when relevant to the request scope.
+ */
 function ReadyListState({
   t,
   effectiveQuery,
@@ -69,6 +81,16 @@ function ReadyListState({
   )
 }
 
+/**
+ * A list retry cannot restore the change stream. Offer it only after a list read failed, and
+ * keep the failed page number so the learner knows which read is being retried.
+ * @param props - Failed read or watch state in the original view.
+ * @param props.t - Supplies failure copy and the localized requested-page detail.
+ * @param props.result - Distinguishes a retryable list failure from a failed watch.
+ * @param props.readIntent - The page requested before the failure, if any.
+ * @param props.onRetry - Ask the window to repeat its failed list read.
+ * @returns A failure alert with only the recovery available for the current result.
+ */
 function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps) {
   const canRetry = result.kind === 'failed'
   const requestedPageDetail = (intent: Extract<Snapshot['readIntent'], { kind: 'page' }>) => (

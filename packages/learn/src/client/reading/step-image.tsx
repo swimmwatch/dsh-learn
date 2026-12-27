@@ -8,6 +8,15 @@ import { stepFileUrl } from './step-file-link.ts'
 type ImageBlock = Extract<ContentBlock, { kind: 'image' }>
 type ImageProps = { t: Translate; block: ImageBlock; courseId: string }
 
+/**
+ * Keep alternative text readable while the image is absent, pending, or failed. Once loaded,
+ * let the image supply that alternative without repeating it in the accessible caption.
+ * @param props - Issued file link and metadata that survive omission or load failure.
+ * @param props.t - Distinguishes omitted files from unavailable files and failed loads.
+ * @param props.block - Caption and alternative text retained even without a usable file.
+ * @param props.url - Course-scoped URL reused on retry; absent if no safe link is available.
+ * @returns A figure that preserves reading context independently of image loading.
+ */
 function ImageFigure({
   t,
   block,

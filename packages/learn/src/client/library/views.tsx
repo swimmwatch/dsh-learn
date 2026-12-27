@@ -56,6 +56,15 @@ interface ViewHeaderProps {
   onSearch: (search: string) => void
 }
 
+/**
+ * Keep edits local to this copy until submit. Reset the draft only when the window changes the
+ * last submitted query, so unrelated list updates do not erase what the learner is typing.
+ * @param props - Search state shared by the window and this copy's submission intent.
+ * @param props.t - Supplies the shared label for the form and input.
+ * @param props.search - The window's committed query, also changed by Clear Search.
+ * @param props.onSearch - Submit the draft to the window without navigating the page.
+ * @returns A search form whose field can temporarily differ from the committed query.
+ */
 function TitleSearch({ t, search, onSearch }: Pick<ViewHeaderProps, 't' | 'search' | 'onSearch'>) {
   const [field, setField] = useState({ submitted: search, draft: search })
   if (field.submitted !== search) setField({ submitted: search, draft: search })

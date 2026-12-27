@@ -92,6 +92,14 @@ function SavedCopy({
   )
 }
 
+/**
+ * A live URL is not the inspected copy. Warn before opening it and leave an unusable or non-web
+ * address non-interactive without losing the recorded inspection time or omission reason.
+ * @param props - Metadata for a source without a retained copy.
+ * @param props.t - Supplies the external-content warning and unavailable-address fallback.
+ * @param props.detail - Recorded inspection facts and an untrusted, possibly missing URL.
+ * @returns Recorded metadata and an optional link to the live original.
+ */
 function OriginalOnly({ t, detail }: { t: Translate; detail: SourceView }) {
   const { originalUrl, readAt, noCopyReason } = detail
   const warning = useId()
@@ -162,6 +170,17 @@ type DetailProps = {
   recovery: SourceRecovery
 }
 
+/**
+ * Retry a transient read in place. Recovery that leaves or refreshes the step closes the source
+ * selection first, cancelling its pending work before the window changes context.
+ * @param props - A source dialog selection and the actions available to its owning panel.
+ * @param props.t - Maps each read refusal to its own explanation and available action.
+ * @param props.detail - Current selection, including its local retry and cancellation controls.
+ * @param props.courseId - Course scope for any retained source files.
+ * @param props.courseTitle - Identifies the course in diagnostic guidance.
+ * @param props.recovery - Navigation and reread intents outside the dialog's own read lifecycle.
+ * @returns The current source read state without creating another navigation state.
+ */
 function SourceResult({
   t,
   detail,

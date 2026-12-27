@@ -125,6 +125,15 @@ function ProgramModule({
   )
 }
 
+/**
+ * A course with no prepared modules can still have planned rows. Keep those rows visible and
+ * show a diagnostic refusal beside only the lesson the learner tried to open.
+ * @param props - The accepted program and the window's lesson selection intent.
+ * @param props.t - Supplies preparation guidance and the diagnostic instruction.
+ * @param props.program - Course plan with preparation state and current diagnostic requirement.
+ * @param props.onLesson - Ask the window to check the target and report a diagnostic refusal.
+ * @returns The program's module list with guidance at the applicable scope.
+ */
 function ProgramModules({
   t,
   program,
