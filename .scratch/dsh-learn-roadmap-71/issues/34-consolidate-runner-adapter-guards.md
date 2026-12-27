@@ -4,7 +4,7 @@
 
 **Blocked by:** [09](09-type-docker-pull-diagnostics.md), [10](10-name-runner-call-arguments.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates PRAC-1, PRAC-2, PRAC-7, PRAC-8. Original Survey findings remain assigned as in the map.
 
@@ -35,3 +35,7 @@
 - [ ] Keep dedicated unskipped explicit-platform fallback/pipe assertions before merging duplicate overlong cases. Preserve real listener fallback, disposal, ownership and descriptor evidence.
 - [ ] Before replacing the weaker handoff cases demonstrate empty and overlength separately, exact rejection, destroyed input and observed zero binds at the existing owned seam, no Docker. Keep both if an equivalent observer cannot be used without expanding production scope. No platform/vendor check.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `b2d212324b828af9c42bf16ebf4a9ef901b204c0` (checked ticket `b2d212324b828af9c42bf16ebf4a9ef901b204c0` against exact Task parent `28a44dfc17d4996f70dd3a29f5035bdc59336782`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2243 passed + 3 existing skips; 118 offline. PRAC-1/2/7/8: 186 to 184 focused; exact alias and separate padded decoded/encoded refusals, explicit-platform address and real IPC/descriptor proof; empty/long handoff exact diagnostic, destroyed input and observed zero binds/Docker; typed pull and routing/replies untouched. Combined independent review is pending. No stand.
