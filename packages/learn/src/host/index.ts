@@ -324,13 +324,10 @@ const assembleStore =
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
         const readers = { plan: readPlanVersion, composition: readModuleComposition }
-        const courses = bindCourseSnapshots(
-          store,
-          report,
-          readers,
-          status.capturePendingIds,
-          readPending,
-        )
+        const courses = bindCourseSnapshots(store, report, readers, {
+          listPendingCourseIds: status.capturePendingIds,
+          readPendingCourseDeletion: readPending,
+        })
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
         const guarded = allowChanges(eligibility)

@@ -615,10 +615,12 @@ test('captures only classified course and profile metadata with a substitute dom
     store,
     () => {},
     authority,
-    () => pending,
-    (id) => {
-      if (id === courseId) throw new Error('Fixture unknown decision')
-      if (pending.has(id)) return { lastFailure: 'scope-unverified' }
+    {
+      listPendingCourseIds: () => pending,
+      readPendingCourseDeletion: (id) => {
+        if (id === courseId) throw new Error('Fixture unknown decision')
+        if (pending.has(id)) return { lastFailure: 'scope-unverified' }
+      },
     },
   )
   await expect(readCourseListSnapshot()).resolves.toStrictEqual({
