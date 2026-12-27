@@ -1,11 +1,16 @@
-import type { GetProgramRequest, ProgramView } from 'dsh-learn/types'
+import type { GetProgramRequest, GetSourceRequest, ProgramView, SourceRef } from 'dsh-learn/types'
 
 import {
   COURSE_READ_ERROR,
   readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
-import { GATEWAY_INTERNAL, type PossibleCarrierFailure, type ProgramRemote } from '../host-types.ts'
+import {
+  GATEWAY_INTERNAL,
+  type PossibleCarrierFailure,
+  type ProgramRemote,
+  type SourceRemote,
+} from '../host-types.ts'
 
 export type ProgramLoadResult =
   | { readonly kind: 'ready'; readonly program: ProgramView }
@@ -42,5 +47,43 @@ export async function loadProgram(
     }
   } catch {
     return { kind: 'failed' }
+  }
+}
+
+/**
+ * @param ref - Exact material, processing result and locator pin from the wire.
+ * @returns A stable identity independent of property order in a decoded object.
+ */
+function sourcePin(ref: SourceRef) {
+  const { materialId, materialVersion, resultNumber, locator, fragmentKind } = ref
+  return JSON.stringify([
+    materialId,
+    materialVersion,
+    resultNumber,
+    locator.kind,
+    locator.label,
+    locator.start,
+    locator.end,
+    fragmentKind,
+  ])
+}
+
+/**
+ * @param remote - Scoped generated source call.
+ * @param request - Shown step address and selected complete pin.
+ * @param signal - Selection lifetime.
+ * @returns Only an exact source response, never diagnostics or a substitute pin.
+ */
+export async function loadSource(
+  remote: SourceRemote['getSource'],
+  request: GetSourceRequest,
+  signal: AbortSignal,
+) {
+  try {
+    const reply = await remote(request, signal)
+    if (!reply.ok) return null
+    return sourcePin(reply.value.ref) === sourcePin(request.ref) ? reply.value : null
+  } catch {
+    return null
   }
 }

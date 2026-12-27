@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
-import type { LocaleService, Translate } from './host-types.ts'
+import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import type { CourseSummary } from './library/about-content.tsx'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
@@ -80,9 +80,15 @@ function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: 
  * @param locale - Client locale service.
  * @param t - translator of the DSH Learn namespace.
  * @param library - Shared window controller.
+ * @param getSource - Scoped Remote read for a locally opened step reference.
  * @returns the React component Better Sidebar renders.
  */
-export function createPanel(locale: LocaleService, t: Translate, library: LibraryWindow) {
+export function createPanel(
+  locale: LocaleService,
+  t: Translate,
+  library: LibraryWindow,
+  getSource?: SourceRemote['getSource'],
+) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
   return function Panel({ visible }: { visible: boolean }) {
@@ -201,6 +207,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
               <StepMaterial
                 t={t}
                 step={step}
+                getSource={visible ? getSource : undefined}
                 removedFromProgram={
                   target.removed === true && target.stepId === step?.address.stepId
                 }

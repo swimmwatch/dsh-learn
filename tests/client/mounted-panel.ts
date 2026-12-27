@@ -5,6 +5,7 @@ import type {
   LibraryRemote,
   ListReply,
   ProgramReply,
+  SourceRemote,
   StepRemote,
 } from '../../packages/learn/src/client/host-types.ts'
 import type { apply } from '../../packages/learn/src/client/index.ts'
@@ -29,6 +30,7 @@ type MountOptions = {
   readCourse?: ReadCourse
   program?: ProgramRead | null
   step?: StepRemote['getStep']
+  source?: SourceRemote['getSource']
 }
 
 export type ProgramRead = (
@@ -41,6 +43,7 @@ function standInRemote(
   readCourse: ReadCourse,
   program: ProgramRead | null,
   step: StepRemote['getStep'] | undefined,
+  source: MountOptions['source'],
 ) {
   const calls: string[] = []
   const descriptors: string[] = []
@@ -109,6 +112,7 @@ function standInRemote(
             return step(request, signal)
           },
         }),
+    ...(source === undefined ? {} : { getSource: source }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -184,6 +188,7 @@ export const noRecentItems: ListReply = {
  * @param options.readCourse - Optional substitute for the addressed course read.
  * @param options.program - Program reply at the same Remote seam, or null when the destination is absent.
  * @param options.step - Optional published step read at the same Remote seam.
+ * @param options.source - Optional pinned source read at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -197,9 +202,10 @@ export async function mountPlugin(
       throw new Error('Unexpected program read')
     },
     step,
+    source,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program, step)
+  const standIn = standInRemote(list, readCourse, program, step, source)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []

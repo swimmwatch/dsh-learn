@@ -14,14 +14,18 @@ import {
   useRef,
 } from 'react'
 
-import type { Translate } from '../host-types.ts'
+import type { SourceRemote, Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from '../library/index.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
+import { StepImage } from './step-image.tsx'
 import type { StepReadState } from './step-read.ts'
+import { StepSourceDetail, StepSources } from './step-source.tsx'
+import { useStepSource } from './use-step-source.ts'
 
 type Props = {
   t: Translate
   step: StepReadState | null
+  getSource: SourceRemote['getSource'] | undefined
   removedFromProgram: boolean
   courseTitle: string
   loading: ReactNode
@@ -92,7 +96,15 @@ function NextStep({
   )
 }
 
-function StepBody({ t, blocks }: { t: Translate; blocks: StepView['blocks'] }) {
+type Ready = Extract<StepReadState, { kind: 'ready' }>
+
+function StepBody({
+  t,
+  blocks,
+  address,
+  getSource,
+}: Pick<Props, 't' | 'getSource'> & { blocks: StepView['blocks']; address: Ready['address'] }) {
+  const source = useStepSource(getSource, address)
   const copyLabel = t('lessonCopyCode')
   const copiedLabel = t('lessonCopiedCode')
   const footnotes = t('lessonFootnotes')
@@ -102,18 +114,20 @@ function StepBody({ t, blocks }: { t: Translate; blocks: StepView['blocks'] }) {
   )
   return (
     <div className="dsh-learn-step-blocks">
-      {blocks.map((block) => {
-        // Structured images are owned by the separate source and image ticket.
-        if (block.kind !== 'text') return null
-        return (
-          <div key={block.blockId}>
+      {blocks.map((block) => (
+        <div key={block.blockId}>
+          {block.kind === 'text' ? (
             <SafeMarkdown text={block.markdown} labels={labels} />
-            {block.modelSupplement && (
-              <p className="dsh-learn-step-credit">{t('lessonModelSupplement')}</p>
-            )}
-          </div>
-        )
-      })}
+          ) : (
+            <StepImage t={t} block={block} courseId={address.courseId} />
+          )}
+          {block.modelSupplement && (
+            <p className="dsh-learn-step-credit">{t('lessonModelSupplement')}</p>
+          )}
+          <StepSources t={t} chips={block.sources} open={source.open} />
+        </div>
+      ))}
+      <StepSourceDetail t={t} detail={source.detail} courseId={address.courseId} />
     </div>
   )
 }
@@ -121,14 +135,24 @@ function StepBody({ t, blocks }: { t: Translate; blocks: StepView['blocks'] }) {
 function ReadyStep({
   t,
   step,
+  getSource,
   removedFromProgram,
   onNext,
   onReplace,
   onFocusHeading,
-}: Pick<Props, 't' | 'removedFromProgram' | 'onNext' | 'onReplace' | 'onFocusHeading'> & {
-  step: Extract<StepReadState, { kind: 'ready' }>
+}: Pick<
+  Props,
+  't' | 'getSource' | 'removedFromProgram' | 'onNext' | 'onReplace' | 'onFocusHeading'
+> & {
+  step: Ready
 }) {
-  const { view, publishedNavigation, notice } = step
+  const { address, view, publishedNavigation, notice } = step
+  const edition = JSON.stringify([
+    address.courseId,
+    address.stepId,
+    view.stepVersion,
+    view.presentationRevision,
+  ])
   const { next } = publishedNavigation ?? view
   const removed = removedFromProgram || notice === 'removed'
   const current = !removed && view.isCurrentVersion
@@ -162,7 +186,7 @@ function ReadyStep({
           </Button>
         </div>
       )}
-      <StepBody t={t} blocks={view.blocks} />
+      <StepBody key={edition} t={t} blocks={view.blocks} address={address} getSource={getSource} />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
       {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
     </div>
@@ -177,6 +201,7 @@ export function StepMaterial(props: Props) {
   const {
     t,
     step,
+    getSource,
     courseTitle,
     loading,
     onRetry,
@@ -192,6 +217,7 @@ export function StepMaterial(props: Props) {
       <ReadyStep
         t={t}
         step={step}
+        getSource={getSource}
         removedFromProgram={removedFromProgram}
         onNext={onNext}
         onReplace={onReplace}

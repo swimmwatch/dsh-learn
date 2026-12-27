@@ -79,6 +79,36 @@ export const lessonStyles = `
   word-break: normal;
   overflow-wrap: normal;
 }
+.dsh-learn-step-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.dsh-learn-step-sources li { min-inline-size: 0; }
+.dsh-learn-step-image {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--dsw-radius-sm);
+  max-inline-size: 70ch;
+  overflow-wrap: anywhere;
+}
+.dsh-learn-step-image img:not([hidden]) {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.dsh-learn-step-image figcaption { color: var(--dsw-alias-label-secondary); font-size: 14px; }
+.dsh-learn-step-image p { margin: 8px 0 0; }
+.dsh-learn-step-image:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dsh-learn-source-dialog[role="dialog"] { max-block-size: 100%; }
+.dsh-learn-source-content { overflow: auto; overflow-wrap: anywhere; }
+.dsh-learn-source-content a { color: var(--dsw-alias-state-business-primary); }
+.dsh-learn-source-content a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dsh-learn-source-excerpt { white-space: pre-wrap; }
 .dsh-learn-step-credit, .dsh-learn-step-theory, .dsh-learn-step-skip {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
