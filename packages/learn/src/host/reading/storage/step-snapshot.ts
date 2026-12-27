@@ -185,11 +185,18 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
   return undefined
 }
 
-function proveSource(
-  publication: Publication,
-  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content'>,
-  matches: MatchSource,
-) {
+type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
+
+function readCandidate(snapshot: ContentReader, courseId: string, pair: Pair) {
+  try {
+    return snapshot.content(courseId, pair)
+  } catch (error) {
+    if (error instanceof StepUnavailable) return error
+    throw error
+  }
+}
+
+function proveSource(publication: Publication, snapshot: ContentReader, matches: MatchSource) {
   const { courseId, changeNumber } = publication.course
   const visited = new Set<string>()
   let firstFailure: StepUnavailable | undefined
@@ -201,12 +208,9 @@ function proveSource(
     const { stepId, stepVersion, presentationRevision } = candidate
     const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
     if (visited.has(key)) continue
-    let content: Content
-    try {
-      content = snapshot.content(courseId, candidate)
-    } catch (error) {
-      if (!(error instanceof StepUnavailable)) throw error
-      firstFailure ??= error
+    const content = readCandidate(snapshot, courseId, candidate)
+    if (content instanceof StepUnavailable) {
+      firstFailure ??= content
       continue
     }
     visited.add(key)

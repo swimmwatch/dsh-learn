@@ -76,7 +76,7 @@ export function bindCourseChanges(store: Store, report: Report) {
  * @param store The open Learn domain.
  * @param courseId The owning course.
  * @param changeNumber The deciding course's committed upper bound.
- * @yields Committed changes newest first, classified only as consumed.
+ * @yields {object} Committed changes newest first, classified only as consumed.
  */
 export function* readPublishedChanges(store: Store, courseId: string, changeNumber: number) {
   const table = courseChangesTable
