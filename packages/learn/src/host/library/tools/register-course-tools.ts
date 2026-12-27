@@ -9,6 +9,7 @@ import {
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
+import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import {
   type CourseDiscardAnswer,
   CourseOperationFailure,
@@ -81,7 +82,7 @@ function courseFailure(error: unknown): CourseToolError | undefined {
   if (error instanceof CourseToolError) return error
   if (error instanceof CourseOperationFailure) return new CourseToolError(error.outcome)
   const validation = remoteErrorOf(error)
-  return validation?.code === 'dsh-learn/invalid-input'
+  return validation?.code === LEARN_INVALID_INPUT_CODE
     ? new CourseToolError({ kind: 'invalid-input', issues: validation.details.issues })
     : undefined
 }

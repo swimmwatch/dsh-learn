@@ -2,7 +2,7 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { courseSearch } from '../../../shared/course-search.ts'
-import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
+import { exceedsCharacterLimit, LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
@@ -231,7 +231,7 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
     execute<R>(input: unknown, dispatch: (request: T) => R): R {
       const parsed = schema.safeParse(input, { reportInput: true })
       if (!parsed.success) {
-        throw new RemoteError('dsh-learn/invalid-input', 'Correct the course tool request.', {
+        throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the course tool request.', {
           issues: parsed.error.issues.flatMap(validationIssues),
         })
       }
