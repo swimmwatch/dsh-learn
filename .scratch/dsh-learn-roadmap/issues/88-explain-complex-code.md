@@ -6,7 +6,7 @@
 
 **Issue:** #151
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); authored-code linting and behaviour-preserving readability changes, not the milestone-wide refactoring route.
 
@@ -68,3 +68,10 @@ Use the existing lint configuration tests for authored public/internal examples,
 ## Out of Scope
 
 Feature or contract changes, mandatory boilerplate on trivial code, a new parser or parallel lint pipeline, vendor tests, test-suite cost or memory profiling, changes to the general concurrency limit, and edits to Tasks 64 or 71 or their stand allocations.
+
+## Comments
+
+- 2026-12-27 — Claimed on `task-dsh-learn-roadmap-88` from `origin/main` at `bb0b42191fd10191d8ac6c5db49563fc12194e18` (merged PR #150). Tasks 64 and 71 are resolved on `main`; issues #100 and #115 are closed. Issue #151 was fifth in the native queue at verification.
+- 2026-12-27 — Pre-claim count: 3 ordinary runs of the normal limit of 5; neither tooling run was active. Tasks 87 and 88 each have their own owner-authorized overflow slot if needed; the normal limit is unchanged. For Task 88 automatic merge is authorized only after the required gates pass.
+- 2026-12-27 — Workflow model selection: `openai-codex/gpt-6.2-sol` high for ordinary and implementer work, xhigh for complex and reviewer work; `openai-codex/gpt-6.1-terra` medium for research; `openai-codex/gpt-6-luna` low for simple work. Claim effort not reported; no subagents requested in this step. Future child calls must set provider, model and reasoning effort explicitly and be awaited within the turn.
+- 2026-12-27 — No product stand or live model is needed or reserved. Before editing shared ESLint configuration, lint fixtures or guidance, coordinate with Task 87 without changing its scope; serialize merges and retain both Tasks' rules and checks on fresh `main`.
