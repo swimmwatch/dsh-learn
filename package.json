@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "prepare:rpc-protocol": "node scripts/prepare-rpc-protocol.ts",
     "build": "node scripts/build.ts",
+    "measure": "node scripts/measure.ts",
     "test": "vitest run --project node --project client --coverage",
     "test:stand": "vitest run --project stand",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run build && pnpm run test && pnpm run test:stand",
