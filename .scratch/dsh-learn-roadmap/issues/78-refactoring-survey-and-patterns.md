@@ -6,7 +6,7 @@
 
 **Issue:** #130
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); workflow documentation and optional focused coverage tooling, not the milestone-wide refactoring route.
 
@@ -104,3 +104,4 @@ Repository line ranges refer to `4f9775846576dd33c037df27eca0cc4cba599004`.
 - 2026-12-27 — After Dot read the published group 1 result at `8db77c647d4a67afb6272c422673e9c515a407d8`, [group 2](../../dsh-learn-roadmap-78/map.md#groups-and-coverage) resolved ticket 03. The existing pinned survey procedure and record are ready for the bounded exercise. Local checks passed and the same reviewers closed all findings. No live survey or choice of refactoring tickets; group 3 has not started.
 - 2026-12-27 — After Dot read the group 2 result at `ba2e118c53f01b997181eaf7c40052d722510783`, [group 3](../../dsh-learn-roadmap-78/map.md#groups-and-coverage) resolved ticket 04. The [bounded synthetic exercise](../../../docs/agents/refactoring-survey-example.md) uses the existing record and documents why no helper was needed. Same-reviewer checks closed the group findings. No product, actual milestone survey or ticket selection.
 - 2026-12-27 — All four tickets are resolved. [Final review](../../dsh-learn-roadmap-78/map.md#final-review) used current `origin/main`; both minor findings were corrected and closed by the same reviewers. Local repository checks passed, including the rerun after temporary-path errors. The Task remains `claimed`; no pull request was opened in this step.
+- 2026-12-27 — [PR #133](https://github.com/swimmwatch/dsh-learn/pull/133), base `5813485f219c7c5422ede58f4208e3ae35d065a3`, reviewed changes `5ea69d82f2ddd60e19453c612cb944baba8962c3`. The checklist and catalog support reasoned pattern choices; the pinned survey requires independent evidence before Choose. The bounded exercise demonstrated the complete record, six separate coverage failures and selective resumption without a helper. Final Standards (A–C) and Spec review have no open findings. Before the PR, Linux frozen install, `pnpm run check`, `pnpm run check:package`, full commit-message lint and `git diff --check` exited 0: 1,515 tests passed, 3 skipped and 47 offline tests passed. GitHub CI is off; macOS and Windows: not run. No learner-visible change, product check, live survey or lasting-stand update: only documentation, tracker records and the narrow checklist-file allowlist changed.
