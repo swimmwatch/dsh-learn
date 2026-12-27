@@ -154,6 +154,7 @@ async function checkContrast(
       const fill = getComputedStyle(fillNode).backgroundColor
 
       return [
+        text('course title action', sample('.dsh-learn-course-title-action')),
         contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
         contrast('search border against outer surface', border, fieldSurround),
         contrast('search border against field', border, fieldInside),
@@ -236,6 +237,7 @@ async function checkAxe(panel: Locator) {
         ['.dsh-learn-search', 'search form'],
         ['.dsh-learn-view-header', 'view header'],
         ['.dsh-learn-pager', 'pagination'],
+        ['.dsh-learn-course-title-action', 'course title action'],
         ['[data-dsh-learn-list]', 'course list'],
       ] as const
       function summarize(findings: readonly Result[]) {

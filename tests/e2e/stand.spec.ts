@@ -2,7 +2,7 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Page, test, type TestInfo } from '@playwright/test'
+import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
@@ -149,8 +149,8 @@ test.afterEach(({ page }, info) => {
   expect(pageErrors, 'Uncaught page errors').toEqual([])
 })
 
-async function clickIfVisible(page: Page, name: string): Promise<void> {
-  const button = page.getByRole('button', { name, exact: true })
+async function clickIfVisible(scope: Page | Locator, name: string): Promise<void> {
+  const button = scope.getByRole('button', { name, exact: true })
   const shown = await button.waitFor({ timeout: 2500 }).then(
     () => true,
     () => false,
@@ -194,6 +194,20 @@ async function openLibrary(page: Page) {
 }
 
 type LearnRead = 'listCourses' | 'getCourse' | 'getProgram'
+
+function observeLearnActivity(page: Page) {
+  const activity = { programReads: 0, unexpectedOperations: 0 }
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
+    if (isLearnRead(request.url(), request.method(), 'getProgram')) activity.programReads++
+    const operation = pathname.split('/').at(-1) ?? ''
+    if (!['listCourses', 'getCourse', 'getProgram', 'watchChanges'].includes(operation)) {
+      activity.unexpectedOperations++
+    }
+  })
+  return activity
+}
 
 function isLearnRead(url: string, method: string, operation: LearnRead) {
   if (method !== 'POST') return false
@@ -279,11 +293,15 @@ async function openAboutWindow(page: Page) {
 
 async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   const peer = await openAboutWindow(page)
+  const activity = observeLearnActivity(peer)
   const watch = new AbortController()
   try {
     await openLibrary(peer)
+    // The new window can show a native startup dialog over the already-open Learn tab.
+    await clickIfVisible(peer.getByRole('dialog'), 'Close')
     const panel = peer.locator(`${panelSelector}:visible`)
-    await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+    const allCourses = panel.getByRole('button', { name: 'All Courses', exact: true })
+    await allCourses.click()
     const search = panel.getByRole('textbox', { name: 'Search by course title' })
     await search.fill('ЧТЕНИЕ')
     await search.press('Enter')
@@ -293,6 +311,7 @@ async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
     expect(sampleChangeNumber(initial)).toBe(1)
     const about = panel.getByRole('region', { name: 'About the Course', exact: true })
     await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+    await expect(about.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0)
     for (const windowPage of [page, peer]) {
       await expect.poll(() => windowPage.evaluate(() => document.visibilityState)).toBe('visible')
     }
@@ -318,6 +337,25 @@ async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
     await expect(title).toBeFocused()
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(panel.getByText('Courses: 1')).toBeVisible()
+
+    const aboutEntry = panel.getByRole('button', {
+      name: `About the Course: ${sampleCourseTitle}`,
+      exact: true,
+    })
+    for (const name of ['Course Content', 'Detailed Program']) {
+      await test.step(`Open the same course program using ${name}`, async () => {
+        await aboutEntry.press('Enter')
+        await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+        const action = about.getByRole('button', { name, exact: true })
+        const destination = await observeDuring(peer, 'getProgram', () => action.press('Enter'))
+        expect(sampleProgramFacts(destination)).toEqual(sampleProgramFacts(program))
+        await expect(panel.getByRole('heading', { name: 'Course program' })).toBeFocused()
+        await panel.getByRole('button', { name: 'My Learning', exact: true }).click()
+        await allCourses.click()
+        await expect(search).toHaveValue('ЧТЕНИЕ')
+      })
+    }
+    expect(activity.unexpectedOperations).toBe(0)
   } finally {
     watch.abort()
     await peer.close()
@@ -441,20 +479,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   })
 
   const { lesson, marker, menu, outline, currentLesson } = sampleReading(panel)
-  let programReads = 0
-  let unexpectedOperations = 0
-  page.on('request', (request) => {
-    const { pathname } = new URL(request.url())
-    if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
-    if (isLearnRead(request.url(), request.method(), 'getProgram')) programReads++
-    if (
-      !['listCourses', 'getCourse', 'getProgram', 'watchChanges'].includes(
-        pathname.split('/').at(-1) ?? '',
-      )
-    ) {
-      unexpectedOperations++
-    }
-  })
+  const activity = observeLearnActivity(page)
   await test.step('Take a later prepared lesson and select its marker without credit or a write', async () => {
     await course.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
     const content = panel.getByRole('button', { name: 'Content', exact: true })
@@ -469,7 +494,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect(currentLesson).toHaveAttribute('aria-current', 'page')
     await expect.poll(currentChat).toBe('original')
     expect(listReads).toBe(0)
-    expect(unexpectedOperations).toBe(0)
+    expect(activity.unexpectedOperations).toBe(0)
   })
 
   // Failure changes client/index.ts or client/library/window.ts: context switches cannot replace a step.
@@ -486,7 +511,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await openLibrary(page)
     await expect(heading).toBeVisible()
     await expect(marker).toHaveAttribute('aria-current', 'step')
-    expect(programReads).toBe(1)
+    expect(activity.programReads).toBe(1)
     expect(listReads).toBe(0)
     if (!(await outline.isVisible())) await menu.press('Enter')
   })
@@ -497,7 +522,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect(currentLesson).toHaveAttribute('aria-current', 'page')
     if (!(await marker.isVisible())) await menu.press('Enter')
     await expect(marker).toHaveAttribute('aria-current', 'step')
-    expect(unexpectedOperations).toBe(0)
+    expect(activity.unexpectedOperations).toBe(0)
     await select('My Learning')
     await select('All Courses')
     await expect(list).toBeAttached()

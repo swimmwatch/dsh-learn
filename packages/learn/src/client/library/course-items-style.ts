@@ -69,7 +69,7 @@ export const courseItemStyles = `
   max-inline-size: 100%;
   padding-inline: 0;
   font: inherit;
-  color: var(--dsw-alias-link);
+  color: var(--dsw-alias-label-primary);
   white-space: normal;
   text-align: start;
   overflow-wrap: anywhere;
