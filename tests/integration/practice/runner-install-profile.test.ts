@@ -1,8 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { mkdtempDisposable } from 'node:fs/promises'
+import { type IncomingMessage, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
+import { text } from 'node:stream/consumers'
 
 import { expect, test, vi } from 'vitest'
 
@@ -39,6 +41,20 @@ async function connect(home: string, docker: Parameters<typeof startProfileRunne
   return Object.assign(server, { args: [socketPath, token] as const })
 }
 
+async function getRawChange(socketPath: string, token: string, changeId: string) {
+  const options = {
+    socketPath,
+    method: 'GET',
+    path: `/v1/changes/${changeId}?waitMs=1000`,
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(2_000),
+  }
+  const response = await new Promise<IncomingMessage>((resolve, reject) => {
+    request(options, resolve).on('error', reject).end()
+  })
+  return { status: response.statusCode, body: await text(response) }
+}
+
 const disconnected =
   'failed to connect to the docker API at unix:///private/docker.sock; ' +
   'check if the path is correct and if the daemon is running: dial unix /private/docker.sock: ' +
@@ -46,6 +62,10 @@ const disconnected =
 const missingPin = `failed to resolve reference "docker.io/${image}": docker.io/${image}: not found`
 const outOfSpace = `failed to copy: write /private/content/ingest/${'0'.repeat(64)}/data: no space left on device`
 const genericFailure = 'Runner operation failed'
+const stdoutMarker = 'fixture-stdout-marker'
+const stderrMarker = 'fixture-stderr-marker'
+const OK = 200
+const ACCEPTED = 202
 const CONFLICT = 409
 
 test.each([
@@ -67,14 +87,14 @@ test.each([
   ['1,023 stderr bytes', disconnected.padEnd(1022), 'docker-unavailable'],
   ['1,024 stderr bytes', disconnected.padEnd(1023), genericFailure],
   ['truncated diagnostic', disconnected.padEnd(2048), genericFailure],
-  ['unknown diagnostic', 'unreachable /private/file fake-token', genericFailure],
+  ['unknown diagnostic', `unreachable /private/file ${stderrMarker}`, genericFailure],
   ['signalled close', disconnected, genericFailure, null],
   ['negative exit status', disconnected, genericFailure, -2],
   ['unexpected positive exit status', disconnected, genericFailure, 2],
   ['process error', disconnected, genericFailure, 1, true],
   ['zero close after process error', disconnected, genericFailure, 0, true],
 ])(
-  'preserves late download result (%s)',
+  'returns only a safe late download result over IPC (%s)',
   async (_, diagnostic, reason, code = 1, error = false) => {
     await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
     const child = childProcess()
@@ -99,18 +119,26 @@ test.each([
       controlRuns: [],
     }
     expect(await client.putChange(...runner.args, id, install)).toEqual({
-      status: 202,
+      status: ACCEPTED,
       body: running,
     })
-    child.stdout.end(`${missingPin}\n`)
+    child.stdout.end(`${missingPin}\n${stdoutMarker}\n`)
     child.stderr.write(Buffer.from(diagnostic.slice(0, 40)))
     if (error) child.emit('error', new Error('Unconfirmed process exit'))
     child.stderr.end(Buffer.from(`${diagnostic.slice(40)}\n`))
-    expect(await client.getChange(...runner.args, id)).toEqual({ status: 200, body: running })
+    expect(await client.getChange(...runner.args, id)).toEqual({ status: OK, body: running })
     child.emit('close', code)
+    const failed = { ...running, state: 'failed', step: null, reason }
+    const raw = await getRawChange(...runner.args, id)
+    expect(raw.status).toBe(OK)
+    expect(raw.body).not.toContain(stdoutMarker)
+    expect(raw.body).not.toContain(stderrMarker)
+    expect(raw.body).not.toContain(runner.args[1])
+    const rawRecord: unknown = JSON.parse(raw.body)
+    expect(rawRecord).toStrictEqual(failed)
     expect(await client.getChange(...runner.args, id, 1000)).toEqual({
-      status: 200,
-      body: { ...running, state: 'failed', step: null, reason },
+      status: OK,
+      body: failed,
     })
     expect(commands.map(([command]) => command)).toEqual(['info'])
     expect(launches).toEqual([['image', 'pull', '--platform=linux/amd64', image]])

@@ -34,7 +34,11 @@ async function changeCall(call: ChangeCall) {
     const waitMs = method === 'GET' ? call.waitMs : 0
     const signal = AbortSignal.timeout(changeDeadlineMs(waitMs))
     const suffix =
-      method === 'POST' ? '/stop' : method === 'GET' ? `?waitMs=${encodeURIComponent(waitMs)}` : ''
+      method === 'POST'
+        ? CHANGE.stopSuffix
+        : method === 'GET'
+          ? `?${CHANGE.waitQueryKey}=${encodeURIComponent(waitMs)}`
+          : ''
     const path = `${CHANGE.path}/${encodeURIComponent(changeId)}${suffix}`
     const data = method === 'PUT' ? call.data : undefined
     const reply = await exchangeRunnerJson(socketPath, token, { path, method, signal }, data)
