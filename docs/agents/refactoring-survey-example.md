@@ -4,7 +4,7 @@ This bounded exercise uses the milestone [Survey, Choose, Record and Resume](ref
 
 ## Reproduce the inputs
 
-Run this block in Bash with no Git environment overrides. It creates a new disposable repository and works only in that directory. The snippets are synthetic; do not build or run them. The fixture and line citations can also be inspected directly below: in each heredoc, the first content line is line 1.
+Run this block in Bash with no Git environment overrides. It creates a new disposable repository and works only in that directory. The survey replay only reads the synthetic snippets; no build or test execution is required. The fixture and line citations can also be inspected directly below: in each heredoc, the first content line is line 1.
 
 ```bash
 set -eu
@@ -24,11 +24,12 @@ cat >client/preview.ts <<'EOF'
 export const preview = (points: number) => points >= 0
 EOF
 cat >experiments/README.md <<'EOF'
-Reference manifest: scan.ts is an authored prototype; tooling/scan.json is its sample input.
+Reference manifest: scan.ts is an authored prototype; tooling/scan.json sets the count limit and supplies sample labels.
 scan.generated.txt is only the captured count for that input; no code or test reads it.
 EOF
 cat >experiments/scan.ts <<'EOF'
-export const scan = (labels: string[]) => labels.map(label => label).length
+export const scan = (labels: string[], maxLabels: number) =>
+  Math.min(labels.map(label => label).length, maxLabels)
 EOF
 printf '2\n' >experiments/scan.generated.txt
 cat >host/quote.ts <<'EOF'
@@ -43,16 +44,19 @@ export const minimum = 0
 export const allows = (points: number) => points >= minimum
 EOF
 cat >tooling/scan.json <<'EOF'
-{"labels":["oak","ash"]}
+{"labels":["oak","ash","elm"],"maxLabels":2}
 EOF
 cat >tooling/scan.test.ts <<'EOF'
 import { scan } from '../experiments/scan.ts'
 import fixture from './scan.json' with { type: 'json' }
-if (scan(fixture.labels) !== 2) throw new Error('Expected two labels')
+if (scan(fixture.labels, fixture.maxLabels) !== 2) throw new Error('Expected capped count of two')
 EOF
 commit_fixture 'Previous source'
 S0=$(git rev-parse --verify 'HEAD^{commit}')
-printf 'export const scan = (labels: string[]) => labels.length\n' >experiments/scan.ts
+cat >experiments/scan.ts <<'EOF'
+export const scan = (labels: string[], maxLabels: number) =>
+  Math.min(labels.length, maxLabels)
+EOF
 commit_fixture 'Survey source'
 S1=$(git rev-parse --verify 'HEAD^{commit}')
 printf 'export const minimum = 0\nexport const allows = (points: number) => points > minimum\n' >shared/threshold.ts
@@ -106,7 +110,7 @@ tooling/scan.json            Tooling
 tooling/scan.test.ts         Tooling
 ```
 
-The excluded paths are `experiments/README.md` (reference only) and `experiments/scan.generated.txt` (capture only); unresolved is empty. The only `S0` to `S1` source change is `experiments/scan.ts`; in particular `host/report.ts` is still included. Expect every item answer and cross-area comparison to have support; the duplicate eligibility implementations are findings, not coverage gaps.
+The excluded paths are `experiments/README.md` (reference only) and `experiments/scan.generated.txt` (capture only); unresolved is empty. The only `S0` to `S1` source change is `experiments/scan.ts`; in particular `host/report.ts` is still included. At both pins, the three sample labels and the `maxLabels` setting of 2 should produce the count `2`; without the cap the count would be `3`. Expect every item answer and cross-area comparison to have support; the duplicate eligibility implementations are findings, not coverage gaps.
 
 | Variant applied to a fresh copy | Expected diagnostic or reassignment | Expected coverage state |
 | --- | --- | --- |
@@ -129,11 +133,11 @@ All locations below refer to source `S1` or checklist `C1` unless noted. The `S0
 
 | Pin | Commit ID | Checklist blob ID |
 | --- | --- | --- |
-| `S0` previous | `aa27ece4a6492478bf5ad6a0c590e807378a3c84` | — |
-| `S1` source | `3a54819640e32c1119136d4cc87d5390d580dde7` | — |
-| `S2` shared-boundary variant | `673b3678f4fb55ed52ba3c98d0f24cb2629c9e45` | — |
-| `C1` checklist | `bdf02b5f71d11b9516bdc587deef673106343772` | `accd4ffeaf2c9b7dea4eb8ce77840ccdf027a83c` |
-| `C2` checklist variant | `27914b140645b55cf5bb64ce82a141e617a32c6f` | `7166d343fb0660fa3e05d320025a564f9624eb39` |
+| `S0` previous | `fa5e6ece74272ec1fd3845cc673b31a00bce8c44` | — |
+| `S1` source | `6a7dfe2a785ed4827cbe20dbd551455dfd67fdf2` | — |
+| `S2` shared-boundary variant | `d0a2c441dcff57fa6cc3a6389dfdbd34114f8ed0` | — |
+| `C1` checklist | `2c3dfe4ec0310450aec735056adfd813793cb0c8` | `accd4ffeaf2c9b7dea4eb8ce77840ccdf027a83c` |
+| `C2` checklist variant | `9a7032198b5ca2634b31d8bacfc6345b915ce4c8` | `7166d343fb0660fa3e05d320025a564f9624eb39` |
 
 ### Inventory and assignments
 
@@ -148,7 +152,7 @@ The tree has nine exact paths, with seven included, two justified exclusions and
 | `host/quote.ts` | Included; Host, authored quote |
 | `host/report.ts` | Included; Host, untouched authored report |
 | `shared/threshold.ts` | Included; Shared, authored eligibility policy |
-| `tooling/scan.json` | Included; Tooling, authored configuration and test input |
+| `tooling/scan.json` | Included; Tooling, authored `maxLabels` setting and sample test data |
 | `tooling/scan.test.ts` | Included; Tooling, authored test |
 
 | Primary shard | Owner (fixture role) | Exact paths |
@@ -170,9 +174,9 @@ All included paths were read in full. Short names refer to exact pinned file/lin
 | **Q** | `host/quote.ts:1–2` | Shared import and accepted-result field; delegates without duplicating eligibility |
 | **R** | `host/report.ts:1` | Public accepted-result field computes the rule inline; path unchanged since `S0` |
 | **B** | `shared/threshold.ts:1–2` | Named minimum and central equality-accepting predicate |
-| **X** | `experiments/scan.ts:1` | Pure label count, no product rules or I/O |
-| **I** | `tooling/scan.json:1` | Two fixed labels, not a minimum or a captured result |
-| **T** | `tooling/scan.test.ts:1–3` | Prototype interface, sample input import, independent literal count `2`; no runtime integration |
+| **X** | `experiments/scan.ts:1–2` | Pure label count capped by the `maxLabels` argument; no product rules or I/O |
+| **I** | `tooling/scan.json:1` | Three sample labels and an authored `maxLabels: 2` setting; neither a product threshold nor a captured result |
+| **T** | `tooling/scan.test.ts:1–3` | Passes the sample labels and the configured cap to the prototype; asserts the independent literal result `2`; no runtime integration |
 
 ### Item answers
 
@@ -181,12 +185,12 @@ Item numbers are the literals in `C1:docs/agents/refactoring-checklist.md:1–8`
 | Item | Client | Host | Shared | Tooling |
 | --- | --- | --- | --- | --- |
 | 6 | `F-C` — P computes the rule already in B:2 | `F-H` — Q delegates; R repeats B:2 | `clean` — B:2 decides eligibility for Q; external copies are elsewhere | `n/a` — X/I/T concern label count only |
-| 7 | `F-C` — P embeds B:1's minimum | `F-H` — Q uses B through `allows`; R embeds B:1's minimum | `clean` — B:1 is the named policy minimum; B:2 refers to it | `n/a` — I supplies labels, T's `2` is an expected count, not a threshold |
+| 7 | `F-C` — P embeds B:1's minimum | `F-H` — Q uses B through `allows`; R embeds B:1's minimum | `clean` — B:1 is the named policy minimum; B:2 refers to it | `n/a` — I's `maxLabels` caps a synthetic count in X; T's `2` is a test expectation. Neither is a product threshold. |
 | 8 | `n/a` — P is pure; no storage, dispatch or events | `n/a` — Q/R return data only; no storage, dispatch or events | `n/a` — B is pure policy, not a runtime mechanism | `n/a` — X/I/T only count or assert fixed inputs; no such runtime mechanism |
-| 9 | `F-C` — P inlines B:2's comparison | `F-H` — R inlines B:2's comparison; Q calls it | `clean` — B:2 holds one comparison in Shared | `clean` — X holds the single count; T invokes it, I provides data |
-| 10 | `clean` — P uses a language comparison; policy reuse is item 9 | `clean` — Q calls a pure policy; R uses a language comparison. Neither replaces a runtime facility | `clean` — B uses a comparison, not custom runtime/standard-library code | `clean` — X reads array length; T uses imports and a direct assertion, not a custom loader |
-| 11 | `clean` — P is the preview interface, with no variation layer | `clean` — Q/R are distinct public results with no strategy or lifecycle layer | `clean` — B centralizes one responsibility used by Q | `clean` — X counts, I holds data, T asserts; no speculative abstraction |
-| 37 | `n/a` — P defines no test | `n/a` — Q/R define no test | `n/a` — B defines no test | `clean` — T:1–3 calls X with I and asserts the independent fixed count `2` |
+| 9 | `F-C` — P inlines B:2's comparison | `F-H` — R inlines B:2's comparison; Q calls it | `clean` — B:2 holds one comparison in Shared | `clean` — X owns the capped count; T invokes it with I's data and setting |
+| 10 | `clean` — P uses a language comparison; policy reuse is item 9 | `clean` — Q calls a pure policy; R uses a language comparison. Neither replaces a runtime facility | `clean` — B uses a comparison, not custom runtime/standard-library code | `clean` — X uses array length and `Math.min`; T uses imports and a direct assertion, not a custom loader |
+| 11 | `clean` — P is the preview interface, with no variation layer | `clean` — Q/R are distinct public results with no strategy or lifecycle layer | `clean` — B centralizes one responsibility used by Q | `clean` — X counts, I holds the setting and labels, T asserts; no speculative abstraction |
+| 37 | `n/a` — P defines no test | `n/a` — Q/R define no test | `n/a` — B defines no test | `clean` — T:1–3 passes I's labels and cap to X and asserts the independent literal `2`, not the configured value |
 | 42 | `clean` — P's cross-owner candidate assessed below against Q/R/B; no strategy needed | `clean` — Q/R's cross-owner candidate assessed below against P/B; direct reuse suffices | `clean` — B is the existing owner used in that same comparison | `n/a` — X/I/T supply no cross-owner pattern candidate |
 
 ### Cross-area comparisons
@@ -194,11 +198,11 @@ Item numbers are the literals in `C1:docs/agents/refactoring-checklist.md:1–8`
 | Item | Areas and result |
 | --- | --- |
 | 6 | Shared B:2 and Host Q:1–2 agree through delegation; Host R:1 and Client P:1 each decide the same eligibility rule again. Tooling X/I/T has no eligibility policy. `F-H` and `F-C`. |
-| 7 | Shared B:1 names the threshold used by B:2 and through Host Q; Host R and Client P each embed `0`. Tooling T's literal `2` is a test expectation for the labels in I, not the product minimum. `F-H` and `F-C`. |
+| 7 | Shared B:1 names the threshold used by B:2 and through Host Q; Host R and Client P each embed `0`. I's `maxLabels` limits the prototype in X, and T's literal `2` is a test expectation; neither is an eligibility threshold. `F-H` and `F-C`. |
 | 8 | Host Q/R, Client P, Shared B and Tooling X/I/T show no storage, dispatch or event responsibility to compare. Sharing a policy function is not reuse of a runtime mechanism. |
 | 9 | Host R and Client P hold the same inline predicate as Shared B:2 once B:1 is resolved; Host Q calls it. Tooling T calls its own area’s X rather than repeating the count. `F-H` and `F-C`. |
-| 10 | Host Q/R, Client P and Shared B use imports, comparisons and object literals; Tooling X/I/T use array length, import and a direct assertion. None replace a runtime facility or standard-library function. The missed policy reuse is item 9. |
-| 11 | Host Q/R and Client P own published results, while Shared B owns the policy used by Q; no varying policy or lifecycle warrants a layer. Tooling X/I/T separate counting, data and assertion, with no additional abstraction. |
+| 10 | Host Q/R, Client P and Shared B use imports, comparisons and object literals; Tooling X/I/T use array length, `Math.min`, imports and a direct assertion. None replace a runtime facility or standard-library function. The missed policy reuse is item 9. |
+| 11 | Host Q/R and Client P own published results, while Shared B owns the policy used by Q; no varying policy or lifecycle warrants a layer. Tooling X/I/T separate counting, configuration and sample data, and assertion, with no additional abstraction. |
 | 42 | Compared the cross-owner Strategy candidate at Host R:1, Client P:1, Shared B:1–2 and Host Q:1–2; see the decision under Findings. Tooling has no role in the eligibility rule or candidate. |
 
 ### Findings
@@ -214,17 +218,17 @@ Item numbers are the literals in `C1:docs/agents/refactoring-checklist.md:1–8`
 
 ### Independent verification
 
-**Reviewer:** Independent verifier (synthetic exercise; not a shard owner or cross-area reviewer). At `S1/C1` they derived nine exact paths from the pinned tree without checkout, confirmed seven distinct primary assignments and both exclusions, and found no unresolved, extra or omitted entries. They read all nine pinned blobs, eight rules, 32 item cells and comparisons 6–11 and 42. The first-hand evidence supported the baseline, including its findings: no coverage gap remains and synthetic Choose is unblocked. No tickets were selected.
+**Reviewer:** The original independent verifier, neither a shard owner nor the cross-area reader, re-derived the record at the corrected pins above. They confirmed all five commit IDs and both checklist blob IDs, read all nine `S1` blobs and both rulesets, and reconciled seven distinct primary assignments, both exclusions and no unresolved paths. They checked all 32 item cells and comparisons 6–11 and 42, including that the unchanged `host/report.ts` still belongs. Reading I:1, T:3 and X:1–2, they derived a count of `2` from three labels with the configured cap and `3` without it; the test uses its own literal `2`. They did not execute the snippets. The corrected baseline has no coverage gaps and synthetic Choose is unblocked. No tickets were selected.
 
-| Independent replay | Reviewer conclusion |
+| Independent replay | Reviewer conclusion at the corrected pins |
 | --- | --- |
-| Six individual faults at `S1/C1` | The tree comparison caught omitted `host/report.ts`; multiplicity caught Client as a second owner of `host/quote.ts`; Host/11 was absent and Shared/6 lacked support; `client/preview.ts:1` contradicted the replacement Client/6 claim; `tooling/scan.test.ts:1–3` contradicted bare `n/a` for Tooling/37. Each fault independently blocks Choose. |
-| Same-pin interruption at `S1/C1` | Only Kit's Tooling/37 answer and Sol's cross-area 42 row need replacement if the Findings decision is retained. The other item answers and comparison evidence remain supported. |
-| Shared-boundary repin at `S2/C1` | B:2 denies equality; with unchanged consumer blobs, quote reports `{ accepted: false }` at `0`, report still reports `{ accepted: true }`, and preview still returns `true`. Agreed with targeted recheck of the stale boundary, consumer and cross-area evidence, including dependent item 42 evidence; Tooling and the C1 item 7 facts remain applicable. |
-| Checklist-only repin at `S1/C2` | Only line 2 changed. The rule now requires the exact equality outputs; at `0`, quote and report both return `{ accepted: true }`, and preview returns `true`. Host/7, Client/7 and cross-area 7 are stale as written; Shared/7, Tooling and unrelated rules remain applicable. |
-| Root-cause merge at `S1/C1` | `F-1` retains both original IDs, their four distinct locations and all references to 6, 7 and 9, with item 42 linked as the decision. |
+| Six individual faults at `S1/C1` | The omitted `host/report.ts`, duplicate ownership of `host/quote.ts`, absent Host/11, unsupported Shared/6 and Client/6, and bare `n/a` for Tooling/37 each independently leave coverage incomplete. |
+| Same-pin interruption at `S1/C1` | Only Kit's Tooling/37 answer and Sol's cross-area 42 row are missing; the Findings decision and other supported work remain. |
+| Shared-boundary repin at `S2/C1` | At `0`, quote now rejects while unchanged report and preview still accept. Recheck the affected item 6, 9 and 42 evidence, including the unchanged consumers; Tooling and evidence not dependent on equality, such as Host/10 and cross-area 10, remain supported. |
+| Checklist-only repin at `S1/C2` | Only checklist line 2 changed. Host/7, Client/7 and cross-area 7 are stale as written: at `0`, the item now requires `{ accepted: true }` for both Host publications and `true` for preview. Shared/7 and Tooling remain supported. |
+| Root-cause merge at `S1/C1` | The one-decision eligibility contract establishes the common cause. `F-1` retains both original IDs, their four distinct locations and all item 6, 7 and 9 references, with item 42 linked as the decision. |
 
-The interruption and repinned copies still have gaps. This review identified where to resume them; it does not certify their repaired state.
+The initial review applied only to the earlier pins. The corrected interruption and repinned copies still have gaps: this re-derivation identifies what to resume, not whether a later repair would close them.
 
 ### Resume
 
@@ -234,7 +238,7 @@ The complete baseline has no missing or stale work. Apply the following deltas t
 | --- | --- | --- |
 | Same pins `S1/C1`: Tooling/37 and the cross-area 42 row absent | Every path read, all other item answers and comparisons, and the original finding evidence, including the item 42 decision; pins and applicability unchanged | Kit supplies Tooling/37 using T:1–3; Sol restores the cross-area 42 row using P/Q/R/B. Do not reassign the fully read Tooling shard or unaffected shards. If the Findings rationale were also missing, the item 42 cells relying on it could not be retained. |
 | Source `S1 → S2`, checklist stays `C1` | Same exact path set, classifications and ownership: no added, removed, reclassified or reassigned paths. Tooling is unchanged and X/I/T have no eligibility dependency. Item 7 evidence about the named minimum and literal copies still applies at the same lines. Host/10 and cross-area 10 still apply: Q:1–2 and R:1 are unchanged, and B:2 still uses a language comparison. None of these replaces a runtime facility. Other runtime, test and abstraction evidence likewise has no equality dependency. | Val re-reads B and reassesses Shared/6. Ren rechecks Host/6 and Host/9 at unchanged Q/R; Bea rechecks Client/6 and Client/9 at unchanged P. Shared still has only one helper (Shared/9). Sol revisits cross-area 6, 9 and 42 and the dependent findings and interface expectations: B:2 now denies `0`, so Q denies it, R/P still accept. Mark Host/42, Client/42 and Shared/42 stale until their cross-area rationale is reassessed. Revisit the affected evidence only, not the path partition. |
-| Source stays `S1`, checklist `C1 → C2` (blob changes at line 2) | No path or ownership changes. Shared/7 still documents the named threshold B:1 and its reference at B:2, and Shared publishes none of the three named results. Tooling is unaffected: X/I/T do not publish eligibility. All other item rules retain the same text and applicability. | Ren revisits Host/7 at Q:2 and R:1 and Bea revisits Client/7 at P:1 even though their files did not change. Sol revisits cross-area 7 and its references in `F-1`; the old evidence names the threshold owner and copies but does not state the exact output from each publication at equality. Do not inherit a current answer merely because the new facts can be determined from the same source. |
+| Source stays `S1`, checklist `C1 → C2` (blob changes at line 2) | No path or ownership changes. Shared/7 still documents the named threshold B:1 and its reference at B:2, and Shared publishes none of the three named results. Tooling is unaffected: X/I/T do not publish eligibility. All other item rules retain the same text and applicability. | Ren revisits Host/7 at Q:2 and R:1 and Bea revisits Client/7 at P:1 even though their files did not change. Sol revisits cross-area 7 and its references in `F-1`. The old item 7 evidence names the threshold owner and copies but omits the exact equality outputs C2 requires. Item 42 already records the outputs in Findings; the reviewers can verify and cite them for item 7 rather than treating the old answer as current. |
 
 ### Measurements and second pass
 
@@ -246,7 +250,7 @@ The operator replay used the documented route on the disposable inputs. Its obse
 
 | Replay | Observed result |
 | --- | --- |
-| Baseline sets | No differences between the pinned tree and classification, the included and assigned paths, or the expected and recorded path-to-shard pairs. Neither classification nor assignment contained duplicates. The two exclusions matched the manifest and the test's actual inputs. |
+| Baseline sets | No differences between the pinned tree and classification, the included and assigned paths, or the expected and recorded path-to-shard pairs. Neither classification nor assignment contained duplicates. The two exclusions matched the manifest and the test's actual inputs. Reading I → T → X shows that the three labels are capped at `2` by the configured setting; the captured result is not read. |
 | Omitted path | The tree-only difference was `host/report.ts`. Included and assigned paths still agreed, so comparing only those two lists would have missed it. |
 | Duplicate owner | The unique path sets matched. The unsquashed list repeated `host/quote.ts` under Client and Host; an exact path-to-shard comparison showed the extra Client entry. |
 | Absent cell | Host/11 was empty when read by item and shard. |
