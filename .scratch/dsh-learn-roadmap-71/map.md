@@ -1,6 +1,6 @@
 # Task 71 — Refactoring ticket map
 
-[Task](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) · [Approved specification](spec.md) · [Choose and Survey evidence](checklist.md#choose-disposition). Dot read the specification at `56fbf7ab30d0d5fc5c70228484ac0f37c0ea684e` and accepted the 35 dispositions and milestone-only correction rule. Groups 1–3 are resolved. After reading all remaining tickets at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, Dot authorized groups 4 and 5 as one implementation run for Task 71 on 2026-12-27. No new Tasks or Sessions and no per-group review between them. The 14 tickets are integrated, checked and independently reviewed on `fdaaa365e6bf899722b5649334c681c9af0784d5` (37 of 37 resolved). The fresh second pass, exact comparable measurement and later product check have not begun.
+[Task](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) · [Approved specification](spec.md) · [Choose and Survey evidence](checklist.md#choose-disposition). Dot read the specification at `56fbf7ab30d0d5fc5c70228484ac0f37c0ea684e` and accepted the 35 dispositions and milestone-only correction rule. Groups 1–3 are resolved. After reading all remaining tickets at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, Dot authorized groups 4 and 5 as one implementation run for Task 71 on 2026-12-27. No new Tasks or Sessions and no per-group review between them. The 14 tickets are integrated, checked and independently reviewed on `fdaaa365e6bf899722b5649334c681c9af0784d5` (37 of 37 resolved). The [fresh second pass and comparable measurement](checklist.md#independent-milestone-second-pass) are recorded; six focused follow-up tickets 38–43 are resolved. Product check is a separate later step and has not begun.
 
 ## Accepted decisions
 
@@ -78,3 +78,12 @@ The table accounts for all 35 findings. SH-8 intentionally appears in the shared
 - New learner behavior or screens, changes to product/storage formats or generations, unsupported platform runtime proof, owner acceptance remarks or deployments. No dependency, framework, new pattern for its own sake, vendor tests, new CI system/enablement, archive/capture rewrite, or code split just to meet a length count.
 - Do not create or start any future refactoring Tasks here. The exact owner-approved rules merge already preserves the plans for Tasks 72–76: survey, approved division into at most three independent correction Tasks, parent waiting, combined second pass and check, acceptance closing last.
 - The post-group-1 plan commit contains policy, revised planning documents and static inventory evidence only. No pruning implementation, stand or product run. Dot reads the revised map and affected ticket files before authorizing group 2.
+
+## Second-pass corrections
+
+- [38](issues/38-remove-unused-archive-imports.md): unused imports in two touched archival modules.
+- [39](issues/39-name-stand-test-collaborators.md): name existing disposable stop/proc types at their owner.
+- [40](issues/40-name-storage-test-diagnostic-capture.md): stop indexing the opener argument in the diagnostic fixture.
+- [41](issues/41-own-runner-wire-tokens-and-raw-refusal-proof.md): shared private runner tokens and independent raw failure evidence.
+- [42](issues/42-name-authoring-ports-and-jpeg-layout.md): remaining named Authoring collaborator and JPEG layout boundaries.
+- [43](issues/43-keep-leftover-traversal-together.md): one confirmed lock-bound traversal split, not a length-target merge.
