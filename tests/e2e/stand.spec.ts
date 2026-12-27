@@ -759,10 +759,12 @@ async function checkReadingJourney(panel: Locator) {
 
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
-  const continuation = process.env.DSH_LEARN_STEP6_CONTINUE_READING === '1'
-  if (change && continuation) throw new Error('Choose either sample change or reading continuation')
+  const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  const readOnly = phase === '1' || phase === 'appearance'
+  if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
-  if (continuation) return 'continue'
+  if (phase === '1') return 'continue'
+  if (phase === 'appearance') return 'appearance'
   return 'default'
 }
 
@@ -772,18 +774,21 @@ async function checkInstalledAppearance(
   theme: 'base' | 'claude',
   mode: ReturnType<typeof ordinaryMode>,
 ) {
-  if (mode !== 'continue') await checkLibraryAppearance(panel, info, theme, mode === 'change')
-  if (mode !== 'default') await checkTextStepAppearance(panel, info, theme)
+  if (mode === 'default' || mode === 'change') {
+    await checkLibraryAppearance(panel, info, theme, mode === 'change')
+  }
+  if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
 
 test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
   const mode = ordinaryMode()
-  const continuationActivity = mode === 'continue' ? observeLearnActivity(page) : undefined
+  const readOnly = ['continue', 'appearance'].includes(mode)
+  const continuationActivity = readOnly ? observeLearnActivity(page) : undefined
   const otherWorkspace = 'library-second-chat'
   const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
   const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
   const skin = page.locator('body[data-dsh-claude-style]')
-  const requiredPort = mode === 'continue' ? '43180' : undefined
+  const requiredPort = readOnly ? '43180' : undefined
   await test.step('Sign in to the disposable stand', () => signIn(page, false, requiredPort))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
@@ -802,7 +807,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
           .click()
       })
     }
-    if (mode === 'continue') {
+    if (readOnly) {
       const current = await workspacePicker(page).textContent()
       if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
     } else await addWorkspace(page, join(stand, 'workspace'), 'workspace')
@@ -820,12 +825,13 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   } else if (continuationActivity) {
     const { selectOriginalChat } = await trackNativeChat(page)
     restoreChat = selectOriginalChat
-    await readPublishedSample(panel)
+    if (mode === 'continue') await readPublishedSample(panel)
+    else await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
     expect(continuationActivity.unexpectedOperations).toBe(0)
   }
   await page.addScriptTag({ content: axe.source })
   await expect(skin).toHaveCount(0)
-  if (mode !== 'default') await checkReadingJourney(panel)
+  if (mode === 'change' || mode === 'continue') await checkReadingJourney(panel)
   await checkInstalledAppearance(panel, info, 'base', mode)
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat

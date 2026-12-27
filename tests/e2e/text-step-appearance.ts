@@ -73,12 +73,15 @@ async function checkReadingLayout(panel: Locator, width: number) {
  * @param panel - Actual installed DSH Learn pane.
  * @param info - Private per-run artifact destination.
  * @param theme - The native theme setting already applied by the caller.
+ * @param collectMatrix - Record paint and axe failures without stopping at the first combination.
  */
 export async function checkTextStepAppearance(
   panel: Locator,
   info: TestInfo,
   theme: 'base' | 'claude',
+  collectMatrix: boolean,
 ) {
+  const assert = collectMatrix ? expect.configure({ soft: true }) : expect
   const page = panel.page()
   const viewport = page.viewportSize()
   const original = await panel.boundingBox()
@@ -119,8 +122,8 @@ export async function checkTextStepAppearance(
             .last()
           await lastSource.press('Tab')
           await expect(next).toBeFocused()
-          await checkContrast(panel, 'reading')
-          await checkAxe(panel)
+          await checkContrast(panel, 'reading', assert)
+          await checkAxe(panel, { reading: true, assert })
         })
       }
     }
