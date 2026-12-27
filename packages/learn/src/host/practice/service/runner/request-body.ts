@@ -3,8 +3,10 @@ import type { IncomingMessage } from 'node:http'
 import { CHANGE, isChangeWait, type RunnerChangeRequest } from './change-contract.ts'
 import { readRunnerJson } from './runner-json.ts'
 
-const CHANGE_PATH =
-  /^\/([\dA-Fa-f]{8}-(?:[\dA-Fa-f]{4}-){3}[\dA-Fa-f]{12})(\/stop|\?waitMs=(\d+))?$/u
+const CHANGE_PATH = new RegExp(
+  String.raw`^/([\dA-Fa-f]{8}-(?:[\dA-Fa-f]{4}-){3}[\dA-Fa-f]{12})(${CHANGE.stopSuffix}|\?${CHANGE.waitQueryKey}=(\d+))?$`,
+  'u',
+)
 const matchChangePath = (url = '') =>
   url.startsWith(CHANGE.path) ? CHANGE_PATH.exec(url.slice(CHANGE.path.length)) : null
 const INVALID = 'invalid-request'
@@ -45,8 +47,9 @@ export const readChangeRequest = async (request: IncomingMessage) => {
     : readBodyless(changeId, suffix, Number(wait), request.method)
 }
 function readBodyless(changeId: string, suffix: string, waitMs: number, method?: string) {
-  if (method === 'POST' && suffix === '/stop') return { operation: 'stopChange' as const, changeId }
-  if (method === 'GET' && suffix !== '/stop' && isChangeWait(waitMs))
+  if (method === 'POST' && suffix === CHANGE.stopSuffix)
+    return { operation: 'stopChange' as const, changeId }
+  if (method === 'GET' && suffix !== CHANGE.stopSuffix && isChangeWait(waitMs))
     return { operation: 'getChange' as const, changeId, waitMs }
   return INVALID
 }
