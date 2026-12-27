@@ -78,14 +78,23 @@ function memoryStore() {
   }
 }
 
-function bind(store: Store, nextId?: () => string) {
+function bind(
+  store: Store,
+  nextId?: () => string,
+  options?: {
+    now?: () => string
+    pending?: (id: string) => { lastFailure: string | null } | undefined
+  },
+) {
   const queue = new CourseWriteQueue()
   const writer = createRecordWriter(
     store,
     createGenerationFence({ kind: 'current' }),
     (id) => inspectPublicationInventory(store).course(id).scope,
   )
-  const links = bindCourseConversationLinks(store, writer, queue)
+  const pending = options?.pending
+  const admission = pending ? { readPending: pending, canChangeCourse: () => true } : undefined
+  const links = bindCourseConversationLinks(store, writer, queue, admission)
   const drafts = bindCourseDraftWrites(store, writer, links)
   const listAgent = bindAgentCourseListSnapshot(store, report, {
     ...readers,
@@ -97,7 +106,13 @@ function bind(store: Store, nextId?: () => string) {
     drafts.requireConfirmedDraftRead()
     return undefined
   })
-  return { create: createCourseDraft(drafts, () => at, nextId), listAgent, links, detail, queue }
+  return {
+    create: createCourseDraft(drafts, options?.now, nextId),
+    listAgent,
+    links,
+    detail,
+    queue,
+  }
 }
 
 test('publishes one durable draft that the agent can find but the library does not list', async ({
@@ -224,6 +239,33 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
 const publicationTables = ['learner_profiles', 'conversation_links', 'courses'] as const
 const [first, second, third, fourth] = courseIds
 
+for (const [index, lastWrite] of [undefined, ...publicationTables].entries()) {
+  test(`cancellation ${lastWrite ? `after ${lastWrite}` : 'before the first write'} preserves the deciding outcome`, async () => {
+    const { store, intercept } = memoryStore()
+    const cancellation = new AbortController()
+    const writes: Table[] = []
+    const { create, queue } = bind(store, () => first, {
+      now: () => {
+        if (!lastWrite) cancellation.abort()
+        return at
+      },
+    })
+    intercept((table, commit) => {
+      writes.push(table)
+      commit()
+      if (table === lastWrite) cancellation.abort()
+      return Promise.resolve()
+    })
+    const expected =
+      lastWrite === 'courses'
+        ? { kind: 'confirmed', courseId: first, needsOwnConversation: false }
+        : { kind: 'ABORTED' }
+    await expect(create(request, turn, cancellation.signal)).resolves.toEqual(expected)
+    expect(writes).toEqual(publicationTables.slice(0, index))
+    await queue.dispose()
+  })
+}
+
 for (const [index, failedTable] of publicationTables.entries()) {
   test(`preserves only the prerequisites written before ${failedTable} failed`, async () => {
     const { store, intercept } = memoryStore()
@@ -303,13 +345,20 @@ test('serializes competing creations and explicit main links in the same profile
     { kind: 'linked', conversation: { role: 'main', sessionId: 'next-chat' } },
     { kind: 'confirmed', courseId: fourth, needsOwnConversation: true },
   ])
+  await expect(create(request, otherTurn)).resolves.toEqual({
+    kind: 'confirmed',
+    courseId: fourth,
+    needsOwnConversation: true,
+  })
   await expect(listAgentCourses(listAgent, {}, 'en')).resolves.toMatchObject({ page: { total: 3 } })
   await queue.dispose()
 })
 
 test('rejects invalid input and does not infer a key from missing or unreadable authority', async () => {
   const { store, intercept } = memoryStore()
-  const { create, queue } = bind(store, () => first)
+  const { create, queue } = bind(store, () => first, { now: () => 'not-a-timestamp' })
+  await expect(create(request, turn)).rejects.toThrow('Invalid draft publication intent')
+  expect([...store.table('learner_profiles').entries()]).toHaveLength(0)
   await store.table('courses').put(second, { v: 99, owner: second, data: {} })
   intercept(() => Promise.reject(new Error('Refused requests must not write')))
   await expect(create({ title: '  ' }, turn)).resolves.toEqual({
@@ -333,8 +382,18 @@ test('rejects invalid input and does not infer a key from missing or unreadable 
 
 test('does not republish a deleting identity or reserve its former main role', async () => {
   const { store } = memoryStore()
-  const before = bind(store, () => first)
+  let deletionPending = false
+  const before = bind(store, () => first, {
+    pending: (id) =>
+      id === first && deletionPending ? { lastFailure: 'cleanup-delayed' } : undefined,
+  })
   await before.create(request, turn)
+  deletionPending = true
+  await expect(before.create(request, turn)).resolves.toEqual({
+    kind: 'course-deleting',
+    courseId: first,
+    lastFailure: 'cleanup-delayed',
+  })
   await before.queue.dispose()
   const row = bindCourseRecords(store, report).read(first)
   if (row.kind !== 'readable') throw new Error('Expected initial draft')
