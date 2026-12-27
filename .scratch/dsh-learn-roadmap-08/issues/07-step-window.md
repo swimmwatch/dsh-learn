@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 and the [merged Task 06 UI gate](../map.md#groups-and-blocking-edges).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -21,10 +21,10 @@ Edit `packages/learn/src/client/library/window.ts`, `packages/learn/src/client/w
 
 ## Acceptance criteria
 
-- [ ] Enter a prepared lesson/marker and request exactly that course and step. Keep one window-scoped read and subscription across visible copies; another window is independent, later selection aborts or rejects obsolete results, and chat/workspace switches do not select a different step.
-- [ ] Keep program and outline independent. Two quick markers, wrong-course events, matching step `progress`, `lessons-opened` and non-resumed recovery use the intended reads; source reads and local outline retry do not restart the shared material read. Return to the library on course removal/deletion.
-- [ ] Same version/revision reconciles position and Next in place; a newer presentation updates navigation but preserves text, and a newer semantic version preserves the shown `StepView`. Present a replacement intent; accepting it rereads, and a vanished target is reported without replacing previous material.
-- [ ] Current Next and retry intents are revalidated against published order with the same-target error semantics and no marks, saved position, automatic preparation or chat action. Assert calls/state through the existing window/stream owner and mounted test substitution, with 08 checking rendered controls.
+- [x] Enter a prepared lesson/marker and request exactly that course and step. Keep one window-scoped read and subscription across visible copies; another window is independent, later selection aborts or rejects obsolete results, and chat/workspace switches do not select a different step.
+- [x] Keep program and outline independent. Two quick markers, wrong-course events, matching step `progress`, `lessons-opened` and non-resumed recovery use the intended reads; source reads and local outline retry do not restart the shared material read. Return to the library on course removal/deletion.
+- [x] Same version/revision reconciles position and Next in place; a newer presentation updates navigation but preserves text, and a newer semantic version preserves the shown `StepView`. Present a replacement intent; accepting it rereads, and a vanished target is reported without replacing previous material.
+- [x] Current Next and retry intents are revalidated against published order with the same-target error semantics and no marks, saved position, automatic preparation or chat action. Assert calls/state through the existing window/stream owner and mounted test substitution, with 08 checking rendered controls.
 
 ## Comments
 
@@ -47,3 +47,4 @@ Edit `packages/learn/src/client/library/window.ts`, `packages/learn/src/client/w
 The change exceeded the planning estimate, primarily in mounted and owner regression cases for the existing branch floor. No new test interface was introduced. The first aggregate check failed on `#showStep` complexity (11; allowed 10); its first rerun found missing JSDoc on the shared retained-material lookup. Both package checks passed. The original and rerun outputs are kept separately under `.local/task-runs/dsh-learn-roadmap-08/`.
 
 - Correction evidence: both versions of the pending-program case initially failed at the requested destination, then passed. Next uses the existing window seam because the mounted frame has no Next action until 08; incoming topic behavior still uses `apply(ctx)`. No later ticket or installed product observation was added.
+- 2026-12-27 — Resolved after the group 4 rechecks. Standards: no remaining findings. Spec: one minor remains for the reverse reply order during a reorder; when the refreshed program arrives before the updated step, a queued Next may be conservatively refused with `target-unavailable` until the next action. It never navigates to an unconfirmed target or replaces the material. The [group outcome](../map.md#group-4-outcome) gives the checked revisions and 08 handoff.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 and the [fixture gate](../map.md#groups-and-blocking-edges).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -21,9 +21,9 @@ The existing sample fixture and opt-in startup test, one synthetic data/seed own
 
 ## Acceptance criteria
 
-- [ ] Keep both ordinary authored samples, exact startup and changed readback, and the one existing `change-sample` action unchanged. Ticket 11 uses that baseline for confirmed publication and old material until explicit replacement; the rich course has no update path.
-- [ ] Seed a separate synthetic course only in the verified, opted-in disposable opening before product reads; keep all fixture code and data outside the product archive. Refuse aliases, lost ownership, unsupported generation and occupied synthetic identities without overwriting existing data.
-- [ ] Through actual product reads show two prepared modules separated by an unprepared one, ordered steps across lessons and modules and a final step. Provide Latin/Cyrillic, inline and full long Markdown, known/plain code, saved/omitted image, marked supplement, the exact older source and pinned fragment, copy/original-only/unavailable outcomes and inert owned PDF bytes. Do not fetch an original or use learner data, keys, remote dependencies or model generation. Ticket 11 owns the installed observation.
+- [x] Keep both ordinary authored samples, exact startup and changed readback, and the one existing `change-sample` action unchanged. Ticket 11 uses that baseline for confirmed publication and old material until explicit replacement; the rich course has no update path.
+- [x] Seed a separate synthetic course only in the verified, opted-in disposable opening before product reads; keep all fixture code and data outside the product archive. Refuse aliases, lost ownership, unsupported generation and occupied synthetic identities without overwriting existing data.
+- [x] Through actual product reads show two prepared modules separated by an unprepared one, ordered steps across lessons and modules and a final step. Provide Latin/Cyrillic, inline and full long Markdown, known/plain code, saved/omitted image, marked supplement, the exact older source and pinned fragment, copy/original-only/unavailable outcomes and inert owned PDF bytes. Do not fetch an original or use learner data, keys, remote dependencies or model generation. Ticket 11 owns the installed observation.
 
 ## Comments
 
@@ -43,3 +43,4 @@ The existing sample fixture and opt-in startup test, one synthetic data/seed own
 - For 11: the synthetic course is `Маршрут по кварталу` (`f5b0d12e-bc67-4a81-b800-000000000100`), starting at `f5b0d12e-bc67-4a81-b800-000000000107`. Its first step has the sources and images; Next opens the full file-backed Markdown before crossing lessons and skipping the unprepared module. Use the existing `Чтение карты` course, not the synthetic one, for `change-sample` and explicit replacement.
 
 - Correction lifecycle evidence: the locked `@deepseek-ai/cordis` 4.2.1 `src/fiber.ts:703–758` awaits plugin startup and holds directly injected provisions through dependent unload. Its `src/reflect.ts:324–358` waits for directly committed dependents during explicit provision withdrawal. The existing patch directly injects the gate and ready binding. Do not infer this ordering from sibling effects or from group membership. `StoreReadiness.useReady` only admits dispatch; it does not drain. The locked `@deepseek-ai/dsh-storage-domain` 0.3.0-rc.4 `src/domain.ts:245–264` rejects new writes and drains already queued writes before unit close. The fixture neither owns nor closes the native unit. After a refused or interrupted dispatch, any acknowledged records and uncertain or unreferenced files stay in place; startup does not retry, repair or delete them. No installed activation or provider lifecycle experiment was run for this correction.
+- 2026-12-27 — Resolved after the Standards and Spec rechecks; no remaining findings for 10. The fixture gate passed offline: the opt-in boundary and temporary native opening use the same owner, with exact dependency/byte verification and real product readback. The ordinary authored change remains the only update case for 11. No installed scenario was run; see the [group outcome](../map.md#group-4-outcome).
