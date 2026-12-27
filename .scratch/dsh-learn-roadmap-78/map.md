@@ -13,6 +13,8 @@
 
 Group 1 tickets have disjoint write sets and neither requires the other's output. Group 2 needs the new rule and actual catalog to integrate them into the route. Group 3 exercises the documented procedure rather than inventing a second one. Run only the authorized group with native DSH subagents as in the [implementation route](../../docs/agents/larger-task-texts.md#implement-spec-step-5); the parent waits in-turn with `wait_agent` (`timeout_ms: 3600000`). Integrate and verify the current group before starting the next. The survey subagents described by ticket 03 are for a later milestone, not a live Task 78 survey.
 
+2026-12-27 — Group 1 resolved: [01](issues/01-pattern-decision.md#comments) and [02](issues/02-pattern-catalog.md#comments). Initial review fixed point `1c2feac62801e87599a405285e4d2ae487004c41`, reviewed commit `388d7f01c94b1def7958d605e2cc5338bc70f534`. Standards found one major and three minor issues; Spec found one major and one minor, both overlapping Standards findings. The same reviewers closed all findings on the targeted recheck at `2784f7a8496aa2fcadd718f967b882d293b62230`. Local aggregate and correction checks passed. Group 2 has not started.
+
 ## Verification and handoff
 
 - The approved seam is the written procedure and record, with the existing tooling-test seam only if ticket 04 establishes a concrete gap. Keep checks aimed at our own rules, evidence and diagnostics ([What to test](../../AGENTS.md#what-to-test)); use only synthetic data. Record checks and results in ticket Comments, including the first failure and rerun if applicable. Retain the `ticket-self-check`, fresh review and correction check from the [review route](../../WORKFLOW.md#review).

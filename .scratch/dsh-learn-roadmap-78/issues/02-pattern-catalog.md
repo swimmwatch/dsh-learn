@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs and snapshots:** None; the Client examples are illustrative, not screens.
 
@@ -43,3 +43,5 @@
 | Client owners: shared requests and state per window, reusable hook logic, cleanup, no tab-owned stream | [Catalog:59](../../../docs/agents/design-pattern-catalog.md#L59), [131–149](../../../docs/agents/design-pattern-catalog.md#L131-L149) | Checked [architecture:21–24](../../../docs/ARCHITECTURE.md#L21-L24), [Client composition:25–40](../../../packages/learn/src/client/index.ts#L25-L40), [controller:213–224](../../../packages/learn/src/client/library/window.ts#L213-L224) and [hook:11–15](../../../packages/learn/src/client/library/use-course-list.ts#L11-L15). Context7 reported monthly quota exhausted; checked official React v19.3 [custom-hooks](https://react.dev/learn/reusing-logic-with-custom-hooks) and [external-store](https://react.dev/reference/react/useSyncExternalStore) docs against installed React 19.3.1 and `@types/react` 19.3.4 (`index.d.ts:1931–1935`). Both callers receive the same controller, not the same hook-local state. |
 | AGENTS composition and abstraction; D2/T2 original, synthetic examples; no new runtime capabilities | [Catalog:3](../../../docs/agents/design-pattern-catalog.md#L3), [63–149](../../../docs/agents/design-pattern-catalog.md#L63-L149) | Three original, short TypeScript examples with invented exhibits and a synthetic count. They rely on direct functions and supplied collaborators, not new runtime, infrastructure or schema. No copied reference examples, real learner data or product code. |
 | T2 / AC 2: observable documentation check, not vendor or product test | [Catalog:9–149](../../../docs/agents/design-pattern-catalog.md#L9-L149) | Catalog presence check before implementation: expected exit 1. Rechecked exact names by group, every row's five fields and sources, local anchors and strict no-emit compilation of the three synthetic snippets for the correction. No browser, stand startup, live model, learner data or framework tests. Original evidence is in `.local/task-runs/dsh-learn-roadmap-78/02/`; correction evidence is in `.local/task-runs/dsh-learn-roadmap-78/g1-correction/`. |
+
+- 2026-12-27 — Group 1 review found that the example did not distinguish course-queue release from inner write-scope completion (Standards, minor), and that the Interpreter source was only an index (Standards and Spec, minor). `2784f7a8496aa2fcadd718f967b882d293b62230` names and illustrates the outer queue boundary and adds a public explanation of Interpreter. The same reviewers checked their corrected lines once and closed their findings. T2 (5 creational, 7 structural and 11 behavioural entries; 3 TypeScript snippets checked with no emit), `git diff --check`, commit lint and `pnpm run check` passed. No open finding for this ticket.

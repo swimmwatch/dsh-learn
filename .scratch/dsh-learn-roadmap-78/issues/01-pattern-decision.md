@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs and snapshots:** None; developer rule only.
 
@@ -61,3 +61,5 @@ Proposed tests for both synthetic caller interfaces using a fake retained reader
 - **`card and details distinguish absence from reader failure`**: `{ status: 'missing' }` yields `Exhibit not found`; `{ status: 'offline' }` yields code `labels/unavailable` and message `Labels are unavailable`.
 
 Original verification in the ticket worktree: integration merge was already up to date (exit 0), frozen install and `pnpm run check` exited 0. Unit, integration and client tests: 1,515 passed, 3 skipped in 87 files. Offline stand tests: 47 passed in 7 files. Original evidence is in `.local/task-runs/dsh-learn-roadmap-78/01/`; correction evidence is in `.local/task-runs/dsh-learn-roadmap-78/g1-correction/`.
+
+- 2026-12-27 — Group 1 review found that the original Strategy example did not compare the complete direct alternative (Standards and Spec, major), and that the paired rule could be read as requiring a candidate in a no-pattern decision (Standards, minor). `a0808ecdb58bf5ac7003620b9089eb54c1e032bf` makes the candidate conditional in both rules and demonstrates the smallest direct Adapter in T1. The same reviewers checked the corrected lines at `2784f7a8496aa2fcadd718f967b882d293b62230` and closed their findings. Corrected T1, `git diff --check`, commit lint and `pnpm run check` passed; the group check results were 1,515 passed, 3 skipped plus 47 offline tests passed. No open finding for this ticket.

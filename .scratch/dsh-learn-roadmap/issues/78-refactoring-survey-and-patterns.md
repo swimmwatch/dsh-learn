@@ -100,3 +100,4 @@ Repository line ranges refer to `4f9775846576dd33c037df27eca0cc4cba599004`.
 - 2026-12-27 — Claimed on branch `task-dsh-learn-roadmap-78`.
 - 2026-12-27 — Recorded preparation; no product design, Glossary or ADR change applies.
 - 2026-12-27 — Dot read and approved the published [specification](../../dsh-learn-roadmap-78/spec.md) at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7`. The [ticket plan](../../dsh-learn-roadmap-78/map.md) is published for direct review before implementation.
+- 2026-12-27 — After Dot read and approved the plan at `e06374da7a519505bbd871d77fd4b2e0a35f57ae`, [group 1](../../dsh-learn-roadmap-78/map.md#groups-and-coverage) resolved tickets 01 and 02. Local checks passed and the same reviewers closed all findings on targeted recheck. Documentation only; no product check or stand start. Group 2 has not started.
