@@ -13,6 +13,7 @@ export {
 export { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
 export { createAuthoredStepContent } from './storage/authored-step-content.ts'
+export { createCourseFileRepository } from './storage/course-file-repository.ts'
 export {
   bindLastPlaces,
   bindReadingCourseRecords,

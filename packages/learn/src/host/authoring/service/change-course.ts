@@ -48,10 +48,26 @@ async function publish(
   const admission = admitCourseChange(repository, courseId, expectedBasis)
   if (admission.kind !== 'admitted') return admission
   const { course, changeNumber } = admission
-  const cancelled = () => signal.aborted
-  if (cancelled() || !(await repository.writeChange(input, changeNumber, signal)))
-    return { kind: 'cancelled' }
-  if (cancelled() || !(await course.writeTitle(title, changeNumber, signal)))
-    return { kind: 'cancelled' }
+  const writes = {
+    writeChange: () => repository.writeChange(input, changeNumber, signal),
+    writeCourse: () => course.writeTitle(title, changeNumber, signal),
+  }
+  if (!(await publishCourseMetadata(writes, signal))) return { kind: 'cancelled' }
   return { kind: 'confirmed', changeNumber }
+}
+
+export interface CourseMetadataWrites {
+  writeChange(): Promise<boolean>
+  writeCourse(): Promise<boolean>
+}
+
+/**
+ * @param writes Hidden change record and the authority that makes it visible.
+ * @param signal The current course scope, checked before each dispatch, never after the final ACK.
+ * @returns Whether the authoritative course write was acknowledged.
+ */
+export async function publishCourseMetadata(writes: CourseMetadataWrites, signal: AbortSignal) {
+  const cancelled = () => signal.aborted
+  if (cancelled() || !(await writes.writeChange()) || cancelled()) return false
+  return writes.writeCourse()
 }
