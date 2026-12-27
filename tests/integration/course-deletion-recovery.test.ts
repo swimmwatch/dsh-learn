@@ -544,6 +544,7 @@ test('a failure diagnostic written without acknowledgement prevents same-open re
     kind: 'course-deleting',
     lastFailure: 'storage-outcome-unknown',
   })
+  expect(repository.readPending(courseId)).toMatchObject({ lastFailure: 'storage-outcome-unknown' })
   intercept.after = () => {}
   affected.length = 0
   await finish.recover(active())
@@ -608,6 +609,19 @@ test('the original acknowledgement returns archive failures before cleanup and n
   })
   expect(effects.archiveConversation).toHaveBeenCalledTimes(1)
   await finish.recover(active())
+  expect(effects.archiveConversation).toHaveBeenCalledTimes(1)
+})
+
+test('a deferred reply does not remove anything after recovery has retired the authority', async () => {
+  const { open, decide, affected, effects } = await controlledFixture()
+  const approval = await acknowledged(decide)
+  const { finish } = open()
+  const handoff = await finish.live(approval)
+  assert(handoff.kind === 'ready')
+  await finish.recover(active())
+  affected.length = 0
+  await expect(handoff.cleanup()).resolves.toStrictEqual({ kind: 'not-pending' })
+  expect(affected).toStrictEqual([])
   expect(effects.archiveConversation).toHaveBeenCalledTimes(1)
 })
 

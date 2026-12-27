@@ -295,6 +295,30 @@ test('a cancelled invocation waiting on the course queue cannot start native arc
   await expect(reply.cleanup()).resolves.toStrictEqual({ kind: 'finished' })
 })
 
+test.for(['stop', 'before-cleanup', 'selection'] as const)(
+  'store disposal leaves the acknowledged decision pending at %s',
+  async (phase) => {
+    const { queue, effects, acknowledge, finish, calls } = fixture()
+    const approval = await acknowledge()
+    const dispose = () => {
+      void queue.dispose()
+      return done()
+    }
+    if (phase === 'stop') effects.stopCourseWork = dispose
+    if (phase === 'selection') effects.clearLastSelectionIf = dispose
+    const reply = await finish.live(approval)
+    if (phase === 'stop') {
+      expect(reply).toMatchObject({ kind: 'pending', lastFailure: null })
+      expect(calls).not.toContain('archive:selected')
+    } else {
+      assert(reply.kind === 'ready')
+      if (phase === 'before-cleanup') await queue.dispose()
+      await expect(reply.cleanup()).resolves.toStrictEqual({ kind: 'pending', lastFailure: null })
+    }
+    expect(calls).not.toContain('files')
+  },
+)
+
 test('ordinary archive calls the native registry with the known conversation ID and no options', async () => {
   const archiveSession = vi.fn<(sessionId: string) => Promise<void>>().mockResolvedValue(undefined)
   const archive = bindArchiveCourseConversation({ archiveSession }, () =>
