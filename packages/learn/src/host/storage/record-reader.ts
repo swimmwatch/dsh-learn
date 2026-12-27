@@ -13,13 +13,11 @@ export interface RecordDiagnostic {
 
 export type RecordDiagnosticSink = (diagnostic: RecordDiagnostic) => void
 
-interface ClassifiedCourseSnapshot<T> {
+export type ClassifiedCourseSnapshot<T> = {
   table: string
   records: [string, OccupiedRecord<T>][]
   unreadableProfileRecords: string[]
 }
-
-export type CourseRecordScope = readonly ClassifiedCourseSnapshot<unknown>[]
 
 /**
  * Classify a table snapshot once while leaving native rows untouched.

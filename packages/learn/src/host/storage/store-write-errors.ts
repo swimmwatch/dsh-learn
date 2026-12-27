@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
+import type { CourseRecordScope } from './generation-fence.ts'
 import { dependentRecordError } from './record-read-errors.ts'
-import type { CourseRecordScope } from './record-reader.ts'
 import { StoreError } from './store-error.ts'
 
 // SQLite's primary result code for a full database (SQLITE_FULL).

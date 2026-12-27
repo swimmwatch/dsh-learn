@@ -1,4 +1,4 @@
-import type { CourseRecordScope } from './record-reader.ts'
+import type { ClassifiedCourseSnapshot } from './record-reader.ts'
 import { storageUnavailable } from './store-error.ts'
 import type { StoreGeneration } from './store-state.ts'
 
@@ -7,6 +7,8 @@ export const cleanupReasons = {
   ownership: 'unknown-ownership',
   course: 'unreadable-course-record',
 } as const
+
+export type CourseRecordScope = readonly ClassifiedCourseSnapshot<unknown>[]
 
 const hasUnknownOwners = (snapshots: CourseRecordScope) =>
   snapshots.some(({ unreadableProfileRecords }) => unreadableProfileRecords.length > 0)

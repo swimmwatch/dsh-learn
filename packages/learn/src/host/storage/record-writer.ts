@@ -1,7 +1,6 @@
-import type { createGenerationFence } from './generation-fence.ts'
+import type { CourseRecordScope, createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
-import type { CourseRecordScope } from './record-reader.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
