@@ -752,14 +752,14 @@ test('a stale list rejection allows a new read whose current rejection remains f
   const { library, requests, opened, reply, showCopy } = fixture()
   showCopy()
   library.setView('all')
+  library.setOffset(5)
   opened()
   library.onChange({ kind: 'invalidated' })
   requests[0]?.reject(new Error('Superseded list invocation rejected'))
-  await vi.waitFor(() => {
-    expect(requests[1]?.request).toEqual({ offset: 0 })
-    expect(library.getSnapshot().result.kind).toBe('loading')
-  })
-  const page = { ...empty, total: 3 }
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  expect(requests.map(({ request }) => request)).toEqual([{ offset: 5 }, { offset: 5 }])
+  expect(library.getSnapshot().result).toEqual({ kind: 'loading' })
+  const page = { ...empty, offset: 5, total: 8 }
   reply(1, page)
   await vi.waitFor(() => {
     expect(library.getSnapshot().result).toEqual({ kind: 'ready', page })
@@ -769,22 +769,37 @@ test('a stale list rejection allows a new read whose current rejection remains f
   await vi.waitFor(() => {
     expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
   })
-})
-
-// Failure changes library/api.ts or window.ts: rejection is not an ordinary, retryable RPC reply.
-test('a rejected Remote call exposes a fatal outcome and is not retried in that window', async () => {
-  const { library, requests, opened, showCopy } = fixture()
-  showCopy()
-  opened()
-  requests[0]?.reject(new Error('Missing Client Context adapter'))
-  await vi.waitFor(() => {
-    expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  expect(library.getSnapshot()).toMatchObject({
+    selection: { view: 'all', offset: 5 },
+    readIntent: { kind: 'page', page: 2 },
   })
-  library.setView('all')
-  library.onChange({ kind: 'failed' })
-  library.onChange({ kind: 'invalidated' })
-  opened()
-  library.retry()
-  expect(requests).toHaveLength(1)
-  expect(library.getSnapshot().result).toEqual({ kind: 'fatal' })
+  const requestTrace = [{ offset: 5 }, { offset: 5 }, { offset: 5 }]
+  expect(requests.map(({ request }) => request)).toEqual(requestTrace)
+
+  const nextIntents = [
+    () => {
+      library.setView('completed')
+    },
+    () => {
+      library.onChange({ kind: 'failed' })
+    },
+    () => {
+      library.onChange({ kind: 'invalidated' })
+    },
+    () => {
+      opened()
+    },
+    () => {
+      library.retry()
+    },
+  ]
+  for (const applyIntent of nextIntents) {
+    applyIntent()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    const snapshot = library.getSnapshot()
+    expect(snapshot).toMatchObject({ selection: { view: 'completed', offset: 0 } })
+    expect(snapshot.readIntent).toEqual({ kind: 'initial' })
+    expect(snapshot.result).toEqual({ kind: 'fatal' })
+    expect(requests.map(({ request }) => request)).toEqual(requestTrace)
+  }
 })
