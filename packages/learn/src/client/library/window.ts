@@ -1,8 +1,8 @@
-import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
+import type { CourseListPage, CourseView, ListCoursesRequest } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
-import type { LibraryRemote } from '../host-types.ts'
+import type { CourseHeader, LibraryRemote } from '../host-types.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
@@ -15,11 +15,18 @@ const RECENT_REQUEST = {
   limit: 2,
 } as const satisfies ListCoursesRequest
 
+type CourseItem = CourseListPage['items'][number]
+
+interface AboutEntry {
+  readonly header: CourseHeader
+  readonly row: CourseItem | null
+}
+
 interface Selection {
   readonly view: LibraryView
   readonly search: string
   readonly offset: number
-  readonly about: CourseListPage['items'][number] | null
+  readonly about: AboutEntry | null
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
@@ -34,7 +41,8 @@ type Snapshot = {
   readonly libraryEmpty: boolean
   readonly rowItems: readonly CourseListPage['items'][number][]
   readonly recentItems: readonly CourseListPage['items'][number][] | undefined
-  readonly returnedAbout: Selection['about']
+  readonly returnedAbout: CourseItem | null
+  readonly courseView: CourseView | null
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -97,6 +105,7 @@ export class LibraryWindow {
     rowItems: [],
     recentItems: undefined,
     returnedAbout: null,
+    courseView: null,
   }
   #opened = false
   #pageVisible: boolean
@@ -106,15 +115,21 @@ export class LibraryWindow {
   #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
+  #aboutRead: AbortController | undefined
 
-  constructor(listCourses: LibraryRemote['listCourses'], page: Document) {
+  constructor(
+    { listCourses, getCourse }: Pick<LibraryRemote, 'listCourses' | 'getCourse'>,
+    page: Document,
+  ) {
     this.#read = listCourses
+    this.#readCourse = getCourse
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
   }
 
   readonly #read: LibraryRemote['listCourses']
+  readonly #readCourse: LibraryRemote['getCourse']
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -159,16 +174,52 @@ export class LibraryWindow {
    * @param item - The course represented by the entry control.
    * @returns Whether the entry still belongs to the available rows or cards.
    */
-  openAbout(item: NonNullable<Selection['about']>): boolean {
-    const { selection, rowItems, recentItems } = this.#snapshot
+  openAbout(item: CourseItem): boolean {
+    const { rowItems, recentItems } = this.#snapshot
     if (!rowItems.includes(item) && !recentItems?.includes(item)) return false
-    this.#publish({ selection: { ...selection, about: item }, returnedAbout: null })
+    this.#selectAbout({ header: item, row: item })
     return true
+  }
+
+  /** @param header - A known course header when there is no originating row or card. */
+  openCourseAbout(header: CourseHeader): void {
+    this.#selectAbout({ header, row: null })
+  }
+
+  #selectAbout(about: AboutEntry): void {
+    const { selection } = this.#snapshot
+    const { courseId } = about.header
+    if (selection.about?.header.courseId === courseId) {
+      this.#publish({ selection: { ...selection, about }, returnedAbout: null })
+      return
+    }
+    this.#cancelAbout()
+    const abort = new AbortController()
+    this.#aboutRead = abort
+    this.#publish({ selection: { ...selection, about }, returnedAbout: null, courseView: null })
+    void this.#loadAbout(courseId, abort)
+  }
+
+  async #loadAbout(courseId: string, abort: AbortController): Promise<void> {
+    // Error presentation is separate; an unsuccessful read does not replace the entry data.
+    const reply = await this.#readCourse({ courseId }, abort.signal).catch(() => undefined)
+    if (abort.signal.aborted || !reply?.ok) return
+    this.#publish({ courseView: reply.value })
+  }
+
+  #cancelAbout(): void {
+    this.#aboutRead?.abort()
+    this.#aboutRead = undefined
   }
 
   returnToLibrary(): void {
     const { selection } = this.#snapshot
-    this.#publish({ selection: { ...selection, about: null }, returnedAbout: selection.about })
+    this.#cancelAbout()
+    this.#publish({
+      selection: { ...selection, about: null },
+      returnedAbout: selection.about?.row ?? null,
+      courseView: null,
+    })
   }
 
   retry(): void {
@@ -209,6 +260,7 @@ export class LibraryWindow {
     this.#opened = false
     this.#cancelRead()
     this.#cancelRecent()
+    this.#cancelAbout()
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
@@ -285,17 +337,15 @@ export class LibraryWindow {
 
   #forgetRemovedCourse(courseId: string): void {
     const { selection, rowItems, recentItems } = this.#snapshot
-    const keep = (item: NonNullable<Selection['about']>) => item.courseId !== courseId
+    const keep = (item: CourseItem) => item.courseId !== courseId
     const rows = rowItems.filter(keep)
     const cards = recentItems?.filter(keep)
-    const closed = selection.about?.courseId === courseId
+    const closed = selection.about?.header.courseId === courseId
     if (!closed && rows.length === rowItems.length && cards?.length === recentItems?.length) return
     // Hide confirmed removals from the cached entries, leaving the server page and pager intact.
-    this.#publish({
-      selection: closed ? { ...selection, about: null } : selection,
-      rowItems: rows,
-      recentItems: cards,
-    })
+    if (closed) this.#cancelAbout()
+    const about = closed ? { selection: { ...selection, about: null }, courseView: null } : {}
+    this.#publish({ ...about, rowItems: rows, recentItems: cards })
   }
 
   #cancelRead(): void {

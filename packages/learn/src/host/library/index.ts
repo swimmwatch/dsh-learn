@@ -9,7 +9,7 @@ export {
   courseRules,
 } from './storage/course-fields.ts'
 export { hasStoredCourse } from './storage/course-ids.ts'
-export { bindCourseListSnapshot } from './storage/course-list.ts'
+export { bindCourseSnapshots } from './storage/course-list.ts'
 export {
   bindCourseRecords,
   courseRecordContract,

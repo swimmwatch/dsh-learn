@@ -43,25 +43,27 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       rowItems,
       recentItems,
       returnedAbout,
+      courseView,
     } = useCourseList(library, visible)
     const { view, search, about } = selection
+    const aboutRow = about?.row
     const source = useRef<{
       button: HTMLButtonElement
-      about: NonNullable<typeof about>
+      about: NonNullable<typeof aboutRow>
       focusOnOpen: boolean
     }>(null)
     const back = useRef<HTMLButtonElement>(null)
     useEffect(() => {
       const entry = source.current
       if (!entry) return
-      if (about === entry.about) {
+      if (aboutRow === entry.about) {
         if (visible && entry.focusOnOpen) back.current?.focus()
         entry.focusOnOpen = false
         return
       }
       source.current = null
       if (returnedAbout === entry.about && visible && entry.button.isConnected) entry.button.focus()
-    }, [about, returnedAbout, visible])
+    }, [aboutRow, returnedAbout, visible])
     return (
       <section
         className="dsh-learn-library"
@@ -132,7 +134,8 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         </div>
         {about && (
           <AboutPage
-            item={about}
+            header={courseView ?? about.header}
+            summary={courseView ?? about.row}
             t={t}
             back={back}
             onBack={() => {

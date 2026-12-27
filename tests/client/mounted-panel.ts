@@ -1,9 +1,14 @@
 import { expect } from 'vitest'
 
-import type { ClientContext, ListReply } from '../../packages/learn/src/client/host-types.ts'
+import type {
+  ClientContext,
+  LibraryRemote,
+  ListReply,
+} from '../../packages/learn/src/client/host-types.ts'
 import type { apply } from '../../packages/learn/src/client/index.ts'
 import type {
   CourseListPage,
+  GetCourseRequest,
   ListCoursesRequest,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
@@ -12,11 +17,16 @@ type Dicts = Record<string, Record<string, string>>
 type Remote = ClientContext['remote']
 
 type ListResponse = ListReply | Promise<ListReply>
+type ReadCourse = LibraryRemote['getCourse']
 type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
 
-function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => ListResponse)) {
+function standInRemote(
+  reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
+  readCourse: ReadCourse,
+) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
+  const courseRequests: GetCourseRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
   let pendingFrame = firstFrame
@@ -56,6 +66,10 @@ function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => L
       requests.push(request)
       return Promise.resolve(typeof reply === 'function' ? reply(request) : reply)
     },
+    getCourse: (request: GetCourseRequest, signal: AbortSignal) => {
+      courseRequests.push(request)
+      return readCourse(request, signal)
+    },
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -72,7 +86,7 @@ function standInRemote(reply: ListResponse | ((request: ListCoursesRequest) => L
     pendingFrame.resolve({ value, next: next.promise })
     pendingFrame = next
   }
-  return { remote, calls, requests, rawRequests, methods, open }
+  return { remote, calls, requests, courseRequests, rawRequests, methods, open }
 }
 
 export const normalPage: CourseListPage = {
@@ -116,6 +130,7 @@ export const noRecentItems: ListReply = {
  * @param applyClient - Source or installed-format Client entry.
  * @param language - Locale selected by the fake service.
  * @param reply - Typed response or request-dependent reply from the fake Remote.
+ * @param readCourse - Optional substitute for the addressed course read.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -123,8 +138,10 @@ export async function mountPlugin(
   language: string,
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse) = (request) =>
     request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
+  readCourse: ReadCourse = () =>
+    Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
 ) {
-  const standIn = standInRemote(reply)
+  const standIn = standInRemote(reply, readCourse)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -157,7 +174,7 @@ export async function mountPlugin(
     },
     betterSidebar: {
       registerTab: (tab) => {
-        expect(standIn.calls).toEqual(['listCourses', 'watchChanges'])
+        expect(standIn.calls).toEqual(['getCourse', 'listCourses', 'watchChanges'])
         tabs.push(tab)
         return () => {
           tabs.pop()

@@ -217,9 +217,10 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     import remote from 'dsh-learn/remote'
     import { apply } from 'dsh-learn'
     import 'dsh-learn/types'
-    const endpoints = ['dsh-learn/listCourses', 'dsh-learn/watchChanges']
+    const endpoints = ['dsh-learn/getCourse', 'dsh-learn/listCourses', 'dsh-learn/watchChanges']
     assert.deepEqual(Object.keys(remote.methods).sort(), endpoints)
     assert.deepEqual(TYPERT.invocations.map(({ namespace, method, mode }) => [namespace, method, mode]), [
+      ['dsh-learn', 'getCourse', undefined],
       ['dsh-learn', 'listCourses', undefined],
       ['dsh-learn', 'watchChanges', 'stream'],
     ])
@@ -235,7 +236,7 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     `
     import 'dsh-learn/remote'
     import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-    import type { ChangeEvent, CourseListPage } from 'dsh-learn/types'
+    import type { ChangeEvent, CourseListPage, CourseView } from 'dsh-learn/types'
     declare const remote: TypertClientRemote
     async function read() {
       const library = remote['dsh-learn']
@@ -243,6 +244,11 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
       if (page.ok) page.value satisfies CourseListPage
       else if (page.error.code === 'dsh-learn/storage-unavailable') {
         page.error.details.reason satisfies 'route-missing' | 'not-open' | 'read-failed'
+      }
+      const course = await library.getCourse({ courseId: '51673b19-052a-4b6a-9c25-000000000001' })
+      if (course.ok) course.value satisfies CourseView
+      else if (course.error.code === 'dsh-learn/course-deleting') {
+        course.error.details.lastFailure satisfies string | null
       }
       for await (const event of library.watchChanges({ after: null })) event satisfies ChangeEvent
       // @ts-expect-error List uses a numeric limit.

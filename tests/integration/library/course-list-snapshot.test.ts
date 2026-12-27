@@ -6,7 +6,8 @@ import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
 import {
-  bindCourseListSnapshot,
+  bindCourseSnapshots,
+  createLibraryService,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
@@ -25,7 +26,13 @@ const courseData = {
   courseId,
   title: 'Geometry',
   shortDescription: 'Shapes and proofs',
-  description: null,
+  description: {
+    about: '# Shapes',
+    outcomes: '',
+    audience: 'Beginners',
+    prerequisites: '',
+    learningFlow: '',
+  },
   iconFileId: null,
   origin: { kind: 'created' },
   state: 'active',
@@ -47,8 +54,20 @@ const planData = {
   createdAt,
   rules,
   modules: [
-    { ...fixture.plan.modules[0], moduleId: preparedId, weightPercent: 40, maxPoints: 6 },
-    { ...fixture.plan.modules[0], moduleId: plannedId, weightPercent: 60, maxPoints: 12 },
+    {
+      ...fixture.plan.modules[0],
+      moduleId: preparedId,
+      title: 'Angles',
+      weightPercent: 40,
+      maxPoints: 6,
+    },
+    {
+      ...fixture.plan.modules[0],
+      moduleId: plannedId,
+      title: 'Triangles',
+      weightPercent: 60,
+      maxPoints: 12,
+    },
   ],
 }
 const compositionData = {
@@ -114,7 +133,13 @@ test('reads profile authority and preserves unreadable rows without loading step
       await store
         .table('courses')
         .put(courseId, row(courseId, { ...courseData, currentPlanVersion: 2 }))
-      await store.table('plan_versions').put(`${courseId}/1`, row(courseId, planData))
+      await store.table('plan_versions').put(
+        `${courseId}/1`,
+        row(courseId, {
+          ...planData,
+          modules: planData.modules.map((module) => ({ ...module, title: 'Historical title' })),
+        }),
+      )
       await store
         .table('plan_versions')
         .put(
@@ -130,11 +155,19 @@ test('reads profile authority and preserves unreadable rows without loading step
 
       const diagnostics: unknown[] = []
       const accessedTables: string[] = []
-      const readSnapshot = bindCourseListSnapshot(
+      const readKeys: string[] = []
+      const { readCourseListSnapshot: readSnapshot, readCourseSnapshot } = bindCourseSnapshots(
         {
           table(name) {
             accessedTables.push(name)
-            return store.table(name)
+            const table = store.table(name)
+            return {
+              get(key) {
+                readKeys.push(key)
+                return table.get(key)
+              },
+              entries: () => table.entries(),
+            }
           },
         },
         (detail) => diagnostics.push(detail),
@@ -172,6 +205,53 @@ test('reads profile authority and preserves unreadable rows without loading step
       expect(accessedTables).not.toContain('step_contents')
       expect(accessedTables).not.toContain('course_files')
       expect(accessedTables).not.toContain('diagnostics')
+
+      // The addressed adapter must not look up any other course, file or plan.
+      accessedTables.length = 0
+      readKeys.length = 0
+      const library = createLibraryService(readSnapshot, readCourseSnapshot)
+      await expect(library.getCourse({ courseId })).resolves.toStrictEqual({
+        kind: 'view',
+        view: {
+          courseId,
+          title: 'Geometry',
+          shortDescription: 'Shapes and proofs',
+          description: {
+            about: '# Shapes',
+            outcomes: '',
+            audience: 'Beginners',
+            prerequisites: '',
+            learningFlow: '',
+          },
+          icon: null,
+          section: 'in-progress',
+          metrics: {
+            score: 0,
+            progressPercent: 0,
+            maxScore: 18,
+            preparedMaxScore: 6,
+            passThreshold: 7,
+            passed: false,
+            thresholdReachable: false,
+          },
+          counts: { modules: 2, preparedModules: 1, preparedLessons: 2, preparedSteps: 3 },
+          rules: { passThreshold: 7, attemptLimit: null, countingRule: 'best' },
+          topics: [
+            { moduleId: preparedId, title: 'Angles', readiness: 'prepared', caption: 'none' },
+            {
+              moduleId: plannedId,
+              title: 'Triangles',
+              readiness: 'not-prepared',
+              caption: 'not-prepared',
+            },
+          ],
+          awaitingDiagnostic: false,
+          canContinue: true,
+          changeNumber: 1,
+        },
+      })
+      expect(accessedTables).toStrictEqual(['courses', 'plan_versions', 'compositions'])
+      expect(readKeys).toStrictEqual([courseId, `${courseId}/2`, `${courseId}/${preparedId}/1`])
 
       const damaged = id(9)
       const newer = id(10)
@@ -280,6 +360,31 @@ test('reads profile authority and preserves unreadable rows without loading step
         key: futureKey,
         problem: 'newer-version',
       })
+      const failures = [
+        [damaged, 'damaged'],
+        [foreignOwner, 'damaged'],
+        [missingPlan, 'damaged'],
+        [stagedPointer, 'damaged'],
+        [unplannedPointer, 'damaged'],
+        [newer, 'newer-version'],
+        [newerPlan, 'newer-version'],
+        [newerComposition, 'newer-version'],
+      ] as const
+      for (const [id, problem] of failures) {
+        await expect(library.getCourse({ courseId: id })).resolves.toStrictEqual({
+          kind: 'unreadable',
+          problem,
+        })
+      }
+      for (const id of [draft, '4f249567-524d-465c-811e-86a12ee512be']) {
+        await expect(library.getCourse({ courseId: id })).resolves.toStrictEqual({
+          kind: 'course-not-found',
+        })
+      }
+      await expect(library.getCourse({ courseId: deleting })).resolves.toStrictEqual({
+        kind: 'course-deleting',
+        lastFailure: null,
+      })
     } finally {
       await store.close()
     }
@@ -332,7 +437,7 @@ test.each(['lessonId', 'stepId'] as const)(
       ]),
     }
     const tablesByName = new Map(Object.entries(tables))
-    type Store = NonNullable<Parameters<typeof bindCourseListSnapshot>[0]>
+    type Store = NonNullable<Parameters<typeof bindCourseSnapshots>[0]>
     const store: Store = {
       table(name) {
         const rows = tablesByName.get(name)
@@ -340,7 +445,7 @@ test.each(['lessonId', 'stepId'] as const)(
         return { get: (key) => rows.get(key), entries: () => rows.entries() }
       },
     }
-    const snapshot = await bindCourseListSnapshot(store, () => {}, authority)()
+    const snapshot = await bindCourseSnapshots(store, () => {}, authority).readCourseListSnapshot()
     expect(snapshot.kind).toBe('snapshot')
     if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
     expect(snapshot.unreadable).toStrictEqual([
@@ -352,7 +457,9 @@ test.each(['lessonId', 'stepId'] as const)(
 
 test('reports an unavailable snapshot instead of an empty or partial library', async () => {
   const ignore = () => {}
-  await expect(bindCourseListSnapshot(undefined, ignore, authority)()).resolves.toStrictEqual({
+  await expect(
+    bindCourseSnapshots(undefined, ignore, authority).readCourseListSnapshot(),
+  ).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'not-open',
   })
@@ -361,7 +468,9 @@ test('reports an unavailable snapshot instead of an empty or partial library', a
       throw new Error('Backend read interrupted')
     },
   }
-  await expect(bindCourseListSnapshot(failed, ignore, authority)()).resolves.toStrictEqual({
+  await expect(
+    bindCourseSnapshots(failed, ignore, authority).readCourseSnapshot(courseId),
+  ).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })

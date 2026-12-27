@@ -12,7 +12,10 @@ import type { readSidebarAvailability as readAvailability } from './sidebar-avai
 import type {
   ChangeEvent,
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
   ListCoursesRequest,
+  StorageUnavailableReason,
   ValidationIssue,
   WatchChangesRequest,
 } from './types.ts'
@@ -23,6 +26,12 @@ const unavailable = Object.freeze({ kind: 'unavailable' } as const)
 
 function invalidInput(issues: ValidationIssue[]) {
   return new RemoteError('dsh-learn/invalid-input', 'Correct the library request.', { issues })
+}
+
+function storageUnavailable(reason: StorageUnavailableReason) {
+  return new RemoteError('dsh-learn/storage-unavailable', 'Course storage is unavailable.', {
+    reason,
+  })
 }
 
 export class DshLearnService extends TypertRemoteService {
@@ -64,9 +73,35 @@ export class DshLearnService extends TypertRemoteService {
     const outcome = await this.library.listCourses(request, signal)
     if (outcome.kind === 'page') return outcome.page
     if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
-    throw new RemoteError('dsh-learn/storage-unavailable', 'Course storage is unavailable.', {
-      reason: outcome.reason,
-    })
+    throw storageUnavailable(outcome.reason)
+  }
+
+  @Remote
+  async getCourse(request: GetCourseRequest, signal?: AbortSignal): Promise<CourseView> {
+    checkInputLimits(request)
+    const outcome = await this.library.getCourse(request, signal)
+    const { courseId } = request
+    switch (outcome.kind) {
+      case 'view':
+        return outcome.view
+      case 'invalid-input':
+        throw invalidInput(outcome.issues)
+      case 'storage-unavailable':
+        throw storageUnavailable(outcome.reason)
+      case 'course-not-found':
+        throw new RemoteError('dsh-learn/course-not-found', 'Course not found.', { courseId })
+      case 'course-deleting':
+        throw new RemoteError('dsh-learn/course-deleting', 'Course is being removed.', {
+          courseId,
+          lastFailure: outcome.lastFailure,
+        })
+      case 'unreadable':
+        throw new RemoteError('dsh-learn/content-unavailable', 'Course content is unavailable.', {
+          entity: 'course',
+          id: courseId,
+          reason: outcome.problem === 'damaged' ? 'record-damaged' : 'record-newer',
+        })
+    }
   }
 
   @Remote({ mode: 'stream' })

@@ -10,8 +10,8 @@ import { publishCourseContent } from './authoring/service/publish-course-content
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
-  bindCourseListSnapshot,
   bindCourseRecords,
+  bindCourseSnapshots,
   bindDiagnosticRecords,
   createLibraryService,
 } from './library/index.ts'
@@ -25,9 +25,7 @@ import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
-type ReadyStore = AuthoredCoursePort & {
-  readCourseListSnapshot: ReturnType<typeof bindCourseListSnapshot>
-}
+type ReadyStore = AuthoredCoursePort & ReturnType<typeof bindCourseSnapshots>
 export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
@@ -48,7 +46,7 @@ const assembleStore =
       steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
-        const readCourseListSnapshot = bindCourseListSnapshot(
+        const courses = bindCourseSnapshots(
           store,
           ({ table, problem }) => {
             logger.warn('Private store %o', { table, problem })
@@ -73,7 +71,7 @@ const assembleStore =
           publishCourseContent: publish,
           // Keep the lock through complete-text reads, including during shutdown.
           readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
-          readCourseListSnapshot,
+          ...courses,
         } satisfies ReadyStore)
       },
     }
@@ -85,13 +83,20 @@ export async function apply(ctx: Context): Promise<void> {
   const changes = new LibraryChanges()
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
-  const library = createLibraryService(async (signal) => {
+  const readReady = async <T>(
+    signal: AbortSignal | undefined,
+    read: (store: ReadyStore) => Promise<T>,
+  ) => {
     const snapshot = await useStore((store) => {
       signal?.throwIfAborted()
-      return store.readCourseListSnapshot()
+      return read(store)
     })
     return snapshot.kind === 'ready' ? snapshot.value : snapshot
-  })
+  }
+  const library = createLibraryService(
+    (signal) => readReady(signal, (store) => store.readCourseListSnapshot()),
+    (courseId, signal) => readReady(signal, (store) => store.readCourseSnapshot(courseId)),
+  )
   ctx.plugin(DshLearnService, {
     changes,
     library,

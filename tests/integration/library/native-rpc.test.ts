@@ -17,6 +17,8 @@ import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import type {
   ChangeEvent,
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
   ListCoursesRequest,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
@@ -24,6 +26,7 @@ import {
   courseId,
   initializeProfile,
   publication,
+  stepId,
 } from '../../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
@@ -166,6 +169,7 @@ test(`the generated Client receives the real profile page and stream opening${en
           await clientMount
           const rpc = client.get('remote.dsh-learn') as {
             listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
+            getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
             watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
           }
           assert.ok(rpc)
@@ -231,6 +235,39 @@ test(`the generated Client receives the real profile page and stream opening${en
                 limit: 5,
                 hasMore: false,
                 unreadable: [],
+              },
+            })
+            await expect(rpc.getCourse({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                courseId,
+                title: 'Native geometry',
+                shortDescription: null,
+                description: null,
+                icon: null,
+                section: 'in-progress',
+                metrics: {
+                  score: 0,
+                  maxScore: 1,
+                  preparedMaxScore: 1,
+                  passThreshold: 1,
+                  progressPercent: 0,
+                  passed: false,
+                  thresholdReachable: true,
+                },
+                counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 1 },
+                rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+                topics: [
+                  {
+                    moduleId: stepId,
+                    title: 'Native geometry',
+                    readiness: 'prepared',
+                    caption: 'none',
+                  },
+                ],
+                canContinue: true,
+                awaitingDiagnostic: false,
+                changeNumber: 1,
               },
             })
           } finally {

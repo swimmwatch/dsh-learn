@@ -1,4 +1,4 @@
-import type { LibrarySection, StorageUnavailableReason } from '../types.ts'
+import type { CourseView, LibrarySection, StorageUnavailableReason } from '../types.ts'
 
 export interface CourseModuleFacts {
   maxPoints: number
@@ -18,6 +18,13 @@ export interface ActiveCourseListFacts {
   progressPercent: number
   lastActivityAt: string | null
   awaitingDiagnostic: boolean
+}
+
+export interface ActiveCourseFacts extends ActiveCourseListFacts {
+  description: CourseView['description']
+  rules: CourseView['rules']
+  changeNumber: number
+  modules: readonly (CourseModuleFacts & Pick<CourseView['topics'][number], 'moduleId' | 'title'>)[]
 }
 
 export type CourseListFacts =
@@ -44,15 +51,24 @@ export type CourseListRead =
     }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
 
+export type CourseRead =
+  | { kind: 'active'; course: ActiveCourseFacts }
+  | { kind: 'course-not-found' }
+  | { kind: 'course-deleting'; lastFailure: string | null }
+  | { kind: 'unreadable'; problem: UnreadableCourse['problem'] }
+  | Extract<CourseListRead, { kind: 'storage-unavailable' }>
+
 /**
  * @param course Readable course facts before evaluating the recipient diagnostic wait.
  * @param diagnostics Classified facts with proven ownership by this course.
  * @returns The course with its wait state, or an unreadable summary if completion cannot be decided.
  */
-export function applyRecipientDiagnostic(
-  course: Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+export function applyRecipientDiagnostic<
+  T extends Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+>(
+  course: T,
   diagnostics: readonly RecipientDiagnosticFact[] = [],
-): ActiveCourseListFacts | UnreadableCourse {
+): (T & { awaitingDiagnostic: boolean }) | UnreadableCourse {
   if (course.origin === 'created') return { ...course, awaitingDiagnostic: false }
   let problem: UnreadableCourse['problem'] | undefined
   for (const diagnostic of diagnostics) {
@@ -77,12 +93,8 @@ export function sectionFor(
   return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
 }
 
-/**
- * @param course Facts for one selected active course.
- * @returns The library item without reading text or any files.
- */
-export function projectCourseListItem(course: ActiveCourseListFacts) {
-  const { courseId, title, shortDescription, createdAt, lastActivityAt, modules } = course
+function projectSummary(course: ActiveCourseListFacts) {
+  const { courseId, title, shortDescription, modules } = course
   const { score, passThreshold, progressPercent, awaitingDiagnostic } = course
   const counts = {
     modules: modules.length,
@@ -106,11 +118,8 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     courseId,
     title,
     shortDescription,
-    createdAt,
-    lastActivityAt,
     // The authenticated file route is not yet available to the library.
     icon: null,
-    currentLesson: null,
     section,
     counts,
     metrics: {
@@ -124,5 +133,33 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     },
     awaitingDiagnostic,
     canContinue: !awaitingDiagnostic && !(passed && progressPercent === 100),
+  }
+}
+
+/**
+ * @param course Facts for one selected active course.
+ * @returns The library item without reading text or any files.
+ */
+export function projectCourseListItem(course: ActiveCourseListFacts) {
+  const { createdAt, lastActivityAt } = course
+  return { ...projectSummary(course), createdAt, lastActivityAt, currentLesson: null }
+}
+
+/**
+ * @param course Confirmed facts for the addressed active course.
+ * @returns The panel view, excluding private course and plan fields.
+ */
+export function projectCourseView(course: ActiveCourseFacts): CourseView {
+  const { description, rules, changeNumber, modules } = course
+  return {
+    ...projectSummary(course),
+    description,
+    rules,
+    changeNumber,
+    topics: modules.map(({ moduleId, title, prepared }) =>
+      prepared
+        ? { moduleId, title, readiness: 'prepared', caption: 'none' }
+        : { moduleId, title, readiness: 'not-prepared', caption: 'not-prepared' },
+    ),
   }
 }

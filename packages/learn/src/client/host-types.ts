@@ -3,7 +3,13 @@
  * contracts of DSH 0.3.0-rc.4 (`dsh-client-locale`) and dsh-better-sidebar 0.36.0
  * (`TabDescriptor`); only the members this plugin uses are declared.
  */
-import type { CourseListPage, ListCoursesRequest, WatchChangesRequest } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  ListCoursesRequest,
+  WatchChangesRequest,
+} from 'dsh-learn/types'
 import type { ReactNode } from 'react'
 
 export type Translate = (key: string) => string
@@ -33,12 +39,17 @@ interface PanelContext {
   betterSidebar: BetterSidebarService
 }
 
-export type ListReply =
-  | { readonly ok: true; readonly value: CourseListPage }
+type ReadReply<T> =
+  | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: { readonly code: string } }
+
+export type ListReply = ReadReply<CourseListPage>
+export type CourseReply = ReadReply<CourseView>
+export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
 
 export interface LibraryRemote {
   listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
+  getCourse: (request: GetCourseRequest, signal: AbortSignal) => Promise<CourseReply>
   watchChanges: (request: WatchChangesRequest, signal: AbortSignal) => AsyncIterable<unknown>
 }
 

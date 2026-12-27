@@ -1,10 +1,19 @@
 import { DEFAULT_COURSE_PAGE_SIZE } from '../../shared/course-page.ts'
 import { courseSearch, foldTitle } from '../../shared/course-search.ts'
-import type { CourseListPage, ListCoursesRequest, ValidationIssue } from '../types.ts'
+import { recordId } from '../../shared/record-id.ts'
+import type {
+  CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  ListCoursesRequest,
+  ValidationIssue,
+} from '../types.ts'
 import {
   type ActiveCourseListFacts,
   type CourseListRead,
+  type CourseRead,
   projectCourseListItem,
+  projectCourseView,
   sectionFor,
 } from './model.ts'
 
@@ -17,6 +26,11 @@ type ListCoursesOutcome =
   | { kind: 'page'; page: CourseListPage }
   | { kind: 'invalid-input'; issues: ValidationIssue[] }
   | Extract<CourseListRead, { kind: 'storage-unavailable' }>
+
+type GetCourseOutcome =
+  | { kind: 'view'; view: CourseView }
+  | { kind: 'invalid-input'; issues: ValidationIssue[] }
+  | Exclude<CourseRead, { kind: 'active' }>
 
 function pagingIssue(
   path: 'offset' | 'limit',
@@ -84,12 +98,28 @@ function pageOffset(requested: number, total: number, limit: number) {
 
 /**
  * @param readSnapshot The repository's profile-local snapshot reader.
+ * @param readCourse The repository's addressed read of the confirmed course.
  * @returns The library's read workflow.
  */
 export function createLibraryService(
   readSnapshot: (signal?: AbortSignal) => Promise<CourseListRead>,
+  readCourse: (courseId: string, signal?: AbortSignal) => Promise<CourseRead>,
 ) {
   return {
+    async getCourse(
+      { courseId }: GetCourseRequest,
+      signal?: AbortSignal,
+    ): Promise<GetCourseOutcome> {
+      if (!recordId.safeParse(courseId).success) {
+        return {
+          kind: 'invalid-input',
+          issues: [{ path: 'courseId', reason: 'format', limit: null }],
+        }
+      }
+      const read = await readCourse(courseId, signal)
+      if (read.kind !== 'active') return read
+      return { kind: 'view', view: projectCourseView(read.course) }
+    },
     async listCourses(
       request: ListCoursesRequest,
       signal?: AbortSignal,

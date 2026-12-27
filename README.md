@@ -62,7 +62,7 @@ See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixtu
 
 The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
 
-The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses` and `watchChanges` operations. Listing reads the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar to see the library. One Web window mounts the generated contribution, shares its change cursor and list data across tab copies, and reads only while a copy is visible and the stream is ready. This state is not saved across a page reload.
+The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses`, `getCourse` and `watchChanges` operations. The two reads use the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar to see the library, then select a course title or **About the Course** for its confirmed header and summary. Tab copies in one Web window share the change cursor, library selection and About read; returning to the library preserves the original selection. List reads require a visible copy and a ready stream. This state is not saved across a page reload.
 
 The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types. The existing sidebar registration was also verified on the stand; the library composition has offline evidence and awaits the Task 05 product check.
 

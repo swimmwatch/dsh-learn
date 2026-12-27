@@ -17,7 +17,10 @@ const empty: CourseListPage = {
   unreadable: [],
 }
 
-function fixture() {
+function fixture(
+  getCourse: ConstructorParameters<typeof LibraryWindow>[0]['getCourse'] = () =>
+    Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+) {
   const requests: {
     request: ListCoursesRequest
     signal: AbortSignal
@@ -27,11 +30,17 @@ function fixture() {
   const page = document.implementation.createHTMLDocument()
   let hidden = false
   Object.defineProperty(page, 'hidden', { get: () => hidden })
-  const library = new LibraryWindow((request, signal) => {
-    const pending = Promise.withResolvers<ListReply>()
-    requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
-    return pending.promise
-  }, page)
+  const library = new LibraryWindow(
+    {
+      getCourse,
+      listCourses(request, signal) {
+        const pending = Promise.withResolvers<ListReply>()
+        requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
+        return pending.promise
+      },
+    },
+    page,
+  )
   disposals.push(() => {
     library.dispose()
   })
@@ -59,6 +68,34 @@ afterEach(() => {
   disposals.splice(0).forEach((dispose) => {
     dispose()
   })
+})
+
+// Failure changes library/window.ts: accept a known header independently of library rows.
+test('keeps a known course header without a row, coalescing an equivalent selection', async () => {
+  const read = vi
+    .fn<ConstructorParameters<typeof LibraryWindow>[0]['getCourse']>()
+    .mockRejectedValue(new Error('Offline'))
+  const { library, requests } = fixture(read)
+  const known = {
+    courseId: 'known-course',
+    title: 'Known course',
+    icon: null,
+    shortDescription: null,
+  }
+  library.openCourseAbout(known)
+  library.openCourseAbout({ ...known })
+  await Promise.resolve()
+  expect(read).toHaveBeenCalledExactlyOnceWith(
+    { courseId: 'known-course' },
+    expect.any(AbortSignal),
+  )
+  expect(requests).toStrictEqual([])
+  expect(library.getSnapshot()).toMatchObject({
+    selection: { about: { header: known, row: null } },
+    courseView: null,
+  })
+  library.returnToLibrary()
+  expect(library.getSnapshot()).toMatchObject({ selection: { about: null }, returnedAbout: null })
 })
 
 // Failure changes library/window.ts: distinguish an empty section from an empty library.
@@ -157,7 +194,7 @@ test('copies share a view, query, selected course, canonical offset and one in-f
     })
   })
   expect(library.openAbout(completed)).toBe(true)
-  expect(library.getSnapshot().selection.about).toBe(completed)
+  expect(library.getSnapshot().selection.about?.row).toBe(completed)
   library.setOffset(5)
   library.setView('completed')
   library.setSearch('algebra')
@@ -273,7 +310,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   setPageHidden(true)
   library.openAbout(chosen)
   library.onChange({ kind: 'invalidated', removed: 'other' })
-  expect(library.getSnapshot().selection.about).toBe(chosen)
+  expect(library.getSnapshot().selection.about?.row).toBe(chosen)
   library.onChange({ kind: 'invalidated', removed: chosen.courseId })
   expect(library.getSnapshot().selection.about).toBeNull()
   reply(1, { ...empty, total: 8 })

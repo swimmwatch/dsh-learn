@@ -42,6 +42,7 @@ function standIn() {
     },
     {
       listCourses: () => Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+      getCourse: () => Promise.resolve({ ok: false, error: { code: 'not-used' } }),
       async *watchChanges(request) {
         requests.push(request)
         if (nextFrame instanceof Error) throw nextFrame

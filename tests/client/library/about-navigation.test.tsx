@@ -1,8 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import type { LibraryRemote, ListReply } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
+import { AboutPage } from '../../../packages/learn/src/client/library/about-page.tsx'
+import { dictionaries } from '../../../packages/learn/src/client/locale.ts'
+import type { CourseView } from '../../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from '../axe.ts'
 import { mountPlugin, noRecentItems, normalPage } from '../mounted-panel.ts'
 
@@ -46,6 +49,139 @@ async function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
     await Promise.resolve()
   })
 }
+
+const confirmed: CourseView = {
+  courseId: row.courseId,
+  title: 'Подтверждённое название',
+  shortDescription: null,
+  description: null,
+  icon: null,
+  section: 'in-progress',
+  counts: { modules: 3, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
+  metrics: {
+    score: 0,
+    maxScore: 90,
+    preparedMaxScore: 0,
+    passThreshold: 40,
+    progressPercent: 0,
+    passed: false,
+    thresholdReachable: false,
+  },
+  rules: { passThreshold: 40, attemptLimit: null, countingRule: 'best' },
+  topics: [],
+  canContinue: false,
+  awaitingDiagnostic: true,
+  changeNumber: 8,
+}
+
+// Failure changes library/window.ts (read identity) or about-page.tsx (summary binding).
+test('one addressed read replaces the row facts in every copy without changing return focus', async () => {
+  const held = Promise.withResolvers<{ ok: true; value: CourseView }>()
+  const mounted = await mountPlugin(
+    apply,
+    'ru',
+    (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } },
+    () => held.promise,
+  )
+  const Copy = mounted.tab.component
+  const main = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    const first = within(main.container)
+    const source = first.getByRole('button', { name: row.title })
+    const priorCalls = [...mounted.calls]
+    fireEvent.click(source)
+    expect(first.getByRole('heading', { name: row.title })).toBeDefined()
+    const oldCopy = render(<Copy visible />)
+    oldCopy.unmount()
+    const peer = render(<Copy visible />)
+    const second = within(peer.container)
+    expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
+    await act(async () => {
+      held.resolve({ ok: true, value: confirmed })
+      await held.promise
+    })
+    for (const panel of [first, second]) {
+      expect(panel.getByRole('heading', { name: 'Подтверждённое название' })).toBeDefined()
+      expect(panel.queryByText('Задачи и данные')).toBeNull()
+      expect(panel.getByText('3 модуля')).toBeDefined()
+      expect(panel.getByText('0 подготовленных уроков')).toBeDefined()
+      expect(panel.getByText('0 подготовленных шагов')).toBeDefined()
+      expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
+      expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
+    }
+    fireEvent.click(second.getByRole('button', { name: 'К курсам' }))
+    expect(document.activeElement).toBe(source)
+    expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
+    expect(mounted.calls).toStrictEqual(priorCalls)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: the previous navigation cannot publish its reply.
+test('a late successful read cannot take over a different About selection', async () => {
+  const held = Promise.withResolvers<{ ok: true; value: CourseView }>()
+  const second = { ...confirmed, courseId: recent.courseId, title: 'New selection' }
+  const read = vi.fn<LibraryRemote['getCourse']>((request) =>
+    request.courseId === row.courseId
+      ? held.promise
+      : Promise.resolve({ ok: true as const, value: second }),
+  )
+  const mounted = await mountPlugin(
+    apply,
+    'en',
+    (request) =>
+      request.hasActivity
+        ? noRecentItems
+        : { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } },
+    read,
+  )
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await ready(mounted)
+    fireEvent.click(screen.getByRole('button', { name: row.title }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Courses' }))
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: recent.title }))
+      await Promise.resolve()
+    })
+    expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
+    expect(read.mock.calls[0]?.[1].aborted).toBe(true)
+    await act(async () => {
+      held.resolve({ ok: true, value: confirmed })
+      await held.promise
+    })
+    expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: confirmed.title })).toBeNull()
+    expect(mounted.courseRequests).toStrictEqual([
+      { courseId: row.courseId },
+      { courseId: recent.courseId },
+    ])
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+// Failure changes about-page.tsx: the existing header-only entry has no invented summary.
+test('renders a known header without inventing counts or a threshold', () => {
+  const english: Record<string, string> = dictionaries.en
+  const t = (key: string) => english[key] ?? key
+  render(
+    <AboutPage
+      header={{ courseId: row.courseId, title: 'Known course', shortDescription: null, icon: null }}
+      summary={null}
+      t={t}
+      back={null}
+      onBack={vi.fn()}
+    />,
+  )
+  expect(screen.getByRole('heading', { name: 'Known course' })).toBeDefined()
+  expect(screen.getByRole('button', { name: 'Back to Courses' })).toBeDefined()
+  expect(screen.getAllByRole('heading')).toHaveLength(1)
+})
 
 // Failures change course-items.tsx (entry), about-content.tsx (facts), or panel.tsx (focus).
 test.each([
