@@ -1,3 +1,5 @@
+import { relative, resolve } from 'node:path'
+
 import js from '@eslint/js'
 import vitest from '@vitest/eslint-plugin'
 import jsdoc from 'eslint-plugin-jsdoc'
@@ -12,6 +14,42 @@ import tseslint from 'typescript-eslint'
 
 import complexLogicalOperand from './eslint.expression-readability.js'
 import importBoundaries from './eslint.import-boundaries.js'
+import { LEARN_INVALID_INPUT_CODE } from './packages/learn/src/shared/input-limits.ts'
+
+const validationCodeOwner = resolve(
+  import.meta.dirname,
+  'packages/learn/src/shared/input-limits.ts',
+)
+const canonicalValidationCode = {
+  meta: { schema: [] },
+  create(context) {
+    const inOwner = relative(validationCodeOwner, context.physicalFilename) === ''
+
+    function check(node, value) {
+      if (value !== LEARN_INVALID_INPUT_CODE) return
+      const declaration = node.parent
+      const isOwnerDeclaration =
+        inOwner &&
+        declaration.type === 'VariableDeclarator' &&
+        declaration.id.name === 'LEARN_INVALID_INPUT_CODE' &&
+        declaration.init === node &&
+        declaration.parent.kind === 'const' &&
+        declaration.parent.parent.type === 'ExportNamedDeclaration'
+      if (isOwnerDeclaration) return
+      context.report({
+        node,
+        message: 'Use LEARN_INVALID_INPUT_CODE from shared/input-limits.ts.',
+      })
+    }
+
+    return {
+      Literal: (node) => check(node, node.value),
+      TemplateLiteral(node) {
+        if (node.expressions.length === 0) check(node, node.quasis[0].value.cooked)
+      },
+    }
+  },
+}
 
 // Portability and safety bans for every maintained file (docs/LINTING.md).
 const NO_SHELL = 'Shell syntax differs between sh, cmd and PowerShell; pass an argument list.'
@@ -137,9 +175,17 @@ export default tseslint.config(
   },
   {
     files: ['packages/learn/src/**/*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}'],
-    plugins: { learn: { rules: { 'import-boundaries': importBoundaries } } },
+    plugins: {
+      learn: {
+        rules: {
+          'import-boundaries': importBoundaries,
+          'canonical-validation-code': canonicalValidationCode,
+        },
+      },
+    },
     rules: {
       'learn/import-boundaries': 'error',
+      'learn/canonical-validation-code': 'error',
     },
   },
   {
