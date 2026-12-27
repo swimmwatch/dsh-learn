@@ -102,3 +102,60 @@ export const notesCourse = {
   preferences,
   basis: { kind: 'confirmation', confirmationId: id('25'), proposalId: id('26') },
 } satisfies Publication
+
+const pythonCourse = (suffix: '31' | '41', title: string, modules: string[]) =>
+  ({
+    courseId: id(suffix),
+    expectedBasis: 0,
+    draft: { creationKey: `disposable-python-${suffix}`, title },
+    createdAt: '2026-01-03T00:00:00.000Z',
+    plan: {
+      ...textCoursePlan,
+      modules: modules.map((name, index) =>
+        plannedModule(
+          id(String(Number(suffix) + index + 1)),
+          name,
+          modules.length === 1 ? 100 : index === 0 ? 34 : 33,
+        ),
+      ),
+      courseTexts: {
+        title,
+        shortDescription: 'Практика для backend-разработчика',
+        description: null,
+      },
+    },
+    preparedModules:
+      suffix === '31'
+        ? [
+            {
+              moduleId: id('32'),
+              lessonId: id('51'),
+              stepId: id('52'),
+              text: 'Практика: измерьте время обработки независимых запросов в потоках и объясните полученный результат.',
+            },
+            {
+              moduleId: id('33'),
+              lessonId: id('53'),
+              stepId: id('54'),
+              text: 'Практика: распределите вычислительную задачу по процессам и сравните время с последовательным запуском.',
+            },
+            {
+              moduleId: id('34'),
+              lessonId: id('55'),
+              stepId: id('56'),
+              text: 'Практика: реализуйте асинхронную обработку нескольких независимых запросов с asyncio и await.',
+            },
+          ]
+        : [],
+    preferences,
+    basis: {
+      kind: 'confirmation',
+      confirmationId: id(suffix === '31' ? '38' : '48'),
+      proposalId: id(suffix === '31' ? '39' : '49'),
+    },
+  }) satisfies Publication
+
+export const pythonCourses = [
+  pythonCourse('31', 'Python: потоки, процессы и асинхронность', ['Потоки', 'Процессы', 'Asyncio']),
+  pythonCourse('41', 'Python: наблюдаемость backend', ['Логи и метрики']),
+]

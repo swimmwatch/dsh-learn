@@ -13,6 +13,7 @@ export {
   type ReadCourseListSnapshot,
   type ReadCourseSnapshot,
 } from './service.ts'
+export { type AgentCourseListRead, listAgentCourses } from './service/list-agent-courses.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
   compositionPointer,
@@ -22,11 +23,14 @@ export {
 } from './storage/course-fields.ts'
 export { hasStoredCourse } from './storage/course-ids.ts'
 export {
+  bindAgentCourseListSnapshot,
+  bindCourseListSnapshot,
   bindCourseSnapshots,
   type PublishedCourseStore,
   type PublishedModuleReaders,
   readPublishedModules,
   readRecipientDiagnostics,
+  safeProfileKey,
 } from './storage/course-list.ts'
 export {
   bindCourseRecords,
@@ -34,4 +38,5 @@ export {
   isCourseId,
   parseCourseRecord,
 } from './storage/course-record.ts'
+export { readCurrentCourseProgram } from './storage/current-course-program.ts'
 export { bindDiagnosticRecords } from './storage/diagnostic-record.ts'

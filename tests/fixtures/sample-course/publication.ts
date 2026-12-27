@@ -2,13 +2,16 @@ import { isDeepStrictEqual } from 'node:util'
 
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { sampleReply } from '../../../scripts/stand/sample-course-ipc.ts'
-import { notesCourse, sampleCourse } from './sample.ts'
+import { notesCourse, pythonCourses, sampleCourse } from './sample.ts'
 
 export type Learn = Pick<DshLearnService, 'publishCourseContent' | 'readAuthoredCourse'>
 type Readback = Awaited<ReturnType<Learn['readAuthoredCourse']>>
 const sampleCourses = [sampleCourse, notesCourse] as const
+const fixtureCourses = (includePython: boolean) =>
+  includePython ? [...sampleCourses, ...pythonCourses] : sampleCourses
 
-const initialReadback = (course: (typeof sampleCourses)[number]) =>
+type FixtureCourse = (typeof sampleCourses)[number] | (typeof pythonCourses)[number]
+const initialReadback = (course: FixtureCourse) =>
   ({
     kind: 'readable',
     courseId: course.courseId,
@@ -64,16 +67,18 @@ function isChanged(current: Readback): boolean {
 /**
  * @param dshLearn The in-process Learn service owned by the disposable fixture.
  * @param signal The lifetime of this fixture activation.
+ * @param includePython Whether this owned run includes the product-check courses.
  * @returns The first sample's state, after exact readback of the entire set.
  */
 export async function initializeSample(
   dshLearn: Learn,
   signal: AbortSignal,
+  includePython = false,
 ): Promise<'initial' | 'changed'> {
   signal.throwIfAborted()
   let state: 'initial' | 'changed' = 'initial'
   // Publications are independent. A later start can reuse a course confirmed before an interruption.
-  for (const course of sampleCourses) {
+  for (const course of fixtureCourses(includePython)) {
     const expected = initialReadback(course)
     const current = await dshLearn.readAuthoredCourse(course.courseId)
     signal.throwIfAborted()

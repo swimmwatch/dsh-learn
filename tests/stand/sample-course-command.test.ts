@@ -12,7 +12,7 @@ import {
   sampleRunArguments,
 } from '../../scripts/stand/sample-course-command.ts'
 import { apply } from '../fixtures/sample-course/index.ts'
-import { notesCourse, sampleCourse } from '../fixtures/sample-course/sample.ts'
+import { notesCourse, pythonCourses, sampleCourse } from '../fixtures/sample-course/sample.ts'
 
 const run = '2d60dd4b-7f6a-4b13-88fd-000000000001'
 const target: { pid: number; sampleRun?: string } = { pid: 123, sampleRun: run }
@@ -116,7 +116,9 @@ test.skipIf(process.platform !== 'linux')(
         dshLearn: {
           publishCourseContent,
           readAuthoredCourse: (id) => {
-            const course = [sampleCourse, notesCourse].find(({ courseId }) => courseId === id)
+            const course = [sampleCourse, notesCourse, ...pythonCourses].find(
+              ({ courseId }) => courseId === id,
+            )
             if (!course) return Promise.resolve({ kind: 'missing' })
             const currentVersion = course === sampleCourse ? version : 1
             return Promise.resolve({

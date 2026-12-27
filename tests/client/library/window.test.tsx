@@ -26,6 +26,37 @@ const empty: CourseListPage = {
   unreadable: [],
 }
 
+function coursePage(title: string): CourseListPage {
+  return {
+    ...empty,
+    total: 1,
+    items: [
+      {
+        courseId: 'selected-course',
+        title,
+        shortDescription: null,
+        icon: null,
+        section: 'in-progress',
+        metrics: {
+          score: 0,
+          maxScore: 1,
+          preparedMaxScore: 1,
+          passThreshold: 1,
+          progressPercent: 0,
+          passed: false,
+          thresholdReachable: true,
+        },
+        counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 1 },
+        canContinue: true,
+        awaitingDiagnostic: false,
+        currentLesson: null,
+        lastActivityAt: null,
+        createdAt: '2026-01-02T03:04:05.000Z',
+      },
+    ],
+  }
+}
+
 function fixture(
   getCourse: LibraryRemote['getCourse'] = () =>
     Promise.resolve({ ok: false, error: { code: 'not-used' } }),
@@ -79,6 +110,41 @@ const disposals: (() => void)[] = []
 afterEach(() => {
   disposals.splice(0).forEach((dispose) => {
     dispose()
+  })
+})
+
+// Failure changes library/window.ts: saved metadata, a dropped notice and the exact removed selection.
+test('the existing window rereads acknowledged edits and keeps a removed selection closed', async () => {
+  const { library, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  reply(0, coursePage('Old title'))
+  const expectTitle = (title: string) =>
+    vi.waitFor(() => {
+      expect(library.getSnapshot().result).toMatchObject({
+        kind: 'ready',
+        page: { items: [{ title }] },
+      })
+    })
+  await expectTitle('Old title')
+  library.onChange({ kind: 'invalidated', courseId: 'selected-course' })
+  reply(1, coursePage('Saved title'))
+  await expectTitle('Saved title')
+  opened(false) // The next edit was durable, but its notice was never delivered to this window.
+  reply(2, coursePage('Saved without notice'))
+  await expectTitle('Saved without notice')
+  library.setCourse('selected-course')
+  library.onChange({ kind: 'invalidated', removed: 'selected-course' })
+  reply(3)
+  opened(false)
+  reply(4)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { courseId: null },
+      program: null,
+      result: { kind: 'ready', page: { items: [] } },
+    })
   })
 })
 

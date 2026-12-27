@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { deletionScopeEvidence } from '../../storage/deletion-scope-evidence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
@@ -25,6 +26,13 @@ const deletion = z.strictObject({
   confirmedAt: formats.recordTimestamp,
   sessionIds: z.array(formats.recordSessionId),
   lastFailure: z.string().nullable(),
+  proof: z
+    .strictObject({
+      confirmationId: formats.recordId,
+      callingSessionId: formats.recordSessionId,
+      scope: deletionScopeEvidence,
+    })
+    .optional(),
 })
 
 const deletingFields = { state: z.literal('deleting'), deletion }
@@ -38,6 +46,21 @@ const courseRecord = z.union([
   z.strictObject({ ...commonFields, ...activeFields, ...deletingFields }),
 ])
 
+function validDeletionProof({ deletion, courseId }: z.infer<typeof courseRecord>) {
+  const proof = deletion?.proof
+  if (!proof) return true // A legacy deciding marker stays visible but cannot authorize cleanup.
+  const distinct = new Set(deletion.sessionIds).size === deletion.sessionIds.length
+  const authorizedAnswer = proof.scope.inventory.rows.some(
+    ({ table, key }) => table === 'confirmations' && key === proof.confirmationId,
+  )
+  return (
+    proof.scope.courseId === courseId &&
+    authorizedAnswer &&
+    !deletion.sessionIds.includes(proof.callingSessionId) &&
+    distinct
+  )
+}
+
 /**
  * Validate authoritative course data without looking up other records.
  * @param key The record's course key.
@@ -46,7 +69,8 @@ const courseRecord = z.union([
  */
 export function parseCourseRecord(key: string, value: unknown) {
   const parsed = courseRecord.safeParse(value)
-  return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
+  if (parsed.success && parsed.data.courseId === key && validDeletionProof(parsed.data))
+    return parsed.data
 }
 
 /**
