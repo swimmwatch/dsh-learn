@@ -6,10 +6,29 @@ export const COURSE_FILE_PREFIX = '/dsh-learn/files'
 export const DOWNLOAD_PARAMETER = 'download'
 export const DOWNLOAD_VALUE = '1'
 
-type FileVisibility = { audience: 'browser' | 'server'; role: string }
+export type CourseFileUse = { courseId: string; fileId: string } & (
+  { kind: 'structured-image' } | { kind: 'material-original' | 'material-result'; erased: boolean }
+)
 
-export const isBrowserCourseFile = (file: FileVisibility) =>
-  file.audience === 'browser' && file.role !== 'illustration'
+export const courseFileUseKind = (role: string): CourseFileUse['kind'] | undefined => {
+  if (role === 'step-media') return 'structured-image'
+  if (role === 'material-original' || role === 'material-result') return role
+  return undefined
+}
+
+/**
+ * @param file Course-scoped metadata and, when needed, evidence of its owning use.
+ * @returns Whether this workflow may open or link the file; MIME does not establish ownership.
+ */
+export function isBrowserCourseFile(file: LinkFacts) {
+  const { audience, role, courseId, fileId, use } = file
+  if (audience !== 'browser') return false
+  const required = courseFileUseKind(role)
+  if (!required) return role === 'icon' || role === 'dataset' || role === 'answer'
+  if (!use || use.kind !== required || use.courseId !== courseId || use.fileId !== fileId)
+    return false
+  return use.kind === 'structured-image' || use.erased === false
+}
 
 /**
  * @param name The stored display name, independent of the stored file's placement.
@@ -26,9 +45,12 @@ export function safeCourseFileName(name: string) {
   return stem || 'file'
 }
 
-type LinkFacts = FileVisibility & {
+type LinkFacts = {
   courseId: string
   fileId: string
+  audience: 'browser' | 'server'
+  role: string
+  use?: CourseFileUse | undefined
   fileName: string
   mediaType: string
   byteSize: number

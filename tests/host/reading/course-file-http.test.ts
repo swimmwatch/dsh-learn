@@ -39,6 +39,7 @@ const facts = {
   mediaType: 'text/plain',
   byteSize: 10,
 } as const
+const materialUse = { kind: 'material-original', courseId, fileId, erased: false } as const
 type Access = Awaited<ReturnType<Parameters<typeof createCourseFileHandler>[0]>>
 type Ready = Extract<Access, { kind: 'ready' }>
 type Active = Extract<ReturnType<Ready['readCourse']>, { kind: 'active' }>
@@ -62,7 +63,7 @@ function fixture(data = new TextEncoder().encode('0123456789'), metadata: Partia
   })
   const opened = { byteSize: data.length, dispose, readPrefix, stream }
   const open = vi.fn<Candidate['open']>().mockResolvedValue(opened)
-  const file: Candidate = { ...facts, byteSize: data.length, ...metadata, open }
+  const file: Candidate = { ...facts, use: materialUse, byteSize: data.length, ...metadata, open }
   const active = {
     kind: 'active',
     file: () => file,
@@ -290,12 +291,28 @@ test.each([
   expect(response.headers.get('Content-Security-Policy')).toBe(protection)
 })
 
-test('allows verified slide HTML under the full sandbox without granting illustration access', async () => {
-  const { send } = fixture(slides, { role: 'slides', mediaType: 'text/html' })
+test('withholds unclassified step media rather than relying on its declared image type', async () => {
+  const { send, open } = fixture(png, {
+    role: 'step-media',
+    mediaType: 'image/png',
+    use: undefined,
+  })
   const response = await send({ method: 'HEAD' })
-  expect(response.headers.get('Content-Type')).toBe('text/html')
+  expect(response.status).toBe(notFound)
   expect(response.headers.get('Content-Security-Policy')).toBe(protection)
   expect(response.body).toBeNull()
+  expect(open).not.toHaveBeenCalled()
+})
+
+test('serves an owned structured image through the ordinary step-media role', async () => {
+  const use = { kind: 'structured-image', courseId, fileId } as const
+  const { send } = fixture(png, { role: 'step-media', mediaType: 'application/octet-stream', use })
+  const response = await send()
+  expect(response.status).toBe(ok)
+  expect(response.headers.get('Content-Type')).toBe('image/png')
+  expect(response.headers.get('Content-Security-Policy')).toBe(protection)
+  await expect(response.bytes()).resolves.toEqual(png)
+  expect(projectCourseFileLink({ ...facts, role: 'step-media', use }, true)?.fileId).toBe(fileId)
 })
 
 test('explicit download uses a localized basename and an independent ASCII fallback', async () => {
@@ -310,6 +327,7 @@ test('explicit download uses a localized basename and an independent ASCII fallb
 test('projects only approved link fields from verified metadata and owns the download address', () => {
   const file = {
     ...facts,
+    use: materialUse,
     relativePath: 'stored/lesson.txt',
     checksum: 'fixture-only',
     fileName: 'notes/lesson.txt',
@@ -326,14 +344,16 @@ test('projects only approved link fields from verified metadata and owns the dow
   expect(projectCourseFileLink(file, true, 'download')?.url).toBe(`${url}?download=1`)
   expect(projectCourseFileLink(file, false, 'download')).toBeNull()
   expect(projectCourseFileLink({ ...file, audience: 'server' }, true)).toBeNull()
-  expect(projectCourseFileLink({ ...file, role: 'illustration' }, true)).toBeNull()
+  expect(projectCourseFileLink({ ...file, role: 'step-media', use: undefined }, true)).toBeNull()
 })
 
 test.each([
   ['.pdf', 'file.pdf'],
   ['...', 'file'],
 ])('supplies a safe default for an empty basename %s', (fileName, expected) => {
-  expect(projectCourseFileLink({ ...facts, fileName }, true)?.fileName).toBe(expected)
+  expect(projectCourseFileLink({ ...facts, use: materialUse, fileName }, true)?.fileName).toBe(
+    expected,
+  )
 })
 
 // Failures here change the trusted download/open boundary in reading/http/course-file.ts.
@@ -519,7 +539,12 @@ const fileRecord = {
   createdAt,
 }
 
-function binding(courses: unknown, files: unknown, diagnostics: Iterable<[string, unknown]> = []) {
+function binding(
+  courses: unknown,
+  files: unknown,
+  diagnostics: Iterable<[string, unknown]> = [],
+  readUse: Parameters<typeof bindCourseFileAccess>[4] = () => materialUse,
+) {
   const { open } = fixture()
   const directory = { path: 'fixture-directory', verify: vi.fn() }
   const report = vi.fn()
@@ -530,12 +555,24 @@ function binding(courses: unknown, files: unknown, diagnostics: Iterable<[string
     },
     entries: () => (name === 'diagnostics' ? diagnostics : []),
   }))
-  const ready = bindCourseFileAccess({ table }, report, directory, (file, signal) => {
-    expect(file).toMatchObject({ fileId, courseId })
-    return open(signal)
-  })
+  const ready = bindCourseFileAccess(
+    { table },
+    report,
+    directory,
+    (file, signal) => {
+      expect(file).toMatchObject({ fileId, courseId })
+      return open(signal)
+    },
+    readUse,
+  )
   const handle = createCourseFileHandler(() => Promise.resolve(ready))
-  return { send: () => handle(new Request(base), owner), table, open, report, directory }
+  return {
+    send: (init?: RequestInit) => handle(new Request(base, init), owner),
+    table,
+    open,
+    report,
+    directory,
+  }
 }
 
 // Failures here change the native record-to-access projection, not the native store.
@@ -550,6 +587,44 @@ test('binds exact readable records and the same profile proof only when opening 
   expect(open).toHaveBeenCalledOnce()
   expect(table).not.toHaveBeenCalledWith('diagnostics')
 })
+
+test.each(['material-original', 'material-result'] as const)(
+  'withholds a retained %s at the first erased record, even with its former link',
+  async (role) => {
+    const row = { v: 1, owner: courseId, data: activeRecord }
+    const metadata = { ...fileRecord, role }
+    const file = { v: 1, owner: courseId, data: metadata }
+    let erased = false
+    const readUse = vi.fn<NonNullable<Parameters<typeof bindCourseFileAccess>[4]>>(() => ({
+      kind: role,
+      courseId,
+      fileId,
+      erased,
+    }))
+    const { send, open } = binding(row, file, [], readUse)
+    const formerLink = projectCourseFileLink(
+      { ...metadata, use: { ...materialUse, kind: role } },
+      true,
+    )
+    expect(formerLink?.url).toBe(`/dsh-learn/files/${courseId}/${fileId}`)
+    const first = await send()
+    expect(first.status).toBe(ok)
+    await expect(first.text()).resolves.toBe('0123456789')
+    expect(readUse).toHaveBeenCalledWith({ courseId, fileId, role })
+
+    erased = true
+    expect(
+      projectCourseFileLink({ ...metadata, use: { ...materialUse, kind: role, erased } }, true),
+    ).toBeNull()
+    const response = await send({ headers: { 'If-None-Match': etag } })
+    expect(response.status).toBe(notFound)
+    expect(response.headers.has('ETag')).toBe(false)
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'dsh-learn/entity-not-found', details: { entity: 'file', id: fileId } },
+    })
+    expect(open).toHaveBeenCalledOnce()
+  },
+)
 
 test('stops at a missing or unreadable course without consulting file records', async () => {
   const absent = binding(undefined, undefined)
@@ -712,10 +787,13 @@ const deniedCandidates = [
   { ...facts, courseId: '4fea4735-a429-4d6a-9c39-c39a6f72a7bd' },
   { ...facts, fileId: '4fea4735-a429-4d6a-9c39-c39a6f72a7bd' },
   { ...facts, audience: 'server' },
-  { ...facts, role: 'illustration' },
+  { ...facts, role: 'step-media' },
+  { ...facts, use: undefined },
+  { ...facts, use: { ...materialUse, fileId: '4fea4735-a429-4d6a-9c39-c39a6f72a7bd' } },
+  { ...facts, use: { ...materialUse, courseId: '4fea4735-a429-4d6a-9c39-c39a6f72a7bd' } },
 ] as const
 
-// A failure here changes file selection in reading/http/course-file-policy.ts.
+// A failure here changes file selection in reading/service/course-file.ts.
 test.each(deniedCandidates.map((candidate, index) => ({ candidate, index })))(
   'masks missing, foreign and excluded file facts alike ($index)',
   async ({ candidate }) => {

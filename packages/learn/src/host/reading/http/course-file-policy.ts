@@ -3,31 +3,8 @@ import { Buffer } from 'node:buffer'
 import {
   type ByteSelection,
   type CourseFileCandidate,
-  type CourseFileFacts,
-  isBrowserCourseFile,
   safeCourseFileName,
 } from '../model/file-link.ts'
-
-/**
- * @param access The ready binding for one profile opening.
- * @param courseId The canonical identifier from the route.
- * @param fileId The canonical identifier from the route.
- * @returns One admitted candidate, or the first product refusal in route order.
- */
-export function selectCourseFile(access: CourseFileFacts, courseId: string, fileId: string) {
-  const course = access.readCourse(courseId)
-  if (course.kind !== 'active') return course
-  const file = course.file(fileId)
-  if (!file || file.courseId !== courseId || file.fileId !== fileId || !isBrowserCourseFile(file))
-    return { kind: 'file-not-found' } as const
-  if (file.role !== 'icon') {
-    const diagnostic = course.diagnostic()
-    if (typeof diagnostic !== 'boolean')
-      return { kind: 'course-unreadable', reason: diagnostic } as const
-    if (diagnostic) return { kind: 'diagnostic-required' } as const
-  }
-  return { kind: 'file', file } as const
-}
 
 const OK = 200
 const PARTIAL_CONTENT = 206
@@ -193,14 +170,13 @@ function isPlainTextHint(mediaType: string) {
   )
 }
 
-function textType(bytes: Buffer, file: { role: string; mediaType: string; byteSize: number }) {
+function textType(bytes: Buffer, file: { mediaType: string; byteSize: number }) {
   const text = textPrefix(bytes, bytes.length === file.byteSize)
   if (!text || /[^\t\n\r\P{Cc}]/u.test(text)) return UNKNOWN
   if (/^WEBVTT(?:[\t\n\r ]|$)/.test(text)) return 'text/vtt'
   const markup = text.replace(/^<\?xml[^?]*\?>\s*/i, '')
   if (/^<svg[\s/>]/i.test(markup)) return 'image/svg+xml'
-  if (/^(?:<!doctype\s+html\b|<html[\s>])/i.test(markup))
-    return file.role === 'slides' ? 'text/html' : UNKNOWN
+  if (/^(?:<!doctype\s+html\b|<html[\s>])/i.test(markup)) return UNKNOWN
   const hint = file.mediaType.replace(/;.*/s, '').trim().toLowerCase()
   return isPlainTextHint(hint) ? 'text/plain' : UNKNOWN
 }
@@ -226,7 +202,7 @@ function attachment(name: string) {
 export function setFilePresentation(
   headers: Headers,
   prefix: Uint8Array,
-  file: Pick<CourseFileCandidate, 'role' | 'mediaType' | 'byteSize' | 'fileName'>,
+  file: Pick<CourseFileCandidate, 'mediaType' | 'byteSize' | 'fileName'>,
   download: boolean,
 ): void {
   const bytes = Buffer.from(prefix)

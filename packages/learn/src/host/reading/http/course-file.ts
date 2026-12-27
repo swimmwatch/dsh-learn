@@ -8,10 +8,10 @@ import {
   DOWNLOAD_VALUE,
   type FileAccessFailure,
 } from '../model/file-link.ts'
+import { selectCourseFile } from '../service/course-file.ts'
 import {
   COURSE_FILE_PREFIX_BYTES,
   courseFileHeaders,
-  selectCourseFile,
   selectFileResponse,
   setFilePresentation,
 } from './course-file-policy.ts'
@@ -147,7 +147,6 @@ export function createCourseFileHandler(
       signal.throwIfAborted()
       const port = await access(signal)
       signal.throwIfAborted()
-      if (port.kind !== 'ready') return accessProblem(request, port, courseId, fileId)
       const selected = selectCourseFile(port, courseId, fileId)
       if (selected.kind !== 'file') return accessProblem(request, selected, courseId, fileId)
       return await serve(request, selected.file, download)
