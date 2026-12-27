@@ -1,0 +1,29 @@
+# 01: Verify Learn's effective tab boundary
+
+**What to build:** Establish which Better Sidebar Client actually serves the ordinary DSH Learn tab and whether its public descriptor can carry one glyph from the real launcher entry to the open tab. Deliver a compatibility record that the preview can use without guessing from a package pin.
+
+**Blocked by:** None within DSL-83. The parent dependencies 64 and 71 are resolved. The [stand safety prerequisite](../map.md#groups-and-blocking-edges) applies; no new start while the stop refusal remains or the port is occupied.
+
+**Status:** ready-for-agent
+
+## Inputs and boundaries
+
+- [Spec D1/T2 and state mapping](../spec.md#L26-L50), [stand constraint](../spec.md#L58-L61), and [Task scope and preparation](../../dsh-learn-roadmap/issues/83-better-sidebar-tab-icon.md#L29-L46), [recorded evidence](../../dsh-learn-roadmap/issues/83-better-sidebar-tab-icon.md#L70-L82), [stop refusal](../../dsh-learn-roadmap/issues/83-better-sidebar-tab-icon.md#L88-L91).
+- [Panel platform: tab and open behavior](../../dsh-learn-roadmap/map.md#L41-L48), [public version signal](../../dsh-learn-roadmap/map.md#L53-L56), and [Learn registration](../../../packages/learn/src/client/index.ts#L25-L41). Preparation already records the installed package and declarations plus the tagged launcher and chip sources. Use the existing public Client version evidence on the live stand; if a different Client is loaded, read only its relevant public declaration and mapping. No repeated package inspection, vendor experiment, extra test, or runtime diagnostic added to Learn.
+- [Stand isolation and lifecycle](../../../docs/TEST-STAND.md#L5-L18), [safe loading/refusals](../../../docs/TEST-STAND.md#L34-L41), and [What to test](../../../AGENTS.md#L68-L76). Use the existing authorized access only; never read or expose sign-in data. If the Client version or either native surface cannot be observed safely, record what is missing and stop the dependent work.
+
+## Screen and state references
+
+- Screen/group ID and board path: not applicable (host chrome; no Penpot board).
+- [Native states](../spec.md#L43-L50): **Better Sidebar launcher — DSH Learn entry, tab not open**, and **Better Sidebar open tab — DSH Learn chip, tab open**. Observe the existing localized entry and ordinary tab, without adding a glyph or declaring visual acceptance.
+
+## Expected changes
+
+- This ticket's Comments: sanitized loaded-Client version evidence, matching public contract references and compatibility outcome. Optional private evidence file: `.local/task-runs/dsh-learn-roadmap-83/effective-tab-boundary.md`. No product, dependency, runner, test or stand files change.
+- Estimate: 8–12 KB of document inputs, up to 4 code references, 10–30 changed tracker lines in one tracked file. A mismatch changes the ticket's compatibility outcome, not vendor code.
+
+## Acceptance criteria
+
+- [ ] Record the effective Web Client version observed on the existing authorized DSL-83 stand and identify the two real Learn locations. An installed manifest, healthy start or Git tag by itself is not effective Client evidence.
+- [ ] Cite the matching public ordinary `TabDescriptor.icon` contract for both states, including the size-callback form required by the launcher in `0.36.0` and used by the chip on that version; do not assert vendor behavior independently of Learn's boundary.
+- [ ] Record a supported route for 02, or keep it blocked with the specific unsupported or unobservable boundary. No workaround, extra test, credential access, new start while unsafe, or product code change.
