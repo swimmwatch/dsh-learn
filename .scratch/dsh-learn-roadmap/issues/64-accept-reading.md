@@ -6,7 +6,7 @@
 
 **Issue:** #100
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** acceptance ([steps](../../../docs/agents/acceptance.md)).
 
@@ -81,3 +81,7 @@ This Task owns no operation.
 ## Out of Scope
 
 New features that the owner did not confirm, and work of the next milestone.
+
+## Comments
+
+- 2026-12-27 — Claimed on `task-dsh-learn-roadmap-64` from `origin/main` at `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, paired with Task 71. All 17 blockers are resolved.
