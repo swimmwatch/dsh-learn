@@ -120,7 +120,13 @@ test('each validated opening is accepted and an unknown topic advances replay wi
       expect(stream.notices.filter(({ kind }) => kind === 'invalidated')).toHaveLength(index + 1)
     })
   }
-  expect(stream.notices.at(-1)).toEqual({ kind: 'invalidated', removed: 'course-a' })
+  expect(stream.notices.slice(-5)).toEqual([
+    { kind: 'invalidated' },
+    { kind: 'invalidated', courseId: 'course-a' },
+    { kind: 'invalidated', courseId: 'course-a' },
+    { kind: 'invalidated', courseId: 'course-a' },
+    { kind: 'invalidated', removed: 'course-a' },
+  ])
   await stream.open(opened('two', 0, false))
   expect(stream.accepted).toEqual([1, 2, 3])
   expect(stream.requests).toEqual([

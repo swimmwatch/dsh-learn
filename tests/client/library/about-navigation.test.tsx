@@ -1,7 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { LibraryRemote, ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import type {
+  CourseReply,
+  LibraryRemote,
+  ListReply,
+} from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import { AboutPage } from '../../../packages/learn/src/client/library/about-page.tsx'
 import { dictionaries } from '../../../packages/learn/src/client/locale.ts'
@@ -207,6 +211,7 @@ test.each([
     const about = within(page)
     expect(about.getByRole('heading', { name: item.title })).toBeDefined()
     expect(about.queryByText('Описание пока не добавлено')).toBeNull()
+    expect(await about.findByRole('button', { name: 'Повторить загрузку' })).toBeDefined()
     if (item === row) {
       expect(page.querySelector('svg[aria-hidden=true]')).not.toBeNull()
       for (const text of [
@@ -233,7 +238,10 @@ test.each([
       }
     }
     const back = about.getByRole('button', { name: 'К курсам' })
-    expect(about.getAllByRole('button')).toEqual([back])
+    expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'К курсам',
+      'Повторить загрузку',
+    ])
     expect(document.activeElement).toBe(back)
     expect(screen.queryByRole('heading', { name: 'Моё обучение' })).toBeNull()
     expect(await accessibilityViolations(container)).toEqual([])
@@ -339,16 +347,25 @@ test('preserves the filtered page and restores focus only in the initiating copy
 // Failure changes window.ts (confirmed removal) or panel.tsx (copy focus).
 test('confirmed removal cannot restore focus or reopen a stale row during refresh', async () => {
   const held = Promise.withResolvers<ListReply>()
+  const removedCourse = Promise.withResolvers<CourseReply>()
   let refreshing = false
   let clickStaleEntry: (() => void) | undefined
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (request.hasActivity) return noRecentItems
-    if (refreshing) {
-      clickStaleEntry?.()
-      return held.promise
-    }
-    return { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } }
-  })
+  const mounted = await mountPlugin(
+    apply,
+    'en',
+    (request) => {
+      if (request.hasActivity) return noRecentItems
+      if (refreshing) {
+        clickStaleEntry?.()
+        return held.promise
+      }
+      return { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } }
+    },
+    (request) =>
+      request.courseId === row.courseId
+        ? removedCourse.promise
+        : Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
+  )
   const Copy = mounted.tab.component
   const { unmount } = render(
     <>
@@ -379,11 +396,17 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
       await Promise.resolve()
     })
     expect(screen.queryByRole('region', { name: 'About the Course' })).toBeNull()
+    expect(screen.getByText('The course was not found or has already been removed')).toBeDefined()
     expect(document.activeElement).toBe(chat)
     expect(rows().queryByRole('button', { name: row.title })).toBeNull()
     expect(rows().queryByRole('button', { name: `About the Course: ${row.title}` })).toBeNull()
     fireEvent.click(source)
+    await act(async () => {
+      removedCourse.resolve({ ok: true, value: confirmed })
+      await removedCourse.promise
+    })
     expect(screen.queryByRole('region', { name: 'About the Course' })).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: row.courseId }])
     expect(mounted.requests.slice(requestsBeforeRemoval)).toEqual([
       { section: 'in-progress', offset: 0 },
     ])

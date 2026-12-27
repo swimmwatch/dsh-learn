@@ -10,7 +10,8 @@ import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string }
+  | { kind: 'invalidated'; removed?: string; courseId?: string }
+  | { kind: 'preparation'; courseId: string }
 
 const LIST_TOPICS = new Set<string>([
   'library',
@@ -80,9 +81,15 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
 }
 
 function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
+  if (topic === 'preparation') {
+    if (typeof courseId === 'string') return { kind: 'preparation', courseId }
+    return
+  }
   if (!LIST_TOPICS.has(topic)) return
-  const removed = topic === 'course-removed' && typeof courseId === 'string' ? courseId : undefined
-  return removed === undefined ? { kind: 'invalidated' } : { kind: 'invalidated', removed }
+  if (typeof courseId !== 'string' || topic === 'library') return { kind: 'invalidated' }
+  return topic === 'course-removed'
+    ? { kind: 'invalidated', removed: courseId }
+    : { kind: 'invalidated', courseId }
 }
 
 /**

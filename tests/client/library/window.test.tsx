@@ -77,7 +77,8 @@ test.each(['rejection', 'error reply'])(
     const read = vi.fn<LibraryRemote['getCourse']>()
     if (failure === 'rejection') read.mockRejectedValue(new Error('Offline'))
     else read.mockResolvedValue({ ok: false, error: { code: 'dsh-learn/content-unavailable' } })
-    const { library, requests } = fixture(read)
+    const { library, requests, showCopy } = fixture(read)
+    showCopy()
     const known = {
       courseId: 'known-course',
       title: 'Known course',
@@ -205,6 +206,12 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   expect(requests).toHaveLength(1)
   library.setView('all')
   expect(requests[1]?.request).toEqual({ search: 'algebra', offset: 0 })
+  library.returnToLibrary()
+  library.returnToLibrary()
+  expect(library.getSnapshot().returnedAbout).toBe(completed)
+  // The pending return focus must also be dropped if the course disappears on the list.
+  library.onChange({ kind: 'invalidated', removed: completed.courseId })
+  expect(library.getSnapshot().returnedAbout).toBeNull()
 })
 
 // Failure changes library/window.ts and the shared title-query rule, not the Remote.
@@ -361,6 +368,41 @@ test('windows keep independent selection and only a non-resumed opening refreshe
   left.opened(false)
   expect(left.requests).toHaveLength(2)
   expect(right.requests).toHaveLength(1)
+})
+
+// Failure changes library/window.ts: opening only invalidates About when the stream is fresh.
+test('a known header without a row follows accepted replay and refreshes on a fresh opening', async () => {
+  const read = vi.fn<LibraryRemote['getCourse']>().mockResolvedValue({
+    ok: false,
+    error: { code: 'dsh-learn/storage-unavailable' },
+  })
+  const { library, opened, showCopy } = fixture(read)
+  showCopy()
+  opened()
+  library.openCourseAbout({
+    courseId: 'without-row',
+    title: 'Known course',
+    icon: null,
+    shortDescription: null,
+  })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().aboutError).toBe('retryable')
+  })
+  expect(library.getSnapshot().selection.about?.row).toBeNull()
+  library.onChange({ kind: 'waiting' })
+  opened(true)
+  expect(read).toHaveBeenCalledTimes(1)
+  library.onChange({ kind: 'invalidated', courseId: 'without-row' })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().aboutPending).toBe(false)
+  })
+  library.onChange({ kind: 'waiting' })
+  opened()
+  expect(read.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'without-row' },
+    { courseId: 'without-row' },
+    { courseId: 'without-row' },
+  ])
 })
 
 // Failure changes library/window.ts: resumed readiness must finish an interrupted visible read.
