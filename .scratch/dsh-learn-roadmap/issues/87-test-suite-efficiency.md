@@ -6,7 +6,7 @@
 
 **Issue:** #148
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); test tooling and evidence, not the milestone-wide refactoring route.
 
@@ -68,3 +68,10 @@ Plan the checks after claim. Use existing tooling, focused contract and regressi
 ## Out of Scope
 
 Feature work, general refactoring, weakening storage or verification guarantees, compiler/parser removal outside the test path without a demonstrated own issue, vendor testing, changes to Tasks 64 or 71 or their stand allocations, and changes to the global run limit, board order of other Tasks or CI configuration.
+
+## Comments
+
+- 2026-12-27 — Claimed DSL-87 on `task-dsh-learn-roadmap-87` from `bb0b42191fd10191d8ac6c5db49563fc12194e18` (setup PR #150). Tasks 64 and 71 are resolved and their issues are closed.
+- 2026-12-27 — Before claim: 3 of 5 ordinary slots in use (DSL-14, DSL-79, DSL-83), plus separately authorized DSL-88. DSL-87 takes its own one-off slot; the ordinary limit is unchanged. The owner authorized normal automatic merge after the required gates for DSL-87 only.
+- 2026-12-27 — Scope: owned test suite efficiency and memory profiling. No product stand reservation or model check. Coordinate shared lint and documentation with DSL-88, serialize merges and preserve both changes when the base moves.
+- 2026-12-27 — Selected routes: `openai-codex/gpt-6.2-sol` at `high` for ordinary steps and implementation, at `xhigh` for complex steps and review; `openai-codex/gpt-6.1-terra` at `medium` for research; `openai-codex/gpt-6-luna` at `low` for simple work. Ordinary claim effort not reported. No child calls in this step; future calls specify provider, model and effort and are awaited in the same turn.
