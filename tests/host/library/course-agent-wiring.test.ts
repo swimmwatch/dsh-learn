@@ -683,7 +683,7 @@ test('ordinary deletion remains readable but cancels last-place writes at queue 
     })
     writeLastPlace.mockClear()
 
-    const held = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<undefined>()
     const turn = queue.within(courseId, () => held.promise)
     const replacement = { ...lastPlace, stepId: absentId }
     const abort = new AbortController()
@@ -700,7 +700,7 @@ test('ordinary deletion remains readable but cancels last-place writes at queue 
       },
     })
     pending.set(courseId, pendingCourse(courseId))
-    held.resolve()
+    held.resolve(undefined)
     await turn
     await expect(blocked).resolves.toStrictEqual({ kind: 'cancelled' })
     await expect(aborted).resolves.toStrictEqual({ kind: 'cancelled' })
