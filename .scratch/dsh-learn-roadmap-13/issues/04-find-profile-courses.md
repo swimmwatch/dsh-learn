@@ -45,3 +45,9 @@ Plan only; no implementation started.
 
 - 2026-12-26 UTC — Focused rerun passed 110 tests. The red/green receipts and the final integrated gate are in this ticket worktree under `.local/task-runs/dsh-learn-roadmap-13/04/`. 10 supplies acknowledged pending IDs synchronously; 13 binds the capture to the ready profile, passes the accepted list form and DSH language to the selector and sends `page` through the existing framer. No Host, Gateway, panel, group 1 or 05 reading projection changes.
 - 2026-12-26 UTC — First integrated `check` stopped at ESLint: the metadata sink used a shorthand callback returning a void expression. A block body keeps the callback effect-only. Receipts for the failure and rerun are retained separately.
+
+### Group 2 review correction
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D3/T1, Task testing and Persistence 89–108: newer addressed program authority takes precedence over damage, stays outside items, and is not reported absent. Preserve the existing list selectors and paging. | `readCurrentCourseProgram` in Library, consumed by `course-list.ts` and the addressed snapshot via the Library public module. | `list and detail prioritize a newer current composition over damage` shares one fixture between both readers, with a damaged plan or an earlier damaged composition. Existing native list and projection tests remain in the focused check. |

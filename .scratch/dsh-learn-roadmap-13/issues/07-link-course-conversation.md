@@ -44,3 +44,9 @@ Plan only; no implementation started.
 
 - Native evidence, DSH `0.3.0-rc.4`: `dsh-session-query/src/index.ts:188–195` and `src/corpus.ts:57–87` show the same-context live/persisted header listing. `dsh-session/src/types.ts:113–139` distinguishes `origin: 'subagent'` from ordinary side/rewind ancestry. `dsh-session-projection/src/index.ts:632–667` and `dsh-session-title/src/index.ts:295–308` establish the cache-only `title` projection; on a miss, title stays `null` rather than folding history. `dsh-workspace/src/index.ts:441–448` supplies the archive set. The test uses the real query method and an isolated SQLite reopen with synthetic data; rejection and failure cases use substitutes. No owner profile, stand, browser or model proof.
 - Separate stdout, stderr and exit evidence under `.local/task-runs/dsh-learn-roadmap-13/07/` in the ticket worktree (`red-workflow`, `red-native`, `green-workflow`, `green-native`, `focused-rerun`, `final-check`). The initial scoped coverage command passed its tests but was below the repository-wide coverage floors; the full gate is the authoritative coverage run.
+
+### Group 2 review correction
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D4/T3, native write scope and Task decision at line 185: the typed link port preserves known content/read/write refusals, distinguishes unconfirmed writes, does not parse error prose, and does not retry or reverse an acknowledged part. | The scoped storage adapter `bindCourseConversationLinks` maps typed failures at its queue boundary to `CourseOperationFailure`; the link workflow and the callback contract are unchanged. | `an unreadable authority cannot be overwritten or used to prove profile uniqueness`; `an unreadable exact link is not replaced`; `keeps a native write refusal distinct from an unknown link outcome`; ticket 12's native tool case. |

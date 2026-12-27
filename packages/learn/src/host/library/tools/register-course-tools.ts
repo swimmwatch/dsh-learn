@@ -9,6 +9,7 @@ import {
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
+import { CourseOperationFailure } from '../../course-operation-failure.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
@@ -42,15 +43,18 @@ type RequestBoundary<T> = {
   execute<R>(input: unknown, dispatch: (request: T) => R): R
 }
 
+function courseFailure(error: unknown): CourseToolError {
+  if (error instanceof CourseToolError) return error
+  if (error instanceof CourseOperationFailure) return new CourseToolError(error.outcome)
+  const validation = remoteErrorOf(error)
+  return validation?.code === 'dsh-learn/invalid-input'
+    ? new CourseToolError({ kind: 'invalid-input', issues: validation.details.issues })
+    : new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+}
+
 function nativeFailure(error: unknown): HarnessError {
   if (error instanceof ToolContextUnavailableError) return error
-  const validation = remoteErrorOf(error)
-  const failure =
-    validation?.code === 'dsh-learn/invalid-input'
-      ? new CourseToolError({ kind: 'invalid-input', issues: validation.details.issues })
-      : error instanceof CourseToolError
-        ? error
-        : new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  const failure = courseFailure(error)
   return new HarnessError(failure.message, failure.code)
 }
 

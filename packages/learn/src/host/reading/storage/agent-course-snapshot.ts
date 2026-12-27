@@ -1,9 +1,11 @@
-import { readPlanVersion } from '../../authoring/index.ts'
+import { bindCourseChanges, readPlanVersion } from '../../authoring/index.ts'
 import {
   bindCourseRecords,
   type CourseListFacts,
   type parseCourseRecord,
   projectCourseListItem,
+  readCurrentCourseProgram,
+  safeProfileKey,
 } from '../../library/index.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey } from '../../storage/record-formats.ts'
@@ -18,7 +20,7 @@ import { lastPlaceContract } from './last-place-repository.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
 type ActiveSummary = Extract<CourseListFacts, { state: 'active' }>
-type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places'
+type TableName = 'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes'
 type Store = {
   table(name: TableName): { get(key: string): unknown; entries(): Iterable<[string, unknown]> }
 }
@@ -39,61 +41,22 @@ const unavailableCourse = (
 const unreadableReason = (problem: RecordDiagnostic['problem']) =>
   problem === 'newer-version' ? 'record-newer' : 'record-damaged'
 
-function uniqueCount(ids: Set<string>, id: string) {
-  if (ids.has(id)) return false
-  ids.add(id)
-  return true
-}
-
-function currentCompositions(read: Read, course: ActiveCourse, planned: ReadonlySet<string>) {
-  const { courseId, currentPlanVersion } = course
-  const compositions = new Map<string, Composition>()
-  const lessons = new Set<string>()
-  const steps = new Set<string>()
-  let damaged = false
-  for (const pointer of course.currentCompositions) {
-    if (!planned.has(pointer.moduleId)) {
-      damaged = true
-      continue
-    }
-    const { record } = readModuleComposition(read, courseId, pointer)
-    // Keep checking known current pointers after damage, since newer authority takes precedence.
-    if (record.kind === 'unreadable') {
-      if (record.problem === 'newer-version') return unavailableCourse(courseId, 'record-newer')
-      damaged = true
-      continue
-    }
-    const composition = record.data
-    // A prepared composition can still apply under a later plan, but never under an earlier one.
-    if (
-      composition.planVersion > currentPlanVersion ||
-      !composition.lessons.every(
-        (lesson) =>
-          uniqueCount(lessons, lesson.lessonId) &&
-          lesson.steps.every(({ stepId }) => uniqueCount(steps, stepId)),
-      )
-    )
-      damaged = true
-    compositions.set(pointer.moduleId, composition)
-  }
-  return damaged ? unavailableCourse(courseId, 'record-damaged') : compositions
-}
-
 function program(
   read: Read,
   course: ActiveCourse,
   moduleId: string | undefined,
 ): Pick<AgentCourseSnapshot, 'modules' | 'selectedLessons' | 'metrics'> | AgentCourseReadFailure {
-  const { courseId, currentPlanVersion } = course
-  const { record: plan } = readPlanVersion(read, courseId, currentPlanVersion)
-  if (plan.kind === 'unreadable') return unavailableCourse(courseId, unreadableReason(plan.problem))
-  const planned = new Set(plan.data.modules.map((module) => module.moduleId))
-  const compositions = currentCompositions(read, course, planned)
-  if (!(compositions instanceof Map)) return compositions
-  if (moduleId !== undefined && !planned.has(moduleId))
+  const current = readCurrentCourseProgram(read, course, {
+    plan: readPlanVersion,
+    composition: readModuleComposition,
+  })
+  if ('problem' in current)
+    return unavailableCourse(course.courseId, unreadableReason(current.problem))
+  const { plan, compositions } = current
+  if (moduleId !== undefined && !plan.modules.some((module) => module.moduleId === moduleId))
     return { kind: 'entity-not-found', entity: 'module', id: moduleId } as const
 
-  const modules = plan.data.modules.map(({ moduleId, title, weightPercent, maxPoints }) => ({
+  const modules = plan.modules.map(({ moduleId, title, weightPercent, maxPoints }) => ({
     moduleId,
     title,
     weightPercent,
@@ -104,7 +67,7 @@ function program(
   // The current native writer publishes text steps only. Do not invent exercise type or maximum
   // for a reference with a check; later practice storage must supply marker metadata explicitly.
   if (selectedLessons.some(({ steps }) => steps.some(({ checkVersion }) => checkVersion !== null)))
-    return unavailableCourse(courseId, 'unreadable')
+    return unavailableCourse(course.courseId, 'unreadable')
   return { modules, selectedLessons, metrics: courseMetrics(course, modules, compositions) }
 }
 
@@ -149,7 +112,7 @@ function conversationFacts(
     if (record.owner === courseId) {
       if (key === missingMain) missingMain = null
       if (record.kind === 'readable') linked.push(record.data)
-      else unreadable.push({ table, key, problem: record.problem })
+      else unreadable.push({ table, key: safeProfileKey(table, key), problem: record.problem })
     } else if (record.kind === 'readable') {
       const title = otherTitle(record.data.courseId)
       if (title === undefined) continue
@@ -159,7 +122,8 @@ function conversationFacts(
       others.set(sessionId, titles)
     }
   }
-  if (missingMain !== null) unreadable.push({ table, key: missingMain, problem: 'damaged' })
+  if (missingMain !== null)
+    unreadable.push({ table, key: safeProfileKey(table, missingMain), problem: 'damaged' })
   return linked.map(({ sessionId, linkedAt }) => ({
     sessionId,
     linkedAt,
@@ -175,6 +139,15 @@ function lastPlaceDiagnostics(read: Read, courseId: string): RecordDiagnostic[] 
   if (raw === undefined) return []
   const record = classifyRecord(courseId, raw, lastPlaceContract)
   return record.kind === 'unreadable' ? [{ table, key: courseId, problem: record.problem }] : []
+}
+
+function changeDiagnostics(store: Store, courseId: string): RecordDiagnostic[] {
+  const { table, records } = bindCourseChanges(store, ignoreDiagnostic).course(courseId)
+  return records.flatMap(([key, record]) =>
+    record.kind === 'unreadable'
+      ? [{ table, key: safeProfileKey(table, key), problem: record.problem }]
+      : [],
+  )
 }
 
 function visibleCourse(record: ReturnType<ReturnType<typeof bindCourseRecords>['read']>) {
@@ -232,7 +205,10 @@ function capture(
   if (course.state === 'draft' && moduleId !== undefined)
     return { kind: 'entity-not-found', entity: 'module', id: moduleId }
 
-  const unreadable = lastPlaceDiagnostics(read, courseId)
+  const unreadable = [
+    ...lastPlaceDiagnostics(read, courseId),
+    ...changeDiagnostics(store, courseId),
+  ]
   const conversations = captureConversations(
     courses,
     course,

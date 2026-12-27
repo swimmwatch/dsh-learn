@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test } from 'vitest'
 
+import { CourseOperationFailure } from '../../../packages/learn/src/host/course-operation-failure.ts'
 import { registerCourseTools } from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 
 type Context = Parameters<typeof registerCourseTools>[0]
@@ -145,6 +146,46 @@ test('a successful course read offers only the approved course tools to that cha
     await unmount()
     expect(toolNames(ctx, caller)).toEqual([])
   })
+})
+
+test.each([
+  [
+    new CourseOperationFailure({
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason: 'record-newer',
+    }),
+    'dsh-learn/content-unavailable',
+    'update DSH Learn',
+  ],
+  [
+    new CourseOperationFailure({ kind: 'write-failed', reason: 'disk-full' }),
+    'dsh-learn/write-failed',
+    'retry only the unapplied change',
+  ],
+  [
+    new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' }),
+    'TOOL_OUTCOME_UNKNOWN',
+    'read authoritative state before retrying',
+  ],
+] as const)('reports a typed link refusal via native tools (%#)', async (error, code, next) => {
+  const caller = agent('linked')
+  await exercise(
+    async (ctx) => {
+      const result = await call(ctx, caller, write, {
+        request: { kind: 'link-conversation', courseId, role: 'additional' },
+      })
+      expect(result).toMatchObject(failure(code))
+      expect(text(result)).toContain(next)
+    },
+    [caller],
+    {
+      link: () => {
+        throw error
+      },
+    },
+  )
 })
 
 test('the bundled course-management instructions are served in full and withdrawn on disable', async () => {

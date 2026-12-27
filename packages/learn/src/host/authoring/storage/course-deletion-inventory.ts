@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+import { courseRecordContract } from '../../library/index.ts'
 import {
   courseCleanupName,
   finalCourseFileName,
@@ -7,7 +8,7 @@ import {
 } from '../../storage/course-file-names.ts'
 import { storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
-import { envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
+import { classifyRecord, envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import {
   courseAtNativeKey,
   formatChecksum,
@@ -15,6 +16,7 @@ import {
   profileKey,
   recordId,
 } from '../../storage/record-formats.ts'
+import { setAsideV2 } from '../../storage/set-aside-record.ts'
 import { readStoreGeneration } from '../../storage/store-state.ts'
 import type {
   CourseDeletionScope,
@@ -29,7 +31,6 @@ type Reader = Parameters<typeof inspectPublicationInventory>[0]
 type Inventory = ReturnType<typeof inspectPublicationInventory>
 type Registry = ReturnType<Inventory['course']>['scope']
 interface CourseState {
-  scope: Registry
   course: ReturnType<Inventory['courses']['read']>
   authority: unknown
 }
@@ -68,17 +69,36 @@ const envelopeOwner = (raw: unknown) => recordOwnerSchema.safeParse(ownField(raw
 const declaredCourse = (raw: unknown) => ownField(ownField(raw, 'data'), 'courseId')
 const ownerCourse = (owner: string | null | undefined) => owner?.split('/', 1)[0]
 
+function preservedAddress(raw: unknown) {
+  const data = ownField(raw, 'data')
+  const table = setAsideV2.shape.table.safeParse(ownField(data, 'table')).data
+  const key = ownField(data, 'key')
+  if (table && typeof key === 'string' && isNativeRowKey(nativeDomain.tables, table, key))
+    return courseAtNativeKey(table, key)
+}
+
+function isNewerRow(table: NativeTable, raw: unknown) {
+  const envelope = envelopeSchema.safeParse(raw).data
+  return envelope !== undefined && envelope.v > nativeDomain.tables[table].recordVersion
+}
+
 function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: string) {
-  const addressed = courseAtNativeKey(table, key)
-  const candidates = [addressed, ownerCourse(envelopeOwner(raw)), declaredCourse(raw)]
+  if (!isNativeRowKey(nativeDomain.tables, table, key)) return 'record-damaged'
+  const preserved = table === 'set_aside_records' ? preservedAddress(raw) : undefined
+  const owner = envelopeOwner(raw)
+  const candidates = [
+    courseAtNativeKey(table, key),
+    ownerCourse(owner),
+    declaredCourse(raw),
+    preserved,
+  ]
   if (candidates.includes(courseId)) {
-    const version = ownField(raw, 'v')
-    if (typeof version === 'number' && version > nativeDomain.tables[table].recordVersion)
-      return 'record-newer'
+    if (isNewerRow(table, raw)) return 'record-newer'
     if (candidates.some((candidate) => candidate !== undefined && candidate !== courseId))
       return 'record-damaged'
   }
-  if (!isNativeRowKey(nativeDomain.tables, table, key)) return 'record-damaged'
+  // An opaque preservation slot cannot prove that a foreign envelope really is foreign.
+  if (table === 'set_aside_records' && (!preserved || owner !== preserved)) return 'record-damaged'
 }
 
 function rawScopeProblem(store: Reader, courseId: string) {
@@ -182,17 +202,23 @@ function verifiedLinks(registry: Registry) {
   )
 }
 
-function isDamagedDecision(registry: Registry, authority: unknown) {
-  return rowsIn(registry, 'confirmations').some(([key, row]) => {
+function damagedDecision(registry: Registry, current: CourseDeletionScope) {
+  for (const [key, row] of rowsIn(registry, 'confirmations')) {
     const confirmation =
       row.kind === 'readable' ? parseConfirmationRecord(key, row.data) : undefined
     const subject = confirmation?.subject
-    return (
-      subject?.kind === 'delete-damaged-course' &&
-      subject.basis.generation === storeGeneration &&
-      (authority === undefined || subject.basis.authorityChecksum === checksum(authority))
+    if (subject?.kind !== 'delete-damaged-course') continue
+    // The deciding slot is added after the basis is captured; no other slot is exempt.
+    const rows = current.inventory.rows.filter(
+      (entry) => entry.table !== 'confirmations' || entry.key !== key,
     )
-  })
+    return isRemainingDeletionScope(subject.basis, {
+      ...current,
+      inventory: { ...current.inventory, rows },
+    })
+      ? 'verified'
+      : 'unverified'
+  }
 }
 
 function takeScope(
@@ -261,6 +287,35 @@ export function isRemainingDeletionScope(
   )
 }
 
+function previewFromProof(
+  courseId: string,
+  course: CourseState['course'],
+  scope: Registry,
+  proof: CourseDeletionScope,
+): ProvenCourse | DeletionRefusal {
+  const decision = damagedDecision(scope, proof)
+  if (decision) {
+    if (decision === 'verified' && course.kind !== 'readable')
+      return { kind: 'course-deleting', courseId, lastFailure: null }
+    return unavailable(courseId)
+  }
+  const links = verifiedLinks(scope)
+  if (course.kind === 'readable')
+    return Object.freeze({
+      kind: 'readable' as const,
+      scope: proof,
+      title: course.data.title,
+      changeNumber: course.data.changeNumber,
+      links,
+    })
+  if (proof.authorityChecksum === null) return { kind: 'course-not-found', courseId }
+  return Object.freeze({
+    kind: 'damaged' as const,
+    scope: Object.freeze({ ...proof, authorityChecksum: proof.authorityChecksum }),
+    links,
+  })
+}
+
 /**
  * Bind a read-only inventory. The caller supplies the same profile's managed-file evidence port.
  * @param store The open Learn domain.
@@ -276,21 +331,24 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
       if (generation.kind !== 'current') return unavailable(courseId)
       if (!recordId.safeParse(courseId).success)
         return { kind: 'course-not-found', courseId } as const
-      const inventory = inspectPublicationInventory(store)
-      const { scope } = inventory.course(courseId)
       const authority = store.table('courses').get(courseId)
-      const course = inventory.courses.read(courseId)
-      if (!validRegistry(scope)) return unavailable(courseId)
-      const problem = rawScopeProblem(store, courseId)
-      if (problem) return unavailable(courseId, problem)
-      return { scope, course, authority }
+      const course =
+        authority === undefined
+          ? { kind: 'missing' as const }
+          : classifyRecord(courseId, authority, courseRecordContract)
+      return { course, authority }
     } catch {
       return readFailed
     }
   }
-  function capture(courseId: string, state: CourseState) {
+  function capture(courseId: string, authority: unknown) {
     try {
-      return takeScope(store, captureFiles, courseId, state.scope, state.authority)
+      const { scope } = inspectPublicationInventory(store).course(courseId)
+      if (!validRegistry(scope)) return unavailable(courseId)
+      const problem = rawScopeProblem(store, courseId)
+      if (problem) return unavailable(courseId, problem)
+      const proof = takeScope(store, captureFiles, courseId, scope, authority)
+      return 'kind' in proof ? proof : { scope, proof }
     } catch {
       return readFailed
     }
@@ -298,37 +356,20 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
   return {
     capture(courseId: string): CourseDeletionScope | DeletionRefusal {
       const state = readState(courseId)
-      return 'scope' in state ? capture(courseId, state) : state
+      if ('kind' in state) return state
+      const result = capture(courseId, state.authority)
+      return 'kind' in result ? result : result.proof
     },
     previewEvidence(courseId: string): ProvenCourse | DeletionRefusal {
       const state = readState(courseId)
-      if (!('scope' in state)) return state
-      const { course, scope, authority } = state
+      if ('kind' in state) return state
+      const { course, authority } = state
+      // An acknowledged native state is reportable even if safe cleanup is currently blocked.
       if (course.kind === 'readable' && course.data.state === 'deleting')
-        return {
-          kind: 'course-deleting',
-          courseId,
-          lastFailure: course.data.deletion.lastFailure,
-        } as const
-      if (course.kind !== 'readable' && isDamagedDecision(scope, authority))
-        return { kind: 'course-deleting', courseId, lastFailure: null } as const
-      const proof = capture(courseId, state)
-      if ('kind' in proof) return proof
-      const links = verifiedLinks(scope)
-      if (course.kind === 'readable')
-        return Object.freeze({
-          kind: 'readable' as const,
-          scope: proof,
-          title: course.data.title,
-          changeNumber: course.data.changeNumber,
-          links,
-        })
-      if (proof.authorityChecksum === null) return { kind: 'course-not-found', courseId } as const
-      return Object.freeze({
-        kind: 'damaged' as const,
-        scope: Object.freeze({ ...proof, authorityChecksum: proof.authorityChecksum }),
-        links,
-      })
+        return { kind: 'course-deleting', courseId, lastFailure: course.data.deletion.lastFailure }
+      const result = capture(courseId, authority)
+      if ('kind' in result) return result
+      return previewFromProof(courseId, course, result.scope, result.proof)
     },
   }
 }

@@ -7,6 +7,7 @@ import {
 import { bindCourseConversationLinks } from '../../../packages/learn/src/host/authoring/storage/course-conversation-links.ts'
 import { bindCourseConversationFacts } from '../../../packages/learn/src/host/authoring/tools/course-conversation-facts.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
+import { writeConfirmed } from '../../../packages/learn/src/host/storage/store-write-errors.ts'
 
 const at = '2026-01-02T03:04:05.000Z'
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
@@ -120,11 +121,22 @@ function fixture() {
   storeCourse(first)
   storeCourse(second)
   const queue = new CourseWriteQueue()
-  const writing = { refuse: '', fail: '' }
+  const writing: {
+    refuse: string
+    fail: string
+    nativeError?: { code: string; errcode?: number }
+  } = { refuse: '', fail: '' }
   const repository = bindCourseConversationLinks(
     { table },
     {
       async write({ table: name, key, value }) {
+        if (writing.nativeError) {
+          const error = Object.assign(
+            new Error('Fixture backend write failure'),
+            writing.nativeError,
+          )
+          await writeConfirmed(() => Promise.reject(error))
+        }
         if (writing.fail === name) throw new Error('Unconfirmed write')
         if (writing.refuse === name) return false
         await Promise.resolve()
@@ -258,6 +270,7 @@ test('an unreadable authority cannot be overwritten or used to prove profile uni
   const { link, first, second, storeCourse, storedLinks } = fixture()
   storeCourse(second, 2)
   await expect(link({ courseId, role: 'main' }, sessionId)).rejects.toMatchObject({
+    name: 'CourseOperationFailure',
     outcome: {
       kind: 'content-unavailable',
       reason: 'record-newer',
@@ -296,6 +309,25 @@ test('a stopped link write never publishes authority and a stopped promotion pre
   writing.fail = 'courses'
   await expect(link({ courseId, role: 'main' }, sessionId)).rejects.toThrow('Unconfirmed write')
 })
+
+test.each([
+  [
+    { code: 'ERR_SQLITE_ERROR', errcode: 13 },
+    { kind: 'write-failed', reason: 'disk-full' },
+  ],
+  [{ code: 'unknown-state' }, { kind: 'TOOL_OUTCOME_UNKNOWN' }],
+] as const)(
+  'keeps a native write refusal distinct from an unknown link outcome (%#)',
+  async (nativeError, outcome) => {
+    const { link, writing, storedLinks } = fixture()
+    writing.nativeError = nativeError
+    await expect(link({ courseId, role: 'main' }, sessionId)).rejects.toMatchObject({
+      name: 'CourseOperationFailure',
+      outcome,
+    })
+    expect(storedLinks.size).toBe(0)
+  },
+)
 
 test('cancellation and metadata errors never start a link', async () => {
   const { facts, repository, storedLinks } = fixture()

@@ -50,3 +50,10 @@ Plan only; no implementation started.
 Composition handoff: wire `bindAgentCourseSnapshot` with classified Authoring link entries and the acknowledged-deletion status, and call `readAgentCourse` using the native conversation metadata and cancellation port. This ticket does not change Host composition, the tool wire adapter or panel files. Task 07 can reuse Reading's `projectModuleView`; practice records and exercise-marker support remain with their later owners.
 
 - 2026-12-26 — The first aggregate run stopped at the repository branch-coverage floor (99.41%, all 17 uncovered branches in the new Reading code). The supplemental port tests pass 12/12 with 109/109 branches across the three detail modules; the threshold and repository scope are unchanged. Aggregate rerun evidence: `final-check-rerun` in the same evidence directory.
+
+### Group 2 review correction
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D3/T1 and the Task mixed-record case: readable authority identifies current compositions even when the plan itself is damaged; return `record-newer` if one of those records is newer. Do not return a partial view. | `program` delegates to Library's `readCurrentCourseProgram`; only the addressed plan and composition metadata participate. | `list and detail prioritize a newer current composition over damage`; `does not render a partial program from damaged or newer current pointers`. |
+| Persistence 89–108, read contract and diagnostic boundary: include owned unreadable history metadata; never disclose a reversible link address when a link is missing or unreadable. | `conversationFacts` and `changeDiagnostics` use Library's `safeProfileKey`; existing Authoring classification supplies `course_changes`. | `keeps main-link diagnostics separate from readable last place and shared titles`; `excludes acknowledged-deleting courses from shared conversation metadata`. |

@@ -4,9 +4,12 @@ import { join } from 'node:path'
 
 import { expect, test } from 'vitest'
 
+import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
+import { bindCourseListSnapshot } from '../../packages/learn/src/host/library/index.ts'
 import {
   bindAgentCourseSnapshot,
   readAgentCourse,
+  readModuleComposition,
 } from '../../packages/learn/src/host/reading/index.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { publication } from '../fixtures/storage/course-crash-profile.ts'
@@ -90,7 +93,10 @@ const planKey = `${courseId}/2`
 const compositionKey = `${courseId}/${moduleId}/1`
 const storeFixture = (
   tables: Partial<
-    Record<'courses' | 'plan_versions' | 'compositions' | 'last_places', Map<string, unknown>>
+    Record<
+      'courses' | 'plan_versions' | 'compositions' | 'last_places' | 'course_changes',
+      Map<string, unknown>
+    >
   > = {},
 ): NonNullable<SnapshotInputs[0]> => ({
   table(name) {
@@ -221,6 +227,41 @@ test('does not render a partial program from damaged or newer current pointers',
   ).toEqual({ ...failure, reason: 'record-damaged' })
 })
 
+test.each([undefined, row(plan)])(
+  'list and detail prioritize a newer current composition over damage (%#)',
+  async (rawPlan) => {
+    const store = storeFixture({
+      courses: new Map([
+        [
+          courseId,
+          row({
+            ...course,
+            currentCompositions: [
+              ...course.currentCompositions,
+              { moduleId: unpreparedId, compositionNumber: 1 },
+            ],
+          }),
+        ],
+      ]),
+      plan_versions: new Map([[planKey, rawPlan]]),
+      compositions: new Map([[`${courseId}/${unpreparedId}/1`, row({}, 99)]]),
+    })
+    const list = bindCourseListSnapshot(store, () => {}, {
+      plan: readPlanVersion,
+      composition: readModuleComposition,
+    })
+    const detail = bindAgentCourseSnapshot(store, () => [])
+    await expect(list()).resolves.toMatchObject({
+      courses: [],
+      unreadable: [{ courseId, problem: 'newer-version' }],
+    })
+    expect(detail({ courseId }, 'fixture-chat')).toMatchObject({
+      kind: 'content-unavailable',
+      reason: 'record-newer',
+    })
+  },
+)
+
 test('declines unsupported exercise metadata only when that module is expanded', () => {
   const withCheck = {
     ...composition,
@@ -299,12 +340,45 @@ test('keeps main-link diagnostics separate from readable last place and shared t
     owner,
     data: { courseId: owner, sessionId: 'm', linkedAt: createdAt },
   })
+  const course_changes = new Map([
+    [`${courseId}/1`, row({}, 99)],
+    [`${courseId}/2`, row({})],
+    [`${peer}/1`, row({}, 99, peer)],
+    [`${courseId}/private-sentinel`, row({})],
+    [
+      `${courseId}/3`,
+      row({
+        courseId,
+        changeNumber: 3,
+        planVersion: null,
+        compositions: [],
+        removedModuleIds: [],
+        rulesBefore: null,
+        rulesAfter: null,
+        regradedSubmissionIds: [],
+        acceptedMaterials: [],
+        infoChanges: [{ field: 'title', value: 'Private history sentinel' }],
+        basis: { kind: 'direct-request', sessionId: 'private-history-chat' },
+        createdAt,
+      }),
+    ],
+  ])
   const call = (links: ReturnType<SnapshotInputs[1]>) =>
-    bindAgentCourseSnapshot(storeFixture({ courses, last_places }), () => links)({ courseId }, 'm')
+    bindAgentCourseSnapshot(storeFixture({ courses, last_places, course_changes }), () => links)(
+      { courseId },
+      'm',
+    )
+  const changeIssues = [
+    { table: 'course_changes', key: `${courseId}/1`, problem: 'newer-version' },
+    { table: 'course_changes', key: `${courseId}/2`, problem: 'damaged' },
+  ]
   expect(call([])).toMatchObject({
     kind: 'snapshot',
     links: [],
-    unreadable: [{ table: 'conversation_links', key: mainKey, problem: 'damaged' }],
+    unreadable: [
+      ...changeIssues,
+      { table: 'conversation_links', key: '[redacted-key]', problem: 'damaged' },
+    ],
   })
   expect(
     call([
@@ -315,7 +389,7 @@ test('keeps main-link diagnostics separate from readable last place and shared t
     ]),
   ).toMatchObject({
     kind: 'snapshot',
-    unreadable: [],
+    unreadable: changeIssues,
     links: [{ sessionId: 'm', otherCourseTitles: ['Algebra', 'Geometry'] }],
   })
   courses.set(courseId, row(draft))
@@ -375,7 +449,7 @@ test('excludes acknowledged-deleting courses from shared conversation metadata',
     links: [{ sessionId: 'fixture-chat', otherCourseTitles: [] }],
     unreadable: [
       { table: 'last_places', key: courseId, problem: 'newer-version' },
-      { table: 'conversation_links', key: 'damaged-link', problem: 'damaged' },
+      { table: 'conversation_links', key: '[invalid-key]', problem: 'damaged' },
     ],
   })
 })
@@ -394,7 +468,13 @@ test('projects the addressed plan and composition from one acknowledged temporar
       const readSnapshot = bindAgentCourseSnapshot(
         {
           table(name) {
-            expect(['courses', 'plan_versions', 'compositions', 'last_places']).toContain(name)
+            expect([
+              'courses',
+              'plan_versions',
+              'compositions',
+              'last_places',
+              'course_changes',
+            ]).toContain(name)
             return store.table(name)
           },
         },

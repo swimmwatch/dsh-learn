@@ -41,3 +41,11 @@
 | Packaging and ownership: use the installed public RC.4 contract; no stub operations, new patch row, Host entry or owner profile mutation | [Learn manifest](../../../packages/learn/package.json) and lock pin native error, skill and tools peers. The skill body is embedded in the Host source; the existing build and archive owners are unchanged. Ticket 13 supplies operations and the Host mount. | Frozen installs, targeted native seam, existing `check:package`. Normal integrated activation remains for the coordinator's authorized smoke. |
 
 Evidence is local to this ticket under `.local/task-runs/dsh-learn-roadmap-13/12/`, with separate stdout, stderr and status. Retained first failures include missing registration/skill, fixture corrections, typing/lint and targeted coverage; the later runs do not overwrite them. Final gate evidence uses the `check-final` prefix.
+
+### Group 2 review correction
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D1/D2 and the tool error contract: adapt recognized link port failures to canonical native tool codes and safe next steps. Never say a known refusal is unknown or an unconfirmed write is safe to repeat. | `courseFailure` and `nativeFailure` in `register-course-tools.ts`; `CourseOperationFailure` contains only typed facts, with no tool import into storage or storage import into tools. | `reports a typed link refusal via native tools`; inherited `the adapter preserves caller cancellation and hides unexpected failure details`. |
+
+Keep the current result callbacks compatible until 13 binds the real workflow projections. That owner can narrow success shapes and attest the actual acknowledged target of a link. Do not stage a second live agent from request input or an unspecified callback result. Existing native saved-link restoration, staged visibility and restriction behavior are unchanged; immediate staging of a newly linked second live conversation is deferred to 13.

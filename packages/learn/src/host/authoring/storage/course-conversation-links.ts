@@ -1,7 +1,9 @@
+import { CourseOperationFailure } from '../../course-operation-failure.ts'
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { readConfirmed } from '../../storage/store-write-errors.ts'
+import { StoreError } from '../../storage/store-error.ts'
+import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
 import type { CourseLinkRepository } from '../service/link-course-conversation.ts'
 import {
   bindCourseAgentRecords,
@@ -57,8 +59,20 @@ export function bindCourseConversationLinks(
   queue: Pick<CourseLinkRepository, 'within'>,
 ): CourseLinkRepository {
   return {
-    within: (courseId, work, signal) =>
-      queue.within(CONVERSATION_ORDER, (active) => queue.within(courseId, work, active), signal),
+    async within(courseId, work, signal) {
+      try {
+        return await queue.within(
+          CONVERSATION_ORDER,
+          (active) => queue.within(courseId, work, active),
+          signal,
+        )
+      } catch (error) {
+        if (isUnknownWriteFailure(error))
+          throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+        if (error instanceof StoreError) throw new CourseOperationFailure(error.outcome)
+        throw error
+      }
+    },
     inspect(courseId, sessionId) {
       const [courses, { conversationLinks }] = readConfirmed(
         () =>

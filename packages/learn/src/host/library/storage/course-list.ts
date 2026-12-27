@@ -1,5 +1,3 @@
-import type { readPlanVersion } from '../../authoring/index.ts'
-import type { readModuleComposition } from '../../reading/index.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { OccupiedRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
@@ -14,6 +12,7 @@ import {
 } from '../model.ts'
 import type { AgentCourseListRead } from '../service/list-agent-courses.ts'
 import { bindCourseRecords, type courseRecordContract } from './course-record.ts'
+import { type CourseProgramReaders, readCurrentCourseProgram } from './current-course-program.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type TableName = keyof typeof nativeDomain.tables
@@ -23,7 +22,6 @@ type Store = {
     get(key: string): unknown
   }
 }
-type AuthorityReaders = { plan: typeof readPlanVersion; composition: typeof readModuleComposition }
 const agentTables = [
   ['conversationLinks', 'conversation_links'],
   ['learnerProfiles', 'learner_profiles'],
@@ -33,7 +31,7 @@ type ClassifiedAgentTables = Record<
   (typeof agentTables)[number][0],
   { entries(): Iterable<[key: string, record: OccupiedRecord<unknown>]> }
 >
-type AgentReaders = AuthorityReaders & {
+type AgentReaders = CourseProgramReaders & {
   agentRecords: (store: Store, report: RecordDiagnosticSink) => ClassifiedAgentTables
   // Only current, acknowledged decisions for this opening; not proposed or merely confirmed answers.
   pendingDeletionCourseIds: () => ReadonlySet<string>
@@ -47,59 +45,25 @@ type ActiveCourse = Extract<
   }
 >
 type PlanRead = { modules: CourseModuleFacts[] } | RecordDiagnostic
-type Composition = Extract<
-  ReturnType<typeof readModuleComposition>['record'],
-  { kind: 'readable' }
->['data']
 
-function prepareCounts(
-  lessons: Composition['lessons'],
-  lessonIds: Set<string>,
-  stepIds: Set<string>,
-) {
-  let steps = 0
-  for (const { lessonId, steps: lessonSteps } of lessons) {
-    if (lessonIds.has(lessonId)) return undefined
-    lessonIds.add(lessonId)
-    for (const { stepId } of lessonSteps) {
-      if (stepIds.has(stepId)) return undefined
-      stepIds.add(stepId)
-      steps++
-    }
-  }
-  return { lessons: lessons.length, steps }
-}
-
-function readModules(store: Store, course: ActiveCourse, readers: AuthorityReaders): PlanRead {
-  const { courseId, currentPlanVersion, currentCompositions } = course
-  const read = (table: TableName, key: string) => store.table(table).get(key)
-  const {
-    table: planTable,
-    key: planKey,
-    record: plan,
-  } = readers.plan(read, courseId, currentPlanVersion)
-  if (plan.kind === 'unreadable') return { table: planTable, key: planKey, problem: plan.problem }
-
-  const damagedCourse = { table: 'courses', key: courseId, problem: 'damaged' } as const
-  const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
-  const prepared = new Map<string, NonNullable<CourseModuleFacts['prepared']>>()
-  const lessonIds = new Set<string>()
-  const stepIds = new Set<string>()
-  for (const pointer of currentCompositions) {
-    if (!planned.has(pointer.moduleId)) return damagedCourse
-    const { table, key, record: composition } = readers.composition(read, courseId, pointer)
-    if (composition.kind === 'unreadable') return { table, key, problem: composition.problem }
-    // A published composition can predate the current plan, but cannot come from an unconfirmed one.
-    if (composition.data.planVersion > currentPlanVersion) return { table, key, problem: 'damaged' }
-    const counts = prepareCounts(composition.data.lessons, lessonIds, stepIds)
-    if (!counts) return damagedCourse
-    prepared.set(pointer.moduleId, counts)
-  }
+function readModules(store: Store, course: ActiveCourse, readers: CourseProgramReaders): PlanRead {
+  const program = readCurrentCourseProgram(
+    (table, key) => store.table(table).get(key),
+    course,
+    readers,
+  )
+  if ('problem' in program) return program
   return {
-    modules: plan.data.modules.map(({ maxPoints, moduleId }) => ({
-      maxPoints,
-      prepared: prepared.get(moduleId) ?? null,
-    })),
+    modules: program.plan.modules.map(({ maxPoints, moduleId }) => {
+      const current = program.compositions.get(moduleId)
+      const prepared = current
+        ? {
+            lessons: current.lessons.length,
+            steps: current.lessons.reduce((sum, { steps }) => sum + steps.length, 0),
+          }
+        : null
+      return { maxPoints, prepared }
+    }),
   }
 }
 
@@ -118,7 +82,12 @@ function readRecipientDiagnostics(store: Store, report: RecordDiagnosticSink) {
   return diagnostics
 }
 
-function safeProfileKey(table: string, key: string) {
+/**
+ * @param table The diagnosed native table.
+ * @param key The untrusted storage address.
+ * @returns A validated key or a non-identifying placeholder.
+ */
+export function safeProfileKey(table: string, key: string) {
   if (!isNativeRowKey(nativeDomain.tables, table, key)) return '[invalid-key]'
   // A valid opaque link key contains a reversible conversation address.
   return table === 'conversation_links' ? '[redacted-key]' : key
@@ -137,7 +106,7 @@ function addUnreadableProfileRecord(
 function capture(
   store: Store,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: CourseProgramReaders,
   recipientFacts: (course: ActiveCourse) => readonly RecipientDiagnosticFact[] | undefined,
 ) {
   const records = bindCourseRecords(store, report)
@@ -207,7 +176,7 @@ function bindSnapshot<T>(store: Store | undefined, read: (store: Store) => T) {
 export function bindCourseListSnapshot(
   store: Store | undefined,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: CourseProgramReaders,
 ) {
   return bindSnapshot(store, (ready): Extract<CourseListRead, { kind: 'snapshot' }> => {
     let diagnostics: ReturnType<typeof readRecipientDiagnostics> | undefined

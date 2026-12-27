@@ -1,4 +1,4 @@
-import { link, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -66,8 +66,18 @@ const file = {
   },
 }
 
-test('captures one native snapshot of an authored course, managed files and owned rows only', async () => {
+type RegisterCleanup = (cleanup: () => Promise<void>) => void
+
+async function temporaryFixture(onTestFinished: RegisterCleanup) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-delete-proof-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  return root
+}
+
+test('captures one native snapshot of an authored course, managed files and owned rows only', async ({
+  onTestFinished,
+}) => {
+  const root = await temporaryFixture(onTestFinished)
   const folder = join(root, 'course-files', courseId)
   await mkdir(folder, { recursive: true })
   await writeFile(join(folder, `${fileId}.blob`), 'abc')
@@ -196,6 +206,46 @@ test('requires known generation and refuses damaged scope with newer, shared or 
       slots: [
         stampSlot,
         authoritySlot,
+        [
+          'set_aside_records',
+          stagedFileId,
+          {
+            v: 1,
+            owner: otherCourseId,
+            data: { table: 'last_places', key: courseId },
+          },
+        ],
+      ],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
+        [
+          'set_aside_records',
+          stagedFileId,
+          {
+            v: 1,
+            owner: otherCourseId,
+            data: { table: 'course_changes', key: `${courseId}/1` },
+          },
+        ],
+      ],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
+        ['last_places', courseId, { ...damage, v: 2.5, owner: otherCourseId }],
+      ],
+      reason: 'record-damaged',
+    },
+    {
+      slots: [
+        stampSlot,
+        authoritySlot,
         ['set_aside_records', stagedFileId, { ...damage, owner: courseId }],
       ],
       reason: 'record-damaged',
@@ -300,6 +350,25 @@ test('allows absent proved slots but rejects a new or moved placement and replac
       },
     }),
   ).toBe(false)
+})
+
+test('reports acknowledged normal deletion even when remaining cleanup is unsafe', () => {
+  const authority: RowSlot = ['courses', courseId, pending]
+  const issues: [RowSlot, string][] = [
+    [['confirmations', 'invalid-slot', null], 'record-damaged'],
+    [['course_changes', `${courseId}/1`, { ...damage, v: 99 }], 'record-newer'],
+  ]
+  for (const [issue, reason] of issues) {
+    const inventory = controlledInventory([stampSlot, authority, issue], () => {
+      throw new Error('Pending state must not require physical inventory')
+    })
+    expect(inventory.previewEvidence(courseId)).toStrictEqual({
+      kind: 'course-deleting',
+      courseId,
+      lastFailure: 'disk-full',
+    })
+    expect(inventory.capture(courseId)).toMatchObject({ kind: 'content-unavailable', reason })
+  }
 })
 
 const damagedRefusal = {
@@ -448,8 +517,18 @@ test('keeps damaged known-address rows but requires foreign and opaque file refe
       questions: [],
     },
   }
+  const foreignPreservedId = '1046f024-7bee-48cc-89a5-5492657112bd'
   const result = controlledInventory([
     ...slots,
+    [
+      'set_aside_records',
+      foreignPreservedId,
+      {
+        ...preserved,
+        owner: otherCourseId,
+        data: { ...preserved.data, setAsideId: foreignPreservedId, key: otherCourseId },
+      },
+    ],
     ['set_aside_records', preservedId, preserved],
     ['diagnostics', stagedFileId, diagnostic],
   ]).capture(courseId)
@@ -464,7 +543,16 @@ test('keeps damaged known-address rows but requires foreign and opaque file refe
 
 test('reads only a matching synthetic already-acknowledged damaged deletion as pending', () => {
   const damaged: RowSlot = ['courses', courseId, damage]
-  const before = controlledInventory([stampSlot, damaged]).previewEvidence(courseId)
+  const link: RowSlot = [
+    'conversation_links',
+    `${courseId}/YQA`,
+    {
+      v: 1,
+      owner: courseId,
+      data: { courseId, sessionId: 'a', linkedAt: at },
+    },
+  ]
+  const before = controlledInventory([stampSlot, damaged, link]).previewEvidence(courseId)
   if (before.kind !== 'damaged') throw new Error('Expected proof for the authored damaged fixture')
   const confirmationId = 'e050a2e3-bb7a-4bfc-bdc4-fb9b41cc70a8'
   const marker = {
@@ -484,26 +572,69 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
   ]
   const expected = { kind: 'course-deleting', courseId, lastFailure: null }
   expect(
-    controlledInventory([stampSlot, damaged, prior(subject)]).previewEvidence(courseId),
+    controlledInventory([stampSlot, damaged, link, prior(subject)]).previewEvidence(courseId),
   ).toStrictEqual(expected)
-  expect(controlledInventory([stampSlot, prior(subject)]).previewEvidence(courseId)).toStrictEqual(
-    expected,
-  )
+  expect(
+    controlledInventory([stampSlot, prior(subject)], () => []).previewEvidence(courseId),
+  ).toStrictEqual(expected)
+  const replaced: RowSlot = [
+    'conversation_links',
+    `${courseId}/YQA`,
+    {
+      v: 1,
+      owner: courseId,
+      data: { courseId, sessionId: 'a', linkedAt: '2026-01-03T03:04:05.000Z' },
+    },
+  ]
+  const added: RowSlot = [
+    'conversation_links',
+    `${courseId}/YgA`,
+    {
+      v: 1,
+      owner: courseId,
+      data: { courseId, sessionId: 'b', linkedAt: at },
+    },
+  ]
+  for (const remaining of [replaced, added]) {
+    expect(
+      controlledInventory([stampSlot, damaged, prior(subject), remaining]).previewEvidence(
+        courseId,
+      ),
+    ).toStrictEqual(damagedRefusal)
+    expect(
+      controlledInventory([stampSlot, prior(subject), remaining]).previewEvidence(courseId),
+    ).toStrictEqual(damagedRefusal)
+  }
+  expect(
+    controlledInventory([stampSlot, damaged, prior(subject)], () => [
+      { ...fixtureFile, checksum: `sha256:${'a'.repeat(64)}` },
+    ]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
   expect(
     controlledInventory([stampSlot, damaged, prior(null)]).previewEvidence(courseId),
   ).toStrictEqual(damagedRefusal)
+  expect(
+    controlledInventory([stampSlot, authoritySlot, prior(subject)]).previewEvidence(courseId),
+  ).toStrictEqual(damagedRefusal)
+  const ordinary = { kind: 'delete-course', changeNumber: 1, sessionIds: [] }
+  expect(
+    controlledInventory([stampSlot, damaged, prior(ordinary)]).previewEvidence(courseId),
+  ).toMatchObject({ kind: 'damaged' })
   for (const other of [
-    { kind: 'delete-course', changeNumber: 1, sessionIds: [] },
     { ...subject, basis: { ...before.scope, generation: 5 } },
     { ...subject, basis: { ...before.scope, authorityChecksum: file.data.checksum } },
-  ])
+  ]) {
     expect(
       controlledInventory([stampSlot, damaged, prior(other)]).previewEvidence(courseId),
-    ).toMatchObject({ kind: 'damaged' })
+    ).toStrictEqual(damagedRefusal)
+  }
 })
 
-async function fileFixture(placements: readonly [name: string, contents: string][]) {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-delete-files-'))
+async function fileFixture(
+  onTestFinished: RegisterCleanup,
+  placements: readonly [name: string, contents: string][],
+) {
+  const root = await temporaryFixture(onTestFinished)
   const folder = join(root, 'course-files', courseId)
   await mkdir(folder, { recursive: true })
   for (const [name, contents] of placements) await writeFile(join(folder, name), contents)
@@ -511,18 +642,20 @@ async function fileFixture(placements: readonly [name: string, contents: string]
 }
 const fileRows = new Map<string, unknown>([[`${courseId}/${fileId}`, file]])
 
-test('rejects unknown names, foreign metadata, altered bytes and unrelated staging beside a final name', async () => {
-  const ordinary = await fileFixture([
+test('rejects unknown names, foreign metadata, altered bytes and unrelated staging beside a final name', async ({
+  onTestFinished,
+}) => {
+  const ordinary = await fileFixture(onTestFinished, [
     [`${fileId}.blob`, 'abd'],
     [`${fileId}.tmp`, 'abc'],
   ])
   expect(() => ordinary.observe(courseId, fileRows)).toThrow('Unknown managed file placement')
-  const altered = await fileFixture([[`${fileId}.blob`, 'abd']])
+  const altered = await fileFixture(onTestFinished, [[`${fileId}.blob`, 'abd']])
   expect(() => altered.observe(courseId, fileRows)).toThrow(
     'Managed file checksum differs from its record',
   )
   expect(() => altered.observe(courseId, new Map())).toThrow('Unknown managed file placement')
-  const unknown = await fileFixture([['learner-original.md', 'original']])
+  const unknown = await fileFixture(onTestFinished, [['learner-original.md', 'original']])
   expect(() => unknown.observe(courseId, new Map())).toThrow('Unknown managed file name')
   const surprising = { ...file, data: { ...file.data, relativePath: 'course-export.zip' } }
   expect(() =>
@@ -536,12 +669,14 @@ test('rejects unknown names, foreign metadata, altered bytes and unrelated stagi
   expect(() => ordinary.observe('../another-course', new Map())).toThrow(
     'Invalid managed directory identity',
   )
-  const empty = await mkdtemp(join(tmpdir(), 'dsh-learn-no-files-'))
+  const empty = await temporaryFixture(onTestFinished)
   expect(bindCourseDeletionFiles(captureDirectory(empty))(courseId, fileRows)).toStrictEqual([])
 })
 
-test('checks a known interrupted pair and a retained receipt, without producing either during inspection', async () => {
-  const pair = await fileFixture([[`${fileId}.tmp`, 'abc']])
+test('checks a known interrupted pair and a retained receipt, without producing either during inspection', async ({
+  onTestFinished,
+}) => {
+  const pair = await fileFixture(onTestFinished, [[`${fileId}.tmp`, 'abc']])
   await link(join(pair.folder, `${fileId}.tmp`), join(pair.folder, `${fileId}.blob`))
   expect(pair.observe(courseId, fileRows).map(({ name }) => name)).toStrictEqual([
     `${fileId}.blob`,
@@ -549,11 +684,11 @@ test('checks a known interrupted pair and a retained receipt, without producing 
   ])
 
   const receiptName = `${fileId}.cleanup`
-  const partial = await fileFixture([
+  const partial = await fileFixture(onTestFinished, [
     [receiptName, 'fixture receipt'],
     [`${fileId}.tmp`, 'abc'],
   ])
-  const retired = await fileFixture([[receiptName, 'fixture receipt']])
+  const retired = await fileFixture(onTestFinished, [[receiptName, 'fixture receipt']])
   const retiredSlot = identityAt(join(partial.folder, `${fileId}.tmp`))
   if (!retiredSlot) throw new Error('Missing fixture temporary file')
   const original = receipts.courseCleanupReceipt
