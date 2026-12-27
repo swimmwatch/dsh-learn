@@ -1,4 +1,4 @@
-import type { createRecordReader } from './record-reader.ts'
+import type { ClassifiedCourseSnapshot } from './record-reader.ts'
 import { storageUnavailable } from './store-error.ts'
 import type { StoreGeneration } from './store-state.ts'
 
@@ -8,8 +8,9 @@ export const cleanupReasons = {
   course: 'unreadable-course-record',
 } as const
 
-type CourseSnapshot = ReturnType<ReturnType<typeof createRecordReader>['course']>
-const hasUnknownOwners = (snapshots: readonly CourseSnapshot[]) =>
+export type CourseRecordScope = readonly ClassifiedCourseSnapshot<unknown>[]
+
+const hasUnknownOwners = (snapshots: CourseRecordScope) =>
   snapshots.some(({ unreadableProfileRecords }) => unreadableProfileRecords.length > 0)
 
 /**
@@ -17,11 +18,7 @@ const hasUnknownOwners = (snapshots: readonly CourseSnapshot[]) =>
  * @returns Policies over the classified snapshots of the affected course, not cleanup actions.
  */
 export function createGenerationFence(generation: StoreGeneration) {
-  function canMutate(
-    layoutKnown: boolean,
-    owner: string | null,
-    snapshots: readonly CourseSnapshot[],
-  ) {
+  function canMutate(layoutKnown: boolean, owner: string | null, snapshots: CourseRecordScope) {
     return (
       generation.kind === 'current' &&
       layoutKnown &&
@@ -39,11 +36,11 @@ export function createGenerationFence(generation: StoreGeneration) {
   return {
     requiredVersion: generation.kind === 'newer' ? generation.pluginVersion : undefined,
     canMutate,
-    requireMutation(owner: string, scope: readonly CourseSnapshot[] | undefined) {
+    requireMutation(owner: string, scope: CourseRecordScope | undefined) {
       if (!scope || !canMutate(true, owner, scope))
         throw storageUnavailable('not-open', 'Запись недоступна.')
     },
-    cleanupBlock(snapshots: readonly CourseSnapshot[]) {
+    cleanupBlock(snapshots: CourseRecordScope) {
       if (generation.kind !== 'current') return cleanupReasons.generation
       if (hasUnknownOwners(snapshots)) return cleanupReasons.ownership
       if (snapshots.some(({ records }) => records.some(([, row]) => row.kind === 'unreadable')))
