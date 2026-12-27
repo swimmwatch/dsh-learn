@@ -4,7 +4,7 @@
 
 **Blocked by:** [17](17-verify-owned-panel-evidence.md), [22](22-own-stream-cursor-baseline.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates PANEL-2–4. Original Survey findings remain assigned as in the map.
 
@@ -32,3 +32,7 @@
 - [ ] Strengthen the stale-then-current fatal witness with a genuinely different view, failed/invalidated notices, fresh opening and Retry; assert unchanged request trace and fatal result before deleting the duplicate, preserving the mounted first-failure and Program isolation.
 - [ ] After ticket 17, retain exact heading and absent missing-description/topic claims in the mounted About typed-failure witness before removal. Keep actual null-description cases, at/above threshold and separate Outline/Step and native chat witnesses.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `15e17f5e9d582cbf128e6ba36509053f2c19d2d1` (checked ticket `bb896e55a41524b9116336f6b3664560bada238f` against exact Task parent `81c2528e0b75aeb575d82bc0de7a7b97ad9da42d`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2254 passed + 3 existing skips; 121 offline. PANEL-2/3/4: exact populated/empty copy, fatal snapshot before and after a different-view reset and Retry, and typed About fallback/disabled focus/read recovery are preserved in named witnesses. Expanded cases 67 to 64; 46 complementary cases retained. Installed, Outline/Step and pass-threshold variants unchanged. Combined independent review is pending. No stand.

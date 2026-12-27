@@ -8,7 +8,10 @@ import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
 import { apply } from '../../../packages/learn/src/host/index.ts'
-import type { BundleInventory } from '../../../packages/learn/src/host/sidebar-availability.ts'
+import {
+  type BundleInventory,
+  readSidebarAvailability,
+} from '../../../packages/learn/src/host/sidebar-availability.ts'
 
 type Context = Parameters<typeof apply>[0]
 type BundleEntry = Awaited<ReturnType<BundleInventory['listBundles']>>[number]
@@ -67,18 +70,10 @@ test.each([
   { version: '', sign: { kind: 'unknown' } },
   { version: 'file:fixture-profile/bundle', sign: { kind: 'unchecked' } },
 ])('distinguishes an unchecked or unreadable version ($version)', async ({ version, sign }) => {
-  const ctx = await hostContext()
   const bundle =
     version === undefined ? profileEntryWithoutVersion : { ...profileEntryWithoutVersion, version }
   const inventory: BundleInventory = { listBundles: () => Promise.resolve([bundle]) }
-  ctx.provide('pluginManager', inventory)
-  const mount = ctx.plugin(apply)
-  try {
-    await mount
-    await expect(learn(ctx).readSidebarAvailability()).resolves.toStrictEqual(sign)
-  } finally {
-    await mount.dispose()
-  }
+  await expect(readSidebarAvailability(inventory)).resolves.toStrictEqual(sign)
 })
 
 const nativeAnchor = process.env.DSH_LEARN_PLUGIN_MANAGER_ANCHOR
@@ -207,16 +202,6 @@ test.each([
     bundles: [{ ...profileEntry, availability: 'missing' } satisfies BundleEntry],
   },
 ])('reports unavailable for $reason inventory', async ({ bundles }) => {
-  const ctx = await hostContext()
   const inventory: BundleInventory = { listBundles: () => Promise.resolve(bundles) }
-  ctx.provide('pluginManager', inventory)
-  const mount = ctx.plugin(apply)
-  try {
-    await mount
-    await expect(learn(ctx).readSidebarAvailability()).resolves.toStrictEqual({
-      kind: 'unavailable',
-    })
-  } finally {
-    await mount.dispose()
-  }
+  await expect(readSidebarAvailability(inventory)).resolves.toStrictEqual({ kind: 'unavailable' })
 })

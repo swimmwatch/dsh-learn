@@ -264,12 +264,6 @@ test.each([
   [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
   [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
   [
-    { kind: 'course-deleting', cleanupFailed: true },
-    'dsh-learn/course-deleting',
-    { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
-    'Course is being removed.',
-  ],
-  [
     { kind: 'unreadable', problem: 'damaged' },
     'dsh-learn/content-unavailable',
     { entity: 'course', id: courseId, reason: 'record-damaged' },
@@ -350,18 +344,28 @@ test.each([
       vi.fn(),
       { plan: vi.fn(), composition: vi.fn() },
     )
-    const library = createLibraryService(readCourseListSnapshot, readCourseSnapshot)
+    const list = vi.fn(readCourseListSnapshot)
+    const read = vi.fn(readCourseSnapshot)
+    const library = createLibraryService(list, read)
+    const { signal } = new AbortController()
     await withAdapter(
       library.listCourses.bind(library),
       vi.fn(),
       async (rpc) => {
-        await expect(rpc.getCourse({ courseId })).rejects.toHaveProperty('details', {
+        const result = rpc.getCourse({ courseId }, signal)
+        await expect(result).rejects.toMatchObject({
+          code: 'dsh-learn/course-deleting',
+          message: 'Course is being removed.',
+        })
+        await expect(result).rejects.toHaveProperty('details', {
           courseId,
           lastFailure: summary,
         })
       },
       library.getCourse.bind(library),
     )
+    expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
+    expect(list).not.toHaveBeenCalled()
   },
 )
 
