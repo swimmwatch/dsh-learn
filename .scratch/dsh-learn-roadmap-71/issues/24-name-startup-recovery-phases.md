@@ -37,6 +37,7 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - `packages/learn/src/host/reading/service/read-agent-course.ts (export existing internal ReadPorts type only)`
 - `packages/learn/src/host/reading/storage/bind-course-leftovers.ts`
 - `packages/learn/src/host/reading/storage/course-writer.ts (export existing internal CourseInventory type only)`
+- `packages/learn/src/host/reading/storage/reading-opening.ts (internal generation/logger field types only)`
 - `tests/integration/startup-recovery.test.ts (mechanical fixture keys)`
 - `tests/integration/host-service.test.ts (mechanical fixture keys)`
 - `tests/integration/course-metadata-publication.test.ts (mechanical fixture keys)`
@@ -54,5 +55,6 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - 2026-12-27 — Dot verified the existing downgrade fixture at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, lines 162–163, and approved mechanically adapting that one `prepareStartupRecovery({ 6: bindCourseLeftovers(...) })` call to the named role and the same Reading arguments. Keep its values, order and independent assertions; no compatibility alias or behavior change.
 - 2026-12-27 — Dot verified the two existing RD-1 type owners at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb` and approved adding only `export` to `ReadPorts` (`read-agent-course.ts:60`) and `CourseInventory` (`course-writer.ts:9`). Use direct type imports instead of positional `Parameters` in the already planned callers. No public package re-export, signature, field or runtime change.
+- 2026-12-27 — Dot verified the RD-1 Standards finding at `162b3795d9aa434ca12d1c98bddfe64dc9995258`: `ReadingOpening` belongs beside `createReading`, not in the cleanup binder that never uses its generation/logger fields. Approved one internal type-only file `reading/storage/reading-opening.ts` to reference the same fields through the permitted storage layer. No lint exception, duplicate fields, public re-export, signature or runtime change; same-reviewer targeted check only.
 
 - 2026-12-27 — Individual implementation verified and integrated at `e33b6e5c089cd23372c26a79a40564840650e9d0` (checked ticket `06782947e6ca40f6686f3b09ec55ccdf1e856747` against exact Task parent `3886357097a30a1113434484bbea9b4c639d4543`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2253 passed + 3 existing skips; 121 offline. Named startup phases and Reading collaborator types preserve lock, pending policy, 7 to 8, projection and cleanup order. The existing four-argument assembly callable stays unchanged at the RPC seam; 138 focused passed. The first aggregate failed on that existing indirect caller (exit 2), then passed after preserving the callable, without editing the RPC test. Approved downgrade call and two internal type exports only; public package and mount unchanged. Combined independent review is pending. No stand.
