@@ -23,5 +23,7 @@ export interface ProgramRoute {
     readonly moduleId: string
     readonly lesson: ModuleView['lessons'][number]
     readonly stepId: string
+    /** Retained for the reading frame, but absent from the accepted program. */
+    readonly removed?: true
   } | null
 }

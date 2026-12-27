@@ -171,18 +171,21 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
     function materialSkeleton() {
       return primaryCopy ? <LibrarySkeleton message={t('lessonMaterialLoading')} /> : null
     }
+    function programLoading(route: NonNullable<PanelState['program']>) {
+      if (!primaryCopy || !route.pending) return null
+      const message = t(route.target ? 'outlineLoading' : 'programLoading')
+      return route.result.kind === 'loading' ? (
+        <LibrarySkeleton message={message} />
+      ) : (
+        <p role="status" style={pendingStyle}>
+          {message}
+        </p>
+      )
+    }
     function coursePane() {
       if (!program) return null
       const { target, result: read, outlineRead, pending } = program
-      const loadingMessage = t(target ? 'outlineLoading' : 'programLoading')
-      const showPending = primaryCopy && pending && step?.kind !== 'loading'
-      const loading = !showPending ? null : read.kind === 'loading' ? (
-        <LibrarySkeleton message={loadingMessage} />
-      ) : (
-        <p role="status" style={pendingStyle}>
-          {loadingMessage}
-        </p>
-      )
+      const loading = programLoading(program)
       if (target && read.kind === 'ready') {
         return (
           <LessonFrame
@@ -198,8 +201,12 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
               <StepMaterial
                 t={t}
                 step={step}
+                removedFromProgram={
+                  target.removed === true && target.stepId === step?.address.stepId
+                }
                 courseTitle={read.program.title}
                 loading={materialSkeleton()}
+                onFocusHeading={visible ? focusHeading : undefined}
                 onRetry={() => {
                   focusHeading()
                   library.retryStep()
@@ -208,10 +215,13 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                   focusRoute.current = `course:${read.program.courseId}`
                   library.returnToProgram()
                 }}
-                onNext={(toProgram) => {
-                  focusHeading()
-                  if (toProgram) focusRoute.current = `course:${read.program.courseId}`
-                  library.nextStep()
+                onNext={() => {
+                  library.nextStep((lessonId) => {
+                    const destination =
+                      lessonId === null ? `course:${read.program.courseId}` : `lesson:${lessonId}`
+                    if (headingRoute(library.getSnapshot()) === destination) focusHeading()
+                    else focusRoute.current = destination
+                  })
                 }}
                 onReplace={() => {
                   focusHeading()

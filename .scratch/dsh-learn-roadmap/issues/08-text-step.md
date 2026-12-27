@@ -36,7 +36,7 @@ The learner reads a text step in the panel with formatted text, code, images and
 - On a wide panel the line of prose is limited in length; code, tables and diagrams may be wider (STEP-33). Layout, density and shapes follow the board, the width of the panel decides, only the palette differs.
 - The route of course files is the first HTTP route of the product; video, slides, answers and packages build on it. Check it on a running DSH: owner only, ranges, protecting headers. Check also whether the PDF viewer of the browser opens a PDF under the header `sandbox`; only if it does not, PDF is served without it.
 - Formulas, videos, diagrams, slides and illustrations come with later Tasks. The store accepts no video, diagram, slide or illustration before its Task opens the kind ([Task 54](54-safe-storage.md)); formulas are drawn by `MarkdownText` as it does; Task 10 proves and completes them. The sample course of this step holds text steps only.
-- Text and code are shown with `MarkdownText` and `CodeBlock` of DSH: they drop raw HTML and restrict links and images. Prove them against STEP on the stand first; choose a maintained library, with licence and size, only for what they lack.
+- Use the shared `SafeMarkdown` and native DSH code rendering. Raw HTML is inert and visible, only HTTP(S) links activate, and Markdown-authored images do not load. Keep the [owner-accepted SDK limitations](#owner-answers); do not add another renderer.
 - No open question of the owner belongs to the text step.
 
 ## Business logic
@@ -89,7 +89,7 @@ Rules of the group in other Tasks: STEP-31 (a mark carries the shown version) in
 | Material | Offer accepted | Loading of the current version |
 | Material | One file fails | The block in its error state, the rest readable |
 
-**Edge cases.** A late answer for a step that is no longer open is dropped. A prepared step without blocks is an error, not an empty page. A link with another scheme than `http` or `https` is text. A copy may consist of several files: they are listed, because the data do not say which one holds the place. An SVG image is a file with a possible script and is shown only as an image. A course that is deleted leads to the library. Copying fails without a clipboard: the panel says so.
+**Edge cases.** A late answer for a step that is no longer open is dropped. A prepared step without blocks is an error, not an empty page. A link with another scheme than `http` or `https` is text. A copy may consist of several files: they are listed, because the data do not say which one holds the place. An SVG image is a file with a possible script and is shown only as an image. A course that is deleted leads to the library. Native copy failure can leave the control unchanged; only confirmed success is announced (see [Owner answers](#owner-answers)).
 
 **Different from Stepik.** Theory is completed by «Изучено», not by opening; there are no comments, reactions and solutions of others; the source and its version are visible. Reasons: [differences](../../../docs/business-logic/lesson-steps.md#16-отличия-от-stepik).
 

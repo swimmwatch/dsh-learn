@@ -4,7 +4,15 @@ import {
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { NextTarget, StepView } from 'dsh-learn/types'
-import { type ReactNode, useId, useMemo } from 'react'
+import {
+  type ReactNode,
+  type RefCallback,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
 
 import type { Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from '../library/index.ts'
@@ -14,12 +22,14 @@ import type { StepReadState } from './step-read.ts'
 type Props = {
   t: Translate
   step: StepReadState | null
+  removedFromProgram: boolean
   courseTitle: string
   loading: ReactNode
   onRetry: () => void
   onProgram: () => void
-  onNext: (toProgram: boolean) => void
+  onNext: () => void
   onReplace: () => void
+  onFocusHeading: (() => void) | undefined
 }
 
 function FailedStep({
@@ -54,18 +64,22 @@ function FailedStep({
   )
 }
 
-function NextStep({ t, next, onNext }: Pick<Props, 't' | 'onNext'> & { next: NextTarget }) {
+function NextStep({
+  t,
+  next,
+  onNext,
+  actionRef,
+}: Pick<Props, 't' | 'onNext'> & { next: NextTarget; actionRef: RefCallback<HTMLButtonElement> }) {
   const descriptionId = useId()
   const skipped = next.kind === 'step' ? next.skippedModuleTitles.join(', ') : ''
   return (
     <div className="dsh-learn-step-next">
       <Button
+        ref={actionRef}
         type="button"
         variant="primary"
         aria-describedby={skipped ? descriptionId : undefined}
-        onClick={() => {
-          onNext(next.kind === 'program')
-        }}
+        onClick={onNext}
       >
         {t('lessonNextStep')} <IconChevronRightOutlineMedium aria-hidden="true" />
       </Button>
@@ -107,31 +121,51 @@ function StepBody({ t, blocks }: { t: Translate; blocks: StepView['blocks'] }) {
 function ReadyStep({
   t,
   step,
+  removedFromProgram,
   onNext,
   onReplace,
-}: Pick<Props, 't' | 'onNext' | 'onReplace'> & {
+  onFocusHeading,
+}: Pick<Props, 't' | 'removedFromProgram' | 'onNext' | 'onReplace' | 'onFocusHeading'> & {
   step: Extract<StepReadState, { kind: 'ready' }>
 }) {
   const { view, publishedNavigation, notice } = step
   const { next } = publishedNavigation ?? view
-  const current = view.isCurrentVersion && notice !== 'removed'
-  const canReplace = notice === 'version' || notice === 'presentation'
+  const removed = removedFromProgram || notice === 'removed'
+  const current = !removed && view.isCurrentVersion
+  const canReplace = !removed && (notice === 'version' || notice === 'presentation')
+  const material = useRef<HTMLDivElement>(null)
+  const lastFocusedAction = useRef<HTMLButtonElement>(null)
+  const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
+    (button) => () => {
+      // Capture focus before the disappearing control is detached from this copy.
+      if (material.current?.ownerDocument.activeElement === button) {
+        lastFocusedAction.current = button
+      }
+    },
+    [],
+  )
+  useLayoutEffect(() => {
+    const former = lastFocusedAction.current
+    lastFocusedAction.current = null
+    const owner = former?.ownerDocument
+    if (removed && owner && owner.activeElement === owner.body) onFocusHeading?.()
+  })
   return (
-    <>
+    <div ref={material} className="dsh-learn-step-material">
       {canReplace && (
         <div className="dsh-learn-step-freshness">
           <p role="status">
             {t(notice === 'version' ? 'lessonNewVersion' : 'lessonNewPresentation')}
           </p>
-          <Button type="button" variant="outline" onClick={onReplace}>
+          <Button ref={actionRef} type="button" variant="outline" onClick={onReplace}>
             {t('lessonReplaceStep')}
           </Button>
         </div>
       )}
       <StepBody t={t} blocks={view.blocks} />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
-      {current && <NextStep t={t} next={next} onNext={onNext} />}
-    </>
+      {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
+    </div>
   )
 }
 
@@ -140,13 +174,29 @@ function ReadyStep({
  * @returns The current lesson's material area, independent of outline loading.
  */
 export function StepMaterial(props: Props) {
-  const { t, step, courseTitle, loading, onRetry, onProgram, onNext, onReplace } = props
+  const {
+    t,
+    step,
+    courseTitle,
+    loading,
+    onRetry,
+    onProgram,
+    onNext,
+    onReplace,
+    removedFromProgram,
+    onFocusHeading,
+  } = props
   if (step === null) return null
   if (step.kind === 'ready') {
     return (
-      <div className="dsh-learn-step-material">
-        <ReadyStep t={t} step={step} onNext={onNext} onReplace={onReplace} />
-      </div>
+      <ReadyStep
+        t={t}
+        step={step}
+        removedFromProgram={removedFromProgram}
+        onNext={onNext}
+        onReplace={onReplace}
+        onFocusHeading={onFocusHeading}
+      />
     )
   }
   return (

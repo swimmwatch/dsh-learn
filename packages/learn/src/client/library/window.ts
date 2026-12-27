@@ -524,7 +524,8 @@ export class LibraryWindow {
     this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
   }
 
-  nextStep(): void {
+  /** @param onAccepted - The initiating copy's destination lesson, or null for the program. */
+  nextStep(onAccepted?: (lessonId: string | null) => void): void {
     const { step, program } = this.#snapshot
     if (step?.kind !== 'ready' || step.notice === 'removed' || !isReadyProgram(program)) return
     this.#navigateProgram(program, true, (current) => {
@@ -535,11 +536,17 @@ export class LibraryWindow {
         active.notice === 'removed'
       )
         return
-      this.#followNext(current, active)
+      this.#followNext(current, active, (target) => {
+        onAccepted?.(target?.lesson.lessonId ?? null)
+      })
     })
   }
 
-  #followNext(route: ReadyProgramRoute, step: Extract<StepReadState, { kind: 'ready' }>): void {
+  #followNext(
+    route: ReadyProgramRoute,
+    step: Extract<StepReadState, { kind: 'ready' }>,
+    onAccepted: (target: ProgramRoute['target']) => void,
+  ): void {
     const { program } = route.result
     const { stepId } = step.address
     const { next } = step.publishedNavigation ?? step.view
@@ -550,6 +557,7 @@ export class LibraryWindow {
       this.#reportUnavailableTarget(false)
       return
     }
+    onAccepted(target)
     if (target === null) {
       this.returnToProgram()
       return
@@ -620,7 +628,7 @@ export class LibraryWindow {
       locateStep(route.result.program, shown.address.stepId) !== null
     if (step.address !== shown.address && previous && isReadyProgram(route)) {
       const { program } = route.result
-      const target = locateStep(program, previous.stepId) ?? previous
+      const target = locateStep(program, previous.stepId) ?? { ...previous, removed: true }
       this.#previousStepTarget = null
       this.#reportUnavailableTarget(confirm, { step, program: { ...route, target } })
     } else this.#reportUnavailableTarget(confirm, { step })
@@ -964,14 +972,15 @@ export class LibraryWindow {
     }
     const { title, metrics } = program
     const current = target === null ? null : locateStep(program, target.stepId)
+    const removed = current === null && target !== null
     const accepted: ReadyProgramRoute = {
       course: { title, metrics },
       result: { kind: 'ready', program },
       pending: false,
       acceptedChangeNumber: program.changeNumber,
-      target: current ?? target,
+      target: removed ? { ...target, removed: true } : current,
     }
-    if (current === null && target !== null) {
+    if (removed) {
       this.#publish({ program: accepted, programNotice: 'target-unavailable' })
     } else this.#publish({ program: accepted })
     // Consume before running: an unavailable click can trigger one confirming read, not a loop.

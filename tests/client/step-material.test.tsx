@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { StepReply } from '../../packages/learn/src/client/host-types.ts'
+import type { ProgramReply, StepReply } from '../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../packages/learn/src/client/index.ts'
 import type { ProgramView, StepView } from '../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from './axe.ts'
@@ -290,8 +290,8 @@ test('Next describes skips from the published navigation and returns to the prog
   expect(document.activeElement).toBe(next)
   expect(await accessibilityViolations(container)).toEqual([])
   fireEvent.click(next)
-  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
   expect(await panel.findByRole('status', { name: '' })).toBeDefined()
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
   expect(mounted.stepRequests).toEqual([
     { courseId: 'course-a', stepId: 'first' },
     { courseId: 'course-a', stepId: 'first' },
@@ -304,6 +304,62 @@ test('Next describes skips from the published navigation and returns to the prog
   expect(document.activeElement).toBe(heading)
   expect(mounted.stepRequests).toHaveLength(3)
 })
+
+// Failure changes which owner outcome the initiating copy uses for focus and action eligibility.
+test.each([true, false])(
+  'Next focuses only a confirmed destination (agreed: %s)',
+  async (agreed) => {
+    const checked = Promise.withResolvers<ProgramReply>()
+    let reading: ReturnType<ProgramRead> = success(program)
+    const { mounted, Copy, panel, notify, answer } = await openLesson(() => reading)
+    const peer = within(render(<Copy visible />).container)
+    await answer(success(firstView))
+    reading = checked.promise
+    await notify('course', 1)
+    const next = peer.getByRole('button', { name: 'Next step' })
+    next.focus()
+    fireEvent.click(next)
+    expect(document.activeElement).toBe(next)
+    await answer(
+      success({
+        ...firstView,
+        stepVersion: 2,
+        next: agreed ? { kind: 'program' } : firstView.next,
+      }),
+    )
+
+    await act(async () => {
+      checked.resolve(
+        success({
+          ...program,
+          changeNumber: 2,
+          modules: program.modules.map((module) => ({
+            ...module,
+            lessons: [{ ...lesson, totalSteps: 1, steps: [first] }],
+          })),
+        }),
+      )
+      await checked.promise
+    })
+    if (agreed) {
+      const heading = peer.getByRole('heading', { name: 'Course program' })
+      expect(panel.getByRole('heading', { name: 'Course program' })).not.toBe(heading)
+      expect(document.activeElement).toBe(heading)
+    } else {
+      expect(peer.getByRole('alert').textContent).toBe(
+        'That lesson or step is no longer available.',
+      )
+      expect(peer.getByText('Foundations.')).toBeDefined()
+      expect(peer.getByRole('button', { name: 'Next step' })).toBe(next)
+      expect(peer.getByRole('button', { name: 'Show updated step' })).toBeDefined()
+      expect(document.activeElement).toBe(next)
+    }
+    expect(mounted.stepRequests).toEqual([
+      { courseId: 'course-a', stepId: 'first' },
+      { courseId: 'course-a', stepId: 'first' },
+    ])
+  },
+)
 
 // Failure changes the step area's freshness notices and the panel's replacement action.
 test.each([
@@ -366,6 +422,7 @@ test('diagnostic refusal uses the course explanation and has no retry or step ac
 test('shows only the shared removal notice and no replacement or Next on a removed step', async () => {
   const { panel, notify, answer } = await openLesson()
   await answer(success(firstView))
+  panel.getByRole('button', { name: 'Next step' }).focus()
   await notify('course', 1)
   await answer({ ok: false, error: { code: 'dsh-learn/entity-not-found' } })
   expect(panel.getByRole('alert').textContent).toBe('That lesson or step is no longer available.')
@@ -373,7 +430,56 @@ test('shows only the shared removal notice and no replacement or Next on a remov
   expect(panel.getByText('Theory · 0 points')).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Show updated step' })).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
 })
+
+// Failure changes the panel projection or focus of the retained material, not either read.
+test.each(['Next step', 'Show updated step', 'outline'])(
+  'program removal hides both material actions before getStep answers, with focus on %s',
+  async (focused) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+    let published = program
+    const { mounted, Copy, panel, notify, answer } = await openLesson(() => success(published))
+    const peer = within(render(<Copy visible />).container)
+    await answer(success(firstView))
+    await notify('course', 1)
+    await answer(success({ ...firstView, stepVersion: 2 }))
+    const shown = panel.getByText('Foundations.')
+    const peerShown = peer.getByText('Foundations.')
+    const next = panel.getByRole('button', { name: 'Next step' })
+    const replace = peer.getByRole('button', { name: 'Show updated step' })
+    const outline = peer.getByRole('navigation', { name: 'Course outline' })
+    const focusedCopy = focused === 'Next step' ? panel : peer
+    next.focus()
+    if (focused === 'Show updated step') replace.focus()
+    if (focused === 'outline') outline.focus()
+
+    published = { ...program, changeNumber: 2, modules: [] }
+    await notify('course', 2)
+
+    expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'first' })
+    expect(mounted.stepRequests).toHaveLength(3)
+    expect(panel.getByText('Foundations.')).toBe(shown)
+    expect(peer.getByText('Foundations.')).toBe(peerShown)
+    for (const copy of [panel, peer]) {
+      expect(copy.getByRole('alert').textContent).toBe(
+        'That lesson or step is no longer available.',
+      )
+      expect(copy.queryByRole('button', { name: 'Next step' })).toBeNull()
+      expect(copy.queryByRole('button', { name: 'Show updated step' })).toBeNull()
+      expect(copy.queryByText('A new version of this step is available.')).toBeNull()
+    }
+    const destination =
+      focused === 'outline'
+        ? outline
+        : focusedCopy.getByRole('heading', { name: 'Concurrency lesson' })
+    expect(document.activeElement).toBe(destination)
+
+    await answer({ ok: false, error: { code: 'dsh-learn/entity-not-found' } })
+    expect(panel.getByText('Foundations.')).toBe(shown)
+    expect(document.activeElement).toBe(destination)
+  },
+)
 
 // Failure changes the separation of outline and step controls in panel.tsx.
 test('outline retry keeps the independent step body and controls', async () => {
@@ -401,6 +507,32 @@ test('outline retry keeps the independent step body and controls', async () => {
   expect(panel.getByText('Foundations.')).toBe(shown)
   expect(panel.getByRole('button', { name: 'Next step' })).toBeDefined()
   expect(mounted.stepRequests).toHaveLength(2)
+})
+
+// Failure changes the panel's presentation of two independent foreground reads.
+test('one material status and one outline status coexist while their own reads wait', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+  const checked = Promise.withResolvers<ProgramReply>()
+  let reading: ReturnType<ProgramRead> = success(program)
+  const { mounted, Copy, panel, notify, answer } = await openLesson(() => reading)
+  const peer = within(render(<Copy visible />).container)
+  const statuses = () => panel.getAllByRole('status').map((status) => status.textContent)
+  expect(statuses()).toEqual(['Loading material…'])
+  reading = checked.promise
+  await notify('course', 1)
+
+  expect(statuses()).toEqual(['Loading lessons…', 'Loading material…'])
+  expect(peer.queryByRole('status')).toBeNull()
+  expect(mounted.programRequests).toHaveLength(2)
+  expect(mounted.stepRequests).toHaveLength(2)
+  await answer(success(firstView))
+  expect(statuses()).toEqual(['Loading lessons…'])
+  expect(panel.getByText('Foundations.')).toBeDefined()
+  await act(async () => {
+    checked.resolve(success(program))
+    await checked.promise
+  })
+  expect(panel.queryByRole('status')).toBeNull()
 })
 
 // Failure changes the step area's action eligibility, not the Host's classification of editions.
