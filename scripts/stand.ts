@@ -527,7 +527,7 @@ function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
 }
 
-function ownPathInfo(path: string): ReturnType<typeof lstatSync> | undefined {
+function ownPathInfo(path: string) {
   try {
     return lstatSync(path)
   } catch (error) {
@@ -543,12 +543,12 @@ function readDisposableStopState(): State | undefined {
   const info = ownPathInfo(statePath)
   if (!info) return
   if (!info.isFile() || info.nlink !== 1) throw refusal()
-  if (
-    process.platform === 'linux' &&
-    (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)
-  )
-    throw refusal()
+  if (process.platform === 'linux') verifyPrivateState(info.uid, info.mode)
   return readState()
+}
+
+function verifyPrivateState(uid: number, mode: number): void {
+  if (uid !== process.getuid?.() || (mode & 0o077) !== 0) throw refusal()
 }
 
 function sameProcess(current: LinuxProcess | undefined, recorded: LinuxProcess): boolean {
@@ -560,14 +560,7 @@ function sameProcess(current: LinuxProcess | undefined, recorded: LinuxProcess):
   )
 }
 
-function linuxProcess(pid: number): LinuxProcess | undefined {
-  let stat: string
-  try {
-    stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT' || errorCode(error) === 'ESRCH') return
-    throw refusal()
-  }
+function readLinuxStat(pid: number, stat: string): LinuxProcess | undefined {
   // comm is parenthesized and may contain spaces and closing parentheses.
   const end = stat.lastIndexOf(')')
   if (end < 0 || !stat.startsWith(`${String(pid)} (`)) throw refusal()
@@ -582,29 +575,43 @@ function linuxProcess(pid: number): LinuxProcess | undefined {
   return { pid, group, session, birth }
 }
 
+function linuxProcess(pid: number): LinuxProcess | undefined {
+  try {
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
+    return readLinuxStat(pid, stat)
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT' || code === 'ESRCH') return
+    throw refusal()
+  }
+}
+
+function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefined {
+  if (lstatSync(dir).uid !== process.getuid?.()) return
+  const [, runner, root] = readFileSync(join(dir, 'cmdline'), 'utf8').split('\0')
+  if (runner !== servePath || root !== layout.root) return
+  const environment = readFileSync(join(dir, 'environ'), 'utf8').split('\0')
+  const readValue = (key: string) => {
+    const prefix = `${key}=`
+    const entries = environment.filter((entry) => entry.startsWith(prefix))
+    return entries.length === 1 ? entries[0]?.slice(prefix.length) : undefined
+  }
+  if (!sameProcess(linuxProcess(processInfo.pid), processInfo)) return
+  return {
+    ...processInfo,
+    runner,
+    root,
+    home: readValue('DSH_HOME'),
+    stopRun: readValue(STOP_RUN_ENV),
+  }
+}
+
 function inspectDisposable(pid: number): Launcher | undefined {
   if (process.platform !== 'linux') return
   const processInfo = linuxProcess(pid)
   if (processInfo?.group !== pid || processInfo.session !== pid) return
-  const dir = join('/proc', String(pid))
   try {
-    if (lstatSync(dir).uid !== process.getuid?.()) return
-    const [, runner, root] = readFileSync(join(dir, 'cmdline'), 'utf8').split('\0')
-    if (runner !== servePath || root !== layout.root) return
-    const environment = readFileSync(join(dir, 'environ'), 'utf8').split('\0')
-    const readValue = (key: string) => {
-      const prefix = `${key}=`
-      const entries = environment.filter((entry) => entry.startsWith(prefix))
-      return entries.length === 1 ? entries[0]?.slice(prefix.length) : undefined
-    }
-    if (!sameProcess(linuxProcess(pid), processInfo)) return
-    return {
-      ...processInfo,
-      runner,
-      root,
-      home: readValue('DSH_HOME'),
-      stopRun: readValue(STOP_RUN_ENV),
-    }
+    return readLauncher(join('/proc', String(pid)), processInfo)
   } catch {
     return
   }
@@ -614,16 +621,19 @@ function linuxSession(session: number): LinuxProcess[] {
   return readdirSync('/proc')
     .filter((entry) => /^\d+$/.test(entry))
     .map((entry) => linuxProcess(Number(entry)))
-    .filter((entry) => entry?.session === session)
+    .filter((entry): entry is LinuxProcess => entry?.session === session)
+}
+
+function confirmLauncher(launcher: Launcher, current: Launcher | undefined): void {
+  if (!sameProcess(current, launcher)) throw refusal()
+  if (current?.stopRun !== launcher.stopRun || current?.home !== launcher.home) throw refusal()
+  if (current?.runner !== launcher.runner || current?.root !== launcher.root) throw refusal()
 }
 
 async function terminateDisposable(launcher: Launcher, effects: StopEffects): Promise<void> {
   const { pid, session } = launcher
   const members = effects.sessionMembers(session)
-  const current = effects.inspect(pid)
-  if (!sameProcess(current, launcher)) throw refusal()
-  if (current?.stopRun !== launcher.stopRun || current?.home !== launcher.home) throw refusal()
-  if (current?.runner !== launcher.runner || current?.root !== launcher.root) throw refusal()
+  confirmLauncher(launcher, effects.inspect(pid))
   // detached created the run's session and group. Recheck the launcher immediately before
   // signaling it; Node's numeric signal API has no atomic identity-and-signal operation.
   effects.signal(-pid, 'SIGTERM')
@@ -665,6 +675,20 @@ async function stopLeftovers(): Promise<void> {
   throw new Error(`stand processes remain: ${standPids().join(', ')}`)
 }
 
+function validateStopRecord(state: State): void {
+  if (!Number.isSafeInteger(state.pid) || state.pid <= 0) throw refusal()
+  if (!Number.isInteger(state.port) || state.port < 1 || state.port > 65535) throw refusal()
+  if (typeof state.stopRun !== 'string' || state.stopRun.length === 0) throw refusal()
+}
+
+function selectLauncher(state: State, scope: StopScope, target: Launcher | undefined): Launcher {
+  if (target?.pid !== state.pid || target.group !== state.pid || target.session !== state.pid)
+    throw refusal()
+  if (target.stopRun !== state.stopRun || target.runner !== scope.runner) throw refusal()
+  if (target.root !== scope.root || target.home !== scope.home) throw refusal()
+  return target
+}
+
 /**
  * @param state The selected disposable stand's recorded state.
  * @param scope Exact launcher and disposable layout for this checkout.
@@ -680,14 +704,8 @@ export async function stopRecordedStand(
     await requirePortFree(scope.defaultPort, effects.portFree)
     return
   }
-  if (!Number.isSafeInteger(state.pid) || state.pid <= 0) throw refusal()
-  if (!Number.isInteger(state.port) || state.port < 1 || state.port > 65535) throw refusal()
-  if (typeof state.stopRun !== 'string' || state.stopRun.length === 0) throw refusal()
-  const target = effects.inspect(state.pid)
-  if (target?.pid !== state.pid || target.group !== state.pid || target.session !== state.pid)
-    throw refusal()
-  if (target.stopRun !== state.stopRun || target.runner !== scope.runner) throw refusal()
-  if (target.root !== scope.root || target.home !== scope.home) throw refusal()
+  validateStopRecord(state)
+  const target = selectLauncher(state, scope, effects.inspect(state.pid))
   await terminateDisposable(target, effects)
   await requirePortFree(state.port, effects.portFree)
   effects.cleanup(state)
@@ -796,37 +814,33 @@ function status(): void {
   }
 }
 
-async function main(): Promise<void> {
+if (isMain) {
   const options = lasting ? cli.slice(2) : cli.slice(1)
   const portIndex = options.indexOf('--port')
   // The lasting stand keeps its documented port; only the disposable one may move.
   const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
-  if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
-  const sample = sampleCourseArguments(repo, command, options, instance.resettable)
-  if (command === 'start') await start(port, options.includes('--with-model'), sample)
-  else if (command === 'update') await update(port, flag)
-  else if (command === 'stop') await stop()
-  else if (command === 'reset') reset(flag === '--discard-credentials')
-  else if (command === 'status') status()
-  else if (command === 'change-sample') {
-    console.log(
-      await changeSampleCourse(instance.resettable, options, {
-        find: () => readSampleState(layout.run, statePath),
-        alive,
-        owns: (pid, run) => ownsSampleProcess(pid, servePath, layout.root, run),
-        send: (run) => deliverSampleRequest(layout.run, run),
-      }),
-    )
-  } else
-    throw new Error(
-      'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
-        '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
-    )
-}
-
-if (isMain) {
   try {
-    await main()
+    if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
+    const sample = sampleCourseArguments(repo, command, options, instance.resettable)
+    if (command === 'start') await start(port, options.includes('--with-model'), sample)
+    else if (command === 'update') await update(port, flag)
+    else if (command === 'stop') await stop()
+    else if (command === 'reset') reset(flag === '--discard-credentials')
+    else if (command === 'status') status()
+    else if (command === 'change-sample') {
+      console.log(
+        await changeSampleCourse(instance.resettable, options, {
+          find: () => readSampleState(layout.run, statePath),
+          alive,
+          owns: (pid, run) => ownsSampleProcess(pid, servePath, layout.root, run),
+          send: (run) => deliverSampleRequest(layout.run, run),
+        }),
+      )
+    } else
+      throw new Error(
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
+          '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
+      )
   } catch (error) {
     console.error(`stand: ${error instanceof Error ? error.message : String(error)}`)
     process.exitCode = 1
