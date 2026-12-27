@@ -1,10 +1,9 @@
 import { z } from 'zod'
 
 import {
-  courseCleanupName,
-  finalCourseFileName,
-  temporaryCourseFileName,
-} from '../../storage/course-file-names.ts'
+  type DeletionScopeEvidence,
+  deletionScopeEvidence,
+} from '../../storage/deletion-scope-evidence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { type RecordContract, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import * as formats from '../../storage/record-formats.ts'
@@ -132,47 +131,6 @@ export const learnerProfileContract = {
   ...courseOwnership(PROFILE_TABLE),
 } satisfies RecordContract<z.infer<typeof profile>>
 
-const rowEvidence = z
-  .strictObject({
-    table: z.string(),
-    key: z.string(),
-    checksum: formats.recordChecksum,
-  })
-  .refine(
-    ({ table, key }) =>
-      table !== 'courses' &&
-      table !== 'store_state' &&
-      formats.isNativeRowKey(nativeDomain.tables, table, key),
-  )
-const fileEvidence = z
-  .strictObject({
-    fileId: formats.recordId,
-    name: z.string(),
-    checksum: formats.recordChecksum,
-  })
-  .refine(({ fileId, name }) =>
-    [temporaryCourseFileName, finalCourseFileName, courseCleanupName].some(
-      (make) => make(fileId) === name,
-    ),
-  )
-const inventoryEvidence = z.strictObject({
-  rows: z
-    .array(rowEvidence)
-    .refine(
-      (rows) => new Set(rows.map(({ table, key }) => `${table}/${key}`)).size === rows.length,
-    ),
-  files: z
-    .array(fileEvidence)
-    .refine((files) => new Set(files.map(({ name }) => name)).size === files.length),
-})
-const damagedBasis = z.strictObject({
-  courseId: formats.recordId,
-  generation: formats.recordVersion,
-  authorityChecksum: formats.recordChecksum,
-  inventory: inventoryEvidence,
-})
-export type DamagedDeletionBasis = z.infer<typeof damagedBasis>
-
 const sessionIds = z
   .array(formats.recordSessionId)
   .refine((ids) => new Set(ids).size === ids.length)
@@ -189,7 +147,12 @@ const confirmation = z.strictObject({
       changeNumber: formats.recordCounter,
       sessionIds,
     }),
-    z.strictObject({ kind: z.literal('delete-damaged-course'), basis: damagedBasis, sessionIds }),
+    z.strictObject({
+      kind: z.literal('delete-damaged-course'),
+      basis: deletionScopeEvidence,
+      sessionIds,
+      lastFailure: z.string().optional(),
+    }),
   ]),
   shown: z.string().min(1),
   answers: z
@@ -209,6 +172,8 @@ const confirmation = z.strictObject({
   callId: z.string().min(1),
   answeredAt: formats.recordTimestamp,
 })
+
+export type DamagedDeletionBasis = DeletionScopeEvidence
 
 function validDamagedBasis(basis: DamagedDeletionBasis, courseId: string, confirmationId: string) {
   return (

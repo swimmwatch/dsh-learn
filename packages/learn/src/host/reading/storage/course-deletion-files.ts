@@ -10,12 +10,15 @@ import {
   readSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 import {
   courseCleanupId,
+  courseCleanupName,
   finalCourseFileName,
   ROOT_NAME,
   temporaryCourseFileId,
+  temporaryCourseFileName,
 } from '../../storage/course-file-names.ts'
 import { bindCourseFilePlacement, isCourseFilePair } from '../../storage/course-file-placement.ts'
 import {
@@ -25,6 +28,7 @@ import {
   sameIdentity,
 } from '../../storage/owned-directory-chain.ts'
 import { formatChecksum, recordId } from '../../storage/record-formats.ts'
+import { removeCourseFile } from '../../storage/remove-course-file.ts'
 import { ownedCourseFile } from '../../storage/verified-course-file.ts'
 import { captureOwnedCourseStage } from './capture-owned-course-stage.ts'
 import { courseFileKey } from './course-file-record.ts'
@@ -89,6 +93,47 @@ function inspectSlot(folder: OwnedDirectory, directory: BigIntStats, name: strin
 }
 
 type Slots = ReturnType<typeof leftoverCleanupPaths>
+type Metadata = NonNullable<ReturnType<typeof readCourseFileMetadata>>
+type FileSlot = { readonly fileId: string; readonly name: string; readonly checksum: string }
+
+function removeReceiptedGroup(paths: Slots) {
+  const receipt = paths.receipt.capture()
+  assert(receipt, 'Verified cleanup receipt changed')
+  const cleanup = bindOwnedLeftoverCleanup(paths, receipt)
+  const remaining = cleanup.remaining()
+  assert(remaining, 'Verified cleanup placement changed')
+  assert(cleanup.remove(remaining), 'Verified cleanup placement changed')
+  cleanup.retire()
+}
+
+function removeExactGroup(
+  store: OwnedDirectory,
+  paths: Slots,
+  file: { courseId: string; fileId: string; metadata?: Metadata | undefined },
+  slots: readonly FileSlot[],
+  exact: (slot: FileSlot) => boolean,
+) {
+  assert(slots.every(exact), 'Verified file group changed')
+  const { courseId, fileId, metadata } = file
+  if (slots.some(({ name }) => name === courseCleanupName(fileId))) {
+    removeReceiptedGroup(paths)
+    return
+  }
+  if (!metadata) {
+    const staged = captureOwnedCourseStage(paths)
+    assert(staged, 'Verified staging placement changed')
+    assert(staged.remove(), 'Verified staging placement could not be removed')
+    return
+  }
+  // Keep the canonical recorded name until its staging sibling is gone.
+  const placement = bindCourseFilePlacement(store, metadata)
+  const temporary = slots.find(({ name }) => name === temporaryCourseFileName(fileId))
+  if (temporary) assert(removeCourseFile(store, courseId, placement, () => exact(temporary), true))
+  const final = slots.find(({ name }) => name === finalCourseFileName(fileId))
+  assert(final, 'Verified canonical placement changed')
+  assert(removeCourseFile(store, courseId, placement, () => exact(final)))
+}
+
 function receiptPlacement(paths: Slots, metadata: unknown) {
   const receipt = paths.receipt.capture()
   assert(receipt, 'Unknown cleanup receipt owner')
@@ -122,7 +167,8 @@ function exactSlots(
   const raw = rows.get(key)
   const metadata = readCourseFileMetadata(key, raw)
 
-  const where = provedPlacement(leftoverCleanupPaths(folder, { courseId, fileId }), raw)
+  const paths = leftoverCleanupPaths(folder, { courseId, fileId })
+  const where = provedPlacement(paths, raw)
   assert(where, 'Unknown managed file placement')
   const selected =
     metadata && (where === 'final' || where === 'temporary')
@@ -133,7 +179,7 @@ function exactSlots(
           where === 'temporary',
         )
       : undefined
-  return names.map((name) => {
+  const slots = names.map((name) => {
     const observed = inspectSlot(folder, directory, name)
     if (selected?.path === join(folder.path, name)) {
       assert(metadata, 'Missing verified file metadata')
@@ -149,6 +195,14 @@ function exactSlots(
     }
     return Object.freeze({ fileId, name, checksum: observed.checksum })
   })
+  const exact = ({ name, checksum }: FileSlot) =>
+    inspectSlot(folder, directory, name).checksum === checksum
+  return {
+    slots,
+    remove: () => {
+      removeExactGroup(store, paths, { courseId, fileId, metadata }, slots, exact)
+    },
+  }
 }
 
 /**
@@ -157,23 +211,44 @@ function exactSlots(
  * @returns A physical snapshot function accepting classified metadata from that profile.
  */
 export const bindCourseDeletionFiles =
-  (store: OwnedDirectory) => (courseId: string, rows: ReadonlyMap<string, unknown>) => {
-    store.verify()
-    if (!recordId.safeParse(courseId).success) throw new Error('Invalid managed directory identity')
-    verifyFileNames(courseId, rows)
-    if (!identityAt(join(store.path, ROOT_NAME))) return []
-    const root = existingChild(store, ROOT_NAME)
-    if (!identityAt(join(root.path, courseId))) return []
-    const folder = existingChild(root, courseId)
-    const initial = identityAt(folder.path)
-    assert(initial, 'Managed directory is missing')
-    const files = [...listManagedNames(folder)].flatMap(([id, names]) =>
-      exactSlots(store, folder, initial, courseId, id, rows, names),
-    )
-    folder.verify()
-    assert(unchanged(initial, identityAt(folder.path)), 'Managed directory changed')
-    return files
+  (store: OwnedDirectory) => (courseId: string, rows: ReadonlyMap<string, unknown>) =>
+    captureGroups(store, courseId, rows).flatMap(({ slots }) => slots)
+
+/**
+ * @param store The directory proof retained by the existing store lock.
+ * @returns Removal limited to the exact observed slots from the same profile.
+ */
+export const bindCourseDeletionFileRemoval =
+  (store: OwnedDirectory) =>
+  (courseId: string, rows: ReadonlyMap<string, unknown>, expected: readonly FileSlot[]) => {
+    const groups = captureGroups(store, courseId, rows)
+    const current = groups.flatMap(({ slots }) => slots)
+    assert(isDeepStrictEqual(current, expected), 'Verified file inventory changed')
+    for (const { remove } of groups) remove()
+    return true
   }
+
+function captureGroups(
+  store: OwnedDirectory,
+  courseId: string,
+  rows: ReadonlyMap<string, unknown>,
+) {
+  store.verify()
+  if (!recordId.safeParse(courseId).success) throw new Error('Invalid managed directory identity')
+  verifyFileNames(courseId, rows)
+  if (!identityAt(join(store.path, ROOT_NAME))) return []
+  const root = existingChild(store, ROOT_NAME)
+  if (!identityAt(join(root.path, courseId))) return []
+  const folder = existingChild(root, courseId)
+  const initial = identityAt(folder.path)
+  assert(initial, 'Managed directory is missing')
+  const groups = [...listManagedNames(folder)].map(([id, names]) =>
+    exactSlots(store, folder, initial, courseId, id, rows, names),
+  )
+  folder.verify()
+  assert(unchanged(initial, identityAt(folder.path)), 'Managed directory changed')
+  return groups
+}
 
 function verifyFileNames(courseId: string, rows: ReadonlyMap<string, unknown>) {
   for (const [key, raw] of rows) {

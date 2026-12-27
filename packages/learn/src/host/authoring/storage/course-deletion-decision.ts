@@ -1,6 +1,8 @@
+import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
+import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
 import type { openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
@@ -23,6 +25,11 @@ type OrdinaryIntent = DeletionIntent & {
 type Confirmation = NonNullable<ReturnType<typeof confirmationContract.parse>>
 type AnswerRecord = { v: number; owner: string; data: Confirmation }
 type DamagedSubject = Extract<Confirmation['subject'], { kind: 'delete-damaged-course' }>
+type DeletingCourse = Extract<
+  NonNullable<ReturnType<typeof courseRecordContract.parse>>,
+  { state: 'deleting' }
+>
+type OrdinaryProof = NonNullable<DeletingCourse['deletion']['proof']>
 
 type PendingCourseDeletion = {
   courseId: string
@@ -30,8 +37,13 @@ type PendingCourseDeletion = {
   archiveSessionIds: readonly string[]
   lastFailure: string | null
 } & (
-  | { basis: 'readable' }
-  | { basis: 'damaged'; confirmationId: string; scope: DamagedSubject['basis'] }
+  | { basis: 'readable'; proof: DeletingCourse['deletion']['proof'] }
+  | {
+      basis: 'damaged'
+      confirmationId: string
+      callingSessionId: string
+      scope: DamagedSubject['basis']
+    }
 )
 
 const aborted = { kind: 'ABORTED' } as const
@@ -107,8 +119,15 @@ function pendingCandidate(store: Store, courseId: string): PendingCourseDeletion
   const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   if (course.kind === 'readable') {
     if (course.data.state !== 'deleting') return
-    const { confirmedAt, sessionIds, lastFailure } = course.data.deletion
-    return { basis: 'readable', courseId, confirmedAt, archiveSessionIds: sessionIds, lastFailure }
+    const { confirmedAt, sessionIds, lastFailure, proof } = course.data.deletion
+    return {
+      basis: 'readable',
+      courseId,
+      confirmedAt,
+      archiveSessionIds: sessionIds,
+      lastFailure,
+      proof,
+    }
   }
   const records = readConfirmed(() => confirmationRecords(store))
   const candidates = [...damagedAnswers(records.course(courseId).records)]
@@ -119,11 +138,67 @@ function pendingCandidate(store: Store, courseId: string): PendingCourseDeletion
     basis: 'damaged',
     courseId,
     confirmationId: authority.confirmationId,
+    callingSessionId: authority.sessionId,
     scope: authority.subject.basis,
     confirmedAt: authority.answeredAt,
     archiveSessionIds: selection?.sessionIds ?? [],
-    lastFailure: null,
+    lastFailure: authority.subject.lastFailure ?? null,
   }
+}
+
+/**
+ * @param course The classified ordinary course deletion.
+ * @param proof The exact approved rows, bytes and caller associated with the decision.
+ * @returns Exact authority evidence without its self-reference or mutable failure.
+ */
+export function readableDeletionChecksum(course: DeletingCourse, proof: OrdinaryProof) {
+  const { confirmedAt, sessionIds } = course.deletion
+  const { confirmationId, callingSessionId, scope } = proof
+  return deletionEvidenceChecksum({
+    v: courseRecordContract.version,
+    owner: course.courseId,
+    data: {
+      ...course,
+      deletion: {
+        confirmedAt,
+        sessionIds,
+        confirmationId,
+        callingSessionId,
+        scope: {
+          courseId: scope.courseId,
+          generation: scope.generation,
+          inventory: scope.inventory,
+        },
+      },
+    },
+  })
+}
+
+function readableDecisionValue(
+  course: NonNullable<ReturnType<typeof courseRecordContract.parse>>,
+  intent: OrdinaryIntent,
+  observed: Exclude<ReturnType<Inventory['capture']>, { kind: string }>,
+) {
+  const { questionId, answeredAt, archiveSessionIds, preview } = intent
+  const parsed = courseRecordContract.parse(course.courseId, {
+    ...course,
+    state: 'deleting',
+    deletion: {
+      confirmedAt: answeredAt,
+      sessionIds: [...archiveSessionIds],
+      lastFailure: null,
+      proof: {
+        confirmationId: questionId,
+        callingSessionId: preview.callingSessionId,
+        scope: observed,
+      },
+    },
+  })
+  assert(parsed?.state === 'deleting', 'Verified deletion must produce a deciding record')
+  const proof = parsed.deletion.proof
+  assert(proof, 'Verified deletion must retain its scope')
+  proof.scope.authorityChecksum = readableDeletionChecksum(parsed, proof)
+  return parsed
 }
 
 async function publishReadable(
@@ -134,7 +209,7 @@ async function publishReadable(
   answer: AnswerRecord,
   signal: AbortSignal,
 ): Promise<DecisionWrite> {
-  const { preview, questionId, answeredAt, archiveSessionIds } = intent
+  const { preview, questionId, archiveSessionIds } = intent
   const { courseId } = preview
   const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   const current = inventory.capture(courseId)
@@ -149,11 +224,7 @@ async function publishReadable(
   if (course.data.changeNumber !== preview.changeNumber) return { kind: 'course-changed' }
   const scope = { ...current, inventory: { ...current.inventory, rows } }
   if (!isDeepStrictEqual(scope, preview.scope)) return changed
-  const next = {
-    ...course.data,
-    state: 'deleting',
-    deletion: { confirmedAt: answeredAt, sessionIds: [...archiveSessionIds], lastFailure: null },
-  }
+  const next = readableDecisionValue(course.data, intent, current)
   const confirmed = await writer.write({
     table: 'courses',
     key: courseId,
@@ -163,6 +234,37 @@ async function publishReadable(
     value: { v: courseRecordContract.version, owner: courseId, data: next },
   })
   return confirmed ? { kind: 'decided', confirmationId: questionId, archiveSessionIds } : aborted
+}
+
+/**
+ * @param store The open native domain.
+ * @param inventory The independent proof and generation reader.
+ * @returns Pending authority facts accessible to both the writer and startup.
+ */
+export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
+  function readPending(courseId: string): PendingCourseDeletion | undefined {
+    const candidate = pendingCandidate(store, courseId)
+    if (!candidate) return
+    const pending = inventory.previewEvidence(courseId)
+    if (pending.kind === 'storage-unavailable')
+      throw storageUnavailable(pending.reason, 'Хранилище недоступно.')
+    if (pending.kind === 'course-deleting') return candidate
+  }
+
+  return {
+    readPending,
+    pendingCourseIds() {
+      return readConfirmed(() => {
+        const candidates = new Set<string>()
+        for (const [id, course] of bindCourseRecords(store, ignoreDiagnostic).entries()) {
+          if (course.kind === 'readable' && course.data.state === 'deleting') candidates.add(id)
+        }
+        for (const answer of damagedAnswers(confirmationRecords(store).entries()))
+          candidates.add(answer.courseId)
+        return new Set([...candidates].filter((id) => readPending(id) !== undefined))
+      })
+    },
+  }
 }
 
 /**
@@ -179,15 +281,6 @@ export function bindCourseDeletionDecision(
   writer: Writer,
 ) {
   const inventory = bindCourseDeletionInventory(store, captureFiles)
-  function readPending(courseId: string): PendingCourseDeletion | undefined {
-    const candidate = pendingCandidate(store, courseId)
-    if (!candidate) return
-    const pending = inventory.previewEvidence(courseId)
-    if (pending.kind === 'storage-unavailable')
-      throw storageUnavailable(pending.reason, 'Хранилище недоступно.')
-    // A classified marker is not authority: the inventory rechecks its generation and scope.
-    if (pending.kind === 'course-deleting') return candidate
-  }
 
   async function writeDecision(
     intent: DeletionIntent,
@@ -254,18 +347,7 @@ export function bindCourseDeletionDecision(
         throw error
       }
     },
-    readPending,
-    pendingCourseIds() {
-      return readConfirmed(() => {
-        const candidates = new Set<string>()
-        for (const [id, course] of bindCourseRecords(store, ignoreDiagnostic).entries()) {
-          if (course.kind === 'readable' && course.data.state === 'deleting') candidates.add(id)
-        }
-        for (const answer of damagedAnswers(confirmationRecords(store).entries()))
-          candidates.add(answer.courseId)
-        return new Set([...candidates].filter((id) => readPending(id) !== undefined))
-      })
-    },
+    ...bindPendingCourseDeletion(store, inventory),
   } satisfies CourseDeletionRepository & {
     readPending(courseId: string): PendingCourseDeletion | undefined
     pendingCourseIds(): ReadonlySet<string>

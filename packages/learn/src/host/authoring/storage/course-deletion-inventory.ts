@@ -1,17 +1,15 @@
-import { createHash } from 'node:crypto'
-
 import { courseRecordContract } from '../../library/index.ts'
 import {
   courseCleanupName,
   finalCourseFileName,
   temporaryCourseFileName,
 } from '../../storage/course-file-names.ts'
+import { deletionEvidenceChecksum as checksum } from '../../storage/deletion-scope-evidence.ts'
 import { storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import {
   courseAtNativeKey,
-  formatChecksum,
   isNativeRowKey,
   profileKey,
   recordId,
@@ -39,8 +37,6 @@ type Files = (
   rows: ReadonlyMap<string, unknown>,
 ) => CourseDeletionScope['inventory']['files']
 const tables = Object.keys(nativeDomain.tables) as NativeTable[]
-const checksum = (raw: unknown) =>
-  formatChecksum(createHash('sha256').update(JSON.stringify(raw)).digest('hex'))
 const ownField = (raw: unknown, key: string): unknown =>
   Object.getOwnPropertyDescriptor(Object(raw), key)?.value
 const unavailable = (
@@ -212,7 +208,8 @@ function readDamagedDecision(registry: Registry) {
     const confirmation =
       row.kind === 'readable' ? parseConfirmationRecord(key, row.data) : undefined
     const subject = confirmation?.subject
-    if (subject?.kind === 'delete-damaged-course') return { key, basis: subject.basis }
+    if (subject?.kind === 'delete-damaged-course')
+      return { key, basis: subject.basis, lastFailure: subject.lastFailure ?? null }
   }
 }
 
@@ -304,7 +301,7 @@ function previewFromProof(
 ): ProvenCourse | DeletionRefusal {
   if (decision) {
     if (course.kind !== 'readable' && matchesDamagedDecision(decision, proof))
-      return { kind: 'course-deleting', courseId, lastFailure: null }
+      return { kind: 'course-deleting', courseId, lastFailure: decision.lastFailure }
     return unavailable(courseId)
   }
   const links = verifiedLinks(scope)

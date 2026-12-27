@@ -392,6 +392,20 @@ test('gives task-specific next steps with only allowlisted details', () => {
   }
 })
 
+test('reports sanitized, distinct reasons for pending deletion cleanup', () => {
+  const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
+  const pending = new CourseToolError({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: 'storage-outcome-unknown',
+  })
+  expect(pending).toMatchObject({
+    code: 'dsh-learn/course-deleting',
+    details: { courseId, lastFailure: 'The last storage change could not be confirmed' },
+  })
+  expect(pending.message).toContain('without repeating the deletion')
+})
+
 test('gives distinct recovery for absence, damaged content, a changed icon, and unavailable learner', () => {
   const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
   const missing = new CourseToolError({ kind: 'course-not-found', courseId })

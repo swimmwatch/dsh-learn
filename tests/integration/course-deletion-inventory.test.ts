@@ -24,7 +24,7 @@ const otherCourseId = '78933731-ade9-4414-95bf-d90a2766753b'
 const fileId = '504fcbb5-f31d-4fed-9f7d-d981dd380bf0'
 const stagedFileId = '8d8a07dd-f2aa-4ca3-839e-5d1af213362c'
 const at = '2026-01-02T03:04:05.000Z'
-const stamp = { v: 1, owner: '', data: { generation: 6, pluginVersion: '1.0.0', updatedAt: at } }
+const stamp = { v: 1, owner: '', data: { generation: 7, pluginVersion: '1.0.0', updatedAt: at } }
 const course = {
   v: 1,
   owner: courseId,
@@ -112,7 +112,7 @@ test('captures one native snapshot of an authored course, managed files and owne
       links: [{ sessionId: 'a', linkedAt: at }],
       scope: {
         courseId,
-        generation: 6,
+        generation: 7,
 
         inventory: {
           rows: [
@@ -175,7 +175,7 @@ test('requires known generation and refuses damaged scope with newer, shared or 
         [
           'store_state',
           'profile',
-          { ...stamp, data: { ...stamp.data, generation: 7, pluginVersion: '9.0.0' } },
+          { ...stamp, data: { ...stamp.data, generation: 8, pluginVersion: '9.0.0' } },
         ],
         authoritySlot,
       ],
@@ -287,7 +287,7 @@ test('distinguishes proved damaged authority, known pending, absent and unreadab
   )
   if (damaged.kind !== 'damaged') throw new Error('Expected damaged course evidence')
   expect(damaged.scope.authorityChecksum).toMatch(/^sha256:[a-f0-9]{64}$/)
-  expect(damaged.scope).toMatchObject({ courseId, generation: 6 })
+  expect(damaged.scope).toMatchObject({ courseId, generation: 7 })
   expect(damaged).not.toHaveProperty('changeNumber')
   expect(
     controlledInventory([stampSlot, ['courses', courseId, pending]]).previewEvidence(courseId),
@@ -338,7 +338,7 @@ test('allows absent proved slots but rejects a new or moved placement and replac
       inventory: { ...original.inventory, files: [{ ...fixtureFile, checksum: 'changed' }] },
     }),
   ).toBe(false)
-  expect(isRemainingDeletionScope(original, { ...original, generation: 7 })).toBe(false)
+  expect(isRemainingDeletionScope(original, { ...original, generation: 8 })).toBe(false)
   expect(isRemainingDeletionScope(original, { ...original, courseId: otherCourseId })).toBe(false)
   expect(isRemainingDeletionScope(original, { ...original, authorityChecksum: 'changed' })).toBe(
     false,

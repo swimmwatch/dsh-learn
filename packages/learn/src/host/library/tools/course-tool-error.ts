@@ -12,6 +12,13 @@ const CLEANUP_FAILURES = new Map([
   ['read-failed', 'Storage could not be read'],
   ['record-damaged', 'Owned records could not be verified'],
   ['record-newer', 'A compatible DSH Learn version is required'],
+  ['scope-unverified', 'The approved cleanup scope could not be verified'],
+  ['storage-outcome-unknown', 'The last storage change could not be confirmed'],
+  ['activity-stop-failed', 'Course activity could not be stopped'],
+  ['selection-clear-failed', 'The last panel selection could not be cleared'],
+  ['file-cleanup-failed', 'An owned file could not be removed'],
+  ['record-cleanup-failed', 'An owned record could not be removed'],
+  ['authority-cleanup-failed', 'The deletion decision could not be retired'],
 ])
 
 type MaterialUnavailableReason =

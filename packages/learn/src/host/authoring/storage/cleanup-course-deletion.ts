@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
+
+import { courseRecordContract } from '../../library/index.ts'
+import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
+import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
+import { classifyRecord } from '../../storage/record-envelope.ts'
+import { conversationLinkKey, profileKey } from '../../storage/record-formats.ts'
+import { readStoreGeneration } from '../../storage/store-state.ts'
+import {
+  isUnknownWriteFailure,
+  readConfirmed,
+  writeConfirmed,
+} from '../../storage/store-write-errors.ts'
+import type { DeletionCleanupRepository } from '../service/finish-course-deletion.ts'
+import type { CourseDeletionScope } from '../service/preview-course-deletion.ts'
+import { confirmationContract } from './course-agent-records.ts'
+import { bindPendingCourseDeletion, readableDeletionChecksum } from './course-deletion-decision.ts'
+import {
+  bindCourseDeletionInventory,
+  isRemainingDeletionScope,
+} from './course-deletion-inventory.ts'
+
+type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
+type Inventory = ReturnType<typeof bindCourseDeletionInventory>
+type PendingReader = ReturnType<typeof bindPendingCourseDeletion>
+type Pending = NonNullable<ReturnType<PendingReader['readPending']>>
+type CaptureFiles = Parameters<typeof bindCourseDeletionInventory>[1]
+type RemoveFiles = (...args: [...Parameters<CaptureFiles>, ReturnType<CaptureFiles>]) => boolean
+type Cleanup = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }>
+type Failure = Parameters<Cleanup['reportFailure']>[0]
+type Slot = { table: 'courses' | 'confirmations'; key: string }
+const unverified = { kind: 'unverified' } as const
+const scopeFailure = 'scope-unverified'
+
+function exactAuthority(store: Store, pending: Pending) {
+  const { courseId } = pending
+  if (pending.basis === 'damaged') {
+    const slot = { table: 'confirmations', key: pending.confirmationId } as const
+    const raw = readConfirmed(() => store.table(slot.table).get(slot.key))
+    const row = classifyRecord(slot.key, raw, confirmationContract)
+    assert(row.kind === 'readable')
+    const { data } = row
+    const { subject } = data
+    assert(subject.kind === 'delete-damaged-course')
+    assert(isDeepStrictEqual(subject.basis, pending.scope))
+    return {
+      slot,
+      raw,
+      expected: pending.scope,
+      confirmationId: slot.key,
+      callingSessionId: pending.callingSessionId,
+      withFailure: (lastFailure: Failure) => ({
+        v: confirmationContract.version,
+        owner: row.owner,
+        data: { ...data, subject: { ...subject, lastFailure } },
+      }),
+    }
+  }
+  const { proof } = pending
+  if (!proof) return
+  const slot = { table: 'courses', key: courseId } as const
+  const raw = readConfirmed(() => store.table(slot.table).get(slot.key))
+  const course = classifyRecord(courseId, raw, courseRecordContract)
+  assert(course.kind === 'readable')
+  const { data } = course
+  assert(data.state === 'deleting')
+  assert(isDeepStrictEqual(data.deletion.proof, proof))
+  if (readableDeletionChecksum(data, proof) !== proof.scope.authorityChecksum) return
+  return {
+    slot,
+    raw,
+    expected: proof.scope,
+    confirmationId: proof.confirmationId,
+    callingSessionId: proof.callingSessionId,
+    withFailure: (lastFailure: Failure) => ({
+      v: courseRecordContract.version,
+      owner: course.owner,
+      data: { ...data, deletion: { ...data.deletion, lastFailure } },
+    }),
+  }
+}
+
+function remainingScope(inventory: Inventory, slot: Slot, expected: CourseDeletionScope) {
+  const current = inventory.capture(expected.courseId)
+  if ('kind' in current) return
+  const rows = current.inventory.rows.filter(
+    ({ table, key }) => table !== slot.table || key !== slot.key,
+  )
+  const remaining = {
+    ...current,
+    // The ordinary deciding row was verified above, with the self-reference stripped.
+    authorityChecksum:
+      slot.table === 'courses' ? expected.authorityChecksum : current.authorityChecksum,
+    inventory: { ...current.inventory, rows },
+  }
+  if (isRemainingDeletionScope(expected, remaining)) return remaining
+}
+
+async function observeDurability(task: () => Promise<typeof scopeFailure | undefined>) {
+  try {
+    return await task()
+  } catch (error) {
+    if (isUnknownWriteFailure(error)) return 'storage-outcome-unknown' as const
+    throw error
+  }
+}
+
+function boundCleanup(
+  store: Store,
+  inventory: Inventory,
+  candidate: Pending,
+  removeFiles: RemoveFiles,
+  signal: AbortSignal,
+  remember: (reason: Failure | undefined) => void,
+): Cleanup | typeof unverified {
+  const { courseId } = candidate
+  const authority = exactAuthority(store, candidate)
+  if (!authority) return unverified
+  const { slot, raw, expected, confirmationId, callingSessionId, withFailure } = authority
+  const table = store.table(slot.table)
+  function verify() {
+    try {
+      const live = table.get(slot.key)
+      assert(isDeepStrictEqual(live, raw), 'Deciding record changed during cleanup')
+      return remainingScope(inventory, slot, expected)
+    } catch {
+      // An unreadable deciding record does not grant further effects.
+    }
+  }
+  if (!verify()) return unverified
+
+  return {
+    kind: 'verified',
+    confirmationId,
+    callingSessionId,
+    archiveSessionIds: candidate.archiveSessionIds,
+    stillVerified: () => verify() !== undefined,
+    hasVerifiedArchiveLink(sessionId) {
+      const current = verify()
+      const linkKey = conversationLinkKey(courseId, sessionId)
+      return (
+        current?.inventory.rows.some(
+          ({ table, key }) => table === 'conversation_links' && key === linkKey,
+        ) === true
+      )
+    },
+    removeFiles() {
+      const current = verify()
+      if (!current) return Promise.resolve(scopeFailure)
+      const { rows, files } = current.inventory
+      const records = store.table('course_files')
+      const metadata = new Map(
+        rows
+          .filter(({ table }) => table === 'course_files')
+          .map(({ key }) => [key, records.get(key)]),
+      )
+      return Promise.resolve(removeFiles(courseId, metadata, files) ? undefined : scopeFailure)
+    },
+    removeRecords: () =>
+      observeDurability(async () => {
+        const current = verify()
+        if (!current || current.inventory.files.length) return scopeFailure
+        for (const { table, key, checksum } of current.inventory.rows) {
+          if (signal.aborted) return
+          assert(isTable(table), 'Unknown classified cleanup table')
+          const records = store.table(table)
+          const raw = records.get(key)
+          assert(raw !== undefined, 'Verified row disappeared during cleanup')
+          const generation = readStoreGeneration(store.table('store_state').get(profileKey))
+          assert(generation.kind === 'current', 'Store generation changed during cleanup')
+          assert(deletionEvidenceChecksum(raw) === checksum, 'Verified row changed during cleanup')
+          await writeConfirmed(() => records.delete(key))
+        }
+      }),
+    removeAuthority: () =>
+      observeDurability(async () => {
+        const current = verify()
+        assert(current, 'Deletion authority no longer has an exact proof')
+        assert(
+          !current.inventory.rows.length,
+          'Owned rows must be absent before retiring authority',
+        )
+        assert(
+          !current.inventory.files.length,
+          'Owned files must be absent before retiring authority',
+        )
+        if (slot.table === 'confirmations' && current.authorityChecksum !== null) {
+          await writeConfirmed(() => store.table('courses').delete(courseId))
+          if (signal.aborted) return
+          const remaining = verify()
+          if (!remaining) return scopeFailure
+          assert(remaining.authorityChecksum === null, 'Damaged course row must already be absent')
+          assert(!remaining.inventory.rows.length, 'Owned rows reappeared during damaged cleanup')
+          assert(!remaining.inventory.files.length, 'Owned files reappeared during damaged cleanup')
+        }
+        await writeConfirmed(() => table.delete(slot.key))
+        remember(undefined)
+      }),
+    async reportFailure(reason) {
+      remember(reason)
+      if (reason === 'storage-outcome-unknown' || signal.aborted) return
+      try {
+        if (!verify()) return
+        await writeConfirmed(() => table.put(slot.key, withFailure(reason)))
+      } catch {
+        // A failure diagnostic must not risk the decision or replace the original outcome.
+      }
+    },
+  }
+}
+
+const isTable = (table: string): table is keyof typeof nativeDomain.tables =>
+  Object.hasOwn(nativeDomain.tables, table)
+
+/**
+ * @param store The locked domain already opened by Task 60.
+ * @param queue The existing per-course queue of this store lifetime.
+ * @param captureFiles Exact Reading-owned managed file evidence.
+ * @param removeFiles The matching Reading-owned placement remover, never a path from the caller.
+ * @returns Cleanup ports and pending reads with safe failure diagnostics.
+ */
+export function bindCourseDeletionCleanup(
+  store: Store,
+  queue: Pick<DeletionCleanupRepository, 'within'>,
+  captureFiles: CaptureFiles,
+  removeFiles: RemoveFiles,
+): DeletionCleanupRepository & {
+  read: Inventory['previewEvidence']
+  readPending: PendingReader['readPending']
+} {
+  const inventory = bindCourseDeletionInventory(store, captureFiles)
+  const pending = bindPendingCourseDeletion(store, inventory)
+  const fallback = new Map<string, { confirmedAt: string; reason: Failure }>()
+  function readPending(courseId: string) {
+    const recorded = pending.readPending(courseId)
+    const memory = fallback.get(courseId)
+    if (recorded && memory?.confirmedAt === recorded.confirmedAt)
+      return { ...recorded, lastFailure: memory.reason }
+    return recorded
+  }
+
+  return {
+    within: queue.within.bind(queue),
+    pendingCourseIds: () => pending.pendingCourseIds(),
+    readPending,
+    read(courseId: string) {
+      const course = inventory.previewEvidence(courseId)
+      if (course.kind === 'course-deleting' && fallback.has(courseId)) {
+        const lastFailure = readPending(courseId)?.lastFailure ?? course.lastFailure
+        return { ...course, lastFailure }
+      }
+      return course
+    },
+    prove(courseId, signal) {
+      // An unknown native write is not settled by retrying inside the same store lifetime.
+      if (fallback.get(courseId)?.reason === 'storage-outcome-unknown') return unverified
+      try {
+        const candidate = pending.readPending(courseId)
+        if (!candidate) return
+        const remember = (reason: Failure | undefined) => {
+          if (reason) fallback.set(courseId, { confirmedAt: candidate.confirmedAt, reason })
+          else fallback.delete(courseId)
+        }
+        const proof = boundCleanup(store, inventory, candidate, removeFiles, signal, remember)
+        if (proof.kind === 'unverified') remember(scopeFailure)
+        return proof
+      } catch {
+        return unverified
+      }
+    },
+  }
+}
