@@ -174,16 +174,16 @@ async function seedExistingPreservation(path: string) {
 async function seedExistingStore(
   path: string,
   inspectPreservation: boolean,
-  incompatible: boolean,
+  ensureNonfresh: boolean,
   stamp?: StampFixture,
 ) {
   if (stamp === 'fresh') return
-  if (!incompatible && !stamp) {
+  if (!ensureNonfresh && !stamp) {
     if (inspectPreservation) await seedExistingPreservation(path)
     return
   }
   await withNativeStore(path, async (facility) => {
-    const store = await facility.open(incompatible ? { ...nativeDomain, version: 2 } : nativeDomain)
+    const store = await facility.open(nativeDomain)
     if (stamp) {
       const raw = stamps[stamp]
       if (raw !== undefined) await store.table('store_state').put('profile', raw)
@@ -749,13 +749,13 @@ test.each<{
     const route = ctx.plugin(domain, { backend: 'sqlite' })
     const entered = Promise.withResolvers<undefined>()
     const resume = Promise.withResolvers<undefined>()
-    // Let SQLite settle; interrupt the Host before it receives the native outcome.
+    // Interrupt the Host before it receives the settled outcome.
     const holdAcknowledgement = async () => {
       entered.resolve(undefined)
       await resume.promise
     }
     let openedTables: string[] | undefined
-    const observeOpen = [stop, built, stamp, numbered].some(Boolean)
+    const observeOpen = [stop, built, stamp, numbered, incompatible].some(Boolean)
     const pause = observeOpen
       ? ctx.inject(['storageDomain'], (child) => {
           const facility = child.storageDomain
@@ -763,6 +763,10 @@ test.each<{
           const intercepted = vi.spyOn(facility, 'open').mockImplementationOnce(async (spec) => {
             openedTables = Object.keys(spec.tables)
             try {
+              if (incompatible) {
+                const refusal = new Error('Fixture version metadata')
+                throw Object.assign(refusal, { code: 'version-mismatch' })
+              }
               const store = await open(spec)
               if (stop === 'stamp') {
                 const rows = store.table('store_state')
@@ -810,6 +814,7 @@ test.each<{
         await entered.promise
         const facility = ctx.storageDomain
         expect(facility.get('dsh_learn') !== undefined).toBe(!incompatible)
+        expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
         const pending = state.wait()
         const unloading = plugin.dispose()
         await vi.waitFor(() => {
@@ -823,7 +828,17 @@ test.each<{
         expect(facility.get('dsh_learn')).toBeUndefined()
       } else if (incompatible) {
         await expect(state.wait()).resolves.toBe('not-open')
-        await vi.waitFor(() => expect(releaseProbe(path)).resolves.toBe('acquired'))
+        expect(ctx.storageDomain.get('dsh_learn')).toBeUndefined()
+        expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
+        expect(storeWarnings(ctx)).toContainEqual([
+          'Private store %o',
+          { problem: 'version-mismatch' },
+        ])
+        await vi.waitFor(() => {
+          expect(readGate(ctx)).toBeUndefined()
+          return expect(releaseProbe(path)).resolves.toBe('acquired')
+        })
+        expect(ctx.get('dshLearn')).toBeDefined()
       } else {
         resume.resolve(undefined)
         await expect(state.wait()).resolves.toBe('ready')
@@ -896,6 +911,8 @@ test.each<{
 
 test('isolated launcher profiles gate native consumers and capture pre-open freshness', async () => {
   const { Context, host } = await loadHost()
+  assert.equal(host.name, 'dsh-learn')
+  assert.equal(typeof host.apply, 'function')
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh home обучение ')))
   const root = new Context()
   root.provide('storageDomain', 'foreign')

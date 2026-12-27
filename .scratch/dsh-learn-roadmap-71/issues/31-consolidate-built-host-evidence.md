@@ -4,7 +4,7 @@
 
 **Blocked by:** [24](24-name-startup-recovery-phases.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates SH-P1, PANEL-6. Original Survey findings remain assigned as in the map.
 
@@ -27,3 +27,7 @@
 - [ ] On actual built `loadHost` use, independently assert baked `dsh-learn` and callable `apply` before removing the standalone import case. Keep real ordinary composed Host and built/nonfresh coverage.
 - [ ] Substitute only version mismatch stimulus at the owned facility `open` port; preserve Source/Built/nonfresh/interrupted cases, withheld readiness, drain then lock release and restored ownership. Keep unique storage and privacy cases; do not make integration conditional on a stand.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `108a9ab88b6d5dd47ee5425d646aeb77d78764aa` (checked ticket `108a9ab88b6d5dd47ee5425d646aeb77d78764aa` against exact Task parent `aa0ab845e1765c7b4cda87276721ec782267cc02`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2252 passed + 3 existing skips; 121 offline. PANEL-6 exact name and callable apply moved to the existing isolated built Host witness before removing the duplicate. SH-P1 retains all three distinct incompatible lifecycle rows via an owned classified open failure, including post-drain lock release; real ordinary/fresh/nonfresh opens stay. Host registration matrix 22 to 22; total 56 to 55. Combined independent review is pending. No stand.
