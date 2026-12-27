@@ -40,23 +40,33 @@ type Props = {
 function FailedStep({
   t,
   courseTitle,
-  diagnostic,
+  reason,
   onRetry,
   onProgram,
-}: Pick<Props, 't' | 'courseTitle' | 'onRetry' | 'onProgram'> & { diagnostic: boolean }) {
+}: Pick<Props, 't' | 'courseTitle' | 'onRetry' | 'onProgram'> & {
+  reason: Extract<StepReadState, { kind: 'failed' }>['reason']
+}) {
+  let title = t('lessonStepLoadFailed')
+  let hint = t('lessonStepLoadFailedHint')
+  const retryable = reason !== 'diagnostic-required' && reason !== 'not-prepared'
+  if (reason === 'diagnostic-required') {
+    title = t('libraryCourseDiagnosticWait')
+    hint = courseDiagnosticInstruction(t, courseTitle)
+  } else if (reason === 'not-prepared') {
+    title = t('outlineNotPrepared')
+    hint = t('programPreparationHint')
+  }
   return (
     <div className="dsh-learn-step-failure">
       <div role="alert">
         <h3>
           <StateDot state="error" />{' '}
-          {t(diagnostic ? 'libraryCourseDiagnosticWait' : 'lessonStepLoadFailed')}
+          {title}
         </h3>
-        <p>
-          {diagnostic ? courseDiagnosticInstruction(t, courseTitle) : t('lessonStepLoadFailedHint')}
-        </p>
+        <p>{hint}</p>
       </div>
       <div className="dsh-learn-step-recovery">
-        {!diagnostic && (
+        {retryable && (
           <Button type="button" variant="outline" onClick={onRetry}>
             {t('libraryRetry')}
           </Button>
@@ -260,7 +270,7 @@ export function StepMaterial(props: Props) {
         <FailedStep
           t={t}
           courseTitle={courseTitle}
-          diagnostic={step.reason === 'diagnostic-required'}
+          reason={step.reason}
           onRetry={onRetry}
           onProgram={onProgram}
         />

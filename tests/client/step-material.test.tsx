@@ -418,6 +418,19 @@ test('diagnostic refusal uses the course explanation and has no retry or step ac
   expect(panel.getByRole('button', { name: 'Back to program' })).toBeDefined()
 })
 
+// Failure changes the step refusal message and actions, not the Host's preparation gate.
+test('explains how to prepare an unprepared module without offering retry', async () => {
+  const { mounted, panel, answer } = await openLesson()
+  await answer({ ok: false, error: { code: 'dsh-learn/module-not-prepared' } })
+  expect(panel.getByRole('heading', { name: 'Module not prepared' })).toBeDefined()
+  expect(panel.getByText('Start preparing lessons in the DSH chat.')).toBeDefined()
+  expect(panel.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
+  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }))
+  expect(panel.getByRole('heading', { name: 'Course program' })).toBeDefined()
+  expect(mounted.stepRequests).toHaveLength(1)
+})
+
 // Failure changes how the panel presents a retained read after removal.
 test('shows only the shared removal notice and no replacement or Next on a removed step', async () => {
   const { panel, notify, answer } = await openLesson()

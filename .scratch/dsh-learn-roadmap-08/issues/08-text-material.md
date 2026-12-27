@@ -72,3 +72,7 @@ Edit `packages/learn/src/client/panel.tsx`, `packages/learn/src/client/reading/l
 **Handoff to 09.** Extend the ordered `StepBody` block loop under `ReadyStep` in `step-material.tsx` with the shown step identity and exact blocks from `step.view`. Keep its existing text renderer and block-local credit. Navigation rules, stream, shared Markdown and wire are unchanged. The SDK guard may alter an example containing `![`, and native failure can leave the copy control unchanged; these are accepted limitations, not implemented fixes. The correction worktree keeps separate red, green and gate logs under `.local/task-runs/dsh-learn-roadmap-08/`.
 
 - 2026-12-27 — Resolved within the owner-approved scope after both Standards and Spec rechecks closed all findings. Corrected code `55908d7ecda77e58bc4fb8e994edf8f24bbe50a8` passed the full and package gates. No installed preview, browser geometry, universal failure feedback or exact copy of affected Markdown is claimed. The [group outcome](../map.md#group-5-outcome) links the next integration seam and recorded evidence.
+
+| Final review rule | Code | Test |
+| --- | --- | --- |
+| NAV-10 and `getStep`: explain that the module is not prepared and that preparation starts in chat. Do not retry the refused read or start preparation. | `FailedStep` uses the existing outline title and program hint, and leaves Back to program as the only material action. | Mounted `explains how to prepare an unprepared module without offering retry`; existing generic and diagnostic refusal tests retain their distinct actions. |
