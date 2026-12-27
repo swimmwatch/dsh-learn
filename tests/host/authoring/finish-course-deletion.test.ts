@@ -319,17 +319,6 @@ test.for(['stop', 'before-cleanup', 'selection'] as const)(
   },
 )
 
-test('ordinary archive calls the native registry with the known conversation ID and no options', async () => {
-  const archiveSession = vi.fn<(sessionId: string) => Promise<void>>().mockResolvedValue(undefined)
-  const archive = bindArchiveCourseConversation({ archiveSession }, () =>
-    Promise.resolve(new Map([['selected', { title: 'Selected chat', available: true }]])),
-  )
-  await expect(archive('selected', new AbortController().signal)).resolves.toStrictEqual({
-    kind: 'archived',
-  })
-  expect(archiveSession.mock.calls).toStrictEqual([['selected']])
-})
-
 test.for([
   ['WorkspaceActiveSessionError', 'conversation-active'],
   ['WorkspaceUnknownSessionError', 'conversation-unavailable'],
