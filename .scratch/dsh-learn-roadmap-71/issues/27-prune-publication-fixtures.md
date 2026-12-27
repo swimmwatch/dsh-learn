@@ -4,7 +4,7 @@
 
 **Blocked by:** [07](07-name-admission-format-bounds.md), [19](19-own-storage-failure-evidence.md), [24](24-name-startup-recovery-phases.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates AUTHORING-1–5. Original Survey findings remain assigned as in the map.
 
@@ -34,3 +34,7 @@
 - [ ] After ticket 19 has retained the real owned mapper, substitute only repeated SQLite fault enactment at the exact deciding put and exact numbered delete seam. Preserve one dispatched call, prior authority, acknowledged dependents, real reopen, ordinary/native delete true/false, unknown durability and late acknowledgement.
 - [ ] Replace the cancellation test’s early-return fake oracle with an observable real owned writer at a typed table. Await the first acknowledged step; confirm no later table writes or publication, retaining the already staged effect and old authority.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `f4bf5eba73d4471899aafc326da49eececd153e5` (checked ticket `f4bf5eba73d4471899aafc326da49eececd153e5` against exact Task parent `76cb2b779a9b1c77350f59c5d0c5b51326f39436`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2251 passed + 3 existing skips; 121 offline. AUTHORING-1–5: JPEG row 100 to 99; duplicate missing-composition variant removed without changing eight grouped cases. Raw native-shaped put/delete faults reach the actual owned mapper; exact keys, real true/false ACK and reopen/history, both unknown durable outcomes and all eight process-loss checkpoints stay. Held first ACK establishes staged text without later writes or notification; 135 focused passed. Combined independent review is pending. No stand.
