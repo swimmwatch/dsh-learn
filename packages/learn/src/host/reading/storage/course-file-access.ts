@@ -46,13 +46,14 @@ export function bindCourseFileAccess(
   open: OpenFile,
   readUse?: ReadUse,
 ) {
-  const readFile = (courseId: string, fileId: string) => {
+  const readMetadata = (courseId: string, fileId: string) => {
     const key = courseFileKey(courseId, fileId)
     const raw = readConfirmed(() => store.table('course_files').get(key))
     if (raw === undefined) return undefined
-    const data = readCourseFileMetadata(key, raw)
-    if (!data) throw courseFileError(fileId, 'unreadable')
-    const { role, audience, fileName, mediaType, byteSize } = data
+    return readCourseFileMetadata(key, raw) ?? null
+  }
+  const candidate = (data: Metadata) => {
+    const { courseId, fileId, role, audience, fileName, mediaType, byteSize } = data
     const requiredUse = audience === 'browser' ? requiredCourseFileUse(role) : undefined
     const facts = { courseId, fileId, role, audience, fileName, mediaType, byteSize }
     const evidence = () => readUse?.({ courseId, fileId, role })
@@ -83,6 +84,11 @@ export function bindCourseFileAccess(
       },
     }
   }
+  const readFile = (courseId: string, fileId: string) => {
+    const data = readMetadata(courseId, fileId)
+    if (data === null) throw courseFileError(fileId, 'unreadable')
+    return data === undefined ? undefined : candidate(data)
+  }
   const access: CourseFileFacts = {
     kind: 'ready',
     readCourse(courseId) {
@@ -98,11 +104,9 @@ export function bindCourseFileAccess(
   return {
     ...access,
     projectImage(courseId: string, fileId: string) {
-      const file = readFile(courseId, fileId)
-      if (!file) throw courseFileError(fileId, 'missing')
-      const link = file.role === 'step-media' ? projectCourseFileLink(file, false) : null
-      if (!link) throw courseFileError(fileId, 'unreadable')
-      return link
+      // Without readable metadata and proven image use, there is no address to issue.
+      const data = readMetadata(courseId, fileId)
+      return data?.role === 'step-media' ? projectCourseFileLink(candidate(data), false) : null
     },
     async readCopy(courseId: string, fileId: string, signal: AbortSignal) {
       let fileName: string | null = null

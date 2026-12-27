@@ -45,3 +45,7 @@ New `packages/learn/src/host/reading/service/step.ts`, `packages/learn/src/host/
 | D2, full `StoredText`: failure leaves no sibling read pending beyond the snapshot; do not start a later read when the current one fails. | `readBlocks` awaits each owned full read, in order, and checks cancellation before the next read. | `stops full text reads at the first owned failure`. |
 
 - 2026-12-27 — Group 1 standards/spec recheck closed all findings for 01. Acting proof takes precedence over unrelated unreadable history, full text reads finish inside the existing lifetime, and Program keeps its result with the shared course facts. `findPublishedSource` supplies the exact proved reference to 02. The full corrected [group check](../map.md#group-1-outcome) passed; 06 owns runtime composition.
+
+| Final review rule | Code | Test |
+| --- | --- | --- |
+| STEP-21/25 and `getStep`: missing image metadata or unavailable proof does not hide readable material or invent a link; omitted images, unreadable full text, and storage failures remain distinct. | `projectBlock` preserves the block, alternatives and sources; only a recorded image with no approved link has `fileUnavailable: true`. | `preserves readable step material when an image has no verifiable link` at the composed owned service/file binding; existing full-text refusal and omission tests. |

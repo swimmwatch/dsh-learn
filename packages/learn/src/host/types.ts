@@ -90,6 +90,7 @@ interface ImageBlockView {
   kind: 'image'
   blockId: string
   file: FileLink | null
+  fileUnavailable?: true
   altText: string
   caption: string | null
   modelSupplement: boolean

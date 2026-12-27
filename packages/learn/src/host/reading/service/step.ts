@@ -51,7 +51,11 @@ interface Ports<Chip, Link> {
     ref: SourceRef,
     signal?: AbortSignal,
   ) => Chip | Promise<Chip>
-  projectFile: (courseId: string, fileId: string, signal?: AbortSignal) => Link | Promise<Link>
+  projectFile: (
+    courseId: string,
+    fileId: string,
+    signal?: AbortSignal,
+  ) => Link | null | Promise<Link | null>
 }
 
 function checkNumber(path: string, value: number | undefined, min: number): ValidationIssue[] {
@@ -103,7 +107,9 @@ async function projectBlock<Chip, Link>(
   signal?.throwIfAborted()
   if (block.kind === 'text') return { ...block, sources: chips }
   const { fileId, ...image } = block
-  const file = fileId === null ? null : await ports.projectFile(authority.courseId, fileId, signal)
+  if (fileId === null) return { ...image, file: null, sources: chips }
+  const file = await ports.projectFile(authority.courseId, fileId, signal)
+  if (file === null) return { ...image, file, fileUnavailable: true as const, sources: chips }
   return { ...image, file, sources: chips }
 }
 

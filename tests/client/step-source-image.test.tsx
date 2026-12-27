@@ -418,6 +418,39 @@ test('retries one authorized image without dropping its alternative, caption, so
   expect(await accessibilityViolations(container)).toEqual([])
 })
 
+// Failure changes step-image.tsx: lack of a verifiable link is not a package omission.
+test('shows an unavailable image without fetching or dropping its text and source', async () => {
+  const source = vi.fn<SourceRead>((request) =>
+    Promise.resolve(success({ ...unavailable, ref: request.ref })),
+  )
+  const { panel, container } = await openLesson(source, () => ({
+    ...view,
+    blocks: [
+      ...view.blocks,
+      {
+        kind: 'image',
+        blockId: 'unavailable-image',
+        file: null,
+        fileUnavailable: true,
+        altText: 'A hill seen from the road',
+        caption: 'The northern route',
+        sources: [other],
+        modelSupplement: false,
+      },
+    ],
+  }))
+  const figure = within(panel.getByRole('figure'))
+  expect(figure.getByText('Image unavailable')).toBeTruthy()
+  expect(figure.queryByText('Material was not passed on with the course.')).toBeNull()
+  expect(figure.getByText('A hill seen from the road')).toBeTruthy()
+  expect(figure.getByText('The northern route')).toBeTruthy()
+  expect(figure.queryByRole('button', { name: 'Retry' })).toBeNull()
+  expect(container.querySelector('img')).toBeNull()
+  expect(panel.getAllByRole('button', { name: /Site article/ })).toHaveLength(2)
+  expect(panel.getByText('The next explanation.')).toBeTruthy()
+  expect(source).not.toHaveBeenCalled()
+})
+
 function pendingSources() {
   type Reply = Awaited<ReturnType<SourceRead>>
   const reads: {

@@ -3,6 +3,10 @@ import { expect, test, vi } from 'vitest'
 import { createCourseFileHandler as createHandler } from '../../../packages/learn/src/host/reading/http/course-file.ts'
 import { projectCourseFileLink } from '../../../packages/learn/src/host/reading/model/file-link.ts'
 import {
+  createStepService,
+  type ReadBlock,
+} from '../../../packages/learn/src/host/reading/service/step.ts'
+import {
   bindCourseFileAccess,
   fileAccessFailure,
 } from '../../../packages/learn/src/host/reading/storage/course-file-access.ts'
@@ -633,6 +637,127 @@ test('binds exact readable records and the same profile proof only when opening 
   expect(directory.verify).toHaveBeenCalledOnce()
   expect(open).toHaveBeenCalledOnce()
   expect(table).not.toHaveBeenCalledWith('diagnostics')
+})
+
+// Failure changes the owned image metadata projection or the step's local image state.
+test('preserves readable step material when an image has no verifiable link', async () => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const imageFile = {
+    v: 1,
+    owner: courseId,
+    data: { ...fileRecord, role: 'step-media', fileName: 'lesson.png', mediaType: 'image/png' },
+  }
+  const readUse = vi.fn<NonNullable<Parameters<typeof bindCourseFileAccess>[4]>>()
+  const { ready, open, send, table, replaceFileRecord } = binding(row, undefined, [], readUse)
+  const image = {
+    kind: 'image',
+    blockId: 'diagram',
+    fileId,
+    altText: 'A map showing the route',
+    caption: 'Figure one',
+    modelSupplement: false,
+    sources: [
+      {
+        materialId: fileId,
+        materialVersion: 1,
+        resultNumber: null,
+        locator: { kind: 'whole', label: 'Whole text', start: null, end: null },
+        fragmentKind: 'verbatim',
+      },
+    ],
+  } satisfies Extract<ReadBlock, { kind: 'image' }>
+  const service = createStepService({
+    read: () =>
+      Promise.resolve({
+        kind: 'snapshot',
+        authority: { courseId, changeNumber: 1 },
+        courseTitle: 'Map reading',
+        stepVersion: 1,
+        presentationRevision: 0,
+        current: undefined,
+        blocks: [
+          {
+            kind: 'text',
+            blockId: 'text',
+            markdown: 'Full readable material',
+            modelSupplement: false,
+            sources: [],
+          },
+          image,
+          { ...image, blockId: 'omitted', fileId: null, sources: [] },
+        ],
+      }),
+    projectSource: () => 'Route notes',
+    projectFile: ready.projectImage,
+  })
+  const read = () => service.getStep({ courseId, stepId: fileId })
+  for (const record of [undefined, { ...imageFile, data: {} }, imageFile]) {
+    replaceFileRecord(record)
+    const outcome = await read()
+    expect(outcome).toMatchObject({
+      kind: 'step',
+      step: {
+        blocks: [
+          { blockId: 'text', markdown: 'Full readable material' },
+          {
+            blockId: 'diagram',
+            file: null,
+            fileUnavailable: true,
+            altText: 'A map showing the route',
+            caption: 'Figure one',
+            sources: ['Route notes'],
+          },
+          { blockId: 'omitted', file: null },
+        ],
+      },
+    })
+    if (outcome.kind !== 'step') throw new Error('Expected readable material')
+    expect(outcome.step.blocks[2]).not.toHaveProperty('fileUnavailable')
+  }
+  expect(open).not.toHaveBeenCalled()
+
+  readUse.mockReturnValue({ kind: 'structured-image', courseId, fileId })
+  await expect(read()).resolves.toMatchObject({
+    kind: 'step',
+    step: {
+      blocks: [
+        expect.any(Object),
+        {
+          file: {
+            fileId,
+            url: '/dsh-learn/files/93e371c6-5518-4d58-bf62-3b3667e2a41f/54ce411e-ecca-46f2-8379-c502d6199f64',
+            fileName: 'lesson.png',
+            mediaType: 'image/png',
+            byteSize: 10,
+            downloadable: false,
+          },
+        },
+        { file: null },
+      ],
+    },
+  })
+  expect(open).not.toHaveBeenCalled()
+  open.mockRejectedValueOnce(courseFileError(fileId, 'missing'))
+  const bytes = await send()
+  expect(bytes.status).toBe(unavailable)
+  await expect(bytes.json()).resolves.toMatchObject({
+    error: {
+      code: 'dsh-learn/content-unavailable',
+      details: { entity: 'file', id: fileId, reason: 'missing' },
+    },
+  })
+
+  table.mockImplementationOnce(() => {
+    throw new Error('Store read failed')
+  })
+  await expect(read()).rejects.toMatchObject({
+    outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+  })
+  const unexpected = new Error('Image proof failed unexpectedly')
+  readUse.mockImplementationOnce(() => {
+    throw unexpected
+  })
+  await expect(read()).rejects.toBe(unexpected)
 })
 
 test('does not request owning-use evidence for server-only file records', async () => {

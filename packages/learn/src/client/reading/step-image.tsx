@@ -21,10 +21,11 @@ function ImageFigure({
     setState('loading')
   }
   const loaded = url !== undefined && state === 'ready'
+  const omitted = block.file === null && block.fileUnavailable !== true
   return (
     <figure className="dsh-learn-step-image" tabIndex={-1} ref={figure}>
       {url === undefined ? (
-        <p>{t(block.file === null ? 'lessonImageOmitted' : 'lessonImageUnavailable')}</p>
+        <p>{t(omitted ? 'lessonImageOmitted' : 'lessonImageUnavailable')}</p>
       ) : state === 'failed' ? (
         <>
           <p role="alert">{t('lessonImageError')}</p>
