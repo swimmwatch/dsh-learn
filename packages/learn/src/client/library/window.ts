@@ -158,17 +158,17 @@ function locateLessonStart(
   return lesson && first ? { moduleId, lesson, stepId: first.stepId } : null
 }
 
-function nextStillPublished(
-  program: ProgramView,
-  view: Extract<StepReadState, { kind: 'ready' }>['view'],
-): boolean {
-  const steps = program.modules.flatMap((module) =>
-    module.readiness === 'prepared' ? module.lessons.flatMap((lesson) => lesson.steps) : [],
-  )
-  const index = steps.findIndex(({ stepId }) => stepId === view.stepId)
-  if (index < 0) return false
-  const expected = view.next.kind === 'step' ? view.next.stepId : undefined
-  return steps[index + 1]?.stepId === expected
+function publishedSuccessor(program: ProgramView, stepId: string) {
+  // The program already supplies publication order. Only resolve adjacency and the target's lesson.
+  const targets = program.modules
+    .filter(({ readiness }) => readiness === 'prepared')
+    .flatMap(({ moduleId, lessons }) =>
+      lessons.flatMap((lesson) =>
+        lesson.steps.map((step) => ({ moduleId, lesson, stepId: step.stepId })),
+      ),
+    )
+  const index = targets.findIndex((target) => target.stepId === stepId)
+  return index < 0 ? undefined : (targets[index + 1] ?? null)
 }
 
 /** Window-local selection and read lifetime, shared by every mounted copy. */
@@ -535,25 +535,26 @@ export class LibraryWindow {
         active.notice === 'removed'
       )
         return
-      this.#followNext(current, step.view)
+      this.#followNext(current, active)
     })
   }
 
-  #followNext(
-    route: ReadyProgramRoute,
-    view: Extract<StepReadState, { kind: 'ready' }>['view'],
-  ): void {
+  #followNext(route: ReadyProgramRoute, step: Extract<StepReadState, { kind: 'ready' }>): void {
     const { program } = route.result
-    if (program.awaitingDiagnostic || !nextStillPublished(program, view)) {
+    const { stepId } = step.address
+    const { next } = step.publishedNavigation ?? step.view
+    const expected = next.kind === 'step' ? next.stepId : null
+    const target = program.awaitingDiagnostic ? undefined : publishedSuccessor(program, stepId)
+    // undefined means there is no accessible current step; null means the end of the order.
+    if (target === undefined || (target?.stepId ?? null) !== expected) {
       this.#reportUnavailableTarget(false)
       return
     }
-    if (view.next.kind === 'program') {
+    if (target === null) {
       this.returnToProgram()
       return
     }
-    const target = locateStep(program, view.next.stepId)
-    this.#showStep(view.next.stepId, route.target, {
+    this.#showStep(target.stepId, route.target, {
       program: { ...route, target },
       programNotice: undefined,
     })

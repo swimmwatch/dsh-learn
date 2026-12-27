@@ -1,4 +1,4 @@
-import type { ChangeCursor } from 'dsh-learn/types'
+import type { ChangeCursor, ChangeEvent } from 'dsh-learn/types'
 
 import {
   CHANGE_CURSOR_FIELDS,
@@ -22,6 +22,16 @@ export type ChangeNotice =
       step?: 'selected' | { readonly stepId: string }
     }
   | { kind: 'preparation'; courseId: string }
+
+const topics = {
+  opened: 'opened',
+  library: 'library',
+  preparation: 'preparation',
+  courseRemoved: 'course-removed',
+  course: 'course',
+  lessonsOpened: 'lessons-opened',
+  progress: 'progress',
+} as const satisfies Record<string, ChangeEvent['topic']>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -74,7 +84,7 @@ function readFrame(value: unknown) {
 
 function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | null): boolean {
   if (
-    frame.topic !== 'opened' ||
+    frame.topic !== topics.opened ||
     typeof frame.resumed !== 'boolean' ||
     (frame.resumed && !sameCursor(frame.cursor, requested))
   ) {
@@ -89,21 +99,21 @@ function noticeFor({
   stepId,
 }: ReturnType<typeof readFrame>): ChangeNotice | undefined {
   switch (topic) {
-    case 'library':
+    case topics.library:
       return { kind: 'invalidated' }
-    case 'preparation':
+    case topics.preparation:
       if (typeof courseId === 'string') return { kind: 'preparation', courseId }
       break
-    case 'course-removed':
+    case topics.courseRemoved:
       return typeof courseId === 'string'
         ? { kind: 'invalidated', removed: courseId }
         : { kind: 'invalidated' }
-    case 'course':
-    case 'lessons-opened':
+    case topics.course:
+    case topics.lessonsOpened:
       return typeof courseId === 'string'
         ? { kind: 'invalidated', courseId, step: 'selected' }
         : { kind: 'invalidated' }
-    case 'progress':
+    case topics.progress:
       return progressNotice(courseId, stepId)
   }
 }
@@ -180,7 +190,7 @@ export function startWatchChanges(
         continue
       }
       if (
-        frame.topic === 'opened' ||
+        frame.topic === topics.opened ||
         frame.cursor.epoch !== cursor.epoch ||
         frame.cursor.sequence !== cursor.sequence + 1
       )

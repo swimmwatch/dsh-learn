@@ -10,8 +10,13 @@ type ReadyStep = {
   readonly kind: 'ready'
   readonly address: StepAddress
   readonly view: StepView
-  readonly notice?: 'presentation' | 'version' | 'removed'
-}
+} & (
+  | { readonly notice?: 'presentation' | 'removed'; readonly publishedNavigation?: undefined }
+  | {
+      readonly notice: 'version'
+      readonly publishedNavigation: Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
+    }
+)
 type Foreground = { readonly previous?: ReadyStep | undefined }
 export type StepReadState =
   | ReadyStep
@@ -46,13 +51,25 @@ function refusal(code: string): StepResult {
 // Preserve the material edition in view while accepting compatible navigation facts.
 function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   const previous = shown.view
-  if (view.stepVersion < previous.stepVersion) return shown
-  if (view.stepVersion > previous.stepVersion) return { ...shown, notice: 'version' }
-  if (view.presentationRevision < previous.presentationRevision) return shown
-  if (view.presentationRevision === previous.presentationRevision) {
+  const { stepVersion, presentationRevision, next } = view
+  const published = shown.publishedNavigation ?? previous
+  if (stepVersion < published.stepVersion) return shown
+  if (
+    stepVersion === published.stepVersion &&
+    presentationRevision < published.presentationRevision
+  )
+    return shown
+  if (stepVersion > previous.stepVersion) {
+    return {
+      ...shown,
+      notice: 'version',
+      publishedNavigation: { stepVersion, presentationRevision, next },
+    }
+  }
+  if (presentationRevision === previous.presentationRevision) {
     return { kind: 'ready', address: shown.address, view }
   }
-  const { courseTitle, lesson, position, next, completed } = view
+  const { courseTitle, lesson, position, completed } = view
   return {
     kind: 'ready',
     address: shown.address,
@@ -85,7 +102,7 @@ export function settleStep(
   const previous = retainedStep(shown)
   if (previous && result.reason === 'removed') {
     return previous.address.stepId === address.stepId
-      ? { ...previous, address, notice: 'removed' }
+      ? { kind: 'ready', view: previous.view, address, notice: 'removed' }
       : previous
   }
   if (shown.kind === 'ready' && result.reason !== 'diagnostic-required') return shown

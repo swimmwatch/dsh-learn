@@ -303,6 +303,65 @@ test('Next revalidates published order, and a read failure retries that same des
   ])
 })
 
+// Failure changes library/window.ts and reading/step-read.ts: queued Next must use confirmed navigation.
+test.each([1, 2])(
+  'queued Next follows the new order while showing version 1 (refresh: version %i)',
+  async (stepVersion) => {
+    const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+    await answer(ready(firstView))
+    const checked = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    getProgram.mockReturnValueOnce(checked.promise)
+    window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+    window.nextStep()
+    const third = { ...second, stepId: 'third' }
+    const changed: StepView = {
+      ...firstView,
+      stepVersion,
+      position: 2,
+      completed: stepVersion === 2,
+      next: { kind: 'step', stepId: 'third', skippedModuleTitles: [] },
+    }
+    await answer(ready(changed))
+    expect(snapshot().step).toMatchObject({
+      kind: 'ready',
+      view: stepVersion === 2 ? firstView : changed,
+    })
+    if (stepVersion === 2) expect(snapshot().step).toHaveProperty('notice', 'version')
+    checked.resolve(
+      ready({
+        ...program,
+        changeNumber: 2,
+        modules: [
+          {
+            ...module,
+            lessons: [
+              {
+                ...lesson,
+                totalSteps: 3,
+                steps: [
+                  { ...second, position: 1 },
+                  { ...first, position: 2 },
+                  { ...third, position: 3 },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    await vi.waitFor(() => {
+      expect(snapshot().program?.pending).toBe(false)
+    })
+    expect(getStep.mock.calls.map(([request]) => request.stepId)).toEqual([
+      'first',
+      'first',
+      'third',
+    ])
+    expect(snapshot()).toMatchObject({ program: { target: { stepId: 'third' } } })
+    expect(snapshot().programNotice).toBeUndefined()
+  },
+)
+
 // Failure changes library/window.ts: Next follows published lessons and skips unprepared modules.
 test('Next crosses a lesson and an unprepared module using the published destination', async () => {
   const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
@@ -546,10 +605,11 @@ test('the mounted material ignores unrelated notices, resumes one hidden read, a
   expect(mounted.stepRequests).toHaveLength(2)
   await change('preparation', 5)
   await change('sources', 6)
+  await change('future-reading-topic', 7)
   expect(mounted.stepRequests).toHaveLength(2)
   tab.rerender(<Copy visible={false} />)
-  await change('course', 7)
-  await change('lessons-opened', 8)
+  await change('course', 8)
+  await change('lessons-opened', 9)
   expect(mounted.stepRequests).toHaveLength(2)
   tab.rerender(<Copy visible />)
   expect(mounted.stepRequests).toEqual([
@@ -558,13 +618,13 @@ test('the mounted material ignores unrelated notices, resumes one hidden read, a
     { courseId: 'course-a', stepId: 'first' },
   ])
   await act(() => {
-    mounted.open({ topic: 'progress', cursor: { epoch, sequence: 9 }, stepId: 'first' })
+    mounted.open({ topic: 'progress', cursor: { epoch, sequence: 10 }, stepId: 'first' })
     return Promise.resolve()
   })
   expect(mounted.stepRequests).toHaveLength(3)
-  await change('lessons-opened', 10)
+  await change('lessons-opened', 11)
   expect(mounted.stepRequests).toHaveLength(4)
-  await change('course-removed', 11)
+  await change('course-removed', 12)
   expect(pane.queryByRole('heading', { name: 'The lesson' })).toBeNull()
   expect(mounted.stepRequests).toHaveLength(4)
   expect(mounted.rawRequests).toEqual([{ after: null }])
