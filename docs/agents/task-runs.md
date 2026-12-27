@@ -72,8 +72,13 @@ The three jobs of `.github/workflows/check.yml`, on Linux, for the pull request 
 
 ```bash
 set -eo pipefail
-git fetch origin && test -z "$(git status --porcelain)" && git merge-base --is-ancestor origin/main HEAD
-pnpm install --frozen-lockfile && pnpm run check && pnpm run check:package
+git fetch origin
+worktree_status=$(git status --porcelain)
+test -z "$worktree_status"
+git merge-base --is-ancestor origin/main HEAD
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run check:package
 commits=$(git rev-list --no-merges origin/main..HEAD) || exit $?
 if [ -z "$commits" ]; then
   printf '%s\n' 'No non-merge commits between origin/main and HEAD' >&2
