@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import type { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 
 import type { DockerCheckDriver } from './docker-engine.ts'
 import { dockerCall, localDockerArgs } from './local-docker.ts'
 import { matchesOwnership, OWNERSHIP_LABELS } from './owned-objects.ts'
+import { pinnedDownloadError } from './pinned-download-error.ts'
 type CheckContainer = Parameters<DockerCheckDriver['start']>[0]
 const inspectFormat =
   `{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "${OWNERSHIP_LABELS.installation}")}},` +
@@ -14,6 +16,48 @@ const lifecycleFormat = ',"stopEvidence":[{{json .Path}},{{json .Args}},{{json .
 export const runDockerCheckCommand = (args: string[]) => dockerCall('docker', args)
 export const launchDocker = (args: string[], signal: AbortSignal) =>
   spawn('docker', localDockerArgs(args), { windowsHide: true, signal, killSignal: 'SIGKILL' })
+
+type PullLaunch = (
+  args: string[],
+  signal: AbortSignal,
+) => EventEmitter & { stdout: Readable; stderr: Readable }
+const PULL_DIAGNOSTIC_LIMIT = 1024
+const disconnected =
+  /^failed to connect to the docker API at [^;\r\n]+; check if the path is correct and if the daemon is running: [^\r\n]+$/u
+const storageFull =
+  /^failed to copy: write \/[^:\r\n]+\/ingest\/[a-f0-9]{64}\/data: no space left on device$/u
+export const pullPinnedImage =
+  (launch: PullLaunch) =>
+  async ({ architecture, image }: { architecture: string; image: string }, signal: AbortSignal) => {
+    signal.throwIfAborted()
+    const child = launch(['image', 'pull', `--platform=linux/${architecture}`, image], signal)
+    const diagnostic: { stderr: string | null } = { stderr: '' }
+    // Error or truncation invalidates the diagnostic, but the operation still waits for close.
+    child.on('error', () => (diagnostic.stderr = null))
+    const closed = new Promise<unknown>((resolve) => child.once('close', resolve))
+    child.stdout.resume()
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (diagnostic.stderr === null) return
+      // Latin-1 keeps the string length equal to the byte count without decoding split UTF-8.
+      const remaining = PULL_DIAGNOSTIC_LIMIT - diagnostic.stderr.length
+      diagnostic.stderr += chunk.subarray(0, remaining).toString('latin1')
+    })
+    const code = await closed
+    const { stderr } = diagnostic
+    diagnostic.stderr = null
+    if (code === 0) return
+    const exited = !signal.aborted && typeof code === 'number' && code > 0
+    const line =
+      exited && stderr !== null && stderr.length < PULL_DIAGNOSTIC_LIMIT ? stderr.trimEnd() : ''
+    if (disconnected.test(line)) throw pinnedDownloadError('docker-unavailable')
+    const daemon = line.replace(/^Error response from daemon: /u, '')
+    const ref = `docker.io/${image}`
+    if (daemon === `failed to resolve reference "${ref}": ${ref}: not found`)
+      throw pinnedDownloadError('pinned-digest-not-found')
+    if (storageFull.test(daemon)) throw pinnedDownloadError('no-space')
+    throw new Error('Pinned image pull failed')
+  }
+
 export const collectPipe = (
   pipe: Readable,
   collect: (bytes: Uint8Array) => void,

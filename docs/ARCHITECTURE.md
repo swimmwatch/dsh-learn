@@ -46,6 +46,14 @@ and an absence check rather than trusting a snapshot while start may still be pe
 [removal state](https://github.com/moby/moby/blob/docker-v29.1.3/daemon/delete.go); separate inspect
 and mutation are not atomic against external administration.
 
+The Docker CLI v29.1.3 [`image pull`](https://github.com/docker/cli/blob/v29.1.3/cli/command/image/pull.go)
+has no structured failure output: the CLI [prints the error to stderr](https://github.com/docker/cli/blob/v29.1.3/cmd/docker/docker.go)
+and reports the same failure exit code for these reasons. At close, `docker-check-adapter.ts` uses
+the exit code, abort and process-error facts before considering stderr. As a compatibility exception,
+it recognizes only the known single-line disconnect, missing exact pin and local store exhaustion
+diagnostics below its byte limit. Unknown, contradictory or truncated diagnostics remain generic;
+no child output is returned or logged.
+
 `profile-state.ts` sequences the pinned pull and the six qualification controls. An unavailable
 Engine hides but does not erase stored profile facts. An Engine version change alone does not
 invalidate them, rerun controls or change the release admission gate.
