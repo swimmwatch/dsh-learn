@@ -33,6 +33,17 @@ export const lessonDictionaries = {
     outlineUnreadableHint:
       'Open the course again after the data is recovered or after updating DSH Learn.',
     lessonTargetUnavailable: 'That lesson or step is no longer available.',
+    lessonMaterialLoading: 'Loading material…',
+    lessonStepLoadFailed: 'Could not load the step',
+    lessonStepLoadFailedHint:
+      'The material is unavailable. Retry loading or go back to the program. Confirmed course results have not changed.',
+    lessonBackToProgram: 'Back to program',
+    lessonTheoryPoints: 'Theory · 0 points',
+    lessonNextStep: 'Next step',
+    lessonSkippedModules: 'Skipped unprepared modules: {titles}',
+    lessonNewPresentation: 'A new presentation of this step is available.',
+    lessonNewVersion: 'A new version of this step is available.',
+    lessonReplaceStep: 'Show updated step',
   },
   ru: {
     lessonSteps: 'Шаги урока',
@@ -60,5 +71,16 @@ export const lessonDictionaries = {
     outlineUnreadableHint:
       'Откройте курс снова после восстановления данных или обновления DSH Learn.',
     lessonTargetUnavailable: 'Этот урок или шаг больше недоступен.',
+    lessonMaterialLoading: 'Загрузка материала…',
+    lessonStepLoadFailed: 'Не удалось загрузить шаг',
+    lessonStepLoadFailedHint:
+      'Материал пока недоступен. Повторите загрузку или вернитесь к программе. Подтверждённые результаты курса не изменились.',
+    lessonBackToProgram: 'Вернуться к программе',
+    lessonTheoryPoints: 'Теория · 0 баллов',
+    lessonNextStep: 'Следующий шаг',
+    lessonSkippedModules: 'Пропущенные неподготовленные модули: {titles}',
+    lessonNewPresentation: 'Доступна новая правка оформления шага.',
+    lessonNewVersion: 'Доступна новая версия шага.',
+    lessonReplaceStep: 'Показать обновлённый шаг',
   },
 }

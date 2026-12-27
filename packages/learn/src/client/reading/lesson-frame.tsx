@@ -23,6 +23,7 @@ interface LessonFrameProps {
   loading: ReactNode
   pending: boolean
   notice: ReactNode
+  material: ReactNode
   onOutline: (layout: OutlineLayout, open: boolean) => void
   onLesson: (moduleId: string, lessonId: string) => void
   onStep: (stepId: string) => void
@@ -99,7 +100,7 @@ function LessonMarkers({ t, target, onStep }: Pick<LessonFrameProps, 't' | 'targ
 
 /**
  * @param props - Selected lesson and the window's read-only navigation intents.
- * @returns The reading frame without lesson content.
+ * @returns The reading frame with separate lesson material and outline areas.
  */
 export function LessonFrame(props: LessonFrameProps) {
   const {
@@ -111,6 +112,7 @@ export function LessonFrame(props: LessonFrameProps) {
     loading,
     pending,
     notice,
+    material,
     onOutline,
     onLesson,
     onStep,
@@ -226,6 +228,7 @@ export function LessonFrame(props: LessonFrameProps) {
             <span>{completed}</span>
             <span>{points}</span>
           </header>
+          {material}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">
           {open && (

@@ -55,6 +55,23 @@ export const lessonStyles = `
   color: var(--dsw-alias-label-secondary);
 }
 .dsh-learn-lesson-summary h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dsh-learn-lesson-pane { min-inline-size: 0; }
+.dsh-learn-step-material {
+  padding: clamp(16px, 3cqi, 40px) clamp(16px, 5cqi, 80px) 32px;
+}
+.dsh-learn-step-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.dsh-learn-step-failure p { margin: 20px 0; line-height: 1.6; max-inline-size: 70ch; }
+.dsh-learn-step-recovery { display: flex; flex-wrap: wrap; gap: 8px; }
+.dsh-learn-step-freshness { margin-block-end: 20px; }
+.dsh-learn-step-freshness p { margin: 0 0 8px; }
+.dsh-learn-step-theory, .dsh-learn-step-skip { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; }
+.dsh-learn-step-next { margin-block-start: 32px; }
+.dsh-learn-step-skip { margin-block-start: 8px; }
+.dsh-learn-step-next button {
+  --dsw-alias-button-primary-fill: var(--dsw-alias-label-primary);
+  --dsw-alias-button-primary-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 88%, var(--dsw-alias-bg-base));
+  --dsw-alias-label-primary-foreground: var(--dsw-alias-bg-base);
+}
 .dsh-learn-outline-pane { flex: 1; background: var(--dsh-learn-outline-surface); }
 .dsh-learn-outline { padding: 16px 12px 16px 14px; font-size: 14px; }
 .dsh-learn-outline-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
