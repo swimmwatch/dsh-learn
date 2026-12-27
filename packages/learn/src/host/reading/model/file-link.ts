@@ -5,9 +5,6 @@ import type { EntityKind, StorageUnavailableReason } from '../../types.ts'
 
 export { COURSE_FILE_PREFIX } from '../../../shared/course-file-address.ts'
 
-export const DOWNLOAD_PARAMETER = 'download'
-export const DOWNLOAD_VALUE = '1'
-
 export type CourseFileUse = { courseId: string; fileId: string } & (
   { kind: 'structured-image' } | { kind: 'material-original' | 'material-result'; erased: boolean }
 )
@@ -101,18 +98,11 @@ export type FileAccessFailure =
 /**
  * @param file Verified browser file metadata for the owning course, before projection.
  * @param downloadable Whether the product permits presenting a download action.
- * @param action Which address the caller needs; the ordinary FileLink uses open.
- * @returns Only public file link fields, or null if the requested action is not available.
+ * @returns Only public file link fields, or null without proven browser access.
  */
-export function projectCourseFileLink(
-  file: LinkFacts,
-  downloadable: boolean,
-  action: 'open' | 'download' = 'open',
-) {
+export function projectCourseFileLink(file: LinkFacts, downloadable: boolean) {
   const { courseId, fileId, fileName, mediaType, byteSize } = file
   if (!isBrowserCourseFile(file) || !isCourseId(courseId) || !isCourseId(fileId)) return null
-  if (action === 'download' && !downloadable) return null
-  const query = action === 'download' ? `?${DOWNLOAD_PARAMETER}=${DOWNLOAD_VALUE}` : ''
-  const url = `${courseFilePath(courseId, fileId)}${query}`
+  const url = courseFilePath(courseId, fileId)
   return { fileId, url, fileName: safeCourseFileName(fileName), mediaType, byteSize, downloadable }
 }

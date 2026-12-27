@@ -328,7 +328,7 @@ test('explicit download uses a localized basename and an independent ASCII fallb
   )
 })
 
-test('projects only approved link fields from verified metadata and owns the download address', () => {
+test('projects only approved link fields from verified metadata', () => {
   const file = {
     ...facts,
     use: materialUse,
@@ -345,8 +345,6 @@ test('projects only approved link fields from verified metadata and owns the dow
     url,
     downloadable: true,
   })
-  expect(projectCourseFileLink(file, true, 'download')?.url).toBe(`${url}?download=1`)
-  expect(projectCourseFileLink(file, false, 'download')).toBeNull()
   expect(projectCourseFileLink({ ...file, audience: 'server' }, true)).toBeNull()
   expect(projectCourseFileLink({ ...file, role: 'step-media', use: undefined }, true)).toBeNull()
 })

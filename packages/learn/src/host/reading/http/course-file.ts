@@ -4,8 +4,6 @@ import type { ValidationIssue } from '../../types.ts'
 import {
   COURSE_FILE_PREFIX,
   type CourseFileAccess,
-  DOWNLOAD_PARAMETER,
-  DOWNLOAD_VALUE,
   type FileAccessFailure,
 } from '../model/file-link.ts'
 import { selectCourseFile } from '../service/course-file.ts'
@@ -21,6 +19,8 @@ const FORBIDDEN = 403
 const NOT_FOUND = 404
 const GONE = 410
 const SERVICE_UNAVAILABLE = 503
+const DOWNLOAD_PARAMETER = 'download'
+const DOWNLOAD_VALUE = '1'
 const closedOpening = { kind: 'storage-unavailable', reason: 'not-open' } as const
 const openingIsClosed = (opening?: AbortSignal) => opening?.aborted === true
 
