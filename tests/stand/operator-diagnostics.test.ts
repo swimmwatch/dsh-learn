@@ -14,6 +14,8 @@ import {
   waitReady,
 } from '../../scripts/stand.ts'
 import { copyGatewayKey } from '../../scripts/stand/model.ts'
+import { sampleCourseArguments } from '../../scripts/stand/sample-course.ts'
+import { changeSampleCourse } from '../../scripts/stand/sample-course-command.ts'
 
 const { childResult } = vi.hoisted(() => ({
   childResult: vi.fn<() => SpawnSyncReturns<string>>(),
@@ -211,16 +213,39 @@ test('reports a fixed message for unforeseen native or non-Error failures', () =
   }
 })
 
-test('preserves the sample no-replay instruction only at its matching boundary', () => {
-  const noReplay = 'No confirmed sample response. Verify the course before another request.'
-  assert.equal(standFailureMessage(new Error(noReplay), 'change'), noReplay)
-  assert.equal(standFailureMessage(new Error(noReplay)), 'the stand operation failed unexpectedly')
-  assert.equal(
-    standFailureMessage(new Error(`${noReplay} ${privatePath}`), 'change'),
-    'the stand operation failed unexpectedly',
+test('projects the sample owner’s read-before-retry guidance after an unknown acknowledgement', async () => {
+  const sampleRun = '2d60dd4b-7f6a-4b13-88fd-000000000001'
+  const send = vi.fn<(run: string) => Promise<string>>().mockRejectedValue(writeError('EIO'))
+  await assert.rejects(
+    changeSampleCourse(true, [], {
+      find: () => ({ pid: 123, sampleRun }),
+      alive: (pid) => pid === 123,
+      owns: (pid, run) => pid === 123 && run === sampleRun,
+      send,
+    }),
+    (error) => {
+      assert.equal(
+        standFailureMessage(error),
+        'No confirmed sample response. Verify the course before another request.',
+      )
+      return true
+    },
   )
-  const sampleOption = '--with-sample-course is only for a disposable start'
-  assert.equal(standFailureMessage(new Error(sampleOption), 'option'), sampleOption)
+  assert.deepEqual(send.mock.calls, [[sampleRun]])
+})
+
+test('projects the actual sample option refusal but not the same prose from an untrusted error', () => {
+  const expected = '--with-sample-course is only for a disposable start'
+  assert.throws(
+    () => sampleCourseArguments('synthetic-checkout', 'start', ['--with-sample-course'], false),
+    (error) => {
+      assert.equal(standFailureMessage(error), expected)
+      return true
+    },
+  )
+  for (const error of [new Error(expected), new Error(`${expected} ${privatePath}`)]) {
+    assert.equal(standFailureMessage(error), 'the stand operation failed unexpectedly')
+  }
 })
 
 test('projects a safe model refusal through the CLI failure boundary', () => {

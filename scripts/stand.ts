@@ -52,8 +52,8 @@ import {
   GATEWAY_BUILDS,
   GATEWAY_PACKAGE,
   gatewayArchive,
-  StandOperatorError,
 } from './stand/model.ts'
+import { StandOperatorError } from './stand/operator-error.ts'
 import {
   type SampleCourseArguments,
   sampleCourseArguments,
@@ -560,39 +560,14 @@ function previousArchive(): Archive | undefined {
   return readCandidate(readFileSync(currentArchivePath, 'utf8').trim())
 }
 
-const privateSampleDirectoryRefusal = 'The sample fixture needs a private disposable run directory.'
-const sampleOptionRefusals = new Set([
-  '--with-sample-course is only for a disposable start',
-  privateSampleDirectoryRefusal,
-])
-const sampleChangeRefusals = new Set([
-  'change-sample is only for the disposable stand',
-  'change-sample takes no arguments',
-  'The disposable stand is not running.',
-  'The running stand has no sample fixture.',
-  'The sample fixture is not owned.',
-  privateSampleDirectoryRefusal,
-  'The disposable stand state is not owned.',
-  'The disposable stand state is not readable.',
-  'A sample change was already requested on this start.',
-  'The sample fixture refused the change.',
-  'No confirmed sample response. Verify the course before another request.',
-])
-
 /**
  * @param error - A failure from a stand operation.
- * @param sample - The sample command boundary, if one was selected.
  * @returns Operator text that does not expose native or child diagnostics.
  */
-export function standFailureMessage(error: unknown, sample?: 'option' | 'change'): string {
-  if (error instanceof StandOperatorError) return error.message
-  if (error instanceof Error) {
-    // Sample helpers own these refusals. Exact, scoped matches allow only their fixed messages
-    // through this boundary; native prose or extra details cannot add an allowed message.
-    if (sample === 'option' && sampleOptionRefusals.has(error.message)) return error.message
-    if (sample === 'change' && sampleChangeRefusals.has(error.message)) return error.message
-  }
-  return 'the stand operation failed unexpectedly'
+export function standFailureMessage(error: unknown): string {
+  return error instanceof StandOperatorError
+    ? error.message
+    : 'the stand operation failed unexpectedly'
 }
 
 // Build or take an archive, check it, switch, check health; on failure restore the previous one.
@@ -1223,12 +1198,7 @@ if (isMain) {
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {
-    const sample = options.includes('--with-sample-course')
-      ? 'option'
-      : command === 'change-sample'
-        ? 'change'
-        : undefined
-    console.error(`stand: ${standFailureMessage(error, sample)}`)
+    console.error(`stand: ${standFailureMessage(error)}`)
     process.exitCode = 1
   }
 }

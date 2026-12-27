@@ -7,14 +7,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 
 import { parse, parseDocument, stringify } from 'yaml'
 
+import { StandOperatorError } from './operator-error.ts'
+
 export const GATEWAY_PACKAGE = '@doubletapp/dsh-dt-gateway'
 // Dependencies of the Gateway plugin with install scripts it does not need; pnpm refuses to
 // install while their decision is open.
 export const GATEWAY_BUILDS = ['protobufjs']
 const GATEWAY_KEY_RECORD = 'dt-gateway/gateway-key'
-
-/** An operator failure built only from stand-owned text and bounded facts. */
-export class StandOperatorError extends Error {}
 
 /**
  * Find the archive the owner's profile installed the Gateway plugin from.
