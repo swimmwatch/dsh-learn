@@ -13,6 +13,9 @@ export const GATEWAY_PACKAGE = '@doubletapp/dsh-dt-gateway'
 export const GATEWAY_BUILDS = ['protobufjs']
 const GATEWAY_KEY_RECORD = 'dt-gateway/gateway-key'
 
+/** An operator failure built only from stand-owned text and bounded facts. */
+export class StandOperatorError extends Error {}
+
 /**
  * Find the archive the owner's profile installed the Gateway plugin from.
  * @param profileManifest - text of the owner's `profiles/web/package.json`.
@@ -27,13 +30,13 @@ export function gatewayArchive(profileManifest: string): string {
     } | null
     spec = manifest?.dependencies?.[GATEWAY_PACKAGE]
   } catch {
-    throw new Error('the owner web profile manifest is not valid JSON')
+    throw new StandOperatorError('the owner web profile manifest is not valid JSON')
   }
   if (spec === undefined)
-    throw new Error(`${GATEWAY_PACKAGE} is not installed in the owner's web profile`)
+    throw new StandOperatorError(`${GATEWAY_PACKAGE} is not installed in the owner's web profile`)
   const path = typeof spec === 'string' ? /^file:(.+\.tgz)$/.exec(spec)?.[1] : undefined
   if (path === undefined) {
-    throw new Error(
+    throw new StandOperatorError(
       `${GATEWAY_PACKAGE} in the owner's web profile is not installed from an archive`,
     )
   }
@@ -52,13 +55,13 @@ export function gatewayKeyDocument(ownerCredentials: string): string {
     document = parse(ownerCredentials)
   } catch {
     // The parser quotes the offending line, which may hold a secret.
-    throw new Error('the owner credentials file is not valid YAML')
+    throw new StandOperatorError('the owner credentials file is not valid YAML')
   }
   const record = (
     document as { records?: Record<string, { kind?: unknown; key?: unknown }> } | null
   )?.records?.[GATEWAY_KEY_RECORD]
   if (record?.kind !== 'api-key' || typeof record.key !== 'string' || record.key === '') {
-    throw new Error(`the owner has no api-key record ${GATEWAY_KEY_RECORD} with a key`)
+    throw new StandOperatorError(`the owner has no api-key record ${GATEWAY_KEY_RECORD} with a key`)
   }
   return stringify({
     version: 1,
@@ -77,7 +80,7 @@ export function copyGatewayKey(ownerPath: string, standPath: string): void {
   try {
     source = readFileSync(ownerPath, 'utf8')
   } catch {
-    throw new Error('could not read the owner credentials file')
+    throw new StandOperatorError('could not read the owner credentials file')
   }
   const document = gatewayKeyDocument(source)
   let alreadyExists: boolean
@@ -89,9 +92,9 @@ export function copyGatewayKey(ownerPath: string, standPath: string): void {
     alreadyExists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
   }
   if (alreadyExists) {
-    throw new Error('the stand already has a credentials file; reset the stand first')
+    throw new StandOperatorError('the stand already has a credentials file; reset the stand first')
   }
-  throw new Error(
+  throw new StandOperatorError(
     'could not create the stand credentials file; check that the stand can write to its home',
   )
 }

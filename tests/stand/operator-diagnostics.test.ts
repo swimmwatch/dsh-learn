@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import type { SpawnSyncReturns } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { test, vi } from 'vitest'
 
-import { installGateway, prepareModel } from '../../scripts/stand.ts'
+import {
+  assertComposedConfig,
+  installGateway,
+  prepareModel,
+  readCandidate,
+  standFailureMessage,
+  systemctlOrThrow,
+  waitReady,
+} from '../../scripts/stand.ts'
 import { copyGatewayKey } from '../../scripts/stand/model.ts'
 
 const { childResult } = vi.hoisted(() => ({
@@ -15,6 +23,10 @@ vi.mock('node:fs', () => ({
   existsSync: vi.fn(() => false),
   readFileSync: vi.fn(() => 'records: {dt-gateway/gateway-key: {kind: api-key, key: fake-key}}'),
   writeFileSync: vi.fn(),
+}))
+vi.mock('../../scripts/package-check/archive.ts', () => ({
+  readArchive: vi.fn(() => new Map<string, Buffer>()),
+  packageProblems: vi.fn(() => ['sentinel-archive-member']),
 }))
 
 const privatePath = '/fixture/private/sentinel-external-file'
@@ -140,5 +152,81 @@ test('refuses unverifiable installed Gateway versions without quoting the manife
   childResult.mockReturnValueOnce({ ...failedChild, status: 0 })
   assert.throws(installModelFixture, {
     message: 'could not verify the installed Gateway plugin versions',
+  })
+})
+
+test('rejects candidate archives without displaying filesystem or package checker details', () => {
+  const loadCandidate = () => readCandidate(archivePath)
+  vi.mocked(readFileSync).mockImplementationOnce(() => {
+    throw writeError('ENOENT')
+  })
+  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+  vi.mocked(readFileSync).mockReturnValueOnce(Buffer.from('inert archive input'))
+  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+})
+
+test('rejects composed configuration without quoting matching child output', () => {
+  assert.throws(
+    () => {
+      assertComposedConfig(`entry: ${archivePath} sentinel-private-config`, [privatePath])
+    },
+    { message: 'composed configuration reaches a forbidden root' },
+  )
+})
+
+test('reports inactive startup without forwarding the child warning', async () => {
+  vi.mocked(existsSync).mockReturnValueOnce(true)
+  vi.mocked(readFileSync)
+    .mockReturnValueOnce(privatePath)
+    .mockReturnValueOnce(
+      `dsh web: http://stand.invalid/\ndsh: warning: ${privatePath} did not activate sentinel-private-config\n`,
+    )
+  await assert.rejects(waitReady({ running: () => true, pause: () => Promise.resolve() }), {
+    message: 'unhealthy start: a DSH entry did not activate',
+  })
+})
+
+test.each([
+  { running: false, message: 'dsh exited during startup' },
+  { running: true, message: 'dsh did not report readiness' },
+])('keeps bounded startup reason: $message', async ({ running, message }) => {
+  await assert.rejects(waitReady({ running: () => running, pause: () => Promise.resolve() }), {
+    message,
+  })
+})
+
+test('formats a lasting service failure without quoting the command or child data', () => {
+  childResult.mockReturnValueOnce(failedChild)
+  assert.throws(
+    () => {
+      systemctlOrThrow('starting the lasting stand', 'start', archivePath)
+    },
+    { message: 'starting the lasting stand failed (exit 27)' },
+  )
+})
+
+test('reports a fixed message for unforeseen native or non-Error failures', () => {
+  for (const error of [writeError('EACCES'), 'sentinel-string-failure']) {
+    assert.equal(standFailureMessage(error), 'the stand operation failed unexpectedly')
+  }
+})
+
+test('preserves the sample no-replay instruction only at its matching boundary', () => {
+  const noReplay = 'No confirmed sample response. Verify the course before another request.'
+  assert.equal(standFailureMessage(new Error(noReplay), 'change'), noReplay)
+  assert.equal(standFailureMessage(new Error(noReplay)), 'the stand operation failed unexpectedly')
+  assert.equal(
+    standFailureMessage(new Error(`${noReplay} ${privatePath}`), 'change'),
+    'the stand operation failed unexpectedly',
+  )
+  const sampleOption = '--with-sample-course is only for a disposable start'
+  assert.equal(standFailureMessage(new Error(sampleOption), 'option'), sampleOption)
+})
+
+test('projects a safe model refusal through the CLI failure boundary', () => {
+  vi.mocked(readFileSync).mockReturnValueOnce('sentinel-private-invalid-json')
+  assert.throws(prepareModel, (error) => {
+    assert.equal(standFailureMessage(error), 'the owner web profile manifest is not valid JSON')
+    return true
   })
 })
