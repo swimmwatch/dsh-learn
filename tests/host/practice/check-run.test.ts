@@ -402,8 +402,13 @@ it.each<[string, Partial<RunRequest>]>([
     { files: [{ path: 'probe.py', contentBase64: 'A'.repeat(22_369_628) }] },
   ],
   [
-    'decoded data beyond the byte allowance',
-    { files: [{ path: 'probe.py', contentBase64: 'A'.repeat(22_369_624) }] },
+    'decoded data one byte beyond the allowance',
+    // The single padding character keeps the encoded length at its separate cap.
+    {
+      files: [
+        { path: 'probe.py', contentBase64: Buffer.alloc(16 * 1024 ** 2 + 1).toString('base64') },
+      ],
+    },
   ],
   ['no solution file', { files: [emptyFile('samples/readme.txt')] }],
 ])('rejects %s without touching the driver', async (_label, changes) => {

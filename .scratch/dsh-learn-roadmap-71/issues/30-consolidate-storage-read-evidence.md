@@ -4,7 +4,7 @@
 
 **Blocked by:** [06](06-assert-persisted-generation.md), [23](23-share-record-read-reasons.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates LIB-3, SH-P11. Original Survey findings remain assigned as in the map.
 
@@ -29,3 +29,7 @@
 - [ ] Move exact read-only stamp cases for 6/7 unreadable, 8 current and 9 newer plus independent version label before dropping the case that observes no diagnostic. Keep separate mutation/cleanup refusal, diagnostic inventory proof, locked legacy recovery, and ticket 06’s literal persisted generation.
 - [ ] Remove only the duplicated newer-release advice if the exact known/fallback text still survives through `dependentRecordError` alongside identity and real reopen. Preserve the digest guard and existing timeouts, thresholds and behavior.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `5ab78a23468bdd26033ca6670ce06fad1dc74433` (checked ticket `927e5976c921728dc9eff94b0ca9d460d559e1c6` against exact Task parent `9f86aba3435e71c4d803db0bd87d679e19a82e23`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2243 passed + 3 existing skips; 118 offline. LIB-3 moves default read-only 6/7 unreadable, 8 current, 9 newer with literal release, retaining mutation/cleanup refusal, diagnostic inventory, locked recovery and literal persisted 8; SH-P11 drops only duplicate advice helper case (both exact messages and identity remain on native reopen). Focused cases 46 to 45. Combined independent review is pending. No stand.

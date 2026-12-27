@@ -25,8 +25,13 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - `scripts/stand/sample-course-command.ts`
 - `scripts/stand.ts`
 - `tests/stand/sample-course-command.test.ts`
+- `tests/e2e/stand.spec.ts (mechanical ownsSampleProcess call only; no scenario change or live run)`
 
 ## Acceptance criteria
 
 - [ ] Replace the readability-sensitive positional ownership inputs with named existing facts, keeping the current optional reader seam and no new operator option.
 - [ ] Prove the exact selected runner/root/run, refusal on mismatch and untouched unrelated fixtures at the existing own command seam. Do not change the stop or safe-error decisions integrated earlier.
+
+## Comments
+
+- 2026-12-27 — Dot verified the existing `ownsSampleProcess` call at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, line 231, and approved passing the same four ownership facts in the named input. Keep independent assertions and the existing scenario; no compatibility shim or live e2e run.
