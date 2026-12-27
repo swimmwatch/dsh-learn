@@ -95,7 +95,7 @@ function tool<T>(
         const signal = AbortSignal.any([mount, exec.signal])
         signal.throwIfAborted()
         const { agent, callId, rootCallId, token, parent } = exec
-        return run(request, { agent, callId, rootCallId, token, signal, ...(parent && { parent }) })
+        return run(request, { agent, callId, rootCallId, token, signal, parent })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
@@ -243,20 +243,20 @@ export async function registerCourseTools(
       return false
     }
   }
-  const restore = async (agent: Agent, caller = signal, current = () => true) => {
+  const restore = async (agent: Agent, current: () => boolean, caller = signal) => {
     // PTC headers contain run_code rather than these names; only a saved link can restore there.
     const aware = wasCourseAware(agent) || (await hasSavedLink(agent, caller))
     if (aware && current()) activate(agent)
   }
   ctx.on('agent/created', async ({ agent, signal: caller }) => {
-    await restore(agent, caller)
+    await restore(agent, () => true, caller)
     return undefined
   })
   const restoreCurrent = async () =>
     Promise.all(
       ctx.agents
         .list()
-        .map((agent) => restore(agent, signal, () => ctx.agents.get(agent.session.id) === agent)),
+        .map((agent) => restore(agent, () => ctx.agents.get(agent.session.id) === agent)),
     )
   const subscribe = operations.onStoreReady
   if (subscribe)

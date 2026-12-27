@@ -17,9 +17,10 @@ type Reply = Extract<Event, { type: 'tool/result' }>
 
 export type CourseToolInvocation = Pick<
   ToolRunContext,
-  'callId' | 'rootCallId' | 'token' | 'parent' | 'signal'
+  'callId' | 'rootCallId' | 'token' | 'signal'
 > & {
   agent: Agent
+  readonly parent: ToolRunContext['parent']
 }
 type Cleanup = () => Promise<unknown>
 interface ReplyGate {

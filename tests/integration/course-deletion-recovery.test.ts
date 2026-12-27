@@ -483,7 +483,9 @@ test.for([false, true])(
     const { effects, open, decide } = await controlledFixture(damaged)
     expect(await decide()).toMatchObject({ kind: 'decided' })
     effects.clearLastSelectionIf.mockRejectedValueOnce(new Error('Private fixture cause'))
-    await open().finish.recover(active())
+    const current = open()
+    await current.finish.recover(active())
+    expect([...current.repository.uncertainCourseIds()]).toStrictEqual([])
     const restarted = open()
     expect(restarted.repository.read(courseId)).toMatchObject({
       kind: 'course-deleting',

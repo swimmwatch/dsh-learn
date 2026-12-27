@@ -151,7 +151,7 @@ async function mountFixture() {
       publication = undefined
     }
   }
-  const start = async (ptc = true, turn = 1, betweenCallAndDispatch = () => {}) => {
+  const start = async (ptc = true, turn = 1, unproved?: 'intervening-event' | 'different-tool') => {
     const root: RootExecution = {
       agent,
       signal,
@@ -165,15 +165,39 @@ async function mountFixture() {
       type: 'tool/call',
       seq: nextSeq as Event['seq'],
       time: 0,
-      data: { turn, step: 1, callId: root.callId, name: root.name, arguments: '{}' },
+      data: {
+        turn,
+        step: 1,
+        callId: root.callId,
+        name: unproved === 'different-tool' ? 'another_tool' : root.name,
+        arguments: '{}',
+      },
     }
     publish(call)
-    betweenCallAndDispatch()
+    if (unproved === 'intervening-event')
+      publish({ type: 'turn/start', seq: (call.seq + 1) as Event['seq'], time: 0, data: { turn } })
     await ctx.waterfall('tools/pre-execute', root, () => Promise.resolve({ kind: 'allow' }))
+    const execution: Caller = ptc
+      ? { ...caller, parent: { token: root.token, host: undefined } }
+      : {
+          agent,
+          signal,
+          callId: root.callId,
+          rootCallId: root.callId,
+          token: root.token,
+          parent: undefined,
+        }
+    if (ptc) {
+      const { parent } = execution
+      assert(parent)
+      await ctx.waterfall(
+        'tools/pre-execute',
+        { ...execution, parent, name: 'learn_discard', arguments: {} },
+        () => Promise.resolve({ kind: 'allow' }),
+      )
+    }
     return {
-      execution: ptc
-        ? { ...caller, parent: { token: root.token, host: undefined } }
-        : { agent, signal, callId: root.callId, rootCallId: root.callId, token: root.token },
+      execution,
       reply: replyFor(root.callId, call.seq, turn),
       settle: () => {
         ctx.emit('tools/result', root, { isError: false, value: null, content: [] })
@@ -720,6 +744,7 @@ test('a late native reply cannot release a newer use of the same model call ID',
       time: 0,
       data: { turn: 1, reason: { kind: 'interrupted' } },
     })
+    f.publish(old.reply)
     const next = await f.start(false, 2)
     f.state.duringFinish = () => {
       next.settle()
@@ -733,6 +758,30 @@ test('a late native reply cannot release a newer use of the same model call ID',
     })
     expect(f.cleanup).toHaveBeenCalledOnce()
   }))
+
+test.each(['intervening-event', 'different-tool'] as const)(
+  'leaves cleanup to startup when the logged source is unproved (%s)',
+  (mismatch) =>
+    fixture(async (f) => {
+      f.state.confirm = true
+      f.ctx.provide('userQuestions', {
+        ask: (request) => Promise.resolve(approveFirst(request)),
+      } satisfies Questions)
+      const unmatched = await f.start(false, 1, mismatch)
+      const { callId, rootCallId, token, signal } = unmatched.execution
+      f.ctx.emit(
+        'tools/result',
+        { name: 'learn_discard', arguments: {}, callId, rootCallId, token, signal },
+        { isError: false, value: null, content: [] },
+      )
+      await expect(
+        f.operations.discard({ kind: 'course', courseId }, unmatched.execution),
+      ).resolves.toMatchObject({ result: 'applied' })
+      unmatched.settle()
+      f.publish(unmatched.reply)
+      expect(f.cleanup).not.toHaveBeenCalled()
+    }),
+)
 
 test.each(['metadata', 'question'] as const)(
   'withdrawal during %s cannot become a native decision',
@@ -791,6 +840,19 @@ test('pending courses are hidden from link restoration and both unrelated startu
     link(courseId, linkedId)
     expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(true)
     pending.set(courseId, pendingCourse(courseId))
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    link(otherId, linkedId)
+    const sibling = course(otherId)
+    records('courses').set(otherId, { ...sibling, v: 50 })
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    records('courses').set(otherId, {
+      ...sibling,
+      data: {
+        ...sibling.data,
+        state: 'deleting',
+        deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+      },
+    })
     expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
     records('courses').set(otherId, course(otherId))
     const { steps } = plan
