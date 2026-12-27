@@ -4,7 +4,7 @@
 
 **Blocked by:** [13](13-test-owned-rpc-build.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates TA-4. Original Survey findings remain assigned as in the map.
 
@@ -28,3 +28,7 @@
 - [ ] Before removing the second product pack, move both path exclusions and all fixture marker checks (exact Client entry and archive-wide body check) to the existing normal product pack registration. Keep its sample exclusions and package gate unchanged.
 - [ ] The fixture still builds, typechecks and packs separately and retains exact exports/map and product whitelist refusal. Name its surviving job and update the documentation witness owner.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `c7faa41f8f0411211ee315b04776c8aa95480f44` (checked ticket `71423fc8c3ec2761527b3cb3035a03d2b8d4e0ca` against exact Task parent `ccccfd8e5b502cb20a8e3b9b4a895f9562bdc9e0`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2256 passed + 3 existing skips; 121 offline. TA-4: product packs 2 to 1, distinct fixture pack 1 to 1, both test registrations retained. Exact path exclusions, Client marker/all-body, sample and generated declaration checks stay on the normal product archive; fixture still independently builds, checks exact exports and rejects the product checker. Combined independent review is pending. No stand.
