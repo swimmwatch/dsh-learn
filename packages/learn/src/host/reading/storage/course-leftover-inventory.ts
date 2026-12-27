@@ -8,7 +8,6 @@ import {
 import { existingChild, type OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { recordId } from '../../storage/record-formats.ts'
 import { captureOwnedCourseStage } from './capture-owned-course-stage.ts'
-import { inspectLocalLeftover, listCourseFiles } from './course-leftover-traversal.ts'
 import { bindOwnedLeftoverCleanup, leftoverCleanupPaths } from './owned-leftover-cleanup.ts'
 
 /**
@@ -44,4 +43,31 @@ export function* captureCourseLeftoverFiles(
   } catch {
     // Unknown placement is not evidence to delete it.
   }
+}
+
+/**
+ * @param root The original lock-bound root.
+ * @param read The operation for one course or candidate.
+ * @returns The result, or undefined on local failure. Throws if the root proof is lost.
+ */
+function inspectLocalLeftover<T>(root: OwnedDirectory, read: () => T) {
+  try {
+    return read()
+  } catch {
+    root.verify()
+  }
+}
+
+/**
+ * @param root The original lock-bound root.
+ * @param id The course key.
+ * @param known The Library authority query.
+ * @returns The verified course directory and its names, if available.
+ */
+function listCourseFiles(root: OwnedDirectory, id: string, known: (id: string) => boolean) {
+  return inspectLocalLeftover(root, () => {
+    if (!known(id)) return
+    const folder = existingChild(root, id)
+    return { folder, names: readdirSync(folder.path) }
+  })
 }
