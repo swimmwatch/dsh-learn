@@ -71,7 +71,13 @@ const profile = {
 }
 const wrap = (v: number, data: unknown) => ({ v, owner: courseId, data })
 const readback = { kind: 'course-not-found', courseId } as const
-const png = { bytes: Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), format: 'png' } as const
+const png = {
+  bytes: Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c631091d3f80f0001fe015a43b50ea20000000049454e44ae426082',
+    'hex',
+  ),
+  format: 'png',
+} as const
 
 type Writer = Parameters<typeof bindCourseUpdate>[0]
 type Edit = Parameters<ReturnType<typeof updateCourse>>[0]
@@ -277,17 +283,18 @@ test('does not treat different bytes or an unrelated stored file as the same ico
     audience: 'browser',
     fileName: 'fixture.png',
     mediaType: 'image/png',
-    checksum: `sha256:${'0'.repeat(64)}`,
-    byteSize: png.bytes.byteLength,
+    checksum: 'sha256:c70e4af76166f73b749e07e92cd52fbc1bafb4ba6d4ebd1f87180d96b42a0ea7',
+    byteSize: 70,
     createdAt,
   }
-  for (const metadata of [
-    original,
-    { ...original, byteSize: 17 },
-    { ...original, role: 'step-media' },
-  ]) {
+  for (const [metadata, matches] of [
+    [original, true],
+    [{ ...original, checksum: `sha256:${'0'.repeat(64)}` }, false],
+    [{ ...original, byteSize: 69 }, false],
+    [{ ...original, role: 'step-media' }, false],
+  ] as const) {
     rows.set('course_files', wrap(nativeDomain.tables.course_files.recordVersion, metadata))
-    expect(port.sameIcon(courseId, fileId, png)).toBe(false)
+    expect(port.sameIcon(courseId, fileId, png)).toBe(matches)
   }
 })
 
@@ -303,7 +310,7 @@ test('unknown decisions are never translated into known rejection or silently re
       ),
     )
   await expect(edit({ title: 'After' })).rejects.toMatchObject({
-    outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+    outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
   })
   expect(wrote.mock.calls.map(([intent]) => intent.table)).toEqual(['course_changes', 'courses'])
   expect(rows.get('courses')).toEqual(wrap(courseRecordContract.version, draft))

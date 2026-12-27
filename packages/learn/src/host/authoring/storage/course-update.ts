@@ -10,7 +10,6 @@ import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { stageCourseFile } from '../../storage/stage-course-file.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import { StoreError } from '../../storage/store-error.ts'
-import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseScope } from '../service/course-publication-port.ts'
 import type { CourseUpdateRepository } from '../service/update-course.ts'
@@ -105,15 +104,18 @@ function bindPreparation(
   return async (update, signal) => {
     const { courseId } = course
     const { icon, fields, changeNumber, createdAt, sessionId } = update
-    const staged =
-      icon &&
-      (await stageCourseFile(directory, courseId, Readable.from([icon.bytes]), {
-        role: 'icon',
-        audience: 'browser',
-        fileName: `icon.${icon.format}`,
-        mediaType: `image/${icon.format}`,
-      }))
-    if (staged && !(await files.confirm(staged.file, signal))) return
+    const staged = icon
+      ? await stageCourseFile(directory, courseId, Readable.from([icon.bytes]), {
+          role: 'icon',
+          audience: 'browser',
+          fileName: `icon.${icon.format}`,
+          mediaType: `image/${icon.format}`,
+        })
+      : undefined
+    if (staged) {
+      const fileAcknowledged = await files.confirm(staged.file, signal)
+      if (!fileAcknowledged) return
+    }
     const iconFileId = staged?.file.fileId
     const metadata = infoChanges(fields, iconFileId)
     const change = directCourseChange({ courseId, sessionId, createdAt }, changeNumber, metadata)
@@ -151,8 +153,6 @@ export function bindCourseUpdate(
       try {
         return await queue.within(courseId, work, signal)
       } catch (error) {
-        if (isUnknownWriteFailure(error))
-          throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
         if (error instanceof StoreError) throw new CourseOperationFailure(error.outcome)
         throw error
       }

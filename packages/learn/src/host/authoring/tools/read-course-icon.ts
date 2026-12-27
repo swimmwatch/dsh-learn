@@ -1,10 +1,7 @@
 import type { CourseIcon, CourseIconFailure } from '../service/update-course.ts'
+import { courseIconFormat } from './course-icon-format.ts'
 
 const MAX_ICON_BYTES = 1024 * 1024
-const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-const JPEG = Uint8Array.of(0xff, 0xd8, 0xff)
-const RIFF = Uint8Array.of(0x52, 0x49, 0x46, 0x46)
-const WEBP = Uint8Array.of(0x57, 0x45, 0x42, 0x50)
 
 type AgentWithSession = { session: unknown }
 type TargetIdentity = { targetKey: string }
@@ -43,15 +40,6 @@ const invalid = (reason: 'too-large' | 'format'): CourseIconFailure => ({
     { path: 'request.iconPath', reason, limit: reason === 'too-large' ? MAX_ICON_BYTES : null },
   ],
 })
-
-const startsWith = (bytes: Uint8Array, magic: Uint8Array, offset = 0) =>
-  magic.every((byte, index) => bytes[offset + index] === byte)
-
-function imageFormat(bytes: Uint8Array): CourseIcon['format'] | undefined {
-  if (startsWith(bytes, PNG)) return 'png'
-  if (startsWith(bytes, JPEG)) return 'jpeg'
-  if (startsWith(bytes, RIFF) && startsWith(bytes, WEBP, 8)) return 'webp'
-}
 
 const nativeRefusals = new Map<string, MaterialFailure['reason']>([
   ['FS_NOT_FOUND', 'not-found'],
@@ -119,7 +107,7 @@ function inspectMetadata(address: string, before: NativeInfo | undefined) {
 
 function classifyImage(bytes: Uint8Array) {
   if (bytes.byteLength > MAX_ICON_BYTES) return invalid('too-large')
-  const format = imageFormat(bytes)
+  const format = courseIconFormat(bytes)
   return format ? { bytes, format } : invalid('format')
 }
 

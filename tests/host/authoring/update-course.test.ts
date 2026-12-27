@@ -139,6 +139,23 @@ test('invalid active language and unreadable draft icon leave every field untouc
   expect(draftCase.prepare).not.toHaveBeenCalled()
 })
 
+test('a format refusal stops the entire mixed draft update before staging or writes', async () => {
+  const { run, loadIcon, repository, save, prepare } = fixture()
+  loadIcon.mockResolvedValueOnce({
+    kind: 'invalid-input',
+    issues: [{ path: 'request.iconPath', reason: 'format', limit: null }],
+  })
+  await expect(
+    run({ title: 'After', detail: 'New detail', iconPath: 'icon.png' }),
+  ).resolves.toEqual({
+    kind: 'invalid-input',
+    issues: [{ path: 'request.iconPath', reason: 'format', limit: null }],
+  })
+  expect(repository.admit).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+})
+
 test('clear saves only the named draft overrides and repeated clears do not write', async () => {
   const { run, steps, repository, save, sharedDetail } = fixture()
   await expect(run({ detail: null })).resolves.toMatchObject({

@@ -68,6 +68,8 @@ export interface CourseMetadataWrites {
  */
 export async function publishCourseMetadata(writes: CourseMetadataWrites, signal: AbortSignal) {
   const cancelled = () => signal.aborted
-  if (cancelled() || !(await writes.writeChange()) || cancelled()) return false
+  if (cancelled()) return false
+  const changeAcknowledged = await writes.writeChange()
+  if (!changeAcknowledged || cancelled()) return false
   return writes.writeCourse()
 }
