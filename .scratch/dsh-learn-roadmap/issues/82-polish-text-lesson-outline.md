@@ -1,6 +1,6 @@
 # 82: Restore the text lesson and outline composition
 
-**Stage:** Stage 2: course creation by the agent
+**Stage:** Milestone 2: reading panel corrections
 
 **Blocked by:** 79
 

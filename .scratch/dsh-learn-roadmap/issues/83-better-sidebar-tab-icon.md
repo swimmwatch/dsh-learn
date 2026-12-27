@@ -1,6 +1,6 @@
 # 83: Give DSH Learn a sidebar tab icon
 
-**Stage:** Stage 2: course creation by the agent
+**Stage:** Milestone 2: reading panel corrections
 
 **Blocked by:** 64, 71
 

@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 2: acceptance by the owner
 
-**Blocked by:** 11, 12, 14, 15, 21, 46, 47, 48, 79, 80, 81, 82, 83
+**Blocked by:** 11, 12, 14, 15, 21, 46, 47, 48, 79, 80, 81, 82, 83, 84, 85, 86
 
 **Issue:** #101
 
@@ -29,7 +29,7 @@ The owner studies with progress and exercises, and brings an own course from the
 ## Scope
 
 - The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. Only the [refactoring](72-refactor-milestone-2.md) of this milestone runs beside this Task, and this Task closes after it.
-- The script begins by showing the [confirmed milestone 1 corrections](64-accept-reading.md#owner-answers), with the same Russian fixture and the owner-approved pager position and tab glyph. Then it shows the new milestone 2 capability.
+- The script begins by showing the [confirmed milestone 1 corrections and additions](64-accept-reading.md#owner-answers), with the same Russian fixture, the owner-approved pager position and tab glyph, the actual native motion and a short comparison of base and Claude Style. Task 86 supplies the full theme acceptance evidence; the owner need not repeat its matrix. Then the script shows the new milestone 2 capability.
 - **Not visible yet:** There is no plan and no module yet. The draft stands only in the chat, not in the library.
 - **For the next milestone the owner is asked for:** A PDF and a scan that belong to the topic.
 
@@ -39,8 +39,8 @@ The script. Dot adapts it to what was really merged, keeps at most ten steps and
 
 | Step | The owner does | He should see | Tasks |
 | --- | --- | --- | --- |
-| 1 | Open DSH Learn from the sidebar, turn a page and search by typing; also try «Искать» or Enter | The approved glyph is the same in the launcher and on the tab; pages stay above the Russian list, matches appear without a jump or lost focus | [79](79-stabilize-panel-loading.md), [80](80-polish-course-library.md), [83](83-better-sidebar-tab-icon.md) |
-| 2 | Open «О курсе», the program and a text lesson; toggle the outline, press «Следующий шаг» and go back | Summary, program and lesson are distinct and readable; shared parts stay in place, the step keeps its visible states and Next does not mark progress | [79](79-stabilize-panel-loading.md), [81](81-polish-about-program.md), [82](82-polish-text-lesson-outline.md) |
+| 1 | Open DSH Learn from the sidebar, turn a page and search by typing; also try «Искать» or Enter and change the library view | The approved glyph is the same in the launcher and on the tab; pages stay above the Russian list, matches appear without losing focus, and fitting native control motion does not move the list | [79](79-stabilize-panel-loading.md), [80](80-polish-course-library.md), [83](83-better-sidebar-tab-icon.md), [84](84-native-panel-motion.md) |
+| 2 | Open «О курсе», the program and a text lesson; toggle the outline, press «Следующий шаг» and go back. Look at the same lesson in base and Claude Style | Summary, program and lesson stay readable; the transition does not move shared parts, Next does not mark progress, and the active lesson and outline remain distinct in both themes | [79](79-stabilize-panel-loading.md), [81](81-polish-about-program.md), [82](82-polish-text-lesson-outline.md), [85](85-panel-transitions.md), [86](86-panel-theme-acceptance.md) |
 | 3 | Mark a text step as studied | Step, lesson, module and course show the progress; the points stay | [11](11-mark-studied-progress.md) |
 | 4 | Answer an exercise with one option and one with several, once wrong and once right | The result follows the rules at once, and the choice is still there | [21](21-choice-exercises.md) |
 | 5 | Leave an answer unsent, ask Dot to restart the stand, press «Продолжить» | The same step with the unfinished answer | [12](12-continue-where-left.md) |
