@@ -6,7 +6,7 @@
 
 **Group:** 1
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -31,10 +31,10 @@ Header, known summary and return only, using the [capture root](../../dsh-learn-
 
 ## Acceptance criteria
 
-- [ ] An active course row and recent card each open About for their actual course ID from both the title and «О курсе». Show the real title, optional short description and available icon or common icon, plus known counts and threshold from the row. Do not claim a missing description from this data alone.
-- [ ] «К курсам» restores the previous view, query and page and returns keyboard focus to the still-present source action in its own copy. A second window can choose a different course.
-- [ ] A chat/workspace switch does not choose a different course; reading and returning perform no course, chat or last-place write. No draft or unreadable-list item gets a fake entry.
-- [ ] After 06's entry is present, the title no longer points to a temporary program route from 07. Keep the known program destination separate, and do not render a control without an actual target.
+- [x] An active course row and recent card each open About for their actual course ID from both the title and «О курсе». Show the real title, optional short description and available icon or common icon, plus known counts and threshold from the row. Do not claim a missing description from this data alone.
+- [x] «К курсам» restores the previous view, query and page and returns keyboard focus to the still-present source action in its own copy. A second window can choose a different course.
+- [x] A chat/workspace switch does not choose a different course; reading and returning perform no course, chat or last-place write. No draft or unreadable-list item gets a fake entry.
+- [x] After 06's entry is present, the title no longer points to a temporary program route from 07. Keep the known program destination separate, and do not render a control without an actual target.
 
 ## Comments
 
@@ -70,3 +70,7 @@ The initial `check-initial` exited 1 on JSDoc and void-expression lint errors. `
 | Layout and ownership standards for this slice | `about-page.tsx` and `about-content.tsx` use named component styles with semantic surface/text roles; existing window/copy rows updated in `docs/ARCHITECTURE.md` | Kept the stacked summary, typography and 16 px inset from the named ready boards. No wide-layout or browser/theme verification claimed. |
 
 Correction logs: `.local/task-runs/dsh-learn-roadmap-06/01/correction/`. `red-removal` exposed both stale reopening and removed-control focus; `red-icon-assertion` exposed the unmounted shared stylesheet. `green-final` passed 83/83 library Client tests. `check` initially exited 1 on complexity and an unnecessary optional chain in the correction; after fixing both, `check-after-lint` exited 0 (1,396 passed, three skipped; 2,544/2,544 branches; 47/47 offline tests). `package` and `diff-final` exited 0. Prior logs are untouched.
+
+- 2026-12-27 UTC — Group 1 resolved. Review compared `11e0a26f24fcb36c4f72cfffcac94dac71876ce5` with `90336b1d7441489f2420d0d518797c8181627044`. On the single targeted recheck of `567ba8af4353e418d5077ce500af6b10c2f1a1e5`, Standards closed both majors, two of three minors, and the naming smell; Spec closed its major and minor. No critical or major finding remains. The remaining Standards minor is the numeric typography and spacing in the named About styles rather than a reused heading role. It preserves the captured hierarchy and does not change semantics; revisit when 05 completes responsive styling, without introducing a second style system.
+- The unchanged baseline and the exact implementation rerun both passed `pnpm run check`; the intermittent Runner branch miss from the earlier attempt did not recur, and no Runner code or coverage gate was changed. Exact corrected code passed `pnpm run check`, `pnpm run check:package`, message lint and whitespace checks. Baseline, initial implementation and correction logs are retained separately in `.local/task-runs/dsh-learn-roadmap-06/01/` (`baseline/`, `ticket-branch/`, `correction/`). No mount, Host entry or dependency change; no stand or browser run.
+- Handoff to 02: `LibraryWindow` owns the current About entry and preserved library selection; the originating tab copy owns return focus. Feed the confirmed `getCourse` result separately into the existing header/summary, retaining the initiating entry identity for focus and the matching list item only as fallback. No new query, store, window or placeholder program/Continue action belongs to 01. Stop at Group 1.
