@@ -1,6 +1,6 @@
 # 44: Diagnose refusal to stop the freshly started disposable stand
 
-**Status:** needs-triage
+**Status:** needs-info
 
 **Blocked by:** [11](11-prove-disposable-stop-ownership.md), [20](20-sanitize-stand-operator-errors.md), [39](39-name-stand-test-collaborators.md)
 
@@ -20,3 +20,5 @@
 ## Comments
 
 - 2026-12-27 — Initial product-check attempt blocked; no fix, retry, direct signal, state deletion or reset after refusal. The stand and its disposable key file remained present at the last observation; the key value was not read. See the [product-check record](../checklist.md#initial-product-check-attempt).
+- 2026-12-27 — Bounded read-only diagnosis at `54ad413a75d02d0094bb758aba5b258ae59f2f84`: the retained command reported the refusal about 0.65 seconds after capture began. Current canonical path/ownership metadata, exact record, launch arguments and both own launcher environment markers match. The unique listener is a direct child in the same detached group/session; the two visible own process entries had no unreadable or out-of-group descendants. The app still answered 401 after the initial refusal. These checks do not establish which historical predicate failed or whether the client attempted the private request; they are not a replay of the stop. No demonstrated code defect or environment-permission cause, no exact correction write set, and no implementation or reviewer round was justified.
+- 2026-12-27 — Waiting for a phase-specific sanitized receipt or approval of a bounded read-only diagnostic that separates process inventory, pre-delivery identity and request-attempt status without connecting to the launcher. Ordinary live stop/reset still require separate approval. Prepared a temporary eight-course fixture plan and three typed data entries only; the existing fixture has no external opt-in input for these extra publications, and the historical model tests remain fixed to another port. No stand data was changed or tested.
