@@ -106,6 +106,11 @@ export const lessonStyles = `
   white-space: normal;
   border-radius: 0;
 }
+.dsh-learn-outline .dsh-learn-outline-lesson[aria-current] {
+  /* The host accent is not always suitable for small text on the selected row. */
+  color: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-label-primary);
+}
 .dsh-learn-outline-lesson[aria-current]::after {
   content: '';
   position: absolute;
