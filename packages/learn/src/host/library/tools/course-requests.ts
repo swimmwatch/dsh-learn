@@ -30,7 +30,9 @@ const id = z.string().superRefine((value, ctx) => {
   const parsed = recordId.safeParse(value)
   if (parsed.success) return
   // Keep a format issue for each failed check, even when both refer to the same field.
-  parsed.error.issues.forEach(() => ctx.addIssue({ code: 'invalid_format', format: 'uuid' }))
+  parsed.error.issues.forEach(() => {
+    ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
+  })
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
