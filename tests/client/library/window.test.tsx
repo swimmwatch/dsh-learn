@@ -777,11 +777,21 @@ test('a stale list rejection allows a new read whose current rejection remains f
   expect(requests.map(({ request }) => request)).toEqual(requestTrace)
 
   const nextIntents = [
-    () => library.setView('completed'),
-    () => library.onChange({ kind: 'failed' }),
-    () => library.onChange({ kind: 'invalidated' }),
-    () => opened(),
-    () => library.retry(),
+    () => {
+      library.setView('completed')
+    },
+    () => {
+      library.onChange({ kind: 'failed' })
+    },
+    () => {
+      library.onChange({ kind: 'invalidated' })
+    },
+    () => {
+      opened()
+    },
+    () => {
+      library.retry()
+    },
   ]
   for (const applyIntent of nextIntents) {
     applyIntent()
