@@ -59,12 +59,8 @@ export function bindAgentCourseReader(ports: Parameters<typeof readAgentCourse>[
  * @param storage The current opening and the Host-composed course inventory and log sink.
  * @returns The internal reading workflow for this opening.
  */
-export function createReading({
-  store,
-  generation,
-  logger,
-  bindCourseInventory,
-}: ReadingOpening): LastPlaceService {
+export function createReading(storage: ReadingOpening): LastPlaceService {
+  const { store, generation, logger, bindCourseInventory } = storage
   const { writer, report, requiredVersion } = createReadingWriter(
     store,
     generation,

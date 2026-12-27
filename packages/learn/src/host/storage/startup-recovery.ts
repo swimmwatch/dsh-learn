@@ -16,9 +16,9 @@ export type CaptureLeftovers = (
 export type StartupRecoverySteps = {
   resumeDeletions?: StartupAction
   recoverNumberedPublications?: NumberedPublicationRecovery
-  finishTechnicalWrites?: StartupAction
-  stopInterruptedOperations?: StartupAction
-  captureUnresolvedSubmissions?: StartupAction
+  finishTechnicalWrites?: StartupAction // Only after their deciding records are confirmed.
+  stopInterruptedOperations?: StartupAction // Clear the interrupted queues as well.
+  captureUnresolvedSubmissions?: StartupAction // Capture submissions, not their background checks.
   captureLeftovers?: CaptureLeftovers
 }
 

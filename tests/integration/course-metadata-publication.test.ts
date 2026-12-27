@@ -204,7 +204,8 @@ test('shares the fresh draft and numbered-recovery fences and reports newer cont
         )
         expect(store.table('courses').get(otherId)).toBeUndefined()
         expect(changes).toEqual([])
-        if (row.owner === otherId) expect([...bound.steps[2].courses()]).toContain(otherId)
+        if (row.owner === otherId)
+          expect([...bound.steps.recoverNumberedPublications.courses()]).toContain(otherId)
         else await expect(check(() => false)(request)).resolves.toEqual({ kind: 'unavailable' })
         await rows.delete(key)
       }
