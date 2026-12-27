@@ -8,6 +8,7 @@ import {
   loadProgram,
   type ProgramNotice,
   type ProgramRoute,
+  retainedStep,
   settleStep,
   StepRead,
   type StepReadState,
@@ -508,7 +509,7 @@ export class LibraryWindow {
       return
     }
     this.#stepDirty = false
-    const previous = step?.kind === 'ready' ? step : step?.previous
+    const previous = retainedStep(step)
     if (previous && previous.address.stepId === step?.address.stepId) {
       this.#previousStepTarget = priorTarget
     }

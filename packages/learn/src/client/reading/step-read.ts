@@ -61,6 +61,10 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   }
 }
 
+export function retainedStep(state: StepReadState | null): ReadyStep | undefined {
+  return state?.kind === 'ready' ? state : state?.previous
+}
+
 /**
  * @param shown - State at dispatch, including any readable edition to preserve on removal.
  * @param result - The current request's reply for the addressed step.
@@ -74,7 +78,7 @@ export function settleStep(
   if (result.kind === 'ready') {
     return shown.kind === 'ready' ? reconcileStep(shown, result.view) : { address, ...result }
   }
-  const previous = shown.kind === 'ready' ? shown : shown.previous
+  const previous = retainedStep(shown)
   if (previous && result.reason === 'removed') {
     return previous.address.stepId === address.stepId
       ? { ...previous, address, notice: 'removed' }
