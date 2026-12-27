@@ -118,24 +118,26 @@ function parseSampleState(state: unknown): ReturnType<StandCommand['find']> {
   }
 }
 
+interface SampleProcessOwnership {
+  pid: number
+  runner: string
+  root: string
+  sampleRun: string
+}
+
 /**
- * @param pid Recorded runner process.
- * @param runner The runner script in this checkout.
- * @param root The exact disposable stand root.
- * @param run Launch-specific ID binding the state to the endpoint.
+ * @param ownership The recorded PID, exact checkout runner and disposable root, and launch ID.
  * @param commandLine Read the owned runner's argument list without inspecting its environment.
  * @returns Whether the live runner matches this checkout and this sample launch.
  */
 export function ownsSampleProcess(
-  pid: number,
-  runner: string,
-  root: string,
-  run: string,
+  ownership: SampleProcessOwnership,
   commandLine = ownedCommandLine,
 ): boolean {
+  const { pid, runner, root, sampleRun } = ownership
   const args = commandLine(pid)?.split('\0')
   if (args === undefined) return false
-  const expected = [runner, root, ...sampleRunArguments(run), '--']
+  const expected = [runner, root, ...sampleRunArguments(sampleRun), '--']
   return expected.every((value, index) => args[index + 1] === value)
 }
 

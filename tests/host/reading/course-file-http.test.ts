@@ -295,19 +295,6 @@ test.each([
   expect(response.headers.get('Content-Security-Policy')).toBe(protection)
 })
 
-test('withholds unclassified step media rather than relying on its declared image type', async () => {
-  const { send, open } = fixture(png, {
-    role: 'step-media',
-    mediaType: 'image/png',
-    use: undefined,
-  })
-  const response = await send({ method: 'HEAD' })
-  expect(response.status).toBe(notFound)
-  expect(response.headers.get('Content-Security-Policy')).toBe(protection)
-  expect(response.body).toBeNull()
-  expect(open).not.toHaveBeenCalled()
-})
-
 test('serves an owned structured image through the ordinary step-media role', async () => {
   const use = { kind: 'structured-image', courseId, fileId } as const
   const { send } = fixture(png, { role: 'step-media', mediaType: 'application/octet-stream', use })
@@ -1184,9 +1171,22 @@ const deniedCandidates = [
 ] as const
 
 // A failure here changes file selection in reading/service/course-file.ts.
-test.each(deniedCandidates.map((candidate, index) => ({ candidate, index })))(
-  'masks missing, foreign and excluded file facts alike ($index)',
-  async ({ candidate }) => {
+test.each([
+  ...deniedCandidates.map((candidate, index) => ({ candidate, index, method: 'GET' as const })),
+  {
+    candidate: {
+      ...facts,
+      byteSize: png.length,
+      role: 'step-media',
+      mediaType: 'image/png',
+      use: undefined,
+    },
+    index: deniedCandidates.length,
+    method: 'HEAD',
+  },
+] as const)(
+  'masks missing, foreign and excluded file facts alike ($method $index)',
+  async ({ candidate, method }) => {
     const open = vi.fn<() => never>()
     const diagnostic = vi.fn<() => boolean>()
     const handle = createCourseFileHandler(() =>
@@ -1199,16 +1199,24 @@ test.each(deniedCandidates.map((candidate, index) => ({ candidate, index })))(
         }),
       }),
     )
-    const request = new Request(base, { headers: { 'If-None-Match': `"${fileId}"` } })
+    const request = new Request(
+      base,
+      method === 'HEAD' ? { method } : { method, headers: { 'If-None-Match': `"${fileId}"` } },
+    )
     const response = await handle(request, owner)
     expect(response.status).toBe(notFound)
-    await expect(response.json()).resolves.toStrictEqual({
-      error: {
-        code: 'dsh-learn/entity-not-found',
-        message: 'Файл не найден.',
-        details: { entity: 'file', id: fileId },
-      },
-    })
+    if (method === 'HEAD') {
+      expect(response.headers.get('Content-Security-Policy')).toBe(protection)
+      expect(response.body).toBeNull()
+    } else {
+      await expect(response.json()).resolves.toStrictEqual({
+        error: {
+          code: 'dsh-learn/entity-not-found',
+          message: 'Файл не найден.',
+          details: { entity: 'file', id: fileId },
+        },
+      })
+    }
     expect(diagnostic).not.toHaveBeenCalled()
     expect(open).not.toHaveBeenCalled()
   },

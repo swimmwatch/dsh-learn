@@ -4,7 +4,7 @@
 
 **Blocked by:** [20](20-sanitize-stand-operator-errors.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** TO-7.
 
@@ -35,3 +35,5 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 ## Comments
 
 - 2026-12-27 — Dot verified the existing `ownsSampleProcess` call at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, line 231, and approved passing the same four ownership facts in the named input. Keep independent assertions and the existing scenario; no compatibility shim or live e2e run.
+
+- 2026-12-27 — Individual implementation verified and integrated at `d0cf9ba69e3458ecce780cac452ce13eff300639` (checked ticket `4c0e381bbadb3bdd860ce5257c249cb37c271087` against exact Task parent `ae6da66ef23f04a1ca3afac1e171f2b9fd536924`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2243 passed + 3 existing skips; 121 offline. Named same PID/runner/root/run inputs; exact selected run, mismatch/no delivery, single publication and no replay confirmed. Focused 76 passed including 38 protected TO-1 and 28 diagnostic tests. Only the approved e2e assertion call was adapted mechanically; no live e2e or changed scenario. Combined independent review is pending. No stand.

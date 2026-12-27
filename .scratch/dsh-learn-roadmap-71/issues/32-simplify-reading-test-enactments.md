@@ -4,7 +4,7 @@
 
 **Blocked by:** [08](08-diagnose-file-staging-capability.md), [16](16-name-learn-validation-identity.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates RF-2–5. Original Survey findings remain assigned as in the map.
 
@@ -32,3 +32,7 @@
 - [ ] Remove only unused database/staging setup from sibling-leftover containment; keep real temporary path proof, induced lookup failure, exact successful sibling identity and untouched failed sibling bytes. Retain the native referenced-file case.
 - [ ] Move chat-text privacy and all twelve strict invalid version/result rows to keyed owned parser assertions before shortening native setup. Keep independent valid null/gap and representative typed damaged version/result, no-content empty output, erasure and verified-file behavior.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `63f98c0da2adc79b40ff932306748e102f3dd2dc` (checked ticket `8cacc06dd038737631446a8a7f0bb4a3974b61d7` against exact Task parent `28a44dfc17d4996f70dd3a29f5035bdc59336782`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2259 passed + 3 existing skips; 118 offline. RF-2–5: focused 130 to 144; HEAD/CSP/no effects, eight distinct GET refusals and native authorized GET/HEAD retained. Exact sibling and untouched bytes stay at the real temporary seam. Twelve strict rows and chat privacy moved to the owning parser, with representative typed damaged/empty and valid native reads retained. Combined independent review is pending. No stand.
