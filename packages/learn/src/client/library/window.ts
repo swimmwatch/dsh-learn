@@ -19,7 +19,7 @@ interface Selection {
   readonly view: LibraryView
   readonly search: string
   readonly offset: number
-  readonly courseId: string | null
+  readonly about: CourseListPage['items'][number] | null
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
@@ -86,7 +86,7 @@ export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
   readonly #visibleCopies = new Set<object>()
   #snapshot: Snapshot = {
-    selection: { view: learningView, search: '', offset: 0, courseId: null },
+    selection: { view: learningView, search: '', offset: 0, about: null },
     result: { kind: 'loading' },
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
@@ -151,9 +151,9 @@ export class LibraryWindow {
     this.#select({ offset }, 'page')
   }
 
-  /** @param courseId - Selected course, independently of the active conversation. */
-  setCourse(courseId: string | null): void {
-    this.#publish({ selection: { ...this.#snapshot.selection, courseId } })
+  /** @param about - Open About using the selected list item, or return to the library. */
+  setAbout(about: Selection['about']): void {
+    this.#publish({ selection: { ...this.#snapshot.selection, about } })
   }
 
   retry(): void {
@@ -270,9 +270,10 @@ export class LibraryWindow {
   #forgetRemovedCourse(courseId: string): void {
     const { selection, recentItems } = this.#snapshot
     const remaining = recentItems?.filter((item) => item.courseId !== courseId)
-    if (selection.courseId !== courseId && remaining?.length === recentItems?.length) return
+    const closed = selection.about?.courseId === courseId
+    if (!closed && remaining?.length === recentItems?.length) return
     this.#publish({
-      selection: selection.courseId === courseId ? { ...selection, courseId: null } : selection,
+      selection: closed ? { ...selection, about: null } : selection,
       recentItems: remaining,
     })
   }

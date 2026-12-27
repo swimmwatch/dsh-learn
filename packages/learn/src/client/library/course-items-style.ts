@@ -58,9 +58,23 @@ export const courseItemStyles = `
 }
 .dsh-learn-course-title {
   margin: 0;
+  min-inline-size: 0;
   font-size: 16px;
   line-height: 1.4;
   font-weight: 600;
+}
+.dsh-learn-course-title > .dsh-learn-course-title-action {
+  height: auto;
+  min-height: 28px;
+  max-inline-size: 100%;
+  padding-inline: 0;
+  font: inherit;
+  color: var(--dsw-alias-link);
+  white-space: normal;
+  text-align: start;
+}
+.dsh-learn-course-about-action {
+  justify-self: start;
 }
 .dsh-learn-course-card .dsh-learn-course-title,
 .dsh-learn-course-list-heading {

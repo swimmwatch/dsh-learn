@@ -3,6 +3,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
+import { normalPage } from '../mounted-panel.ts'
+
+const chosen = normalPage.items[0]
+if (!chosen) throw new Error('Missing course fixture')
 
 const empty: CourseListPage = {
   items: [],
@@ -132,7 +136,7 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   library.setView('completed')
   library.setSearch('algebra')
   library.setOffset(10)
-  library.setCourse('chosen')
+  library.setAbout(chosen)
   opened()
   closeFirst()
   closeSecond()
@@ -144,7 +148,7 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   reply(0, page)
   await vi.waitFor(() => {
     expect(library.getSnapshot()).toMatchObject({
-      selection: { view: 'completed', search: 'algebra', offset: 5, courseId: 'chosen' },
+      selection: { view: 'completed', search: 'algebra', offset: 5, about: chosen },
       result: { kind: 'ready', page },
     })
   })
@@ -261,11 +265,11 @@ test('one visible copy reads; hiding everything retains the subscription and col
   library.onChange({ kind: 'invalidated' })
   expect(requests).toHaveLength(2)
   setPageHidden(true)
-  library.setCourse('chosen')
+  library.setAbout(chosen)
   library.onChange({ kind: 'invalidated', removed: 'other' })
-  expect(library.getSnapshot().selection.courseId).toBe('chosen')
-  library.onChange({ kind: 'invalidated', removed: 'chosen' })
-  expect(library.getSnapshot().selection.courseId).toBeNull()
+  expect(library.getSnapshot().selection.about).toBe(chosen)
+  library.onChange({ kind: 'invalidated', removed: chosen.courseId })
+  expect(library.getSnapshot().selection.about).toBeNull()
   reply(1, { ...empty, total: 8 })
   closeSecond()
   await Promise.resolve()

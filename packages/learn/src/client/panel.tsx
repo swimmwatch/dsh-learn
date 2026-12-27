@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
+import { AboutPage } from './library/about-page.tsx'
 import { CourseItems } from './library/course-items.tsx'
 import { LibraryListState } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
@@ -41,7 +42,24 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       libraryEmpty,
       recentItems,
     } = useCourseList(library, visible)
-    const { view, search } = selection
+    const { view, search, about } = selection
+    const source = useRef<{
+      button: HTMLButtonElement
+      about: NonNullable<typeof about>
+      focusOnOpen: boolean
+    }>(null)
+    const back = useRef<HTMLButtonElement>(null)
+    useEffect(() => {
+      const entry = source.current
+      if (!entry) return
+      if (about === entry.about) {
+        if (visible && entry.focusOnOpen) back.current?.focus()
+        entry.focusOnOpen = false
+        return
+      }
+      source.current = null
+      if (about === null && visible && entry.button.isConnected) entry.button.focus()
+    }, [about, visible])
     return (
       <section
         className="dsh-learn-library"
@@ -51,7 +69,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
-        <div className="dsh-learn-layout">
+        <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>
           <LibraryNavigation
             t={t}
             view={view}
@@ -90,6 +108,10 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                       t={t}
                       items={result.page.items}
                       unreadable={result.page.unreadable}
+                      onOpenAbout={(item, button) => {
+                        source.current = { button, about: item, focusOnOpen: true }
+                        library.setAbout(item)
+                      }}
                       {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                     />
                     <LibraryPager
@@ -105,6 +127,16 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             </div>
           </div>
         </div>
+        {about && (
+          <AboutPage
+            item={about}
+            t={t}
+            back={back}
+            onBack={() => {
+              library.setAbout(null)
+            }}
+          />
+        )}
       </section>
     )
   }
