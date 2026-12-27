@@ -4,7 +4,7 @@
 
 **Blocked by:** [21](21-adopt-tool-validation-identity.md), [22](22-own-stream-cursor-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-8.
 
@@ -31,3 +31,7 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Extend existing tooling with a focused production-owner guard for the already migrated Learn invalid-input identity. Allow its owning declaration and independent expected literals in tests; do not modify native Gateway validation codes or add a new lint tool.
 - [ ] A first-party synthetic duplicate production literal fails; legitimate owner, named use and independent assertion literal pass. Record regression as the item 41 guard, not a demand to remove unrelated repeats.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `f45f245410e4d81ab7699d246b124d056c2fb816` (checked ticket `0c37a4faa2a619659672dbb98d5b5e277c13f003` against exact Task parent `e151ae2c7829ed65e952e579549374e25abe933d`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2246 passed + 3 existing skips; 118 offline. The owned lint counterexample failed before the rule and passed after. Production copies outside the one declaration are rejected, including a Client type copy; the shared import, native Gateway code and independent test literal remain legal. Existing lint boundaries stay unchanged. Combined independent review is pending. No stand.
