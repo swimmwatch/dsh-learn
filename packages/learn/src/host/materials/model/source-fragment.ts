@@ -1,8 +1,7 @@
 import type { sourceRef } from '../../authoring/index.ts'
+import type { SourceLocator, SourceRef } from '../../types.ts'
 
 export type SourceReference = ReturnType<typeof sourceRef.parse>
-
-type Locator = SourceReference['locator']
 
 export type SourceFragment = Pick<SourceReference, 'locator' | 'fragmentKind'> & { text: string }
 
@@ -16,7 +15,7 @@ export const isErasedResult = (
  * @param b The place to compare against it.
  * @returns Whether the locator fields refer to the same place.
  */
-export function samePlace(a: Locator, b: Locator): boolean {
+export function samePlace(a: SourceLocator, b: SourceLocator): boolean {
   return a.kind === b.kind && a.label === b.label && a.start === b.start && a.end === b.end
 }
 
@@ -38,7 +37,7 @@ export function exactExcerpt(ref: SourceReference, fragments: readonly SourceFra
  * @param b The source reference to prove.
  * @returns Whether every field matches the published candidate.
  */
-export function sameSource(a: SourceReference, b: SourceReference): boolean {
+export function sameSource(a: SourceRef, b: SourceRef): boolean {
   return (
     a.materialId === b.materialId &&
     a.materialVersion === b.materialVersion &&

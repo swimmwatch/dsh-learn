@@ -17,6 +17,7 @@ import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
 import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
+import { storageUnavailable } from '../../../packages/learn/src/host/storage/store-error.ts'
 import {
   STORE_READINESS,
   type StoreReadiness,
@@ -44,6 +45,7 @@ async function withAdapter(
   use: (rpc: DshLearnService) => void | Promise<void>,
   getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
+  reading: Ports['reading'] = { getStep: vi.fn(), getSource: vi.fn() },
 ) {
   const host = new Context()
   const mount = host.plugin(DshLearnService, {
@@ -51,6 +53,7 @@ async function withAdapter(
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses, getCourse },
     program: { getProgram },
+    reading,
     changes: { watch },
   })
   try {
@@ -77,6 +80,110 @@ test('the list adapter maps typed validation issues to a diagnostic error', asyn
 })
 
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
+
+const stepId = '51673b19-052a-4b6a-9c25-000000000005'
+const sourceRequest = {
+  courseId,
+  stepId,
+  ref: {
+    materialId: '51673b19-052a-4b6a-9c25-000000000003',
+    materialVersion: 1,
+    resultNumber: null,
+    locator: { kind: 'whole', label: 'Whole', start: null, end: null },
+    fragmentKind: 'verbatim',
+  },
+} as const
+
+const readRefusals = [
+  [
+    { kind: 'invalid-input', issues: [{ path: 'stepVersion', reason: 'required', limit: null }] },
+    'dsh-learn/invalid-input',
+    { issues: [{ path: 'stepVersion', reason: 'required', limit: null }] },
+  ],
+  [{ kind: 'course-not-found', courseId }, 'dsh-learn/course-not-found', { courseId }],
+  [
+    { kind: 'course-deleting', courseId, cleanupFailed: true },
+    'dsh-learn/course-deleting',
+    { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
+  ],
+  [{ kind: 'diagnostic-required', courseId }, 'dsh-learn/diagnostic-required', { courseId }],
+  [
+    { kind: 'module-not-prepared', courseId, moduleId: 'fixture-module' },
+    'dsh-learn/module-not-prepared',
+    { courseId, moduleId: 'fixture-module' },
+  ],
+  [
+    { kind: 'entity-not-found', entity: 'step-version', id: 'step/1' },
+    'dsh-learn/entity-not-found',
+    { entity: 'step-version', id: 'step/1' },
+  ],
+  [
+    { kind: 'content-unavailable', entity: 'step-version', id: 'step/1', reason: 'record-newer' },
+    'dsh-learn/content-unavailable',
+    { entity: 'step-version', id: 'step/1', reason: 'record-newer' },
+  ],
+  [
+    { kind: 'storage-unavailable', reason: 'not-open' },
+    'dsh-learn/storage-unavailable',
+    { reason: 'not-open' },
+  ],
+] satisfies [Awaited<ReturnType<Ports['reading']['getStep']>>, string, object][]
+
+// Failure changes the public reading error translation in host/rpc.ts.
+test.each(readRefusals)('maps step read refusal %o to %s', async (outcome, code, details) => {
+  const getStep = vi.fn<Ports['reading']['getStep']>().mockResolvedValue(outcome)
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      await expect(
+        rpc.getStep({ courseId, stepId, presentationRevision: 0 }),
+      ).rejects.toMatchObject({ code, details })
+    },
+    vi.fn(),
+    vi.fn(),
+    { getStep, getSource: vi.fn() },
+  )
+})
+
+test('rejects invalid source identity before dispatch and maps missing published proof', async () => {
+  const getSource = vi.fn<Ports['reading']['getSource']>().mockResolvedValue({
+    kind: 'entity-not-found',
+    entity: 'material',
+    id: sourceRequest.ref.materialId,
+  })
+  const source = {
+    title: 'Source notes',
+    ref: sourceRequest.ref,
+    olderVersion: false,
+    availability: 'unavailable',
+    files: [],
+    excerpt: null,
+    originalUrl: null,
+    readAt: '2026-01-02T03:04:05.000Z',
+    noCopyReason: 'Fixture erased',
+  } as const
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      await expect(rpc.getSource({ ...sourceRequest, stepId: 'invalid' })).rejects.toMatchObject({
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
+      })
+      expect(getSource).not.toHaveBeenCalled()
+      await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
+        code: 'dsh-learn/entity-not-found',
+        details: { entity: 'material', id: sourceRequest.ref.materialId },
+      })
+      getSource.mockResolvedValueOnce({ kind: 'source', source: { ...source, files: [] } })
+      await expect(rpc.getSource(sourceRequest)).resolves.toStrictEqual(source)
+    },
+    vi.fn(),
+    vi.fn(),
+    { getStep: vi.fn(), getSource },
+  )
+})
 
 // Failure changes rpc.ts: the resolved view is passed through untouched with the caller's signal.
 test('the addressed adapter returns the workflow view without repacking it', async () => {
@@ -505,12 +612,17 @@ test('the composed list sees late private readiness and does not read after an a
   }
 })
 
-// Failure changes host/index.ts: log table and problem, never a stored key.
-test('the composed list warning omits the malformed row key', async () => {
+async function withSimulatedOpening(
+  use: (
+    host: Context,
+    queue: CourseWriteQueue,
+    courses: Map<string, unknown>,
+    logger: ReturnType<Context['logger']>,
+  ) => Promise<void>,
+) {
   using activate = vi.spyOn(privateStore, 'activatePrivateStore').mockImplementation(() => {})
   const host = new Context()
   const logger = host.logger('dsh-learn')
-  using warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
   const mount = host.plugin(composition)
   const queue = new CourseWriteQueue()
   try {
@@ -554,7 +666,17 @@ test('the composed list warning omits the malformed row key', async () => {
     host.provide(STORE_OPEN, plan.service({ canChangeCourse: () => false }))
     readiness.gateActive = () => true
     readiness.opened()
+    await use(host, queue, courses, logger)
+  } finally {
+    await mount.dispose()
+    await queue.dispose()
+  }
+}
 
+// Failure changes host/index.ts: log table and problem, never a stored key.
+test('the composed list warning omits the malformed row key', async () => {
+  await withSimulatedOpening(async (host, _queue, courses, logger) => {
+    using warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     const malformedKey = 'private row marker'
     courses.set(malformedKey, {})
     const rpc = host.get('dshLearn') as DshLearnService
@@ -564,8 +686,30 @@ test('the composed list warning omits the malformed row key', async () => {
       problem: 'damaged',
     })
     expect(JSON.stringify(warn.mock.calls)).not.toContain(malformedKey)
-  } finally {
-    await mount.dispose()
+  })
+})
+
+// Failure changes the protection of a previously selected profile scope in host/index.ts.
+test('keeps typed reading refusals through an in-flight store error and a drained opening', async () => {
+  await withSimulatedOpening(async (host, queue) => {
+    const rpc = host.get('dshLearn') as DshLearnService
+    const request = { courseId, stepId }
+    using scope = vi
+      .spyOn(queue, 'within')
+      .mockRejectedValueOnce(storageUnavailable('read-failed', 'Fixture read failed'))
+    await expect(rpc.getStep(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'read-failed' },
+    })
+    scope.mockRestore()
     await queue.dispose()
-  }
+    await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'not-open' },
+    })
+    const { courseFiles } = host.get(STORE_OPEN) as {
+      courseFiles: { readCourse(courseId: string): unknown }
+    }
+    expect(() => courseFiles.readCourse(courseId)).toThrow('Course opening closed')
+  })
 })

@@ -34,6 +34,30 @@ const version = {
   noCopyReason: 'Копия не была сохранена.',
 }
 
+test.each(['readable', 'erased', 'unreadable'] as const)(
+  'projects a safe chip for %s pinned source evidence',
+  async (state) => {
+    const service = createSourceService({
+      findPublishedSource: unexpectedRead,
+      readMaterial: () => ({ kind: 'readable', value: material }),
+      readVersion: () =>
+        state === 'unreadable'
+          ? { kind: 'unreadable', reason: 'record-newer' }
+          : { kind: 'readable', value: { ...version, erased: state === 'erased' } },
+      readFragments: () => ({ kind: 'missing' }),
+      readCopyFile: unexpectedRead,
+    })
+    await expect(
+      service.projectSourceChip({ courseId, changeNumber: 20 }, ref),
+    ).resolves.toStrictEqual({
+      ref,
+      title: state === 'unreadable' ? 'Источник недоступен' : 'Field notes',
+      olderVersion: false,
+      available: state === 'readable',
+    })
+  },
+)
+
 test('opens the exact reference of a removed step without substituting a newer read', async () => {
   const service = createSourceService({
     findPublishedSource: (course, step, matches) =>

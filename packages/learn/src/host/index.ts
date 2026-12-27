@@ -1,4 +1,7 @@
+import assert from 'node:assert/strict'
+
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 
 import {
   type AuthoredCoursePort,
@@ -16,10 +19,22 @@ import {
   createLibraryService,
 } from './library/index.ts'
 import {
+  bindSourceSnapshot,
+  createSourceService,
+  inspectSourceInventory,
+} from './materials/index.ts'
+import {
+  bindCourseFileAccess,
   bindProgramSnapshot,
   bindReadingCourseRecords,
+  bindStepSnapshot,
+  COURSE_FILE_PREFIX,
+  createCourseFileHandler,
   createProgramService,
   createReading,
+  createStepService,
+  type createStoredText,
+  fileAccessFailure,
   readModuleComposition,
 } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
@@ -28,10 +43,23 @@ import { type BundleInventory, readSidebarAvailability } from './sidebar-availab
 import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
+import { storageUnavailable } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
+import { openCourseFile } from './storage/stream-course-file.ts'
+import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
+// The optional public rc.4 WebServer registration port; no runtime WebServer dependency.
+type WebServer = {
+  register(route: {
+    kind: 'prefix'
+    path: string
+    auth: 'required'
+    resource(request: Request, peer?: PeerScope): Promise<Response>
+  }): () => void
+}
 type ReadyStore = AuthoredCoursePort &
+  ReturnType<typeof bindPublishedReads> &
   ReturnType<typeof bindCourseSnapshots> & {
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
   }
@@ -39,6 +67,86 @@ export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
 const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
+
+function bindFileOpener(
+  directory: Parameters<Assemble>[3]['directory'],
+  queue: Parameters<Assemble>[3]['queue'],
+) {
+  return (file: Parameters<typeof openCourseFile>[2], signal: AbortSignal) => {
+    const active = AbortSignal.any([queue.signal, signal])
+    const open = async () => {
+      const body = await openCourseFile(directory, file.courseId, file, active)
+      if (active.aborted) {
+        await body.dispose()
+        active.throwIfAborted()
+      }
+      void queue.trackRead(body.closed)
+      return body
+    }
+    return queue.trackRead(open())
+  }
+}
+
+function bindPublishedReads(
+  store: Parameters<Assemble>[0],
+  report: Parameters<typeof bindStepSnapshot>[1],
+  readers: Parameters<typeof bindStepSnapshot>[2],
+  readText: ReturnType<typeof createStoredText>['read'],
+  { directory, queue }: Parameters<Assemble>[3],
+) {
+  const steps = bindStepSnapshot(store, report, readers, readText)
+  const materials = bindSourceSnapshot(store, report, directory)
+  const files = bindCourseFileAccess(
+    store,
+    report,
+    directory,
+    bindFileOpener(directory, queue),
+    (file) =>
+      file.role === 'step-media'
+        ? steps.readStructuredImageUse(file.courseId, file.fileId)
+        : materials.readMaterialFileUse(file),
+  )
+  const sources = createSourceService({
+    ...materials,
+    findPublishedSource: steps.findPublishedSource,
+    readCopyFile: (basis, fileId, signal) => files.readCopy(basis.courseId, fileId, signal),
+  })
+  const reading = createStepService<SourceChip, FileLink>({
+    read: steps.readStep,
+    projectFile: (courseId, fileId) => files.projectImage(courseId, fileId),
+    projectSource: (...args) => sources.projectSourceChip(...args),
+  })
+  async function within<T>(
+    courseId: string,
+    operation: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ) {
+    try {
+      const value = await queue.within(courseId, operation, signal)
+      signal?.throwIfAborted()
+      queue.signal.throwIfAborted()
+      assert(value !== undefined, 'Active course read did not return an outcome')
+      return value
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (queue.signal.aborted) return { kind: 'storage-unavailable', reason: 'not-open' } as const
+      return fileAccessFailure(error)
+    }
+  }
+  return {
+    courseFiles: {
+      kind: 'ready' as const,
+      readCourse(courseId: string) {
+        if (queue.signal.aborted) throw storageUnavailable('not-open', 'Course opening closed')
+        return files.readCourse(courseId)
+      },
+    },
+    getStep: (request: GetStepRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => reading.getStep(request, active), signal),
+    getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => sources.getSource(request, active), signal),
+  }
+}
 
 const assembleStore =
   (ctx: Context, changes: LibraryChanges): Assemble =>
@@ -49,6 +157,7 @@ const assembleStore =
       bindPlanVersions(store, diagnose),
       ...bindReadingCourseRecords(store, diagnose),
       bindCourseChanges(store, diagnose),
+      ...inspectSourceInventory(store, diagnose).readers,
     ]
     const authored = bindAuthoredPublication(store, generation, directory)
     return {
@@ -62,7 +171,14 @@ const assembleStore =
         const courses = bindCourseSnapshots(store, report, readers)
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers)
         const available = () => !queue.signal.aborted
-        const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
+        const { admission, commit, readAuthoredCourse, readStoredText } = authored.ready(
+          eligibility,
+          available,
+        )
+        const published = bindPublishedReads(store, report, readers, readStoredText, {
+          directory,
+          queue,
+        })
         const publish = publishCourseContent(
           admission,
           queue,
@@ -80,6 +196,7 @@ const assembleStore =
           // Keep the lock through complete-text reads, including during shutdown.
           readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
           ...courses,
+          ...published,
           readProgramSnapshot,
         } satisfies ReadyStore)
       },
@@ -109,10 +226,38 @@ export async function apply(ctx: Context): Promise<void> {
   const program = createProgramService((courseId, signal) =>
     readReady(signal, (store) => store.readProgramSnapshot(courseId)),
   )
+  const courseFile = createCourseFileHandler(
+    (signal) => readReady(signal, (store) => Promise.resolve(store.courseFiles)),
+    fileAccessFailure,
+  )
+  ctx.inject(['webServer'], (scope) => {
+    const web = scope.get('webServer') as WebServer
+    const lifetime = new AbortController()
+    const unregister = web.register({
+      kind: 'prefix',
+      path: COURSE_FILE_PREFIX,
+      auth: 'required',
+      resource(request, peer) {
+        const signals = peer
+          ? [request.signal, lifetime.signal, peer.signal]
+          : [request.signal, lifetime.signal]
+        return courseFile(new Request(request, { signal: AbortSignal.any(signals) }), peer)
+      },
+    })
+    return () => {
+      unregister()
+      lifetime.abort()
+    }
+  })
   ctx.plugin(DshLearnService, {
     changes,
     library,
     program,
+    reading: {
+      getStep: (request, signal) => readReady(signal, (store) => store.getStep(request, signal)),
+      getSource: (request, signal) =>
+        readReady(signal, (store) => store.getSource(request, signal)),
+    },
     readSidebarAvailability: () =>
       readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
     useStore: async (use) => {

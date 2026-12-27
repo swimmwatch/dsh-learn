@@ -66,6 +66,8 @@ export type OpenedCourseFile = {
 }
 export type CourseFileCandidate = LinkFacts & {
   open(signal: AbortSignal): Promise<OpenedCourseFile>
+  // A published-use or erasure decision can change while the body is being prepared.
+  isVisible?: (() => boolean) | undefined
 }
 export type CourseFileDiagnostic = boolean | RecordReadReason
 export type CourseFileFacts = {

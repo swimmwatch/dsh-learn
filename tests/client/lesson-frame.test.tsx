@@ -180,7 +180,7 @@ test('lesson results and SVG markers show kind, completion and the current step 
   expect(exercise.getAttribute('aria-current')).toBe('step')
   expect(text.getAttribute('aria-current')).toBeNull()
   expect(video.getAttribute('aria-current')).toBeNull()
-  expect(calls.slice(5)).toEqual(['list', 'list', 'program'])
+  expect(calls).toEqual(['accept', 'list', 'list', 'program'])
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.

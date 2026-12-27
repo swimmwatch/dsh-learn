@@ -515,7 +515,7 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
   expect(second.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
-  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
+  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'list', 'list'])
 })
 
 // Failure changes index.ts or library/window.ts: opening a marker affects only that window's copies.
@@ -622,7 +622,7 @@ test('a streamed outline failure retries the same course and recovers the curren
     { courseId: 'course-a' },
     { courseId: 'course-a' },
   ])
-  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program', 'program', 'program'])
+  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'program'])
 })
 
 // Failure changes panel.tsx, reading/program-page.tsx or reading/lesson-frame.tsx: one visible status for a real read.

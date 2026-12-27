@@ -552,13 +552,14 @@ function binding(
   diagnostics: Iterable<[string, unknown]> = [],
   readUse: Parameters<typeof bindCourseFileAccess>[4] = () => materialUse,
 ) {
-  const { open } = fixture()
+  const { open, opened, dispose, stream } = fixture()
   const directory = { path: 'fixture-directory', verify: vi.fn() }
   const report = vi.fn()
+  let fileRecord = files
   const table = vi.fn<Parameters<typeof bindCourseFileAccess>[0]['table']>((name) => ({
     get: (key) => {
       if (name === 'courses' && key === courseId) return courses
-      if (name === 'course_files' && key === `${courseId}/${fileId}`) return files
+      if (name === 'course_files' && key === `${courseId}/${fileId}`) return fileRecord
     },
     entries: () => (name === 'diagnostics' ? diagnostics : []),
   }))
@@ -579,6 +580,13 @@ function binding(
     open,
     report,
     directory,
+    ready,
+    opened,
+    dispose,
+    stream,
+    replaceFileRecord(replacement: unknown) {
+      fileRecord = replacement
+    },
   }
 }
 
@@ -643,6 +651,130 @@ test.each(['material-original', 'material-result'] as const)(
     expect(open).toHaveBeenCalledOnce()
   },
 )
+
+test.each(['open', 'prefix'] as const)(
+  'closes a selected file when the erasure arrives during %s',
+  async (during) => {
+    const row = { v: 1, owner: courseId, data: activeRecord }
+    const file = { v: 1, owner: courseId, data: fileRecord }
+    let erased = false
+    const { send, open, opened, dispose, stream } = binding(row, file, [], () => ({
+      ...materialUse,
+      erased,
+    }))
+    if (during === 'open')
+      open.mockImplementationOnce(() => {
+        erased = true
+        return Promise.resolve(opened)
+      })
+    else
+      opened.readPrefix.mockImplementationOnce(() => {
+        erased = true
+        return Promise.resolve(Buffer.from('0123456789'))
+      })
+    const response = await send()
+    expect(response.status).toBe(notFound)
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'dsh-learn/entity-not-found' },
+    })
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(stream).not.toHaveBeenCalled()
+  },
+)
+
+test('links a structured image only with scoped evidence and does not open its bytes', () => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const file = {
+    v: 1,
+    owner: courseId,
+    data: { ...fileRecord, role: 'step-media', mediaType: 'image/png' },
+  }
+  const scoped = binding(row, file, [], () => ({ courseId, fileId, kind: 'structured-image' }))
+  expect(scoped.ready.projectImage(courseId, fileId)).toStrictEqual({
+    fileId,
+    url: `/dsh-learn/files/${courseId}/${fileId}`,
+    fileName: 'lesson.txt',
+    mediaType: 'image/png',
+    byteSize: 10,
+    downloadable: false,
+  })
+  const wrongRole = binding(row, { ...file, data: fileRecord })
+  const noProof = binding(row, file)
+  const absent = binding(row, undefined)
+  for (const candidate of [wrongRole, noProof, absent]) {
+    expect(() => candidate.ready.projectImage(courseId, fileId)).toThrow('Course file unavailable')
+    expect(candidate.open).not.toHaveBeenCalled()
+  }
+  expect(scoped.open).not.toHaveBeenCalled()
+})
+
+test('only projects a saved copy when its original proof and checksum still hold', async () => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const metadata = {
+    ...fileRecord,
+    checksum: 'sha256:84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882',
+  }
+  const file = { v: 1, owner: courseId, data: metadata }
+  const signal = new AbortController().signal
+  const safe = binding(row, file)
+  await expect(safe.ready.readCopy(courseId, fileId, signal)).resolves.toStrictEqual({
+    kind: 'verified',
+    file: {
+      fileId,
+      url: `/dsh-learn/files/${courseId}/${fileId}`,
+      fileName: 'lesson.txt',
+      mediaType: 'text/plain',
+      byteSize: 10,
+      downloadable: true,
+    },
+  })
+  const altered = binding(row, { ...file, data: fileRecord })
+  await expect(altered.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+    kind: 'altered',
+    fileName: 'lesson.txt',
+  })
+  const absent = binding(row, undefined)
+  await expect(absent.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+    kind: 'missing',
+    fileName: null,
+  })
+  const erased = binding(row, file, [], () => ({ ...materialUse, erased: true }))
+  await expect(erased.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+    kind: 'unreadable',
+    fileName: null,
+  })
+  expect(erased.open).not.toHaveBeenCalled()
+  const changedUse = vi
+    .fn(() => ({ ...materialUse, erased: true }))
+    .mockReturnValueOnce(materialUse)
+  const lateErasure = binding(row, file, [], changedUse)
+  await expect(lateErasure.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+    kind: 'missing',
+    fileName: null,
+  })
+  const removed = binding(row, file)
+  removed.dispose.mockImplementationOnce(() => {
+    removed.replaceFileRecord(undefined)
+    return Promise.resolve()
+  })
+  await expect(removed.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+    kind: 'missing',
+    fileName: null,
+  })
+
+  for (const kind of ['missing', 'unreadable'] as const) {
+    const lost = binding(row, file)
+    lost.open.mockRejectedValue(courseFileError(fileId, kind))
+    await expect(lost.ready.readCopy(courseId, fileId, signal)).resolves.toEqual({
+      kind,
+      fileName: 'lesson.txt',
+    })
+  }
+  const unavailable = binding(row, file)
+  const failure = storageUnavailable('read-failed', 'Fixture read failed')
+  unavailable.open.mockRejectedValue(failure)
+  await expect(unavailable.ready.readCopy(courseId, fileId, signal)).rejects.toBe(failure)
+})
 
 test('stops at a missing or unreadable course without consulting file records', async () => {
   const absent = binding(undefined, undefined)

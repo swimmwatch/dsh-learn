@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import type { PublishedCourseStore } from '../../library/index.ts'
 import { courseFileError, fileAccessError } from '../../storage/course-file-errors.ts'
 import {
@@ -5,15 +7,17 @@ import {
   type FinalPlacement,
 } from '../../storage/course-file-placement.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
+import { formatChecksum } from '../../storage/record-formats.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import {
-  type CourseFileCandidate,
   type CourseFileFacts,
   type CourseFileUse,
   type FileAccessFailure,
+  isBrowserCourseFile,
   type OpenedCourseFile,
+  projectCourseFileLink,
   requiredCourseFileUse,
 } from '../model/file-link.ts'
 import { courseFileKey } from './course-file-record.ts'
@@ -23,6 +27,9 @@ import { readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
 type Metadata = NonNullable<ReturnType<typeof readCourseFileMetadata>>
 type OpenFile = (file: Metadata & FinalPlacement, signal: AbortSignal) => Promise<OpenedCourseFile>
 type ReadUse = (file: Pick<Metadata, 'courseId' | 'fileId' | 'role'>) => CourseFileUse | undefined
+
+const copyLoss = (reason: Extract<FileAccessFailure, { kind: 'content-unavailable' }>['reason']) =>
+  reason === 'missing' || reason === 'altered' ? reason : 'unreadable'
 
 /**
  * @param store The ready native domain in the same profile as the held directory.
@@ -38,8 +45,8 @@ export function bindCourseFileAccess(
   directory: OwnedDirectory,
   open: OpenFile,
   readUse?: ReadUse,
-): CourseFileFacts {
-  const readFile = (courseId: string, fileId: string): CourseFileCandidate | undefined => {
+) {
+  const readFile = (courseId: string, fileId: string) => {
     const key = courseFileKey(courseId, fileId)
     const raw = readConfirmed(() => store.table('course_files').get(key))
     if (raw === undefined) return undefined
@@ -47,27 +54,36 @@ export function bindCourseFileAccess(
     if (!data) throw courseFileError(fileId, 'unreadable')
     const { role, audience, fileName, mediaType, byteSize } = data
     const requiredUse = audience === 'browser' ? requiredCourseFileUse(role) : undefined
-    return {
-      courseId,
-      fileId,
-      role,
-      audience,
-      use: requiredUse ? readUse?.({ courseId, fileId, role }) : undefined,
-      fileName,
-      mediaType,
-      byteSize,
-      async open(signal) {
+    const facts = { courseId, fileId, role, audience, fileName, mediaType, byteSize }
+    const evidence = () => readUse?.({ courseId, fileId, role })
+    const openFile = async (signal: AbortSignal) => {
+      signal.throwIfAborted()
+      try {
+        return await open(bindCourseFilePlacement(directory, data), signal)
+      } catch (error) {
         signal.throwIfAborted()
+        throw fileAccessError(fileId, error)
+      }
+    }
+    return {
+      ...facts,
+      use: requiredUse ? evidence() : undefined,
+      isVisible: requiredUse ? () => isBrowserCourseFile({ ...facts, use: evidence() }) : undefined,
+      open: openFile,
+      async verifyCopy(signal: AbortSignal) {
+        const opened = await openFile(signal)
         try {
-          return await open(bindCourseFilePlacement(directory, data), signal)
-        } catch (error) {
-          signal.throwIfAborted()
-          throw fileAccessError(fileId, error)
+          const hash = createHash('sha256')
+          for await (const chunk of opened.stream()) hash.update(chunk)
+          const checksum = formatChecksum(hash.digest('hex'))
+          if (checksum !== data.checksum.toLowerCase()) throw courseFileError(fileId, 'altered')
+        } finally {
+          await opened.dispose()
         }
       },
     }
   }
-  return {
+  const access: CourseFileFacts = {
     kind: 'ready',
     readCourse(courseId) {
       const state = readConfirmed(() => readCourseState(store, courseId, report))
@@ -76,6 +92,38 @@ export function bindCourseFileAccess(
         kind: 'active',
         file: (fileId) => readFile(courseId, fileId),
         diagnostic: () => readConfirmed(() => readCourseDiagnostic(store, state.course, report)),
+      }
+    },
+  }
+  return {
+    ...access,
+    projectImage(courseId: string, fileId: string) {
+      const file = readFile(courseId, fileId)
+      if (!file) throw courseFileError(fileId, 'missing')
+      const link = file.role === 'step-media' ? projectCourseFileLink(file, false) : null
+      if (!link) throw courseFileError(fileId, 'unreadable')
+      return link
+    },
+    async readCopy(courseId: string, fileId: string, signal: AbortSignal) {
+      let fileName: string | null = null
+      try {
+        const file = readFile(courseId, fileId)
+        if (file?.role !== 'material-original') return { kind: 'missing', fileName } as const
+        const selected = projectCourseFileLink(file, true)
+        if (!selected) return { kind: 'unreadable', fileName: null } as const
+        fileName = selected.fileName
+        await file.verifyCopy(signal)
+        const current = readFile(courseId, fileId)
+        const link =
+          current?.role === 'material-original' ? projectCourseFileLink(current, true) : null
+        return link
+          ? ({ kind: 'verified', file: link } as const)
+          : ({ kind: 'missing', fileName: null } as const)
+      } catch (error) {
+        signal.throwIfAborted()
+        const failure = fileAccessFailure(error)
+        if (failure.kind === 'storage-unavailable') throw error
+        return { kind: copyLoss(failure.reason), fileName } as const
       }
     },
   }

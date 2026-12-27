@@ -20,6 +20,102 @@ export interface GetProgramRequest {
   courseId: CourseId
 }
 
+export interface GetStepRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion?: number
+  presentationRevision?: number
+}
+
+export type SourceLocator = { label: string } & (
+  | { kind: 'page' | 'section' | 'step'; start: number; end: number }
+  | { kind: 'time'; start: number; end: number }
+  | { kind: 'whole' | 'unknown'; start: null; end: null }
+)
+
+export interface SourceRef {
+  materialId: string
+  materialVersion: number
+  resultNumber: number | null
+  locator: SourceLocator
+  fragmentKind: 'verbatim' | 'derived'
+}
+
+export interface GetSourceRequest {
+  courseId: CourseId
+  stepId: string
+  ref: SourceRef
+}
+
+export interface FileLink {
+  fileId: string
+  url: string
+  fileName: string
+  mediaType: string
+  byteSize: number
+  downloadable: boolean
+}
+
+export interface SourceChip {
+  ref: SourceRef
+  title: string
+  olderVersion: boolean
+  available: boolean
+}
+
+export interface SourceView {
+  ref: SourceRef
+  title: string
+  olderVersion: boolean
+  availability: 'copy' | 'original-only' | 'unavailable'
+  files: FileLink[]
+  excerpt: string | null
+  originalUrl: string | null
+  readAt: string
+  noCopyReason: string | null
+}
+
+export type NextTarget =
+  { kind: 'step'; stepId: string; skippedModuleTitles: string[] } | { kind: 'program' }
+
+interface TextBlockView {
+  kind: 'text'
+  blockId: string
+  markdown: string
+  modelSupplement: boolean
+  sources: SourceChip[]
+}
+
+interface ImageBlockView {
+  kind: 'image'
+  blockId: string
+  file: FileLink | null
+  altText: string
+  caption: string | null
+  modelSupplement: boolean
+  sources: SourceChip[]
+}
+
+export type ContentBlock = TextBlockView | ImageBlockView
+
+export interface StepView {
+  courseId: CourseId
+  courseTitle: string
+  stepId: string
+  lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string } | null
+  position: number | null
+  kind: 'text'
+  stepVersion: number
+  presentationRevision: number
+  isCurrentVersion: boolean
+  blocks: ContentBlock[]
+  completed: boolean
+  video: null
+  studied: null
+  exercise: null
+  next: NextTarget
+}
+
 export interface CourseMetrics {
   score: number
   maxScore: number
@@ -95,14 +191,7 @@ interface CourseSummary {
   courseId: CourseId
   title: string
   shortDescription: string | null
-  icon: {
-    fileId: string
-    url: string
-    fileName: string
-    mediaType: string
-    byteSize: number
-    downloadable: boolean
-  } | null
+  icon: FileLink | null
   section: LibrarySection
   metrics: CourseMetrics
   counts: {

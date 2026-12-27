@@ -39,6 +39,7 @@ function standInRemote(
   program: ProgramRead | null,
 ) {
   const calls: string[] = []
+  const descriptors: string[] = []
   const requests: ListCoursesRequest[] = []
   const courseRequests: GetCourseRequest[] = []
   const programRequests: GetProgramRequest[] = []
@@ -48,7 +49,7 @@ function standInRemote(
   const end = Promise.withResolvers<undefined>()
   const remote: Remote = {
     $mount: (contribution) => {
-      calls.push(...contribution.descriptors.map(({ method }) => method))
+      descriptors.push(...contribution.descriptors.map(({ method }) => method))
       return Promise.resolve(() => {
         calls.push('unmount')
       })
@@ -110,7 +111,17 @@ function standInRemote(
     pendingFrame.resolve({ value, next: next.promise })
     pendingFrame = next
   }
-  return { remote, calls, requests, courseRequests, programRequests, rawRequests, methods, open }
+  return {
+    remote,
+    calls,
+    descriptors,
+    requests,
+    courseRequests,
+    programRequests,
+    rawRequests,
+    methods,
+    open,
+  }
 }
 
 export const normalPage: CourseListPage = {
@@ -204,7 +215,14 @@ export async function mountPlugin(
     },
     betterSidebar: {
       registerTab: (tab) => {
-        expect(standIn.calls).toEqual(['getCourse', 'getProgram', 'listCourses', 'watchChanges'])
+        expect(standIn.descriptors).toEqual([
+          'getCourse',
+          'getProgram',
+          'getSource',
+          'getStep',
+          'listCourses',
+          'watchChanges',
+        ])
         tabs.push(tab)
         return () => {
           tabs.pop()

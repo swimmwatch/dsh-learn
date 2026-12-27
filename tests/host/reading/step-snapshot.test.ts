@@ -208,6 +208,91 @@ async function seed(store: Store) {
   }
 }
 
+// Failure changes the published structured-image use proof in the Reading snapshot.
+test('proves structured images only from acting or committed content of the same course', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const table = store.table('step_contents')
+    const acting = uuid(70)
+    const historical = uuid(71)
+    const uncommitted = uuid(72)
+    const storedText = uuid(73)
+    const putImage = async (id: string, version: number, revision: number, fileId: string) => {
+      const owner = `${courseId}/${id}`
+      await table.put(`${owner}/${String(version)}/${String(revision)}`, {
+        v: 1,
+        owner,
+        data: {
+          ...content(id, version, revision, 'Text'),
+          blocks: [
+            {
+              kind: 'image',
+              fileId,
+              altText: 'Triangle',
+              caption: null,
+              blockId: 'diagram',
+              modelSupplement: false,
+              sources: [],
+            },
+          ],
+        },
+      })
+    }
+    await putImage(stepId, 2, 1, acting)
+    await putImage(removed, 1, 0, historical)
+    await putImage(stepId, 1, 9, uncommitted)
+    await store.table('course_changes').put(`${courseId}/2`, { v: 99, owner: courseId, data: null })
+    const owner = `${courseId}/${stepId}`
+    await table.put(`${owner}/1/2`, { v: 99, owner, data: null })
+    const brokenOwner = `${courseId}/${afterLesson}`
+    await table.put(`${brokenOwner}/1/0`, { v: 99, owner: brokenOwner, data: null })
+    const full = content(within, 1, 0, 'Some text')
+    const fullOwner = `${courseId}/${within}`
+    await table.put(`${fullOwner}/1/0`, {
+      v: 1,
+      owner: fullOwner,
+      data: {
+        ...full,
+        blocks: [
+          {
+            ...full.blocks[0],
+            text: {
+              kind: 'file',
+              fileId: storedText,
+              length: 20_000,
+              checksum: full.checksum,
+              excerpt: 'Stored text preview',
+            },
+          },
+        ],
+      },
+    })
+    const snapshot = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      () => Promise.reject(new Error('Proof must not read file bytes')),
+    )
+    expect(snapshot.readStructuredImageUse(courseId, acting)).toEqual({
+      courseId,
+      fileId: acting,
+      kind: 'structured-image',
+    })
+    expect(snapshot.readStructuredImageUse(courseId, historical)).toEqual({
+      courseId,
+      fileId: historical,
+      kind: 'structured-image',
+    })
+    expect(snapshot.readStructuredImageUse(courseId, uncommitted)).toBeUndefined()
+    expect(snapshot.readStructuredImageUse(courseId, storedText)).toBeUndefined()
+    expect(snapshot.readStructuredImageUse(otherCourse, acting)).toBeUndefined()
+    await store.table('plan_versions').put(`${courseId}/1`, { v: 99, owner: courseId, data: null })
+    expect(snapshot.readStructuredImageUse(courseId, acting)).toBeUndefined()
+  })
+})
+
 // Failures here change reading/storage/step-snapshot.ts or reading/model/step-navigation.ts.
 test('reads only acting and committed revisions and follows the current published order', async ({
   onTestFinished,

@@ -1,5 +1,5 @@
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
-import type { StorageUnavailableReason } from '../../types.ts'
+import type { GetSourceRequest, SourceChip, StorageUnavailableReason } from '../../types.ts'
 import {
   type CopyFileEvidence,
   type MaterialVersionBasis,
@@ -69,11 +69,7 @@ export type SourceFacts = {
   ): Awaitable<Classified<VersionFacts>>
   readFragments(basis: CourseBasis, pin: ResultPin, signal?: AbortSignal): Awaitable<FragmentRead>
   // The capability checks same-course placement and browser audience and supplies path-free names.
-  readCopyFile(
-    basis: CourseBasis,
-    fileId: string,
-    signal?: AbortSignal,
-  ): Awaitable<CopyFileEvidence>
+  readCopyFile(basis: CourseBasis, fileId: string, signal: AbortSignal): Awaitable<CopyFileEvidence>
 }
 
 const missingMaterial = (id: string) =>
@@ -142,11 +138,15 @@ export function createSourceService(facts: SourceFacts) {
     return facts.readFragments(basis, { materialId, materialVersion, resultNumber }, signal)
   }
 
-  async function readCopies(basis: CourseBasis, ids: readonly string[], signal?: AbortSignal) {
+  async function readCopies(
+    basis: CourseBasis,
+    ids: readonly string[],
+    signal = new AbortController().signal,
+  ) {
     const copies = new Map<string, CopyFileEvidence>()
     for (const fileId of ids) {
       const evidence = await facts.readCopyFile(basis, fileId, signal)
-      signal?.throwIfAborted()
+      signal.throwIfAborted()
       copies.set(fileId, evidence)
     }
     return copies
@@ -205,10 +205,19 @@ export function createSourceService(facts: SourceFacts) {
   return {
     // Reading supplies its already-proved chip references here; requests enter via getSource.
     readProvenSource,
-    async getSource(
-      { courseId, stepId, ref }: { courseId: string; stepId: string; ref: SourceReference },
+    async projectSourceChip(
+      basis: CourseBasis,
+      ref: SourceReference,
       signal?: AbortSignal,
-    ) {
+    ): Promise<SourceChip> {
+      const result = await readProvenSource(basis, ref, signal)
+      if (result.kind !== 'source') {
+        return { ref, title: 'Источник недоступен', olderVersion: false, available: false }
+      }
+      const { title, olderVersion, availability } = result.source
+      return { ref, title, olderVersion, available: availability !== 'unavailable' }
+    },
+    async getSource({ courseId, stepId, ref }: GetSourceRequest, signal?: AbortSignal) {
       signal?.throwIfAborted()
       const matches = (entry: SourceReference) => sameSource(entry, ref)
       const published = await facts.findPublishedSource(courseId, stepId, matches, signal)

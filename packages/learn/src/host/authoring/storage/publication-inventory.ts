@@ -1,4 +1,5 @@
 import { bindCourseRecords, bindDiagnosticRecords } from '../../library/index.ts'
+import { inspectSourceInventory } from '../../materials/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
@@ -20,16 +21,22 @@ export function inspectPublicationInventory(store: Parameters<typeof createRecor
     bindDiagnosticRecords(store, ignoreDiagnostic),
   ]
   const places = bindLastPlaces(store, ignoreDiagnostic)
+  const sources = inspectSourceInventory(store, ignoreDiagnostic)
   return {
     courses,
     courseIds: () =>
-      new Set([courses, ...content, changes, places, saved].flatMap((row) => [...row.courseIds()])),
+      new Set(
+        [courses, ...content, changes, places, saved, sources].flatMap((row) => [
+          ...row.courseIds(),
+        ]),
+      ),
     course(id: string) {
       const numbered = changes.course(id)
       const preserved = saved.course(id)
       const scope = [
         courses.course(id),
         ...content.map((rows) => rows.course(id)),
+        ...sources.scope(id),
         numbered,
         places.course(id),
         preserved,

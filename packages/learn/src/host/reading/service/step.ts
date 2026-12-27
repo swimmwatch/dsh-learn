@@ -1,15 +1,12 @@
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { sourceRef } from '../../authoring/index.ts'
 import { isCourseId } from '../../library/index.ts'
-import type { StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import type {
+  GetStepRequest as StepRequest,
+  StorageUnavailableReason,
+  ValidationIssue,
+} from '../../types.ts'
 import type { locateStep } from '../model/step-navigation.ts'
-
-export type StepRequest = {
-  courseId: string
-  stepId: string
-  stepVersion?: number
-  presentationRevision?: number
-}
 
 type Authority = { courseId: string; changeNumber: number }
 type SourceRef = ReturnType<typeof sourceRef.parse>
@@ -115,7 +112,7 @@ async function projectStep<Chip, Link>(
     isCurrentVersion,
     lesson: current?.lesson ?? null,
     position: current?.position ?? null,
-    next: isCurrent ? current.next : { kind: 'program' },
+    next: isCurrent ? current.next : ({ kind: 'program' } as const),
     kind: 'text',
     blocks: material,
     completed: false,

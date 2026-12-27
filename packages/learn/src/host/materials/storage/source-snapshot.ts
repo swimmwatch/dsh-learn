@@ -75,21 +75,24 @@ function sourceInventory(
  */
 export function inspectSourceInventory(store: PublishedCourseStore, report: RecordDiagnosticSink) {
   const { materials, versions, results } = sourceInventory(store, report)
-  const readers = [materials(), versions(), results()]
+  const readers = [materials(), versions(), results()].map((reader) => ({
+    courseIds: () => reader.courseIds(),
+    course(courseId: string) {
+      const { table, records, unreadableProfileRecords } = reader.course(courseId)
+      return {
+        table,
+        unreadableProfileRecords,
+        records: records.map<[string, OccupiedRecord<undefined>]>(([key, row]) => [
+          key,
+          row.kind === 'readable' ? { ...row, data: undefined } : row,
+        ]),
+      }
+    },
+  }))
   return {
+    readers,
     courseIds: () => readers.flatMap((reader) => [...reader.courseIds()]),
-    scope: (courseId: string) =>
-      readers.map((reader) => {
-        const { table, records, unreadableProfileRecords } = reader.course(courseId)
-        return {
-          table,
-          unreadableProfileRecords,
-          records: records.map<[string, OccupiedRecord<undefined>]>(([key, row]) => [
-            key,
-            row.kind === 'readable' ? { ...row, data: undefined } : row,
-          ]),
-        }
-      }),
+    scope: (courseId: string) => readers.map((reader) => reader.course(courseId)),
   }
 }
 

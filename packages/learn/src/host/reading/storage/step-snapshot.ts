@@ -10,8 +10,10 @@ import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
+import type { GetStepRequest as StepRequest } from '../../types.ts'
+import type { CourseFileUse } from '../model/file-link.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
-import type { ReadBlock, SnapshotFailure, StepRead, StepRequest } from '../service/step.ts'
+import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract, courseContract } from './course-inventory.ts'
 import { type ActiveCourse, readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
@@ -59,8 +61,9 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
   }
   const read = (table: Parameters<PublishedCourseStore['table']>[0], key: string) =>
     opening.table(table).get(key)
+  const published = (course: ActiveCourse) => readPublishedModules(opening, course, readers)
 
-  function* history(course: ActiveCourse, stepId: string): Iterable<Pair | StepUnavailable> {
+  function* historyCompositions(course: ActiveCourse) {
     const { courseId, changeNumber, currentPlanVersion, currentCompositions } = course
     const visited = new Set(
       currentCompositions.map(({ moduleId, compositionNumber }) =>
@@ -88,7 +91,16 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
           continue
         }
         visited.add(address)
-        const pair = record.data.lessons
+        yield record.data
+      }
+    }
+  }
+
+  function* history(course: ActiveCourse, stepId: string) {
+    for (const composition of historyCompositions(course)) {
+      if (composition instanceof StepUnavailable) yield composition
+      else {
+        const pair = composition.lessons
           .flatMap(({ steps }) => steps)
           .find((step) => step.stepId === stepId)
         if (pair) yield pair
@@ -97,10 +109,13 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
   }
 
   return {
+    historyCompositions,
+    published,
+    readCourse: (courseId: string) => readCourseState(opening, courseId, report),
     publication(courseId: string, stepId: string) {
       const gate = courseGate(opening, courseId, report)
       if (gate.kind !== 'active') return gate
-      const authority = readPublishedModules(opening, gate.course, readers)
+      const authority = published(gate.course)
       if (!('modules' in authority)) {
         report(authority)
         throw unavailable('course', courseId, recordReadReason(authority.problem))
@@ -182,6 +197,40 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
 }
 
 type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
+
+function* publishedPairs(
+  snapshot: ReturnType<typeof takeSnapshot>,
+  course: ActiveCourse,
+  modules: PublishedModules,
+) {
+  for (const module of modules) {
+    for (const lesson of module.lessons ?? []) yield* lesson.steps
+  }
+  for (const composition of snapshot.historyCompositions(course)) {
+    if (composition instanceof StepUnavailable) continue
+    for (const lesson of composition.lessons) yield* lesson.steps
+  }
+}
+
+function usesImage(
+  snapshot: ReturnType<typeof takeSnapshot>,
+  course: ActiveCourse,
+  modules: PublishedModules,
+  fileId: string,
+) {
+  const { courseId } = course
+  const visited = new Set<string>()
+  for (const pair of publishedPairs(snapshot, course, modules)) {
+    const key = stepContentKey(courseId, pair.stepId, pair.stepVersion, pair.presentationRevision)
+    if (visited.has(key)) continue
+    visited.add(key)
+    const content = snapshot.content(courseId, pair)
+    if (content instanceof StepUnavailable) continue
+    if (content.blocks.some((block) => block.kind === 'image' && block.fileId === fileId))
+      return true
+  }
+  return false
+}
 
 function proveSource(publication: Publication, snapshot: ContentReader, matches: MatchSource) {
   const { courseId, changeNumber } = publication.course
@@ -268,6 +317,18 @@ export function bindStepSnapshot(
 ) {
   const snapshot = takeSnapshot(store, report, readers)
   return {
+    readStructuredImageUse(courseId: string, fileId: string): CourseFileUse | undefined {
+      // The file's UUID identifies bytes, not a step; inspect the proved compositions.
+      const state = snapshot.readCourse(courseId)
+      if (state.kind !== 'active') return undefined
+      const publication = snapshot.published(state.course)
+      if (
+        'modules' in publication &&
+        usesImage(snapshot, state.course, publication.modules, fileId)
+      )
+        return { kind: 'structured-image', courseId, fileId }
+      return undefined
+    },
     readStep: (request: StepRequest, signal?: AbortSignal): Promise<StepRead> => {
       return capture(signal, async () => {
         const { courseId, stepId, stepVersion } = request

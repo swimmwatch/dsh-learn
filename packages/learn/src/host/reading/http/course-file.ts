@@ -93,6 +93,11 @@ function accessProblem(request: Request, failure: Failure, courseId: string, fil
   }
 }
 
+function lostAdmission(request: Request, file: Extract<Selection, { kind: 'file' }>['file']) {
+  if (file.isVisible?.() !== false) return undefined
+  return accessProblem(request, { kind: 'file-not-found' }, file.courseId, file.fileId)
+}
+
 async function serve(
   request: Request,
   file: Extract<Selection, { kind: 'file' }>['file'],
@@ -102,6 +107,8 @@ async function serve(
   let transferred = false
   try {
     request.signal.throwIfAborted()
+    const refusedAfterOpen = lostAdmission(request, file)
+    if (refusedAfterOpen) return refusedAfterOpen
     if (opened.byteSize !== file.byteSize) {
       return accessProblem(
         request,
@@ -115,6 +122,8 @@ async function serve(
     if (!plan.representation) return new Response(null, { status, headers })
     const prefix = await opened.readPrefix(COURSE_FILE_PREFIX_BYTES)
     request.signal.throwIfAborted()
+    const refusedAfterPrefix = lostAdmission(request, file)
+    if (refusedAfterPrefix) return refusedAfterPrefix
     setFilePresentation(headers, prefix, file, download)
     if (request.method === 'HEAD') return new Response(null, { status, headers })
     const body = plan.range ? opened.stream(plan.range) : opened.stream()

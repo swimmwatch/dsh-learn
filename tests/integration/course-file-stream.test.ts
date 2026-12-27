@@ -67,6 +67,7 @@ test('disconnect stops a whole-file read that is paused between chunks', async (
       (error: unknown) => error,
     )
     expect(outcome).toBe(reason)
+    await expect(opened.closed).resolves.toBeUndefined()
   } finally {
     await opened.dispose()
   }

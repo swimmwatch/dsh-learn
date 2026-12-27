@@ -7,6 +7,7 @@ import { checkInputLimits } from './input-limits.ts'
 import {
   type createLibraryService,
   InvalidChangeCursor,
+  isCourseId,
   type LibraryChanges,
 } from './library/index.ts'
 import type { createProgramService } from './reading/index.ts'
@@ -15,10 +16,15 @@ import type {
   ChangeEvent,
   CourseListPage,
   CourseView,
+  EntityKind,
   GetCourseRequest,
   GetProgramRequest,
+  GetSourceRequest,
+  GetStepRequest,
   ListCoursesRequest,
   ProgramView,
+  SourceView,
+  StepView,
   StorageUnavailableReason,
   ValidationIssue,
   WatchChangesRequest,
@@ -45,6 +51,68 @@ function courseDeleting(courseId: string, cleanupFailed: boolean, message: strin
   })
 }
 
+type ReadingFailure =
+  | { kind: 'invalid-input'; issues: ValidationIssue[] }
+  | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'course-not-found' | 'diagnostic-required'; courseId: string }
+  | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
+  | { kind: 'module-not-prepared'; courseId: string; moduleId: string }
+  | { kind: 'entity-not-found'; entity: EntityKind; id: string }
+  | {
+      kind: 'content-unavailable'
+      entity: EntityKind
+      id: string
+      reason: 'missing' | 'altered' | 'unreadable' | 'record-damaged' | 'record-newer'
+    }
+
+type Reading = {
+  getStep(
+    request: GetStepRequest,
+    signal?: AbortSignal,
+  ): Promise<{ kind: 'step'; step: StepView } | ReadingFailure>
+  getSource(
+    request: GetSourceRequest,
+    signal?: AbortSignal,
+  ): Promise<{ kind: 'source'; source: SourceView } | ReadingFailure>
+}
+
+function readingError(failure: ReadingFailure) {
+  switch (failure.kind) {
+    case 'invalid-input':
+      return new RemoteError('dsh-learn/invalid-input', 'Проверьте параметры чтения.', {
+        issues: failure.issues,
+      })
+    case 'storage-unavailable':
+      return storageUnavailable(failure.reason)
+    case 'course-not-found':
+      return new RemoteError(COURSE_READ_ERROR.missing, 'Курс не найден или уже удалён.', {
+        courseId: failure.courseId,
+      })
+    case 'course-deleting':
+      return courseDeleting(failure.courseId, failure.cleanupFailed, 'Курс удаляется.')
+    case 'diagnostic-required':
+      return new RemoteError('dsh-learn/diagnostic-required', 'Сначала пройдите диагностику.', {
+        courseId: failure.courseId,
+      })
+    case 'module-not-prepared':
+      return new RemoteError('dsh-learn/module-not-prepared', 'Модуль не подготовлен.', {
+        courseId: failure.courseId,
+        moduleId: failure.moduleId,
+      })
+    case 'content-unavailable':
+      return new RemoteError(COURSE_READ_ERROR.unreadable, 'Содержимое недоступно.', {
+        entity: failure.entity,
+        id: failure.id,
+        reason: failure.reason,
+      })
+    case 'entity-not-found':
+      return new RemoteError('dsh-learn/entity-not-found', 'Материал не найден.', {
+        entity: failure.entity,
+        id: failure.id,
+      })
+  }
+}
+
 export class DshLearnService extends TypertRemoteService {
   // Host injection only: these three methods are not registered as Remote.
   readonly publishCourseContent
@@ -52,6 +120,7 @@ export class DshLearnService extends TypertRemoteService {
   readonly readSidebarAvailability
   private readonly library: ReturnType<typeof createLibraryService>
   private readonly program: ReturnType<typeof createProgramService>
+  private readonly reading: Reading
   private readonly changes: Pick<LibraryChanges, 'watch'>
 
   constructor(
@@ -61,18 +130,21 @@ export class DshLearnService extends TypertRemoteService {
       readSidebarAvailability,
       library,
       program,
+      reading,
       changes,
     }: {
       useStore: UseStore
       readSidebarAvailability: () => ReturnType<typeof readAvailability>
       library: ReturnType<typeof createLibraryService>
       program: ReturnType<typeof createProgramService>
+      reading: Reading
       changes: Pick<LibraryChanges, 'watch'>
     },
   ) {
     super(ctx, 'dshLearn', { namespace: 'dsh-learn' })
     this.library = library
     this.program = program
+    this.reading = reading
     this.changes = changes
     this.readSidebarAvailability = readSidebarAvailability
     this.publishCourseContent = async (
@@ -115,6 +187,27 @@ export class DshLearnService extends TypertRemoteService {
             outcome.problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
         })
     }
+  }
+
+  @Remote
+  async getStep(request: GetStepRequest, signal?: AbortSignal): Promise<StepView> {
+    checkInputLimits(request)
+    const outcome = await this.reading.getStep(request, signal)
+    if (outcome.kind === 'step') return outcome.step
+    throw readingError(outcome)
+  }
+
+  @Remote
+  async getSource(request: GetSourceRequest, signal?: AbortSignal): Promise<SourceView> {
+    checkInputLimits(request)
+    const paths = ['courseId', 'stepId'] as const
+    const issues = paths
+      .filter((path) => !isCourseId(request[path]))
+      .map<ValidationIssue>((path) => ({ path, reason: 'format', limit: null }))
+    if (issues.length) throw readingError({ kind: 'invalid-input', issues })
+    const outcome = await this.reading.getSource(request, signal)
+    if (outcome.kind === 'source') return outcome.source
+    throw readingError(outcome)
   }
 
   @Remote

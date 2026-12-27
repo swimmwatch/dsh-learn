@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 
 import { expect, test } from 'vitest'
 
+import { recoverCourseChanges } from '../../../packages/learn/src/host/authoring/storage/recover-course-changes.ts'
 import {
   bindSourceSnapshot,
   createSourceService,
@@ -545,6 +546,7 @@ test('classifies damaged, newer, missing and foreign records without changing th
     expect(new Set(courseIds())).toEqual(new Set([courseId, foreignCourse]))
     expect(fence.cleanupBlock(scope(courseId))).toBe('unreadable-course-record')
     expect(fence.canMutate(true, courseId, scope(courseId))).toBe(false)
+    await expect(recoverCourseChanges(store, { kind: 'current' }, courseId)).resolves.toBe(false)
     expect(fence.cleanupBlock(scope(foreignCourse))).toBeUndefined()
     expect(report).toContainEqual({
       table: 'processing_results',

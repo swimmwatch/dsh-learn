@@ -13,13 +13,20 @@ const isByteCount = (value: number) => Number.isSafeInteger(value) && value >= 0
 type ByteSelection = Readonly<{ offset: number; length: number }>
 
 function fileBody(descriptor: FileHandle, fileId: string, byteSize: number, signal?: AbortSignal) {
+  let release!: () => void
+  const closed = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let closing: Promise<void> | undefined
   let activeBody: ReadableStreamDefaultController<Uint8Array> | undefined
   const close = () => {
     signal?.removeEventListener('abort', abort)
-    closing ??= descriptor.close().catch((error: unknown) => {
-      throw fileAccessError(fileId, error)
-    })
+    closing ??= descriptor
+      .close()
+      .catch((error: unknown) => {
+        throw fileAccessError(fileId, error)
+      })
+      .finally(release)
     return closing
   }
   const stopBody = (reason: unknown) => {
@@ -59,6 +66,7 @@ function fileBody(descriptor: FileHandle, fileId: string, byteSize: number, sign
   signal?.addEventListener('abort', abort, { once: true })
   return {
     byteSize,
+    closed,
     async readPrefix(maxBytes: number) {
       requireOpen()
       if (!isByteCount(maxBytes) || maxBytes > CHUNK_SIZE)
