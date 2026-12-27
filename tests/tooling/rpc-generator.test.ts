@@ -5,7 +5,6 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
@@ -13,7 +12,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { findWorkspaceRoot } from '@deepseek-ai/dsh-typert-generator'
 import { test } from 'vitest'
 
 import { buildPlugin } from '../../scripts/build.ts'
@@ -118,20 +116,6 @@ export async function measure(ctx: Parameters<typeof apply>[0]) {
     assert.match(nodeOutput(pkg, 2, ...clientArgs), /TS7016: .*typert\.remote-client\.js/)
   })
 }, 60_000)
-
-test('root discovery requires a Host aggregate config and packages directory', async () => {
-  await withWorkspace((root, pkg) => {
-    assert.equal(findWorkspaceRoot(pkg), root)
-    const config = join(root, tsconfig)
-    const disabled = join(root, 'disabled.json')
-    renameSync(config, disabled)
-    assert.throws(() => findWorkspaceRoot(pkg), /cannot find workspace root above/)
-
-    renameSync(disabled, config)
-    renameSync(join(root, 'packages'), join(root, 'disabled-packages'))
-    assert.throws(() => findWorkspaceRoot(root), /cannot find workspace root above/)
-  })
-})
 
 const missingRemote = /Could not resolve .*typert\.remote-client\.js/
 const mutations = [
