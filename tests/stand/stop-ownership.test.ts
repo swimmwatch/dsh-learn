@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { mkdtempDisposable } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { test } from 'vitest'
 
-import { stopRecordedStand } from '../../scripts/stand.ts'
+import { stopRecordedStand, withDisposableLifecycle } from '../../scripts/stand.ts'
 
 const scope = {
   runner: '/fixture/checkout/scripts/stand/serve.ts',
@@ -36,8 +39,11 @@ function standFixture(overrides: Partial<StopEffects> = {}) {
   const effects: StopEffects = {
     inspect: (pid) => (pid === 51234 ? launcher : undefined),
     sessionMembers: () => [],
-    processInfo: () => undefined,
-    signal: (pid, signal) => receipts.push(`${signal}:${String(pid)}`),
+    homeProcesses: () => [],
+    requestStop(run) {
+      receipts.push(`request-stop:${run}`)
+      return Promise.resolve(true)
+    },
     waitGone: (pids) => Promise.resolve(pids().length === 0),
     hasLaunchUrl: () => false,
     portFree(port) {
@@ -109,7 +115,10 @@ test('refuses stale, legacy and invalid records without effects', async () => {
 })
 
 test.each([
-  () => JSON.parse('invalid pretend-private-state-content'),
+  () => {
+    const parsed: unknown = JSON.parse('invalid pretend-private-state-content')
+    return parsed
+  },
   () => {
     throw new Error('could not read /private/fixture/stand-state')
   },
@@ -125,7 +134,7 @@ test('stops only the exact disposable launcher and then clears that run', async 
   const { receipts, effects } = standFixture()
   await stop(state, effects)
   assert.deepEqual(receipts, [
-    'SIGTERM:-51234',
+    'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
     'port:43210',
     'delete-state:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
     'report-success',
@@ -133,7 +142,7 @@ test('stops only the exact disposable launcher and then clears that run', async 
 })
 
 test('requires exact sample omission for an ordinary launch', async () => {
-  const { sampleRun: _sampleRun, ...ordinary } = state
+  const ordinary = { pid: 51234, port: 43210, log: '', stopRun: state.stopRun }
   const unexpectedSample = standFixture()
   await assert.rejects(stop(ordinary, unexpectedSample.effects), refused)
   assert.deepEqual(unexpectedSample.receipts, [])
@@ -141,7 +150,12 @@ test('requires exact sample omission for an ordinary launch', async () => {
     inspect: () => ({ ...launcher, launchArgs: ['--', 'dsh', '--port', '43210'] }),
   })
   await stop(ordinary, effects)
-  assert.deepEqual(receipts, ['SIGTERM:-51234', 'port:43210', 'delete-state:', 'report-success'])
+  assert.deepEqual(receipts, [
+    'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+    'port:43210',
+    'delete-state:',
+    'report-success',
+  ])
 })
 
 test('a process change between selection and signaling prevents every stop effect', async () => {
@@ -153,63 +167,38 @@ test('a process change between selection and signaling prevents every stop effec
   assert.deepEqual(receipts, [])
 })
 
+test('a stopped or replaced launcher at delivery cannot authorize any stop effect', async () => {
+  const { receipts, effects } = standFixture({ requestStop: () => Promise.resolve(false) })
+  await assert.rejects(stop(state, effects), refused)
+  assert.deepEqual(receipts, [])
+})
+
 const sessionMember = { pid: 51238, group: 51238, session: 51234, birth: '544982' }
 
-test('a surviving exact session member can be stopped without signaling its new group', async () => {
-  let remaining = true
+test.each([{ sessionMembers: () => [sessionMember] }, { homeProcesses: () => [51238] }])(
+  'refuses a workload outside the launch group before requesting stop',
+  async (overrides) => {
+    const { receipts, effects } = standFixture(overrides)
+    await assert.rejects(stop(state, effects), refused)
+    assert.deepEqual(receipts, [])
+  },
+)
+
+test('a remaining workload after the bound reply blocks cleanup without fallback', async () => {
+  let observed = 0
   const { receipts, effects } = standFixture({
-    sessionMembers: () => (remaining ? [sessionMember] : []),
-    processInfo: () => sessionMember,
+    sessionMembers: () => (observed++ === 0 ? [] : [sessionMember]),
   })
-  const signal = effects.signal
-  effects.signal = (pid, kind) => {
-    signal(pid, kind)
-    if (kind === 'SIGKILL') remaining = false
-  }
-  await stop(state, effects)
-  assert.deepEqual(receipts, [
-    'SIGTERM:-51234',
-    'SIGTERM:51238',
-    'SIGKILL:51238',
-    'port:43210',
-    'delete-state:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
-    'report-success',
-  ])
+  await assert.rejects(stop(state, effects), refused)
+  assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'])
 })
 
-test('a replaced or newly observed session member is not signaled and blocks cleanup', async () => {
-  const nextMember = { ...sessionMember, birth: '544997' }
-  let inventories = 0
-  const newMember = standFixture({
-    sessionMembers: () => [inventories++ === 0 ? sessionMember : nextMember],
-  })
-  await assert.rejects(stop(state, newMember.effects), refused)
-  assert.deepEqual(newMember.receipts, ['SIGTERM:-51234'])
-
-  const replaced = standFixture({
-    sessionMembers: () => [sessionMember],
-    processInfo: () => nextMember,
-  })
-  await assert.rejects(stop(state, replaced.effects), refused)
-  assert.deepEqual(replaced.receipts, ['SIGTERM:-51234'])
-})
-
-test('retains the recorded run if signaling fails or the port remains occupied', async () => {
-  const unconfirmed = standFixture({
-    signal() {
-      throw new Error('no receipt')
-    },
-  })
-  await assert.rejects(stop(state, unconfirmed.effects), {
-    message: 'no receipt',
-  })
-  assert.deepEqual(unconfirmed.receipts, [])
-
+test('retains the recorded run if the port remains occupied', async () => {
   const { receipts, effects } = standFixture({ portFree: () => Promise.resolve(false) })
   await assert.rejects(stop(state, effects), {
     message: 'port 43210 still in use',
   })
-  assert.deepEqual(receipts, ['SIGTERM:-51234'])
+  assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'])
 })
 
 test('an absent record never selects a process or deletes state', async () => {
@@ -221,3 +210,34 @@ test('an absent record never selects a process or deletes state', async () => {
   await stop(undefined, effects)
   assert.deepEqual(receipts, ['port:43180'])
 })
+
+test(
+  'start and reset cannot acquire the lifecycle slot until selected cleanup releases it',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    await using root = await mkdtempDisposable(join(tmpdir(), 'stand-stop-lock-'))
+    const entered = Promise.withResolvers<undefined>()
+    const cleanup = Promise.withResolvers<undefined>()
+    const receipts: string[] = []
+    const stop = withDisposableLifecycle(root.path, async () => {
+      entered.resolve(undefined)
+      await cleanup.promise
+      receipts.push('retired selected state')
+    })
+    const publish = () => {
+      receipts.push('published replacement')
+      return Promise.resolve()
+    }
+    await entered.promise
+    try {
+      await assert.rejects(withDisposableLifecycle(root.path, publish), refused)
+      await assert.rejects(withDisposableLifecycle(root.path, publish), refused)
+      assert.deepEqual(receipts, [])
+    } finally {
+      cleanup.resolve(undefined)
+      await stop
+    }
+    await withDisposableLifecycle(root.path, publish)
+    assert.deepEqual(receipts, ['retired selected state', 'published replacement'])
+  },
+)
