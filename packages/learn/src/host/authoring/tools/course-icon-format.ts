@@ -3,6 +3,9 @@ import { crc32 } from 'node:zlib'
 import type { CourseIcon } from '../service/update-course.ts'
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_IHDR_BYTES = 13
+const PNG_PALETTE_ENTRY_BYTES = 3
+const PNG_PALETTE_MAX_ENTRIES = 256
 const PNG_DEPTHS = new Map([
   [0, [1, 2, 4, 8, 16]],
   [2, [8, 16]],
@@ -34,11 +37,14 @@ function pngChunk(bytes: Buffer, offset: number) {
 }
 
 const pngAncillary = (type: string) => /^[a-z][A-Za-z][A-Z][A-Za-z]$/.test(type)
-const pngPalette = (size: number) => size > 0 && size <= 768 && size % 3 === 0
+const pngPalette = (size: number) =>
+  size > 0 &&
+  size <= PNG_PALETTE_MAX_ENTRIES * PNG_PALETTE_ENTRY_BYTES &&
+  size % PNG_PALETTE_ENTRY_BYTES === 0
 
 function isPng(bytes: Buffer) {
   const header = pngChunk(bytes, PNG_SIGNATURE.length)
-  if (header?.type !== 'IHDR' || header.size !== 13 || !pngHeader(bytes)) return false
+  if (header?.type !== 'IHDR' || header.size !== PNG_IHDR_BYTES || !pngHeader(bytes)) return false
   return pngBeforeData(bytes, header.next)
 }
 
@@ -58,15 +64,22 @@ function pngBeforeData(bytes: Buffer, start: number) {
   return false
 }
 
+const PNG_ZLIB_MIN_STREAM_BYTES = 8
+const ZLIB_METHOD_MASK = 0x0f
+const ZLIB_DEFLATE_METHOD = 8
+const ZLIB_MAX_WINDOW_CODE = 7
+const ZLIB_DICTIONARY_FLAG = 0x20
+const ZLIB_HEADER_CHECK_DIVISOR = 31
+
 function pngZlibHeader(prefix: Buffer, size: number) {
-  const method = prefix.readUInt8(0)
+  const compression = prefix.readUInt8(0)
   const flags = prefix.readUInt8(1)
   return (
-    size >= 8 &&
-    (method & 0x0f) === 8 &&
-    method >>> 4 <= 7 &&
-    (flags & 0x20) === 0 &&
-    prefix.readUInt16BE() % 31 === 0
+    size >= PNG_ZLIB_MIN_STREAM_BYTES &&
+    (compression & ZLIB_METHOD_MASK) === ZLIB_DEFLATE_METHOD &&
+    compression >>> 4 <= ZLIB_MAX_WINDOW_CODE &&
+    (flags & ZLIB_DICTIONARY_FLAG) === 0 &&
+    prefix.readUInt16BE() % ZLIB_HEADER_CHECK_DIVISOR === 0
   )
 }
 
@@ -94,6 +107,9 @@ function pngData(bytes: Buffer, start: number) {
 
 const JPEG_PREFIX = 0xff
 const JPEG_BASELINE = 0xc0
+const JPEG_FIRST_RESTART = 0xd0
+const JPEG_LAST_RESTART = 0xd7
+const JPEG_START = 0xd8
 const JPEG_END = 0xd9
 const JPEG_SCAN = 0xda
 const JPEG_QUANTIZATION = 0xdb
@@ -113,21 +129,35 @@ const jpegFrameMarkers = new Set([
   0xce,
   0xcf,
 ])
-const isRestart = (code: number) => code >= 0xd0 && code <= 0xd7
+const isRestart = (code: number) => code >= JPEG_FIRST_RESTART && code <= JPEG_LAST_RESTART
+
+const JPEG_FRAME_HEADER_BYTES = 8
+const JPEG_FRAME_COMPONENT_BYTES = 3
 
 function validJpegFrameHeader(bytes: Buffer, start: number, size: number) {
-  if (size < 11) return false
+  if (size < JPEG_FRAME_HEADER_BYTES + JPEG_FRAME_COMPONENT_BYTES) return false
   const height = bytes.readUInt16BE(start + 3)
   const width = bytes.readUInt16BE(start + 5)
   const components = bytes.readUInt8(start + 7)
-  return width > 0 && height > 0 && components > 0 && size === 8 + 3 * components
+  return (
+    width > 0 &&
+    height > 0 &&
+    components > 0 &&
+    size === JPEG_FRAME_HEADER_BYTES + JPEG_FRAME_COMPONENT_BYTES * components
+  )
 }
 
+const JPEG_LOSSLESS_MIN_PRECISION = 2
+const JPEG_LOSSLESS_MAX_PRECISION = 16
+const JPEG_DCT_BASELINE_PRECISION = 8
+const JPEG_DCT_EXTENDED_PRECISION = 12
+
 function validJpegSamplePrecision(code: number, precision: number, lossless: boolean) {
-  // T.81 B.2.2: baseline DCT requires 8 bits, other DCT processes allow 8 or 12.
-  if (lossless) return precision >= 2 && precision <= 16
-  if (code === JPEG_BASELINE) return precision === 8
-  return precision === 8 || precision === 12
+  // T.81 B.2.2: only non-baseline DCT processes allow the extended precision.
+  if (lossless)
+    return precision >= JPEG_LOSSLESS_MIN_PRECISION && precision <= JPEG_LOSSLESS_MAX_PRECISION
+  if (code === JPEG_BASELINE) return precision === JPEG_DCT_BASELINE_PRECISION
+  return precision === JPEG_DCT_BASELINE_PRECISION || precision === JPEG_DCT_EXTENDED_PRECISION
 }
 
 function jpegScanEnd(bytes: Buffer, start: number) {
@@ -148,7 +178,7 @@ function jpegScanEnd(bytes: Buffer, start: number) {
 }
 
 const jpegSegmentMarker = (code: number) =>
-  code >= 0xc0 && code <= 0xfe && code !== 0xd8 && !isRestart(code)
+  code >= 0xc0 && code <= 0xfe && code !== JPEG_START && !isRestart(code)
 
 function jpegSegment(bytes: Buffer, offset: number) {
   if (bytes[offset] !== JPEG_PREFIX) return
@@ -277,26 +307,42 @@ function webpChunk(bytes: Buffer, offset: number, limit: number) {
 type WebpChunk = NonNullable<ReturnType<typeof webpChunk>>
 const isWebpImage = (type: string) => type === 'VP8 ' || type === 'VP8L'
 
+const WEBP_VP8L_MIN_IMAGE_BYTES = 8
+const WEBP_VP8L_SIGNATURE = 0x2f
+const WEBP_VP8L_VERSION_MASK = 0xe0
+const WEBP_VP8_FRAME_HEADER_BYTES = 10
+const WEBP_VP8_KEY_FRAME_START_CODE = 0x9d012a
+const WEBP_VP8_DIMENSION_MASK = 0x3fff
+
 function webpImage(bytes: Buffer, { type, size, start }: WebpChunk) {
   if (type === 'VP8L')
-    return size >= 8 && bytes[start] === 0x2f && (bytes.readUInt8(start + 4) & 0xe0) === 0
-  if (size <= 10) return false
+    return (
+      size >= WEBP_VP8L_MIN_IMAGE_BYTES &&
+      bytes[start] === WEBP_VP8L_SIGNATURE &&
+      (bytes.readUInt8(start + 4) & WEBP_VP8L_VERSION_MASK) === 0
+    )
+  if (size <= WEBP_VP8_FRAME_HEADER_BYTES) return false
   const tag = bytes.readUIntLE(start, 3)
   const startCode = bytes.readUIntBE(start + 3, 3)
-  const width = bytes.readUInt16LE(start + 6) & 0x3fff
-  const height = bytes.readUInt16LE(start + 8) & 0x3fff
+  const width = bytes.readUInt16LE(start + 6) & WEBP_VP8_DIMENSION_MASK
+  const height = bytes.readUInt16LE(start + 8) & WEBP_VP8_DIMENSION_MASK
   const partitionSize = tag >>> 5
   return (
     (tag & 1) === 0 &&
-    startCode === 0x9d012a &&
+    startCode === WEBP_VP8_KEY_FRAME_START_CODE &&
     width > 0 &&
     height > 0 &&
     partitionSize > 0 &&
-    partitionSize < size - 10
+    partitionSize < size - WEBP_VP8_FRAME_HEADER_BYTES
   )
 }
 
 const WEBP_CONTAINER_CHUNKS = new Set(['VP8X', 'ANIM', 'ANMF'])
+const WEBP_ANIM_HEADER_BYTES = 6
+const WEBP_ANMF_HEADER_BYTES = 16
+const WEBP_VP8X_HEADER_BYTES = 10
+const WEBP_VP8X_RESERVED_BITS_MASK = 0xc1ff_ffff
+const WEBP_VP8X_ANIMATION_FLAG = 2
 
 function webpStill(bytes: Buffer, start: number, end: number) {
   let image = false
@@ -313,7 +359,7 @@ function webpStill(bytes: Buffer, start: number, end: number) {
 }
 
 function validAnimationFrame(bytes: Buffer, chunk: WebpChunk, hasHeader: boolean) {
-  return hasHeader && webpStill(bytes, chunk.start + 16, chunk.end)
+  return hasHeader && webpStill(bytes, chunk.start + WEBP_ANMF_HEADER_BYTES, chunk.end)
 }
 
 function webpAnimation(bytes: Buffer, start: number) {
@@ -323,7 +369,7 @@ function webpAnimation(bytes: Buffer, start: number) {
     const chunk = webpChunk(bytes, offset, bytes.length)
     if (!chunk || chunk.type === 'VP8X' || isWebpImage(chunk.type)) return false
     if (chunk.type === 'ANIM') {
-      if (header || chunk.size !== 6) return false
+      if (header || chunk.size !== WEBP_ANIM_HEADER_BYTES) return false
       header = true
     } else if (chunk.type === 'ANMF') {
       if (!validAnimationFrame(bytes, chunk, header)) return false
@@ -339,8 +385,12 @@ function isWebp(bytes: Buffer) {
   const first = webpChunk(bytes, 12, bytes.length)
   if (!first) return false
   if (first.type !== 'VP8X') return isWebpImage(first.type) && webpStill(bytes, 12, bytes.length)
-  if (first.size !== 10 || (bytes.readUInt32BE(first.start) & 0xc1ff_ffff) !== 0) return false
-  return (bytes.readUInt8(first.start) & 2) !== 0
+  if (
+    first.size !== WEBP_VP8X_HEADER_BYTES ||
+    (bytes.readUInt32BE(first.start) & WEBP_VP8X_RESERVED_BITS_MASK) !== 0
+  )
+    return false
+  return (bytes.readUInt8(first.start) & WEBP_VP8X_ANIMATION_FLAG) !== 0
     ? webpAnimation(bytes, first.next)
     : webpStill(bytes, first.next, bytes.length)
 }
@@ -354,6 +404,6 @@ export function courseIconFormat(bytes: Uint8Array): CourseIcon['format'] | unde
   const image = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const signature = image.subarray(0, PNG_SIGNATURE.length)
   if (signature.equals(PNG_SIGNATURE) && isPng(image)) return 'png'
-  if (image[0] === JPEG_PREFIX && image[1] === 0xd8 && isJpeg(image)) return 'jpeg'
+  if (image[0] === JPEG_PREFIX && image[1] === JPEG_START && isJpeg(image)) return 'jpeg'
   if (tagAt(image, 0) === 'RIFF' && tagAt(image, 8) === 'WEBP' && isWebp(image)) return 'webp'
 }
