@@ -1,15 +1,15 @@
 import { createHash, type Hash } from 'node:crypto'
-import { close, constants, fstatSync, openSync, read } from 'node:fs'
+import { constants, fstatSync, openSync, read } from 'node:fs'
 import { promisify } from 'node:util'
 
 import { courseFileError, fileAccessError } from './course-file-errors.ts'
 import type { FinalPlacement } from './course-file-placement.ts'
+import { closeFile } from './owned-course-path.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
 import { matchesChecksum } from './record-formats.ts'
 import { ownedCourseFile } from './verified-course-file.ts'
 
 const readBytes = promisify(read)
-const closeFile = promisify(close)
 const READ_CHUNK_SIZE = 64 * 1024
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 type ByteRange = { offset: number; length: number }

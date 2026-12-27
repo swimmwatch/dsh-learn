@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { type BigIntStats, linkSync, openSync, unlinkSync } from 'node:fs'
+import { type BigIntStats, close, linkSync, openSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 
 import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './course-file-names.ts'
 import { retireCourseFilePair } from './course-file-placement.ts'
@@ -11,6 +12,9 @@ import {
   sameIdentity,
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
+
+export const closeFile = promisify(close)
+export class HardLinkUnsupported extends Error {}
 
 /**
  * @param store The retained directory proof from the held profile gate.
@@ -45,7 +49,13 @@ export function ownedCoursePath(store: OwnedDirectory, courseId: string) {
     publish(expected: BigIntStats) {
       assertWritable(expected)
       // Link publishes the complete inode without overwriting even a colliding destination.
-      linkSync(temporary, final)
+      try {
+        linkSync(temporary, final)
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOTSUP')
+          throw new HardLinkUnsupported()
+        throw error
+      }
       return () => {
         retireCourseFilePair(course, temporary, final, expected)
       }
