@@ -356,6 +356,13 @@ test.each([
   )
 })
 
+test.each(['dataset', 'answer'] as const)(
+  'links an ordinary browser %s without material or image evidence',
+  (role) => {
+    expect(projectCourseFileLink({ ...facts, role }, true)?.fileId).toBe(fileId)
+  },
+)
+
 // Failures here change the trusted download/open boundary in reading/http/course-file.ts.
 test('diagnostic gating precedes a conditional response except for the course icon', async () => {
   const source = fixture()
@@ -586,6 +593,17 @@ test('binds exact readable records and the same profile proof only when opening 
   expect(directory.verify).toHaveBeenCalledOnce()
   expect(open).toHaveBeenCalledOnce()
   expect(table).not.toHaveBeenCalledWith('diagnostics')
+})
+
+test('does not request owning-use evidence for server-only file records', async () => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const file = { v: 1, owner: courseId, data: { ...fileRecord, audience: 'server' } }
+  const readUse = vi.fn<NonNullable<Parameters<typeof bindCourseFileAccess>[4]>>()
+  const { send, open } = binding(row, file, [], readUse)
+  const response = await send()
+  expect(response.status).toBe(notFound)
+  expect(readUse).not.toHaveBeenCalled()
+  expect(open).not.toHaveBeenCalled()
 })
 
 test.each(['material-original', 'material-result'] as const)(
