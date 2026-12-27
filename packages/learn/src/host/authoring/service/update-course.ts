@@ -185,7 +185,8 @@ async function publishUpdate(
     if (next) fields.preferences = next
   }
   const draft = preferences === null ? draftEdit(request, repository) : undefined
-  const changeNumber = icon || Object.keys(fields).length > 0 ? course.changeNumber + 1 : undefined
+  const effectiveEdit = icon ? icon : Object.keys(fields).length > 0
+  const changeNumber = effectiveEdit ? course.changeNumber + 1 : undefined
   const change = { fields, icon, changeNumber, sessionId: caller.sessionId }
   if (!(await saveEdits(repository, draft, current, change, now, signal))) return aborted
   const acknowledged = activeAcknowledgement(course, changeNumber)

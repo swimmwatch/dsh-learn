@@ -45,11 +45,10 @@ export function courseAtNativeKey(table: string, key: string): string | undefine
 
 function isConversationLinkKey(key: string) {
   const [courseId, sessionSlot, extra] = key.split('/')
-  return (
-    extra === undefined &&
-    recordId.safeParse(courseId).success &&
-    canonicalSessionSlot(sessionSlot ?? '')
-  )
+  if (extra !== undefined) return false
+  const parsed = recordId.safeParse(courseId)
+  if (!parsed.success) return false
+  return canonicalSessionSlot(sessionSlot ?? '')
 }
 
 /**

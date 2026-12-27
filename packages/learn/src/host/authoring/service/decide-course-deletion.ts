@@ -113,7 +113,9 @@ function sameConsequences(expected: Preview, current: Preview) {
 
 function validSelection(ids: readonly string[], preview: Preview) {
   if (ids.length === 0) return true
-  if (preview.conversationRemoval !== 'archive' || new Set(ids).size !== ids.length) return false
+  if (preview.conversationRemoval !== 'archive') return false
+  const uniqueIds = new Set(ids)
+  if (uniqueIds.size !== ids.length) return false
   const offered = new Set(preview.conversations.map(({ sessionId }) => sessionId))
   return ids.every((id) => id !== preview.callingSessionId && offered.has(id))
 }

@@ -79,7 +79,10 @@ function preservedAddress(raw: unknown) {
 
 function isNewerRow(table: NativeTable, raw: unknown) {
   const envelope = envelopeSchema.safeParse(raw).data
-  return envelope !== undefined && envelope.v > nativeDomain.tables[table].recordVersion
+  if (envelope === undefined) return false
+  const { v } = envelope
+  const { recordVersion } = nativeDomain.tables[table]
+  return v > recordVersion
 }
 
 function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: string) {
@@ -126,10 +129,11 @@ function rowOwned(
   if (table === 'course_files' || courseAtNativeKey(table, key) !== courseId) return false
   const owner = ownField(raw, 'owner')
   const declared = declaredCourse(raw)
-  return (
-    (owner === undefined || recordOwnerSchema.safeParse(owner).data === row.owner) &&
-    (declared === undefined || declared === courseId)
-  )
+  if (owner !== undefined) {
+    const parsed = recordOwnerSchema.safeParse(owner)
+    if (parsed.data !== row.owner) return false
+  }
+  return declared === undefined || declared === courseId
 }
 
 function namesFile(value: unknown, ids: ReadonlySet<string>): boolean {
@@ -161,9 +165,10 @@ function hasExternalReference(
     return [...store.table(table).entries()].some(([key, raw]) => {
       if (owned.has(key)) return false
       const envelope = envelopeSchema.safeParse(raw).data
-      return (
-        !envelope || envelope.v > nativeDomain.tables[table].recordVersion || namesFile(raw, ids)
-      )
+      if (!envelope) return true
+      const { v } = envelope
+      const { recordVersion } = nativeDomain.tables[table]
+      return v > recordVersion || namesFile(raw, ids)
     })
   })
 }

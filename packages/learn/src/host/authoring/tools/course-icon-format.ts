@@ -338,7 +338,8 @@ function isWebp(bytes: Buffer) {
  */
 export function courseIconFormat(bytes: Uint8Array): CourseIcon['format'] | undefined {
   const image = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) && isPng(image)) return 'png'
+  const signature = image.subarray(0, PNG_SIGNATURE.length)
+  if (signature.equals(PNG_SIGNATURE) && isPng(image)) return 'png'
   if (image[0] === JPEG_PREFIX && image[1] === 0xd8 && isJpeg(image)) return 'jpeg'
   if (tagAt(image, 0) === 'RIFF' && tagAt(image, 8) === 'WEBP' && isWebp(image)) return 'webp'
 }

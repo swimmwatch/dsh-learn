@@ -46,17 +46,15 @@ function courseOwnership(
       if (owner === undefined) return false
       if (!envelope) {
         const statedOwner = recordOwnerSchema.safeParse(ownValue(raw, 'owner')).data
-        return (
-          (statedOwner === undefined || statedOwner === owner) &&
-          agreesWithCourseAddress(table, key, owner, ownValue(raw, 'data'))
-        )
+        if (statedOwner !== undefined && statedOwner !== owner) return false
+        const data = ownValue(raw, 'data')
+        return agreesWithCourseAddress(table, key, owner, data)
       }
       // Future data is opaque, but its stable owner must still agree with the address.
-      return (
-        envelope.owner === owner &&
-        (envelope.v > nativeDomain.tables[table].recordVersion ||
-          agreesWithCourseAddress(table, key, owner, envelope.data))
-      )
+      if (envelope.owner !== owner) return false
+      const { v } = envelope
+      const { recordVersion } = nativeDomain.tables[table]
+      return v > recordVersion || agreesWithCourseAddress(table, key, owner, envelope.data)
     },
   }
 }
@@ -256,8 +254,11 @@ export const confirmationContract = {
   verifyOwner(key, _raw, envelope) {
     if (!envelope) return true // A confirmation key alone cannot identify its owner.
     const { owner, v, data } = envelope
-    if (v > nativeDomain.tables[CONFIRMATION_TABLE].recordVersion)
-      return owner === '' || formats.recordId.safeParse(owner).success
+    if (v > nativeDomain.tables[CONFIRMATION_TABLE].recordVersion) {
+      if (owner === '') return true
+      const parsed = formats.recordId.safeParse(owner)
+      return parsed.success
+    }
     const identity = confirmationIdentity.safeParse(data).data
     return identity?.confirmationId === key && (identity.courseId ?? '') === owner
   },

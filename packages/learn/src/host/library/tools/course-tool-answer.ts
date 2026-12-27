@@ -64,7 +64,9 @@ const fragmentBudget =
   MAX_ANSWER - frame(outcome(COURSE, CONTINUE_READING), sampleMarker, '', sampleCursor).length
 
 function fragmentFits(fragment: string): boolean {
-  return fragment.length <= fragmentBudget && jsonLine({ fragment }).length <= fragmentBudget
+  if (fragment.length > fragmentBudget) return false
+  const line = jsonLine({ fragment })
+  return line.length <= fragmentBudget
 }
 
 function fragmentEnd(section: string, offset: number): number {

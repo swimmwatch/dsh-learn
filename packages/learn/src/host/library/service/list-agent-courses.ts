@@ -99,12 +99,12 @@ export async function listAgentCourses(
   const { pendingDeletionCourseIds } = snapshot
   const selected = snapshot.courses
     .filter((course) => course.state !== 'deleting')
-    .filter(
-      (course) =>
-        (state === undefined || course.state === state) &&
-        !pendingDeletionCourseIds.has(course.courseId) &&
-        course.title.toLowerCase().includes(needle),
-    )
+    .filter((course) => {
+      if (state !== undefined && course.state !== state) return false
+      if (pendingDeletionCourseIds.has(course.courseId)) return false
+      const title = course.title.toLowerCase()
+      return title.includes(needle)
+    })
     .sort(courseOrder(request.sort, locale))
   const items = selected.slice(offset, offset + limit).map(projectAgentItem)
   return {

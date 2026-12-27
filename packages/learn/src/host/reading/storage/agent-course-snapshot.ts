@@ -168,14 +168,12 @@ function captureConversations(
     course,
     unreadable,
   )
-  const callingConversationMainElsewhere =
-    course.mainSessionId === null &&
-    [...courses.entries()].some(
-      ([id, record]) =>
-        id !== course.courseId &&
-        visibleCourse(record)?.mainSessionId === callingSessionId &&
-        !readPendingDeletion(id),
-    )
+  if (course.mainSessionId !== null) return { links, callingConversationMainElsewhere: false }
+  const callingConversationMainElsewhere = [...courses.entries()].some(([id, record]) => {
+    if (id === course.courseId) return false
+    const other = visibleCourse(record)
+    return other?.mainSessionId === callingSessionId && !readPendingDeletion(id)
+  })
   return { links, callingConversationMainElsewhere }
 }
 
