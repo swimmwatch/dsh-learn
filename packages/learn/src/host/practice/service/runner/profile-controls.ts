@@ -7,7 +7,7 @@ import { pythonControls as python } from './profile-controls-python.ts'
 import { typescriptControls as typescript } from './profile-controls-typescript.ts'
 import type { RunnerLanguage } from './runner-profiles.ts'
 
-type Runner = ReturnType<typeof checkRunner>
+type Runner = Pick<ReturnType<typeof checkRunner>, 'run' | 'stop'>
 type Outcome = Awaited<ReturnType<Runner['run']>>['outcome']
 type Runs = RunnerChange['controlRuns']
 type Supported = Exclude<Runs[number]['solution'], 'trial-run'>
@@ -27,14 +27,21 @@ function matches(solution: Supported, outcome: Outcome) {
   return [report.status === 'fail', failures.length === 1, failures[0] === expected].every(Boolean)
 }
 
-export const qualifyProfile = async (
-  runner: Runner,
-  language: RunnerLanguage,
-  id: string,
-  signal: AbortSignal,
-  report: (step: 'control-runs', runs: Runs) => void,
-  confirm: () => Promise<void>,
-) => {
+type Qualification = {
+  runner: Runner
+  profile: { language: RunnerLanguage; languageProfileId: string }
+  signal: AbortSignal
+  report: (step: 'control-runs', runs: Runs) => void
+  confirmEngine: () => Promise<void>
+}
+
+export const qualifyProfile = async ({
+  runner,
+  profile: { language, languageProfileId },
+  signal,
+  report,
+  confirmEngine,
+}: Qualification) => {
   const fixture = fixtures[language]
   const check = async (solution: Supported) => {
     const { solutionPath } = fixture
@@ -60,8 +67,8 @@ export const qualifyProfile = async (
   for (const solution of CONTROL_SOLUTIONS) {
     if (solution === 'trial-run') continue
     const passed = await check(solution)
-    await confirm()
-    runs.push({ languageProfileId: id, solution, passed })
+    await confirmEngine()
+    runs.push({ languageProfileId, solution, passed })
     report('control-runs', runs)
     if (!passed) return `control:${solution}` as const
   }

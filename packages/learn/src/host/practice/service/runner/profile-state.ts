@@ -37,20 +37,26 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
   const apply: Parameters<typeof coordinateChanges>[2] = async (request, signal, report) => {
     if (isRemoval(request)) return runner.remove(request, report, profiles)
     const { pin, arch } = selected
-    const confirm = async () => {
+    const confirmEngine = async () => {
       const current = await readEngine()
       signal.throwIfAborted()
       if (current?.os !== 'linux' || !current.version || current.architecture !== arch)
         throw new Error('Engine became unavailable or changed platform during qualification')
     }
     await pull(pin, signal)
-    await confirm()
+    await confirmEngine()
     const { language } = pin
-    const id = ids[language]
-    runner.select(id)
-    const reason = await qualify(runner, language, id, signal, report, confirm)
+    const languageProfileId = ids[language]
+    runner.select(languageProfileId)
+    const reason = await qualify({
+      runner,
+      profile: { language, languageProfileId },
+      signal,
+      report,
+      confirmEngine,
+    })
     signal.throwIfAborted()
-    profiles.set(id, profileQualification(pin, reason))
+    profiles.set(languageProfileId, profileQualification(pin, reason))
     recovery?.stage([...profiles.values()])
     return reason
   }
