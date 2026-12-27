@@ -71,6 +71,8 @@ export function parseConversationLinkRecord(key: string, data: unknown) {
   return row && key === formats.conversationLinkKey(row.courseId, row.sessionId) ? row : undefined
 }
 
+parseConversationLinkRecord.recordSchema = link
+
 export const conversationLinkContract = {
   version: nativeDomain.tables[LINK_TABLE].recordVersion,
   parse: parseConversationLinkRecord,
@@ -123,6 +125,8 @@ export function parseLearnerProfileRecord(key: string, data: unknown) {
   const row = profile.safeParse(data).data
   return row?.courseId === key ? row : undefined
 }
+
+parseLearnerProfileRecord.recordSchema = profile
 
 export const learnerProfileContract = {
   version: nativeDomain.tables[PROFILE_TABLE].recordVersion,
@@ -210,6 +214,8 @@ export function parseConfirmationRecord(key: string, data: unknown) {
   const row = confirmation.safeParse(data).data
   return row?.confirmationId === key && validConfirmation(row) ? row : undefined
 }
+
+parseConfirmationRecord.recordSchema = confirmation
 
 export const confirmationContract = {
   version: nativeDomain.tables[CONFIRMATION_TABLE].recordVersion,

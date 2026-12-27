@@ -73,6 +73,8 @@ export function parseCourseRecord(key: string, value: unknown) {
     return parsed.data
 }
 
+parseCourseRecord.recordSchema = courseRecord
+
 /**
  * @param id A course identity supplied at a Learn boundary.
  * @returns Whether it has the canonical lowercase UUID format.
