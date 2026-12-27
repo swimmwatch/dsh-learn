@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
+import type { CourseSummary } from './library/about-content.tsx'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems } from './library/course-items.tsx'
 import { LibraryListState } from './library/list-state.tsx'
@@ -20,6 +21,35 @@ const panelStyle = {
   boxSizing: 'border-box',
 } as const
 
+type PanelState = ReturnType<typeof useCourseList>
+
+function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
+  const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
+  let summary: CourseSummary | null = null
+  if (aboutError === null) summary = courseView
+  else if (aboutError === 'retryable') {
+    const courseId = about.header.courseId
+    const matches = (item: (typeof rowItems)[number]) => item.courseId === courseId
+    summary = courseView ?? rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
+  }
+  return {
+    header: courseView ?? about.header,
+    summary,
+    error: aboutError,
+    showLoading: showAboutLoading,
+    retrying: aboutPending,
+  }
+}
+
+function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
+  if (notice === null) return null
+  return (
+    <p role="status">
+      {t(notice === 'deleting' ? 'libraryCourseDeleting' : 'libraryCourseNotFound')}
+    </p>
+  )
+}
+
 /**
  * Build the tab component bound to the locale and window state.
  * @param locale - Client locale service.
@@ -33,6 +63,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
+    const panel = useCourseList(library, visible)
     const {
       selection,
       result,
@@ -43,8 +74,8 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       rowItems,
       recentItems,
       returnedAbout,
-      courseView,
-    } = useCourseList(library, visible)
+      goneNotice,
+    } = panel
     const { view, search, about } = selection
     const aboutRow = about?.row
     const source = useRef<{
@@ -91,6 +122,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                 library.setSearch(query)
               }}
             />
+            <CourseGoneNotice notice={goneNotice} t={t} />
             <div data-dsh-learn-list={result.kind}>
               <LibraryListState
                 t={t}
@@ -134,12 +166,14 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         </div>
         {about && (
           <AboutPage
-            header={courseView ?? about.header}
-            summary={courseView ?? about.row}
+            {...aboutReadDisplay(about, panel)}
             t={t}
             back={back}
             onBack={() => {
               library.returnToLibrary()
+            }}
+            onRetry={() => {
+              library.retryAbout()
             }}
           />
         )}
