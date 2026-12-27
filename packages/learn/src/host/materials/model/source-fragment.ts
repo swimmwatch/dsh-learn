@@ -1,0 +1,39 @@
+import type { sourceRef } from '../../authoring/index.ts'
+
+export type SourceReference = ReturnType<typeof sourceRef.parse>
+
+type Locator = SourceReference['locator']
+
+export type SourceFragment = Pick<SourceReference, 'locator' | 'fragmentKind'> & { text: string }
+
+function samePlace(a: Locator, b: Locator): boolean {
+  return a.kind === b.kind && a.label === b.label && a.start === b.start && a.end === b.end
+}
+
+/**
+ * @param ref The reference proved by publication.
+ * @param fragments Readable fragments from its exact pinned result.
+ * @returns Only matching text, or null when the exact fragment has no text.
+ */
+export function exactExcerpt(ref: SourceReference, fragments: readonly SourceFragment[]) {
+  const match = fragments.find(
+    (fragment) =>
+      fragment.fragmentKind === ref.fragmentKind && samePlace(fragment.locator, ref.locator),
+  )
+  return match?.text || null
+}
+
+/**
+ * @param a The saved candidate from an ever-published step.
+ * @param b The source reference to prove.
+ * @returns Whether every field matches the published candidate.
+ */
+export function sameSource(a: SourceReference, b: SourceReference): boolean {
+  return (
+    a.materialId === b.materialId &&
+    a.materialVersion === b.materialVersion &&
+    a.resultNumber === b.resultNumber &&
+    a.fragmentKind === b.fragmentKind &&
+    samePlace(a.locator, b.locator)
+  )
+}
