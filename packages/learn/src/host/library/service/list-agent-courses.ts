@@ -11,11 +11,11 @@ type VisibleCourse =
   ActiveCourseListFacts | { state: 'draft'; courseId: string; title: string; createdAt: string }
 type StorageUnavailable = Extract<CourseListRead, { kind: 'storage-unavailable' }>
 interface AgentCourseListQuery {
-  state?: VisibleCourse['state']
-  search?: string
-  sort?: 'activity' | 'title'
-  offset?: number
-  limit?: number
+  state?: VisibleCourse['state'] | undefined
+  search?: string | undefined
+  sort?: 'activity' | 'title' | undefined
+  offset?: number | undefined
+  limit?: number | undefined
 }
 
 export type AgentCourseListRead =

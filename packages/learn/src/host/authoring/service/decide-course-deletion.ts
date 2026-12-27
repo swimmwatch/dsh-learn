@@ -56,7 +56,10 @@ export interface DeletionIntent {
 
 type DecisionRefusal =
   | DeletionRefusal
-  | { kind: 'course-changed' | 'consequences-changed' | 'already-applied' | 'ABORTED' }
+  | { kind: 'course-changed' }
+  | { kind: 'consequences-changed' }
+  | { kind: 'already-applied' }
+  | { kind: 'ABORTED' }
   | { kind: 'storage-unavailable'; reason: 'not-open' }
   | { kind: 'write-failed'; reason: 'backend-error' | 'disk-full' }
 

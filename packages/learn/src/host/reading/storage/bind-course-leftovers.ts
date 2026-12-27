@@ -23,6 +23,7 @@ export const bindCourseLeftovers =
     const jobs: (() => Promise<unknown>)[] = []
     for (const candidate of captureCourseLeftoverFiles(directory, known)) {
       const { courseId, fileId } = candidate.file
+      if (!eligibility.canChangeCourse(courseId)) continue
       const proof = {
         ownsCandidate: () => known(courseId) && eligibility.canChangeCourse(courseId),
         scope: () =>

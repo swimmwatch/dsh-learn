@@ -27,6 +27,42 @@ const write = 'learn_course_write'
 const discard = 'learn_discard'
 const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
 const skillName = 'dsh-learn-course-management'
+const createdAt = '2026-01-02T03:04:05.000Z'
+
+const view = (title: string): Awaited<ReturnType<Operations['course']>> => ({
+  courseId,
+  texts: { title, shortDescription: null, description: null },
+  state: 'draft',
+  origin: { kind: 'created' },
+  preferences: null,
+  rules: null,
+  metrics: null,
+  modules: [],
+  module: null,
+  missingForPlan: [],
+  currentPlanVersion: null,
+  proposals: [],
+  operations: [],
+  queue: { items: [], removed: [] },
+  moduleDrafts: [],
+  conversations: [],
+  totalConversations: 0,
+  needsOwnConversation: false,
+  recipientOnboarding: null,
+  recipientQuestions: [],
+  unreadable: [],
+  chatModelProvider: null,
+  changeNumber: 0,
+})
+
+const conversation = (sessionId: string, role: 'main' | 'additional') => ({
+  sessionId,
+  role,
+  title: null,
+  available: true,
+  linkedAt: createdAt,
+  otherCourseTitles: [],
+})
 
 const agent = (id: string, names?: readonly string[]) =>
   ({
@@ -74,14 +110,29 @@ async function exercise(
     { inject: ['tools', 'skills', 'systemPrompt', 'agents'], apply: registerCourseTools },
     {
       list: () => ({
-        items: [{ courseId, title: 'Concurrency' }],
+        items: [
+          {
+            courseId,
+            title: 'Concurrency',
+            state: 'draft',
+            metrics: null,
+            preparedModules: 0,
+            totalModules: 0,
+            activeOperation: null,
+            lastActivityAt: null,
+            createdAt,
+          },
+        ],
         offset: 0,
+        limit: 20,
         total: 1,
         hasMore: false,
+        unreadable: [],
+        unreadableProfileRecords: [],
       }),
-      course: () => ({ courseId, title: 'x'.repeat(50_000) }),
-      update: ({ title }) => ({ courseId, title: title ?? null }),
-      link: ({ role }) => ({ courseId, role }),
+      course: () => view('x'.repeat(50_000)),
+      update: ({ title }) => view(title ?? 'Concurrency'),
+      link: ({ role }, { agent }) => conversation(agent.session.id, role),
       discard: () => ({ result: 'declined', failedSessions: [] }),
       hasCourseLink: (id) => id === 'linked',
       ...overrides,
@@ -220,6 +271,28 @@ test('only saved course declarations or an authoritative link restore the stage'
   )
 })
 
+test('a saved link immediately stages tools for the acknowledged live target only', async () => {
+  const caller = agent('caller', [read, write])
+  const unrelated = agent('requested')
+  const target = agent('saved')
+  await exercise(
+    async (ctx) => {
+      await call(ctx, caller, write, {
+        request: {
+          kind: 'link-conversation',
+          role: 'additional',
+          courseId,
+          sessionId: unrelated.session.id,
+        },
+      })
+      expect(toolNames(ctx, target)).toEqual([read, write, discard])
+      expect(toolNames(ctx, unrelated)).toEqual([read])
+    },
+    [caller, unrelated, target],
+    { link: () => conversation(target.session.id, 'additional') },
+  )
+})
+
 test('a chat restriction stays in force after stage activation', async () => {
   await exercise(async (ctx) => {
     const caller = agent('restricted')
@@ -267,14 +340,14 @@ test('invalid inputs do not unlock operations and cannot smuggle consent', async
     })
     expect(updated).toMatchObject({
       isError: false,
-      value: { answer: { courseId, title: 'Updated' } },
+      value: { answer: { courseId, texts: { title: 'Updated' } } },
     })
     const linked = await call(ctx, caller, write, {
       request: { kind: 'link-conversation', courseId, role: 'additional' },
     })
     expect(linked).toMatchObject({
       isError: false,
-      value: { answer: { courseId, role: 'additional' } },
+      value: { answer: { sessionId: caller.session.id, role: 'additional' } },
     })
   })
 })
@@ -434,7 +507,7 @@ test('the adapter preserves caller cancellation and hides unexpected failure det
       course: (_request, { signal }) => {
         cancellation.abort()
         signal.throwIfAborted()
-        return {}
+        return view('Unused after cancellation')
       },
       list: () => {
         throw new Error('Private fixture internals')

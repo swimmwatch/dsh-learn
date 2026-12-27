@@ -7,7 +7,11 @@ import type { openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
-import { putConfirmed, readConfirmed } from '../../storage/store-write-errors.ts'
+import {
+  isUnknownWriteFailure,
+  putConfirmed,
+  readConfirmed,
+} from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseDeletionRepository, DeletionIntent } from '../service/decide-course-deletion.ts'
 import type { ProvenCourse } from '../service/preview-course-deletion.ts'
@@ -273,6 +277,7 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
  * @param captureFiles The read-only exact managed file proof from ticket 09.
  * @param queue The shared course ordering of this store lifetime.
  * @param writer The open store's guarded writer for ordinary course mutations.
+ * @param noteUncertainty Fence this course if the deciding operation loses a native acknowledgement.
  * @returns One deciding write per proven answer, plus durable pending facts for readers and recovery.
  */
 export function bindCourseDeletionDecision(
@@ -280,6 +285,7 @@ export function bindCourseDeletionDecision(
   captureFiles: Parameters<typeof bindCourseDeletionInventory>[1],
   queue: Pick<CourseDeletionRepository, 'within' | 'signal'>,
   writer: Writer,
+  noteUncertainty: (courseId: string) => void = () => {},
 ) {
   const inventory = bindCourseDeletionInventory(store, captureFiles)
 
@@ -345,6 +351,7 @@ export function bindCourseDeletionDecision(
       try {
         return await writeDecision(intent, signal, guard)
       } catch (error) {
+        if (isUnknownWriteFailure(error)) noteUncertainty(intent.preview.courseId)
         if (error instanceof StoreError) throw new CourseOperationFailure(error.outcome)
         throw error
       }

@@ -10,8 +10,8 @@ const CONVERSATION_PAGE_SIZE = 10
 
 export interface AgentCourseRequest {
   courseId: string
-  moduleId?: string
-  conversationsOffset?: number
+  moduleId?: string | undefined
+  conversationsOffset?: number | undefined
 }
 
 type CourseFacts = Pick<

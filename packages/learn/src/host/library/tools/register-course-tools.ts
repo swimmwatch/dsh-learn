@@ -10,25 +10,44 @@ import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
 import { CourseOperationFailure } from '../../authoring/index.ts'
+import type { readAgentCourse } from '../../reading/index.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
+import type { listAgentCourses } from '../service/list-agent-courses.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
-type Caller = { agent: Agent; signal: AbortSignal }
+export type CourseToolCaller = Pick<ToolRunContext, 'callId' | 'rootCallId' | 'signal'> & {
+  agent: Agent
+}
 type Answer = { answer: object; text: string; nextCursor: string | null }
 type JsonValue = ToolExecutionSuccess['value']
-type Operation<Request, Result> = (request: Request, caller: Caller) => Result | Promise<Result>
+type Operation<Request, Result> = (
+  request: Request,
+  caller: CourseToolCaller,
+) => Result | Promise<Result>
 type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
 type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
+type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
+type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
 
-interface CourseOperations {
-  list: Operation<Read<'list'>, Parameters<CourseToolAnswers['list']>[1]>
-  course: Operation<Read<'course'>, object>
-  update: Operation<Write<'update'>, object>
-  link: Operation<Write<'link-conversation'>, object>
+export interface CourseOperations {
+  list: Operation<Read<'list'>, ListPage>
+  course: Operation<Read<'course'>, CourseView>
+  update: Operation<Write<'update'>, CourseView>
+  link: Operation<
+    Write<'link-conversation'>,
+    {
+      sessionId: string
+      title: string | null
+      available: boolean
+      role: 'main' | 'additional'
+      linkedAt: string
+      otherCourseTitles: readonly string[]
+    }
+  >
   discard: Operation<CourseRequest<'discard'>, Parameters<CourseToolAnswers['discard']>[1]>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
 }
@@ -70,7 +89,8 @@ function tool<T>(
       const { answer, text, nextCursor } = await boundary.execute(input, (request) => {
         if (!exec.agent)
           throw new ToolContextUnavailableError(`${name} requires a DSH conversation`)
-        return run(request, { agent: exec.agent, signal: exec.signal })
+        const { agent, signal, callId, rootCallId } = exec
+        return run(request, { agent, signal, callId, rootCallId })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
@@ -165,6 +185,9 @@ export async function registerCourseTools(
   ctx.tools.register(read)
 
   const additional = new AgentToolRegistry()
+  const activate = (agent: Agent) => {
+    if (!signal.aborted) additional.set(agent, courseAware)
+  }
   additional.register(
     tool(
       WRITE,
@@ -172,12 +195,13 @@ export async function registerCourseTools(
       courseRequests.write,
       signal,
       async (request, caller) => {
-        const result = await Promise.resolve(
-          request.kind === 'update'
-            ? operations.update(request, caller)
-            : operations.link(request, caller),
-        )
-        return answers.write(request.kind, result)
+        if (request.kind === 'update')
+          return answers.write(request.kind, await operations.update(request, caller))
+        const linked = await operations.link(request, caller)
+        // The workflow returns the acknowledged target, never the unverified input.
+        const target = ctx.agents.list().find(({ session }) => session.id === linked.sessionId)
+        if (target) activate(target)
+        return answers.write(request.kind, linked)
       },
     ),
   )
@@ -196,9 +220,6 @@ export async function registerCourseTools(
   )
   ctx.tools.include(additional)
 
-  const activate = (agent: Agent) => {
-    if (!signal.aborted) additional.set(agent, courseAware)
-  }
   registerCourseManagement(ctx, activate)
   // Only a final native success may advance this exact Agent; raw tool calls cannot.
   ctx.on('tools/result', ({ agent, definition }, result) => {
