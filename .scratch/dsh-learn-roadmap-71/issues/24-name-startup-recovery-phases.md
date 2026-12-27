@@ -1,0 +1,48 @@
+# 24: Name startup phase participants without reordering recovery
+
+**What to build:** Explain each startup role and Reading collaborator by name at its existing seam, instead of making a maintainer derive ownership from positions or phase ordinals.
+
+**Blocked by:** [08](08-diagnose-file-staging-capability.md), [18](18-own-pending-deletion-policy.md)
+
+**Status:** ready-for-agent
+
+**Finding IDs:** RD-1, SH-7.
+
+**Screens, state IDs and snapshots to build:** None; no new or changed design snapshot.
+
+## Inputs
+
+- Approved specification: [D1](../spec.md#L39-L44) (`spec.md:39–44`).
+- [Implementation and preserved behavior](../map.md#implementation-and-verification); [What to test](../../../AGENTS.md#L68-L76).
+- [startup phase order](../../../packages/learn/src/host/storage/startup-recovery.ts#L1-L69) (`startup-recovery.ts:1–69`).
+- [composition contract](../../../packages/learn/src/host/storage/private-store.ts#L14-L27) (`private-store.ts:14–27,49–75`).
+- [post-ticket-18 wiring](../../../packages/learn/src/host/index.ts#L292-L393) (`index.ts:292–393`).
+- [numbered publication port owner](../../../packages/learn/src/host/authoring/storage/bind-authored-publication.ts#L19-L66) (`bind-authored-publication.ts:19–66`).
+- [Reading collaborators](../../../packages/learn/src/host/reading/index.ts#L39-L84) (`index.ts:39–84`).
+- [capture and leftover binding](../../../packages/learn/src/host/reading/storage/bind-course-leftovers.ts#L14-L68) (`bind-course-leftovers.ts:14–68`).
+- [ordered phase fixture](../../../tests/integration/startup-recovery.test.ts#L8-L66) (`startup-recovery.test.ts:8–66`).
+- [pending exclusion](../../../tests/host/library/course-agent-wiring.test.ts#L1004-L1058) (`course-agent-wiring.test.ts:1004–1058`).
+- [leftover phase fixture](../../../tests/integration/host-service.test.ts#L1127-L1179) (`host-service.test.ts:1127–1179,1231–1260`).
+- [unchanged safety contract](../../../docs/adr/0001-course-storage-and-recovery.md#L5-L23) (`0001-course-storage-and-recovery.md:5–23`).
+
+## Expected write set
+
+Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.
+
+- `packages/learn/src/host/storage/startup-recovery.ts`
+- `packages/learn/src/host/storage/private-store.ts (named assembly input where needed)`
+- `packages/learn/src/host/index.ts (wiring only)`
+- `packages/learn/src/host/authoring/storage/bind-authored-publication.ts`
+- `packages/learn/src/host/reading/index.ts`
+- `packages/learn/src/host/reading/storage/bind-course-leftovers.ts`
+- `tests/integration/startup-recovery.test.ts (mechanical fixture keys)`
+- `tests/integration/host-service.test.ts (mechanical fixture keys)`
+- `tests/integration/course-metadata-publication.test.ts (mechanical fixture keys)`
+- `tests/integration/course-deletion-recovery.test.ts (mechanical fixture keys)`
+- `tests/host/library/course-agent-wiring.test.ts (mechanical fixture keys)`
+
+## Acceptance criteria
+
+- [ ] Replace ordinal/indexed dependencies with named startup roles and named Reading collaborators at existing owners. No public/persisted schema changes, new execution phases, or blanket type cleanup.
+- [ ] Keep deletion before numbered publication recovery, all pre-ready work, capture and post-ready leftover removal in the same order under the same lock/generation; preserve pending skips and cancellation/refusal behavior from ticket 18.
+- [ ] Keep existing order, typed outcomes and untouched literal assertions at startup/readback and leftover seams. Only fixture keys/imports change mechanically where needed; no extended runtime checks.

@@ -53,7 +53,7 @@ This Task owns no operation.
 ## Acceptance Criteria
 
 - [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
-- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] No confirmed finding of any severity is open after the second pass by other subagents; each correction or evidence-supported reclassification is verified.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
 - [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).

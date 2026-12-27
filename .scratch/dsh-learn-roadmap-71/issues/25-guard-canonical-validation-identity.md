@@ -1,0 +1,33 @@
+# 25: Guard against a second production validation identity
+
+**What to build:** Prevent the already recurring duplicate production wire identity while preserving intentionally independent literals in assertion fixtures.
+
+**Blocked by:** [21](21-adopt-tool-validation-identity.md), [22](22-own-stream-cursor-baseline.md)
+
+**Status:** ready-for-agent
+
+**Finding IDs:** SH-8.
+
+**Screens, state IDs and snapshots to build:** None; no new or changed design snapshot.
+
+## Inputs
+
+- Approved specification: [D3](../spec.md#L51-L56) (`spec.md:51–56`).
+- [Implementation and preserved behavior](../map.md#implementation-and-verification); [What to test](../../../AGENTS.md#L68-L76).
+- [existing first-party lint ownership](../../../eslint.config.js#L113-L152) (`eslint.config.js:113–152,190–222`).
+- [owned synthetic lint seam](../../../tests/tooling/lint-config.test.ts#L24-L60) (`lint-config.test.ts:24–60,295–331`).
+- [recorded recurrence](../../../.scratch/dsh-learn-roadmap-05/map.md#L94-L95) (`map.md:94–95`).
+- [item 41 and guard rule](../../../docs/agents/refactoring-checklist.md#L84-L91) (`refactoring-checklist.md:84–91`).
+- [the named owner introduced in ticket 16](../../../packages/learn/src/shared/input-limits.ts#L1-L34) (`input-limits.ts:1–34`).
+
+## Expected write set
+
+Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.
+
+- `eslint.config.js`
+- `tests/tooling/lint-config.test.ts`
+
+## Acceptance criteria
+
+- [ ] Extend existing tooling with a focused production-owner guard for the already migrated Learn invalid-input identity. Allow its owning declaration and independent expected literals in tests; do not modify native Gateway validation codes or add a new lint tool.
+- [ ] A first-party synthetic duplicate production literal fails; legitimate owner, named use and independent assertion literal pass. Record regression as the item 41 guard, not a demand to remove unrelated repeats.

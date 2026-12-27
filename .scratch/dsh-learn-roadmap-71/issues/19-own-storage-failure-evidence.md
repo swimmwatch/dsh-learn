@@ -1,0 +1,41 @@
+# 19: Prove owned storage failures and retain safe causes
+
+**What to build:** Show how Learn maps refused, uncertain and reopened storage operations without forcing SQLite faults, while retaining safe causal facts for its internal diagnostic owner.
+
+**Blocked by:** [05](05-name-classified-inventory.md)
+
+**Status:** ready-for-agent
+
+**Finding IDs:** SH-3, SH-10.
+
+**Screens, state IDs and snapshots to build:** None; no new or changed design snapshot.
+
+## Inputs
+
+- Approved specification: [D4](../spec.md#L58-L62) (`spec.md:58–62`).
+- [Implementation and preserved behavior](../map.md#implementation-and-verification); [What to test](../../../AGENTS.md#L68-L76).
+- [classification and unknown outcome](../../../packages/learn/src/host/storage/store-write-errors.ts#L1-L52) (`store-write-errors.ts:1–52,54–69`).
+- [private typed result](../../../packages/learn/src/host/storage/store-error.ts#L3-L26) (`store-error.ts:3–26`).
+- [owned record write seam](../../../packages/learn/src/host/storage/record-writer.ts#L19-L24) (`record-writer.ts:19–24,34–67`).
+- [candidate physical variants](../../../tests/integration/storage-medium-errors.test.ts#L22-L59) (`storage-medium-errors.test.ts:22–59,94–140`).
+- [normal and failure paths](../../../tests/integration/storage-record-writes.test.ts#L34-L107) (`storage-record-writes.test.ts:34–107,109–169`).
+- [reopen and late native outcomes](../../../tests/integration/storage-last-place.test.ts#L83-L132) (`storage-last-place.test.ts:83–132,155–188,482–565`).
+- [one normal real integration per adapter](../../../AGENTS.md#L68-L76) (`AGENTS.md:68–76`).
+- [diagnostic safety](../../../docs/INTEGRATIONS.md#L31-L42) (`INTEGRATIONS.md:31–42`).
+- [unknown must remain unknown](../../../docs/adr/0001-course-storage-and-recovery.md#L7-L11) (`0001-course-storage-and-recovery.md:7–11`).
+
+## Expected write set
+
+Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.
+
+- `packages/learn/src/host/storage/store-error.ts`
+- `packages/learn/src/host/storage/store-write-errors.ts`
+- `tests/integration/storage-medium-errors.test.ts`
+- `tests/integration/storage-record-writes.test.ts`
+- `tests/integration/storage-last-place.test.ts`
+
+## Acceptance criteria
+
+- [ ] Keep one ordinary real integration per affected native adapter and retain owned crash, durability, history and reopen evidence. Replace only unnecessary fault variants at existing typed owned seams; no suppression, lower gate or vendor internals assertion.
+- [ ] Retain only safe private causal classification for reads and known writes, with safe generic fallback where needed. Never propagate raw native exception/text, path, input or credentials to public outcomes or logs.
+- [ ] Independent own-code cases keep exact refusal/unknown/confirmation, no automatic retry after unknown, preservation and reopened outcomes; synthetic raw diagnostics do not surface. Public codes and messages do not change.
