@@ -60,6 +60,7 @@ import {
   assertPrivateSampleRun,
   changeSampleCourse,
   deliverSampleRequest,
+  isSampleRun,
   ownsSampleProcess,
   readSampleState,
   removeSampleSocket,
@@ -498,6 +499,7 @@ interface Launcher extends LinuxProcess {
   root: string | undefined
   home: string | undefined
   stopRun: string | undefined
+  launchArgs: string[]
 }
 
 interface StopScope {
@@ -536,7 +538,7 @@ function ownPathInfo(path: string) {
   }
 }
 
-function readDisposableStopState(): State | undefined {
+function readDisposableStopState(): unknown {
   const run = ownPathInfo(layout.run)
   if (!run) return
   if (!run.isDirectory() || realpathSync(layout.run) !== layout.run) throw refusal()
@@ -544,7 +546,7 @@ function readDisposableStopState(): State | undefined {
   if (!info) return
   if (!info.isFile() || info.nlink !== 1) throw refusal()
   if (process.platform === 'linux') verifyPrivateState(info.uid, info.mode)
-  return readState()
+  return JSON.parse(readFileSync(statePath, 'utf8'))
 }
 
 function verifyPrivateState(uid: number, mode: number): void {
@@ -589,7 +591,9 @@ function linuxProcess(pid: number): LinuxProcess | undefined {
 
 function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefined {
   if (lstatSync(dir).uid !== process.getuid?.()) return
-  const [, runner, root] = readFileSync(join(dir, 'cmdline'), 'utf8').split('\0')
+  const commandLine = readFileSync(join(dir, 'cmdline'), 'utf8')
+  if (!commandLine.endsWith('\0')) return
+  const [, runner, root, ...launchArgs] = commandLine.slice(0, -1).split('\0')
   if (runner !== servePath || root !== layout.root) return
   const environment = readFileSync(join(dir, 'environ'), 'utf8').split('\0')
   const readValue = (key: string) => {
@@ -604,6 +608,7 @@ function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefi
     root,
     home: readValue('DSH_HOME'),
     stopRun: readValue(STOP_RUN_ENV),
+    launchArgs,
   }
 }
 
@@ -626,9 +631,11 @@ function linuxSession(session: number): LinuxProcess[] {
 }
 
 function confirmLauncher(launcher: Launcher, current: Launcher | undefined): void {
+  if (!current) throw refusal()
   if (!sameProcess(current, launcher)) throw refusal()
-  if (current?.stopRun !== launcher.stopRun || current?.home !== launcher.home) throw refusal()
-  if (current?.runner !== launcher.runner || current?.root !== launcher.root) throw refusal()
+  if (current.stopRun !== launcher.stopRun || current.home !== launcher.home) throw refusal()
+  if (current.runner !== launcher.runner || current.root !== launcher.root) throw refusal()
+  if (current.launchArgs.join('\0') !== launcher.launchArgs.join('\0')) throw refusal()
 }
 
 async function terminateDisposable(launcher: Launcher, effects: StopEffects): Promise<void> {
@@ -676,10 +683,44 @@ async function stopLeftovers(): Promise<void> {
   throw new Error(`stand processes remain: ${standPids().join(', ')}`)
 }
 
-function validateStopRecord(state: State): void {
-  if (!Number.isSafeInteger(state.pid) || state.pid <= 0) throw refusal()
-  if (!Number.isInteger(state.port) || state.port < 1 || state.port > 65535) throw refusal()
-  if (typeof state.stopRun !== 'string' || state.stopRun.length === 0) throw refusal()
+function readStopRecord(read: () => unknown): State | undefined {
+  try {
+    const state = read()
+    if (state === undefined) return
+    return validateStopRecord(state)
+  } catch {
+    throw refusal()
+  }
+}
+
+function validateStopRecord(state: unknown): State {
+  if (state === null || typeof state !== 'object' || Array.isArray(state)) throw refusal()
+  if (!('pid' in state) || !('port' in state) || !('log' in state) || !('stopRun' in state))
+    throw refusal()
+  const { pid, port, log, stopRun } = state
+  if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) throw refusal()
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw refusal()
+  if (typeof log !== 'string' || typeof stopRun !== 'string' || stopRun.length === 0)
+    throw refusal()
+  if (
+    Object.keys(state).some((key) => !['pid', 'port', 'log', 'stopRun', 'sampleRun'].includes(key))
+  )
+    throw refusal()
+  if (!('sampleRun' in state)) return { pid, port, log, stopRun }
+  if (!isSampleRun(state.sampleRun)) throw refusal()
+  return { pid, port, log, stopRun, sampleRun: state.sampleRun }
+}
+
+function matchesLaunchArguments(args: string[], state: State): boolean {
+  const prefix = [...sampleRunArguments(state.sampleRun), '--']
+  if (!prefix.every((arg, index) => args[index] === arg)) return false
+  const [command, ...webArgs] = args.slice(prefix.length)
+  if (!command) return false
+  const portIndex = webArgs.indexOf('--port')
+  if (portIndex < 0 || portIndex !== webArgs.lastIndexOf('--port')) return false
+  if (webArgs.some((arg) => arg.startsWith('--port='))) return false
+  return webArgs[portIndex + 1] === String(state.port)
 }
 
 function selectLauncher(state: State, scope: StopScope, target: Launcher | undefined): Launcher {
@@ -687,25 +728,26 @@ function selectLauncher(state: State, scope: StopScope, target: Launcher | undef
     throw refusal()
   if (target.stopRun !== state.stopRun || target.runner !== scope.runner) throw refusal()
   if (target.root !== scope.root || target.home !== scope.home) throw refusal()
+  if (!matchesLaunchArguments(target.launchArgs, state)) throw refusal()
   return target
 }
 
 /**
- * @param state The selected disposable stand's recorded state.
+ * @param readState The selected disposable stand's own state reader.
  * @param scope Exact launcher and disposable layout for this checkout.
  * @param effects Local process facts and stop effects, unavailable off Linux.
  */
 export async function stopRecordedStand(
-  state: State | undefined,
+  readState: () => unknown,
   scope: StopScope,
   effects: StopEffects,
 ): Promise<void> {
+  const state = readStopRecord(readState)
   if (state === undefined) {
     if (effects.hasLaunchUrl()) throw refusal()
     await requirePortFree(scope.defaultPort, effects.portFree)
     return
   }
-  validateStopRecord(state)
   const target = selectLauncher(state, scope, effects.inspect(state.pid))
   await terminateDisposable(target, effects)
   await requirePortFree(state.port, effects.portFree)
@@ -735,7 +777,7 @@ async function stop(): Promise<void> {
       home: layout.home,
       defaultPort: instance.port,
     }
-    await stopRecordedStand(readDisposableStopState(), scope, {
+    await stopRecordedStand(readDisposableStopState, scope, {
       inspect: inspectDisposable,
       sessionMembers: linuxSession,
       processInfo: linuxProcess,
@@ -744,7 +786,7 @@ async function stop(): Promise<void> {
       hasLaunchUrl: () => ownPathInfo(launchUrlPath) !== undefined,
       portFree,
       cleanup(state) {
-        const latest = readDisposableStopState()
+        const latest = readStopRecord(readDisposableStopState)
         if (
           latest?.stopRun !== state.stopRun ||
           latest?.pid !== state.pid ||
