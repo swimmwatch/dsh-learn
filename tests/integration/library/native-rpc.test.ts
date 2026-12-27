@@ -17,6 +17,8 @@ import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import type {
   ChangeEvent,
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
   GetProgramRequest,
   ListCoursesRequest,
   ProgramView,
@@ -26,7 +28,6 @@ import {
   courseId,
   initializeProfile,
   publication,
-  stepId,
 } from '../../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
@@ -93,7 +94,7 @@ const load = async <T>(path: string) => (await import(pathToFileURL(path).href))
 const product = new URL('../../../packages/learn/', import.meta.url)
 
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
-test(`the generated Client receives the profile page, program and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
+test(`the generated Client receives the profile page, course, program and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
 }) => {
   if (!entries) return skip()
@@ -170,6 +171,7 @@ test(`the generated Client receives the profile page, program and stream opening
           const rpc = client.get('remote.dsh-learn') as {
             getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
             listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
+            getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
             watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
           }
           assert.ok(rpc)
@@ -189,7 +191,13 @@ test(`the generated Client receives the profile page, program and stream opening
             const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
             await expect(readiness.wait()).resolves.toBe('ready')
             await expect(
-              learner.publishCourseContent(publication('Native geometry', 'Triangle', 0)),
+              learner.publishCourseContent(
+                publication('Native geometry', 'Triangle', 0, {
+                  moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                  lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+                  stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
+                }),
+              ),
             ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
             await expect(events.next()).resolves.toEqual({
               done: false,
@@ -237,6 +245,39 @@ test(`the generated Client receives the profile page, program and stream opening
                 unreadable: [],
               },
             })
+            await expect(rpc.getCourse({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                courseId,
+                title: 'Native geometry',
+                shortDescription: null,
+                description: null,
+                icon: null,
+                section: 'in-progress',
+                metrics: {
+                  score: 0,
+                  maxScore: 1,
+                  preparedMaxScore: 1,
+                  passThreshold: 1,
+                  progressPercent: 0,
+                  passed: false,
+                  thresholdReachable: true,
+                },
+                counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 1 },
+                rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+                topics: [
+                  {
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                    title: 'Native geometry',
+                    readiness: 'prepared',
+                    caption: 'none',
+                  },
+                ],
+                canContinue: true,
+                awaitingDiagnostic: false,
+                changeNumber: 1,
+              },
+            })
             // Failure changes Host/RPC composition or the native Reading snapshot.
             await expect(rpc.getProgram({ courseId })).resolves.toStrictEqual({
               ok: true,
@@ -256,7 +297,7 @@ test(`the generated Client receives the profile page, program and stream opening
                 },
                 modules: [
                   {
-                    moduleId: stepId,
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
                     number: '1',
                     title: 'Native geometry',
                     readiness: 'prepared',
@@ -268,7 +309,7 @@ test(`the generated Client receives the profile page, program and stream opening
                     completed: false,
                     lessons: [
                       {
-                        lessonId: stepId,
+                        lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
                         number: '1.1',
                         title: 'Native geometry',
                         completedSteps: 0,
@@ -278,7 +319,7 @@ test(`the generated Client receives the profile page, program and stream opening
                         completed: false,
                         steps: [
                           {
-                            stepId,
+                            stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
                             position: 1,
                             kind: 'text',
                             exerciseType: null,

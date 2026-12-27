@@ -36,8 +36,8 @@ import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/cour
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
   bindAgentCourseListSnapshot,
-  bindCourseListSnapshot,
   bindCourseRecords,
+  bindCourseSnapshots,
   bindDiagnosticRecords,
   createLibraryService,
 } from './library/index.ts'
@@ -74,12 +74,12 @@ import { StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
-type ReadyStore = AuthoredCoursePort & {
-  readCourseListSnapshot: ReturnType<typeof bindCourseListSnapshot>
-  readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
-  replace: ReturnType<typeof createReading>['replace']
-  agent: CourseOperations
-}
+type ReadyStore = AuthoredCoursePort &
+  ReturnType<typeof bindCourseSnapshots> & {
+    readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
+    replace: ReturnType<typeof createReading>['replace']
+    agent: CourseOperations
+  }
 export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
@@ -91,7 +91,7 @@ function composeCourseAgent(
   afterReply: CourseDeletionReplies,
   store: Parameters<Assemble>[0],
   generation: Parameters<Assemble>[1],
-  report: Parameters<typeof bindCourseListSnapshot>[1],
+  report: Parameters<typeof bindCourseSnapshots>[1],
   { directory, queue }: Parameters<Assemble>[3],
 ) {
   const native = bindNativeCourseConversations(ctx)
@@ -186,7 +186,7 @@ const assembleStore =
       bindCourseChanges(store, diagnose),
     ]
     const authored = bindAuthoredPublication(store, generation, directory)
-    const report: Parameters<typeof bindCourseListSnapshot>[1] = ({ table, problem }) => {
+    const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
     const { status, recover, operations } = composeCourseAgent(
@@ -213,11 +213,12 @@ const assembleStore =
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
         const readers = { plan: readPlanVersion, composition: readModuleComposition }
-        const readCourseListSnapshot = bindCourseListSnapshot(
+        const courses = bindCourseSnapshots(
           store,
           report,
           readers,
           status.capturePendingIds,
+          readPending,
         )
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
@@ -261,7 +262,7 @@ const assembleStore =
             )
             return result ?? cancelled
           },
-          readCourseListSnapshot,
+          ...courses,
           readProgramSnapshot,
           agent: operations(eligibility),
         } satisfies ReadyStore)
@@ -276,20 +277,23 @@ export async function apply(ctx: Context): Promise<void> {
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
   const replies = registerCourseDeletionReplies(ctx)
-  const library = createLibraryService(async (signal) => {
+  const readReady = async <T>(
+    signal: AbortSignal | undefined,
+    read: (store: ReadyStore) => Promise<T>,
+  ) => {
     const snapshot = await useStore((store) => {
       signal?.throwIfAborted()
-      return store.readCourseListSnapshot()
+      return read(store)
     })
     return snapshot.kind === 'ready' ? snapshot.value : snapshot
-  })
-  const program = createProgramService(async (courseId, signal) => {
-    const snapshot = await useStore((store) => {
-      signal?.throwIfAborted()
-      return store.readProgramSnapshot(courseId)
-    })
-    return snapshot.kind === 'ready' ? snapshot.value : snapshot
-  })
+  }
+  const library = createLibraryService(
+    (signal) => readReady(signal, (store) => store.readCourseListSnapshot()),
+    (courseId, signal) => readReady(signal, (store) => store.readCourseSnapshot(courseId)),
+  )
+  const program = createProgramService((courseId, signal) =>
+    readReady(signal, (store) => store.readProgramSnapshot(courseId)),
+  )
   ctx.plugin(DshLearnService, {
     changes,
     library,

@@ -1,6 +1,6 @@
 # DSH Learn
 
-DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab reads the profile's course library and keeps the open list current as courses change. A course title opens its published program; choosing a prepared lesson selects its first step without recording progress.
+DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab keeps the profile's course library current as courses change. A course title opens About, where Content opens the published program. Choosing a prepared lesson selects its first step without recording progress.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixtu
 
 The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
 
-The generated [native RPC interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses`, `watchChanges` and [`getProgram`](docs/contracts/reading.md#getprogram) operations. The two reads use the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar and select a course title to see its program, or use **My Learning** to return. One Web window mounts the generated contribution and shares its list and program state across tab copies. It reads the list only while a copy is visible and the stream is ready. Program navigation is not saved across a page reload and does not open lesson content.
+The generated [native RPC interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses`, `getCourse`, `getProgram` and `watchChanges` operations. The three reads use the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar, then select a course title or **About the Course** to read its confirmed description and summary. **Back to Courses** preserves the original library selection. **Content** opens the program and its lesson navigation; **My Learning** returns from the program or lesson. Tab copies in one Web window share the change cursor, library selection and course reads. The list reads only while a copy is visible and the stream is ready. Navigation is not saved across a page reload and does not open lesson content.
 
 In a DSH conversation, ask the agent to find a course or load `dsh-learn-course-management`. `learn_course_read` finds courses (including drafts) and reads program and points. After course discovery the agent can use `learn_course_write` for exact details and explicit conversation links, and `learn_discard` for deletion, subject to native tool restrictions. Deletion requires the native confirmation button; separately selected conversations may be archived, not erased. The sidebar remains read-only. Disabling the plugin withdraws these tools and the bundled skill without deleting courses or chat history.
 

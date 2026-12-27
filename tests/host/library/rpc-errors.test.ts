@@ -5,7 +5,13 @@ import { expect, test, vi } from 'vitest'
 
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
-import type { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
+import {
+  bindCourseSnapshots,
+  createLibraryService,
+  type parseCourseRecord,
+  type ReadCourseListSnapshot,
+  type ReadCourseSnapshot,
+} from '../../../packages/learn/src/host/library/index.ts'
 import type { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
@@ -15,11 +21,17 @@ import {
   STORE_READINESS,
   type StoreReadiness,
 } from '../../../packages/learn/src/host/storage/store-readiness.ts'
-import type { ChangeEvent, CourseListPage } from '../../../packages/learn/src/host/types.ts'
+import type {
+  ChangeEvent,
+  CourseListPage,
+  CourseView,
+} from '../../../packages/learn/src/host/types.ts'
+import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 type Context = ConstructorParameters<typeof DshLearnService>[0]
 type Ports = ConstructorParameters<typeof DshLearnService>[1]
 type ListCourses = Ports['library']['listCourses']
+type GetCourse = Ports['library']['getCourse']
 type WatchChanges = Ports['changes']['watch']
 const peer = createRequire(import.meta.resolve('@deepseek-ai/dsh-typert-protocol'))
 const { Context } = (await import(pathToFileURL(peer.resolve('@deepseek-ai/cordis')).href)) as {
@@ -30,13 +42,14 @@ async function withAdapter(
   listCourses: ListCourses,
   watch: WatchChanges,
   use: (rpc: DshLearnService) => void | Promise<void>,
+  getCourse: GetCourse = vi.fn<GetCourse>(),
   getProgram: Ports['program']['getProgram'] = vi.fn(),
 ) {
   const host = new Context()
   const mount = host.plugin(DshLearnService, {
     useStore: () => Promise.resolve(undefined),
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
-    library: { listCourses },
+    library: { listCourses, getCourse },
     program: { getProgram },
     changes: { watch },
   })
@@ -62,6 +75,174 @@ test('the list adapter maps typed validation issues to a diagnostic error', asyn
     })
   })
 })
+
+const courseId = '51673b19-052a-4b6a-9c25-000000000001'
+
+// Failure changes rpc.ts: the resolved view is passed through untouched with the caller's signal.
+test('the addressed adapter returns the workflow view without repacking it', async () => {
+  const view: CourseView = {
+    courseId,
+    title: 'Geometry',
+    shortDescription: null,
+    description: null,
+    icon: null,
+    section: 'in-progress',
+    changeNumber: 8,
+    awaitingDiagnostic: false,
+    canContinue: true,
+    counts: { modules: 1, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
+    metrics: {
+      score: 0,
+      maxScore: 10,
+      preparedMaxScore: 0,
+      passThreshold: 6,
+      progressPercent: 0,
+      passed: false,
+      thresholdReachable: false,
+    },
+    rules: { passThreshold: 6, attemptLimit: null, countingRule: 'best' },
+    topics: [
+      {
+        moduleId: '4f249567-524d-465c-811e-86a12ee512be',
+        title: 'Angles',
+        readiness: 'not-prepared',
+        caption: 'not-prepared',
+      },
+    ],
+  }
+  const getCourse = vi.fn<GetCourse>().mockResolvedValue({ kind: 'view', view })
+  const request = { courseId }
+  const { signal } = new AbortController()
+  await withAdapter(
+    vi.fn(),
+    vi.fn(),
+    async (rpc) => {
+      await expect(rpc.getCourse(request, signal)).resolves.toBe(view)
+    },
+    getCourse,
+  )
+  expect(getCourse).toHaveBeenCalledExactlyOnceWith(request, signal)
+})
+
+// Failure changes library/service.ts (semantic validation) or rpc.ts (wire details).
+test('rejects invalid course UUIDs before either repository read', async () => {
+  const list = vi.fn<ReadCourseListSnapshot>()
+  const addressed = vi.fn<ReadCourseSnapshot>()
+  const library = createLibraryService(list, addressed)
+  await withAdapter(
+    library.listCourses.bind(library),
+    vi.fn(),
+    async (rpc) => {
+      for (const invalidId of ['', 'not-a-uuid', courseId.toUpperCase()]) {
+        await expect(rpc.getCourse({ courseId: invalidId })).rejects.toMatchObject({
+          code: 'dsh-learn/invalid-input',
+          details: { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+        })
+      }
+    },
+    library.getCourse.bind(library),
+  )
+  expect(list).not.toHaveBeenCalled()
+  expect(addressed).not.toHaveBeenCalled()
+})
+
+// Failure changes rpc.ts; the typed repository is not a Gateway or decoder test.
+test.each([
+  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }],
+  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }],
+  [
+    { kind: 'course-deleting', cleanupFailed: true },
+    'dsh-learn/course-deleting',
+    { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
+  ],
+  [
+    { kind: 'unreadable', problem: 'damaged' },
+    'dsh-learn/content-unavailable',
+    { entity: 'course', id: courseId, reason: 'record-damaged' },
+  ],
+  [
+    { kind: 'unreadable', problem: 'newer-version' },
+    'dsh-learn/content-unavailable',
+    { entity: 'course', id: courseId, reason: 'record-newer' },
+  ],
+  [
+    { kind: 'storage-unavailable', reason: 'read-failed' },
+    'dsh-learn/storage-unavailable',
+    { reason: 'read-failed' },
+  ],
+] as const)('maps the addressed outcome %j to exact details', async (outcome, code, details) => {
+  const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
+  const list = vi.fn<ReadCourseListSnapshot>()
+  const library = createLibraryService(list, read)
+  const { signal } = new AbortController()
+  await withAdapter(
+    library.listCourses.bind(library),
+    vi.fn(),
+    async (rpc) => {
+      try {
+        await rpc.getCourse({ courseId }, signal)
+        throw new Error('Expected the addressed read to fail')
+      } catch (error) {
+        expect(error).toHaveProperty('code', code)
+        expect(error).toHaveProperty('details', details)
+      }
+    },
+    library.getCourse.bind(library),
+  )
+  expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
+  expect(list).not.toHaveBeenCalled()
+})
+
+// Failure changes course-list.ts or rpc.ts: stored cleanup diagnostics must not reach the caller.
+test.each([
+  [
+    'failed cleanup',
+    'Could not remove /example/private-course/draft.md',
+    'При очистке курса произошёл сбой.',
+  ],
+  ['no cleanup failure', null, null],
+] as const)(
+  'getCourse exposes only a bounded deletion diagnostic for %s',
+  async (_case, failure, summary) => {
+    const { createdAt, plan, preferences } = publication('Fixture', 'Unused text', 0)
+    const data = {
+      courseId,
+      title: 'Geometry',
+      shortDescription: null,
+      description: null,
+      iconFileId: null,
+      origin: { kind: 'created' },
+      state: 'deleting',
+      currentPlanVersion: 1,
+      currentCompositions: [],
+      preferences,
+      mainSessionId: null,
+      lastPackageVersion: 0,
+      rules: plan.rules,
+      changeNumber: 1,
+      createdAt,
+      creationKey: 'fixture-course',
+      deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: failure },
+    } satisfies NonNullable<ReturnType<typeof parseCourseRecord>>
+    const { readCourseListSnapshot, readCourseSnapshot } = bindCourseSnapshots(
+      { table: () => ({ get: () => ({ v: 1, owner: courseId, data }), entries: () => [] }) },
+      vi.fn(),
+      { plan: vi.fn(), composition: vi.fn() },
+    )
+    const library = createLibraryService(readCourseListSnapshot, readCourseSnapshot)
+    await withAdapter(
+      library.listCourses.bind(library),
+      vi.fn(),
+      async (rpc) => {
+        await expect(rpc.getCourse({ courseId })).rejects.toHaveProperty('details', {
+          courseId,
+          lastFailure: summary,
+        })
+      },
+      library.getCourse.bind(library),
+    )
+  },
+)
 
 // Failure changes host/rpc.ts: map our cursor error, not arbitrary errors from the stream.
 test('the watch adapter maps semantic cursor issues but leaves unknown failures to Gateway', async () => {
@@ -219,6 +400,7 @@ test.each([
       async (rpc) => {
         await expect(rpc.getProgram(request, signal)).rejects.toMatchObject({ code, details })
       },
+      undefined,
       getProgram,
     )
     expect(getProgram).toHaveBeenCalledExactlyOnceWith(request, signal)
@@ -302,6 +484,10 @@ test('the composed list sees late private readiness and does not read after an a
       details: { reason: 'route-missing' },
     })
     expect(snapshot).not.toHaveBeenCalled()
+    await expect(rpc.getCourse({ courseId })).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
 
     const abort = new AbortController()
     readiness.gateActive = () => true

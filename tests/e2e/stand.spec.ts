@@ -2,11 +2,12 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Page, test, type TestInfo } from '@playwright/test'
+import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
+import { sampleCourse } from '../fixtures/sample-course/sample.ts'
 import { checkLibraryAppearance, sampleCourseTitle, sampleReading } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
 
@@ -105,10 +106,16 @@ test.beforeAll(() => {
     throw new Error('Run through pnpm run stand:browser')
 })
 
-test.beforeEach(({ page }, info) => {
-  const pageErrors: string[] = []
-  const consoleErrors: { line: number; column: number; text: string }[] = []
-  const privateValues: string[] = []
+interface BrowserObservation {
+  pageErrors: string[]
+  consoleErrors: { line: number; column: number; text: string }[]
+  privateValues: string[]
+}
+
+const observations = new WeakMap<Page, BrowserObservation>()
+
+function observePage(page: Page, observation: BrowserObservation) {
+  const { pageErrors, consoleErrors, privateValues } = observation
   page.on('pageerror', (error) => {
     pageErrors.push(browserErrorDetail(error, privateValues))
   })
@@ -117,18 +124,18 @@ test.beforeEach(({ page }, info) => {
     const { lineNumber: line, columnNumber: column } = message.location()
     consoleErrors.push({ line, column, text: redactBrowserDetail(message.text(), privateValues) })
   })
+  observations.set(page, observation)
+}
+
+test.beforeEach(({ page }, info) => {
+  observePage(page, { pageErrors: [], consoleErrors: [], privateValues: [] })
   info.attachments.push({
     name: 'browser-diagnostics',
     contentType: 'application/json',
     path: info.outputPath('browser-diagnostics.json'),
   })
-  observations.set(page, { pageErrors, consoleErrors, privateValues })
 })
 
-const observations = new WeakMap<
-  Page,
-  { pageErrors: string[]; consoleErrors: object[]; privateValues: string[] }
->()
 test.afterEach(({ page }, info) => {
   const pageErrors = observations.get(page)?.pageErrors
   const consoleErrors = observations.get(page)?.consoleErrors
@@ -142,8 +149,8 @@ test.afterEach(({ page }, info) => {
   expect(pageErrors, 'Uncaught page errors').toEqual([])
 })
 
-async function clickIfVisible(page: Page, name: string): Promise<void> {
-  const button = page.getByRole('button', { name, exact: true })
+async function clickIfVisible(scope: Page | Locator, name: string): Promise<void> {
+  const button = scope.getByRole('button', { name, exact: true })
   const shown = await button.waitFor({ timeout: 2500 }).then(
     () => true,
     () => false,
@@ -186,59 +193,172 @@ async function openLibrary(page: Page) {
   if (!(await panel.isVisible())) await entry.click()
 }
 
-function isLibraryRead(url: string, method: string) {
-  if (method !== 'POST') return false
-  const address = new URL(url)
-  return address.pathname === '/api/dsh-learn/listCourses'
+type LearnRead = 'listCourses' | 'getCourse' | 'getProgram'
+
+function observeLearnActivity(page: Page) {
+  const activity = { programReads: 0, unexpectedOperations: 0 }
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
+    if (isLearnRead(request.url(), request.method(), 'getProgram')) activity.programReads++
+    const operation = pathname.split('/').at(-1) ?? ''
+    if (!['listCourses', 'getCourse', 'getProgram', 'watchChanges'].includes(operation)) {
+      activity.unexpectedOperations++
+    }
+  })
+  return activity
 }
 
-function isProgramRead(url: string, method: string) {
+function isLearnRead(url: string, method: string, operation: LearnRead) {
   if (method !== 'POST') return false
-  const address = new URL(url)
-  return address.pathname === '/api/dsh-learn/getProgram'
+  return new URL(url).pathname === `/api/dsh-learn/${operation}`
 }
 
 function responseField(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
 }
 
-function isFilteredPage(body: unknown) {
-  const result = responseField(body, 'result')
-  if (responseField(result, 'ok') !== true) return false
-  const page = responseField(result, 'value')
-  return responseField(page, 'total') === 1
+function numberField(value: unknown, key: string) {
+  const field = responseField(value, key)
+  return typeof field === 'number' ? field : null
 }
 
-async function observeProgram(page: Page, action: () => Promise<void>) {
-  const observation = new AbortController()
-  const pending = page
-    .waitForResponse((response) => isProgramRead(response.url(), response.request().method()), {
-      signal: observation.signal,
-    })
+async function observeLearnRead(page: Page, operation: LearnRead, signal: AbortSignal) {
+  const origin = new URL(page.url()).origin
+  const observed = await page
+    .waitForResponse(
+      (reply) => {
+        const url = reply.url()
+        if (!isLearnRead(url, reply.request().method(), operation)) return false
+        return new URL(url).origin === origin
+      },
+      { signal },
+    )
     .then(
       (response) => ({ response }),
       (error: unknown) => ({ error }),
     )
+  if ('error' in observed) {
+    const privateValues = observations.get(page)?.privateValues ?? []
+    throw new Error(browserErrorDetail(observed.error, privateValues))
+  }
+  expect(observed.response.ok()).toBe(true)
+  const body: unknown = await observed.response.json().catch(() => undefined)
+  const result = responseField(body, 'result')
+  expect(responseField(result, 'ok') === true).toBe(true)
+  return responseField(result, 'value')
+}
+
+async function observeDuring(page: Page, operation: LearnRead, action: () => Promise<void>) {
+  const observation = new AbortController()
   try {
-    await action()
-    const observed = await pending
-    if ('error' in observed) {
-      const privateValues = observations.get(page)?.privateValues ?? []
-      throw new Error(browserErrorDetail(observed.error, privateValues))
-    }
-    expect(observed.response.ok()).toBe(true)
-    const decoded: unknown = await observed.response.json()
-    const result = responseField(decoded, 'result')
-    expect(responseField(result, 'ok')).toBe(true)
-    const program = responseField(result, 'value')
-    const metrics = responseField(program, 'metrics')
-    return {
-      changeNumber: responseField(program, 'changeNumber'),
-      progress: responseField(metrics, 'progressPercent'),
-      score: responseField(metrics, 'score'),
-    }
+    const [value] = await Promise.all([
+      observeLearnRead(page, operation, observation.signal),
+      action(),
+    ])
+    return value
   } finally {
     observation.abort()
+  }
+}
+
+function sampleChangeNumber(value: unknown) {
+  expect(responseField(value, 'courseId') === sampleCourse.courseId, 'Same fixture course').toBe(
+    true,
+  )
+  return numberField(value, 'changeNumber')
+}
+
+function sampleProgramFacts(value: unknown) {
+  const metrics = responseField(value, 'metrics')
+  return {
+    changeNumber: sampleChangeNumber(value),
+    progress: numberField(metrics, 'progressPercent'),
+    score: numberField(metrics, 'score'),
+  }
+}
+
+async function openAboutWindow(page: Page) {
+  // A separate browser window (same authenticated context) can stay visible beside the outline.
+  const [peer] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.evaluate(() => {
+      window.open(location.origin, '_blank', 'popup')
+    }),
+  ])
+  const observation = observations.get(page)
+  if (observation) observePage(peer, observation)
+  return peer
+}
+
+async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
+  const peer = await openAboutWindow(page)
+  const activity = observeLearnActivity(peer)
+  const watch = new AbortController()
+  try {
+    await openLibrary(peer)
+    // The new window can show a native startup dialog over the already-open Learn tab.
+    await clickIfVisible(peer.getByRole('dialog'), 'Close')
+    const panel = peer.locator(`${panelSelector}:visible`)
+    const allCourses = panel.getByRole('button', { name: 'All Courses', exact: true })
+    await allCourses.click()
+    const search = panel.getByRole('textbox', { name: 'Search by course title' })
+    await search.fill('ЧТЕНИЕ')
+    await search.press('Enter')
+    await expect(panel.getByText('Courses: 1')).toBeVisible()
+    const title = panel.getByRole('button', { name: sampleCourseTitle, exact: true })
+    const initial = await observeDuring(peer, 'getCourse', () => title.press('Enter'))
+    expect(sampleChangeNumber(initial)).toBe(1)
+    const about = panel.getByRole('region', { name: 'About the Course', exact: true })
+    await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+    await expect(about.getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0)
+    for (const windowPage of [page, peer]) {
+      await expect.poll(() => windowPage.evaluate(() => document.visibilityState)).toBe('visible')
+    }
+
+    const privateValues = observations.get(page)?.privateValues ?? []
+    const pending = Promise.all([
+      observeLearnRead(peer, 'getCourse', watch.signal),
+      observeLearnRead(page, 'getProgram', watch.signal),
+      observeLearnRead(page, 'listCourses', watch.signal),
+    ]).then(
+      (replies) => ({ replies }),
+      (error: unknown) => ({ error }),
+    )
+    await confirmSampleChange(info, privateValues)
+    const observed = await pending
+    if ('error' in observed) throw observed.error
+    const [course, program, list] = observed.replies
+    expect(sampleChangeNumber(course)).toBe(2)
+    expect(sampleProgramFacts(program)).toEqual({ changeNumber: 2, progress: 0, score: 0 })
+    expect(numberField(list, 'total')).toBe(1)
+    await expect(about.getByRole('heading', { name: sampleCourseTitle, exact: true })).toBeVisible()
+    await about.getByRole('button', { name: 'Back to Courses' }).press('Enter')
+    await expect(title).toBeFocused()
+    await expect(search).toHaveValue('ЧТЕНИЕ')
+    await expect(panel.getByText('Courses: 1')).toBeVisible()
+
+    const aboutEntry = panel.getByRole('button', {
+      name: `About the Course: ${sampleCourseTitle}`,
+      exact: true,
+    })
+    for (const name of ['Course Content', 'Detailed Program']) {
+      await test.step(`Open the same course program using ${name}`, async () => {
+        await aboutEntry.press('Enter')
+        await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+        const action = about.getByRole('button', { name, exact: true })
+        const destination = await observeDuring(peer, 'getProgram', () => action.press('Enter'))
+        expect(sampleProgramFacts(destination)).toEqual(sampleProgramFacts(program))
+        await expect(panel.getByRole('heading', { name: 'Course program' })).toBeFocused()
+        await panel.getByRole('button', { name: 'My Learning', exact: true }).click()
+        await allCourses.click()
+        await expect(search).toHaveValue('ЧТЕНИЕ')
+      })
+    }
+    expect(activity.unexpectedOperations).toBe(0)
+  } finally {
+    watch.abort()
+    await peer.close()
   }
 }
 
@@ -313,12 +433,15 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       panel.locator('[data-conversation-region], textarea, [contenteditable=true]'),
     ).toHaveCount(0)
     await expect(panel.getByRole('link')).toHaveCount(0)
-    await expect(panel.getByRole('button')).toHaveCount(6)
+    await expect(
+      panel.getByRole('button', { name: `About the Course: ${sampleCourseTitle}`, exact: true }),
+    ).toBeVisible()
+    await expect(panel.getByRole('button')).toHaveCount(7)
   })
 
   let listReads = 0
   page.on('request', (request) => {
-    if (isLibraryRead(request.url(), request.method())) listReads++
+    if (isLearnRead(request.url(), request.method(), 'listCourses')) listReads++
   })
   await test.step('Switch to a second native chat and back without changing or fetching the library selection', async () => {
     await addWorkspace(page, join(stand, 'workspace', otherWorkspace), otherWorkspace)
@@ -356,19 +479,12 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   })
 
   const { lesson, marker, menu, outline, currentLesson } = sampleReading(panel)
-  let programReads = 0
-  let unexpectedOperations = 0
-  page.on('request', (request) => {
-    const { pathname } = new URL(request.url())
-    if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
-    if (isProgramRead(request.url(), request.method())) programReads++
-    if (!['listCourses', 'getProgram', 'watchChanges'].includes(pathname.split('/').at(-1) ?? '')) {
-      unexpectedOperations++
-    }
-  })
+  const activity = observeLearnActivity(page)
   await test.step('Take a later prepared lesson and select its marker without credit or a write', async () => {
-    const program = await observeProgram(page, () => course.getByRole('button').press('Enter'))
-    expect(program).toEqual({ changeNumber: 1, progress: 0, score: 0 })
+    await course.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
+    const content = panel.getByRole('button', { name: 'Content', exact: true })
+    const program = await observeDuring(page, 'getProgram', () => content.press('Enter'))
+    expect(sampleProgramFacts(program)).toEqual({ changeNumber: 1, progress: 0, score: 0 })
     await expect(panel.getByText('0 / 1 steps · 0 / 0 points', { exact: true })).toHaveCount(2)
     await lesson.press('Enter')
     await expect(marker).toHaveAttribute('aria-current', 'step')
@@ -378,7 +494,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect(currentLesson).toHaveAttribute('aria-current', 'page')
     await expect.poll(currentChat).toBe('original')
     expect(listReads).toBe(0)
-    expect(unexpectedOperations).toBe(0)
+    expect(activity.unexpectedOperations).toBe(0)
   })
 
   // Failure changes client/index.ts or client/library/window.ts: context switches cannot replace a step.
@@ -395,38 +511,18 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await openLibrary(page)
     await expect(heading).toBeVisible()
     await expect(marker).toHaveAttribute('aria-current', 'step')
-    expect(programReads).toBe(1)
+    expect(activity.programReads).toBe(1)
     expect(listReads).toBe(0)
     if (!(await outline.isVisible())) await menu.press('Enter')
   })
 
-  await test.step('Publish the existing edit with the outline open and preserve the current step', async () => {
-    const observation = new AbortController()
-    const refresh = page
-      .waitForResponse((response) => isLibraryRead(response.url(), response.request().method()), {
-        signal: observation.signal,
-      })
-      .then(
-        (response) => ({ response }),
-        (error: unknown) => ({ error }),
-      )
-    const privateValues = observations.get(page)?.privateValues ?? []
-    try {
-      const program = await observeProgram(page, () => confirmSampleChange(info, privateValues))
-      expect(program).toEqual({ changeNumber: 2, progress: 0, score: 0 })
-      const observed = await refresh
-      if ('error' in observed) throw new Error(browserErrorDetail(observed.error, privateValues))
-      expect(observed.response.ok()).toBe(true)
-      // Report only the public page facts, not raw request metadata or course records.
-      expect(isFilteredPage(await observed.response.json())).toBe(true)
-    } finally {
-      observation.abort()
-    }
+  await test.step('One confirmed edit refreshes open About and outline without losing their routes', async () => {
+    await checkAboutAndOutlineUpdate(page, info)
     expect(listReads).toBe(1)
     await expect(currentLesson).toHaveAttribute('aria-current', 'page')
     if (!(await marker.isVisible())) await menu.press('Enter')
     await expect(marker).toHaveAttribute('aria-current', 'step')
-    expect(unexpectedOperations).toBe(0)
+    expect(activity.unexpectedOperations).toBe(0)
     await select('My Learning')
     await select('All Courses')
     await expect(list).toBeAttached()
@@ -488,26 +584,51 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
-      const returnToChat = async () => {
-        await selectOriginalChat()
-        await openLibrary(page)
-        await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
-        await expect(ready).toBeAttached()
-      }
-      await plugins.click()
-      await expect(toggle).toBeEnabled()
-      await expect(toggle).not.toBeChecked()
+      const shortWait = { timeout: 5000 }
+      const restoreTheme = () =>
+        test.step('Restore the disabled theme and remove the Claude skin', async () => {
+          if (!(await toggle.isVisible())) await plugins.click(shortWait)
+          await expect(toggle).toBeEnabled(shortWait)
+          if (await toggle.isChecked(shortWait)) await toggle.click(shortWait)
+          await expect(toggle).not.toBeChecked(shortWait)
+          await expect(skin).toHaveCount(0, shortWait)
+        })
+
+      await test.step('Open Plugins and find the disabled Claude switch', async () => {
+        await plugins.click(shortWait)
+        await expect(toggle).toBeEnabled(shortWait)
+        await expect(toggle).not.toBeChecked(shortWait)
+      })
       try {
-        await toggle.click()
-        await expect(skin).toBeAttached()
-        await returnToChat()
+        await test.step('Enable Claude and confirm the native switch is checked', async () => {
+          await toggle.click(shortWait)
+          await expect(toggle).toBeChecked(shortWait)
+        })
+        await test.step('Confirm the actual Claude skin is applied', async () => {
+          await expect(skin).toBeAttached(shortWait)
+        })
+        await test.step('Return to the original native chat', selectOriginalChat)
+        await test.step('Reopen the original Learn panel and confirm its ready list', async () => {
+          await openLibrary(page)
+          await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible(shortWait)
+          await expect(ready).toBeAttached(shortWait)
+        })
         await checkLibraryAppearance(panel, info, 'claude', true)
-      } finally {
-        if (!(await toggle.isVisible())) await plugins.click()
-        if (await toggle.isChecked()) await toggle.click()
-        await expect(toggle).not.toBeChecked()
-        await expect(skin).toHaveCount(0)
+      } catch (error) {
+        try {
+          await restoreTheme()
+        } catch (cleanupError) {
+          const privateValues = observations.get(page)?.privateValues ?? []
+          await info
+            .attach('theme-restoration-error', {
+              body: browserErrorDetail(cleanupError, privateValues),
+              contentType: 'text/plain',
+            })
+            .catch(() => undefined)
+        }
+        throw error
       }
+      await restoreTheme()
     })
   }
 })

@@ -109,7 +109,13 @@ const program: ProgramView = {
 }
 
 async function openLesson() {
-  const mounted = await mountPlugin(apply, 'en', undefined, () => ({ ok: true, value: program }))
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ({
+      ok: true,
+      value: program,
+    }),
+  })
   dispose = mounted.dispose
   const Copy = mounted.tab.component
   const view = render(<Copy visible />)
@@ -117,8 +123,9 @@ async function openLesson() {
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
+  fireEvent.click(screen.getByRole('button', { name: course.title }))
   await act(() => {
-    fireEvent.click(screen.getByRole('button', { name: course.title }))
+    fireEvent.click(screen.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
   fireEvent.click(screen.getByRole('button', { name: '1.1 Concurrency basics' }))
@@ -173,7 +180,7 @@ test('lesson results and SVG markers show kind, completion and the current step 
   expect(exercise.getAttribute('aria-current')).toBe('step')
   expect(text.getAttribute('aria-current')).toBeNull()
   expect(video.getAttribute('aria-current')).toBeNull()
-  expect(calls.slice(4)).toEqual(['list', 'list', 'program'])
+  expect(calls.slice(5)).toEqual(['list', 'list', 'program'])
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.

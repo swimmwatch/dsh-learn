@@ -1,7 +1,17 @@
-import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  ListCoursesRequest,
+} from 'dsh-learn/types'
 
-import { COURSE_READ_ERROR } from '../../shared/course-read-errors.ts'
 import {
+  COURSE_READ_ERROR,
+  readRecordReason,
+  type RecordReadReason,
+} from '../../shared/course-read-errors.ts'
+import {
+  type CourseReply,
   GATEWAY_INTERNAL,
   type LibraryRemote,
   type ListReply,
@@ -14,6 +24,54 @@ export type LoadResult =
   | { readonly kind: 'fatal' }
 
 export type ReadOutcome = LoadResult | PossibleCarrierFailure
+
+export type AboutError = 'retryable' | 'unavailable' | RecordReadReason
+export type CourseGoneReason = 'not-found' | 'deleting'
+
+type CourseOutcome =
+  | { readonly kind: 'ready'; readonly course: CourseView }
+  | { readonly kind: 'failed'; readonly reason: AboutError }
+  | { readonly kind: 'gone'; readonly reason: CourseGoneReason }
+  | PossibleCarrierFailure
+
+function courseReadFailure(error: Extract<CourseReply, { ok: false }>['error']): CourseOutcome {
+  switch (error.code) {
+    case COURSE_READ_ERROR.missing:
+      return { kind: 'gone', reason: 'not-found' }
+    case COURSE_READ_ERROR.deleting:
+      return { kind: 'gone', reason: 'deleting' }
+    case COURSE_READ_ERROR.storageUnavailable:
+      return { kind: 'failed', reason: 'retryable' }
+    // The pinned Gateway folds unary carrier failures and Host faults into the same code.
+    case GATEWAY_INTERNAL:
+      return { kind: 'carrier-possible' }
+    case COURSE_READ_ERROR.unreadable:
+      return { kind: 'failed', reason: readRecordReason(error.details) ?? 'unavailable' }
+    default:
+      return { kind: 'failed', reason: 'unavailable' }
+  }
+}
+
+/**
+ * @param remote - Scoped native About method.
+ * @param request - The selected course.
+ * @param signal - Request lifetime.
+ * @returns The confirmed view, or a failure that leaves the entry data intact.
+ */
+export async function loadCourse(
+  remote: LibraryRemote['getCourse'],
+  request: GetCourseRequest,
+  signal: AbortSignal,
+): Promise<CourseOutcome> {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) return { kind: 'ready', course: reply.value }
+    return courseReadFailure(reply.error)
+  } catch {
+    // A local invocation fault is not the Gateway's offline reply.
+    return { kind: 'failed', reason: 'unavailable' }
+  }
+}
 
 /**
  * Read the native page; neither diagnostic text nor transport envelopes reach the view.

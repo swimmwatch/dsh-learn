@@ -3,8 +3,9 @@ import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 
 import { isLanguageTag } from '../../shared/language-tag.ts'
+import { recordId } from '../../shared/record-id.ts'
 
-export const recordId = z.uuid().refine((value) => value === value.toLowerCase())
+export { recordId }
 export const recordTimestamp = z.iso.datetime({ precision: 3 })
 export const recordVersion = z.int().positive()
 export const recordCounter = z.int().nonnegative()

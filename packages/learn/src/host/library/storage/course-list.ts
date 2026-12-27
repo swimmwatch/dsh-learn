@@ -1,17 +1,21 @@
 import { nativeDomain } from '../../storage/native-domain.ts'
-import type { OccupiedRecord } from '../../storage/record-envelope.ts'
+import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic, RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import {
+  type ActiveCourseFacts,
+  type ActiveCourseListFacts,
   applyRecipientDiagnostic,
   type CourseListRead,
   type CourseModuleFacts,
+  type CourseRead,
+  passThresholdFitsPlan,
   type RecipientDiagnosticFact,
   type UnreadableCourse,
 } from '../model.ts'
 import type { AgentCourseListRead } from '../service/list-agent-courses.ts'
-import { bindCourseRecords, type courseRecordContract } from './course-record.ts'
+import { bindCourseRecords, courseRecordContract } from './course-record.ts'
 import { type CourseProgramReaders, readCurrentCourseProgram } from './current-course-program.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
@@ -40,6 +44,12 @@ type AgentReaders = CourseProgramReaders & {
 }
 type AgentSnapshot = Extract<AgentCourseListRead, { kind: 'snapshot' }>
 type StorageUnavailable = Extract<CourseListRead, { kind: 'storage-unavailable' }>
+type ReadPending = (id: string) => { lastFailure: string | null } | undefined
+type SnapshotSource = {
+  store: PublishedCourseStore
+  report: RecordDiagnosticSink
+  readers: PublishedModuleReaders
+}
 type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   {
@@ -119,6 +129,8 @@ export function readPublishedModules(
   if (plan.kind === 'unreadable') return { table: planTable, key: planKey, problem: plan.problem }
 
   const damagedCourse = { table: 'courses', key: courseId, problem: 'damaged' } as const
+  if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold)) return damagedCourse
+
   const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
   const prepared = new Map<string, Composition['lessons']>()
   const lessonIds = new Set<string>()
@@ -201,11 +213,50 @@ function addUnreadableProfileRecord(
     issues.push({ table, key: safeProfileKey(table, key), problem: record.problem })
 }
 
+function courseFacts<T extends CourseModuleFacts>(course: ActiveCourse, modules: T[]) {
+  const { state, courseId, title, shortDescription, createdAt, origin, rules } = course
+  return {
+    state,
+    courseId,
+    title,
+    shortDescription,
+    createdAt,
+    origin: origin.kind,
+    modules,
+    passThreshold: rules.passThreshold,
+    // Scores and study activity have no persisted writer at this boundary yet.
+    score: 0,
+    progressPercent: 0,
+    lastActivityAt: null,
+  }
+}
+
+function readActive(
+  { store, report, readers }: SnapshotSource,
+  course: ActiveCourse,
+  diagnostics: () => readonly RecipientDiagnosticFact[] | undefined,
+): ActiveCourseFacts | UnreadableCourse {
+  const { courseId, title, description, rules, changeNumber } = course
+  const authority = readPublishedModules(store, course, readers)
+  if (!('modules' in authority)) {
+    report(authority)
+    return { courseId, title, problem: authority.problem }
+  }
+  const modules = authority.modules.map(({ moduleId, title, ...module }) => ({
+    moduleId,
+    title,
+    ...listModuleFacts(module),
+  }))
+  return applyRecipientDiagnostic(
+    { ...courseFacts(course, modules), description, rules, changeNumber },
+    course.origin.kind === 'package' ? diagnostics() : undefined,
+  )
+}
+
 function capture(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
-  readModules: (course: ActiveCourse) => PlanRead,
-  recipientFacts: (course: ActiveCourse) => readonly RecipientDiagnosticFact[] | undefined,
+  readCourse: (course: ActiveCourse) => ActiveCourseListFacts | UnreadableCourse,
 ) {
   const records = bindCourseRecords(store, report)
   const courses: AgentSnapshot['courses'][number][] = []
@@ -220,81 +271,82 @@ function capture(
       unreadable.push({ courseId, title: null, problem: row.problem })
       continue
     }
-    const { state, title, shortDescription, createdAt, origin, rules } = row.data
+    const { state, title, createdAt } = row.data
     if (state !== 'active') {
       courses.push(state === 'draft' ? { courseId, state, title, createdAt } : { courseId, state })
       continue
     }
-    const authority = readModules(row.data)
-    if (!('modules' in authority)) {
-      report(authority)
-      unreadable.push({ courseId, title, problem: authority.problem })
-      continue
-    }
-    const course = applyRecipientDiagnostic(
-      {
-        state,
-        courseId,
-        title,
-        shortDescription,
-        createdAt,
-        origin: origin.kind,
-        modules: authority.modules,
-        passThreshold: rules.passThreshold,
-        // Scores and study activity have no persisted writer at this boundary yet.
-        score: 0,
-        progressPercent: 0,
-        lastActivityAt: null,
-      },
-      recipientFacts(row.data),
-    )
+    const course = readCourse(row.data)
     if ('problem' in course) unreadable.push(course)
     else courses.push(course)
   }
   return { courses, unreadable, unreadableProfileRecords }
 }
 
-function bindSnapshot<T>(
+function bindSnapshot<Args extends unknown[], T>(
   store: PublishedCourseStore | undefined,
-  read: (store: PublishedCourseStore) => T,
+  read: (store: PublishedCourseStore, ...args: Args) => T,
 ) {
-  return function readSnapshot(): Promise<T | StorageUnavailable> {
+  return function readSnapshot(...args: Args): Promise<T | StorageUnavailable> {
     if (!store) return Promise.resolve({ kind: 'storage-unavailable', reason: 'not-open' })
     try {
-      return Promise.resolve(read(store))
+      // Do not yield between reading a deciding record and its confirmed pointers.
+      return Promise.resolve(read(store, ...args))
     } catch {
       return Promise.resolve({ kind: 'storage-unavailable', reason: 'read-failed' })
     }
   }
 }
 
+function captureCourse(
+  source: SnapshotSource,
+  courseId: string,
+  readPending: ReadPending,
+): CourseRead {
+  const pending = readPending(courseId)
+  if (pending) return { kind: 'course-deleting', cleanupFailed: pending.lastFailure !== null }
+  const { store, report } = source
+  const raw = store.table('courses').get(courseId)
+  if (raw === undefined) return { kind: 'missing' }
+  const row = classifyRecord(courseId, raw, courseRecordContract)
+  if (row.kind === 'unreadable') {
+    report({ table: 'courses', key: courseId, problem: row.problem })
+    return { kind: 'unreadable', problem: row.problem }
+  }
+  if (row.data.state === 'draft') return { kind: 'draft' }
+  if (row.data.state === 'deleting') {
+    return { kind: 'course-deleting', cleanupFailed: row.data.deletion.lastFailure !== null }
+  }
+  const course = readActive(source, row.data, () =>
+    readRecipientDiagnostics(store, report).get(courseId),
+  )
+  if ('problem' in course) return { kind: 'unreadable', problem: course.problem }
+  return { kind: 'active', course }
+}
+
 /**
  * @param store The ready native domain for this profile opening, if available.
  * @param report The metadata-only storage diagnostic sink.
  * @param readers The owning features' reads for the course authority's pointers.
- * @param readPending The same-opening pending-deletion snapshot (throws if unknown).
+ * @param readPendingIds The same-opening pending-deletion snapshot (throws if unknown).
  * @returns A reader capturing all requested metadata synchronously from one profile opening.
  */
 export function bindCourseListSnapshot(
   store: PublishedCourseStore | undefined,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-  readPending: () => ReadonlySet<string> = () => new Set(),
+  readPendingIds: () => ReadonlySet<string> = () => new Set(),
 ) {
   return bindSnapshot(store, (ready): Extract<CourseListRead, { kind: 'snapshot' }> => {
-    const pending = readPending()
-    const readModules = (course: ActiveCourse): PlanRead => {
-      const authority = readPublishedModules(ready, course, readers)
-      if ('problem' in authority) return authority
-      return { modules: authority.modules.map(listModuleFacts) }
-    }
+    const pending = readPendingIds()
+    const source = { store: ready, report, readers }
     let diagnostics: ReturnType<typeof readRecipientDiagnostics> | undefined
-    const { courses, unreadable } = capture(ready, report, readModules, ({ courseId, origin }) => {
-      // Only panel package cards need to evaluate the recipient diagnostic wait.
-      if (origin.kind !== 'package') return undefined
-      diagnostics ??= readRecipientDiagnostics(ready, report)
-      return diagnostics.get(courseId)
-    })
+    const { courses, unreadable } = capture(ready, report, (course) =>
+      readActive(source, course, () => {
+        diagnostics ??= readRecipientDiagnostics(ready, report)
+        return diagnostics.get(course.courseId)
+      }),
+    )
     return {
       kind: 'snapshot',
       courses: courses
@@ -305,6 +357,29 @@ export function bindCourseListSnapshot(
       unreadable: unreadable.filter(({ courseId }) => !pending.has(courseId)),
     }
   })
+}
+
+/**
+ * @param store The ready native domain for this profile opening, if available.
+ * @param report The metadata-only storage diagnostic sink.
+ * @param readers The owning features' reads for the course authority's pointers.
+ * @param readPendingIds The same-opening pending-deletion snapshot (throws if unknown).
+ * @param readPending The addressed same-opening pending status (throws if unknown).
+ * @returns List and addressed reads, each capturing metadata synchronously from one profile opening.
+ */
+export function bindCourseSnapshots(
+  store: PublishedCourseStore | undefined,
+  report: RecordDiagnosticSink,
+  readers: PublishedModuleReaders,
+  readPendingIds?: () => ReadonlySet<string>,
+  readPending: ReadPending = () => undefined,
+) {
+  return {
+    readCourseListSnapshot: bindCourseListSnapshot(store, report, readers, readPendingIds),
+    readCourseSnapshot: bindSnapshot(store, (ready, courseId: string) =>
+      captureCourse({ store: ready, report, readers }, courseId, readPending),
+    ),
+  }
 }
 
 /**
@@ -323,12 +398,14 @@ export function bindAgentCourseListSnapshot(
     const reportAgent: RecordDiagnosticSink = ({ table, key, problem }) => {
       report({ table, key: safeProfileKey(table, key), problem })
     }
-    const captured = capture(
-      ready,
-      reportAgent,
-      (course) => readAgentModules(ready, course, readers),
-      () => undefined,
-    )
+    const captured = capture(ready, reportAgent, (course) => {
+      const authority = readAgentModules(ready, course, readers)
+      if ('problem' in authority) {
+        reportAgent(authority)
+        return { courseId: course.courseId, title: course.title, problem: authority.problem }
+      }
+      return applyRecipientDiagnostic(courseFacts(course, authority.modules))
+    })
     const { unreadableProfileRecords } = captured
     const agentRecords = readers.agentRecords(ready, reportAgent)
     const diagnostics = bindDiagnosticRecords(ready, reportAgent)

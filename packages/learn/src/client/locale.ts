@@ -1,4 +1,6 @@
 /** Locale namespace and dictionaries of the DSH Learn client. */
+import { aboutDictionaries } from './library/about-content-copy.ts'
+import { aboutStateDictionaries } from './library/about-state-copy.ts'
 import { courseItemsDictionaries } from './library/course-items-copy.ts'
 import { libraryListStateDictionaries } from './library/list-state-locale.ts'
 import { libraryViewDictionaries } from './library/view-copy.ts'
@@ -13,6 +15,8 @@ const en = {
   ...libraryViewDictionaries.en,
   ...courseItemsDictionaries.en,
   ...libraryListStateDictionaries.en,
+  ...aboutDictionaries.en,
+  ...aboutStateDictionaries.en,
   ...programDictionaries.en,
   ...lessonDictionaries.en,
 }
@@ -25,6 +29,8 @@ const ru: Record<MessageKey, string> = {
   ...libraryViewDictionaries.ru,
   ...courseItemsDictionaries.ru,
   ...libraryListStateDictionaries.ru,
+  ...aboutDictionaries.ru,
+  ...aboutStateDictionaries.ru,
   ...programDictionaries.ru,
   ...lessonDictionaries.ru,
 }

@@ -4,10 +4,15 @@ export {
   type CourseListFacts,
   courseMaxima,
   courseMetrics,
+  passThresholdFitsPlan,
   projectCourseListItem,
   sectionFor,
 } from './model.ts'
-export { createLibraryService } from './service.ts'
+export {
+  createLibraryService,
+  type ReadCourseListSnapshot,
+  type ReadCourseSnapshot,
+} from './service.ts'
 export { type AgentCourseListRead, listAgentCourses } from './service/list-agent-courses.ts'
 export { bindAuthoredCourseDrafts } from './storage/authored-course-draft.ts'
 export {
@@ -20,6 +25,7 @@ export { hasStoredCourse } from './storage/course-ids.ts'
 export {
   bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
+  bindCourseSnapshots,
   type PublishedCourseStore,
   type PublishedModuleReaders,
   readPublishedModules,

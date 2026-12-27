@@ -182,6 +182,12 @@ function ProgramModules({
 export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
   const { course, result, pending } = route
   const { title, metrics } = result.kind === 'ready' ? result.program : course
+  const metricsText = metrics
+    ? t('programSummary')
+        .replace('{progress}', String(metrics.progressPercent))
+        .replace('{score}', String(metrics.score))
+        .replace('{max}', String(metrics.maxScore))
+    : null
   return (
     <div className="dsh-learn-program">
       <style>{programStyles}</style>
@@ -206,12 +212,7 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
         </Button>
         <div className="dsh-learn-program-book">{bookIcon}</div>
         <p className="dsh-learn-program-course-title">{title}</p>
-        <p className="dsh-learn-program-metrics">
-          {t('programSummary')
-            .replace('{progress}', String(metrics.progressPercent))
-            .replace('{score}', String(metrics.score))
-            .replace('{max}', String(metrics.maxScore))}
-        </p>
+        {metricsText !== null && <p className="dsh-learn-program-metrics">{metricsText}</p>}
       </header>
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>

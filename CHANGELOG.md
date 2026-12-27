@@ -11,6 +11,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Publish course changes atomically and recover interrupted writes without exposing partial course content (#112).
 - Browse and search the profile's course library in the sidebar, with saved progress and automatic refresh (#125).
 - Open any prepared lesson from the course program and use the outline to navigate without changing progress (#128).
+- Open a course's About page to read its description, prepared content, and results, then return to the same library view (#129).
 
 ### Changed
 

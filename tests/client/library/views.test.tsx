@@ -35,12 +35,15 @@ async function click(name: string) {
 
 // Failure changes the window request or panel composition, not the native primitive.
 test('My Learning uses canonical recent results without replacing its list or adding search', async () => {
-  const mounted = await mountPlugin(apply, 'ru', (request) => ({
-    ok: true,
-    value: request.hasActivity
-      ? { ...normalPage, items: [recent], limit: 2 }
-      : { ...normalPage, items: [other, recent], total: 2 },
-  }))
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => ({
+      ok: true,
+      value: request.hasActivity
+        ? { ...normalPage, items: [recent], limit: 2 }
+        : { ...normalPage, items: [other, recent], total: 2 },
+    }),
+  })
   const { component: Copy } = mounted.tab
   const { unmount } = render(<Copy visible />)
   try {
@@ -69,10 +72,13 @@ test('a late recent reply cannot replace the cards after leaving and returning t
   const first = Promise.withResolvers<ListReply>()
   const unreadable = { ok: false, error: { code: 'dsh-learn/storage-unavailable' } } as const
   let attempts = 0
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (!request.hasActivity) return { ok: true, value: normalPage }
-    attempts++
-    return attempts === 1 ? first.promise : unreadable
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (!request.hasActivity) return { ok: true, value: normalPage }
+      attempts++
+      return attempts === 1 ? first.promise : unreadable
+    },
   })
   const { component: Copy } = mounted.tab
   const { unmount } = render(<Copy visible />)
@@ -110,9 +116,12 @@ test('My Learning holds its recent cards until the refreshed activity result arr
     value: { ...normalPage, items },
   })
   let refreshing = false
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (!refreshing) return reply(request.hasActivity ? [recent] : [other])
-    return request.hasActivity ? refreshedCards.promise : refreshedList.promise
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (!refreshing) return reply(request.hasActivity ? [recent] : [other])
+      return request.hasActivity ? refreshedCards.promise : refreshedList.promise
+    },
   })
   const { component: Copy } = mounted.tab
   const { unmount } = render(<Copy visible />)
@@ -155,12 +164,15 @@ test('My Learning immediately drops only the removed recent card', async () => {
   const refreshedList = Promise.withResolvers<ListReply>()
   const refreshedCards = Promise.withResolvers<ListReply>()
   let refreshing = false
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (refreshing) return request.hasActivity ? refreshedCards.promise : refreshedList.promise
-    return {
-      ok: true,
-      value: { ...normalPage, items: request.hasActivity ? [recent, other] : [third] },
-    }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (refreshing) return request.hasActivity ? refreshedCards.promise : refreshedList.promise
+      return {
+        ok: true,
+        value: { ...normalPage, items: request.hasActivity ? [recent, other] : [third] },
+      }
+    },
   })
   const { component: Copy } = mounted.tab
   const { unmount } = render(<Copy visible />)
@@ -205,11 +217,15 @@ test('My Learning immediately drops only the removed recent card', async () => {
 test('paging uses the returned limit and corrected offset, never calling current or disabled controls', async () => {
   const pending = Promise.withResolvers<ListReply>()
   const first = { ...normalPage, items: [course, other, third], total: 7, limit: 3, hasMore: true }
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (request.hasActivity) return { ok: true, value: { ...first, items: [], total: 0, limit: 2 } }
-    if (request.offset === 6) return pending.promise
-    if (request.offset === 3) return { ok: true, value: { ...first, offset: 3 } }
-    return { ok: true, value: first }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity)
+        return { ok: true, value: { ...first, items: [], total: 0, limit: 2 } }
+      if (request.offset === 6) return pending.promise
+      if (request.offset === 3) return { ok: true, value: { ...first, offset: 3 } }
+      return { ok: true, value: first }
+    },
   })
   const { component: Copy } = mounted.tab
   const { container, rerender, unmount } = render(<Copy visible />)
@@ -275,12 +291,15 @@ test('paging uses the returned limit and corrected offset, never calling current
 
 // Failure changes library view/search controls, panel composition, or the shared window.
 test('section views use their own requests and native title submission preserves the query on view changes', async () => {
-  const mounted = await mountPlugin(apply, 'ru', (request) => ({
-    ok: true,
-    value: request.hasActivity
-      ? { ...normalPage, items: [], total: 0, limit: 2 }
-      : { ...normalPage, items: [other], total: request.section === 'completed' ? 1 : 2 },
-  }))
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => ({
+      ok: true,
+      value: request.hasActivity
+        ? { ...normalPage, items: [], total: 0, limit: 2 }
+        : { ...normalPage, items: [other], total: request.section === 'completed' ? 1 : 2 },
+    }),
+  })
   const { component: Copy } = mounted.tab
   const { unmount } = render(<Copy visible />)
   try {

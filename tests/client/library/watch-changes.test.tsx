@@ -42,6 +42,7 @@ function standIn() {
     },
     {
       listCourses: () => Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+      getCourse: () => Promise.resolve({ ok: false, error: { code: 'not-used' } }),
       async *watchChanges(request) {
         requests.push(request)
         if (nextFrame instanceof Error) throw nextFrame
@@ -114,10 +115,10 @@ test('each validated opening is accepted and an unknown topic advances replay wi
   expect(stream.accepted).toEqual([1, 2])
   const replay = [
     { topic: 'library', notice: { kind: 'invalidated' } },
-    { topic: 'course', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
-    { topic: 'lessons-opened', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
-    { topic: 'progress', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
-    { topic: 'preparation', notice: { kind: 'program-invalidated', courseId: 'course-a' } },
+    { topic: 'course', notice: { kind: 'invalidated', courseId: 'course-a' } },
+    { topic: 'lessons-opened', notice: { kind: 'invalidated', courseId: 'course-a' } },
+    { topic: 'progress', notice: { kind: 'invalidated', courseId: 'course-a' } },
+    { topic: 'preparation', notice: { kind: 'preparation', courseId: 'course-a' } },
     { topic: 'course-removed', notice: { kind: 'invalidated', removed: 'course-a' } },
   ]
   for (const [index, { topic, notice }] of replay.entries()) {
