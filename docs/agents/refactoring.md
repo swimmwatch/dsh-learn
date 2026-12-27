@@ -13,7 +13,7 @@ A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
 5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
 6. **Second pass.** Other fresh `reviewer` subagents answer the items with findings again, and groups A to C for the changed files, and `pnpm run measure` runs again. Done when no critical or major finding is open and the record has both columns of numbers. A number that got worse has its reason there.
 7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
-8. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
+8. **`/pr`** and merge. Then the acceptance can [close](acceptance.md#steps).
 
 What the owner says meanwhile reaches this Task at once: code that one of his remarks will change or remove leaves the refactoring.
 
