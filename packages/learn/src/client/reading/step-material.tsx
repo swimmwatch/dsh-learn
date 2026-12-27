@@ -60,8 +60,7 @@ function FailedStep({
     <div className="dsh-learn-step-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" />{' '}
-          {title}
+          <StateDot state="error" /> {title}
         </h3>
         <p>{hint}</p>
       </div>

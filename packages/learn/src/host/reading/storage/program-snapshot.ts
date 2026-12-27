@@ -8,7 +8,11 @@ import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
-import { confirmedCourseTables, readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
+import {
+  confirmedCourseTables,
+  readCourseDiagnostic,
+  readCourseState,
+} from './course-read-facts.ts'
 
 function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
   return { kind: 'content-unavailable', courseId, reason }
