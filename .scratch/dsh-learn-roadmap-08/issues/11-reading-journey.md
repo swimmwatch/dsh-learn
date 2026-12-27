@@ -4,7 +4,7 @@
 
 **Blocked by:** 09, 10.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -21,9 +21,11 @@ Edit `tests/e2e/stand.spec.ts`; add `tests/e2e/text-step-appearance.ts` only as 
 
 ## Acceptance criteria
 
+The scenario implementation and offline checks are complete. Leave the two installed evidence boxes open until the separate product check runs.
+
 - [ ] The installed no-model product scenario opens a prepared lesson, reads its actual complete body, opens the pinned source/copy or Download, and follows Next through lesson/module and end-to-program without writing a mark or a place. It observes a confirmed sample update with the old material remaining visible until accepted.
 - [ ] Check the actual panel at 300, 480, 640 and 1440 px, keyboard navigation/focus, base and `dsh-claude-style` Light/Dark, essential border/focus contrast of at least 3:1 and zero axe-core violations. Use the available Light captures and Dark roles, marking the two indexed-only variants as layout/behavior comparisons.
-- [ ] The scenario has only owned acceptance assertions and evidence; no repetition of the normal adapter tests, vendor probes, model fixture, or PDF sandbox compatibility test. The delivered unit is a regression in the existing Playwright suite, not a standalone evidence ticket.
+- [x] The scenario has only owned acceptance assertions and evidence; no repetition of the normal adapter tests, vendor probes, model fixture, or PDF sandbox compatibility test. The delivered unit is a regression in the existing Playwright suite, not a standalone evidence ticket.
 
 ## Comments
 
@@ -46,3 +48,5 @@ Edit `tests/e2e/stand.spec.ts`; add `tests/e2e/text-step-appearance.ts` only as 
 | --- | --- | --- |
 | D2/D5 and criterion 1: the progress remains zero; the denominator counts all three planned one-point modules, including the unprepared module. | `checkReadingJourney` asserts independent `Materials 0% · Points 0 / 3`; neither fixture nor scoring changed. | `Read the complete file-backed step and follow Next across lessons and modules`; static collection only, installed execution remains later. |
 | `TEST-STAND.md` and criterion 2: fail on axe violations **and** undecided checks; keep diagnostics sanitized and preserve native paint and width measurements. | Shared `checkAxe` audits the pane and each portaled dialog separately; `checkContrast` and `resizePane` retain the existing paint math and settled native gesture. | `Check installed text step` and the two source dialogs in `Read the synthetic first step…`; static collection only, no browser result claimed. |
+
+- 2026-12-27 — Scenario implementation resolved after the whole-Task Standards and Spec rechecks; no remaining critical or major findings. Corrected code `b88d4361a2e15fa773e8639378c466a082e7920e` passed the full and package gates and lists one ordinary Playwright test. This is not an installed acceptance pass. See the [group 7 outcome](../map.md#group-7-outcome-and-final-review) for evidence and the next step on the reserved port `43180`.

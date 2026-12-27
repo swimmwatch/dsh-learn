@@ -104,7 +104,7 @@ Nothing is written. The schemas of `materials`, `material_versions` and `process
 | [CourseFileRecord](../../../docs/contracts/entities/course.md#coursefilerecord) | `audience`, `relativePath`, `mediaType`, `byteSize` | Stored; the path never leaves the server |
 | [StepView](../../../docs/contracts/entities/course.md#stepview) | `blocks`, `kind`, versions, `isCurrentVersion`, `lesson`, `position`, `next` | `lesson`, `position`, `isCurrentVersion`, `completed` and `next` derived. `studied` is `null` until Task 11, `video` until Task 10, `exercise` until Task 12 stores its test exercise |
 | [SourceChip](../../../docs/contracts/entities/course.md#sourcechip), [SourceView](../../../docs/contracts/entities/course.md#sourceview) | `ref`, `title`, `available`, `olderVersion`; `availability`, `excerpt`, `files`, `originalUrl`, `readAt`, `noCopyReason` | Reference and read text stored, availability derived. `excerpt` comes from `processing_results` and is `null` when nothing was read there |
-| [FileLink](../../../docs/contracts/entities/common.md#filelink) | `url`, `mediaType`, `byteSize`, `downloadable` | Derived; the panel never composes an address. `file: null` of an image means only that it was not passed on |
+| [FileLink](../../../docs/contracts/entities/common.md#filelink) | `url`, `mediaType`, `byteSize`, `downloadable` | Derived; the panel never composes an address. For an image, `file: null` without `fileUnavailable` means not passed on; `fileUnavailable: true` means no authorized link could be issued for the recorded file |
 
 ## Contract
 
