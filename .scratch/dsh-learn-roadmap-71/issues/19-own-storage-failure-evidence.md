@@ -24,6 +24,10 @@
 - [diagnostic safety](../../../docs/INTEGRATIONS.md#L31-L42) (`INTEGRATIONS.md:31–42`).
 - [unknown must remain unknown](../../../docs/adr/0001-course-storage-and-recovery.md#L7-L11) (`0001-course-storage-and-recovery.md:7–11`).
 
+## Reviewed test-value follow-up
+
+D11 / item 43: SH-P2–SH-P8. See the [independently reviewed candidates](../checklist.md#independently-reviewed-test-candidates). This ticket owns the scoped synthetic opening and typed table fault adaptations for SH-P2–SH-P8, especially the shared real `createRecordWriter`/`writeConfirmed` mapping in SH-P6. Preserve one actual ordinary open/writer/reopen and independent full/backend/unknown cases before authoring adaptations. Substitute private faults, not the owned mapper; do not claim that a substitute proves Learn poisons a native unit.
+
 ## Expected write set
 
 Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.

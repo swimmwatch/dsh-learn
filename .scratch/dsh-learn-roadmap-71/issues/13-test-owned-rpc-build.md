@@ -19,6 +19,10 @@
 - [owned package and build checkout contract](../../../docs/RPC-BUILD.md#L12-L28) (`RPC-BUILD.md:12–28`).
 - [one ordinary real path](../../../AGENTS.md#L68-L76) (`AGENTS.md:68–76`).
 
+## Reviewed test-value follow-up
+
+D11 / item 43: TA-1. See the [independently reviewed candidates](../checklist.md#independently-reviewed-test-candidates). Delete the direct artifact-writer fault only after retaining the normal build and exact existing owned invalid-configuration/alias/declaration diagnostics. The separate root-discovery vendor check is sequenced in ticket 36.
+
 ## Expected write set
 
 Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.

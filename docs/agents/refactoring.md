@@ -11,7 +11,7 @@ A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
 3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record and assigns a correction and observable proof to every confirmed finding, regardless of severity. Group common causes, keep every original ID traceable, and apply the [disposition rules](#what-a-finding-is) before approving the specification.
 4. **`/to-spec`**, then **`/to-tickets`**, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
 5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
-6. **Second pass.** Other fresh subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check.
+6. **Second pass.** Other fresh subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Independently recheck [test pruning](#prune-low-value-tests) for lost obligations or unaddressed redundancy. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check.
 7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
 8. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
 
@@ -47,11 +47,22 @@ Use the smallest correction that addresses the harm. Close an owned evidence gap
 
 ## Behaviour stays
 
-- Contracts, stored records, texts, error codes and the order of writes stay as they are. Expected values of existing tests stay; tests change only in imports, set-up and place.
+- Contracts, stored records, texts, error codes and the order of writes stay as they are. Move tests without changing expected values. [Approved test pruning](#prune-low-value-tests) can remove or replace a low-value test, never a unique expected behaviour.
 - Code without a test for the behaviour that is about to move gets that test first, against the old code.
 - A defect gets its own ticket with a failing test and its own `fix` commit. If the owner can see its effect, it is added to his list of remarks.
 - Moving and changing are separate commits.
 - Every ticket leaves less than it found: fewer files, exports, lines, states or ways to do the same thing. Otherwise it says why. New functions, dependencies and options belong to other Tasks.
+
+## Prune low-value tests
+
+For milestone refactoring Tasks 71–76 only (owner, 2026-12-27 16:56 Moscow time), actively prune low-value tests across the **whole authored test suite**, including otherwise untouched files. This is checklist item 43, not a change to ordinary Task review. Use the Survey pin and prior evidence; classify tests by owned seam without redoing unrelated Survey items. For Task 71 add this targeted inventory after the measurement-only first group and before Dot approves group 2. In later Tasks do it before the plan is approved.
+
+1. **Inventory.** Assign disjoint test ownership groups, including mounted, native, offline, end-to-end and authored historical tests. Account for manual checks and fixtures by role. Inspect actual assertions and parameter rows; similar names and counts are not proof of duplication. Deduplicate proposals across groups before choosing.
+2. **Choose the smallest sufficient proof.** Delete tests of vendor behavior unless they witness a unique owned adapter contract. Keep one ordinary actual integration per owned connection and substitute for its edges, asserting our arguments, results and error translation. Retain the meaningful end-to-end path for facts that cannot be observed at a simpler reliable seam. Delete or merge exact duplicate risks; retain separate branches, boundary values, regressions, authorization, data safety, recovery and cancellation. Parameterize only where case readability improves.
+3. **Reject empty or self-fulfilling assertions.** Remove a test that just copies implementation, follows a mock's own answer, or pins snapshots, call counts or ordering without an observable obligation. Keep interactions that are requirements, such as a single confirmed write or no dispatch for invalid input. If the test holds a unique owned risk, keep it or establish a precise, independently expected behavioral replacement first. Slow or flaky is not a deletion reason; diagnose separately. No weaker checks, lower coverage or timeout gates, reduction quota, or vendor tests.
+4. **Show the preservation proof.** Before each removal or merge record exact file/test, the owned behavior at risk, why there is no owned obligation or the named surviving equivalent, and which original regression or distinct condition remains. An independent reviewer verifies the classification and absence of lost obligations; keep uncertain cases until evidence resolves them. After implementation recheck confirmed redundancies and report before/after counts by affected test group, removed/merged/replaced categories, preserved checks and known limits.
+
+The rationale comes from Google’s [behavior tests](https://testing.googleblog.com/2013/08/testing-on-toilet-test-behavior-not.html), [change detector tests](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html), [end-to-end scope](https://testing.googleblog.com/2016/09/testing-on-toilet-what-makes-good-end.html) and [ownership of test doubles](https://testing.googleblog.com/2020/07/testing-on-toilet-dont-mock-types-you.html), and Microsoft’s [unit testing guidance](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-best-practices): independently check observable results, keep larger checks for obligations smaller seams cannot see, and avoid substitutes that mirror a vendor interface throughout the suite. The inventory, one ordinary real integration per connection and unchanged gates are this project's rules.
 
 ## Record
 
@@ -68,6 +79,7 @@ Keep one `.scratch/dsh-learn-roadmap-<NN>/checklist.md` on the refactoring Task 
 | Independent verification | Reviewer, pins, inventory and assignment reconciliation, findings about evidence coverage, and open gaps or their verified resolutions. Record whether coverage is complete or Choose is pending. |
 | Resume | Retained, missing and stale work, what makes evidence reusable or not, and targeted assignments; on repin record input and boundary changes, reconciled paths and current applicability. |
 | Measurements and second pass | Keep the `pnpm run measure` before and after columns, their measured source revisions and any separate tool revision, and the later second-pass results. |
+| Test pruning | Keep the pinned authored-test inventory, independently verified candidate dispositions and exact surviving evidence, planned overlaps, and actual before/after test counts, affected groups and limits. |
 
 The numbers show where to look. They are no goals and no gates: a file is merged or split because a reader gains, not because a number moves.
 

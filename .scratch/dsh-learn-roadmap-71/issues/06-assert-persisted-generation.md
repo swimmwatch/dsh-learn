@@ -19,6 +19,10 @@
 - [existing immutable digest guard](../../../tests/tooling/storage-generation.test.ts#L61-L110) (`storage-generation.test.ts:61–110`).
 - [generation 7 to 8 boundary](../../../docs/adr/0001-course-storage-and-recovery.md#L17-L23) (`0001-course-storage-and-recovery.md:17–23`).
 
+## Reviewed test-value follow-up
+
+D11 / item 43: SH-P9. See the [independently reviewed candidates](../checklist.md#independently-reviewed-test-candidates). The unchanged expected persisted generation must be literal `8` for both initial and reopened `profile` envelopes; never replace the independent history/digest guard.
+
 ## Expected write set
 
 Paths are relative to the repository, except `checklist.md` which means the Task's [Survey record](../checklist.md). Input paths outside this set are read-only for this ticket. If a necessary edit overlaps another ticket, bring that change to the coordinator before editing.

@@ -1,0 +1,34 @@
+# 35: Consolidate equivalent panel results without losing live distinctions
+
+**What to build:** Retain concrete loading, empty, fatal and About outcomes at fewer owned presentation and window seams, without claiming installed coverage for mounted tests.
+
+**Blocked by:** [17](17-verify-owned-panel-evidence.md), [22](22-own-stream-cursor-baseline.md).
+
+**Status:** ready-for-agent
+
+**Scope:** D11, checklist item 43; test-value candidates PANEL-2–4. Original Survey findings remain assigned as in the map.
+
+**Screens, state IDs and snapshots to build:** None. All existing states and the meaningful installed paths retain their existing owners.
+
+## Inputs
+
+- [D11](../spec.md#d11--prune-tests-without-losing-owned-behavior), [pinned candidate/independent evidence](../checklist.md#independently-reviewed-test-candidates), [verification and reporting](../map.md#test-pruning-plan). Read the exact candidate rows, not the whole Survey.
+- [list-states.test.tsx](../../../tests/client/library/list-states.test.tsx#L113) (`113–126,172–205` at Survey pin).
+- [window.test.tsx](../../../tests/client/library/window.test.tsx#L656) (`656–676,751–790` at Survey pin).
+- [about-content.test.tsx](../../../tests/client/library/about-content.test.tsx#L90) (`90–118,245–272` at Survey pin).
+- [about-read-states.test.tsx](../../../tests/client/library/about-read-states.test.tsx#L83) (`83–118` at Survey pin).
+- [panel.test.tsx](../../../tests/client/panel.test.tsx#L19) (`19–73,222–239` at Survey pin).
+
+## Expected write set
+
+- `tests/client/library/list-states.test.tsx`
+- `tests/client/library/window.test.tsx`
+- `tests/client/library/about-content.test.tsx`
+- `tests/client/library/about-read-states.test.tsx`
+
+## Acceptance criteria
+
+- [ ] Move populated-row, only-shell-heading and no-status checks into the existing narrow list fixture while retaining both empty views, loading and the built flow.
+- [ ] Strengthen the stale-then-current fatal witness with a genuinely different view, failed/invalidated notices, fresh opening and Retry; assert unchanged request trace and fatal result before deleting the duplicate, preserving the mounted first-failure and Program isolation.
+- [ ] After ticket 17, retain exact heading and absent missing-description/topic claims in the mounted About typed-failure witness before removal. Keep actual null-description cases, at/above threshold and separate Outline/Step and native chat witnesses.
+- [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.

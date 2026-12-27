@@ -1,0 +1,31 @@
+# 30: Keep exact storage reasons and stamps at their own read seams
+
+**What to build:** Reduce duplicate store-read assertions without discarding independent generation/damage reasons or deletion-safety expectations.
+
+**Blocked by:** [06](06-assert-persisted-generation.md), [23](23-share-record-read-reasons.md).
+
+**Status:** ready-for-agent
+
+**Scope:** D11, checklist item 43; test-value candidates LIB-3, SH-P11. Original Survey findings remain assigned as in the map.
+
+**Screens, state IDs and snapshots to build:** None. All existing states and the meaningful installed paths retain their existing owners.
+
+## Inputs
+
+- [D11](../spec.md#d11--prune-tests-without-losing-owned-behavior), [pinned candidate/independent evidence](../checklist.md#independently-reviewed-test-candidates), [verification and reporting](../map.md#test-pruning-plan). Read the exact candidate rows, not the whole Survey.
+- [diagnostic-projection.test.ts](../../../tests/integration/library/diagnostic-projection.test.ts#L398) (`398–430` at Survey pin).
+- [storage-generation.test.ts](../../../tests/integration/storage-generation.test.ts#L17) (`17–40,58–116` at Survey pin).
+- [storage-record-reads.test.ts](../../../tests/integration/storage-record-reads.test.ts#L18) (`18–21,58–93,148–163` at Survey pin).
+- [storage-generation.test.ts](../../../tests/tooling/storage-generation.test.ts#L61) (`61–110` at Survey pin).
+
+## Expected write set
+
+- `tests/integration/library/diagnostic-projection.test.ts`
+- `tests/integration/storage-generation.test.ts`
+- `tests/integration/storage-record-reads.test.ts`
+
+## Acceptance criteria
+
+- [ ] Move exact read-only stamp cases for 6/7 unreadable, 8 current and 9 newer plus independent version label before dropping the case that observes no diagnostic. Keep separate mutation/cleanup refusal, diagnostic inventory proof, locked legacy recovery, and ticket 06’s literal persisted generation.
+- [ ] Remove only the duplicated newer-release advice if the exact known/fallback text still survives through `dependentRecordError` alongside identity and real reopen. Preserve the digest guard and existing timeouts, thresholds and behavior.
+- [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
