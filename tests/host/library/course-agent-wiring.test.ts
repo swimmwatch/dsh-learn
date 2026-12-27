@@ -311,6 +311,8 @@ async function mountFixture() {
   }
   records('courses').set(courseId, course(courseId))
   const refusals = new Set<TableName>()
+  const unexpectedWrite = () => Promise.reject(new Error('Unexpected native write'))
+  const writeLastPlace = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
   const table = (name: TableName): ReturnType<Store['table']> => {
     const current = records(name)
     if (refusals.has(name)) throw new Error('Unconfirmed fixture table access')
@@ -319,7 +321,7 @@ async function mountFixture() {
       entries: current.entries.bind(current),
       keys: current.keys.bind(current),
       size: current.size,
-      put: () => Promise.reject(new Error('Unexpected native write')),
+      put: name === 'last_places' ? writeLastPlace : unexpectedWrite,
       delete: () => Promise.reject(new Error('Unexpected native delete')),
       deleteMany: () => Promise.reject(new Error('Unexpected native delete')),
       update: () => Promise.reject(new Error('Unexpected native write')),
@@ -470,6 +472,7 @@ async function mountFixture() {
     recover,
     learn,
     reading,
+    writeLastPlace,
     records,
     refusals,
     cleanup,
@@ -619,6 +622,7 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(
       f.reading.replace({ courseId, stepId: otherId, openedAt: at }),
     ).rejects.toBeDefined()
+    f.writeLastPlace.mockClear()
     f.pending.set(courseId, {
       basis: 'damaged',
       courseId,
@@ -635,7 +639,7 @@ test('composed display and write adapters preserve readiness, typed failures and
       },
     })
     await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/course-deleting'))
-    await expect(f.learn.readAuthoredCourse(courseId)).resolves.toMatchObject({
+    await expect(f.learn.readAuthoredCourse(courseId)).resolves.toStrictEqual({
       kind: 'unavailable',
     })
     await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject({
@@ -648,6 +652,7 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(
       f.reading.replace({ courseId, stepId: otherId, openedAt: at }, undefined, aborted),
     ).resolves.toEqual({ kind: 'cancelled' })
+    expect(f.writeLastPlace).not.toHaveBeenCalled()
     state.throwPending = true
     await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
@@ -663,6 +668,55 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(f.learn.listCourses({})).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
+  }))
+
+// Failure changes the composed last-place guard or the authored readback, not the queue primitive.
+test('ordinary deletion remains readable but cancels last-place writes at queue admission', () =>
+  fixture(async ({ learn, reading, records, pending, queue, writeLastPlace, cleanupUnknown }) => {
+    const lastPlace = { courseId, stepId: otherId, openedAt: at }
+    writeLastPlace.mockResolvedValue(undefined)
+    await expect(reading.replace(lastPlace)).resolves.toStrictEqual({ kind: 'confirmed' })
+    expect(writeLastPlace).toHaveBeenCalledExactlyOnceWith(courseId, {
+      v: 1,
+      owner: courseId,
+      data: lastPlace,
+    })
+    writeLastPlace.mockClear()
+
+    const held = Promise.withResolvers<void>()
+    const turn = queue.within(courseId, () => held.promise)
+    const replacement = { ...lastPlace, stepId: absentId }
+    const abort = new AbortController()
+    const aborted = reading.replace(replacement, undefined, abort.signal)
+    const blocked = reading.replace(replacement)
+    abort.abort()
+    const row = course(courseId)
+    records('courses').set(courseId, {
+      ...row,
+      data: {
+        ...row.data,
+        state: 'deleting',
+        deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+      },
+    })
+    pending.set(courseId, pendingCourse(courseId))
+    held.resolve()
+    await turn
+    await expect(blocked).resolves.toStrictEqual({ kind: 'cancelled' })
+    await expect(aborted).resolves.toStrictEqual({ kind: 'cancelled' })
+    await expect(learn.readAuthoredCourse(courseId)).resolves.toStrictEqual({
+      kind: 'deleting',
+      courseId,
+      changeNumber: 0,
+      creationKey: 'fixture-course',
+    })
+
+    cleanupUnknown.add(courseId)
+    pending.delete(courseId)
+    await expect(reading.replace(replacement)).rejects.toMatchObject({
+      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+    })
+    expect(writeLastPlace).not.toHaveBeenCalled()
   }))
 
 // Failure changes host/index.ts: archive outcomes and native replies are separate from post-commit cleanup.
