@@ -30,7 +30,7 @@ export type ProgramRead = (
 function standInRemote(
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
   readCourse: ReadCourse,
-  program: ProgramRead,
+  program: ProgramRead | null,
 ) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
@@ -70,11 +70,15 @@ function standInRemote(
     }),
   }
   const methods = {
-    getProgram: (request: GetProgramRequest, signal: AbortSignal) => {
-      calls.push('program')
-      programRequests.push(request)
-      return Promise.resolve(program(request, signal))
-    },
+    ...(program === null
+      ? {}
+      : {
+          getProgram: (request: GetProgramRequest, signal: AbortSignal) => {
+            calls.push('program')
+            programRequests.push(request)
+            return Promise.resolve(program(request, signal))
+          },
+        }),
     listCourses: (request: ListCoursesRequest) => {
       calls.push('list')
       requests.push(request)
@@ -145,7 +149,7 @@ export const noRecentItems: ListReply = {
  * @param language - Locale selected by the fake service.
  * @param reply - Typed response or request-dependent reply from the fake Remote.
  * @param readCourse - Optional substitute for the addressed course read.
- * @param program - Program reply at the same Remote seam.
+ * @param program - Program reply at the same Remote seam, or null when the destination is absent.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -155,7 +159,7 @@ export async function mountPlugin(
     request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
   readCourse: ReadCourse = () =>
     Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
-  program: ProgramRead = () => {
+  program: ProgramRead | null = () => {
     throw new Error('Unexpected program read')
   },
 ) {

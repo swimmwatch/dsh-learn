@@ -2,26 +2,11 @@ import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
 import type { CourseHeader, Translate } from '../host-types.ts'
-import { AboutSummary, type CourseSummary } from './about-content.tsx'
+import { AboutDetails, AboutSummary, type CourseSummary } from './about-content.tsx'
+import { aboutStyles } from './about-styles.ts'
 import { CourseIcon } from './course-items.tsx'
 import { LibrarySkeleton } from './list-state.tsx'
-import { listStateStyles as styles } from './list-state-styles.ts'
 import type { AboutError } from './window.ts'
-
-const aboutStyles = {
-  header: { marginBlock: '24px', lineHeight: 1.6 },
-  titleRow: { display: 'flex', alignItems: 'start', gap: 12 },
-  title: { margin: 0, minInlineSize: 0, fontSize: 24, lineHeight: 1.3, fontWeight: 600 },
-  description: {
-    display: 'block',
-    background: 'var(--dsw-alias-bg-layer-1)',
-    padding: '12px 16px',
-    borderRadius: 12,
-    marginBlockEnd: 24,
-    textAlign: 'center',
-    fontSize: 14,
-  },
-} as const
 
 interface AboutPageProps {
   header: CourseHeader
@@ -33,7 +18,7 @@ interface AboutPageProps {
   back: Ref<HTMLButtonElement>
   onBack: () => void
   onRetry?: () => void
-  onProgram?: () => void
+  onProgram?: (() => void) | undefined
 }
 
 function AboutReadError({
@@ -41,25 +26,32 @@ function AboutReadError({
   t,
   onRetry,
   retrying,
+  hasProgram,
 }: {
   error: AboutError | null | undefined
   t: Translate
   onRetry: (() => void) | undefined
   retrying: boolean
+  hasProgram: boolean
 }) {
   if (!error || !onRetry) return null
   const retryable = error === 'retryable'
   const heading =
     retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
   return (
-    <div style={{ ...styles.stack, marginBlock: 24 }}>
-      <div role="alert" style={styles.stack}>
-        <h3 style={styles.heading}>
+    <div className="dsh-learn-about-error">
+      <div role="alert">
+        <h3>
           <StateDot state="error" /> {t(heading)}
         </h3>
-        {retryable && <p style={styles.paragraph}>{t('libraryAboutLoadFailedDetail')}</p>}
-        {error === 'record-damaged' && <p style={styles.paragraph}>{t('libraryAboutDamaged')}</p>}
-        {error === 'record-newer' && <p style={styles.paragraph}>{t('libraryAboutNewer')}</p>}
+        {retryable && (
+          <p>
+            {t('libraryAboutLoadFailedDetail')}
+            {hasProgram && ` ${t('libraryAboutProgramHint')}`}
+          </p>
+        )}
+        {error === 'record-damaged' && <p>{t('libraryAboutDamaged')}</p>}
+        {error === 'record-newer' && <p>{t('libraryAboutNewer')}</p>}
       </div>
       {retryable && (
         <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>
@@ -96,33 +88,47 @@ export function AboutPage({
   onRetry,
   onProgram,
 }: AboutPageProps) {
-  const errorArea = <AboutReadError error={error} t={t} onRetry={onRetry} retrying={retrying} />
-  // A refresh warning belongs above the retained content, not beneath a long description.
-  const confirmed = summary !== null && 'description' in summary
+  const confirmed = summary?.description === undefined ? null : summary
   return (
-    <section aria-label={t('libraryAbout')} style={{ overflowWrap: 'anywhere' }}>
-      <Button ref={back} type="button" variant="ghost" onClick={onBack}>
+    <section className="dsh-learn-about" aria-label={t('libraryAbout')}>
+      <style>{aboutStyles}</style>
+      <Button
+        className="dsh-learn-about-back"
+        ref={back}
+        type="button"
+        variant="ghost"
+        onClick={onBack}
+      >
         {t('libraryAboutBack')}
       </Button>
-      <header style={aboutStyles.header}>
-        <div style={aboutStyles.titleRow}>
+      <header className="dsh-learn-about-header">
+        <div className="dsh-learn-about-title">
           <CourseIcon icon={header.icon} />
-          <h2 style={aboutStyles.title}>{header.title}</h2>
+          <h2>{header.title}</h2>
         </div>
         {header.shortDescription !== null && <p>{header.shortDescription}</p>}
       </header>
-      <span aria-current="page" style={aboutStyles.description}>
-        {t('libraryAboutDescription')}
-      </span>
-      {onProgram && (
-        <Button type="button" variant="ghost" onClick={onProgram}>
-          {t('libraryAboutContent')}
-        </Button>
-      )}
-      {showLoading && <LibrarySkeleton message={t('libraryAboutLoading')} />}
-      {confirmed && errorArea}
-      {summary && <AboutSummary item={summary} t={t} />}
-      {!confirmed && errorArea}
+      {/* Content navigates out of this page, not to another local tabpanel. */}
+      <nav className="dsh-learn-about-nav" aria-label={t('libraryAbout')}>
+        <span aria-current="page">{t('libraryAboutDescription')}</span>
+        {onProgram && (
+          <Button type="button" variant="ghost" onClick={onProgram}>
+            {t('libraryAboutContent')}
+          </Button>
+        )}
+      </nav>
+      {summary && <AboutSummary item={summary} t={t} onProgram={onProgram} />}
+      <div className="dsh-learn-about-body">
+        {showLoading && <LibrarySkeleton message={t('libraryAboutLoading')} />}
+        <AboutReadError
+          error={error}
+          t={t}
+          onRetry={onRetry}
+          retrying={retrying}
+          hasProgram={onProgram !== undefined}
+        />
+        {confirmed && <AboutDetails item={confirmed} t={t} onProgram={onProgram} />}
+      </div>
     </section>
   )
 }

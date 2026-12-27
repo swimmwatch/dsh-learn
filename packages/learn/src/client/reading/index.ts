@@ -5,7 +5,9 @@ import type { ProgramLoadResult } from './api.ts'
 export { loadProgram } from './api.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
 
-export type CourseSummary = Pick<ProgramView, 'courseId' | 'title' | 'metrics'>
+export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
+  metrics?: ProgramView['metrics'] | undefined
+}
 
 export type OutlineRead = 'retryable' | 'unreadable' | 'failed'
 export type ProgramNotice = 'missing' | 'deleting' | 'target-unavailable'

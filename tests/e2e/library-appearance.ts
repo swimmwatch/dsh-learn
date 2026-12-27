@@ -4,7 +4,7 @@ import type { Result } from 'axe-core'
 
 async function checkContrast(
   panel: Locator,
-  view: 'library' | 'program' | 'marker' | 'outline' = 'library',
+  view: 'library' | 'about' | 'program' | 'marker' | 'outline' = 'library',
 ) {
   const ratios = await panel.evaluate(function measureThemeContrast(element, view) {
     const canvas = document.createElement('canvas')
@@ -81,6 +81,19 @@ async function checkContrast(
         contrast(`${selector} fill`, [...track, fill], track),
       ]
     }
+    if (view === 'about') {
+      const action = sample('.dsh-learn-about-summary-action:focus-visible')
+      const css = getComputedStyle(action)
+      const surface = backgrounds(action)
+      if (css.boxShadow === 'none') throw new Error('Expected the About action outline')
+      const border = css.getPropertyValue('--dsh-button-outline-color')
+      return [
+        text('description selection', sample('.dsh-learn-about-nav [aria-current="page"]')),
+        text('course content action', action),
+        contrast('course content action border', [...surface, border], surface),
+        focus(action),
+      ]
+    }
     if (view === 'program') {
       return [
         text('program metrics', sample('.dsh-learn-program-metrics')),
@@ -110,50 +123,53 @@ async function checkContrast(
       return [lessonText, keyboardFocus, highlight, ...trackRatios]
     }
 
-    const field = sample('.dsh-learn-search-input')
-    const fieldCss = getComputedStyle(field)
-    if (
-      ['none', 'hidden'].includes(fieldCss.borderTopStyle) ||
-      parseFloat(fieldCss.borderTopWidth) <= 0
-    )
-      throw new Error('Expected a rendered search border')
-    const fieldSurround = backgrounds(field.parentElement)
-    const fieldInside = [...fieldSurround, fieldCss.backgroundColor]
-    const borderBacking = fieldCss.backgroundClip === 'border-box' ? fieldInside : fieldSurround
-    const border = [...borderBacking, fieldCss.borderTopColor]
-    const input = sample('.dsh-learn-search-input input:placeholder-shown')
-    const placeholder = getComputedStyle(input, '::placeholder')
-    if (placeholder.opacity !== '1') throw new Error('Expected an opaque search placeholder')
-    const inputInside = backgrounds(input)
-    const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
-    const selectedInside = backgrounds(selected)
-    const selectedCss = getComputedStyle(selected)
-    if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
-      throw new Error('Expected a rendered selection underline')
-    const progress = sample('.dsh-learn-course-progress')
-    const progressCss = getComputedStyle(progress)
-    const progressSurround = backgrounds(progress.parentElement)
-    const track = [...progressSurround, progressCss.backgroundColor]
-    const scale = [...progressSurround, outline(progressCss)]
-    // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
-    const fillNode = sample('.dsh-learn-course-progress > span')
-    const fill = getComputedStyle(fillNode).backgroundColor
+    function measureLibrary() {
+      const field = sample('.dsh-learn-search-input')
+      const fieldCss = getComputedStyle(field)
+      if (
+        ['none', 'hidden'].includes(fieldCss.borderTopStyle) ||
+        parseFloat(fieldCss.borderTopWidth) <= 0
+      )
+        throw new Error('Expected a rendered search border')
+      const fieldSurround = backgrounds(field.parentElement)
+      const fieldInside = [...fieldSurround, fieldCss.backgroundColor]
+      const borderBacking = fieldCss.backgroundClip === 'border-box' ? fieldInside : fieldSurround
+      const border = [...borderBacking, fieldCss.borderTopColor]
+      const input = sample('.dsh-learn-search-input input:placeholder-shown')
+      const placeholder = getComputedStyle(input, '::placeholder')
+      if (placeholder.opacity !== '1') throw new Error('Expected an opaque search placeholder')
+      const inputInside = backgrounds(input)
+      const selected = sample('.dsh-learn-view-nav [aria-current="page"]')
+      const selectedInside = backgrounds(selected)
+      const selectedCss = getComputedStyle(selected)
+      if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
+        throw new Error('Expected a rendered selection underline')
+      const progress = sample('.dsh-learn-course-progress')
+      const progressCss = getComputedStyle(progress)
+      const progressSurround = backgrounds(progress.parentElement)
+      const track = [...progressSurround, progressCss.backgroundColor]
+      const scale = [...progressSurround, outline(progressCss)]
+      // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
+      const fillNode = sample('.dsh-learn-course-progress > span')
+      const fill = getComputedStyle(fillNode).backgroundColor
 
-    return [
-      contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
-      contrast('search border against outer surface', border, fieldSurround),
-      contrast('search border against field', border, fieldInside),
-      contrast('selected label', [...selectedInside, selectedCss.color], selectedInside, 4.5),
-      contrast(
-        'selected underline against button',
-        [...selectedInside, selectedCss.textDecorationColor],
-        selectedInside,
-      ),
-      contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
-      contrast('scale outline against row', scale, progressSurround),
-      contrast('scale outline against track', scale, track),
-      contrast('progress fill against track', [...track, fill], track),
-    ]
+      return [
+        contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
+        contrast('search border against outer surface', border, fieldSurround),
+        contrast('search border against field', border, fieldInside),
+        contrast('selected label', [...selectedInside, selectedCss.color], selectedInside, 4.5),
+        contrast(
+          'selected underline against button',
+          [...selectedInside, selectedCss.textDecorationColor],
+          selectedInside,
+        ),
+        contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
+        contrast('scale outline against row', scale, progressSurround),
+        contrast('scale outline against track', scale, track),
+        contrast('progress fill against track', [...track, fill], track),
+      ]
+    }
+    return measureLibrary()
   }, view)
   for (const { role, ratio, minimum } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(minimum)
 }
@@ -344,6 +360,35 @@ async function tabTo(panel: Locator, target: Locator) {
   await expect(target).toBeFocused()
 }
 
+async function checkAboutAppearance(panel: Locator, info: TestInfo, width: number, mode: string) {
+  const about = panel.getByRole('region', { name: 'About the Course', exact: true })
+  const back = about.getByRole('button', { name: 'Back to Courses' })
+  const action = about.getByRole('button', { name: 'Course Content', exact: true })
+  await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+  await expect(back).toBeFocused()
+  const nav = await about.getByRole('navigation', { name: 'About the Course' }).boundingBox()
+  const body = await about.locator('.dsh-learn-about-body').boundingBox()
+  const summary = await about.locator('[data-dsh-learn-about-summary]').boundingBox()
+  if (!nav || !body || !summary) throw new Error('Missing About layout regions')
+  if (width === 1440) {
+    expect(nav.x + nav.width).toBeLessThan(body.x)
+    expect(body.x + body.width).toBeLessThan(summary.x)
+    expect(Math.abs(summary.y - body.y)).toBeLessThan(2)
+  } else {
+    expect([300, 480, 640]).toContain(width)
+    expect(nav.y + nav.height).toBeLessThan(summary.y)
+    expect(summary.y + summary.height).toBeLessThan(body.y)
+  }
+  expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await tabTo(about, action)
+  await checkContrast(panel, 'about')
+  await checkAxe(panel)
+  await panel.screenshot({ path: info.outputPath(`about-${mode}.png`) })
+  await tabTo(about, about.getByRole('button', { name: 'Detailed Program' }))
+  await expect(about.getByRole('button', { name: 'Detailed Program' })).toBeInViewport()
+  await back.focus()
+}
+
 async function checkSampleProgramAppearance(
   panel: Locator,
   info: TestInfo,
@@ -353,6 +398,7 @@ async function checkSampleProgramAppearance(
   const { outline, lesson, marker, menu, currentLesson } = sampleReading(panel)
   const keyboard = panel.page().keyboard
   await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
+  await checkAboutAppearance(panel, info, width, mode)
   const content = panel.getByRole('button', { name: 'Content', exact: true })
   await tabTo(panel, content)
   await keyboard.press('Enter')

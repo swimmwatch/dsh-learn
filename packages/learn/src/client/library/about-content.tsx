@@ -1,4 +1,4 @@
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseView } from 'dsh-learn/types'
 
 import type { Translate } from '../host-types.ts'
@@ -20,14 +20,7 @@ const summaryStyles = {
   facts: { marginBlockStart: 12 },
 } as const
 
-const detailStyles = {
-  panel: { minInlineSize: 0, fontSize: 16, lineHeight: 1.6 },
-  section: { marginBlockStart: 24 },
-  heading: { margin: '0 0 16px', fontSize: 20, fontWeight: 600 },
-  topics: { margin: 0, paddingInlineStart: 17 },
-  topic: { marginBlockEnd: 12 },
-  muted: { color: 'var(--dsw-alias-label-secondary)' },
-} as const
+type ProgramAction = { t: Translate; onProgram?: (() => void) | undefined }
 
 function AboutResult({ metrics, t }: { metrics: CourseView['metrics']; t: Translate }) {
   const { passed, thresholdReachable, preparedMaxScore, passThreshold } = metrics
@@ -53,52 +46,70 @@ function AboutDiagnostic({ title, t }: { title: string; t: Translate }) {
   )
 }
 
-function AboutDetails({ item, t }: { item: CourseView; t: Translate }) {
+/**
+ * @param props - Confirmed prose, topics and available program action.
+ * @param props.item - The addressed confirmed course.
+ * @param props.t - About translator.
+ * @param props.onProgram - Open the course program if available.
+ * @returns The description and all topics from the current plan.
+ */
+export function AboutDetails({ item, t, onProgram }: { item: CourseView } & ProgramAction) {
   const { description } = item
   const labels = {
     code: { copyLabel: t('libraryAboutCopyCode'), copiedLabel: t('libraryAboutCopiedCode') },
     footnotes: t('libraryAboutFootnotes'),
   }
   return (
-    <div data-dsh-learn-about-details="" style={detailStyles.panel}>
+    <div data-dsh-learn-about-details="">
       {description === null ? (
-        <p style={detailStyles.section}>{t('libraryAboutNoDescription')}</p>
+        <p>{t('libraryAboutNoDescription')}</p>
       ) : (
         aboutDescriptionSections.map(([field, heading]) => {
           const text = description[field]
           if (!text.trim()) return null
           return (
-            <section key={field} style={detailStyles.section}>
-              <h3 style={detailStyles.heading}>{t(heading)}</h3>
+            <section key={field}>
+              <h3>{t(heading)}</h3>
               <SafeMarkdown text={text} labels={labels} />
             </section>
           )
         })
       )}
-      <section style={detailStyles.section}>
-        <h3 style={detailStyles.heading}>{t('libraryAboutTopics')}</h3>
-        <ol style={detailStyles.topics}>
+      <section>
+        <h3>{t('libraryAboutTopics')}</h3>
+        <ol>
           {item.topics.map(({ moduleId, title, caption }) => (
-            <li key={moduleId} style={detailStyles.topic}>
+            <li key={moduleId}>
               {title}
               {caption !== 'none' && (
-                <span style={detailStyles.muted}> — {t(aboutTopicCaptions[caption])}</span>
+                <span className="dsh-learn-about-caption"> — {t(aboutTopicCaptions[caption])}</span>
               )}
             </li>
           ))}
         </ol>
+        {onProgram && (
+          <Button
+            className="dsh-learn-about-detailed"
+            type="button"
+            variant="outline"
+            onClick={onProgram}
+          >
+            {t('libraryAboutDetailedProgram')}
+          </Button>
+        )}
       </section>
     </div>
   )
 }
 
 /**
- * @param props - Available course facts and localization.
- * @param props.item - A confirmed course or only the facts available from its library row.
- * @param props.t - Library translator.
- * @returns One summary, followed by course content only after a confirmed read.
+ * @param props - Available facts from the confirmed course or its library row, and program action.
+ * @param props.item - The summary facts available for this course.
+ * @param props.t - About translator.
+ * @param props.onProgram - Open the course program if available.
+ * @returns The course summary without inventing detail from a library row.
  */
-export function AboutSummary({ item, t }: { item: CourseSummary; t: Translate }) {
+export function AboutSummary({ item, t, onProgram }: { item: CourseSummary } & ProgramAction) {
   const { modules, preparedModules, preparedLessons, preparedSteps } = item.counts
   const { passThreshold, maxScore, score, progressPercent } = item.metrics
   const confirmed = item.description === undefined ? undefined : item
@@ -110,34 +121,41 @@ export function AboutSummary({ item, t }: { item: CourseSummary; t: Translate })
     return t(message).replace('{count}', String(value))
   }
   return (
-    <>
-      <div data-dsh-learn-about-summary="" style={summaryStyles.panel}>
-        <h3 style={summaryStyles.heading}>{t('libraryAboutIncludes')}</h3>
-        <div>{formatCount('modules', modules)}</div>
-        <div>{formatCount('preparedLessons', preparedLessons)}</div>
-        <div>{formatCount('preparedSteps', preparedSteps)}</div>
-        <p style={summaryStyles.prepared}>
-          {t('libraryAboutPrepared')
-            .replace('{prepared}', String(preparedModules))
-            .replace('{total}', String(modules))}
-        </p>
-        <p style={summaryStyles.threshold}>
-          {t('libraryAboutThreshold')
-            .replace('{threshold}', String(passThreshold))
+    <div data-dsh-learn-about-summary="" style={summaryStyles.panel}>
+      <h3 style={summaryStyles.heading}>{t('libraryAboutIncludes')}</h3>
+      <div>{formatCount('modules', modules)}</div>
+      <div>{formatCount('preparedLessons', preparedLessons)}</div>
+      <div>{formatCount('preparedSteps', preparedSteps)}</div>
+      <p style={summaryStyles.prepared}>
+        {t('libraryAboutPrepared')
+          .replace('{prepared}', String(preparedModules))
+          .replace('{total}', String(modules))}
+      </p>
+      <p style={summaryStyles.threshold}>
+        {t('libraryAboutThreshold')
+          .replace('{threshold}', String(passThreshold))
+          .replace('{maximum}', String(maxScore))}
+      </p>
+      <div style={summaryStyles.facts}>
+        <div>
+          {t('libraryCoursePoints')
+            .replace('{score}', String(score))
             .replace('{maximum}', String(maxScore))}
-        </p>
-        <div style={summaryStyles.facts}>
-          <div>
-            {t('libraryCoursePoints')
-              .replace('{score}', String(score))
-              .replace('{maximum}', String(maxScore))}
-          </div>
-          <AboutResult metrics={item.metrics} t={t} />
-          <div>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</div>
         </div>
-        {confirmed?.awaitingDiagnostic && <AboutDiagnostic title={confirmed.title} t={t} />}
+        <AboutResult metrics={item.metrics} t={t} />
+        <div>{t('libraryCourseMaterials').replace('{progress}', String(progressPercent))}</div>
       </div>
-      {confirmed && <AboutDetails item={confirmed} t={t} />}
-    </>
+      {confirmed?.awaitingDiagnostic && <AboutDiagnostic title={confirmed.title} t={t} />}
+      {onProgram && (
+        <Button
+          className="dsh-learn-about-summary-action"
+          type="button"
+          variant="outline"
+          onClick={onProgram}
+        >
+          {t('libraryAboutCourseContent')}
+        </Button>
+      )}
+    </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
 import type { CourseSummary } from './library/about-content.tsx'
@@ -39,6 +39,10 @@ function headingRoute({
   return program.target
     ? `lesson:${program.target.lesson.lessonId}`
     : `course:${selection.courseId}`
+}
+
+function panelStyleFor(route: string) {
+  return route === 'about' || route.startsWith('lesson:') ? readingPanelStyle : panelStyle
 }
 
 type PanelState = ReturnType<typeof useCourseList>
@@ -117,13 +121,30 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         return
       }
       source.current = null
-      if (returnedAbout === entry.about && visible && entry.button.isConnected) entry.button.focus()
+      if (returnedAbout === entry.about && visible && entry.button.isConnected) {
+        entry.button.focus({ preventScroll: true })
+      }
     }, [aboutRow, returnedAbout, visible])
     const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
     const pane = useRef<HTMLElement>(null)
     const focusRoute = useRef<string>(undefined)
     const route = headingRoute(panel)
-    const style = route.startsWith('lesson:') ? readingPanelStyle : panelStyle
+    const listScroll = useRef(0)
+    const visitedAbout = useRef(false)
+    const paneRef = useCallback(
+      (element: HTMLElement | null) => {
+        pane.current = element
+        if (!element) return
+        if (route === 'about') {
+          element.scrollTop = 0
+          visitedAbout.current = true
+        } else if (visitedAbout.current) {
+          if (route === 'library') element.scrollTop = listScroll.current
+          visitedAbout.current = false
+        }
+      },
+      [route],
+    )
     useEffect(() => {
       const requested = focusRoute.current
       focusRoute.current = undefined
@@ -199,17 +220,17 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
     }
     function aboutPane() {
       if (!about) return null
-      const source = panel.courseView ?? about.row
-      const onProgram =
-        source === null
-          ? undefined
-          : () => {
-              focusRoute.current = `course:${source.courseId}`
-              library.openProgram(source)
-            }
+      const read = aboutReadDisplay(about, panel)
+      const { courseId, title } = read.header
+      const metrics =
+        read.summary?.metrics ?? (read.error === null ? about.row?.metrics : undefined)
+      function openProgram() {
+        focusRoute.current = `course:${courseId}`
+        library.openProgram({ courseId, title, metrics })
+      }
       return (
         <AboutPage
-          {...aboutReadDisplay(about, panel)}
+          {...read}
           t={t}
           back={back}
           onBack={() => {
@@ -218,17 +239,20 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
           onRetry={() => {
             library.retryAbout()
           }}
-          {...(onProgram === undefined ? {} : { onProgram })}
+          onProgram={library.hasProgram ? openProgram : undefined}
         />
       )
     }
     return (
       <section
-        ref={pane}
+        ref={paneRef}
         className="dsh-learn-library"
-        style={style}
+        style={panelStyleFor(route)}
         aria-label={t('libraryTitle')}
         tabIndex={0}
+        onScroll={(event) => {
+          if (route === 'library') listScroll.current = event.currentTarget.scrollTop
+        }}
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>

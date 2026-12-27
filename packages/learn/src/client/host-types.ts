@@ -92,7 +92,7 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote & ProgramRemote
+  get(key: 'remote.dsh-learn'): LibraryRemote & Partial<ProgramRemote>
 }
 
 export interface ClientContext extends PanelContext {

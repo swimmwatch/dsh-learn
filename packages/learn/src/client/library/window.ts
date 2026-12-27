@@ -194,7 +194,7 @@ export class LibraryWindow {
       listCourses,
       getCourse,
       getProgram,
-    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & ProgramRemote,
+    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & Partial<ProgramRemote>,
     page: Document,
   ) {
     this.#read = listCourses
@@ -207,10 +207,14 @@ export class LibraryWindow {
 
   readonly #read: LibraryRemote['listCourses']
   readonly #readCourse: LibraryRemote['getCourse']
-  readonly #getProgram: ProgramRemote['getProgram']
+  readonly #getProgram: ProgramRemote['getProgram'] | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
+
+  get hasProgram(): boolean {
+    return this.#getProgram !== undefined
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
@@ -381,11 +385,9 @@ export class LibraryWindow {
     })
   }
 
-  /** @param course - Known summary of the selected library course. */
+  /** @param course - Known title and any summary facts of the selected course. */
   openProgram(course: CourseSummary): void {
     const { courseId, title, metrics } = course
-    this.#cancelAbout()
-    this.#programIntent = undefined
     this.#startProgram(courseId, {
       selection: { ...this.#snapshot.selection, about: null, courseId },
       returnedAbout: null,
@@ -720,16 +722,26 @@ export class LibraryWindow {
   }
 
   #startProgram(courseId: string, patch: Partial<Snapshot>): void {
+    const getProgram = this.#getProgram
+    if (!getProgram) return
+    if (patch.selection) {
+      this.#cancelAbout()
+      this.#programIntent = undefined
+    }
     this.#programRead?.abort.abort()
     const read = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
     this.#programRead = read
     this.#programRecovery = undefined
     this.#publish(patch)
-    void this.#loadProgram(courseId, read)
+    void this.#loadProgram(getProgram, courseId, read)
   }
 
-  async #loadProgram(courseId: string, read: CarrierRead): Promise<void> {
-    const outcome = await loadProgram(this.#getProgram, { courseId }, read.abort.signal)
+  async #loadProgram(
+    getProgram: ProgramRemote['getProgram'],
+    courseId: string,
+    read: CarrierRead,
+  ): Promise<void> {
+    const outcome = await loadProgram(getProgram, { courseId }, read.abort.signal)
     const { program } = this.#snapshot
     if (this.#programRead !== read || program === null) return
     this.#programRead = undefined

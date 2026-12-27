@@ -5,6 +5,7 @@ import type {
   CourseReply,
   LibraryRemote,
   ListReply,
+  ProgramRemote,
 } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import { AboutPage } from '../../../packages/learn/src/client/library/about-page.tsx'
@@ -197,12 +198,11 @@ test('renders a known header without inventing counts or a threshold', () => {
 })
 
 // Failure changes panel.tsx: the handoff must use this course, not an unrelated row.
-test('a header-only entry offers Content only after its own confirmed summary arrives', async () => {
+test('a header-only entry opens the actual Content route without inventing metrics', () => {
   const pending = Promise.withResolvers<CourseReply>()
-  const library = new LibraryWindow(
-    { listCourses: vi.fn(), getCourse: () => pending.promise, getProgram: vi.fn() },
-    document,
-  )
+  const getCourse = vi.fn<LibraryRemote['getCourse']>(() => pending.promise)
+  const getProgram = vi.fn<ProgramRemote['getProgram']>(() => new Promise(() => {}))
+  const library = new LibraryWindow({ listCourses: vi.fn(), getCourse, getProgram }, document)
   const english: Record<string, string> = dictionaries.en
   const t = (key: string) => english[key] ?? key
   const locale = {
@@ -221,14 +221,33 @@ test('a header-only entry offers Content only after its own confirmed summary ar
   const view = render(<Panel visible />)
   try {
     expect(screen.getByRole('heading', { name: 'Known course' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Content' })).toBeNull()
-    await act(() => {
-      pending.resolve({ ok: true, value: confirmed })
-      return Promise.resolve()
-    })
-    expect(screen.getByRole('button', { name: 'Content' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Course Content' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Content' }))
+    expect(screen.getByRole('heading', { name: 'Course program' })).toBeDefined()
+    expect(screen.getByText('Known course')).toBeDefined()
+    expect(screen.queryByText(/0%/)).toBeNull()
+    expect(getProgram.mock.calls[0]?.[0]).toEqual({ courseId: row.courseId })
+    expect(getCourse.mock.calls[0]?.[1].aborted).toBe(true)
   } finally {
     view.unmount()
+    library.dispose()
+  }
+})
+
+// Failure changes library/window.ts: opening an absent destination cannot cancel the current route.
+test('a late program intent without an installed destination leaves the current About read alone', () => {
+  const pending = Promise.withResolvers<CourseReply>()
+  const getCourse = vi.fn<LibraryRemote['getCourse']>(() => pending.promise)
+  const library = new LibraryWindow({ listCourses: vi.fn(), getCourse }, document)
+  const detach = library.attachCopy({})
+  try {
+    library.openCourseAbout(row)
+    library.openProgram(row)
+    expect(getCourse.mock.calls[0]?.[1].aborted).toBe(false)
+    expect(library.getSnapshot().selection.about?.header.courseId).toBe(row.courseId)
+    expect(library.getSnapshot().program).toBeNull()
+  } finally {
+    detach()
     library.dispose()
   }
 })
@@ -287,6 +306,7 @@ test.each([
     expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'К курсам',
       'Содержание',
+      'Содержание курса',
       'Повторить загрузку',
     ])
     expect(document.activeElement).toBe(back)
@@ -344,7 +364,13 @@ test('preserves the filtered page and restores focus only in the initiating copy
     expect(first.requests.at(-1)).toEqual({ offset: 5, search: 'computing' })
     const calls = [...first.calls]
     const source = panel.getByRole('button', { name: 'About the Course: Параллельные вычисления' })
+    const scrollPane = panel.getByRole('region', { name: 'Courses' })
+    scrollPane.scrollTop = 137
+    fireEvent.scroll(scrollPane)
     fireEvent.click(source)
+    expect(scrollPane.scrollTop).toBe(0)
+    scrollPane.scrollTop = 245
+    fireEvent.scroll(scrollPane)
     const otherList = within(otherPanel.getByRole('list', { name: 'Learning now' }))
     fireEvent.click(otherList.getByRole('button', { name: 'Геометрия' }))
     expect(peerPanel.getByRole('heading', { name: 'Параллельные вычисления' })).toBeDefined()
@@ -366,6 +392,7 @@ test('preserves the filtered page and restores focus only in the initiating copy
     expect(document.activeElement).toBe(chat)
     fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }))
     expect(document.activeElement).toBe(source)
+    expect(scrollPane.scrollTop).toBe(137)
     expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
     expect(panel.getByDisplayValue('computing')).toBe(search)
     expect(panel.getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()

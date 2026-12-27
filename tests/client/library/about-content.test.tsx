@@ -99,6 +99,8 @@ test('a confirmed missing description keeps zero prepared counts and ordered top
     expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'К курсам',
       'Содержание',
+      'Содержание курса',
+      'Подробная программа',
     ])
   })
 })
@@ -304,6 +306,8 @@ test('diagnostic wait preserves About and explains what to write without startin
     expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'К курсам',
       'Содержание',
+      'Содержание курса',
+      'Подробная программа',
     ])
     expect(about.queryByRole('link')).toBeNull()
   })
