@@ -1,6 +1,6 @@
 # Task 78: Ticket map
 
-[Task](../dsh-learn-roadmap/issues/78-refactoring-survey-and-patterns.md) · [Approved specification](spec.md). Dot read and approved the published specification at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7` on 2026-12-27. D1–D7 and T1–T5 are unchanged. This map and its tickets are the plan for direct review before implementation.
+[Task](../dsh-learn-roadmap/issues/78-refactoring-survey-and-patterns.md) · [Approved specification](spec.md). Dot read and approved the published specification at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7` on 2026-12-27. D1–D7 and T1–T5 are unchanged. On the same UTC date, Dot read and approved this map and all four tickets at `e06374da7a519505bbd871d77fd4b2e0a35f57ae`. Only group 1 was authorized for this implementation step.
 
 ## Groups and coverage
 
