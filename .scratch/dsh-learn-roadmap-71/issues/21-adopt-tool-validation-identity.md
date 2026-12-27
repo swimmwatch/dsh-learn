@@ -4,7 +4,7 @@
 
 **Blocked by:** [04](04-reuse-canonical-tool-uuid.md), [16](16-name-learn-validation-identity.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-8.
 
@@ -32,3 +32,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Tool producers and recognition consume the owner from ticket 16. Keep independent expected wire literals, field reasons, generated tool schemas, presentable typed errors and dispatch unchanged after ticket 04.
 - [ ] Existing own tool fixtures prove refusal before dispatch, valid forwarding, existing field paths/literals and that unknown failures remain on their prior path. Do not introduce a new native error interface.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `554bafcae795c35e0aa4a31cfcf8de3bc4e4b99e`. Tool construction, recognition and final wire/message prefix use the shared identity from 16; existing DTO/schema, exact paths and multiplicity, forwarding, and unrelated native codes stay unchanged. `course-tool-error.ts` was the only coordinated adjacent file, needed because the final `CourseToolError` formatter previously rebuilt this exact identity from its local discriminant. No later guard or tests changed.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

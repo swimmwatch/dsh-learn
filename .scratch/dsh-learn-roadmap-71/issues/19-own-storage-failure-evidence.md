@@ -4,7 +4,7 @@
 
 **Blocked by:** [05](05-name-classified-inventory.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-3, SH-10.
 
@@ -43,3 +43,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Keep one ordinary real integration per affected native adapter and retain owned crash, durability, history and reopen evidence. Replace only unnecessary fault variants at existing typed owned seams; no suppression, lower gate or vendor internals assertion.
 - [ ] Retain only safe private causal classification for reads and known writes, with safe generic fallback where needed. Never propagate raw native exception/text, path, input or credentials to public outcomes or logs.
 - [ ] Independent own-code cases keep exact refusal/unknown/confirmation, no automatic retry after unknown, preservation and reopened outcomes; synthetic raw diagnostics do not surface. Public codes and messages do not change.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `972f50150672897b6cd6d6e51379998d0c558eef`. SH-P2–SH-P8 used the actual owned opener/writer/unknown-ack mapper with typed adapter facts in place of artificial native fault setups. Kept independent diagnostic cases, ordinary native connection/write/reopen, read refusal, explicit acknowledgements, no replay after unknown, preservation and reopened authority. No claim of reproducing native connection poisoning and no vendor internals assertion. Public code/text stable, private safe causes only.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

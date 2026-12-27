@@ -4,7 +4,7 @@
 
 **Blocked by:** [16](16-name-learn-validation-identity.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-8, SH-9.
 
@@ -33,3 +33,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Use the named floor to initialize the accepted cursor and the owner from ticket 16 when recognizing the relevant Learn refusal. Keep first-event advancement distinct from the initial cursor, with no change to Gateway errors.
 - [ ] Independent literal assertions prove initial zero, first live event, current/old epoch, resumed position and rejected negative cursor are unchanged. Retain bounded replay and existing own watch recovery behavior.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `8c37aaf1fafab853ae444d3cd64754bead5dc793`. Host initializes from the cursor owner and Client recognizes only the named Learn refusal. Independent literal witness for zero, first advancement, current/old epoch, resumed/negative cursor, replay and distinct Gateway outcome. No UI, transport or reattachment-policy expansion.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

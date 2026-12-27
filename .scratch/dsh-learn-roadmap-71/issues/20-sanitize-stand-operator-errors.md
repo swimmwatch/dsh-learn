@@ -4,7 +4,7 @@
 
 **Blocked by:** [11](11-prove-disposable-stop-ownership.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** TO-2, TO-5.
 
@@ -34,3 +34,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Only a typed existing-destination cause yields the collision message; other write failures have safe distinct guidance. Preserve exclusive create, no merging existing records and no change to valid behavior.
 - [ ] At operator boundaries report bounded safe own facts; no archive path, raw arguments, child output, launch address or credential enters messages or logs.
 - [ ] First show targeted failing first-party fixtures for the diagnostic defects; keep their fixes separate from preserving work. Synthetic failures prove collision, other write failure and redaction with sentinel data without reading actual credentials, owner profile or starting a stand.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `b0058a5c0c246b6a79dafe58025f247d880d9111`. Owned operator errors are safely bounded, with typed existing-destination collision, distinct write refusal, exclusive create and unmodified successful behavior. Red/green fixtures prove raw causes/output/paths do not reach failures and sample no-replay advice remains exact; TO-1 proof and lasting operations were not exercised. Review correction `c3794501e7bcfc09c368a44d25d9ce041944ab62`: The actual sample owners now tag their fixed errors with the existing marker (moved to dependency-free operator-error.ts); the two adjacent sample files changed only imports/error constructors, not the later ownership or argument work. The supplied archive first read goes through the same safe checked boundary and the exact validated bytes are copied; missing and unreadable input cannot report raw details or write an archive.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

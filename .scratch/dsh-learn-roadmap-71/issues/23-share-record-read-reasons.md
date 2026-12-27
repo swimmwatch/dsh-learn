@@ -4,7 +4,7 @@
 
 **Blocked by:** [03](03-share-published-invariants.md), [16](16-name-learn-validation-identity.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** CX-R1.
 
@@ -36,3 +36,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] A single direct damaged/newer mapping is reused at a layer lawful for both callers; do not make RPC depend on feature storage implementation or introduce an envelope wrapper.
 - [ ] Keep independent literal reason, entity/ID, message, course/record precedence and distinct extra envelope variants across both owned interfaces. No change to classified persistence or accepted/unreadable states.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `be1474288e3d7b9b34398090d6b8014b699a5b77`. RPC, Agent and storage use one shared direct damaged/newer reason conversion, retaining distinct classify/translate precedence and each error envelope, exact entity/ID, message, accepted states and complementary tests. No storage data or public declaration dependency change.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

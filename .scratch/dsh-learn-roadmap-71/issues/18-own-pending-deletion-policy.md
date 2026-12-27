@@ -4,7 +4,7 @@
 
 **Blocked by:** [02](02-own-course-change-contract.md), [03](03-share-published-invariants.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-5.
 
@@ -38,3 +38,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Feature bindings express the recovery-exclusion, damaged-authored-readback refusal and pending last-place cancellation separately. Host composition makes none of these decisions and introduces no new public interface.
 - [ ] Keep ordinary and damaged authority/proof, re-proof and notification order, original archive/reply, same lock and queue, cancellation and 7→8 gate unchanged. Refuse unknown outcomes and unsafe generation/ownership without extra effects.
 - [ ] Prove distinct pending and ordinary branch behavior through composed store/Host and existing recovery fixtures, including skip, typed readback and before-write cancellation. Retain all independent literal record/error assertions.
+
+## Comments
+
+- 2026-12-27 — Group 3 checked candidate `16d15621b63edb08fdd7582ca273558ffd420f8b`. Host composes three separate existing owner policies: pending recovery exclusion, damaged-only authored readback refusal and pending last-place cancellation before a write. Same queue, lock, admissibility, generation 7→8, proof, event and original archive/reply. Composed and ordinary recovery evidence retained; registration and activation unchanged. Review correction `cc5c956e1f83e36ba0cc30784a2eb7a699141c9d`: An owned non-pending course turn independently checks caller abort before any put; temporary forwarding mutation proved the original assertion gap and was restored.
+- 2026-12-27 — Independent Standards and Spec verified the scope and resolved confirmed findings at the final checked revision `f8bf4d6c3b3ec53031d325b204dc7ef721ade378`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,244 passed, 3 existing skips, 118 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.
