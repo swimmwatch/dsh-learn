@@ -69,7 +69,9 @@ test.each([
   ['unknown diagnostic', 'unreachable /private/file fake-token', genericFailure],
   ['signalled close', disconnected, genericFailure, null],
   ['negative exit status', disconnected, genericFailure, -2],
+  ['unexpected positive exit status', disconnected, genericFailure, 2],
   ['process error', disconnected, genericFailure, 1, true],
+  ['zero close after process error', disconnected, genericFailure, 0, true],
 ])(
   'preserves late download result (%s)',
   async (_, diagnostic, reason, code = 1, error = false) => {
