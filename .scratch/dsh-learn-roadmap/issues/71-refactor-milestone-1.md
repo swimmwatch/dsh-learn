@@ -6,7 +6,7 @@
 
 **Issue:** #115
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** refactoring ([steps](../../../docs/agents/refactoring.md#steps)).
 
@@ -72,6 +72,16 @@ This Task owns no operation.
 ## Out of Scope
 
 New features, dependencies and settings; changes that only follow taste; remarks of the owner, which belong to the acceptance.
+
+## Outcome
+
+[#147](https://github.com/swimmwatch/dsh-learn/pull/147), base `2b6920405626fab28bdfb07d873dd14d3017e1b5`. The base update affected workflow communication text only; both sides were preserved without a manual conflict resolution. All 43 implementation/review tickets are resolved; [ticket 44](../../dsh-learn-roadmap-71/issues/44-restore-owned-disposable-stop.md) is owner-accepted operational scope, not a confirmed code defect. The independent second pass, rechecks and comparable measurement are in the [record](../../dsh-learn-roadmap-71/checklist.md#independent-milestone-second-pass).
+
+On the integrated code candidate `69f3ee6d4aee9c83199f78c703f7f88844611a8c`, Linux dependency install, full `check`, `check:package`, commit policy and diff checks passed with GitHub CI off. Check: 2,250 passed, 3 existing skips, 121 offline stand-helper tests passed. Two initial default-worker runs timed out in the unchanged storage-generation test; that test passed alone and the entire check passed with two Vitest workers without changing tests, timeouts or thresholds. macOS and Windows: not run. The merge gate is run on the final PR head, including title and changelog.
+
+The [owner's decision](../../dsh-learn-roadmap-71/checklist.md#owner-approval-for-merge) accepted the installed functional evidence. Page two was not observed, and ordinary stop/reset and key absence were not established; neither is marked as a pass. The isolated 43180 stand, disposable data, port and Task worktree remain reserved and untouched until safe reclamation.
+
+**What the owner can try:** the library, course About, outline and saved sources behave as before; in native chat, find a course by name and manage only the selected course. No new learner controls or data migration.
 
 ## Comments
 
