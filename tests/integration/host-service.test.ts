@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
+  close,
   fstatSync,
   fsync,
   linkSync,
   lstatSync,
   openSync,
   read,
+  readdirSync,
   renameSync,
   rmSync,
   unlinkSync,
@@ -1527,6 +1529,45 @@ test('retires only the paired staging name and keeps a failed retirement readabl
     await writeFile(temporary, 'replacement')
     retire()
     await expect(readFile(temporary, 'utf8')).resolves.toBe('replacement')
+  }))
+
+test('cleans refused staging before close and keeps distinct read and staging close failures', () =>
+  withLockedCourseFiles(async (store) => {
+    const folder = join(store.path, 'course-files', courseId)
+    const stage = () =>
+      stageCourseFile(store, courseId, Readable.from([Buffer.from('owned bytes')]), fileDisplay)
+    const { close: nativeClose } = await vi.importActual<typeof import('node:fs')>('node:fs')
+    const closeFailure = new Error('Fixture-only close failure')
+    let namesAtClose: string[] | undefined
+    await vi.mocked(close).withImplementation(
+      (descriptor, done) => {
+        namesAtClose = readdirSync(folder)
+        nativeClose(descriptor, (error) => {
+          done(error ?? closeFailure)
+        })
+      },
+      async () => {
+        await vi.mocked(linkSync).withImplementation(
+          () => {
+            throw new Error('Fixture-only unclassified link failure')
+          },
+          async () => {
+            await expect(stage()).rejects.toMatchObject({
+              outcome: { kind: 'write-failed', reason: 'backend-error' },
+            })
+          },
+        )
+        expect(namesAtClose).toEqual([])
+
+        const { file, retire } = await stage()
+        expect(namesAtClose?.sort()).toEqual([`${file.fileId}.blob`, `${file.fileId}.tmp`])
+        retire()
+        await expect(readCourseFile(store, courseId, file)).rejects.toMatchObject(
+          unavailableFile(file.fileId, 'unreadable'),
+        )
+        await expect(readdir(folder)).resolves.toEqual([`${file.fileId}.blob`])
+      },
+    )
   }))
 
 const stagingFaults = [

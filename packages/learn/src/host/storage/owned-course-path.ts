@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { type BigIntStats, linkSync, openSync, unlinkSync } from 'node:fs'
+import { type BigIntStats, close, linkSync, openSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 
 import { finalCourseFileName, ROOT_NAME, temporaryCourseFileName } from './course-file-names.ts'
 import { retireCourseFilePair } from './course-file-placement.ts'
@@ -12,6 +13,7 @@ import {
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
+export const closeFile = promisify(close)
 export class HardLinkUnsupported extends Error {}
 
 /**
