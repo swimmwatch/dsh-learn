@@ -1113,7 +1113,7 @@ test.each([
 
           const folder = join(directory.path, 'course-files', courseId)
           const [prior] = await readdir(folder)
-          assert(prior?.endsWith('.blob'))
+          assert(prior && prior.endsWith('.blob'))
           const foreign = join(folder, `${otherCourse}.blob`)
           await writeFile(foreign, 'foreign placement')
           const source = join(folder, `${fileId}.tmp`)
@@ -1543,7 +1543,7 @@ test('cleans refused staging before close and keeps distinct read and staging cl
       (descriptor, done) => {
         namesAtClose = readdirSync(folder)
         nativeClose(descriptor, (error) => {
-          done(error ?? closeFailure)
+          done?.(error ?? closeFailure)
         })
       },
       async () => {
