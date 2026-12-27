@@ -190,6 +190,7 @@ Creating a course and the facts about the learner belong to [Onboard a new cours
 - 2026-11-15 — PRD §8.1 and technical design §4.3: course management in the selected native chat, using bundled agent capabilities; no separate preset or panel editor.
 - 2026-12-24 — AGENT-23–29 and AGENT-31: the plugin asks through DSH and only its exact consent-button answer counts. [COURSE-72](../../../docs/business-logic/course-structure.md#удаление-курса): explicitly chosen archive may be offered in place of unsupported deletion and must say that history remains.
 - 2026-12-26 — Task 13 does not wait for Task 17 or panel lesson work; see Scope and the milestone order. This step received no new owner answers and found no unresolved owner decision blocking specification.
+- 2026-12-27 06:08 UTC — Product-check level and goal: «Ну, я программист, да, Python backend разработчик, да и в целом backend инженер. И у меня какое-то базовое понимание есть, но оно теоретическое и практически оно ничем не закреплено. Хотелось бы в этом разобраться. То есть курс должен быть практический по всем аспектам, должен практически пройтись. Но давай ещё добавим туда асинхронность в этот курс тоже, чтобы можно было по асинхронности пройтись». The authored synthetic course covers threading, multiprocessing and `asyncio`/`async`–`await` through practical Python backend examples and exercises. This is product-check input, not authorization to add course creation, teaching or exercise features to Task 13.
 
 ## Comments
 
@@ -200,7 +201,7 @@ Creating a course and the facts about the learner belong to [Onboard a new cours
 
 ## Product-check plan
 
-Status: planned only; no checks in this plan have run. After the owner's answer, record the level and goal in this Task, then use the existing ordinary Playwright route and the verified disposable stand on 43182. Use `dt-gateway/gpt-6.1-terra` via the documented `--with-model` script only. No custom browser driver or protocol client, and no direct credential or login URL access.
+Status: owner input received; no checks in this plan have run. Use the existing ordinary Playwright route and the verified disposable stand on 43182. Use `dt-gateway/gpt-6.1-terra` via the documented `--with-model` script only. No custom browser driver or protocol client, and no direct credential or login URL access.
 
 1. Prepare an authored synthetic Python course and a separate retained course with an overlapping search term. Record a disposable baseline: course data, retained original outside managed storage, an owned copy, and three synthetic conversations (current, explicitly kept, and eligible for archive). Include any shared or exported fixture records only where the actual supported fixture seam can represent them; do not invent a product operation to seed them. The owner's answer shapes the Python material, not the safety assertions.
 2. Verify discovery and full load of the bundled skill, documented native tool visibility and one restricted tool. In the chosen chat, find the course by partial title, disambiguate using the two matches, then read the selected program and points. Confirm the results mark course text as data. Request one exact rename and verify the saved title in the existing library without changing the selected chat.
