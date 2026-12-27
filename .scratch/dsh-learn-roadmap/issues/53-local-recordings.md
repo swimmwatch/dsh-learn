@@ -2,7 +2,7 @@
 
 **Stage:** Stage 5: books and large materials
 
-**Blocked by:** 49, 67
+**Blocked by:** 49, 67, 74
 
 **Issue:** #61
 
