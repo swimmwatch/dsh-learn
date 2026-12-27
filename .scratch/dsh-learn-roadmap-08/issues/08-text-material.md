@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 and the [merged Task 06 UI gate](../map.md#groups-and-blocking-edges).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -45,10 +45,10 @@ Edit `packages/learn/src/client/panel.tsx`, `packages/learn/src/client/reading/l
 
 ## Acceptance criteria
 
-- [ ] Mounted ready text renders the supported formatting with local code/table overflow and limited wide prose. Raw HTML is inert but visible, interactive links are HTTP(S) only and open outside the panel, and no Markdown-authored image implicitly loads.
-- [ ] Use native read-only code presentation: highlight supported known languages and show unnamed/unknown code plainly. Leave copy to the native control, with success feedback only on confirmed native success; neither exact copy of `![` from shared Markdown nor universal copy-failure feedback is claimed. Use exact source if an existing structured code block supplies it; do not extract one from Markdown. Mark the contributing block «Из знаний модели» and the step «Теория · 0 баллов».
-- [ ] Keep header, markers and outline. Pending shows one material skeleton; step error retries the same target, offers navigation away and hides content-dependent actions. An outline-only failure leaves the material visible. Freshness/removal use a notice; replacement is explicit.
-- [ ] On a current readable step, neutral Primary «Следующий шаг» is 32 px below material and forwards the correct intent with skip explanation; no future controls or writes. Through `apply(ctx)`, verify focus/names, loaded/pending/error behavior and the supported safe rendering at the existing component seam; do not assert unsupported SDK behavior.
+- [x] Mounted ready text renders the supported formatting with local code/table overflow and limited wide prose. Raw HTML is inert but visible, interactive links are HTTP(S) only and open outside the panel, and no Markdown-authored image implicitly loads.
+- [x] Use native read-only code presentation: highlight supported known languages and show unnamed/unknown code plainly. Leave copy to the native control, with success feedback only on confirmed native success; neither exact copy of `![` from shared Markdown nor universal copy-failure feedback is claimed. Use exact source if an existing structured code block supplies it; do not extract one from Markdown. Mark the contributing block «Из знаний модели» and the step «Теория · 0 баллов».
+- [x] Keep header, markers and outline. Pending shows one material skeleton; step error retries the same target, offers navigation away and hides content-dependent actions. An outline-only failure leaves the material visible. Freshness/removal use a notice; replacement is explicit.
+- [x] On a current readable step, neutral Primary «Следующий шаг» is 32 px below material and forwards the correct intent with skip explanation; no future controls or writes. Through `apply(ctx)`, verify focus/names, loaded/pending/error behavior and the supported safe rendering at the existing component seam; do not assert unsupported SDK behavior.
 
 ## Comments
 
@@ -70,3 +70,5 @@ Edit `packages/learn/src/client/panel.tsx`, `packages/learn/src/client/reading/l
 `MarkdownDelegate.tsx:56–63` and `render.tsx:418–465` route untagged fences straight to the built-in `FenceCodeBlock`; overriding `renderCode` only receives nonempty fences with a language. `CodeBlock.tsx:17–54,232–242` has no outcome prop and silently ignores a false clipboard return. `client/index.ts:81` exports ordinary `writeClipboard`, whose `clipboard.ts:29–58` returns a boolean including fallback failure, but the untagged-fence path does not expose it to this caller. The native plain path for unnamed/unknown code does not solve feedback. Keep the existing safety policy and About. The two possible later SDK improvements are pre-render authored-image opt-out and a native copy outcome for all fences. No SDK work or separate issue is part of this acceptance. Context7 returned a quota error; exact installed source and package declarations supply the contract evidence instead.
 
 **Handoff to 09.** Extend the ordered `StepBody` block loop under `ReadyStep` in `step-material.tsx` with the shown step identity and exact blocks from `step.view`. Keep its existing text renderer and block-local credit. Navigation rules, stream, shared Markdown and wire are unchanged. The SDK guard may alter an example containing `![`, and native failure can leave the copy control unchanged; these are accepted limitations, not implemented fixes. The correction worktree keeps separate red, green and gate logs under `.local/task-runs/dsh-learn-roadmap-08/`.
+
+- 2026-12-27 — Resolved within the owner-approved scope after both Standards and Spec rechecks closed all findings. Corrected code `55908d7ecda77e58bc4fb8e994edf8f24bbe50a8` passed the full and package gates. No installed preview, browser geometry, universal failure feedback or exact copy of affected Markdown is claimed. The [group outcome](../map.md#group-5-outcome) links the next integration seam and recorded evidence.
