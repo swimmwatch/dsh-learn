@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** EP-2.
 
@@ -34,3 +34,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] One authored language/filename table serves the existing editor, selector and runner. Preserve option order/default/labels, starter code, editor modes, filenames, image pins and the existing input/result contract.
 - [ ] Use the owned config/request seam with independent IDs, order, filenames and valid/refused requests. Do not run vendors or alter original captures, fixtures from upstream, package locks, dated results or observation semantics; cite the Survey pin as the original evidence.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `c77ceaf34c585f9c6377a967e02772896bfac7f5`. Shared ordered language, label and filename configuration in authored archival code. Default, exact parser/argv inputs and UTF-8 limit verified with synthetic input; captures and vendor originals unchanged.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

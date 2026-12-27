@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-4.
 
@@ -33,3 +33,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Assert persisted wire generation 8 at the pinned baseline with an independent test literal, not a value derived from production history or the writer fixture.
 - [ ] Keep all production generation values, recorded digests, preceding ledger entries, reopen/matching-stamp behavior and the existing digest guard unchanged.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `f71215c45ba80fde53b85913f2f4fc85b481087d`. SH-P9 keeps seven storage integration cases; the actual fresh/reopened `profile` envelopes independently expect literal generation `8`. The separate tooling digest, stamp conditions, selection and five-second timeout are unchanged.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** LC-2, RD-2, SH-2, TO-4.
 
@@ -41,3 +41,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Close LC-2 in the existing mounted Learn seam: independently check disabled pagination/Retry, loading and error/recovery behavior, unchanged label/focus and retained-content policies, and no fetch/side effect from disabled controls. Add only missing owned assertions.
 - [ ] Correct the three stale README claims as a single TO-4 disposition with RD-2/SH-2 trace: current lesson reads, actual library product evidence and locked domain open.
 - [ ] Document installed observations and owned mounted assertions separately; preserve native contrast limitations. Later record reachable installed states via the existing Task 71 product scenario only. No added driver, invented snapshot or claim that a mounted check ran in the stand.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `f8107d7b4864dd9f7efde300ca55340565a56497`. Review correction `6e9439ec73c1186cb42b10ae694c6fd66d196272`. S6/S7: actual Retry focus observed before moving the fixture marker; startup documentation separates readiness from later leftover cleanup. Mounted pending/disabled/recovery and selected-step assertions stay, no production UI or new installed/axe claim.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

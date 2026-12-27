@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** AU-4, SH-6.
 
@@ -38,3 +38,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] At the existing managed-file owner keep one direct native close binding, no new wrapper family; preserve distinct read/stage cleanup and close-error policy.
 - [ ] For a proven unsupported hard-link capability classify only a safe diagnostic and document the prerequisite. Ambiguous failures stay generic. No path disclosure, replacement fallback, relaxation of identity proof or public wire change.
 - [ ] At the owned staging/workflow seam independently prove refused publication reaches no deciding commit, preserves the prior and foreign placements, and keeps paired/descriptor cleanup behavior. Use a typed substitute, not an actual unsupported volume.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `f51dfac4e45b8189524d9ba75f918e99553cb4cc`. Unproved hard-link availability now yields a private typed reason, no public error change. Synthetic effect check covers unchanged owned and foreign files, no deciding write or event on refusal and cleanup before close.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** TO-3.
 
@@ -33,3 +33,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Remove the directly exercised dependency-only invalid-argument case only after showing the owned invalid-input case covers the same project risk, or replace it with an owned invocation/diagnostic check through the existing synthesized workspace.
 - [ ] Retain the ordinary integration, generated interface expectations and independent error assertions owned by the project. No new vendor fault tests or build behavior changes.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `1abe547fdbbe8edbd32d7b1a80558959adec50c8`. TA-1 removed one vendor-only writer negative (RPC tooling nine to eight cases). Existing composed build/rebuild/protocol coverage and separate owned input failures remain, including exact diagnostic and refusal to emit Remote JS. TA-2 and fixture package unchanged; no vendor replay.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

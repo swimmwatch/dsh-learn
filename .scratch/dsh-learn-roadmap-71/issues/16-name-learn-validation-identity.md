@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-8.
 
@@ -39,3 +39,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Declare the one Learn identity in existing shared input policy; RPC, HTTP, input-size checks and typed declarations use it. Existing independent wire literals, public declarations, status, message and field mapping stay exact.
 - [ ] Gateway-owned shape refusals remain native and distinct. Verify owned RPC/HTTP/input-limit seams and generated declaration/packaging compatibility using existing project checks. Tool/watch consumers and the guard follow in later tickets; this can land green alone.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `6a84293e194b884eda4c7bb2936f4cbe6d1e711e`. One Learn error identity in the shared input policy; native Gateway shape error remains distinct. Independent message/path/reason assertions and packed strict declaration availability passed; only the required type declaration entered the archive. No native package dependency or mount change.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

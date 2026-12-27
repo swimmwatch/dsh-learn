@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** PR-1.
 
@@ -35,3 +35,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] The existing adapter prefers an available structured fact on the supported CLI. If only CLI prose exists for a currently supported exact reason, translate only known diagnostics at that adapter into the existing typed outcome; document the narrow compatibility exception. No raw diagnostics in the workflow, public result or log, and no new classifier framework.
 - [ ] Keep the existing specific reasons and conservative generic fallback for unrecognized, contradictory or truncated text. Preserve exact platform/image arguments, cancellation, completion on close and all independent typed outcomes.
 - [ ] Use synthetic events/ports and the existing owning tests to prove complete success, specific-versus-generic outcomes, aborted close and bytes/arguments; do not test Docker itself or change the approved reason contract.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `11d33e8ff42284f63ef151133e9dd7faf49353ec`. Review correction `1aa99a0d5ea78f24b413555e5e1b6d6325267b4a`. Existing Docker adapter owns typed reason mapping only. S5 rejects contradictory process/error/exit evidence, keeps ordinary success and known supported failure reasons, and uses the generic result without raw stderr. Owned synthetic boundary verified; no Docker run.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

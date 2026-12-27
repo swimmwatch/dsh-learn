@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** EP-1, RP-1, RP-2.
 
@@ -34,3 +34,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Remove only the unused import specification and uncalled metric helper. Preserve loaded SQL cases and actual output metrics and formatting.
 - [ ] The authored tilt/confidence probes share the existing coarse preprocessing/scoring owner while preserving the explicit confidence range, default refined angle, thresholds, rounded results and edge labels.
 - [ ] Compare on owned deterministic or synthetic cases (interior, flat/edge, explicit/default ranges) and verify untouched original artifacts against the source pin. No vendor runs, source PDFs fetched, or regenerated captures/results.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `99c77cda432bafa58d92f16be027e3a3314a41d6`. Reused authored preprocessing/coarse score without changing default versus explicit angle ranges, refinement/rounding/confidence or archive data. Eight synthetic cases and unchanged experiment inputs/results verified; no experiment replay.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

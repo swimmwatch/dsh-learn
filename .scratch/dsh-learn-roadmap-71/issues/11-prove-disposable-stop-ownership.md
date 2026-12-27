@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** TO-1.
 
@@ -36,3 +36,6 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 ## Comments
 
 - 2026-12-27 — Dot approved the minimal S3 review correction after reading candidate `bfd0e10971c4a6802c8284dbb743c22a27d545b4`. The adjacent launcher owns the lifetime that the stop command cannot prove by rechecking a numeric target. Its existing offline test is the witness for the launch-side handoff; the stop test owns the ordinary completion and fail-closed paths, including cleanup bound to the selected run. The two added paths do not overlap any other Group 2 ticket. Keep the existing shared metadata reader paths, isolated ordinary Linux stop and unchanged lasting path. Do not retain numeric fallback to an unproved target; missing proof leaves state and may not report success. No runtime signal experiment, dependency, infrastructure or permission change.
+
+- 2026-12-27 — Group 2 checked candidate `44a3e4a8668c1cf4fbc9b769be81b48e1bd37a5e`. Review correction `b45a6a2096c9c74b2d0ae2f245ec107061042e0e`. S1/S3/S4 and both Spec findings corrected: strict record/path refusal, exact live port and optional sample run, private launcher-owned stop and completion with no numeric fallback, serialized cleanup in the disposable lifecycle. Stale, unavailable or remaining workload leaves state and does not report success. Linux ordinary path proved with inert first-party effects, no live signal or activation; lasting path unchanged.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** LC-1, LC-3.
 
@@ -38,3 +38,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] One direct invariant owner covers membership, applicable plan version and repeated lesson/step IDs; reuse the current threshold arithmetic and avoid one shared traversal or diagnostic policy.
 - [ ] The panel still returns the established first failure, and the Agent still gives a newer pointer precedence over earlier damage. Preserve canonical order, no partial invalid program, pending visibility and draft/unprepared handling.
 - [ ] The two pending readers have named roles, not adjacent positional identities; prove mixed damaged/newer cases, membership and list versus addressed outcomes through the existing snapshot fixtures.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `c791690c734a5ffc6d8544be249b919d2aedfb54`. Shared direction-independent published membership/version facts only. Separate first-failure and newer-first read outcomes stay; pending list and addressed policies remain separate. Host assembly only wires the same callbacks.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

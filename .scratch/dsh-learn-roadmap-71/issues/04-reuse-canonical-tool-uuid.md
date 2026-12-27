@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** CX-1.
 
@@ -31,3 +31,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Read, write and discard admission reuse the existing canonical scalar; the tool adapter retains the exact generated shape, format/required issues, paths and field details.
 - [ ] Independent interface tests cover malformed, uppercase and absent IDs, no dispatch on invalid input, and valid forwarding; keep existing closed schema and Gateway handling unchanged.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `c24c87a016ffc38d830b47ce3407fcb7a2c1652c`. Reused the canonical UUID admission. Exact field paths, syntax/register issue multiplicity, schema, typed forwarding and no dispatch on refusal stay independently tested.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

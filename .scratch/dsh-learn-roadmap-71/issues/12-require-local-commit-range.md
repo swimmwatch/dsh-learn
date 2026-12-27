@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** TO-6.
 
@@ -28,3 +28,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] The runbook checks successful range discovery and requires at least one non-merge commit before linting every full message at the existing base/head relationship.
 - [ ] Record an owned command walkthrough or lightweight synthetic fixture for empty, failed, nonempty and failing-lint cases with their independent exit expectations. Do not touch workflows, enable CI, install a hook or add a new CI system.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `7ea76dd8885c2f9f229dc2bf3168c9928b3cbff2`. Review correction `83c70af56d8772348ab8ca8e36602cfb0bba905b`. S2: the complete CI-off checklist propagates failed fetch/dirty or failed status/install/check before commit/title/changelog. Full synthetic Bash evidence preserves nonempty exact range, full messages and failing exits. No CI or remote command ran for verification.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

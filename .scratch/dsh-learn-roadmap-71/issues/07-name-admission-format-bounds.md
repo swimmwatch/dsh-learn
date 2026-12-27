@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** AU-3, RD-3.
 
@@ -30,3 +30,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Name the PNG/JPEG/WebP and MPEG/ID3 bounds at their real format owner; do not share coincident numbers or substitute HTTP prefix recognition for full icon recognition.
 - [ ] Existing independently specified binary fixtures still demonstrate the same accepted/refused results, exact policy and unchanged bytes.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `02ba72d46ad1102c7fafe7cd45092e16ef174820`. Named format-owned bytes and partial-read bounds; preserve validated icon versus HTTP prefix distinction, exact bytes and disposition. Existing literals and coverage gate unchanged.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

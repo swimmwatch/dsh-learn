@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** AU-1, AU-2.
 
@@ -37,3 +37,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] Classified read and guarded write reuse one owning change-record contract with byte-compatible owner/key/version/envelope/parser, case handling and classified outcomes.
 - [ ] Name the grouped update facts without a new public interface or a change to exact update/rename results, acknowledgement, write order or refusal.
 - [ ] Preserve independent literal record/error expectations and prove accepted/refused rows, ordered acknowledgement/reopen and occupied or interrupted numbering at the existing repository/workflow seams.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `6dd7306136f962a9f744a6a531cd3967dc160ba5`. Shared the ordered course-change record contract without changing earlier visible authority. Independent wire, write-before-notify, interrupted update and confirmed reopen tests pass.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

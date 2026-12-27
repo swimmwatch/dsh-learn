@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** SH-1.
 
@@ -35,3 +35,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Name the actual snapshot/scope at its owner and the preservation input where warranted; callers consume the named existing shape, not a second model or every inferred parameter by count.
 - [ ] No record shape, classification, write admission, preservation order, errors or generation changes; existing guarded-write/fence tests retain their literal expected outcomes.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `b316b9fe9c0f0a5f7b66b9fc7363f8c887f4164f`. Named the classified snapshots, preservation clock and scope without changing reads/writes. Generation refusal, unknown acknowledgement, durable preservation and declaration emit passed.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.

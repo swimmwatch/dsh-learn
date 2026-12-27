@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** PR-2.
 
@@ -34,3 +34,8 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 - [ ] Group actual control/command facts by the existing owner, not a generic runner abstraction. Do not edit the Docker pull classifier or its fixtures.
 - [ ] Preserve exact target, wait, signal, command arguments, ownership, cancellation and typed reply behavior. Verify them through the current private request/control substitutes without running the vendor.
+
+## Comments
+
+- 2026-12-27 — Group 2 checked candidate `10d94ed154c816089565cf13f7a01de62cf0a794`. Named selected-profile and runner call inputs without changing GET/PUT/POST, run identity, deadlines, cancellation, typed replies or ordering. Existing driver not started.
+- 2026-12-27 — Standards and Spec verified at the group review and same-reviewer targeted recheck of `c7c07e394589affddf47e9fb642928281d63183d`. Integrated `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2,242 passed, 3 existing skips, 90 offline stand-helper tests passed. `check:package`, whitespace and commit-message checks passed. No live stand.
