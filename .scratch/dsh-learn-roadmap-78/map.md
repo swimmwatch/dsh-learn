@@ -1,0 +1,25 @@
+# Task 78: Ticket map
+
+[Task](../dsh-learn-roadmap/issues/78-refactoring-survey-and-patterns.md) · [Approved specification](spec.md). Dot read and approved the published specification at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7` on 2026-12-27. D1–D7 and T1–T5 are unchanged. This map and its tickets are the plan for direct review before implementation.
+
+## Groups and coverage
+
+| Group | Ticket | Blocked by | Spec coverage | Planned document input / code input / change |
+| --- | --- | --- | --- | --- |
+| 1 — parallel | [01: Decide on a pattern from evidence](issues/01-pattern-decision.md) | None | D1, T1; AC 1 | ≤15 KB / 0 files / ~30 lines in 2 files |
+| 1 — parallel | [02: Publish the practical pattern catalog](issues/02-pattern-catalog.md) | None | D2, T2; AC 2 | ≤30 KB / 0 files / ~180 lines in 1 file |
+| 2 | [03: Make the pinned survey complete and resumable](issues/03-pinned-survey.md) | 01, 02 | D3–D6; procedure for T3–T5 and AC 3–5 | ≤25 KB / 0 files / ~130 lines in 2 files |
+| 3 | [04: Verify the procedure with a bounded synthetic record](issues/04-synthetic-survey-evidence.md) | 03 | D7, T3–T5; evidence for AC 3–5 | ≤25 KB / up to 3 files / ~140 lines in 1 file; ≤280 lines in up to 3 files if a helper is justified |
+
+Group 1 tickets have disjoint write sets and neither requires the other's output. Group 2 needs the new rule and actual catalog to integrate them into the route. Group 3 exercises the documented procedure rather than inventing a second one. Run only the authorized group with native DSH subagents as in the [implementation route](../../docs/agents/larger-task-texts.md#implement-spec-step-5); the parent waits in-turn with `wait_agent` (`timeout_ms: 3600000`). Integrate and verify the current group before starting the next. The survey subagents described by ticket 03 are for a later milestone, not a live Task 78 survey.
+
+## Verification and handoff
+
+- The approved seam is the written procedure and record, with the existing tooling-test seam only if ticket 04 establishes a concrete gap. Keep checks aimed at our own rules, evidence and diagnostics ([What to test](../../AGENTS.md#what-to-test)); use only synthetic data. Record checks and results in ticket Comments, including the first failure and rerun if applicable. Retain the `ticket-self-check`, fresh review and correction check from the [review route](../../WORKFLOW.md#review).
+- During implementation run `pnpm run check` for each ticket and integrated group as required; no stand startup or product check. Before each push lint full messages and check whitespace. While CI is off, run the [documented local CI substitutes](../../docs/agents/task-runs.md#checks-while-ci-is-off) on the final merge candidate before merge; record actual results and `macOS and Windows: not run`. This planning step does not run later implementation or merge checks.
+
+## Not in this Task
+
+- Product changes, APIs, schemas, learner state or UI, application of the catalog, and product review scope. PRD §11 scenarios, screen groups, state IDs, snapshots and design components are not applicable (see [specification mapping](spec.md#prd-and-screen-mapping)). No model, browser, stand or product scenarios.
+- A live repository-wide survey, selection and implementation of its findings, and milestone acceptance: the later milestone Tasks retain them. Task 71 retains `pnpm run measure`; numbers can prioritize reading but not establish scope or completion.
+- Changes to the active-Task cap or milestone gates. No second coordinator, automatic edits, mandatory pattern quota, new dependency or lint gate. No helper unless the bounded exercise demonstrates a gap within the existing seam.
