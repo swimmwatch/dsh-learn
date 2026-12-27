@@ -6,7 +6,7 @@
 
 **Issue:** #137
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа); [library loading](../../../docs/business-logic/library-and-navigation.md#13-состояния-и-переходы), [About loading](../../../docs/business-logic/library-and-navigation.md#23-состояния-и-переходы), [navigation and loading](../../../docs/business-logic/library-and-navigation.md#34-состояния-и-переходы); [reading contracts](../../../docs/contracts/reading.md#панель-библиотека-и-курс); [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance](../../../docs/agents/design-acceptance.md)
 
@@ -86,3 +86,9 @@ Use component tests and delayed, reordered and failed reads on the [disposable s
 ## Out of Scope
 
 No screen-specific library search, paging or card changes (80), About/program or lesson/outline composition changes (81/82), glyph (83), new content types, learner data changes, or Penpot edits. This Task does not implement marks, continuation or exercise behavior.
+
+## Comments
+
+- 2026-12-27 — Claimed on `task-dsh-learn-roadmap-79` from `bb0b42191fd10191d8ac6c5db49563fc12194e18`.
+  Reserved disposable stand port `43182`. Ordinary: `openai-codex/gpt-6.2-sol`, `high`
+  (confirmed in the supplied readback). No subagents started.
