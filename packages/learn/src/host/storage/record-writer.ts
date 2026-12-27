@@ -1,10 +1,10 @@
 import type { createGenerationFence } from './generation-fence.ts'
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
-import { preservation } from './set-aside-record.ts'
+import type { CourseRecordScope } from './record-reader.ts'
+import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
 import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
 
-type Scope = Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2]
 type NativeTableName = keyof typeof nativeDomain.tables
 type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
 interface Write<T> {
@@ -34,7 +34,7 @@ function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
 export function createRecordWriter(
   store: Pick<NativeStore, 'table'>,
   fence: ReturnType<typeof createGenerationFence>,
-  inspect: (courseId: string) => Scope | undefined,
+  inspect: (courseId: string) => CourseRecordScope | undefined,
 ) {
   function inspectCourse(courseId: string) {
     const scope = readConfirmed(() => inspect(courseId))
@@ -49,7 +49,7 @@ export function createRecordWriter(
       fence.requireMutation(courseId, scope)
       return scope
     },
-    async write<T>(intent: Write<T>, replace?: Parameters<typeof preservation.requiredTime>[2]) {
+    async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)

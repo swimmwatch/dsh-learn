@@ -29,6 +29,9 @@ const contract: RecordContract<z.infer<typeof setAsideV2>> = {
   },
   ownerOf: ({ key, table }) => (table === 'last_places' ? key : key.slice(0, key.indexOf('/'))),
 }
+
+export type PreservationTimeProvider = (previous: UnreadableRecord) => string | undefined
+
 export const preservation = {
   inspect: (rows: { entries(): Iterable<[string, unknown]> }, report: (metadata: object) => void) =>
     createRecordReader(
@@ -43,7 +46,7 @@ export const preservation = {
   requiredTime(
     { table, key, courseId }: { table: string; key: string; courseId: string },
     previous: OccupiedRecord<unknown> | undefined,
-    replacement?: (previous: UnreadableRecord) => string | undefined,
+    replacement?: PreservationTimeProvider,
   ) {
     if (previous?.kind !== 'unreadable') return
     const newer = previous.problem === 'newer-version'

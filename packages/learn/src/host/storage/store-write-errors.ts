@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import type { createGenerationFence } from './generation-fence.ts'
 import { dependentRecordError } from './record-read-errors.ts'
+import type { CourseRecordScope } from './record-reader.ts'
 import { StoreError } from './store-error.ts'
 
 // SQLite's primary result code for a full database (SQLITE_FULL).
@@ -58,7 +58,7 @@ export const putConfirmed = writeConfirmed<void>
  */
 export function refuseNewerCourseWrite(
   courseId: string,
-  scope: Parameters<ReturnType<typeof createGenerationFence>['canMutate']>[2] | undefined,
+  scope: CourseRecordScope | undefined,
   requiredVersion: string | undefined,
 ): void {
   const newer = scope

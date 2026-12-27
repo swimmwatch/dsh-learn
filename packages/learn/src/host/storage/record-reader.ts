@@ -13,6 +13,14 @@ export interface RecordDiagnostic {
 
 export type RecordDiagnosticSink = (diagnostic: RecordDiagnostic) => void
 
+interface ClassifiedCourseSnapshot<T> {
+  table: string
+  records: [string, OccupiedRecord<T>][]
+  unreadableProfileRecords: string[]
+}
+
+export type CourseRecordScope = readonly ClassifiedCourseSnapshot<unknown>[]
+
 /**
  * Classify a table snapshot once while leaving native rows untouched.
  * @param table The native table name for diagnostics.
@@ -55,7 +63,7 @@ export function createRecordReader<T>(
         if (id) yield id
       }
     },
-    course(courseId: string) {
+    course(courseId: string): ClassifiedCourseSnapshot<T> {
       const courseRecords: [string, OccupiedRecord<T>][] = []
       for (const [key, record] of records) {
         if (record.owner?.split('/', 1)[0] === courseId) courseRecords.push([key, record])
