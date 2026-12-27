@@ -229,11 +229,42 @@ test('does not render a partial program from damaged or newer current pointers',
       ]),
     ),
   ).toEqual({ ...failure, reason: 'record-damaged' })
+  expect(
+    read(
+      row(plan),
+      new Map([
+        [compositionKey, row(composition)],
+        [
+          nextCompositionKey,
+          row({
+            ...composition,
+            moduleId: unpreparedId,
+            lessons: composition.lessons.map((lesson) => ({ ...lesson, lessonId: id(20) })),
+          }),
+        ],
+      ]),
+    ),
+  ).toEqual({ ...failure, reason: 'record-damaged' })
 })
 
-test.each([undefined, row(plan)])(
-  'list and detail prioritize a newer current composition over damage (%#)',
-  async (rawPlan) => {
+test.each([
+  ['damaged plan', undefined, undefined, { table: 'plan_versions', key: planKey }],
+  ['missing composition', row(plan), undefined, { table: 'compositions', key: compositionKey }],
+  [
+    'pointer outside the plan',
+    row({
+      ...plan,
+      modules: plan.modules.map((module) =>
+        module.moduleId === unpreparedId ? { ...module, moduleId: id(20) } : module,
+      ),
+    }),
+    row(composition),
+    { table: 'courses', key: courseId },
+  ],
+] as const)(
+  'keeps the panel’s first failure and the Agent’s newer diagnosis with a %s',
+  async (_label, rawPlan, rawFirstComposition, panelFailure) => {
+    const newerKey = `${courseId}/${unpreparedId}/1`
     const store = storeFixture({
       courses: new Map([
         [
@@ -248,19 +279,36 @@ test.each([undefined, row(plan)])(
         ],
       ]),
       plan_versions: new Map([[planKey, rawPlan]]),
-      compositions: new Map([[`${courseId}/${unpreparedId}/1`, row({}, 99)]]),
+      compositions: new Map([
+        [compositionKey, rawFirstComposition],
+        [newerKey, row({}, 99)],
+      ]),
     })
-    const list = bindAgentCourseListSnapshot(store, () => {}, {
+    const panelReports: unknown[] = []
+    const agentReports: unknown[] = []
+    const panel = bindCourseSnapshots(store, (detail) => panelReports.push(detail), {
+      plan: readPlanVersion,
+      composition: readModuleComposition,
+    })
+    const list = bindAgentCourseListSnapshot(store, (detail) => agentReports.push(detail), {
       plan: readPlanVersion,
       composition: readModuleComposition,
       agentRecords: bindCourseAgentRecords,
       pendingDeletionCourseIds: () => new Set<string>(),
     })
     const detail = bindAgentCourseSnapshot(store, () => [])
+    await expect(panel.readCourseSnapshot(courseId)).resolves.toStrictEqual({
+      kind: 'unreadable',
+      problem: 'damaged',
+    })
+    expect(panelReports).toStrictEqual([{ ...panelFailure, problem: 'damaged' }])
     await expect(list()).resolves.toMatchObject({
       courses: [],
       unreadable: [{ courseId, problem: 'newer-version' }],
     })
+    expect(agentReports).toStrictEqual([
+      { table: 'compositions', key: newerKey, problem: 'newer-version' },
+    ])
     expect(detail({ courseId }, 'fixture-chat')).toMatchObject({
       kind: 'content-unavailable',
       reason: 'record-newer',

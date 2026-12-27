@@ -611,7 +611,7 @@ test('captures only classified course and profile metadata with a substitute dom
     ...agentReaders,
     pendingDeletionCourseIds: () => pending,
   })
-  const { readCourseSnapshot } = bindCourseSnapshots(
+  const { readCourseListSnapshot, readCourseSnapshot } = bindCourseSnapshots(
     store,
     () => {},
     authority,
@@ -621,13 +621,7 @@ test('captures only classified course and profile metadata with a substitute dom
       if (pending.has(id)) return { lastFailure: 'scope-unverified' }
     },
   )
-  const panel = bindCourseListSnapshot(
-    store,
-    () => {},
-    authority,
-    () => pending,
-  )
-  await expect(panel()).resolves.toStrictEqual({
+  await expect(readCourseListSnapshot()).resolves.toStrictEqual({
     kind: 'snapshot',
     courses: [{ courseId: draft, state: 'draft' }],
     unreadable: [{ courseId: future, title: null, problem: 'newer-version' }],
@@ -640,9 +634,27 @@ test('captures only classified course and profile metadata with a substitute dom
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })
+  await expect(readCourseSnapshot(future)).resolves.toStrictEqual({
+    kind: 'unreadable',
+    problem: 'newer-version',
+  })
 
   const current = read()
   pending.clear()
+  const panel = bindCourseListSnapshot(
+    store,
+    () => {},
+    authority,
+    () => pending,
+  )
+  await expect(panel()).resolves.toStrictEqual({
+    kind: 'snapshot',
+    courses: [{ courseId: draft, state: 'draft' }],
+    unreadable: [
+      { courseId: future, title: null, problem: 'newer-version' },
+      { courseId: damaged, title: null, problem: 'damaged' },
+    ],
+  })
   await expect(current).resolves.toStrictEqual({
     kind: 'snapshot',
     courses: [{ courseId: draft, state: 'draft', title: 'Draft geometry', createdAt }],
