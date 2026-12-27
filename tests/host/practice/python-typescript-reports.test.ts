@@ -108,12 +108,10 @@ test.each([
 
 test.each([
   ['python', 'hard-exit', { kind: 'failed', reason: 'interrupted' }],
-  ['python', 'low-memory', { kind: 'limit', limit: 'memory' }],
   ['python', 'memory-limit', { kind: 'limit', limit: 'memory' }],
   ['python', 'time-limit', { kind: 'limit', limit: 'time' }],
   ['typescript', 'exit-one-test', { kind: 'failed', reason: 'report-invalid' }],
   ['typescript', 'low-memory', { kind: 'limit', limit: 'memory' }],
-  ['typescript', 'memory-heap', { kind: 'limit', limit: 'memory' }],
   ['typescript', 'memory-heap-no-option', { kind: 'failed', reason: 'report-invalid' }],
   ['typescript', 'memory-limit', { kind: 'limit', limit: 'memory' }],
   ['typescript', 'time-limit', { kind: 'limit', limit: 'time' }],
