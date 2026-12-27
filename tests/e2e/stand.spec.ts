@@ -1,11 +1,17 @@
 /// <reference lib="dom" />
+import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
-import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
+import {
+  browserErrorDetail,
+  redactBrowserDetail,
+  redactStandEvidence,
+} from '../../scripts/stand/browser-safety.ts'
+import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import { sampleCourse } from '../fixtures/sample-course/sample.ts'
 import { checkLibraryAppearance, sampleCourseTitle, sampleReading } from './library-appearance.ts'
@@ -56,21 +62,24 @@ declare global {
   }
 }
 
-function standLaunchUrl(taskPort: boolean): URL {
+function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
   const path = join(stand, 'run', 'launch-url')
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path)
     throw new Error('Launch file must be a canonical private regular file')
   const url = new URL(readFileSync(path, 'utf8').trim())
-  const allowed = taskPort
-    ? url.origin === fixtureOrigin
-    : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
+  const allowed =
+    taskPort === 'product-2'
+      ? url.origin === 'http://127.0.0.1:43182'
+      : taskPort
+        ? url.origin === fixtureOrigin
+        : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
     throw new Error('Launch file origin is not allowed')
   return url
 }
 
-async function signIn(page: Page, taskPort: boolean): Promise<void> {
+async function signIn(page: Page, taskPort: boolean | 'product-2'): Promise<void> {
   const diagnostics = observations.get(page)
   let stage = 'read launch file'
   let failure: string
@@ -192,6 +201,174 @@ async function openLibrary(page: Page) {
   await expect.poll(async () => (await panel.isVisible()) || (await entry.isVisible())).toBe(true)
   if (!(await panel.isVisible())) await entry.click()
 }
+
+// Failure changes this test's stand binding or the stand launcher, not the Host.
+function assertProduct2Stand() {
+  const run = join(stand, 'run')
+  const state = readSampleState(run, join(run, 'state.json'))
+  if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
+  const runner = resolve('scripts/stand/serve.ts')
+  if (!ownsSampleProcess(state.pid, runner, stand, state.sampleRun))
+    throw new Error('The sample runner is not the owned disposable process')
+  const listener = execFileSync('ss', ['-ltnp', 'sport = :43182'], { encoding: 'utf8' })
+  const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))
+  if (pids.length !== 1)
+    throw new Error('Expected exactly one identified listener on the task port')
+  const pid = pids[0]
+  const status = readFileSync(`/proc/${String(pid)}/status`, 'utf8')
+  const parent = Number(/^PPid:\s*(\d+)$/m.exec(status)?.[1])
+  const workspace = join(stand, 'workspace')
+  const listenerWorkspace = realpathSync(`/proc/${String(pid)}/cwd`)
+  const expectedWorkspace = realpathSync(workspace)
+  if (parent !== state.pid || listenerWorkspace !== expectedWorkspace)
+    throw new Error('The listener is not the owned runner child in the disposable workspace')
+}
+
+test('product-2 discovery through the native chat', async ({ page }) => {
+  test.skip(process.env.DSH_LEARN_PRODUCT_2 !== '1', 'Run only with the explicit product-2 mode')
+  test.setTimeout(240_000)
+  assertProduct2Stand()
+  await signIn(page, 'product-2')
+  await clickIfVisible(page, 'Continue')
+  await clickIfVisible(page, 'Close')
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace')
+  await clickIfVisible(page, 'Close')
+  const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
+  const composer = chat.locator('[data-composer-input][role="textbox"]')
+  await expect(composer).toBeVisible()
+  const model = chat.getByRole('button', { name: /^Select model/ })
+  await model.click()
+  const modelPane = page.getByRole('menuitem', { name: /^Model/ })
+  if (await modelPane.isVisible()) await modelPane.click()
+  const desired = page.locator(
+    '[role="menuitemradio"]:has([data-provider-id="dt-gateway"][data-model-id="gpt-6.1-terra"])',
+  )
+  await desired.click()
+  await expect(
+    model.locator('[data-provider-id="dt-gateway"][data-model-id="gpt-6.1-terra"]'),
+  ).toBeVisible()
+
+  const prompt =
+    'Найди в моей библиотеке курс по части названия «Чтение», прочитай его программу и сообщи прогресс и баллы. Используй инструменты DSH Learn и загрузи навык управления курсами.'
+  const receipt = chat.getByText(prompt, { exact: true })
+  expect(await receipt.count()).toBe(0)
+  await composer.fill(prompt)
+  assertProduct2Stand()
+  expect(new URL(page.url()).origin).toBe('http://127.0.0.1:43182')
+  await expect(
+    model.locator('[data-provider-id="dt-gateway"][data-model-id="gpt-6.1-terra"]'),
+  ).toBeVisible()
+  const retry = chat.getByRole('button', { name: 'Wait and retry', exact: true })
+  await expect(retry).toHaveAttribute('aria-pressed', 'false')
+  const fallback = chat.getByRole('button', { name: 'Switch to another model', exact: true })
+  await expect(fallback).toHaveAttribute('aria-pressed', 'false')
+  await composer.press('Enter')
+  await expect(receipt).toHaveCount(1)
+  await expect(chat.getByText('Чтение карты', { exact: false }).last()).toBeVisible({
+    timeout: 180_000,
+  })
+})
+
+async function captureCourseResults(page: Page, info: TestInfo) {
+  const capture: { results: string[]; error: string } = { results: [], error: '' }
+  try {
+    await page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
+    const expand = page.getByRole('button', { name: 'Expand calls', exact: true })
+    if (await expand.isVisible()) await expand.click()
+    const call = page.getByRole('row', { name: /^TOOL, learn_course_read\s/u })
+    const count = await call.count()
+    if (count === 0) throw new Error('No visible native course-read tool call')
+    for (let index = 0; index < count; index++) {
+      await call.nth(index).click()
+      await page.getByRole('tab', { name: 'Result', exact: true }).click()
+      const rendered = page.getByRole('region', { name: 'Rendered result', exact: true })
+      await expect(rendered).toBeVisible()
+      const text = redactStandEvidence(
+        await rendered.innerText(),
+        observations.get(page)?.privateValues ?? [],
+      )
+      capture.results.push(
+        text
+          .replaceAll(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/giu, '<ID>')
+          .replaceAll(/(?:\/[^\s"']+){2,}/gu, '<PATH>'),
+      )
+    }
+  } catch (error) {
+    capture.error = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
+  }
+  writeFileSync(info.outputPath('native-result.json'), JSON.stringify(capture), { mode: 0o600 })
+  return capture
+}
+
+test('product-3 discovery through the native chat', async ({ page }, info) => {
+  test.skip(process.env.DSH_LEARN_PRODUCT_3 !== '1', 'Run only with the explicit product-3 mode')
+  test.setTimeout(240_000)
+  assertProduct2Stand()
+  await signIn(page, 'product-2')
+  await clickIfVisible(page, 'Continue')
+  await clickIfVisible(page, 'Close')
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace')
+  await clickIfVisible(page, 'Close')
+  const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
+  const composer = chat.locator('[data-composer-input][role="textbox"]')
+  await expect(composer).toBeVisible()
+  const model = chat.getByRole('button', { name: /^Select model/ })
+  await model.click()
+  const modelPane = page.getByRole('menuitem', { name: /^Model/ })
+  if (await modelPane.isVisible()) await modelPane.click()
+  const selected = model.locator('[data-provider-id="dt-gateway"][data-model-id="gpt-6.1-terra"]')
+  await page
+    .locator(
+      '[role="menuitemradio"]:has([data-provider-id="dt-gateway"][data-model-id="gpt-6.1-terra"])',
+    )
+    .click()
+  await expect(selected).toBeVisible()
+  for (const name of ['Wait and retry', 'Switch to another model']) {
+    const button = chat.getByRole('button', { name, exact: true })
+    await expect(button).toHaveAttribute('aria-pressed', /^(true|false)$/)
+    if ((await button.getAttribute('aria-pressed')) === 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+  }
+  const prompt =
+    'Загрузи полностью навык dsh-learn-course-management. Найди в моих курсах названия, содержащие «Python», и перечисли совпадения. Используй инструмент DSH Learn для поиска.'
+  const receipt = chat.getByText(prompt, { exact: true })
+  expect(await receipt.count()).toBe(0)
+  const outgoing = chat.locator('[data-message-bubble]')
+  await expect(outgoing).toHaveCount(0)
+  await composer.fill(prompt)
+  assertProduct2Stand()
+  expect(new URL(page.url()).origin).toBe('http://127.0.0.1:43182')
+  await expect(selected).toBeVisible()
+  for (const name of ['Wait and retry', 'Switch to another model'])
+    await expect(chat.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  await composer.press('Enter')
+  let capture: Awaited<ReturnType<typeof captureCourseResults>>
+  let response: string
+  try {
+    await expect(receipt).toHaveCount(1)
+    await expect(outgoing).toHaveCount(1)
+    await expect(chat.getByRole('status').filter({ hasText: 'Completed' })).toBeVisible({
+      timeout: 180_000,
+    })
+    response = await chat.innerText()
+  } finally {
+    capture = await captureCourseResults(page, info)
+  }
+  expect(capture.error).toBe('')
+  expect(
+    capture.results.some(
+      (result) =>
+        result.includes('learn_course_read:list done.') &&
+        result.includes('Python: потоки, процессы и асинхронность') &&
+        result.includes('Python: наблюдаемость backend'),
+    ),
+  ).toBe(true)
+  expect(response).toContain('Python: потоки, процессы и асинхронность')
+  expect(response).toContain('Python: наблюдаемость backend')
+})
 
 type LearnRead = 'listCourses' | 'getCourse' | 'getProgram'
 
