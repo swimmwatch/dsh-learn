@@ -7,7 +7,7 @@ General working agreements remain in the global AGENTS.md; project rules are def
 - The workspace is a Git repository with agent skills, project documentation and the DSH Learn plugin skeleton: a pnpm package with a lockfile, build, checks and an isolated test stand. [README](README.md) lists the commands, layout and verified host interfaces.
 - `.gitignore` is an allowlist for `.scratch/`: large generated evidence, browser homes, diagnostics and Stepik captures stay on disk but outside Git. Add a `.scratch` file to Git only by extending the allowlist deliberately.
 - Development happens on the Host `homelab-worker` (`dsh-worker`, user `harness`) in `~/workspaces/dsh-learn`. The laptop copy at `/home/dmitry-vasiliev/PycharmProjects/open-source/dsh-learn` is an archive only.
-- Interface work starts from the [design package](.scratch/design-remaining-2084/coding-agent-current/README.md): read it and the snapshots of the states being built before writing code.
+- Interface work starts from the [design package](.scratch/design-remaining-2084/coding-agent-current/README.md) and the boards of the states being built, read before writing code, and ends with the [design acceptance](docs/agents/design-acceptance.md), which also says how to get the boards from Penpot.
 - Screenshots and fonts are not in Git. On the worker they exist only in the main copy `~/workspaces/dsh-learn` (`/home/harness/workspaces/dsh-learn`); other worktrees and clones lack them. Read them by absolute path and never modify, move or delete them:
   - fonts: `/home/harness/workspaces/dsh-learn/.scratch/dsh-learn/assets/reference-fonts/`;
   - Light screenshots of design revision 2295: `/home/harness/workspaces/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295/`;
