@@ -67,29 +67,59 @@ type RequestBoundary<T> = {
   execute<R>(input: unknown, dispatch: (request: T) => R): R
 }
 
-function courseFailure(error: unknown): CourseToolError {
+type ToolPhase = 'request' | 'dispatch'
+type ToolLogger = ReturnType<Context['logger']>
+
+function errorType(error: unknown) {
+  if (error instanceof RangeError) return 'RangeError'
+  if (error instanceof TypeError) return 'TypeError'
+  if (error instanceof Error) return 'Error'
+  return 'non-error'
+}
+
+function courseFailure(error: unknown): CourseToolError | undefined {
   if (error instanceof CourseToolError) return error
   if (error instanceof CourseOperationFailure) return new CourseToolError(error.outcome)
   const validation = remoteErrorOf(error)
   return validation?.code === 'dsh-learn/invalid-input'
     ? new CourseToolError({ kind: 'invalid-input', issues: validation.details.issues })
-    : new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+    : undefined
 }
 
-function nativeFailure(error: unknown): HarnessError {
+function nativeFailure(
+  error: unknown,
+  logger: ToolLogger,
+  operation: typeof READ | typeof WRITE | typeof DISCARD,
+  phase: ToolPhase,
+): HarnessError {
   if (error instanceof ToolContextUnavailableError) return error
-  const failure = courseFailure(error)
+  const known = courseFailure(error)
+  const failure = known ?? new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  if (!known) {
+    try {
+      logger.warn('Unexpected course tool failure', {
+        operation,
+        phase,
+        type: errorType(error),
+        code: failure.code,
+      })
+    } catch {
+      // An exporter failure must not replace the masked tool outcome.
+    }
+  }
   return new HarnessError(failure.message, failure.code)
 }
 
 function tool<T>(
-  name: string,
+  logger: ToolLogger,
+  name: typeof READ | typeof WRITE | typeof DISCARD,
   description: string,
   boundary: RequestBoundary<T>,
   mount: AbortSignal,
   run: Operation<T, Answer>,
 ) {
   const execute = async (input: unknown, exec: ToolRunContext) => {
+    let phase: ToolPhase = 'request'
     try {
       const { answer, text, nextCursor } = await boundary.execute(input, (request) => {
         if (!exec.agent)
@@ -97,13 +127,14 @@ function tool<T>(
         const signal = AbortSignal.any([mount, exec.signal])
         signal.throwIfAborted()
         const { agent, callId, rootCallId, token, parent, toolStep } = exec
+        phase = 'dispatch'
         return run(request, { agent, callId, rootCallId, token, signal, parent, toolStep })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
     } catch (error) {
       if (exec.signal.aborted && error === exec.signal.reason) throw error
-      throw nativeFailure(error)
+      throw nativeFailure(error, logger, name, phase)
     }
   }
   const definition = defineTool({
@@ -165,7 +196,9 @@ export async function registerCourseTools(
     answers.dispose()
   })
   const { signal } = mount
+  const logger = ctx.logger('dsh-learn')
   const read = tool(
+    logger,
     READ,
     'Find saved courses, read their program and points, or continue an answer. Call this first; it changes nothing.',
     courseRequests.read,
@@ -197,6 +230,7 @@ export async function registerCourseTools(
   }
   additional.register(
     tool(
+      logger,
       WRITE,
       'Save exact course details or link a conversation to a course.',
       courseRequests.write,
@@ -214,6 +248,7 @@ export async function registerCourseTools(
   )
   additional.register(
     tool(
+      logger,
       DISCARD,
       'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
       courseRequests.discard,

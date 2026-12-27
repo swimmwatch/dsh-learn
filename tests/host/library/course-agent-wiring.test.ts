@@ -544,13 +544,21 @@ test('composed display and write adapters preserve readiness, typed failures and
       chatModelProvider: 'fixture-provider',
     })
 
-    const nativeSettings = vi.fn(() => [
-      { ns: 'elsewhere', value: {} },
-      { ns: 'locale', value: { preference: 'ru' } },
-    ])
-    ctx.provide('settings', { describe: nativeSettings })
-    await expect(ops.list({ ...list, sort: 'title' }, caller)).resolves.toMatchObject({ total: 1 })
-    expect(nativeSettings).toHaveBeenCalledExactlyOnceWith({ redactSecrets: true })
+    const describeSettings = vi.fn(() => {
+      throw new Error('Unrelated settings failure')
+    })
+    ctx.provide('settings', { describe: describeSettings })
+    const titleList = { ...list, sort: 'title' } as const
+    await expect(ops.list(titleList, caller)).resolves.toMatchObject({ total: 1 })
+    const get = vi.fn(() => {
+      throw new Error('This is not a native volatile preference')
+    })
+    const effectiveConfig = { preference: { get } }
+    const locale = { fiber: { uid: 1, effectiveConfig } }
+    ctx.provide('loader', { store: { include: { subtree: { store: { locale } } } } })
+    await expect(ops.list(titleList, caller)).resolves.toMatchObject({ total: 1 })
+    expect(describeSettings).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
     await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/entity-not-found'))
 
     const agentContext = ctx.isolate('fs').isolate('workingDirectory')

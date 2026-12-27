@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { isVolatile } from '@deepseek-ai/cosmokit'
 
 import type {
   bindCourseDiscard,
@@ -12,13 +12,33 @@ import type { CourseOperations, CourseToolCaller } from './register-course-tools
 
 type Agent = CourseToolCaller['agent']
 type Scope = Agent['ctx']
-const localePreference = z.object({ preference: z.string() })
+type LocaleEntry = { fiber?: Pick<Scope['fiber'], 'uid' | 'effectiveConfig'> }
+type LocaleLoader = { store: { include?: { subtree?: { store: { locale?: LocaleEntry } } } } }
+const FALLBACK_LOCALE = 'en'
+
+function collatorLocale(preference: unknown) {
+  if (typeof preference !== 'string') return FALLBACK_LOCALE
+  try {
+    return Intl.Collator.supportedLocalesOf(preference)[0] ?? FALLBACK_LOCALE
+  } catch {
+    // The DSH setting accepts BCP 47-style strings, some of which Intl rejects.
+    return FALLBACK_LOCALE
+  }
+}
+
+function localePreference(config: unknown): unknown {
+  if (typeof config !== 'object' || config === null || !('preference' in config)) return undefined
+  const preference = config.preference
+  return isVolatile(preference) ? preference.get() : undefined
+}
 
 function listLocale(ctx: Scope) {
-  type Settings = { describe(options: { redactSecrets: true }): { ns: string; value: unknown }[] }
-  const settings = ctx.get('settings') as Settings | undefined
-  const locale = settings?.describe({ redactSecrets: true }).find(({ ns }) => ns === 'locale')
-  return localePreference.safeParse(locale?.value).data?.preference ?? 'en'
+  // The Host has the locale Config row; the resolved browser locale is Client-only.
+  const loader = ctx.get('loader') as LocaleLoader | undefined
+  const entry = loader?.store.include?.subtree?.store.locale
+  const fiber = entry?.fiber
+  const config = fiber?.uid ? fiber.effectiveConfig : undefined
+  return collatorLocale(localePreference(config))
 }
 
 interface ReadyCoursePorts {
@@ -47,7 +67,8 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
   return {
     async list(request, caller) {
       const { agent, signal } = live(caller)
-      const outcome = await listAgentCourses(ports.list, request, listLocale(agent.ctx))
+      const locale = request.sort === 'title' ? listLocale(agent.ctx) : FALLBACK_LOCALE
+      const outcome = await listAgentCourses(ports.list, request, locale)
       signal.throwIfAborted()
       if (outcome.kind !== 'page') throw new CourseToolError(outcome)
       return outcome.page

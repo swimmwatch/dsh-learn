@@ -47,6 +47,7 @@
     "icon.svg"
   ],
   "peerDependencies": {
+    "@deepseek-ai/cosmokit": "1.10.1",
     "@deepseek-ai/dsh-error": "0.3.0-rc.4",
     "@deepseek-ai/dsh-skill": "0.3.0-rc.4",
     "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
@@ -68,5 +69,8 @@
     "@deepseek-ai/dsh-storage-sqlite": "0.3.0-rc.4",
     "fs-native-extensions": "1.6.0",
     "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cosmokit": "1.10.1"
   }
 }

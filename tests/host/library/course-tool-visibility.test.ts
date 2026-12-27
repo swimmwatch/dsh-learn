@@ -607,11 +607,19 @@ test('unavailable link evidence does not stop the chat or expand its tools', asy
   )
 })
 
-test('the adapter preserves caller cancellation and hides unexpected failure details', async () => {
+// Failure changes host/library/tools/register-course-tools.ts.
+test('the adapter logs only classified unexpected failure metadata and preserves cancellation', async () => {
   const cancellation = new AbortController()
+  let fault: unknown = new TypeError('Private fixture internals', {
+    cause: { code: 'Private fixture cause', path: 'Private fixture path' },
+  })
   await exercise(
     async (ctx) => {
       const caller = agent('cancelled')
+      const warnings = () =>
+        ctx.logger.buffer
+          .filter(({ name, type }) => name === 'dsh-learn' && type === 'warn')
+          .map(({ args }): unknown => args)
       const cancelled = await call(
         ctx,
         caller,
@@ -620,9 +628,44 @@ test('the adapter preserves caller cancellation and hides unexpected failure det
         cancellation.signal,
       )
       expect(cancelled).toMatchObject(failure('ABORTED'))
-      const unexpected = await call(ctx, caller, read, { request: { view: 'list' } })
+      expect(warnings()).toEqual([])
+      const withdraw = ctx.logger.exporter({
+        export: ({ name }) => {
+          if (name === 'dsh-learn') throw new Error('Private fixture logger error')
+        },
+      })
+      const unexpected = await call(ctx, caller, read, { request: { view: 'list' } }).finally(
+        withdraw,
+      )
       expect(unexpected).toMatchObject(failure('TOOL_OUTCOME_UNKNOWN'))
       expect(text(unexpected)).not.toContain('Private fixture internals')
+      expect(text(unexpected)).not.toContain('Private fixture logger error')
+      expect(warnings()).toEqual([
+        [
+          'Unexpected course tool failure',
+          {
+            operation: 'learn_course_read',
+            phase: 'dispatch',
+            type: 'TypeError',
+            code: 'TOOL_OUTCOME_UNKNOWN',
+          },
+        ],
+      ])
+      const faults = [
+        [new RangeError('Private fixture range'), 'RangeError'],
+        [new Error('Private fixture error'), 'Error'],
+        ['Private fixture value', 'non-error'],
+      ] as const
+      for (const [error, type] of faults) {
+        fault = error
+        const result = await call(ctx, caller, read, { request: { view: 'list' } })
+        expect(result).toMatchObject(failure('TOOL_OUTCOME_UNKNOWN'))
+        expect(text(result)).not.toContain('Private fixture')
+        expect(warnings().at(-1)).toEqual([
+          'Unexpected course tool failure',
+          { operation: 'learn_course_read', phase: 'dispatch', type, code: 'TOOL_OUTCOME_UNKNOWN' },
+        ])
+      }
       expect(toolNames(ctx, caller)).toEqual([read])
     },
     [],
@@ -633,7 +676,7 @@ test('the adapter preserves caller cancellation and hides unexpected failure det
         return view('Unused after cancellation')
       },
       list: () => {
-        throw new Error('Private fixture internals')
+        throw fault
       },
     },
   )

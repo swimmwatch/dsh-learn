@@ -13,11 +13,13 @@ import { apply } from '../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../packages/learn/src/host/rpc.ts'
 import type { StoreReadiness } from '../../packages/learn/src/host/storage/store-readiness.ts'
 import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
+import { pythonCourses } from '../fixtures/sample-course/sample.ts'
 import {
   courseId,
   initializeProfile,
   publication,
 } from '../fixtures/storage/course-crash-profile.ts'
+import { mountNativeCourseLocale } from './fixtures/native-course-locale.ts'
 import { type Context, withNativeStore } from './fixtures/native-store.ts'
 
 type Agent = NonNullable<Parameters<Context['tools']['execute']>[0]['agent']>
@@ -309,3 +311,148 @@ test('the mounted tools share one store, publish acknowledgements and do not cle
     await rm(home, { recursive: true, force: true })
   }
 })
+
+async function verifyLocaleSorting(
+  ctx: Context,
+  agent: Agent,
+  locale: Awaited<ReturnType<typeof mountNativeCourseLocale>>,
+) {
+  const readList = () =>
+    call(ctx, agent, 'learn_course_read', { view: 'list', search: 'Python', sort: 'title' })
+  await locale?.set('en-x')
+  const fallback = await readList()
+  expect(fallback.isError ? fallback.error.info?.code : null).toBeNull()
+  expect(fallback).toMatchObject({ value: { answer: { total: 2 } } })
+  if (!locale) return
+
+  for (const [index, course] of pythonCourses.entries()) {
+    const title = index === 0 ? 'Python Ångström' : 'Python Zebra'
+    expect(
+      await call(ctx, agent, 'learn_course_write', {
+        kind: 'update',
+        courseId: course.courseId,
+        title,
+      }),
+    ).toMatchObject({ isError: false })
+  }
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Ångström' }, { title: 'Python Zebra' }] } },
+  })
+  await locale.set('sv')
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Zebra' }, { title: 'Python Ångström' }] } },
+  })
+  await locale.set('zz-ZZ')
+  expect(await readList()).toMatchObject({
+    value: { answer: { items: [{ title: 'Python Ångström' }, { title: 'Python Zebra' }] } },
+  })
+}
+
+// Failure changes host/library/tools/course-tool-operations.ts.
+test.each(['source', 'built'] as const)(
+  'native composed %s course list returns the two Python fixtures for the observed request',
+  async (hostKind) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'lp4-')))
+    const dir = join(home, 'profiles', 'test-profile')
+    try {
+      await initializeProfile(home)
+      await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+        const toolsRequire = createRequire(resolve('@deepseek-ai/dsh-tools'))
+        const [tools, skill, pipeline, scopes] = await Promise.all([
+          load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
+          load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
+          load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
+            '@deepseek-ai/dsh-tools/pipeline',
+          ),
+          import(pathToFileURL(toolsRequire.resolve('@deepseek-ai/dsh-scope')).href) as Promise<{
+            createScope(ctx: Context, key: object): { ctx: Context; dispose(): Promise<void> }
+          }>,
+        ])
+        const agent = {
+          ctx,
+          model: { current: () => undefined },
+          session: { id: 'product-fixture', header: {}, requestHeader: () => undefined },
+        } as Agent
+        const agentScope = scopes.createScope(ctx, agent)
+        Object.assign(agent, { ctx: agentScope.ctx })
+        ctx.provide('agents', { list: () => [agent], get: () => agent })
+        ctx.provide('systemPrompt', {
+          tools: () => () => undefined,
+          getSectionOrder: () => 0,
+          section: () => () => undefined,
+        })
+        const locale = await mountNativeCourseLocale(ctx, home, dir)
+        if (!locale) ctx.provide('profileContext', { home, name: 'test-profile', dir })
+        const infrastructure = ctx.plugin(async (scope) => {
+          await scope.plugin(tools.default)
+          await scope.plugin(skill.default)
+        })
+        await infrastructure
+        ctx.tools.setRoot(new pipeline.NativeToolRegistry())
+        const host =
+          hostKind === 'source'
+            ? { apply }
+            : ((await import(
+                new URL('../../packages/learn/lib/index.js', import.meta.url).href
+              )) as {
+                apply: typeof apply
+              })
+        const mount = ctx.plugin(host)
+        try {
+          await mount
+          const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+          expect(await readiness.wait()).toBe('ready')
+          const learn = ctx.get('dshLearn') as DshLearnService
+          for (const course of pythonCourses)
+            expect(await learn.publishCourseContent(course)).toEqual({
+              kind: 'confirmed',
+              changeNumber: 1,
+            })
+          const observed: unknown[] = []
+          ctx.on('tools/result', (_exec, result) => {
+            observed.push(result)
+            return undefined
+          })
+          const result = await call(ctx, agent, 'learn_course_read', {
+            view: 'list',
+            search: 'Python',
+            sort: 'title',
+          })
+          expect(result).toMatchObject({
+            isError: false,
+            value: {
+              answer: {
+                total: 2,
+                items: [
+                  { title: 'Python: наблюдаемость backend' },
+                  { title: 'Python: потоки, процессы и асинхронность' },
+                ],
+              },
+            },
+          })
+          const block = result.content[0]
+          assert(block?.type === 'text')
+          expect(block.text).toContain('learn_course_read:list done.')
+          expect(observed[0]).toBe(result)
+          await verifyLocaleSorting(ctx, agent, locale)
+          expect(
+            await call(ctx, agent, 'learn_course_read', {
+              view: 'course',
+              courseId: '00000000-0000-4000-8000-000000000001',
+            }),
+          ).toMatchObject({
+            isError: true,
+            error: { info: { code: 'dsh-learn/course-not-found' } },
+          })
+        } finally {
+          await mount.dispose()
+          await agentScope.dispose()
+          await infrastructure.dispose()
+          await locale?.dispose()
+        }
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  },
+)

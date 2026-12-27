@@ -32,7 +32,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  const state = await initializeSample(ctx.dshLearn, lifetime.signal)
+  const state = await initializeSample(ctx.dshLearn, lifetime.signal, run !== undefined)
   if (lifetime.signal.aborted) return
   process.stdout.write(`dsh-learn sample readback: ${state}\n`)
   if (endpoint !== undefined)

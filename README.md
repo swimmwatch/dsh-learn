@@ -67,6 +67,8 @@ The generated [native RPC interface](docs/RPC-BUILD.md) exposes the owner-only `
 
 In a DSH conversation, ask the agent to find a course or load `dsh-learn-course-management`. `learn_course_read` finds courses (including drafts) and reads program and points. After course discovery the agent can use `learn_course_write` for exact details and explicit conversation links, and `learn_discard` for deletion, subject to native tool restrictions. Deletion requires the native confirmation button; separately selected conversations may be archived, not erased. The sidebar remains read-only. Disabling the plugin withdraws these tools and the bundled skill without deleting courses or chat history.
 
+For `learn_course_read` sorted by title, the Host uses the saved DSH language preference (**Settings → General → Language**). Without a usable saved preference, title sorting uses English; the Host cannot read automatic browser language selection.
+
 The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types. The existing sidebar registration was also verified on the stand; the library composition has offline evidence and awaits the Task 05 product check.
 
 - The Web client loads `lib/client.js`, which registers `window.__ModuleLoader__.load({ id, factory })` under the package name. `dsh.client.inject` only orders activation.
