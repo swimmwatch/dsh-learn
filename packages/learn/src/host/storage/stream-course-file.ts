@@ -133,7 +133,7 @@ export async function openCourseFile(
     try {
       const opened = await descriptor.stat({ bigint: true })
       const current = placement.verify(opened)
-      if (!isByteCount(byteSize) || !opened.isFile()) throw courseFileError(fileId, 'altered')
+      if (!isByteCount(byteSize)) throw courseFileError(fileId, 'altered')
       const expected = BigInt(byteSize)
       if (opened.size !== expected || current.size !== expected)
         throw courseFileError(fileId, 'altered')

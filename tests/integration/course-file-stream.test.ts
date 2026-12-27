@@ -124,3 +124,37 @@ test('consumer cancellation releases a body before its first read', async (conte
     await opened.dispose()
   }
 })
+
+test('an empty owned file produces no prefix or body bytes and closes', async (context) => {
+  const { store, file } = await ownedFixture(context, '')
+  const opened = await openCourseFile(store, courseId, file)
+  try {
+    expect(await opened.readPrefix(16)).toHaveLength(0)
+    await expect(opened.stream().getReader().read()).resolves.toMatchObject({ done: true })
+    await expect(opened.readPrefix(1)).rejects.toMatchObject(fileFailure('unreadable'))
+  } finally {
+    await opened.dispose()
+  }
+})
+
+test('invalid recorded byte size is classified as altered', async (context) => {
+  const { store, file } = await ownedFixture(context, 'body')
+  const invalid = bindCourseFilePlacement(store, { ...file, byteSize: 1.5 })
+  await expect(openCourseFile(store, courseId, invalid)).rejects.toMatchObject(
+    fileFailure('altered'),
+  )
+})
+
+test('a second selection is refused without disturbing the first', async (context) => {
+  const { store, file } = await ownedFixture(context, 'body')
+  const opened = await openCourseFile(store, courseId, file)
+  try {
+    const reader = opened.stream({ offset: 1, length: 1 }).getReader()
+    expect(() => opened.stream()).toThrow()
+    const selected = await reader.read()
+    expect(Buffer.from(selected.value ?? []).toString()).toBe('o')
+    await expect(reader.read()).resolves.toMatchObject({ done: true })
+  } finally {
+    await opened.dispose()
+  }
+})
