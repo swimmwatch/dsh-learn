@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 (and its merged Task 06 gate).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -28,10 +28,10 @@ Edit `packages/learn/src/client/reading/step-material.tsx` and `packages/learn/s
 
 ## Acceptance criteria
 
-- [ ] Chips stay in material order, show the used/earlier version without substituting a later one, and bind the chosen step and exact ref. A late detail response cannot replace a different selection.
-- [ ] The native detail shows saved files first, exact known place and excerpt, derived text labeled, and surviving ordered files for a partial copy. Original-only explains version/read time/reason and separately opens an eligible original with a change warning; unavailable has no invented action or replacement version.
-- [ ] Use safe native viewing only where verified; offer Download of the saved PDF otherwise, with CSP intact. Do not mount a different viewer or probe the PDF engine. Keyboard entry, focus and return use native controls and are checked through `apply(ctx)`.
-- [ ] Only structured authorized image links load; preserve caption/alternative text/source where applicable. A broken image retries only itself and offers a source if available; not-passed-on has an explicit local state, not a failed fetch. Other text stays available and no retry writes progress.
+- [x] Chips stay in material order, show the used/earlier version without substituting a later one, and bind the chosen step and exact ref. A late detail response cannot replace a different selection.
+- [x] The native detail shows saved files first, exact known place and excerpt, derived text labeled, and surviving ordered files for a partial copy. Original-only explains version/read time/reason and separately opens an eligible original with a change warning; unavailable has no invented action or replacement version.
+- [x] Use safe native viewing only where verified; offer Download of the saved PDF otherwise, with CSP intact. Do not mount a different viewer or probe the PDF engine. Keyboard entry, focus and return use native controls and are checked through `apply(ctx)`.
+- [x] Only structured authorized image links load; preserve caption/alternative text/source where applicable. A broken image retries only itself and offers a source if available; not-passed-on has an explicit local state, not a failed fetch. Other text stays available and no retry writes progress.
 
 ## Comments
 
@@ -60,3 +60,5 @@ Edit `packages/learn/src/client/reading/step-material.tsx` and `packages/learn/s
 | [`getSource` diagnosis refusal](../../../docs/contracts/reading.md#L741-L747): give LIB-56 instructions without retry, changing the shown step, or opening chat. | `SourceResult` uses `courseDiagnosticInstruction` and the shown course title; only Close remains. | `explains diagnosis…` checks the existing instructions, step and subscription counts, and focus return. |
 | [`getSource` missing step/material](../../../docs/contracts/reading.md#L741-L747): offer explicit reread of the same step, not repeated source retry. Invalid or interrupted source replies may retry only the same pin. | `SourceResult` closes and delegates to `LibraryWindow.rereadStep`, which uses the current shown address and normal `StepRead` reconciliation. It ignores error detail IDs and does not accept a replacement edition, navigate on the source verdict, or write learning state. `useStepSource` continues to own local retry. | `rereads only the shown step…` covers both entity kinds and checks identical addresses, the one existing `getStep` call, chip focus and explicit freshness offer for both a newer version and a new presentation. `ignores a reread intent overtaken…` checks that course removal wins over an older rendered action. `discards a closed chip result…` covers mismatched, carrier and rejected replies. |
 | Criteria 1 and 4, D3/D4 and architecture: one exact reference comparator and one issued route/path format; Host ownership, strict parsing and generated wire remain unchanged. | `shared/source-reference.ts` and `shared/course-file-address.ts` are pure leaves. Existing Host modules re-export their owner names; they still own proof, placement, access and file policy. `Architecture` records the scoped adapter and shown-edition selection lifecycle. | `reads the exact pinned reference…` and `discards a closed chip result…`; existing Host `rejects a published reference with a different …` cases cover each field independently. `lists surviving saved files…`, `keeps unavailable chips…`, `retries one authorized image…` and the existing `course-file-http` tests check independent issued paths and ordinary admission. |
+
+- 2026-12-27 — Resolved. Standards recheck: no remaining findings. Spec recheck: no critical or major; one minor remains. When `getSource` rejects a course and the learner chooses Return to library, the window returns but may reuse the current My Learning list before its stream refresh arrives, rather than immediately rereading `listCourses` ([contract](../../../docs/contracts/reading.md#L7-L11)). An outdated card can remain visible temporarily; no access verdict, source version or shown material is changed. The [group outcome](../map.md#group-6-outcome) records the exact checks and installed-scenario boundary.
