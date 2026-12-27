@@ -163,7 +163,7 @@ pnpm run stand:browser /home/harness/.cloakbrowser/chromium-146.0.7680.177.5/chr
 pnpm run stand stop
 ```
 
-The private storage route packages [`@deepseek-ai/dsh-storage-sqlite` 0.3.0-rc.4](https://www.npmjs.com/package/@deepseek-ai/dsh-storage-sqlite/v/0.3.0-rc.4) (MIT). While Learn holds the profile lock, the route opens the private SQLite-backed `dsh_learn` course domain and completes startup recovery before providing the ready store.
+The private storage route packages [`@deepseek-ai/dsh-storage-sqlite` 0.3.0-rc.4](https://www.npmjs.com/package/@deepseek-ai/dsh-storage-sqlite/v/0.3.0-rc.4) (MIT). While Learn holds the profile lock, the route opens the private SQLite-backed `dsh_learn` course domain. Startup recovery determines which course changes can proceed before the store is provided as ready; removal of eligible leftovers follows readiness.
 
 ## Continuous integration
 
