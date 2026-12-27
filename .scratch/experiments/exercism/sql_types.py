@@ -6,10 +6,9 @@ Usage: sql_types.py. Saves sql/types-<case>.json. Reads the image through sql.py
 import json
 from pathlib import Path
 from probe import archive
-import importlib.util, sys, io, contextlib
+import sys, io, contextlib
 
 HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("sql_runs", HERE / "sql.py")
 source = (HERE / "sql.py").read_text().split("\nfor name in RUNNER")[0]
 sql = type(sys)("sql_runs"); sql.__file__ = str(HERE / "sql.py"); exec(compile(source, "sql.py", "exec"), sql.__dict__)
 
