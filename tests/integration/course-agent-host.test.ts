@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,8 +16,10 @@ import type { ChangeEvent } from '../../packages/learn/src/host/types.ts'
 import { pythonCourses } from '../fixtures/sample-course/sample.ts'
 import {
   courseId,
+  files,
   initializeProfile,
   publication,
+  stepId as retainedCourseId,
 } from '../fixtures/storage/course-crash-profile.ts'
 import { mountNativeCourseLocale } from './fixtures/native-course-locale.ts'
 import { type Context, withNativeStore } from './fixtures/native-store.ts'
@@ -30,6 +32,46 @@ type Questions = NonNullable<
 >
 const resolve = createRequire(new URL('../../packages/learn/package.json', import.meta.url)).resolve
 const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name)).href)) as T
+const archiveId = 'synthetic-archive-target'
+const keptId = 'synthetic-kept'
+const sharedId = 'synthetic-shared'
+const skillName = 'dsh-learn-course-management'
+
+type Workspace = {
+  readonly archivedSessionIds: readonly string[]
+  archiveSession(id: string): Promise<void>
+}
+
+async function mountArchive(ctx: Context, records: { header: { id: string } }[]) {
+  const install = process.env.DSH_INSTALL_DIR
+  if (!install) {
+    const archivedSessionIds: string[] = []
+    const workspace: Workspace = {
+      archivedSessionIds,
+      archiveSession: (id) => {
+        archivedSessionIds.push(id)
+        return Promise.resolve()
+      },
+    }
+    ctx.provide('workspaceRegistry', workspace)
+    return
+  }
+  const installed = createRequire(join(install, 'package.json')).resolve
+  const { default: WorkspaceRegistry } = (await import(
+    pathToFileURL(installed('@deepseek-ai/dsh-workspace')).href
+  )) as Plugin<Workspace>
+  ctx.provide('sessionPersistence', { list: () => Promise.resolve(records) })
+  await ctx.plugin(WorkspaceRegistry)
+}
+
+function nativePrompt() {
+  const tools = createRequire(resolve('@deepseek-ai/dsh-tools'))
+  const agent = createRequire(tools.resolve('@deepseek-ai/dsh-agent'))
+  type Prompt = Context['systemPrompt']
+  return import(pathToFileURL(agent.resolve('@deepseek-ai/dsh-system-prompt')).href) as Promise<
+    Plugin<Prompt>
+  >
+}
 
 async function call(
   ctx: Context,
@@ -50,34 +92,21 @@ async function call(
   return results[0].result
 }
 
+function observeArchive(workspace: Workspace) {
+  return { workspace, archiveSession: vi.spyOn(workspace, 'archiveSession') }
+}
+
 async function deletion(
   ctx: Context,
   agent: Agent,
   sibling: Agent,
   learn: DshLearnService,
   stream: AsyncIterator<ChangeEvent>,
+  { workspace, archiveSession }: ReturnType<typeof observeArchive>,
 ) {
-  const archiveId = 'synthetic-archive-target'
-  const archiveSession = vi.fn<(id: string) => Promise<void>>().mockRejectedValue(
-    Object.assign(new Error('Synthetic activity refusal'), {
-      name: 'WorkspaceActiveSessionError',
-    }),
-  )
-  ctx.provide('sessionQuery', {
-    listSessions: () => Promise.resolve([{ header: { id: archiveId } }]),
-  })
-  ctx.provide('workspaceRegistry', { archivedSessionIds: [], archiveSession })
-  expect(
-    await call(ctx, agent, 'learn_course_write', {
-      kind: 'link-conversation',
-      courseId,
-      role: 'additional',
-      sessionId: archiveId,
-    }),
-  ).toMatchObject({ isError: false })
   expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject({
     isError: false,
-    value: { answer: { conversations: [{ sessionId: archiveId }] } },
+    value: { answer: { totalConversations: 4 } },
   })
 
   let approve = false
@@ -96,7 +125,9 @@ async function deletion(
       await secondAnswer.promise
       return { answers: [{ id: main.id, selected: ['Удалить курс'] }] }
     }
-    const option = archives?.options[0]
+    const option = archives?.options.find(({ label }) =>
+      label.endsWith('«Selected» — архивировать'),
+    )
     assert(archives && option)
     prompt.resolve(undefined)
     await respond.promise
@@ -111,6 +142,15 @@ async function deletion(
   const request = { kind: 'course', courseId }
   const declined = await call(ctx, agent, 'learn_discard', request, 'decline')
   assert(questionId)
+  const archiveQuestion = ask.mock.calls[0]?.[0].questions[1]
+  expect(archiveQuestion).toMatchObject({ question: 'Архивировать беседы', multiSelect: true })
+  expect(archiveQuestion?.detail).toContain('История переписки сохранится.')
+  const archiveLabels = archiveQuestion?.options.map(({ label }) => label.slice(label.indexOf('«')))
+  expect(archiveLabels?.sort()).toEqual([
+    '«Kept» — архивировать',
+    '«Selected» — архивировать',
+    '«Shared» — архивировать (общая беседа)',
+  ])
   expect(declined).toMatchObject({
     isError: false,
     value: {
@@ -161,11 +201,12 @@ async function deletion(
         confirmationId: questionId,
         changeNumber: null,
         approvedParts: ['main'],
-        failedSessions: [{ sessionId: archiveId, reason: 'conversation-active' }],
+        failedSessions: [],
       },
     },
   })
   expect(archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
+  expect(workspace.archivedSessionIds).toEqual([archiveId])
   expect(await stream.next()).toMatchObject({
     value: { topic: 'course-removed', courseId, cursor: { sequence: 4 } },
   })
@@ -184,8 +225,47 @@ async function deletion(
   signal.abort()
 }
 
-// A wiring or topic failure changes packages/learn/src/host/index.ts.
-test('the mounted tools share one store, publish acknowledgements and do not clean after unlogged invocations', async () => {
+async function linkArchiveCandidates(ctx: Context, agent: Agent, sibling: Agent) {
+  for (const [id, sessionId] of [
+    [courseId, agent.session.id],
+    [courseId, archiveId],
+    [courseId, keptId],
+    [courseId, sharedId],
+    [retainedCourseId, sharedId],
+    [retainedCourseId, sibling.session.id],
+  ]) {
+    expect(
+      await call(ctx, agent, 'learn_course_write', {
+        kind: 'link-conversation',
+        courseId: id,
+        role: 'additional',
+        sessionId,
+      }),
+    ).toMatchObject({ isError: false })
+  }
+}
+
+async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promise<void>) {
+  const tools = () =>
+    ctx.tools
+      .getAll(agent)
+      .map(({ name }) => name)
+      .sort()
+  const learnSection = async () => {
+    const assembly = await ctx.systemPrompt.assemble()
+    return assembly.sections.find(({ name }) => name === 'dsh-learn')
+  }
+  expect(tools()).toEqual(['learn_course_read', 'learn_course_write', 'learn_discard'])
+  expect(await ctx.skills.get(skillName)).toBeDefined()
+  expect((await learnSection())?.text).toContain(skillName)
+  await dispose()
+  expect(tools()).toEqual([])
+  expect(await ctx.skills.get(skillName)).toBeUndefined()
+  expect(await learnSection()).toBeUndefined()
+}
+
+// Registration, publication and recovery wiring belong to packages/learn/src/host/index.ts.
+test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
   const dir = join(home, 'profiles', 'test-profile')
   const cleanup = vi
@@ -206,13 +286,17 @@ test('the mounted tools share one store, publish acknowledgements and do not cle
     })
   try {
     await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
-      const [tools, skill, pipeline] = await Promise.all([
+    const original = join(home, 'original.txt')
+    const material = 'Synthetic geometry notes. '.repeat(2001)
+    await writeFile(original, material)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      const [tools, skill, pipeline, prompt] = await Promise.all([
         load<Plugin<Context['tools']>>('@deepseek-ai/dsh-tools'),
         load<Plugin<Context['skills']>>('@deepseek-ai/dsh-skill'),
         load<{ NativeToolRegistry: new () => Parameters<Context['tools']['setRoot']>[0] }>(
           '@deepseek-ai/dsh-tools/pipeline',
         ),
+        nativePrompt(),
       ])
       let modelReadFails = false
       const agent = {
@@ -234,17 +318,28 @@ test('the mounted tools share one store, publish acknowledgements and do not cle
         list: () => live,
         get: (id) => live.find(({ session }) => session.id === id),
       } satisfies Pick<Context['agents'], 'get' | 'list'>
-      const systemPrompt = {
-        tools: () => () => undefined,
-        getSectionOrder: () => 0,
-        section: () => () => undefined,
-      } satisfies Pick<Context['systemPrompt'], 'tools' | 'getSectionOrder' | 'section'>
+      const titles = new Map<string, string>([
+        [agent.session.id, 'Current'],
+        [sibling.session.id, 'Other only'],
+        [archiveId, 'Selected'],
+        [keptId, 'Kept'],
+        [sharedId, 'Shared'],
+      ])
+      const records = [...titles.keys()].map((id) => ({ header: { id } }))
       ctx.provide('agents', agents)
-      ctx.provide('systemPrompt', systemPrompt)
+      ctx.provide('sessionQuery', { listSessions: () => Promise.resolve(records) })
+      ctx.provide('sessionProjections', {
+        register: () => Promise.resolve({}),
+        getProjectionsFromCache: ({ id }: { id: string }) => ({
+          values: { title: titles.get(id) },
+        }),
+      })
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const infrastructure = ctx.plugin(async (scope) => {
+        await scope.plugin(prompt.default)
         await scope.plugin(tools.default)
         await scope.plugin(skill.default)
+        await mountArchive(scope, records)
       })
       await infrastructure
       ctx.tools.setRoot(new pipeline.NativeToolRegistry())
@@ -254,9 +349,15 @@ test('the mounted tools share one store, publish acknowledgements and do not cle
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
         const learn = ctx.get('dshLearn') as DshLearnService
+        const archive = observeArchive(ctx.get('workspaceRegistry') as Workspace)
         await expect(
-          learn.publishCourseContent(publication('Original geometry', 'Triangle', 0)),
+          learn.publishCourseContent(publication('Original geometry', material, 0)),
         ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+        const [copyName] = await readdir(files(home))
+        assert(copyName)
+        expect(copyName).toMatch(/\.blob$/)
+        const copy = join(files(home), copyName)
+        await expect(readFile(copy, 'utf8')).resolves.toBe(material)
         const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
         const opening = await stream.next()
         assert(!opening.done && opening.value.topic === 'opened')
@@ -293,16 +394,46 @@ test('the mounted tools share one store, publish acknowledgements and do not cle
           await expect(learn.listCourses({ search: 'Saved without' })).resolves.toMatchObject({
             total: 1,
           })
-          await deletion(ctx, agent, sibling, learn, stream)
+          await linkArchiveCandidates(ctx, agent, sibling)
+          await deletion(ctx, agent, sibling, learn, stream, archive)
           expect(cleanup).not.toHaveBeenCalled()
+          await expect(readFile(copy, 'utf8')).resolves.toBe(material)
         } finally {
           await nextOpening.return?.()
           await stream.return?.()
         }
-        expect(await ctx.skills.get('dsh-learn-course-management')).toBeDefined()
+        const store = facility.get('dsh_learn')
+        assert(store)
+        const retained = store.table('courses').get(retainedCourseId)
+        const stamp = store.table('store_state').get('profile')
+        const keptLinks = [...store.table('conversation_links').entries()].filter(([key]) =>
+          key.startsWith(`${retainedCourseId}/`),
+        )
+        expect(retained).toMatchObject({ owner: retainedCourseId, data: { state: 'draft' } })
+        expect(keptLinks).toHaveLength(2)
+        await checkWithdrawal(ctx, agent, () => mount.dispose())
+        await expect(readFile(copy, 'utf8')).resolves.toBe(material)
+
+        const reopened = ctx.plugin({ apply })
+        try {
+          await reopened
+          const ready = ctx.get('dshLearnStoreReadiness') as StoreReadiness
+          expect(await ready.wait()).toBe('ready')
+          const after = facility.get('dsh_learn')
+          assert(after)
+          expect([...after.table('courses').entries()]).toEqual([[retainedCourseId, retained]])
+          expect([...after.table('conversation_links').entries()]).toEqual(keptLinks)
+          expect([...after.table('course_files').entries()]).toEqual([])
+          expect(after.table('store_state').get('profile')).toEqual(stamp)
+          await expect(readFile(copy, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
+          await expect(readFile(original, 'utf8')).resolves.toBe(material)
+          expect(archive.archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
+          expect(archive.workspace.archivedSessionIds).toEqual([archiveId])
+        } finally {
+          await reopened.dispose()
+        }
       } finally {
         await mount.dispose()
-        expect(ctx.tools.getAll(agent).map(({ name }) => name)).toEqual([])
         await infrastructure.dispose()
       }
     })
