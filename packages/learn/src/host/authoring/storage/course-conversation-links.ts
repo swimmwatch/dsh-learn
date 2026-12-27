@@ -20,6 +20,12 @@ type Store = Parameters<typeof bindCourseRecords>[0] & Parameters<typeof bindCou
 type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
 type Pending = (id: string) => { lastFailure: string | null } | undefined
 type LinkAdmission = { readPending: Pending; canChangeCourse(courseId: string): boolean }
+type ConversationLinks = CourseLinkRepository & {
+  requireKnownAuthority(): void
+  confirmAuthority(write: () => Promise<boolean>): Promise<boolean>
+  readPending: Pending | undefined
+  mainTaken(courses: Courses, courseId: string, sessionId: string): boolean
+}
 const unreadableTitle = 'Курс недоступен'
 
 /**
@@ -105,7 +111,7 @@ export function bindCourseConversationLinks(
   writer: Writer,
   queue: Pick<CourseLinkRepository, 'within'>,
   admission?: LinkAdmission,
-) {
+): ConversationLinks {
   let authorityUnknown = false
   function requireKnownAuthority() {
     if (authorityUnknown) throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
