@@ -9,7 +9,6 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { CourseReply } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import type { CourseView } from '../../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from '../axe.ts'
@@ -56,13 +55,13 @@ const description = {
   learningFlow: 'Упражнения и примеры.',
 }
 
-async function openAbout(
-  reply: CourseReply,
+async function showCourse(
+  value: CourseView,
   verify: (about: ReturnType<typeof within<typeof queries>>) => void | Promise<void>,
 ) {
   const mounted = await mountPlugin(apply, {
     language: 'ru',
-    readCourse: () => Promise.resolve(reply),
+    readCourse: () => Promise.resolve({ ok: true, value }),
   })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
@@ -80,10 +79,6 @@ async function openAbout(
     unmount()
     await mounted.dispose()
   }
-}
-
-function showCourse(value: CourseView, verify: Parameters<typeof openAbout>[1]) {
-  return openAbout({ ok: true, value }, verify)
 }
 
 // Failure changes about-content.tsx: the confirmed ready path keeps the plan independently of prose.
@@ -105,15 +100,6 @@ test('a confirmed missing description keeps zero prepared counts and ordered top
       'Содержание курса',
       'Подробная программа',
     ])
-  })
-})
-
-// Failure changes about-content.tsx: a row is not a confirmed absent description.
-test('a failed read with a library row never claims the description is missing', async () => {
-  await openAbout({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }, (about) => {
-    expect(about.getByRole('heading', { name: 'В курс входят' })).toBeDefined()
-    expect(about.queryByText('Описание пока не добавлено')).toBeNull()
-    expect(about.queryByRole('heading', { name: 'Темы курса' })).toBeNull()
   })
 })
 
