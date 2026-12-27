@@ -173,7 +173,9 @@ async function seed(store: Store) {
     modules,
     createdAt,
   })
-  await composition(moduleId, 1, [lesson(lessonId, selected(stepId), selected(removed))])
+  await composition(moduleId, 1, [
+    lesson(lessonId, selected(stepId), selected(removed), selected(within)),
+  ])
   await composition(moduleId, 2, [lesson(lessonId, selected(stepId, 1, 2))])
   await composition(moduleId, 3, [
     lesson(lessonId, selected(stepId, 2, 1), selected(within)),
@@ -295,6 +297,14 @@ test('reads only acting and committed revisions and follows the current publishe
     await expect(findPublishedSource(courseId, stepId, matchesVersion(9))).resolves.toEqual({
       kind: 'unmatched',
     })
+    const checked: number[] = []
+    await expect(
+      findPublishedSource(courseId, within, (ref) => {
+        checked.push(ref.materialVersion)
+        return false
+      }),
+    ).resolves.toEqual({ kind: 'unmatched' })
+    expect(checked).toEqual([1])
     expect(Array.from(store.table('last_places').entries())).toEqual([])
     expect(store.table('courses').get(courseId)).toEqual({ v: 1, owner: courseId, data: active })
   })
@@ -609,7 +619,7 @@ test('does not silently replace an older edition when its publication proof cann
 }) => {
   await withStepStore(onTestFinished, async (store) => {
     await seed(store)
-    const { readStep } = bindStepSnapshot(
+    const { readStep, findPublishedSource } = bindStepSnapshot(
       store,
       () => {},
       readers,
@@ -628,6 +638,16 @@ test('does not silently replace an older edition when its publication proof cann
     await expect(readStep({ ...request, stepVersion: 1 })).resolves.toEqual({
       ...refusal,
       reason: 'record-newer',
+    })
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(9))).resolves.toEqual({
+      ...refusal,
+      reason: 'record-newer',
+    })
+    await expect(findPublishedSource(courseId, removed, matchesVersion(1))).resolves.toEqual({
+      kind: 'published',
+      courseId,
+      changeNumber: 3,
+      ref: ref(1),
     })
     await expect(readStep(request)).resolves.toMatchObject({ kind: 'snapshot', stepVersion: 2 })
     await history.put(historicalKey, saved)

@@ -118,16 +118,16 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
         previous: () => history(gate.course, stepId),
       } as const
     },
-    content(courseId: string, pair: Pair): Content {
+    content(courseId: string, pair: Pair): Content | StepUnavailable {
       const { stepId, stepVersion, presentationRevision, checkVersion } = pair
       const id = revisionId(stepId, stepVersion)
-      if (checkVersion !== null) throw unavailable('step-version', id, RECORD_READ_REASON.damaged)
+      if (checkVersion !== null) return unavailable('step-version', id, RECORD_READ_REASON.damaged)
       const table = 'step_contents'
       const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
       const record = classifyRecord(key, read(table, key), contents)
       if (record.kind === 'readable') return record.data
       report({ table, key, problem: record.problem })
-      throw unavailable('step-version', id, recordReadReason(record.problem))
+      return unavailable('step-version', id, recordReadReason(record.problem))
     },
     unprepared(course: ActiveCourse, modules: PublishedModules, stepId: string) {
       const unprepared = new Set(
@@ -187,15 +187,6 @@ function matchContent({ blocks }: Content, matches: MatchSource) {
 
 type ContentReader = Pick<ReturnType<typeof takeSnapshot>, 'content'>
 
-function readCandidate(snapshot: ContentReader, courseId: string, pair: Pair) {
-  try {
-    return snapshot.content(courseId, pair)
-  } catch (error) {
-    if (error instanceof StepUnavailable) return error
-    throw error
-  }
-}
-
 function proveSource(publication: Publication, snapshot: ContentReader, matches: MatchSource) {
   const { courseId, changeNumber } = publication.course
   const visited = new Set<string>()
@@ -208,7 +199,7 @@ function proveSource(publication: Publication, snapshot: ContentReader, matches:
     const { stepId, stepVersion, presentationRevision } = candidate
     const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
     if (visited.has(key)) continue
-    const content = readCandidate(snapshot, courseId, candidate)
+    const content = snapshot.content(courseId, candidate)
     if (content instanceof StepUnavailable) {
       firstFailure ??= content
       continue
@@ -301,6 +292,7 @@ export function bindStepSnapshot(
             : stepMissing(stepId)
         }
         const content = snapshot.content(courseId, pair)
+        if (content instanceof StepUnavailable) return content.outcome
         const blocks = await readBlocks(content, text, signal)
         return {
           kind: 'snapshot',
