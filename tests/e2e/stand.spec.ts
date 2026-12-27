@@ -7,9 +7,14 @@ import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
-import { sampleCourse } from '../fixtures/sample-course/sample.ts'
+import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
 import { checkLibraryAppearance, sampleCourseTitle, sampleReading } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
+import {
+  checkReadingAxe,
+  checkTextStepAppearance,
+  openReadingSample,
+} from './text-step-appearance.ts'
 
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
@@ -202,7 +207,8 @@ function observeLearnActivity(page: Page) {
     if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
     if (isLearnRead(request.url(), request.method(), 'getProgram')) activity.programReads++
     const operation = pathname.split('/').at(-1) ?? ''
-    if (!['listCourses', 'getCourse', 'getProgram', 'watchChanges'].includes(operation)) {
+    const reads = ['listCourses', 'getCourse', 'getProgram', 'getStep', 'getSource', 'watchChanges']
+    if (!reads.includes(operation)) {
       activity.unexpectedOperations++
     }
   })
@@ -405,6 +411,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect(workspacePicker(page)).toHaveText(name)
   }
 
+  // Failure changes client/library/course-items.tsx or the opt-in sample fixture.
   await test.step('Browse real courses, submit a title by keyboard and keep the open chat', async () => {
     await expect(panel.getByRole('heading', { name: 'My Learning' })).toBeVisible()
     await expect(course).toBeVisible()
@@ -414,9 +421,9 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await select('Completed')
     await expect(panel.getByText('Courses: 0')).toBeVisible()
     await select('In Progress')
-    await expect(panel.getByText('Courses: 2')).toBeVisible()
+    await expect(panel.getByText('Courses: 3')).toBeVisible()
     await select('All Courses')
-    await expect(panel.getByText('Courses: 2')).toBeVisible()
+    await expect(panel.getByText('Courses: 3')).toBeVisible()
     await expect(course).toBeVisible()
     await expect(notes).toBeVisible()
     await expect(pager).toHaveCount(0)
@@ -516,12 +523,38 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     if (!(await outline.isVisible())) await menu.press('Enter')
   })
 
-  await test.step('One confirmed edit refreshes open About and outline without losing their routes', async () => {
+  // Failure changes client/reading/step-read.ts or client/reading/step-material.tsx.
+  await test.step('One confirmed edit refreshes About and the outline but keeps the displayed material', async () => {
+    const firstLesson = outline.getByRole('button', {
+      name: '1.1 Ориентирование карты',
+      exact: true,
+    })
+    await firstLesson.press('Enter')
+    const old = panel.getByText(
+      'Север на карте помогает сопоставить направление улицы с направлением движения.',
+      { exact: true },
+    )
+    const updated = panel.getByText(
+      'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.',
+      { exact: true },
+    )
+    const replace = panel.getByRole('button', { name: 'Show updated step', exact: true })
+    await expect(old).toBeVisible()
     await checkAboutAndOutlineUpdate(page, info)
     expect(listReads).toBe(1)
-    await expect(currentLesson).toHaveAttribute('aria-current', 'page')
-    if (!(await marker.isVisible())) await menu.press('Enter')
+    await expect(replace).toBeVisible()
+    await expect(old).toBeVisible()
+    await expect(updated).toHaveCount(0)
+    await replace.press('Enter')
+    await expect(updated).toBeVisible()
+    await expect(old).toHaveCount(0)
+    await expect(replace).toHaveCount(0)
+    await expect(
+      panel.getByRole('heading', { name: 'Ориентирование карты', exact: true }),
+    ).toBeFocused()
     await expect(marker).toHaveAttribute('aria-current', 'step')
+    if (!(await outline.isVisible())) await menu.press('Enter')
+    await expect(firstLesson).toHaveAttribute('aria-current', 'page')
     expect(activity.unexpectedOperations).toBe(0)
     await select('My Learning')
     await select('All Courses')
@@ -531,7 +564,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await search.fill('')
     await select('Search')
     await expect(notes).toBeVisible()
-    await expect(panel.getByText('Courses: 2')).toBeVisible()
+    await expect(panel.getByText('Courses: 3')).toBeVisible()
   })
   return async () => {
     await expect
@@ -539,6 +572,143 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       .toBe(true)
     await expect.poll(currentChat).toBe('original')
   }
+}
+
+async function checkSavedPdf(dialog: Locator) {
+  const link = dialog.getByRole('link', { name: 'Download: field-notes.pdf', exact: true })
+  await expect(link).toHaveAttribute('download', 'field-notes.pdf')
+  const page = dialog.page()
+  const href = await link.getAttribute('href')
+  const origin = new URL(page.url()).origin
+  const file = new URL(href ?? '', origin)
+  expect(file.origin === origin).toBe(true)
+  expect(file.pathname).toMatch(
+    /^\/dsh-learn\/files\/f5b0d12e-bc67-4a81-b800-000000000100\/[\da-f-]+$/u,
+  )
+  expect(file.search + file.hash).toBe('')
+  // The download event supplies the artifact, not HTTP headers. Read policy on the same issued URL.
+  const response = await page.request.head(file.href, { maxRedirects: 0, timeout: 5000 })
+  expect(response.ok()).toBe(true)
+  expect(response.headers()['content-security-policy']).toBe(
+    "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'",
+  )
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { predicate: (event) => event.url() === file.href }),
+    link.press('Enter'),
+  ])
+  expect(download.suggestedFilename()).toBe('field-notes.pdf')
+  const bytes = readFileSync(await download.path(), 'ascii')
+  expect(bytes).toMatch(/^%PDF-1\.4\n/u)
+  expect(bytes).toContain('(Start at the library and face north before taking the first turn.)')
+  expect(bytes).toMatch(/%%EOF\n$/u)
+}
+
+async function checkReadingJourney(panel: Locator) {
+  const page = panel.page()
+  const activity = observeLearnActivity(page)
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+
+  // Failure changes client/reading/step-material.tsx, step-source.tsx, step-image.tsx or the owned file handler.
+  await test.step('Read the synthetic first step, check its pinned excerpt and obtain its saved PDF', async () => {
+    await openReadingSample(panel)
+    await expect(
+      panel.getByText(
+        'Найдите стрелку севера. Compare one street on the map with the street in front of you.',
+        { exact: true },
+      ),
+    ).toBeVisible()
+    await expect(
+      panel.getByText('Дополнение модели: проверьте обходной путь.', { exact: true }),
+    ).toBeVisible()
+    await expect(panel.getByText('From model knowledge', { exact: true })).toBeVisible()
+    const sources = panel
+      .getByRole('list', { name: 'Sources', exact: true })
+      .filter({ hasText: 'Удалённая памятка' })
+    await expect(sources.getByRole('listitem')).toHaveText([
+      'Полевые заметки: первая редакция · Version 1 · Earlier version',
+      'Каталог ориентиров · Version 1',
+      'Удалённая памятка · Version 1 · Source unavailable',
+    ])
+    await expect(sources.getByRole('button', { name: /Удалённая памятка/u })).toHaveCount(0)
+    const pinned = sources.getByRole('button', {
+      name: 'Полевые заметки: первая редакция · Version 1 · Earlier version',
+      exact: true,
+    })
+    await pinned.press('Enter')
+    const copy = page.getByRole('dialog', { name: 'Полевые заметки: первая редакция', exact: true })
+    await expect(copy.getByRole('button', { name: 'Close source', exact: true })).toBeFocused()
+    await expect(copy.getByRole('list', { name: 'Saved copy', exact: true })).toBeVisible()
+    await expect(copy.getByText('Version 1 · Earlier version', { exact: true })).toBeVisible()
+    await expect(copy.getByText('Страница 1', { exact: true })).toBeVisible()
+    await expect(
+      copy.getByText('Start at the library and face north before taking the first turn.', {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(copy.getByRole('link', { name: 'Open original', exact: true })).toHaveCount(0)
+    await checkReadingAxe(copy)
+    await checkSavedPdf(copy)
+    await page.keyboard.press('Escape')
+    await expect(pinned).toBeFocused()
+
+    const original = sources.getByRole('button', {
+      name: 'Каталог ориентиров · Version 1',
+      exact: true,
+    })
+    await page.keyboard.press('Tab')
+    await expect(original).toBeFocused()
+    await page.keyboard.press('Enter')
+    const detail = page.getByRole('dialog', { name: 'Каталог ориентиров', exact: true })
+    await expect(detail.getByText('Копия не включена.', { exact: true })).toBeVisible()
+    await expect(detail.getByText('2026-01-03T00:00:00.000Z', { exact: true })).toBeVisible()
+    const external = detail.getByRole('link', { name: 'Open original', exact: true })
+    await expect(external).toHaveAccessibleDescription(
+      'The original may have changed since it was read.',
+    )
+    await expect(external).toHaveAttribute('href', 'https://course-fixture.invalid/landmarks')
+    await expect(external).toHaveAttribute('target', '_blank')
+    await checkReadingAxe(detail)
+    await page.keyboard.press('Escape')
+    await expect(original).toBeFocused()
+  })
+
+  // Failure changes client/reading/step-material.tsx or the reading and navigation owners.
+  await test.step('Read the complete file-backed step and follow Next across lessons and modules', async () => {
+    await next.press('Enter')
+    await expect(
+      panel.getByRole('button', { name: 'Step 2 of 2, text, current, not completed', exact: true }),
+    ).toHaveAttribute('aria-current', 'step')
+    await expect(panel.getByRole('heading', { name: 'Проверьте путь', exact: true })).toBeVisible()
+    const tail = 'Финиш проверки: назовите один ориентир после последнего поворота.'
+    await expect(panel.locator('.dsh-learn-step-blocks .dsh-learn-safe-markdown p')).toHaveText([
+      ...longText.split('\n\n'),
+      tail,
+    ])
+    const end = panel.getByText(tail, { exact: true })
+    await end.scrollIntoViewIfNeeded()
+    await expect(end).toBeInViewport()
+    await expect(panel.getByText('0 of 2 steps completed', { exact: true })).toBeVisible()
+    await next.press('Enter')
+    await expect(panel.getByRole('heading', { name: 'Ориентиры', exact: true })).toBeFocused()
+    await expect(
+      panel.getByText('Назовите ориентир перед поворотом.', { exact: true }),
+    ).toBeVisible()
+    await expect(next).toHaveAccessibleDescription(
+      'Skipped unprepared modules: Условные обозначения',
+    )
+    await next.press('Enter')
+    await expect(panel.getByRole('heading', { name: 'Финиш', exact: true })).toBeFocused()
+    await expect(
+      panel.getByText('Конец маршрута. Вернитесь к программе.', { exact: true }),
+    ).toBeVisible()
+    await next.press('Enter')
+    await expect(panel.getByRole('heading', { name: 'Course program', exact: true })).toBeFocused()
+    await expect(panel.getByText('Materials 0% · Points 0 / 0', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Not prepared', { exact: true })).toBeVisible()
+    expect(activity.unexpectedOperations).toBe(0)
+    await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
+    await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+  })
 }
 
 test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
@@ -580,7 +750,9 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   }
   await page.addScriptTag({ content: axe.source })
   await expect(skin).toHaveCount(0)
+  if (product) await checkReadingJourney(panel)
   await checkLibraryAppearance(panel, info, 'base', product)
+  if (product) await checkTextStepAppearance(panel, info, 'base')
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
@@ -614,6 +786,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
           await expect(ready).toBeAttached(shortWait)
         })
         await checkLibraryAppearance(panel, info, 'claude', true)
+        await checkTextStepAppearance(panel, info, 'claude')
       } catch (error) {
         try {
           await restoreTheme()
