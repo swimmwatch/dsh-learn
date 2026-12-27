@@ -261,50 +261,58 @@ test('rejects invalid course UUIDs before either repository read', async () => {
 
 // Failure changes rpc.ts; the typed repository is not a Gateway or decoder test.
 test.each([
-  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }],
-  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }],
+  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
+  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
   [
     { kind: 'course-deleting', cleanupFailed: true },
     'dsh-learn/course-deleting',
     { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
+    'Course is being removed.',
   ],
   [
     { kind: 'unreadable', problem: 'damaged' },
     'dsh-learn/content-unavailable',
     { entity: 'course', id: courseId, reason: 'record-damaged' },
+    'Course content is unavailable.',
   ],
   [
     { kind: 'unreadable', problem: 'newer-version' },
     'dsh-learn/content-unavailable',
     { entity: 'course', id: courseId, reason: 'record-newer' },
+    'Course content is unavailable.',
   ],
   [
     { kind: 'storage-unavailable', reason: 'read-failed' },
     'dsh-learn/storage-unavailable',
     { reason: 'read-failed' },
+    'Course storage is unavailable.',
   ],
-] as const)('maps the addressed outcome %j to exact details', async (outcome, code, details) => {
-  const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
-  const list = vi.fn<ReadCourseListSnapshot>()
-  const library = createLibraryService(list, read)
-  const { signal } = new AbortController()
-  await withAdapter(
-    library.listCourses.bind(library),
-    vi.fn(),
-    async (rpc) => {
-      try {
-        await rpc.getCourse({ courseId }, signal)
-        throw new Error('Expected the addressed read to fail')
-      } catch (error) {
-        expect(error).toHaveProperty('code', code)
-        expect(error).toHaveProperty('details', details)
-      }
-    },
-    library.getCourse.bind(library),
-  )
-  expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
-  expect(list).not.toHaveBeenCalled()
-})
+] as const)(
+  'maps the addressed outcome %j to exact details',
+  async (outcome, code, details, message) => {
+    const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
+    const list = vi.fn<ReadCourseListSnapshot>()
+    const library = createLibraryService(list, read)
+    const { signal } = new AbortController()
+    await withAdapter(
+      library.listCourses.bind(library),
+      vi.fn(),
+      async (rpc) => {
+        try {
+          await rpc.getCourse({ courseId }, signal)
+          throw new Error('Expected the addressed read to fail')
+        } catch (error) {
+          expect(error).toHaveProperty('code', code)
+          expect(error).toHaveProperty('details', details)
+          expect(error).toHaveProperty('message', message)
+        }
+      },
+      library.getCourse.bind(library),
+    )
+    expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
+    expect(list).not.toHaveBeenCalled()
+  },
+)
 
 // Failure changes course-list.ts or rpc.ts: stored cleanup diagnostics must not reach the caller.
 test.each([

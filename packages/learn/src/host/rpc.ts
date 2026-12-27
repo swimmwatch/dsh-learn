@@ -1,7 +1,7 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
-import { COURSE_READ_ERROR, RECORD_READ_REASON } from '../shared/course-read-errors.ts'
+import { COURSE_READ_ERROR, recordReadReason } from '../shared/course-read-errors.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
 import type { AuthoredCoursePort } from './authoring/index.ts'
 import { checkInputLimits } from './input-limits.ts'
@@ -187,8 +187,7 @@ export class DshLearnService extends TypertRemoteService {
         throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Course content is unavailable.', {
           entity: 'course',
           id: courseId,
-          reason:
-            outcome.problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
+          reason: recordReadReason(outcome.problem),
         })
     }
   }

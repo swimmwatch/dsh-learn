@@ -14,6 +14,14 @@ export const RECORD_READ_REASON = {
 
 export type RecordReadReason = (typeof RECORD_READ_REASON)[keyof typeof RECORD_READ_REASON]
 
+/**
+ * @param problem - The established unreadable record classification.
+ * @returns The wire reason, without choosing which record or error to report.
+ */
+export function recordReadReason(problem: 'damaged' | 'newer-version'): RecordReadReason {
+  return problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer
+}
+
 export const COURSE_CLEANUP_FAILURE = {
   scope: 'scope-unverified',
   storage: 'storage-outcome-unknown',

@@ -1,3 +1,4 @@
+import { recordReadReason } from '../../../shared/course-read-errors.ts'
 import { bindCourseChanges, readPlanVersion } from '../../authoring/index.ts'
 import {
   bindCourseRecords,
@@ -38,9 +39,6 @@ const unavailableCourse = (
   reason: Extract<AgentCourseReadFailure, { kind: 'content-unavailable' }>['reason'],
 ) => ({ kind: 'content-unavailable', entity: 'course', id, reason }) as const
 
-const unreadableReason = (problem: RecordDiagnostic['problem']) =>
-  problem === 'newer-version' ? 'record-newer' : 'record-damaged'
-
 function program(
   read: Read,
   course: ActiveCourse,
@@ -51,7 +49,7 @@ function program(
     composition: readModuleComposition,
   })
   if ('problem' in current)
-    return unavailableCourse(course.courseId, unreadableReason(current.problem))
+    return unavailableCourse(course.courseId, recordReadReason(current.problem))
   const { plan, compositions } = current
   if (moduleId !== undefined && !plan.modules.some((module) => module.moduleId === moduleId))
     return { kind: 'entity-not-found', entity: 'module', id: moduleId } as const
@@ -189,7 +187,7 @@ function capture(
   const courses = bindCourseRecords(store, ignoreDiagnostic)
   const row = courses.read(courseId)
   if (row.kind === 'missing') return { kind: 'course-not-found', courseId }
-  if (row.kind === 'unreadable') return unavailableCourse(courseId, unreadableReason(row.problem))
+  if (row.kind === 'unreadable') return unavailableCourse(courseId, recordReadReason(row.problem))
   const course = row.data
   if (course.state === 'deleting')
     return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }

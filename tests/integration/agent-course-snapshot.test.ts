@@ -145,10 +145,13 @@ test('only expands a requested current module, including an unprepared one', asy
   })
 })
 
-test('distinguishes missing, deleting, damaged and newer course authority', () => {
+test('reports course authority before any newer dependent record', () => {
   const read = (raw?: unknown, pending?: { lastFailure: string | null }) =>
     bindAgentCourseSnapshot(
-      storeFixture({ courses: new Map(raw === undefined ? [] : [[courseId, raw]]) }),
+      storeFixture({
+        courses: new Map(raw === undefined ? [] : [[courseId, raw]]),
+        plan_versions: new Map([[planKey, row({}, 99)]]),
+      }),
       () => [],
       () => pending,
     )({ courseId }, 'fixture-chat')
@@ -172,6 +175,11 @@ test('distinguishes missing, deleting, damaged and newer course authority', () =
     entity: 'course',
     id: courseId,
     reason: 'record-damaged',
+  })
+  expect(read(row(course, 1, id(50)), { lastFailure: null })).toEqual({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: null,
   })
   expect(read(row({}, 99))).toEqual({
     kind: 'content-unavailable',
@@ -309,8 +317,10 @@ test.each([
     expect(agentReports).toStrictEqual([
       { table: 'compositions', key: newerKey, problem: 'newer-version' },
     ])
-    expect(detail({ courseId }, 'fixture-chat')).toMatchObject({
+    expect(detail({ courseId }, 'fixture-chat')).toStrictEqual({
       kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
       reason: 'record-newer',
     })
   },
