@@ -224,7 +224,7 @@ const cursorError = Object.assign(new Error('Invalid event cursor'), {
 })
 
 // Failure changes watch-changes.ts: reset only explicit cursor faults inside the native opener.
-test('a semantic cursor error restarts the same stream with null and refuses unrelated semantic errors', async () => {
+test('only a Learn cursor refusal restarts the same stream with null', async () => {
   const stream = standIn()
   await expect(stream.open(cursorError)).rejects.toBe(cursorError)
   await stream.open(opened('one', 3, false))
@@ -232,10 +232,16 @@ test('a semantic cursor error restarts the same stream with null and refuses unr
     code: 'dsh-learn/invalid-input',
     details: { issues: [{ path: 'request' }] },
   })
+  const gateway = Object.assign(new Error('Gateway rejected the input'), {
+    code: 'gateway/input-invalid',
+    details: cursorError.details,
+  })
   await expect(stream.open(unrelated)).rejects.toBe(unrelated)
+  await expect(stream.open(gateway)).rejects.toBe(gateway)
   await expect(stream.open(new Error('Offline'))).rejects.toThrow('Offline')
   expect(stream.restart).not.toHaveBeenCalled()
   await stream.open(cursorError)
+  expect(stream.requests.at(-1)).toEqual({ after: { epoch: 'one', sequence: 3 } })
   expect(stream.restart).toHaveBeenCalledTimes(1)
   await stream.open(opened('two', 1, false))
   expect(stream.requests.at(-1)).toEqual({ after: null })

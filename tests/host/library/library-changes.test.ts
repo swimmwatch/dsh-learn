@@ -27,6 +27,15 @@ test('opens at the current cursor and resumes without a gap between replay and l
   if (!handled) throw new Error('Missing live invalidation')
   expect(handled).toStrictEqual({ topic: 'library', cursor: { epoch, sequence: 1 } })
 
+  const fromZero = changes.watch({ epoch, sequence: 0 })
+  expect(await opening(fromZero)).toStrictEqual({
+    topic: 'opened',
+    cursor: { epoch, sequence: 0 },
+    resumed: true,
+  })
+  await expect(fromZero.next()).resolves.toStrictEqual({ value: handled, done: false })
+  await fromZero.return?.()
+
   changes.publish({ topic: 'course', courseId: 'c', changeNumber: 8 })
   const resumed = changes.watch(handled.cursor)
   await expect(resumed.next()).resolves.toStrictEqual({
