@@ -94,7 +94,9 @@ test('sends each exact change request with the corresponding transport deadline'
       await stop(path)
     },
   )
-  const changePath = '/v1/changes/4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
+  const changesPath = '/v1/changes'
+  const changePath = `${changesPath}/4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c`
+  const encodedId = 'custom%2Fid%20%3F'
   const authorization = `Bearer ${token}`
   expect(requests).toEqual([
     {
@@ -108,7 +110,7 @@ test('sends each exact change request with the corresponding transport deadline'
     { method: 'GET', url: `${changePath}?waitMs=30000`, authorization, body: '' },
     {
       method: 'GET',
-      url: '/v1/changes/custom%2Fid%20%3F?waitMs=30001',
+      url: `${changesPath}/${encodedId}?waitMs=30001`,
       authorization,
       body: '',
     },
