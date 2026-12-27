@@ -165,31 +165,36 @@ async function fixture(
   })
 }
 
-test('captures independent leftovers when one course lookup fails', (context) =>
-  fixture(context, async ({ directory }) => {
-    const folder = (id: string) => join(directory.path, 'course-files', id)
-    const temporary = (id: string) => join(folder(id), `${stepId}.tmp`)
-    for (const id of [courseId, stepId]) {
-      await mkdir(folder(id), { recursive: true })
-      await writeFile(temporary(id), id)
-    }
+test('captures independent leftovers when one course lookup fails', async ({ onTestFinished }) => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-learn-leftover-siblings-')))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const folder = (id: string) => join(root, 'course-files', id)
+  const temporary = (id: string) => join(folder(id), `${stepId}.tmp`)
+  for (const id of [courseId, stepId]) {
+    await mkdir(folder(id), { recursive: true })
+    await writeFile(temporary(id), id)
+  }
 
-    let unavailable: string | undefined
-    const candidates = [
-      ...captureCourseLeftoverFiles(directory, (id) => {
-        if (unavailable === undefined) {
-          unavailable = id
-          throw new Error('Course lookup failed')
-        }
-        return true
-      }),
-    ]
+  const directory = captureDirectory(root)
+  let unavailable: string | undefined
+  const candidates = [
+    ...captureCourseLeftoverFiles(directory, (id) => {
+      if (unavailable === undefined) {
+        unavailable = id
+        throw new Error('Course lookup failed')
+      }
+      return true
+    }),
+  ]
 
-    assert(unavailable)
-    const independent = unavailable === courseId ? stepId : courseId
-    expect(candidates.map(({ file }) => file)).toEqual([{ courseId: independent, fileId: stepId }])
-    await expect(readFile(temporary(unavailable), 'utf8')).resolves.toBe(unavailable)
-  }))
+  assert(unavailable)
+  const independent = unavailable === courseId ? stepId : courseId
+  expect(candidates.map(({ file }) => file)).toEqual([{ courseId: independent, fileId: stepId }])
+  const [candidate] = candidates
+  assert(candidate && 'provenance' in candidate)
+  expect(candidate.provenance()).toBe('temporary')
+  await expect(readFile(temporary(unavailable), 'utf8')).resolves.toBe(unavailable)
+})
 
 test.for(['directory', 'file'] as const)(
   'preserves captured staging when the retained %s fails the final removal check',

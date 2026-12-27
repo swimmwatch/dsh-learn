@@ -7,6 +7,7 @@ import { PassThrough, Readable } from 'node:stream'
 import { expect, test, vi } from 'vitest'
 
 import { startProfileRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/install-profile.ts'
+import * as listener from '../../../packages/learn/src/host/practice/service/runner/listener-lifecycle.ts'
 import * as client from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const id = '4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c'
@@ -564,11 +565,31 @@ test.each([
   },
 )
 
-test('requires a valid inherited token before opening the profile server', async () => {
+test.each([
+  ['empty', []],
+  ['overlength', ['x'.repeat(44)]],
+] as const)('rejects %s inherited handoff before binding or invoking Docker', async (_, chunks) => {
+  await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const handoff = Readable.from(chunks)
+  const unexpected = () => {
+    throw new Error('Unexpected Docker invocation')
+  }
+  const command = vi.fn(unexpected)
+  const launch = vi.fn(unexpected)
+  using bind = vi
+    .spyOn(listener, 'bindRunnerListener')
+    .mockRejectedValue(new Error('Unexpected runner listener bind'))
+
   await expect(
-    startProfileRunnerServer(tmpdir(), Readable.from([]), {
-      installationId: 'owner',
-      serverVersion: 'test',
-    }),
-  ).rejects.toThrow()
+    startProfileRunnerServer(
+      home.path,
+      handoff,
+      { installationId: 'owner', serverVersion: 'test' },
+      { command, launch },
+    ),
+  ).rejects.toThrow(/^Invalid runner token handoff$/u)
+  expect(handoff.destroyed).toBe(true)
+  expect(bind).not.toHaveBeenCalled()
+  expect(command).not.toHaveBeenCalled()
+  expect(launch).not.toHaveBeenCalled()
 })
