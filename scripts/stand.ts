@@ -258,6 +258,12 @@ export function assertComposedConfig(dump: string, roots: readonly string[]): vo
     throw new StandOperatorError('composed configuration reaches a forbidden root')
 }
 
+/**
+ * Advance the rollback pointer only after verifying the installed bytes and composed isolation.
+ * @param archive - The checked candidate whose packed bytes define a complete install.
+ * @param gateway - Optional Gateway spec used only for the opted-in model setup.
+ * @param sample - Fixture arguments that must match the eventual launch.
+ */
 function installArchive(archive: Archive, gateway?: string, sample?: SampleCourseArguments): void {
   run(
     dsh,
@@ -360,8 +366,14 @@ function runningPid(): number | undefined {
   return state !== undefined && alive(state.pid) ? state.pid : undefined
 }
 
-// serve.ts names its new log in run/current-log; the old pointer is removed before a start.
+/**
+ * Retain the Linux lifecycle slot if a detached launcher may be live without a stop record.
+ * @param port - The selected disposable port; the lasting unit uses its installed configuration.
+ * @param sample - Optional fixture arguments forwarded to the disposable child.
+ * @param sampleRun - Identity shared with the fixture change endpoint for this launch.
+ */
 function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string): void {
+  // serve.ts publishes the new log pointer; readiness must not pick up a previous start's log.
   rmSync(currentLogPath, { force: true })
   if (lasting) {
     systemctlOrThrow('starting the lasting stand', 'start', unitName)
@@ -571,7 +583,11 @@ export function standFailureMessage(error: unknown): string {
     : 'the stand operation failed unexpectedly'
 }
 
-// Build or take an archive, check it, switch, check health; on failure restore the previous one.
+/**
+ * Validate before downtime; on failed update restore the previous launcher and archive if available.
+ * @param port - Port retained by the lasting service across both attempts.
+ * @param given - An optional candidate archive; otherwise build a replacement from the checkout.
+ */
 async function update(port: number, given?: string): Promise<void> {
   if (instance.resettable)
     throw new StandOperatorError('update is for the lasting stand; use start')
@@ -1009,6 +1025,7 @@ async function requestLauncherStop(run: string): Promise<boolean> {
   }
 }
 
+/** Delegate live disposable shutdown to the proved launcher rather than stopping it as a lasting unit. */
 async function stop(): Promise<void> {
   if (!lasting) {
     const scope = {

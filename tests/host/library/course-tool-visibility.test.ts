@@ -83,6 +83,12 @@ const agent = (id: string, names?: readonly string[]) =>
     session: { id, requestHeader: () => names && { tools: names.map((name) => ({ name })) } },
   }) as Agent
 
+/**
+ * Allow tool registration and the prompt contributor to be withdrawn independently in the same context.
+ * @param callback - Uses the mounted tool and prompt seams before fixture teardown.
+ * @param live - Agent instances visible through the substitute registry.
+ * @param overrides - Service operations replaced for one visibility case.
+ */
 async function exercise(
   callback: (
     ctx: Context,

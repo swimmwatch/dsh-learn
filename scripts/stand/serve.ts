@@ -119,6 +119,12 @@ export function launcherStopOwner(run: string, terminateGroup: () => void): Stop
   }
 }
 
+/**
+ * Bind the stop endpoint only as the detached group leader; acknowledge after the child closes.
+ * @param directory - The private run directory shared with the stop command.
+ * @param run - The exact launcher identity required in requests to this endpoint.
+ * @returns The child-close notification and endpoint cleanup owned by this launcher.
+ */
 async function listenForStop(directory: string, run: string) {
   if (!isStopRun(run)) throw new Error('Invalid disposable launcher run')
   const self = readLinuxStat(process.pid, readFileSync('/proc/self/stat', 'utf8'))
@@ -167,6 +173,15 @@ async function serve(root: string, launch: string[]): Promise<void> {
   }
 }
 
+/**
+ * Keep the usable launch URL in the private handoff; flush any partial log line before acknowledging stop.
+ * @param layout - Stand-local workspace, log and run destinations.
+ * @param launch - Requested child process and optional owned fixture identity.
+ * @param launch.command - DSH executable selected by the launcher.
+ * @param launch.args - Fixed arguments for the selected DSH profile.
+ * @param launch.sampleRun - Present only when this child is allowed to serve fixture changes.
+ * @param closeStop - Child-close callback owned by the disposable launcher, if listening for stop.
+ */
 function startChild(
   layout: ReturnType<typeof standLayout>,
   launch: { command: string; args: string[]; sampleRun: string | undefined },

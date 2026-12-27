@@ -86,6 +86,13 @@ function request(): Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]
   }
 }
 
+/**
+ * Observe row writes, file verification and notification in one trace to check the publication boundary.
+ * @param options - Fault controls at distinct admission and publication points.
+ * @param options.unavailableKey - Row hidden from reads to exercise missing dependent evidence.
+ * @param options.acknowledgeFirstStep - Optional delay between storing the first step and acknowledging it.
+ * @returns Publication seam with storage and event evidence shared by the assertions.
+ */
 function fixture({
   unavailableKey,
   acknowledgeFirstStep,
@@ -120,6 +127,11 @@ function fixture({
   const unsupported = () => {
     throw new Error('Unexpected grouped publication table operation')
   }
+  /**
+   * Let the first step row exist before its acknowledgement so the test can interrupt that gap.
+   * @param name - Table identity retained in the ordered write trace.
+   * @returns Minimal table operations needed by the owned writer and publication preparation.
+   */
   function table(name: TableName): ReturnType<Store['table']> {
     return {
       get(key) {

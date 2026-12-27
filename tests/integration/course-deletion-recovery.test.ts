@@ -153,6 +153,11 @@ function decisionsFor(store: Store, capture: Capture, queue = new CourseWriteQue
   }
 }
 
+/**
+ * Keep published, staged, receipted and single-file placements distinct to exercise their separate proofs.
+ * @param folder - Owned course-file directory created for the deletion scenario.
+ * @returns Metadata for the receipted and single-file placements to add to the store.
+ */
 async function seedPlacements(folder: string) {
   const blob = join(folder, `${fileId}.blob`)
   await writeFile(blob, 'abc')

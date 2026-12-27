@@ -69,6 +69,11 @@ const NOT_FOUND = 404
 const GONE = 410
 const UNAVAILABLE = 503
 
+/**
+ * Give the file a published use; a matching metadata row alone does not grant browser access.
+ * @param facility - The mounted Host's native storage facility for the existing published course.
+ * @param home - Temporary profile root used by both its installed file handler and the fixture writer.
+ */
 async function seedImage(facility: Context['storageDomain'], home: string) {
   const store = facility.get('dsh_learn')
   assert.ok(store)

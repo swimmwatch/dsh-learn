@@ -96,6 +96,17 @@ function observeArchive(workspace: Workspace) {
   return { workspace, archiveSession: vi.spyOn(workspace, 'archiveSession') }
 }
 
+/**
+ * Park two approvals for one course, then let the first decide while the second is still waiting.
+ * @param ctx - Mounted tool context where this scenario supplies its controlled questions.
+ * @param agent - The owner whose approved request is released first.
+ * @param sibling - Competing caller whose approval arrives after the owner's decision.
+ * @param learn - Live read surface checked for refusal and removal after approval.
+ * @param stream - Subscriber opened before deletion to observe ordered invalidations.
+ * @param archive - Native archive substitute shared with the mounted Host.
+ * @param archive.workspace - Workspace whose archived chat IDs are checked after deletion.
+ * @param archive.archiveSession - Observer of the exact native archive invocation.
+ */
 async function deletion(
   ctx: Context,
   agent: Agent,

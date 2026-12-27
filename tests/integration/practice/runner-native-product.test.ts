@@ -155,6 +155,10 @@ type Scope = Awaited<ReturnType<typeof startProfileRunnerServer>> & {
   inventory: () => Promise<string>
   report: (observation: object) => void
 }
+/**
+ * Keep the install failure while attempting cleanup; remove the private home only after proving cleanup.
+ * @param scope - Owns the fixture listener, engine recheck and installation-scoped inventory.
+ */
 async function qualifyAndClean(scope: Scope) {
   const { home, server: opened, socketPath, token, installationId, report } = scope
   const installChangeId = randomUUID()
