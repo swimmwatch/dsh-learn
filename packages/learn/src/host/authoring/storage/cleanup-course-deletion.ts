@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 
+import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey, profileKey } from '../../storage/record-formats.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
 import { readStoreGeneration } from '../../storage/store-state.ts'
 import {
   isUnknownWriteFailure,
@@ -26,12 +28,18 @@ type Inventory = ReturnType<typeof bindCourseDeletionInventory>
 type PendingReader = ReturnType<typeof bindPendingCourseDeletion>
 type Pending = NonNullable<ReturnType<PendingReader['readPending']>>
 type CaptureFiles = Parameters<typeof bindCourseDeletionInventory>[1]
-type RemoveFiles = (...args: [...Parameters<CaptureFiles>, ReturnType<CaptureFiles>]) => boolean
+type RemoveFiles = (
+  courseId: string,
+  rows: ReadonlyMap<string, unknown>,
+  expected: CourseDeletionScope['inventory']['files'],
+) => boolean
 type Cleanup = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }>
 type Failure = Parameters<Cleanup['reportFailure']>[0]
 type Slot = { table: 'courses' | 'confirmations'; key: string }
 const unverified = { kind: 'unverified' } as const
-const scopeFailure = 'scope-unverified'
+const scopeFailure = COURSE_CLEANUP_FAILURE.scope
+const unknownOutcome = COURSE_CLEANUP_FAILURE.storage
+const rereadRequired = { kind: 'storage-unavailable', reason: 'read-failed' } as const
 
 function exactAuthority(store: Store, pending: Pending) {
   const { courseId } = pending
@@ -97,15 +105,6 @@ function remainingScope(inventory: Inventory, slot: Slot, expected: CourseDeleti
   if (isRemainingDeletionScope(expected, remaining)) return remaining
 }
 
-async function observeDurability(task: () => Promise<typeof scopeFailure | undefined>) {
-  try {
-    return await task()
-  } catch (error) {
-    if (isUnknownWriteFailure(error)) return 'storage-outcome-unknown' as const
-    throw error
-  }
-}
-
 function boundCleanup(
   store: Store,
   inventory: Inventory,
@@ -130,6 +129,17 @@ function boundCleanup(
   }
   if (!verify()) return unverified
 
+  async function observeDurability(
+    task: () => Promise<typeof scopeFailure | 'interrupted' | undefined>,
+  ) {
+    try {
+      return await task()
+    } catch (error) {
+      if (!isUnknownWriteFailure(error)) throw error
+      remember(unknownOutcome)
+      return unknownOutcome
+    }
+  }
   return {
     kind: 'verified',
     confirmationId,
@@ -162,7 +172,7 @@ function boundCleanup(
         const current = verify()
         if (!current || current.inventory.files.length) return scopeFailure
         for (const { table, key, checksum } of current.inventory.rows) {
-          if (signal.aborted) return
+          if (signal.aborted) return 'interrupted'
           assert(isTable(table), 'Unknown classified cleanup table')
           const records = store.table(table)
           const raw = records.get(key)
@@ -187,7 +197,7 @@ function boundCleanup(
         )
         if (slot.table === 'confirmations' && current.authorityChecksum !== null) {
           await writeConfirmed(() => store.table('courses').delete(courseId))
-          if (signal.aborted) return
+          if (signal.aborted) return 'interrupted'
           const remaining = verify()
           if (!remaining) return scopeFailure
           assert(remaining.authorityChecksum === null, 'Damaged course row must already be absent')
@@ -199,12 +209,16 @@ function boundCleanup(
       }),
     async reportFailure(reason) {
       remember(reason)
-      if (reason === 'storage-outcome-unknown' || signal.aborted) return
+      if (reason === unknownOutcome || signal.aborted) return
       try {
         if (!verify()) return
         await writeConfirmed(() => table.put(slot.key, withFailure(reason)))
-      } catch {
-        // A failure diagnostic must not risk the decision or replace the original outcome.
+      } catch (error) {
+        // A known rejection retains the original reason, but a lost ACK requires a reopen.
+        if (isUnknownWriteFailure(error)) {
+          remember(unknownOutcome)
+          return unknownOutcome
+        }
       }
     },
   }
@@ -222,7 +236,7 @@ const isTable = (table: string): table is keyof typeof nativeDomain.tables =>
  */
 export function bindCourseDeletionCleanup(
   store: Store,
-  queue: Pick<DeletionCleanupRepository, 'within'>,
+  queue: Pick<DeletionCleanupRepository, 'within' | 'signal'>,
   captureFiles: CaptureFiles,
   removeFiles: RemoveFiles,
 ): DeletionCleanupRepository & {
@@ -232,20 +246,30 @@ export function bindCourseDeletionCleanup(
   const inventory = bindCourseDeletionInventory(store, captureFiles)
   const pending = bindPendingCourseDeletion(store, inventory)
   const fallback = new Map<string, { confirmedAt: string; reason: Failure }>()
+  const needsReopen = (courseId: string) => fallback.get(courseId)?.reason === unknownOutcome
   function readPending(courseId: string) {
     const recorded = pending.readPending(courseId)
     const memory = fallback.get(courseId)
+    if (needsReopen(courseId)) {
+      if (recorded) return { ...recorded, lastFailure: unknownOutcome }
+      throw storageUnavailable(rereadRequired.reason, 'Хранилище недоступно.')
+    }
     if (recorded && memory?.confirmedAt === recorded.confirmedAt)
       return { ...recorded, lastFailure: memory.reason }
     return recorded
   }
 
   return {
+    signal: queue.signal,
     within: queue.within.bind(queue),
     pendingCourseIds: () => pending.pendingCourseIds(),
     readPending,
     read(courseId: string) {
       const course = inventory.previewEvidence(courseId)
+      if (needsReopen(courseId))
+        return course.kind === 'course-deleting'
+          ? { ...course, lastFailure: unknownOutcome }
+          : rereadRequired
       if (course.kind === 'course-deleting' && fallback.has(courseId)) {
         const lastFailure = readPending(courseId)?.lastFailure ?? course.lastFailure
         return { ...course, lastFailure }
@@ -254,7 +278,7 @@ export function bindCourseDeletionCleanup(
     },
     prove(courseId, signal) {
       // An unknown native write is not settled by retrying inside the same store lifetime.
-      if (fallback.get(courseId)?.reason === 'storage-outcome-unknown') return unverified
+      if (needsReopen(courseId)) return unverified
       try {
         const candidate = pending.readPending(courseId)
         if (!candidate) return

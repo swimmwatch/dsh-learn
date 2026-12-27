@@ -552,7 +552,7 @@ test('publishes the ordinary course deletion last and reads it after reopen', as
     const decisions = bind(store)
     const decide = decideCourseDeletion(decisions, describe, () => at)
     expect(decisions.readPending(courseId)).toBeUndefined()
-    await expect(decide(courseId, invocation())).resolves.toStrictEqual({
+    await expect(decide(courseId, invocation())).resolves.toMatchObject({
       kind: 'decided',
       confirmationId: questionId,
       archiveSessionIds: [],

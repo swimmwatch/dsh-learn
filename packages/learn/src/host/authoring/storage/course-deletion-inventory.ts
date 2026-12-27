@@ -1,3 +1,4 @@
+import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import {
   courseCleanupName,
@@ -204,16 +205,35 @@ function verifiedLinks(registry: Registry) {
 }
 
 function readDamagedDecision(registry: Registry) {
+  let decision: { key: string; basis: CourseDeletionScope; lastFailure: string | null } | undefined
   for (const [key, row] of rowsIn(registry, 'confirmations')) {
     const confirmation =
       row.kind === 'readable' ? parseConfirmationRecord(key, row.data) : undefined
     const subject = confirmation?.subject
-    if (subject?.kind === 'delete-damaged-course')
-      return { key, basis: subject.basis, lastFailure: subject.lastFailure ?? null }
+    if (subject?.kind !== 'delete-damaged-course') continue
+    if (decision) return 'conflict' as const
+    decision = { key, basis: subject.basis, lastFailure: subject.lastFailure ?? null }
   }
+  return decision
 }
 
-type DamagedDecision = NonNullable<ReturnType<typeof readDamagedDecision>>
+type DamagedDecision = Exclude<ReturnType<typeof readDamagedDecision>, 'conflict' | undefined>
+
+function identifiesDamagedDecision(
+  decision: DamagedDecision,
+  courseId: string,
+  { course, authority }: CourseState,
+) {
+  const { basis } = decision
+  if (basis.courseId !== courseId || basis.generation !== storeGeneration) return false
+  if (!basis.authorityChecksum || course.kind === 'readable') return false
+  if (course.kind === 'missing') return true
+  return (
+    course.problem !== 'newer-version' &&
+    !rawRowProblem('courses', courseId, authority, courseId) &&
+    checksum(authority) === basis.authorityChecksum
+  )
+}
 
 function matchesDamagedDecision({ key, basis }: DamagedDecision, current: CourseDeletionScope) {
   // The deciding slot is added after the basis is captured; no other slot is exempt.
@@ -297,13 +317,7 @@ function previewFromProof(
   course: CourseState['course'],
   scope: Registry,
   proof: CourseDeletionScope,
-  decision: DamagedDecision | undefined,
 ): ProvenCourse | DeletionRefusal {
-  if (decision) {
-    if (course.kind !== 'readable' && matchesDamagedDecision(decision, proof))
-      return { kind: 'course-deleting', courseId, lastFailure: decision.lastFailure }
-    return unavailable(courseId)
-  }
   const links = verifiedLinks(scope)
   if (course.kind === 'readable')
     return Object.freeze({
@@ -346,15 +360,32 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
       return readFailed
     }
   }
-  function capture(courseId: string, authority: unknown) {
+  function inventory(courseId: string) {
+    return inspectPublicationInventory(store).course(courseId).scope
+  }
+  function capture(courseId: string, authority: unknown, scope: Registry) {
+    if (!validRegistry(scope)) return unavailable(courseId)
+    const problem = rawScopeProblem(store, courseId)
+    if (problem) return unavailable(courseId, problem)
+    return takeScope(store, captureFiles, courseId, scope, authority)
+  }
+  function preview(courseId: string, state: CourseState) {
     try {
-      const { scope } = inspectPublicationInventory(store).course(courseId)
-      if (!validRegistry(scope)) return unavailable(courseId)
-      const problem = rawScopeProblem(store, courseId)
-      if (problem) return unavailable(courseId, problem)
+      const { course, authority } = state
+      const scope = inventory(courseId)
       const decision = readDamagedDecision(scope)
-      const proof = takeScope(store, captureFiles, courseId, scope, authority)
-      return 'kind' in proof ? proof : { scope, proof, decision }
+      if (decision === 'conflict') return unavailable(courseId)
+      if (decision && !identifiesDamagedDecision(decision, courseId, state))
+        return unavailable(courseId)
+      const proof = capture(courseId, authority, scope)
+      if (!decision)
+        return 'kind' in proof ? proof : previewFromProof(courseId, course, scope, proof)
+      const exact = !('kind' in proof) && matchesDamagedDecision(decision, proof)
+      return {
+        kind: 'course-deleting',
+        courseId,
+        lastFailure: exact ? decision.lastFailure : COURSE_CLEANUP_FAILURE.scope,
+      } as const
     } catch {
       return readFailed
     }
@@ -363,19 +394,20 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
     capture(courseId: string): CourseDeletionScope | DeletionRefusal {
       const state = readState(courseId)
       if ('kind' in state) return state
-      const result = capture(courseId, state.authority)
-      return 'kind' in result ? result : result.proof
+      try {
+        return capture(courseId, state.authority, inventory(courseId))
+      } catch {
+        return readFailed
+      }
     },
     previewEvidence(courseId: string): ProvenCourse | DeletionRefusal {
       const state = readState(courseId)
       if ('kind' in state) return state
-      const { course, authority } = state
+      const { course } = state
       // An acknowledged native state is reportable even if safe cleanup is currently blocked.
       if (course.kind === 'readable' && course.data.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.data.deletion.lastFailure }
-      const result = capture(courseId, authority)
-      if ('kind' in result) return result
-      return previewFromProof(courseId, course, result.scope, result.proof, result.decision)
+      return preview(courseId, state)
     },
   }
 }

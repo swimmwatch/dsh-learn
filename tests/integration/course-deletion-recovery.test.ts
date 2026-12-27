@@ -96,13 +96,13 @@ type Store = Parameters<typeof bindCourseDeletionCleanup>[0]
 type Capture = Parameters<typeof bindCourseDeletionCleanup>[2]
 const active = () => new AbortController().signal
 
-function decisionsFor(store: Store, capture: Capture) {
+function decisionsFor(store: Store, capture: Capture, queue = new CourseWriteQueue()) {
   const writer = createRecordWriter(
     store,
     createGenerationFence({ kind: 'current' }),
     (id) => inspectPublicationInventory(store).course(id).scope,
   )
-  const decisions = bindCourseDeletionDecision(store, capture, new CourseWriteQueue(), writer)
+  const decisions = bindCourseDeletionDecision(store, capture, queue, writer)
   const decide = decideCourseDeletion(decisions, describe, () => at)
   const sessionId = 'current'
   const binding = { courseId, questionId, sessionId }
@@ -232,10 +232,10 @@ type Table = Parameters<TablePort>[0]
 type Change = { action: 'put' | 'delete'; table: Table; key: string }
 const fileKey = `${courseId}/${fileId}`
 const linkKey = `${courseId}/YQA`
-const approve = {
-  confirmationId: questionId,
-  callingSessionId: 'current',
-  archiveSessionIds: ['a'],
+async function acknowledged(decide: ReturnType<typeof decisionsFor>['decide']) {
+  const decision = await decide()
+  assert(decision.kind === 'decided', 'Expected fixture acknowledgement')
+  return decision.acknowledgement
 }
 const ready = () => Promise.resolve(undefined)
 
@@ -303,23 +303,23 @@ async function controlledFixture(damaged = false, capture: Capture = () => []) {
     archiveConversation: vi.fn(() => Promise.resolve({ kind: 'archived' as const })),
   }
   const fileRemoval = vi.fn(() => true)
+  const queue = new CourseWriteQueue()
+  let first = true
   const open = () => {
-    const repository = bindCourseDeletionCleanup(
-      store,
-      new CourseWriteQueue(),
-      capture,
-      fileRemoval,
-    )
+    const lifetime = first ? queue : new CourseWriteQueue()
+    first = false
+    const repository = bindCourseDeletionCleanup(store, lifetime, capture, fileRemoval)
     return { repository, finish: finishCourseDeletion(repository, effects) }
   }
   return {
     store,
     affected,
     intercept,
+    queue,
     effects,
     fileRemoval,
     open,
-    decide: decisionsFor(store, capture).decide,
+    decide: decisionsFor(store, capture, queue).decide,
   }
 }
 
@@ -391,6 +391,31 @@ test.for([
   expect(affected).toStrictEqual([])
 })
 
+test('a proved damaged decision stays pending when a remaining row changes, without granting cleanup', async () => {
+  const { store, effects, fileRemoval, affected, open, decide } = await controlledFixture(true)
+  expect(await decide()).toMatchObject({ kind: 'decided' })
+  await store.table('conversation_links').put(linkKey, {
+    ...link,
+    data: { ...link.data, linkedAt: '2026-01-03T03:04:05.000Z' },
+  })
+  affected.length = 0
+  const { repository, finish } = open()
+  expect(repository.read(courseId)).toMatchObject({
+    kind: 'course-deleting',
+    lastFailure: 'scope-unverified',
+  })
+  expect(repository.readPending(courseId)).toMatchObject({
+    basis: 'damaged',
+    confirmationId: questionId,
+    lastFailure: 'scope-unverified',
+  })
+  await finish.recover(active())
+  expect(effects.stopCourseWork).not.toHaveBeenCalled()
+  expect(fileRemoval).not.toHaveBeenCalled()
+  expect(affected).toStrictEqual([])
+  expect(store.table('confirmations').get(questionId)).toBeDefined()
+})
+
 test('damaged authority survives interruptions before its final removal and never revives the course', async () => {
   const { store, affected, intercept, effects, open, decide } = await controlledFixture(true)
   expect(await decide()).toMatchObject({ kind: 'decided' })
@@ -415,7 +440,7 @@ test.for([false, true])(
   'unknown row write is not retried until reopening (actually removed: %s)',
   async (applied) => {
     const { store, affected, intercept, effects, open, decide } = await controlledFixture()
-    expect(await decide()).toMatchObject({ kind: 'decided' })
+    const approval = await acknowledged(decide)
     const failure = (change: Change) => {
       if (change.action === 'delete' && change.table === 'conversation_links')
         throw Object.assign(new Error('Unknown fixture outcome'), { code: 'unknown-state' })
@@ -424,10 +449,12 @@ test.for([false, true])(
     else intercept.before = failure
     affected.length = 0
     const current = open()
-    await expect(current.finish.live(courseId, approve)).resolves.toStrictEqual({
+    const handoff = await current.finish.live(approval)
+    assert(handoff.kind === 'ready')
+    expect(handoff.failedSessions).toStrictEqual([])
+    await expect(handoff.cleanup()).resolves.toStrictEqual({
       kind: 'pending',
       lastFailure: 'storage-outcome-unknown',
-      failedSessions: [],
     })
     expect(current.repository.read(courseId)).toMatchObject({
       kind: 'course-deleting',
@@ -466,26 +493,131 @@ test.for([false, true])(
   },
 )
 
+const unknownAcknowledgement = () =>
+  Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' })
+
+test.for([false, true])(
+  'an applied authority delete with lost acknowledgement requires reopen even when the marker is absent (%s damaged)',
+  async (damaged) => {
+    const { store, effects, intercept, decide, open } = await controlledFixture(damaged)
+    expect(await decide()).toMatchObject({ kind: 'decided' })
+    const authority: Pick<Change, 'table' | 'key'> = damaged
+      ? { table: 'confirmations', key: questionId }
+      : { table: 'courses', key: courseId }
+    intercept.after = (change) => {
+      if (
+        change.action === 'delete' &&
+        change.table === authority.table &&
+        change.key === authority.key
+      )
+        throw unknownAcknowledgement()
+    }
+    const { repository, finish } = open()
+    await finish.recover(active())
+    expect(store.table(authority.table).get(authority.key)).toBeUndefined()
+    expect(repository.read(courseId)).toStrictEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(() => repository.readPending(courseId)).toThrow()
+    await finish.recover(active())
+    expect(effects.stopCourseWork).toHaveBeenCalledTimes(1)
+    expect(open().repository.read(courseId)).toMatchObject({ kind: 'course-not-found' })
+  },
+)
+
+test('a failure diagnostic written without acknowledgement prevents same-open retry', async () => {
+  const { intercept, affected, effects, decide, open } = await controlledFixture()
+  const approval = await acknowledged(decide)
+  effects.clearLastSelectionIf.mockRejectedValueOnce(new Error('Fixture selection failure'))
+  intercept.after = (change) => {
+    if (change.action === 'put' && change.table === 'courses') throw unknownAcknowledgement()
+  }
+  const { repository, finish } = open()
+  const handoff = await finish.live(approval)
+  assert(handoff.kind === 'ready')
+  await expect(handoff.cleanup()).resolves.toStrictEqual({
+    kind: 'pending',
+    lastFailure: 'storage-outcome-unknown',
+  })
+  expect(repository.read(courseId)).toMatchObject({
+    kind: 'course-deleting',
+    lastFailure: 'storage-outcome-unknown',
+  })
+  intercept.after = () => {}
+  affected.length = 0
+  await finish.recover(active())
+  expect(affected).toStrictEqual([])
+  const reopened = open()
+  expect(reopened.repository.read(courseId)).toMatchObject({
+    kind: 'course-deleting',
+    lastFailure: 'selection-clear-failed',
+  })
+  await reopened.finish.recover(active())
+  expect(reopened.repository.read(courseId)).toMatchObject({ kind: 'course-not-found' })
+})
+
+test('disposal after removing the damaged row but before its authority reports pending', async () => {
+  const { queue, intercept, decide, open } = await controlledFixture(true)
+  const approval = await acknowledged(decide)
+  const { repository, finish } = open()
+  const handoff = await finish.live(approval)
+  assert(handoff.kind === 'ready')
+  intercept.after = (change) => {
+    if (change.action === 'delete' && change.table === 'courses') void queue.dispose()
+  }
+  await expect(handoff.cleanup()).resolves.toStrictEqual({ kind: 'pending', lastFailure: null })
+  expect(repository.read(courseId)).toMatchObject({ kind: 'course-deleting' })
+})
+
 test('a missing previously proved link is complete for cleanup but no longer eligible for archive', async () => {
   const { store, effects, open, decide } = await controlledFixture()
-  expect(await decide()).toMatchObject({ kind: 'decided' })
+  const approval = await acknowledged(decide)
   await store.table('conversation_links').delete(linkKey)
   const { finish, repository } = open()
-  await expect(finish.live(courseId, approve)).resolves.toStrictEqual({
-    kind: 'finished',
-    failedSessions: [{ sessionId: 'a', title: 'Без названия', reason: 'archive-not-attempted' }],
-  })
+  const handoff = await finish.live(approval)
+  assert(handoff.kind === 'ready')
+  expect(handoff.failedSessions).toStrictEqual([
+    { sessionId: 'a', title: 'Без названия', reason: 'archive-not-attempted' },
+  ])
+  await expect(handoff.cleanup()).resolves.toStrictEqual({ kind: 'finished' })
   expect(effects.archiveConversation).not.toHaveBeenCalled()
   expect(repository.read(courseId)).toMatchObject({ kind: 'course-not-found' })
 })
 
+test('the original acknowledgement returns archive failures before cleanup and never replays', async () => {
+  const { effects, open, decide, fileRemoval } = await controlledFixture()
+  const decision = await decide()
+  if (decision.kind !== 'decided') throw new Error('Expected fixture acknowledgement')
+  const { finish } = open()
+  effects.archiveConversation.mockRejectedValueOnce(new Error('Lost archive response'))
+  const handoff = await finish.live(decision.acknowledgement)
+  expect(handoff).toMatchObject({
+    kind: 'ready',
+    failedSessions: [{ sessionId: 'a', title: 'Без названия', reason: 'archive-outcome-unknown' }],
+  })
+  expect(fileRemoval).not.toHaveBeenCalled()
+  if (handoff.kind !== 'ready') throw new Error('Expected fixture cleanup handoff')
+  fileRemoval.mockReturnValueOnce(false)
+  await expect(handoff.cleanup()).resolves.toMatchObject({
+    kind: 'pending',
+    lastFailure: 'scope-unverified',
+  })
+  await expect(finish.live(decision.acknowledgement)).resolves.toMatchObject({
+    kind: 'invalid-acknowledgement',
+  })
+  expect(effects.archiveConversation).toHaveBeenCalledTimes(1)
+  await finish.recover(active())
+  expect(effects.archiveConversation).toHaveBeenCalledTimes(1)
+})
+
 test('unsafe new ownership and an ordinary answer without a deciding record grant no effects', async () => {
   const { store, open, effects, decide } = await controlledFixture()
-  expect(await decide()).toMatchObject({ kind: 'decided' })
+  const approval = await acknowledged(decide)
   const { finish, repository } = open()
   const foreign = { ...file, owner: 'unverified', data: { courseId } }
   await store.table('last_places').put(courseId, foreign)
-  await expect(finish.live(courseId, approve)).resolves.toMatchObject({
+  await expect(finish.live(approval)).resolves.toMatchObject({
     kind: 'pending',
     lastFailure: 'scope-unverified',
   })
@@ -494,18 +626,19 @@ test('unsafe new ownership and an ordinary answer without a deciding record gran
     lastFailure: 'scope-unverified',
   })
   await store.table('courses').put(courseId, draft(courseId))
-  await expect(finish.live(courseId, approve)).resolves.toMatchObject({ kind: 'not-pending' })
+  await finish.recover(active())
+  expect(repository.readPending(courseId)).toBeUndefined()
   expect(effects.stopCourseWork).not.toHaveBeenCalled()
 })
 
 test('an unreadable authority at admission neither archives nor deletes', async () => {
   const { intercept, open, effects, decide } = await controlledFixture()
-  expect(await decide()).toMatchObject({ kind: 'decided' })
+  const approval = await acknowledged(decide)
   const { finish, repository } = open()
   intercept.read = (table) => {
     if (table === 'courses') throw new Error('Uncertain fixture read')
   }
-  await expect(finish.live(courseId, approve)).resolves.toMatchObject({
+  await expect(finish.live(approval)).resolves.toMatchObject({
     kind: 'pending',
     lastFailure: 'scope-unverified',
   })

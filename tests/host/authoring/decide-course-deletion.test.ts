@@ -45,7 +45,7 @@ function fixture() {
   const queue = new CourseWriteQueue()
   const read = vi.fn<CourseDeletionRepository['read']>(() => readable)
   const writeDecision = vi.fn<CourseDeletionRepository['writeDecision']>()
-  const repository = { within: queue.within.bind(queue), read, writeDecision }
+  const repository = { signal: queue.signal, within: queue.within.bind(queue), read, writeDecision }
   const describe = vi.fn(() => context)
   const caller = vi.fn<() => { sessionId: string; callId: string } | undefined>(() => ({
     sessionId,

@@ -8,6 +8,7 @@ import {
   openSync,
   readdirSync,
   readSync,
+  unlinkSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -96,33 +97,51 @@ type Slots = ReturnType<typeof leftoverCleanupPaths>
 type Metadata = NonNullable<ReturnType<typeof readCourseFileMetadata>>
 type FileSlot = { readonly fileId: string; readonly name: string; readonly checksum: string }
 
-function removeReceiptedGroup(paths: Slots) {
-  const receipt = paths.receipt.capture()
-  assert(receipt, 'Verified cleanup receipt changed')
-  const cleanup = bindOwnedLeftoverCleanup(paths, receipt)
-  const remaining = cleanup.remaining()
-  assert(remaining, 'Verified cleanup placement changed')
-  assert(cleanup.remove(remaining), 'Verified cleanup placement changed')
-  cleanup.retire()
+function removeProvedSiblings(
+  paths: Slots,
+  fileId: string,
+  slots: readonly FileSlot[],
+  exact: (slot: FileSlot) => boolean,
+  qualify: () => unknown,
+) {
+  // Keep the staging name until the final alias is gone, and the receipt until both are gone.
+  const placements = [
+    [finalCourseFileName(fileId), paths.final],
+    [temporaryCourseFileName(fileId), paths.temporary],
+    [courseCleanupName(fileId), paths.receipt.path],
+  ] as const
+  const eligible = new Map(slots.map((slot) => [slot.name, slot]))
+  for (const [name, path] of placements) {
+    const slot = eligible.get(name)
+    if (!slot) continue
+    assert(qualify(), 'Verified staging or receipt proof changed')
+    assert(
+      placements.every(([candidate, target]) => eligible.has(candidate) || !identityAt(target)),
+      'Unapproved managed sibling appeared',
+    )
+    assert(exact(slot), 'Verified file slot changed')
+    unlinkSync(path)
+    eligible.delete(name)
+  }
 }
 
 function removeExactGroup(
   store: OwnedDirectory,
   paths: Slots,
-  file: { courseId: string; fileId: string; metadata?: Metadata | undefined },
+  file: { courseId: string; fileId: string; metadata?: Metadata | undefined; raw: unknown },
   slots: readonly FileSlot[],
   exact: (slot: FileSlot) => boolean,
 ) {
   assert(slots.every(exact), 'Verified file group changed')
-  const { courseId, fileId, metadata } = file
+  const { courseId, fileId, metadata, raw } = file
   if (slots.some(({ name }) => name === courseCleanupName(fileId))) {
-    removeReceiptedGroup(paths)
+    removeProvedSiblings(paths, fileId, slots, exact, () => receiptPlacement(paths, raw))
     return
   }
   if (!metadata) {
-    const staged = captureOwnedCourseStage(paths)
-    assert(staged, 'Verified staging placement changed')
-    assert(staged.remove(), 'Verified staging placement could not be removed')
+    removeProvedSiblings(paths, fileId, slots, exact, () =>
+      captureOwnedCourseStage(paths)?.provenance(),
+    )
     return
   }
   // Keep the canonical recorded name until its staging sibling is gone.
@@ -200,7 +219,7 @@ function exactSlots(
   return {
     slots,
     remove: () => {
-      removeExactGroup(store, paths, { courseId, fileId, metadata }, slots, exact)
+      removeExactGroup(store, paths, { courseId, fileId, metadata, raw }, slots, exact)
     },
   }
 }

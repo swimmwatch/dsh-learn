@@ -1,3 +1,8 @@
+import {
+  COURSE_CLEANUP_FAILURE,
+  type CourseCleanupFailure,
+  type RecordReadReason,
+} from '../../../shared/course-read-errors.ts'
 import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
 import { safeCourseFieldPath } from './course-requests.ts'
 
@@ -7,19 +12,24 @@ const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
-const CLEANUP_FAILURES = new Map([
-  ['disk-full', 'Storage is full'],
-  ['read-failed', 'Storage could not be read'],
-  ['record-damaged', 'Owned records could not be verified'],
-  ['record-newer', 'A compatible DSH Learn version is required'],
-  ['scope-unverified', 'The approved cleanup scope could not be verified'],
-  ['storage-outcome-unknown', 'The last storage change could not be confirmed'],
-  ['activity-stop-failed', 'Course activity could not be stopped'],
-  ['selection-clear-failed', 'The last panel selection could not be cleared'],
-  ['file-cleanup-failed', 'An owned file could not be removed'],
-  ['record-cleanup-failed', 'An owned record could not be removed'],
-  ['authority-cleanup-failed', 'The deletion decision could not be retired'],
-])
+const CLEANUP_FAILURES = new Map(
+  Object.entries({
+    'disk-full': 'Storage is full',
+    'read-failed': 'Storage could not be read',
+    'record-damaged': 'Owned records could not be verified',
+    'record-newer': 'A compatible DSH Learn version is required',
+    [COURSE_CLEANUP_FAILURE.scope]: 'The approved cleanup scope could not be verified',
+    [COURSE_CLEANUP_FAILURE.storage]: 'The last storage change could not be confirmed',
+    [COURSE_CLEANUP_FAILURE.stop]: 'Course activity could not be stopped',
+    [COURSE_CLEANUP_FAILURE.selection]: 'The last panel selection could not be cleared',
+    [COURSE_CLEANUP_FAILURE.file]: 'An owned file could not be removed',
+    [COURSE_CLEANUP_FAILURE.record]: 'An owned record could not be removed',
+    [COURSE_CLEANUP_FAILURE.authority]: 'The deletion decision could not be retired',
+  } satisfies Record<
+    CourseCleanupFailure | RecordReadReason | 'disk-full' | 'read-failed',
+    string
+  >),
+)
 
 type MaterialUnavailableReason =
   | 'not-found'

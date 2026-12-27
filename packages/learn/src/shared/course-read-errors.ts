@@ -11,3 +11,16 @@ export const RECORD_READ_REASON = {
 } as const
 
 export type RecordReadReason = (typeof RECORD_READ_REASON)[keyof typeof RECORD_READ_REASON]
+
+export const COURSE_CLEANUP_FAILURE = {
+  scope: 'scope-unverified',
+  storage: 'storage-outcome-unknown',
+  stop: 'activity-stop-failed',
+  selection: 'selection-clear-failed',
+  file: 'file-cleanup-failed',
+  record: 'record-cleanup-failed',
+  authority: 'authority-cleanup-failed',
+} as const
+
+export type CourseCleanupFailure =
+  (typeof COURSE_CLEANUP_FAILURE)[keyof typeof COURSE_CLEANUP_FAILURE]

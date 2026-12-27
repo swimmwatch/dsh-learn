@@ -1,4 +1,5 @@
-import { link, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { linkSync } from 'node:fs'
+import { link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -9,8 +10,12 @@ import {
   isRemainingDeletionScope,
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
 import * as registryOwner from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import * as stages from '../../packages/learn/src/host/reading/storage/capture-owned-course-stage.ts'
 import * as receipts from '../../packages/learn/src/host/reading/storage/course-cleanup-receipt.ts'
-import { bindCourseDeletionFiles } from '../../packages/learn/src/host/reading/storage/course-deletion-files.ts'
+import {
+  bindCourseDeletionFileRemoval,
+  bindCourseDeletionFiles,
+} from '../../packages/learn/src/host/reading/storage/course-deletion-files.ts'
 import { courseBytesFingerprint } from '../../packages/learn/src/host/reading/storage/owned-leftover-cleanup.ts'
 import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import {
@@ -580,6 +585,7 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
     },
   ]
   const expected = { kind: 'course-deleting', courseId, lastFailure: null }
+  const blocked = { kind: 'course-deleting', courseId, lastFailure: 'scope-unverified' }
   expect(
     controlledInventory([stampSlot, damaged, link, prior(subject)]).previewEvidence(courseId),
   ).toStrictEqual(expected)
@@ -609,15 +615,33 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
       controlledInventory([stampSlot, damaged, prior(subject), remaining]).previewEvidence(
         courseId,
       ),
-    ).toStrictEqual(damagedRefusal)
+    ).toStrictEqual(blocked)
     expect(
       controlledInventory([stampSlot, prior(subject), remaining]).previewEvidence(courseId),
-    ).toStrictEqual(damagedRefusal)
+    ).toStrictEqual(blocked)
   }
   expect(
     controlledInventory([stampSlot, damaged, prior(subject)], () => [
       { ...fixtureFile, checksum: `sha256:${'a'.repeat(64)}` },
     ]).previewEvidence(courseId),
+  ).toStrictEqual(blocked)
+  const secondId = 'c11db773-be7c-49df-a435-626082d28c9a'
+  const second: RowSlot = [
+    'confirmations',
+    secondId,
+    {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...marker,
+        confirmationId: secondId,
+        subject,
+        answers: [{ kind: 'decision', part: 'main', approved: true }],
+      },
+    },
+  ]
+  expect(
+    controlledInventory([stampSlot, damaged, prior(subject), second]).previewEvidence(courseId),
   ).toStrictEqual(damagedRefusal)
   expect(
     controlledInventory([stampSlot, damaged, prior(null)]).previewEvidence(courseId),
@@ -635,6 +659,7 @@ test('reads only a matching synthetic already-acknowledged damaged deletion as p
   for (const other of [
     { ...subject, basis: { ...before.scope, generation: 5 } },
     { ...subject, basis: { ...before.scope, authorityChecksum: file.data.checksum } },
+    { ...subject, basis: { ...before.scope, authorityChecksum: null } },
   ]) {
     expect(
       controlledInventory([stampSlot, damaged, prior(other)]).previewEvidence(courseId),
@@ -722,3 +747,56 @@ test('checks a known interrupted pair and a retained receipt, without producing 
   expect(() => partial.observe(courseId, new Map())).toThrow('Cleanup bytes lack recorded metadata')
   expect(mock).toHaveBeenCalled()
 })
+
+test.for([false, true])(
+  'a new sibling appearing at placement reproof is never removed (receipt: %s)',
+  async (receipted, { onTestFinished }) => {
+    const { root, folder, observe } = await fileFixture(onTestFinished, [[`${fileId}.tmp`, 'abc']])
+    const temporary = join(folder, `${fileId}.tmp`)
+    const sibling = join(folder, `${fileId}.blob`)
+    const metadata = receipted ? fileRows : new Map<string, unknown>()
+    if (receipted) {
+      const receipt = receipts.courseCleanupReceipt(
+        captureDirectory(folder),
+        { courseId, fileId },
+        join(folder, `${fileId}.cleanup`),
+      )
+      const identity = identityAt(temporary)
+      if (!identity) throw new Error('Missing fixture file')
+      if (!receipt.write(file, courseBytesFingerprint(identity)))
+        throw new Error('Missing fixture receipt')
+    }
+    const approved = observe(courseId, metadata)
+    const originalReceipt = receipts.courseCleanupReceipt
+    const originalStage = stages.captureOwnedCourseStage
+    let observations = 0
+    function introduceSibling() {
+      if (++observations === 2) linkSync(temporary, sibling)
+    }
+    using receiptRead = vi.spyOn(receipts, 'courseCleanupReceipt').mockImplementation((...args) => {
+      const receipt = originalReceipt(...args)
+      return {
+        ...receipt,
+        capture: () => {
+          introduceSibling()
+          return receipt.capture()
+        },
+      }
+    })
+    using stageRead = vi.spyOn(stages, 'captureOwnedCourseStage').mockImplementation((...args) => {
+      introduceSibling()
+      return originalStage(...args)
+    })
+    const remove = bindCourseDeletionFileRemoval(captureDirectory(root))
+    let refused = false
+    try {
+      remove(courseId, metadata, approved)
+    } catch {
+      refused = true
+    }
+    await expect(readFile(sibling, 'utf8')).resolves.toBe('abc')
+    await expect(readFile(temporary, 'utf8')).resolves.toBe('abc')
+    expect(refused).toBe(true)
+    expect(receipted ? receiptRead : stageRead).toHaveBeenCalled()
+  },
+)

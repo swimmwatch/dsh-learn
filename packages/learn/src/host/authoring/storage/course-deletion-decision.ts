@@ -248,7 +248,8 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
     const pending = inventory.previewEvidence(courseId)
     if (pending.kind === 'storage-unavailable')
       throw storageUnavailable(pending.reason, 'Хранилище недоступно.')
-    if (pending.kind === 'course-deleting') return candidate
+    if (pending.kind === 'course-deleting')
+      return { ...candidate, lastFailure: pending.lastFailure }
   }
 
   return {
@@ -277,7 +278,7 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
 export function bindCourseDeletionDecision(
   store: Store,
   captureFiles: Parameters<typeof bindCourseDeletionInventory>[1],
-  queue: Pick<CourseDeletionRepository, 'within'>,
+  queue: Pick<CourseDeletionRepository, 'within' | 'signal'>,
   writer: Writer,
 ) {
   const inventory = bindCourseDeletionInventory(store, captureFiles)
@@ -337,6 +338,7 @@ export function bindCourseDeletionDecision(
   }
 
   return {
+    signal: queue.signal,
     within: queue.within.bind(queue),
     read: (courseId) => inventory.previewEvidence(courseId),
     async writeDecision(intent, signal, guard) {

@@ -66,13 +66,49 @@ type DecisionWrite =
   | { kind: 'decided'; confirmationId: string; archiveSessionIds: readonly string[] }
   | { kind: 'declined'; confirmationId: string | null }
 
-type DecisionOutcome = DecisionWrite | { kind: 'no-answer'; learnerText?: string }
+type AcknowledgedDecision = Extract<DecisionWrite, { kind: 'decided' }>
+type UnacknowledgedDecision =
+  Exclude<DecisionWrite, AcknowledgedDecision> | { kind: 'no-answer'; learnerText?: string }
+type DecisionOutcome =
+  UnacknowledgedDecision | (AcknowledgedDecision & { acknowledgement: LiveDeletionAcknowledgement })
+
+type LiveApproval = Readonly<{
+  courseId: string
+  confirmationId: string
+  callingSessionId: string
+  archiveSessionIds: readonly string[]
+  invocation: AbortSignal
+}>
+
+class LiveDeletionAcknowledgement {
+  #approval: LiveApproval | undefined
+  readonly #store: AbortSignal
+
+  constructor(store: AbortSignal, approval: LiveApproval) {
+    this.#store = store
+    this.#approval = Object.freeze({
+      ...approval,
+      archiveSessionIds: Object.freeze([...approval.archiveSessionIds]),
+    })
+  }
+
+  static take(this: void, ack: LiveDeletionAcknowledgement, store: AbortSignal) {
+    if (!(#approval in ack) || ack.#store !== store) return
+    const approval = ack.#approval
+    ack.#approval = undefined
+    return approval
+  }
+}
+
+export type { LiveDeletionAcknowledgement }
+export const takeDeletionAcknowledgement = LiveDeletionAcknowledgement.take
 
 type FinalDecisionGuard = (
   beforeAcknowledgement: ProvenCourse,
 ) => Promise<DecisionRefusal | QuestionUnavailable | undefined>
 
 export interface CourseDeletionRepository extends CourseScope {
+  readonly signal: AbortSignal
   read: Source['read']
   writeDecision(
     intent: DeletionIntent,
@@ -139,7 +175,7 @@ async function answerFor(
   preview: Preview,
   { sessionId, callId }: Caller,
   now: () => string,
-): Promise<Answered | DecisionOutcome> {
+): Promise<Answered | UnacknowledgedDecision> {
   const question = context.prepare(preview)
   if (question.kind !== 'prepared') return question.kind === 'aborted' ? aborted : question
   const binding = { ...question.binding }
@@ -202,7 +238,7 @@ export function decideCourseDeletion(
     const { answer } = response
     const result = await repository.within(
       courseId,
-      async (active): Promise<DecisionOutcome> => {
+      async (active): Promise<DecisionWrite> => {
         const current = await verifiedPreview(source, courseId, sessionId)
         if (active.aborted) return aborted
         if (!stillCalling()) return unavailable
@@ -225,6 +261,16 @@ export function decideCourseDeletion(
       },
       signal,
     )
-    return result ?? aborted
+    if (result?.kind !== 'decided') return result ?? aborted
+    return {
+      ...result,
+      acknowledgement: new LiveDeletionAcknowledgement(repository.signal, {
+        courseId,
+        confirmationId: answer.questionId,
+        callingSessionId: sessionId,
+        archiveSessionIds: answer.archiveSessionIds,
+        invocation: signal,
+      }),
+    }
   }
 }
