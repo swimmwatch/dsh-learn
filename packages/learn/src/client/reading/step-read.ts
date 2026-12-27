@@ -61,6 +61,10 @@ function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
   }
 }
 
+/**
+ * @param state - Material on screen or a foreground attempt to replace it.
+ * @returns The last readable material, if any, for recovery when the target disappears.
+ */
 export function retainedStep(state: StepReadState | null): ReadyStep | undefined {
   return state?.kind === 'ready' ? state : state?.previous
 }
