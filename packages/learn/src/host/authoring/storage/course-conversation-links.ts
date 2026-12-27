@@ -18,6 +18,42 @@ type Courses = ReturnType<typeof bindCourseRecords>
 type AgentRecords = ReturnType<typeof bindCourseAgentRecords>
 type Store = Parameters<typeof bindCourseRecords>[0] & Parameters<typeof bindCourseAgentRecords>[0]
 type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
+type Pending = (id: string) => { lastFailure: string | null } | undefined
+type LinkAdmission = { readPending: Pending; canChangeCourse(courseId: string): boolean }
+const unreadableTitle = 'Курс недоступен'
+
+/**
+ * @param store The open Learn domain for this profile.
+ * @param report Metadata-only storage diagnostics.
+ * @param readPending The deletion status of a linked course.
+ * @returns Classified link evidence, with titles only from readable records.
+ */
+export function bindCourseLinkFacts(
+  store: Store,
+  report: Parameters<typeof bindCourseRecords>[1],
+  readPending: Pending,
+) {
+  const readLinks = () => bindCourseAgentRecords(store, report).conversationLinks.entries()
+  function* linkedCourses(sessionId: string) {
+    const courses = bindCourseRecords(store, report)
+    for (const [, link] of readLinks()) {
+      if (link.kind !== 'readable' || link.data.sessionId !== sessionId) continue
+      const { courseId } = link.data
+      const course = courses.read(courseId)
+      if (course.kind === 'missing' || readPending(courseId)) continue
+      if (course.kind === 'readable' && course.data.state === 'deleting') continue
+      yield { courseId, title: course.kind === 'readable' ? course.data.title : null }
+    }
+  }
+  return {
+    readLinks,
+    hasCourseLink: (id: string) => [...linkedCourses(id)].some(({ title }) => title !== null),
+    otherCourseTitles: (courseId: string, sessionId: string) =>
+      [...linkedCourses(sessionId)]
+        .filter((other) => other.courseId !== courseId)
+        .map(({ title }) => title ?? unreadableTitle),
+  }
+}
 
 function mainTaken(courses: Courses, courseId: string, sessionId: string): boolean {
   for (const [id, row] of courses.entries()) {
@@ -51,12 +87,14 @@ function otherCourseTitles(
  * @param store The open Learn domain for this profile.
  * @param writer The same store's writer, including the classified record and generation guards.
  * @param queue The shared course ordering of this store lifetime.
+ * @param admission Same-opening deletion status and startup write eligibility, when mounted.
  * @returns Link operations inside the existing queue, profile order before course order.
  */
 export function bindCourseConversationLinks(
   store: Store,
   writer: Writer,
   queue: Pick<CourseLinkRepository, 'within'>,
+  admission?: LinkAdmission,
 ): CourseLinkRepository {
   return {
     async within(courseId, work, signal) {
@@ -74,6 +112,8 @@ export function bindCourseConversationLinks(
       }
     },
     inspect(courseId, sessionId) {
+      const pending = admission?.readPending(courseId)
+      if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
       const [courses, { conversationLinks }] = readConfirmed(
         () =>
           [
@@ -87,6 +127,8 @@ export function bindCourseConversationLinks(
       const data = course.data
       if (data.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: data.deletion.lastFailure }
+      if (admission?.canChangeCourse(courseId) === false)
+        throw new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
       const link = conversationLinks.read(conversationLinkKey(courseId, sessionId))
       if (link.kind === 'unreadable') throw dependentRecordError('conversation', sessionId, link)
       return {

@@ -28,6 +28,20 @@ const discard = 'learn_discard'
 const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
 const skillName = 'dsh-learn-course-management'
 const createdAt = '2026-01-02T03:04:05.000Z'
+const declined = {
+  result: 'declined',
+  confirmationId: null,
+  changeNumber: null,
+  approvedParts: [],
+  proposal: null,
+  operation: null,
+  queue: null,
+  practice: null,
+  processingEnvironment: null,
+  gapChoice: null,
+  learnerText: null,
+  failedSessions: [],
+} as const
 
 const view = (title: string): Awaited<ReturnType<Operations['course']>> => ({
   courseId,
@@ -70,7 +84,12 @@ const agent = (id: string, names?: readonly string[]) =>
   }) as Agent
 
 async function exercise(
-  callback: (ctx: Context, unmount: () => Promise<void>, sections: Section[]) => Promise<void>,
+  callback: (
+    ctx: Context,
+    unmount: () => Promise<void>,
+    sections: Section[],
+    withdrawPrompt: () => Promise<void>,
+  ) => Promise<void>,
   live: Agent[] = [],
   overrides: Partial<Operations> = {},
 ) {
@@ -94,7 +113,12 @@ async function exercise(
       }
     },
   } satisfies Pick<Context['systemPrompt'], 'tools' | 'getSectionOrder' | 'section'>
-  ctx.provide('systemPrompt', systemPrompt)
+  const prompt = ctx.plugin({
+    apply: (inner: Context) => {
+      inner.provide('systemPrompt', systemPrompt)
+    },
+  })
+  await prompt
   const agents = {
     list: () => live,
     get: (id) => live.find(({ session }) => session.id === id),
@@ -133,15 +157,21 @@ async function exercise(
       course: () => view('x'.repeat(50_000)),
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),
-      discard: () => ({ result: 'declined', failedSessions: [] }),
+      discard: () => declined,
       hasCourseLink: (id) => id === 'linked',
       ...overrides,
     },
   )
   try {
     await mount
-    await callback(ctx, () => mount.dispose(), sections)
+    await callback(
+      ctx,
+      () => mount.dispose(),
+      sections,
+      () => prompt.dispose(),
+    )
   } finally {
+    await prompt.dispose()
     await infrastructure.dispose()
   }
 }
@@ -442,6 +472,71 @@ test('a committed user skill invocation activates only its owning conversation',
       expect(toolNames(ctx, caller)).toEqual([read, write, discard])
     },
     [caller],
+  )
+})
+
+test.each(['disable', 'prompt withdrawal'] as const)(
+  '%s cancels a dispatched discard before a late answer can apply',
+  async (withdrawal) => {
+    const caller = agent('linked')
+    const entered = Promise.withResolvers<AbortSignal>()
+    const answer = Promise.withResolvers<undefined>()
+    let applied = false
+    await exercise(
+      async (ctx, unmount, _sections, withdrawPrompt) => {
+        const discardCall = call(ctx, caller, discard, { request: { kind: 'course', courseId } })
+        const active = await entered.promise
+        try {
+          await (withdrawal === 'disable' ? unmount() : withdrawPrompt())
+          expect(active.aborted).toBe(true)
+        } finally {
+          answer.resolve(undefined)
+          await discardCall
+        }
+        expect(applied).toBe(false)
+      },
+      [caller],
+      {
+        discard: async (_request, { signal }) => {
+          entered.resolve(signal)
+          await answer.promise
+          signal.throwIfAborted()
+          applied = true
+          return declined
+        },
+      },
+    )
+  },
+)
+
+test('a later ready transition restores only current agents with authoritative link evidence', async () => {
+  const linked = agent('recovering', ['run_code'])
+  const unrelated = agent('unrelated')
+  const live = [linked, unrelated]
+  let ready = false
+  let onReady: (() => void) | undefined
+  await exercise(
+    async (ctx, unmount) => {
+      expect(toolNames(ctx, linked)).toEqual([read])
+      ready = true
+      onReady?.()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(toolNames(ctx, linked)).toEqual([read, write, discard])
+      expect(toolNames(ctx, unrelated)).toEqual([read])
+      await unmount()
+      expect(onReady).toBeUndefined()
+    },
+    live,
+    {
+      hasCourseLink: (id) => ready && id === linked.session.id,
+      onStoreReady(callback: () => void) {
+        onReady = callback
+        return () => {
+          onReady = undefined
+        }
+      },
+    },
   )
 })
 

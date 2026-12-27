@@ -129,8 +129,13 @@ const cancelled = (signal: AbortSignal) => signal.aborted
 
 type Answered = { kind: 'answered'; answer: Omit<DeletionIntent, 'preview'> }
 
-async function verifiedPreview(source: Source, courseId: string, sessionId: string) {
-  const preview = await previewCourseDeletion(source, courseId, sessionId)
+async function verifiedPreview(
+  source: Source,
+  courseId: string,
+  sessionId: string,
+  signal: AbortSignal,
+) {
+  const preview = await previewCourseDeletion(source, courseId, sessionId, signal)
   if (preview.kind !== 'preview') return preview
   // Native metadata may have awaited I/O. Read the authority again before using that showing.
   const current = source.read(courseId)
@@ -233,7 +238,7 @@ export function decideCourseDeletion(
       const current = context.caller()
       return current?.sessionId === sessionId && current.callId === callId
     }
-    const preview = await verifiedPreview(source, courseId, sessionId)
+    const preview = await verifiedPreview(source, courseId, sessionId, signal)
     if (cancelled(signal)) return aborted
     if (preview.kind !== 'preview') return preview
     if (!stillCalling()) return unavailable
@@ -243,7 +248,7 @@ export function decideCourseDeletion(
     const result = await repository.within(
       courseId,
       async (active): Promise<DecisionWrite> => {
-        const current = await verifiedPreview(source, courseId, sessionId)
+        const current = await verifiedPreview(source, courseId, sessionId, active)
         if (active.aborted) return aborted
         if (!stillCalling()) return unavailable
         if (current.kind !== 'preview') return current
@@ -256,6 +261,7 @@ export function decideCourseDeletion(
             { read: () => beforeAcknowledgement, describe },
             courseId,
             sessionId,
+            active,
           )
           if (!stillCalling()) return unavailable
           // The approved subset stays eligible only if the full set of offered choices still matches.

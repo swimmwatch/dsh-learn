@@ -26,6 +26,8 @@ type Caller = registration.CourseToolCaller
 type Agent = Caller['agent']
 type Event = NonNullable<ReturnType<Agent['session']['eventAt']>>
 type Reply = Extract<Event, { type: 'tool/result' }>
+type Call = Extract<Event, { type: 'tool/call' }>
+type RootExecution = Omit<Caller, 'parent'> & { name: string; arguments: unknown }
 type Outcome = Awaited<ReturnType<ReturnType<typeof deciding.decideCourseDeletion>>>
 type Cleanup = ReturnType<typeof cleanupStore.bindCourseDeletionCleanup>
 type Pending = NonNullable<ReturnType<Cleanup['readPending']>>
@@ -73,14 +75,15 @@ function course(id: string) {
   }
 }
 
-function emitReply(ctx: Context, { agent, rootCallId }: Caller) {
-  ctx.emit('session/event', agent.session, {
+function replyFor(rootCallId: Caller['rootCallId'], source: Event['seq'], turn: number): Reply {
+  return {
     type: 'tool/result',
     time: 0,
-    seq: 1 as Reply['seq'],
+    seq: (source + 1) as Reply['seq'],
     surfaceOp: 'append',
+    sourceEventSeqs: [source],
     data: {
-      turn: 1,
+      turn,
       step: 1,
       message: {
         role: 'tool',
@@ -90,7 +93,7 @@ function emitReply(ctx: Context, { agent, rootCallId }: Caller) {
         content: [],
       },
     },
-  })
+  }
 }
 
 async function fixture(
@@ -109,9 +112,20 @@ async function mountFixture() {
     Context: new () => Context
   }
   const ctx = new NativeContext()
+  let publication: Event | undefined
+  let nextSeq = 0
   const agent = {
     ctx,
-    session: { id: 'fixture-caller', header: {} },
+    session: {
+      id: 'fixture-caller',
+      header: {},
+      get currentBatchPublication() {
+        return publication
+      },
+      get seq() {
+        return nextSeq
+      },
+    },
     model: {
       current: () => ({ provider: 'fixture-provider', model: 'fixture-model' }),
     },
@@ -124,7 +138,47 @@ async function mountFixture() {
     agent,
     callId: 'invocation' as Caller['callId'],
     rootCallId: 'program-call' as Caller['rootCallId'],
+    token: Symbol() as Caller['token'],
+    parent: { token: Symbol() as Caller['token'], host: undefined },
     signal,
+  }
+  const publish = (event: Event) => {
+    nextSeq = event.seq + 1
+    publication = event
+    try {
+      ctx.emit('session/event', agent.session, event)
+    } finally {
+      publication = undefined
+    }
+  }
+  const start = async (ptc = true, turn = 1, betweenCallAndDispatch = () => {}) => {
+    const root: RootExecution = {
+      agent,
+      signal,
+      name: ptc ? 'run_code' : 'learn_discard',
+      arguments: {},
+      callId: caller.rootCallId,
+      rootCallId: caller.rootCallId,
+      token: Symbol() as Caller['token'],
+    }
+    const call: Call = {
+      type: 'tool/call',
+      seq: nextSeq as Event['seq'],
+      time: 0,
+      data: { turn, step: 1, callId: root.callId, name: root.name, arguments: '{}' },
+    }
+    publish(call)
+    betweenCallAndDispatch()
+    await ctx.waterfall('tools/pre-execute', root, () => Promise.resolve({ kind: 'allow' }))
+    return {
+      execution: ptc
+        ? { ...caller, parent: { token: root.token, host: undefined } }
+        : { agent, signal, callId: root.callId, rootCallId: root.callId, token: root.token },
+      reply: replyFor(root.callId, call.seq, turn),
+      settle: () => {
+        ctx.emit('tools/result', root, { isError: false, value: null, content: [] })
+      },
+    }
   }
   let live: Agent | undefined = agent
   ctx.provide('agents', { get: () => live } satisfies Pick<Context['agents'], 'get'>)
@@ -162,6 +216,7 @@ async function mountFixture() {
     close: () => Promise.resolve(),
   } satisfies Store
   const pending = new Map<string, Pending>()
+  const cleanupUnknown = new Set<string>()
   const state = {
     ready: true,
     eligible: true,
@@ -171,10 +226,11 @@ async function mountFixture() {
     failCleanup: false,
     deferCleanup: false,
     confirm: false,
-    publishReplyBeforeArchiveReturns: false,
+    duringFinish: undefined as (() => void) | undefined,
   }
   const readPending: Cleanup['readPending'] = (id) => {
-    if (state.throwPending) throw storageUnavailable('read-failed', 'Fixture read failed')
+    if (state.throwPending || (cleanupUnknown.has(id) && !pending.has(id)))
+      throw storageUnavailable('read-failed', 'Fixture read failed')
     return pending.get(id)
   }
   const cleanup = vi.fn<() => Promise<{ kind: 'finished' }>>(() =>
@@ -211,6 +267,7 @@ async function mountFixture() {
       if (state.throwPending) throw new Error('Fixture unavailable pending list')
       return pending.keys()
     },
+    uncertainCourseIds: () => cleanupUnknown.keys(),
     prove: () => undefined,
   })
   const decisions = vi
@@ -252,7 +309,7 @@ async function mountFixture() {
       return {
         recover,
         live: () => {
-          if (state.publishReplyBeforeArchiveReturns) emitReply(ctx, caller)
+          state.duringFinish?.()
           if (state.deferCleanup)
             return Promise.resolve({
               kind: 'pending',
@@ -299,6 +356,10 @@ async function mountFixture() {
     records,
     refusals,
     cleanup,
+    cleanupUnknown,
+    queue,
+    publish,
+    start,
     setLive: (value: Agent | undefined) => {
       live = value
     },
@@ -348,9 +409,9 @@ test('composed display and write adapters preserve readiness, typed failures and
       courseId,
       sessionId: linkedId,
     } as const
-    await expect(ops.link(link, delegated)).rejects.toMatchObject(
-      code('dsh-learn/confirmation-unavailable'),
-    )
+    await expect(
+      ops.link({ kind: 'link-conversation', role: 'additional', courseId }, delegated),
+    ).rejects.toMatchObject(code('dsh-learn/entity-not-found'))
     await expect(ops.discard({ kind: 'course', courseId }, delegated)).rejects.toMatchObject(
       code('dsh-learn/confirmation-unavailable'),
     )
@@ -409,6 +470,13 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(ops.link(link, caller)).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
+    await expect(ops.link({ ...link, courseId: absentId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    await expect(ops.link({ ...link, courseId: otherId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/content-unavailable'),
+    )
     state.eligible = true
     await expect(
       f.reading.replace({ courseId, stepId: otherId, openedAt: at }),
@@ -460,7 +528,7 @@ test('composed display and write adapters preserve readiness, typed failures and
   }))
 
 // Failure changes host/index.ts: archive outcomes and native replies are separate from post-commit cleanup.
-test('the composed discard wiring preserves refusals and consumes an early outer reply only for an acknowledged effect', () =>
+test('the composed discard returns the canonical answer and binds cleanup to a proved PTC append', () =>
   fixture(async (f) => {
     const { operations: ops, caller, state, ctx } = f
     const discard = { kind: 'course', courseId } as const
@@ -468,6 +536,21 @@ test('the composed discard wiring preserves refusals and consumes an early outer
     await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'course-changed' })
     state.outcome = { kind: 'consequences-changed' }
     await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'course-changed' })
+    state.outcome = { kind: 'no-answer', learnerText: 'Не сейчас' }
+    await expect(ops.discard(discard, caller)).resolves.toEqual({
+      result: 'no-answer',
+      confirmationId: null,
+      changeNumber: null,
+      approvedParts: [],
+      proposal: null,
+      operation: null,
+      queue: null,
+      practice: null,
+      processingEnvironment: null,
+      gapChoice: null,
+      learnerText: 'Не сейчас',
+      failedSessions: [],
+    })
     state.outcome = { kind: 'already-applied' }
     await expect(ops.discard(discard, caller)).rejects.toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
     state.outcome = undefined
@@ -483,24 +566,64 @@ test('the composed discard wiring preserves refusals and consumes an early outer
       await stream.return?.()
     }
     state.confirm = true
-    state.publishReplyBeforeArchiveReturns = true
     state.failCleanup = true
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    f.records('conversation_links').set(conversationLinkKey(otherId, linkedId), {
+      v: 1,
+      owner: otherId,
+      data: { courseId: otherId, sessionId: linkedId, linkedAt: at },
+    })
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: linkedId } }]),
+    })
+    ctx.provide('workspaceRegistry', {
+      archivedSessionIds: [],
+      archiveSession: () => Promise.resolve(),
+    })
+    const shown: string[] = []
+    let questionId: string | undefined
     ctx.provide('userQuestions', {
       ask: ({ questions }) => {
-        const first = questions[0]
+        const [first, archives] = questions
         assert(first)
+        questionId = first.id
+        shown.push(...(archives?.options.map(({ label }) => label) ?? []))
         return Promise.resolve({ answers: [{ id: first.id, selected: ['Удалить курс'] }] })
       },
     } satisfies Questions)
-    ctx.emit('session/event', caller.agent.session, {
-      type: 'turn/start',
-      seq: 0 as Event['seq'],
-      time: 0,
-      data: { turn: 1 },
+    const { execution, reply, settle } = await f.start()
+    const decided = await ops.discard(discard, execution)
+    assert(questionId)
+    expect(decided).toMatchObject({
+      result: 'applied',
+      confirmationId: questionId,
+      changeNumber: null,
+      approvedParts: ['main'],
     })
-    await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'applied' })
+    expect(shown).toEqual(['1. «Без названия» — архивировать (общая беседа)'])
+    f.publish(reply) // The root has not emitted its final result.
+    expect(f.cleanup).not.toHaveBeenCalled()
+    settle()
+    ctx.emit('session/event', caller.agent.session, reply) // Not a real append publication.
+    f.publish({ ...reply, data: { ...reply.data, turn: 2 } })
+    f.publish({ ...reply, data: { ...reply.data, step: 2 } })
+    f.publish({ ...reply, sourceEventSeqs: [] })
+    f.publish({ ...reply, sourceEventSeqs: [reply.seq] })
+    f.publish({
+      ...reply,
+      data: {
+        ...reply.data,
+        message: {
+          ...reply.data.message,
+          source: { kind: 'tool' as const, callId: caller.callId },
+        },
+      },
+    })
+    f.publish({ ...reply, surfaceOp: { op: 'replace', startSeq: reply.seq, endSeq: reply.seq } })
+    expect(f.cleanup).not.toHaveBeenCalled()
+    f.publish(reply)
     expect(f.cleanup).toHaveBeenCalledTimes(1)
-    emitReply(ctx, caller)
+    f.publish(reply)
     expect(f.cleanup).toHaveBeenCalledTimes(1)
     state.deferCleanup = true
     await expect(ops.discard({ ...discard, courseId: otherId }, caller)).resolves.toMatchObject({
@@ -512,6 +635,12 @@ test('the composed discard wiring preserves refusals and consumes an early outer
     await expect(ops.discard(unknown, caller)).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(ops.list({ view: 'list' }, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
     await expect(ops.discard(unknown, caller)).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
@@ -519,6 +648,109 @@ test('the composed discard wiring preserves refusals and consumes an early outer
       ops.update({ kind: 'update', courseId: absentId, title: 'Do not replay' }, caller),
     ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
   }))
+
+test('both lists distinguish a lost final authority from durable deletion and addressed siblings', () =>
+  fixture(async (f) => {
+    f.cleanupUnknown.add(courseId)
+    f.pending.set(courseId, pendingCourse(courseId))
+    await expect(f.learn.listCourses({})).resolves.toMatchObject({ total: 0 })
+    await expect(f.operations.list({ view: 'list' }, f.caller)).resolves.toMatchObject({ total: 0 })
+    f.pending.delete(courseId)
+    f.records('courses').delete(courseId)
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.operations.list({ view: 'list' }, f.caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.getProgram({ courseId: absentId })).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    await expect(f.learn.getProgram({ courseId: otherId })).rejects.toMatchObject(
+      code('dsh-learn/content-unavailable'),
+    )
+  }))
+
+function approveFirst({ questions }: Parameters<Questions['ask']>[0]) {
+  const first = questions[0]
+  assert(first)
+  return { answers: [{ id: first.id, selected: ['Удалить курс'] }] }
+}
+
+test('a late native reply cannot release a newer use of the same model call ID', () =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const request = { kind: 'course', courseId } as const
+    const old = await f.start(false)
+    await expect(f.operations.discard(request, old.execution)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    old.settle()
+    f.publish({
+      type: 'turn/end',
+      seq: old.reply.seq,
+      time: 0,
+      data: { turn: 1, reason: { kind: 'interrupted' } },
+    })
+    const next = await f.start(false, 2)
+    f.state.duringFinish = () => {
+      next.settle()
+      f.publish(old.reply)
+      expect(f.cleanup).not.toHaveBeenCalled()
+      f.publish(next.reply)
+      expect(f.cleanup).not.toHaveBeenCalled()
+    }
+    await expect(f.operations.discard(request, next.execution)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    expect(f.cleanup).toHaveBeenCalledOnce()
+  }))
+
+test.each(['metadata', 'question'] as const)(
+  'withdrawal during %s cannot become a native decision',
+  (stage) =>
+    fixture(async (f) => {
+      f.state.confirm = true
+      const enter = Promise.withResolvers<AbortSignal>()
+      const proceed = Promise.withResolvers<undefined>()
+      const ask = vi.fn<Questions['ask']>(async (request) => {
+        enter.resolve(request.signal)
+        await proceed.promise
+        return approveFirst(request)
+      })
+      f.ctx.provide('userQuestions', { ask } satisfies Questions)
+      if (stage === 'metadata') {
+        f.ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+        f.ctx.provide('sessionQuery', {
+          listSessions: async (signal: AbortSignal) => {
+            enter.resolve(signal)
+            await proceed.promise
+            return []
+          },
+        })
+      }
+      const storeDrained = f.queue.signal
+      const result = f.operations.discard({ kind: 'course', courseId }, f.caller)
+      const active = await enter.promise
+      try {
+        await f.queue.dispose()
+        expect(storeDrained.aborted).toBe(true)
+        expect(active.aborted).toBe(true)
+      } finally {
+        proceed.resolve(undefined)
+        await expect(result).rejects.toMatchObject(code('ABORTED'))
+      }
+      expect(ask).toHaveBeenCalledTimes(stage === 'question' ? 1 : 0)
+      expect(f.cleanup).not.toHaveBeenCalled()
+    }),
+)
 
 // Failure changes host/index.ts or the Reading step-6 binding, not any storage or runtime primitive.
 test('pending courses are hidden from link restoration and both unrelated startup recovery effects', () =>

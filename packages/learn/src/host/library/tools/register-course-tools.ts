@@ -9,7 +9,11 @@ import {
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 
-import { CourseOperationFailure } from '../../authoring/index.ts'
+import {
+  type CourseDiscardAnswer,
+  CourseOperationFailure,
+  type CourseToolInvocation,
+} from '../../authoring/index.ts'
 import type { readAgentCourse } from '../../reading/index.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
@@ -19,9 +23,7 @@ import { CourseToolError } from './course-tool-error.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
-export type CourseToolCaller = Pick<ToolRunContext, 'callId' | 'rootCallId' | 'signal'> & {
-  agent: Agent
-}
+export type CourseToolCaller = CourseToolInvocation
 type Answer = { answer: object; text: string; nextCursor: string | null }
 type JsonValue = ToolExecutionSuccess['value']
 type Operation<Request, Result> = (
@@ -48,8 +50,9 @@ export interface CourseOperations {
       otherCourseTitles: readonly string[]
     }
   >
-  discard: Operation<CourseRequest<'discard'>, Parameters<CourseToolAnswers['discard']>[1]>
+  discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
+  onStoreReady?: (restore: () => void) => () => void
 }
 
 const READ = 'learn_course_read'
@@ -89,8 +92,10 @@ function tool<T>(
       const { answer, text, nextCursor } = await boundary.execute(input, (request) => {
         if (!exec.agent)
           throw new ToolContextUnavailableError(`${name} requires a DSH conversation`)
-        const { agent, signal, callId, rootCallId } = exec
-        return run(request, { agent, signal, callId, rootCallId })
+        const signal = AbortSignal.any([mount, exec.signal])
+        signal.throwIfAborted()
+        const { agent, callId, rootCallId, token, parent } = exec
+        return run(request, { agent, callId, rootCallId, token, signal, ...(parent && { parent }) })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
@@ -169,12 +174,12 @@ export async function registerCourseTools(
       switch (request.view) {
         case 'list': {
           const page = await operations.list(request, caller)
-          signal.throwIfAborted()
+          caller.signal.throwIfAborted()
           return answers.list(id, page)
         }
         case 'course': {
           const course = await operations.course(request, caller)
-          signal.throwIfAborted()
+          caller.signal.throwIfAborted()
           return answers.course(id, course)
         }
         case 'more':
@@ -186,7 +191,8 @@ export async function registerCourseTools(
 
   const additional = new AgentToolRegistry()
   const activate = (agent: Agent) => {
-    if (!signal.aborted) additional.set(agent, courseAware)
+    if (signal.aborted || additional.get(WRITE, agent)) return
+    additional.set(agent, courseAware)
   }
   additional.register(
     tool(
@@ -228,19 +234,36 @@ export async function registerCourseTools(
   })
   const hasSavedLink = async (agent: Agent, caller: AbortSignal) => {
     try {
-      return await operations.hasCourseLink(agent.session.id, caller)
+      const active = AbortSignal.any([signal, caller])
+      active.throwIfAborted()
+      const linked = await operations.hasCourseLink(agent.session.id, active)
+      return linked && !active.aborted
     } catch {
       // Link lookup is optional evidence; its failure must not stop the chat.
       return false
     }
   }
-  const restore = async (agent: Agent, caller = signal) => {
+  const restore = async (agent: Agent, caller = signal, current = () => true) => {
     // PTC headers contain run_code rather than these names; only a saved link can restore there.
-    if (wasCourseAware(agent) || (await hasSavedLink(agent, caller))) activate(agent)
+    const aware = wasCourseAware(agent) || (await hasSavedLink(agent, caller))
+    if (aware && current()) activate(agent)
   }
   ctx.on('agent/created', async ({ agent, signal: caller }) => {
     await restore(agent, caller)
     return undefined
   })
-  await Promise.all(ctx.agents.list().map((agent) => restore(agent)))
+  const restoreCurrent = () =>
+    Promise.all(
+      ctx.agents
+        .list()
+        .map((agent) => restore(agent, signal, () => ctx.agents.get(agent.session.id) === agent)),
+    )
+  const subscribe = operations.onStoreReady
+  if (subscribe)
+    ctx.effect(() =>
+      subscribe(() => {
+        void restoreCurrent()
+      }),
+    )
+  await restoreCurrent()
 }

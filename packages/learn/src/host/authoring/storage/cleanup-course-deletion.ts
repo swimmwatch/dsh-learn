@@ -242,6 +242,7 @@ export function bindCourseDeletionCleanup(
 ): DeletionCleanupRepository & {
   read: Inventory['previewEvidence']
   readPending: PendingReader['readPending']
+  uncertainCourseIds(): Iterable<string>
 } {
   const inventory = bindCourseDeletionInventory(store, captureFiles)
   const pending = bindPendingCourseDeletion(store, inventory)
@@ -263,6 +264,9 @@ export function bindCourseDeletionCleanup(
     signal: queue.signal,
     within: queue.within.bind(queue),
     pendingCourseIds: () => pending.pendingCourseIds(),
+    *uncertainCourseIds() {
+      for (const [id] of fallback) if (needsReopen(id)) yield id
+    },
     readPending,
     read(courseId: string) {
       const course = inventory.previewEvidence(courseId)

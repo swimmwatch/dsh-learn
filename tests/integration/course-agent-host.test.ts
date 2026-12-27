@@ -23,8 +23,6 @@ import { type Context, withNativeStore } from './fixtures/native-store.ts'
 type Agent = NonNullable<Parameters<Context['tools']['execute']>[0]['agent']>
 type Call = Parameters<Context['tools']['execute']>[0]['calls'][number]
 type Plugin<T> = { default: new (ctx: Context) => T }
-type SessionEvent = NonNullable<ReturnType<Agent['session']['eventAt']>>
-type ToolReply = Extract<SessionEvent, { type: 'tool/result' }>
 type Questions = NonNullable<
   Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
 >
@@ -50,30 +48,10 @@ async function call(
   return results[0].result
 }
 
-function reply(ctx: Context, agent: Agent, id: string) {
-  const callId = id as Call['id']
-  ctx.emit('session/event', agent.session, {
-    type: 'tool/result',
-    time: 0,
-    seq: 1 as ToolReply['seq'],
-    surfaceOp: 'append',
-    data: {
-      turn: 1,
-      step: 1,
-      message: {
-        role: 'tool',
-        id: 'tool-message' as ToolReply['data']['message']['id'],
-        toolCallId: callId,
-        source: { kind: 'tool', callId },
-        content: [],
-      },
-    },
-  })
-}
-
 async function deletion(
   ctx: Context,
   agent: Agent,
+  sibling: Agent,
   learn: DshLearnService,
   stream: AsyncIterator<ChangeEvent>,
 ) {
@@ -103,10 +81,19 @@ async function deletion(
   let approve = false
   const prompt = Promise.withResolvers<undefined>()
   const respond = Promise.withResolvers<undefined>()
-  const ask = vi.fn<Questions['ask']>(async ({ questions }) => {
+  const secondPrompt = Promise.withResolvers<undefined>()
+  const secondAnswer = Promise.withResolvers<undefined>()
+  let questionId: string | undefined
+  const ask = vi.fn<Questions['ask']>(async ({ agent: callingAgent, questions }) => {
     const [main, archives] = questions
     assert(main)
+    if (callingAgent === agent) questionId = main.id
     if (!approve) return { answers: [{ id: main.id, selected: ['Оставить курс'] }] }
+    if (callingAgent === sibling) {
+      secondPrompt.resolve(undefined)
+      await secondAnswer.promise
+      return { answers: [{ id: main.id, selected: ['Удалить курс'] }] }
+    }
     const option = archives?.options[0]
     assert(archives && option)
     prompt.resolve(undefined)
@@ -120,9 +107,18 @@ async function deletion(
   })
   ctx.provide('userQuestions', { ask } satisfies Questions)
   const request = { kind: 'course', courseId }
-  expect(await call(ctx, agent, 'learn_discard', request, 'decline')).toMatchObject({
+  const declined = await call(ctx, agent, 'learn_discard', request, 'decline')
+  assert(questionId)
+  expect(declined).toMatchObject({
     isError: false,
-    value: { answer: { result: 'declined' } },
+    value: {
+      answer: {
+        result: 'declined',
+        confirmationId: questionId,
+        changeNumber: null,
+        approvedParts: [],
+      },
+    },
   })
   expect(archiveSession).not.toHaveBeenCalled()
   const opening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
@@ -132,24 +128,37 @@ async function deletion(
     await opening.return?.()
   }
   approve = true
+  expect(await call(ctx, sibling, 'learn_course_read', { view: 'list' })).toMatchObject({
+    isError: false,
+  })
   const signal = new AbortController()
   const callId = 'approve-once'
   const confirming = call(ctx, agent, 'learn_discard', request, callId, signal.signal)
-  try {
+  const competing = (async () => {
     await Promise.race([prompt.promise, confirming])
-    expect(await call(ctx, agent, 'learn_discard', request, 'overlapping')).toMatchObject({
-      isError: false,
-      value: { answer: { result: 'no-answer' } },
-    })
+    return call(ctx, sibling, 'learn_discard', request, 'overlapping')
+  })()
+  let confirmed: Awaited<typeof confirming>
+  try {
+    await Promise.race([secondPrompt.promise, competing])
+    respond.resolve(undefined)
+    confirmed = await confirming
   } finally {
     respond.resolve(undefined)
+    secondAnswer.resolve(undefined)
   }
-  const confirmed = await confirming
+  expect(await competing).toMatchObject({
+    isError: true,
+    error: { info: { code: 'dsh-learn/course-deleting' } },
+  })
   expect(confirmed).toMatchObject({
     isError: false,
     value: {
       answer: {
         result: 'applied',
+        confirmationId: questionId,
+        changeNumber: null,
+        approvedParts: ['main'],
         failedSessions: [{ sessionId: archiveId, reason: 'conversation-active' }],
       },
     },
@@ -169,13 +178,12 @@ async function deletion(
     isError: true,
     error: { info: { code: 'dsh-learn/course-deleting' } },
   })
-  expect(ask).toHaveBeenCalledTimes(2)
+  expect(ask).toHaveBeenCalledTimes(3)
   signal.abort()
-  return callId
 }
 
 // A wiring or topic failure changes packages/learn/src/host/index.ts.
-test('the mounted tools share one store, publish acknowledgements and release cleanup only after reply', async () => {
+test('the mounted tools share one store, publish acknowledgements and do not clean after unlogged invocations', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
   const dir = join(home, 'profiles', 'test-profile')
   const cleanup = vi
@@ -215,9 +223,14 @@ test('the mounted tools share one store, publish acknowledgements and release cl
         },
         session: { id: 'course-agent', header: {}, requestHeader: () => undefined },
       } as Agent
+      const sibling = {
+        ...agent,
+        session: { ...agent.session, id: 'course-agent-sibling' as Agent['session']['id'] },
+      }
+      const live = [agent, sibling]
       const agents = {
-        list: () => [agent],
-        get: (id) => (id === agent.session.id ? agent : undefined),
+        list: () => live,
+        get: (id) => live.find(({ session }) => session.id === id),
       } satisfies Pick<Context['agents'], 'get' | 'list'>
       const systemPrompt = {
         tools: () => () => undefined,
@@ -278,13 +291,8 @@ test('the mounted tools share one store, publish acknowledgements and release cl
           await expect(learn.listCourses({ search: 'Saved without' })).resolves.toMatchObject({
             total: 1,
           })
-          const callId = await deletion(ctx, agent, learn, stream)
+          await deletion(ctx, agent, sibling, learn, stream)
           expect(cleanup).not.toHaveBeenCalled()
-          reply(ctx, agent, 'different-call')
-          expect(cleanup).not.toHaveBeenCalled()
-          reply(ctx, agent, callId)
-          reply(ctx, agent, callId)
-          expect(cleanup).toHaveBeenCalledExactlyOnceWith()
         } finally {
           await nextOpening.return?.()
           await stream.return?.()

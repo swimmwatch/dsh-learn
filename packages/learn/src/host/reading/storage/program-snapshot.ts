@@ -91,12 +91,14 @@ function capture(
  * @param store The ready native domain for this profile opening.
  * @param report Metadata-only diagnostics for unreadable authority.
  * @param readers The plan and composition record readers owned by their features.
+ * @param readPending The exact course's same-opening deletion status, if mounted.
  * @returns A read that captures one course and its published metadata synchronously.
  */
 export function bindProgramSnapshot(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
+  readPending: (id: string) => { lastFailure: string | null } | undefined = () => undefined,
 ) {
   const confirmed: PublishedCourseStore = {
     table: (name) => ({
@@ -107,6 +109,9 @@ export function bindProgramSnapshot(
   return async (courseId: string): Promise<ProgramRead> => {
     let outcome: ProgramRead
     try {
+      const pending = readPending(courseId)
+      if (pending)
+        return { kind: 'course-deleting', courseId, cleanupFailed: pending.lastFailure !== null }
       outcome = capture(confirmed, courseId, report, readers)
     } catch (error) {
       if (

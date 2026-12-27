@@ -272,14 +272,17 @@ function bindSnapshot<T>(
  * @param store The ready native domain for this profile opening, if available.
  * @param report The metadata-only storage diagnostic sink.
  * @param readers The owning features' reads for the course authority's pointers.
+ * @param readPending The same-opening pending-deletion snapshot (throws if unknown).
  * @returns A reader capturing all requested metadata synchronously from one profile opening.
  */
 export function bindCourseListSnapshot(
   store: PublishedCourseStore | undefined,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
+  readPending: () => ReadonlySet<string> = () => new Set(),
 ) {
   return bindSnapshot(store, (ready): Extract<CourseListRead, { kind: 'snapshot' }> => {
+    const pending = readPending()
     const readModules = (course: ActiveCourse): PlanRead => {
       const authority = readPublishedModules(ready, course, readers)
       if ('problem' in authority) return authority
@@ -294,10 +297,12 @@ export function bindCourseListSnapshot(
     })
     return {
       kind: 'snapshot',
-      courses: courses.map((course) =>
-        course.state === 'active' ? course : { courseId: course.courseId, state: course.state },
-      ),
-      unreadable,
+      courses: courses
+        .filter(({ courseId }) => !pending.has(courseId))
+        .map((course) =>
+          course.state === 'active' ? course : { courseId: course.courseId, state: course.state },
+        ),
+      unreadable: unreadable.filter(({ courseId }) => !pending.has(courseId)),
     }
   })
 }
@@ -314,6 +319,7 @@ export function bindAgentCourseListSnapshot(
   readers: AgentReaders,
 ) {
   return bindSnapshot(store, (ready): AgentSnapshot => {
+    const pendingDeletionCourseIds = readers.pendingDeletionCourseIds()
     const reportAgent: RecordDiagnosticSink = ({ table, key, problem }) => {
       report({ table, key: safeProfileKey(table, key), problem })
     }
@@ -339,7 +345,7 @@ export function bindAgentCourseListSnapshot(
     return {
       ...captured,
       kind: 'snapshot',
-      pendingDeletionCourseIds: new Set(readers.pendingDeletionCourseIds()),
+      pendingDeletionCourseIds,
     }
   })
 }

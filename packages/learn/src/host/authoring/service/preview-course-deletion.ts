@@ -55,6 +55,7 @@ interface DeletionPreviewSource {
   describe(
     courseId: string,
     linkedSessionIds: readonly string[],
+    signal?: AbortSignal,
   ): DeletionContext | Promise<DeletionContext>
 }
 
@@ -123,18 +124,21 @@ function workDisclosure(facts: DeletionContext) {
  * @param source The read-only proof and same-profile context ports.
  * @param courseId The addressed course.
  * @param callingSessionId The current conversation from trusted call context.
+ * @param signal The current invocation or deciding scope's lifetime.
  * @returns A question preview with its evidence, or a refusal before any disclosure.
  */
 export async function previewCourseDeletion(
   source: DeletionPreviewSource,
   courseId: string,
   callingSessionId: string,
+  signal?: AbortSignal,
 ) {
   const course = source.read(courseId)
   if (course.kind !== 'readable' && course.kind !== 'damaged') return course
   const facts = await source.describe(
     courseId,
     course.links.map(({ sessionId }) => sessionId),
+    signal,
   )
   const { conversations, unoffered } = conversationsFor(course.links, facts, callingSessionId)
   const basis =
@@ -155,7 +159,7 @@ export async function previewCourseDeletion(
     ...workDisclosure(facts),
     ...(unoffered.length
       ? [
-          `Без изменений: ${unoffered.map(({ title }) => `«${title ?? 'Без названия'}»`).join(', ')}.`,
+          `Без изменений: ${unoffered.map(({ title, otherCourseTitles }) => `«${title ?? 'Без названия'}»${otherCourseTitles.length ? ' (общая беседа)' : ''}`).join(', ')}.`,
         ]
       : []),
   ].join('\n')

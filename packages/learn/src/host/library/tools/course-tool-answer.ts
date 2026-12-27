@@ -28,7 +28,7 @@ const DISCARD_OUTCOME = {
   declined: outcome(WRITE_TOOL.discard, 'respect the decision', 'declined'),
   'no-answer': outcome(
     WRITE_TOOL.discard,
-    'report that deletion was not confirmed',
+    'report that deletion was not confirmed and respond to any learner text',
     'not confirmed',
   ),
   'course-changed': outcome(
@@ -168,7 +168,11 @@ export class CourseToolAnswers {
       return this.#result(answer, json, lead, null)
     }
     const summary = { truncated: true, failedSessionCount: answer.failedSessions.length }
-    if (answer.result !== 'applied') return this.#result(summary, jsonLine(summary), lead, null)
+    if (answer.result !== 'applied') {
+      const partial = { result: answer.result, ...summary }
+      const next = this.#snapshots.save(conversation, splitAnswer(answer), false)
+      return this.#result(partial, jsonLine(partial), lead, next)
+    }
 
     // Nothing left to reread can reconstruct these failures. Retain the report, not a write.
     const failedSessions = answer.failedSessions.map(({ sessionId, title, reason }) => ({

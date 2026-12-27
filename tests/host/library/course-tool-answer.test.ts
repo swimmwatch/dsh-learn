@@ -165,17 +165,32 @@ test('gives a read-only follow-up when an acknowledged write result would not fi
 
 test('describes unapplied deletion outcomes without substituting consent', () => {
   const replies = new CourseToolAnswers()
+  const learnerText = 'x'.repeat(50_000)
   const unanswered = replies.discard(conversation, {
     result: 'no-answer',
     failedSessions: [],
-    learnerText: 'x'.repeat(50_000),
+    learnerText,
   })
   const changed = replies.discard(conversation, { result: 'course-changed', failedSessions: [] })
 
-  expect(unanswered.answer).toEqual({ truncated: true, failedSessionCount: 0 })
-  expect(unanswered.nextCursor).toBeNull()
+  expect(unanswered.answer).toEqual({ result: 'no-answer', truncated: true, failedSessionCount: 0 })
+  expect(unanswered.nextCursor).not.toBeNull()
   expect(unanswered.text).toContain('Next: report that deletion was not confirmed')
   expect(changed.text).toContain('Next: read the course before seeking fresh consent')
+  const parts: string[] = []
+  let cursor = unanswered.nextCursor
+  while (cursor && parts.length < 20) {
+    const page = replies.more(conversation, cursor)
+    parts.push(fragment(page.answer))
+    cursor = page.nextCursor
+  }
+  expect(cursor).toBeNull()
+  expect(JSON.parse(parts.join('')) as unknown).toEqual({
+    result: 'no-answer',
+    learnerText,
+    failedSessions: [],
+  })
+  replies.dispose()
 })
 
 test('reports all selected archive failures after deletion through bounded same-chat reads', () => {
