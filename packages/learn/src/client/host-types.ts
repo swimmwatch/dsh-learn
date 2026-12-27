@@ -3,8 +3,18 @@
  * contracts of DSH 0.3.0-rc.4 (`dsh-client-locale`) and dsh-better-sidebar 0.36.0
  * (`TabDescriptor`); only the members this plugin uses are declared.
  */
-import type { CourseListPage, ListCoursesRequest, WatchChangesRequest } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  GetProgramRequest,
+  ListCoursesRequest,
+  ProgramView,
+  WatchChangesRequest,
+} from 'dsh-learn/types'
 import type { ReactNode } from 'react'
+
+// The Gateway uses this for both remote carrier loss and genuine Host faults.
+export const GATEWAY_INTERNAL = 'gateway/internal'
+export type PossibleCarrierFailure = { readonly kind: 'carrier-possible' }
 
 export type Translate = (key: string) => string
 
@@ -36,6 +46,14 @@ interface PanelContext {
 export type ListReply =
   | { readonly ok: true; readonly value: CourseListPage }
   | { readonly ok: false; readonly error: { readonly code: string } }
+
+export type ProgramReply =
+  | { readonly ok: true; readonly value: ProgramView }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly details?: unknown } }
+
+export interface ProgramRemote {
+  getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
+}
 
 export interface LibraryRemote {
   listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
@@ -70,7 +88,7 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote
+  get(key: 'remote.dsh-learn'): LibraryRemote & ProgramRemote
 }
 
 export interface ClientContext extends PanelContext {

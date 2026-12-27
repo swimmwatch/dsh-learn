@@ -62,6 +62,19 @@ export const courseItemStyles = `
   line-height: 1.4;
   font-weight: 600;
 }
+.dsh-learn-course-title .dsh-learn-course-title-button {
+  display: inline-block;
+  min-block-size: 24px;
+  block-size: auto;
+  max-inline-size: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .dsh-learn-course-card .dsh-learn-course-title,
 .dsh-learn-course-list-heading {
   font-size: 18px;

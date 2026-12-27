@@ -103,7 +103,7 @@ export function LibraryViewHeader({ t, view, total, search, onSearch }: ViewHead
   )
   return (
     <header className="dsh-learn-view-header">
-      <h2>{t(label)}</h2>
+      <h2 tabIndex={-1}>{t(label)}</h2>
       {searchable && (
         <>
           {total !== undefined && resultCount(total)}

@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
 import type { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
+import type { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
@@ -29,12 +30,14 @@ async function withAdapter(
   listCourses: ListCourses,
   watch: WatchChanges,
   use: (rpc: DshLearnService) => void | Promise<void>,
+  getProgram: Ports['program']['getProgram'] = vi.fn(),
 ) {
   const host = new Context()
   const mount = host.plugin(DshLearnService, {
     useStore: () => Promise.resolve(undefined),
     readSidebarAvailability: () => Promise.resolve({ kind: 'unknown' }),
     library: { listCourses },
+    program: { getProgram },
     changes: { watch },
   })
   try {
@@ -151,6 +154,132 @@ test('the list adapter returns the canonical page without a second envelope', as
     await expect(rpc.listCourses(request, signal)).resolves.toStrictEqual(page)
   })
   expect(listCourses).toHaveBeenCalledExactlyOnceWith(request, signal)
+})
+
+const programCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+type GetProgram = Ports['program']['getProgram']
+type ProgramOutcome = Awaited<ReturnType<GetProgram>>
+
+// Failure changes host/rpc.ts: translate typed program outcomes without a second transport.
+test.each([
+  [
+    { kind: 'invalid-input', issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    'dsh-learn/invalid-input',
+    { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+  ],
+  [
+    { kind: 'course-not-found', courseId: programCourseId },
+    'dsh-learn/course-not-found',
+    { courseId: programCourseId },
+  ],
+  [
+    { kind: 'course-deleting', courseId: programCourseId, cleanupFailed: false },
+    'dsh-learn/course-deleting',
+    { courseId: programCourseId, lastFailure: null },
+  ],
+  [
+    { kind: 'course-deleting', courseId: programCourseId, cleanupFailed: true },
+    'dsh-learn/course-deleting',
+    { courseId: programCourseId, lastFailure: 'При очистке курса произошёл сбой.' },
+  ],
+  [
+    { kind: 'content-unavailable', courseId: programCourseId, reason: 'record-damaged' },
+    'dsh-learn/content-unavailable',
+    { entity: 'course', id: programCourseId, reason: 'record-damaged' },
+  ],
+  [
+    { kind: 'content-unavailable', courseId: programCourseId, reason: 'record-newer' },
+    'dsh-learn/content-unavailable',
+    { entity: 'course', id: programCourseId, reason: 'record-newer' },
+  ],
+  [
+    { kind: 'storage-unavailable', reason: 'route-missing' },
+    'dsh-learn/storage-unavailable',
+    { reason: 'route-missing' },
+  ],
+  [
+    { kind: 'storage-unavailable', reason: 'not-open' },
+    'dsh-learn/storage-unavailable',
+    { reason: 'not-open' },
+  ],
+  [
+    { kind: 'storage-unavailable', reason: 'read-failed' },
+    'dsh-learn/storage-unavailable',
+    { reason: 'read-failed' },
+  ],
+] satisfies [ProgramOutcome, string, object][])(
+  'maps the program outcome %j to %s',
+  async (outcome, code, details) => {
+    const getProgram = vi.fn<GetProgram>().mockResolvedValue(outcome)
+    const request = { courseId: programCourseId }
+    const { signal } = new AbortController()
+    await withAdapter(
+      vi.fn(),
+      vi.fn(),
+      async (rpc) => {
+        await expect(rpc.getProgram(request, signal)).rejects.toMatchObject({ code, details })
+      },
+      getProgram,
+    )
+    expect(getProgram).toHaveBeenCalledExactlyOnceWith(request, signal)
+  },
+)
+
+// Failure changes host/index.ts or host/rpc.ts: reuse readiness and return the view only when ready.
+test('program readiness preserves refusal, cancellation and the ready view', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const rpc = host.get('dshLearn') as DshLearnService
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    const request = { courseId: programCourseId }
+    const readProgramSnapshot = vi.fn<ReturnType<typeof bindProgramSnapshot>>().mockResolvedValue({
+      kind: 'snapshot',
+      course: {
+        ...request,
+        title: 'Geometry',
+        changeNumber: 8,
+        awaitingDiagnostic: false,
+        passThreshold: 1,
+        modules: [
+          {
+            moduleId: 'module-z',
+            title: 'Shapes',
+            weightPercent: 100,
+            maxPoints: 1,
+            lessons: null,
+          },
+        ],
+      },
+    })
+    host.provide(STORE_OPEN, { readProgramSnapshot })
+    readiness.report('route-missing')
+    await expect(rpc.getProgram(request)).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+      details: { reason: 'route-missing' },
+    })
+    expect(readProgramSnapshot).not.toHaveBeenCalled()
+
+    readiness.gateActive = () => true
+    readiness.report('opening')
+    const abort = new AbortController()
+    const abandoned = rpc.getProgram(request, abort.signal)
+    const reason = new Error('test cancellation')
+    abort.abort(reason)
+    readiness.opened()
+    await expect(abandoned).rejects.toBe(reason)
+    expect(readProgramSnapshot).not.toHaveBeenCalled()
+    await expect(rpc.getProgram(request)).resolves.toMatchObject({
+      courseId: programCourseId,
+      title: 'Geometry',
+      changeNumber: 8,
+      modules: [{ number: '1', readiness: 'not-prepared', lessons: [] }],
+    })
+    expect(readProgramSnapshot).toHaveBeenCalledExactlyOnceWith(programCourseId)
+  } finally {
+    await mount.dispose()
+  }
 })
 
 // Failure changes host/index.ts: consume the same readiness result and recheck cancellation before reading.

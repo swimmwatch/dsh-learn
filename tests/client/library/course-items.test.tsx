@@ -1,8 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type { Translate } from '../../../packages/learn/src/client/host-types.ts'
-import { CourseItems } from '../../../packages/learn/src/client/library/course-items.tsx'
+import { CourseItems as LibraryCourseItems } from '../../../packages/learn/src/client/library/course-items.tsx'
 import { courseItemsDictionaries } from '../../../packages/learn/src/client/library/course-items-copy.ts'
 import type { CourseListPage } from '../../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from '../axe.ts'
@@ -20,6 +21,12 @@ const t = (language: 'en' | 'ru'): Translate => {
 }
 
 type Item = CourseListPage['items'][number]
+
+const openCourse = vi.fn<(item: Item) => void>()
+
+function CourseItems(props: Omit<ComponentProps<typeof LibraryCourseItems>, 'onOpen'>) {
+  return <LibraryCourseItems {...props} onOpen={openCourse} />
+}
 
 const course: Item = {
   courseId: 'syntax',
@@ -63,7 +70,7 @@ test('formal passing follows the supplied result independently of materials and 
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()
-  expect(row().queryByRole('button')).toBeNull()
+  expect(row().getAllByRole('button')).toEqual([row().getByRole('button', { name: 'Синтаксис' })])
 
   rerender(<CourseItems items={[course]} unreadable={[]} t={t('ru')} />)
   expect(row().getByText('Материалы: 100%')).toBeDefined()
@@ -73,7 +80,7 @@ test('formal passing follows the supplied result independently of materials and 
 })
 
 // course-items.tsx and course-items-copy.ts own the read-only diagnostic guidance.
-test('a course waiting for diagnosis names the exact chat instruction without controls', () => {
+test('a course waiting for diagnosis names the chat instruction without a diagnostic control', () => {
   const waiting: Item = {
     ...course,
     title: 'Вычисления $&',
@@ -90,7 +97,9 @@ test('a course waiting for diagnosis names the exact chat instruction without co
       'Чтобы открыть уроки, ответьте на короткие вопросы в чате DSH. „Не знаю“ — тоже ответ. Напишите агенту: „Продолжи диагностику курса Вычисления $&“',
     ),
   ).toBeDefined()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Вычисления $&' }),
+  ])
   expect(screen.queryByRole('link')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
 
@@ -192,7 +201,10 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   ).toEqual(['/dsh-learn/files/syntax-recent/cover', undefined])
   expect(rows().queryByText('1.2 Скобки')).toBeNull()
   expect(cards().queryByText(/2026-0[23]-01/)).toBeNull()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(cards().getAllByRole('button')).toHaveLength(2)
+  expect(rows().getAllByRole('button')).toHaveLength(3)
+  fireEvent.click(cards().getByRole('button', { name: 'Порядок вычислений' }))
+  expect(openCourse).toHaveBeenLastCalledWith(recent)
   expect(screen.queryByRole('link')).toBeNull()
   expect(await accessibilityViolations(container)).toEqual([])
 
