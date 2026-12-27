@@ -175,6 +175,7 @@ test('maps source validation and missing published proof from the feature', asyn
       })
       await expect(rpc.getSource({ ...sourceRequest, stepId: 'invalid' })).rejects.toMatchObject({
         code: 'dsh-learn/invalid-input',
+        message: 'Проверьте параметры чтения.',
         details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
       })
       await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
@@ -260,50 +261,52 @@ test('rejects invalid course UUIDs before either repository read', async () => {
 
 // Failure changes rpc.ts; the typed repository is not a Gateway or decoder test.
 test.each([
-  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }],
-  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }],
-  [
-    { kind: 'course-deleting', cleanupFailed: true },
-    'dsh-learn/course-deleting',
-    { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
-  ],
+  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
+  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }, 'Course not found.'],
   [
     { kind: 'unreadable', problem: 'damaged' },
     'dsh-learn/content-unavailable',
     { entity: 'course', id: courseId, reason: 'record-damaged' },
+    'Course content is unavailable.',
   ],
   [
     { kind: 'unreadable', problem: 'newer-version' },
     'dsh-learn/content-unavailable',
     { entity: 'course', id: courseId, reason: 'record-newer' },
+    'Course content is unavailable.',
   ],
   [
     { kind: 'storage-unavailable', reason: 'read-failed' },
     'dsh-learn/storage-unavailable',
     { reason: 'read-failed' },
+    'Course storage is unavailable.',
   ],
-] as const)('maps the addressed outcome %j to exact details', async (outcome, code, details) => {
-  const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
-  const list = vi.fn<ReadCourseListSnapshot>()
-  const library = createLibraryService(list, read)
-  const { signal } = new AbortController()
-  await withAdapter(
-    library.listCourses.bind(library),
-    vi.fn(),
-    async (rpc) => {
-      try {
-        await rpc.getCourse({ courseId }, signal)
-        throw new Error('Expected the addressed read to fail')
-      } catch (error) {
-        expect(error).toHaveProperty('code', code)
-        expect(error).toHaveProperty('details', details)
-      }
-    },
-    library.getCourse.bind(library),
-  )
-  expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
-  expect(list).not.toHaveBeenCalled()
-})
+] as const)(
+  'maps the addressed outcome %j to exact details',
+  async (outcome, code, details, message) => {
+    const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
+    const list = vi.fn<ReadCourseListSnapshot>()
+    const library = createLibraryService(list, read)
+    const { signal } = new AbortController()
+    await withAdapter(
+      library.listCourses.bind(library),
+      vi.fn(),
+      async (rpc) => {
+        try {
+          await rpc.getCourse({ courseId }, signal)
+          throw new Error('Expected the addressed read to fail')
+        } catch (error) {
+          expect(error).toHaveProperty('code', code)
+          expect(error).toHaveProperty('details', details)
+          expect(error).toHaveProperty('message', message)
+        }
+      },
+      library.getCourse.bind(library),
+    )
+    expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
+    expect(list).not.toHaveBeenCalled()
+  },
+)
 
 // Failure changes course-list.ts or rpc.ts: stored cleanup diagnostics must not reach the caller.
 test.each([
@@ -341,18 +344,28 @@ test.each([
       vi.fn(),
       { plan: vi.fn(), composition: vi.fn() },
     )
-    const library = createLibraryService(readCourseListSnapshot, readCourseSnapshot)
+    const list = vi.fn(readCourseListSnapshot)
+    const read = vi.fn(readCourseSnapshot)
+    const library = createLibraryService(list, read)
+    const { signal } = new AbortController()
     await withAdapter(
       library.listCourses.bind(library),
       vi.fn(),
       async (rpc) => {
-        await expect(rpc.getCourse({ courseId })).rejects.toHaveProperty('details', {
+        const result = rpc.getCourse({ courseId }, signal)
+        await expect(result).rejects.toMatchObject({
+          code: 'dsh-learn/course-deleting',
+          message: 'Course is being removed.',
+        })
+        await expect(result).rejects.toHaveProperty('details', {
           courseId,
           lastFailure: summary,
         })
       },
       library.getCourse.bind(library),
     )
+    expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
+    expect(list).not.toHaveBeenCalled()
   },
 )
 
@@ -459,6 +472,7 @@ test.each([
     { kind: 'invalid-input', issues: [{ path: 'courseId', reason: 'format', limit: null }] },
     'dsh-learn/invalid-input',
     { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    'Укажите идентификатор курса.',
   ],
   [
     { kind: 'course-not-found', courseId: programCourseId },
@@ -500,17 +514,18 @@ test.each([
     'dsh-learn/storage-unavailable',
     { reason: 'read-failed' },
   ],
-] satisfies [ProgramOutcome, string, object][])(
+] satisfies [ProgramOutcome, string, object, string?][])(
   'maps the program outcome %j to %s',
-  async (outcome, code, details) => {
+  async (outcome, code, details, message?: string) => {
     const getProgram = vi.fn<GetProgram>().mockResolvedValue(outcome)
     const request = { courseId: programCourseId }
     const { signal } = new AbortController()
+    const error = message === undefined ? { code, details } : { code, details, message }
     await withAdapter(
       vi.fn(),
       vi.fn(),
       async (rpc) => {
-        await expect(rpc.getProgram(request, signal)).rejects.toMatchObject({ code, details })
+        await expect(rpc.getProgram(request, signal)).rejects.toMatchObject(error)
       },
       undefined,
       getProgram,

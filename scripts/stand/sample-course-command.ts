@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync, unlinkSync } from 'n
 import { join } from 'node:path'
 
 import { SAMPLE_RUN_FLAG } from './layout.ts'
+import { StandOperatorError } from './operator-error.ts'
 import { sampleEndpoint, sampleReply, sendSampleRequest } from './sample-course-ipc.ts'
 
 interface StandCommand {
@@ -14,9 +15,11 @@ interface StandCommand {
 function ownedSampleRun(stand: StandCommand): string {
   const target = stand.find()
   if (!target || !Number.isSafeInteger(target.pid) || target.pid <= 0 || !stand.alive(target.pid))
-    throw new Error('The disposable stand is not running.')
-  if (!isSampleRun(target.sampleRun)) throw new Error('The running stand has no sample fixture.')
-  if (!stand.owns(target.pid, target.sampleRun)) throw new Error('The sample fixture is not owned.')
+    throw new StandOperatorError('The disposable stand is not running.')
+  if (!isSampleRun(target.sampleRun))
+    throw new StandOperatorError('The running stand has no sample fixture.')
+  if (!stand.owns(target.pid, target.sampleRun))
+    throw new StandOperatorError('The sample fixture is not owned.')
   return target.sampleRun
 }
 
@@ -31,17 +34,20 @@ export async function changeSampleCourse(
   options: readonly string[],
   stand: StandCommand,
 ): Promise<string> {
-  if (!disposable) throw new Error('change-sample is only for the disposable stand')
-  if (options.length > 0) throw new Error('change-sample takes no arguments')
+  if (!disposable) throw new StandOperatorError('change-sample is only for the disposable stand')
+  if (options.length > 0) throw new StandOperatorError('change-sample takes no arguments')
   const run = ownedSampleRun(stand)
   const result = await stand.send(run).catch(() => undefined)
   if (result === sampleReply.changed) return 'Sample course changed.'
   if (result === sampleReply.alreadyChanged)
     return 'Sample course was already changed; no write dispatched.'
   if (result === sampleReply.alreadyRequested)
-    throw new Error('A sample change was already requested on this start.')
-  if (result === sampleReply.refused) throw new Error('The sample fixture refused the change.')
-  throw new Error('No confirmed sample response. Verify the course before another request.')
+    throw new StandOperatorError('A sample change was already requested on this start.')
+  if (result === sampleReply.refused)
+    throw new StandOperatorError('The sample fixture refused the change.')
+  throw new StandOperatorError(
+    'No confirmed sample response. Verify the course before another request.',
+  )
 }
 
 /**
@@ -75,7 +81,7 @@ export function assertPrivateSampleRun(directory: string): void {
     !isPrivate(info.mode) ||
     realpathSync(directory) !== directory
   )
-    throw new Error('The sample fixture needs a private disposable run directory.')
+    throw new StandOperatorError('The sample fixture needs a private disposable run directory.')
 }
 
 /**
@@ -93,12 +99,12 @@ export function readSampleState(directory: string, path: string): ReturnType<Sta
     info.uid !== process.getuid?.() ||
     !isPrivate(info.mode)
   )
-    throw new Error('The disposable stand state is not owned.')
+    throw new StandOperatorError('The disposable stand state is not owned.')
   let state: unknown
   try {
     state = JSON.parse(readFileSync(path, 'utf8'))
   } catch {
-    throw new Error('The disposable stand state is not readable.')
+    throw new StandOperatorError('The disposable stand state is not readable.')
   }
   return parseSampleState(state)
 }
@@ -112,24 +118,26 @@ function parseSampleState(state: unknown): ReturnType<StandCommand['find']> {
   }
 }
 
+interface SampleProcessOwnership {
+  pid: number
+  runner: string
+  root: string
+  sampleRun: string
+}
+
 /**
- * @param pid Recorded runner process.
- * @param runner The runner script in this checkout.
- * @param root The exact disposable stand root.
- * @param run Launch-specific ID binding the state to the endpoint.
+ * @param ownership The recorded PID, exact checkout runner and disposable root, and launch ID.
  * @param commandLine Read the owned runner's argument list without inspecting its environment.
  * @returns Whether the live runner matches this checkout and this sample launch.
  */
 export function ownsSampleProcess(
-  pid: number,
-  runner: string,
-  root: string,
-  run: string,
+  ownership: SampleProcessOwnership,
   commandLine = ownedCommandLine,
 ): boolean {
+  const { pid, runner, root, sampleRun } = ownership
   const args = commandLine(pid)?.split('\0')
   if (args === undefined) return false
-  const expected = [runner, root, ...sampleRunArguments(run), '--']
+  const expected = [runner, root, ...sampleRunArguments(sampleRun), '--']
   return expected.every((value, index) => args[index + 1] === value)
 }
 

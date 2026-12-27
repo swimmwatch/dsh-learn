@@ -160,7 +160,13 @@ async function verifyDowngrade(
         ]
         const queue = new CourseWriteQueue()
         const ready = await prepareStartupRecovery(
-          { 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
+          {
+            captureLeftovers: bindCourseLeftovers({
+              store,
+              scope: { directory, queue },
+              bindCourseInventory: snapshots,
+            }),
+          },
           status.kind,
           queue.signal,
         )

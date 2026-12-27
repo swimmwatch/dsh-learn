@@ -227,7 +227,11 @@ test('startup finishes a native acknowledged deletion and leaves original and fo
       clearLastSelectionIf,
       archiveConversation,
     })
-    await prepareStartupRecovery({ 1: finish.recover }, 'current', new AbortController().signal)
+    await prepareStartupRecovery(
+      { resumeDeletions: finish.recover },
+      'current',
+      new AbortController().signal,
+    )
     expect(clearLastSelectionIf.mock.calls).toStrictEqual([[courseId, expect.any(AbortSignal)]])
     expect(archiveConversation).not.toHaveBeenCalled()
     expect(repository.read(courseId)).toStrictEqual({ kind: 'course-not-found', courseId })

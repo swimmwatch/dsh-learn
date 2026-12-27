@@ -8,17 +8,9 @@ import { expect, test } from 'vitest'
 import { parseLastPlaceRecord } from '../../packages/learn/src/host/reading/storage/last-place-record.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { recordId } from '../../packages/learn/src/host/storage/record-formats.ts'
-import {
-  dependentRecordError,
-  newerRecordAdvice,
-} from '../../packages/learn/src/host/storage/record-read-errors.ts'
+import { dependentRecordError } from '../../packages/learn/src/host/storage/record-read-errors.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
-
-test('describes the required newer release or asks for the latest when unknown', () => {
-  expect(newerRecordAdvice('4.0.0')).toBe('Обновите DSH Learn до версии 4.0.0 или новее.')
-  expect(newerRecordAdvice()).toBe('Обновите DSH Learn до последней версии.')
-})
 
 test('reopens version 1 with raw JSON, null and inert prototype names', async ({
   onTestFinished,

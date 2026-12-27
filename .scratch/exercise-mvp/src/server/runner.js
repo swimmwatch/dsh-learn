@@ -4,22 +4,14 @@ import { constants } from 'node:fs'
 import { chmod, cp, lstat, mkdir, mkdtemp, open, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { languages } from '../languages.js'
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const workspace = join(root, '.runtime')
-const profiles = {
-  python: {
-    image: 'exercism/python-test-runner@sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
-    solution: 'two_fer.py',
-  },
-  go: {
-    image: 'exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565',
-    solution: 'two_fer.go',
-  },
-  typescript: {
-    image: 'exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4',
-    solution: 'two-fer.ts',
-  },
+const images = {
+  python: 'exercism/python-test-runner@sha256:609b6d4d19a0d586dfaeaab3bc50539783b6dd5b41ba8b7e8c7e06ce56bb69f5',
+  go: 'exercism/go-test-runner@sha256:48300a2a3e67faff11b204a21eacafc0910fdeb38e76135e287880dc0a4cd565',
+  typescript: 'exercism/typescript-test-runner@sha256:a9381217f0a91d894d0befd48bb4abcd206998d671496ff01e0d311e414c57a4',
 }
 
 const maxOutput = 64 * 1024
@@ -37,7 +29,7 @@ async function makeReadable(directory) {
 
 export function validateInput(data) {
   return data && typeof data === 'object' && !Array.isArray(data)
-    && typeof data.language === 'string' && Object.hasOwn(profiles, data.language)
+    && typeof data.language === 'string' && Object.hasOwn(languages, data.language)
     && typeof data.code === 'string'
     && Buffer.byteLength(data.code, 'utf8') <= maxOutput
 }
@@ -103,7 +95,7 @@ export function parseReport(value) {
 
 export async function runExercise(language, code, timeout = wallTimeout) {
   if (!validateInput({ language, code })) throw new Error('Неверный язык или слишком большой код.')
-  const profile = profiles[language]
+  const { filename } = languages[language]
   await mkdir(workspace, { recursive: true, mode: 0o700 })
   const directory = await mkdtemp(join(workspace, 'job-'))
   const input = join(directory, 'input')
@@ -117,7 +109,7 @@ export async function runExercise(language, code, timeout = wallTimeout) {
     await writeFile(passwd, `root:x:0:0:root:/root:/bin/sh\nrunner:x:${process.getuid()}:${process.getgid()}:runner:/tmp:/bin/sh\nnobody:x:65534:65534:nobody:/tmp:/bin/sh\n`, { mode: 0o644 })
     await chmod(passwd, 0o644)
     await cp(join(root, 'exercises', language, 'two-fer'), input, { recursive: true })
-    await writeFile(join(input, profile.solution), code, { mode: 0o644 })
+    await writeFile(join(input, filename), code, { mode: 0o644 })
     await makeReadable(input)
     // The Python runner requires a writable input directory even though tests are supplied by us.
     await chmod(input, 0o777)
@@ -134,7 +126,7 @@ export async function runExercise(language, code, timeout = wallTimeout) {
       '--mount', `type=bind,src=${passwd},dst=/etc/passwd,readonly`,
       '--mount', `type=bind,src=${input},dst=/solution`,
       '--mount', `type=bind,src=${output},dst=/output`,
-      profile.image, 'two-fer', '/solution/', '/output/',
+      images[language], 'two-fer', '/solution/', '/output/',
     ]
     started = true
     const result = await execute('docker', args, timeout)

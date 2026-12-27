@@ -1,5 +1,5 @@
 import { mkdtempDisposable } from 'node:fs/promises'
-import { createServer, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -35,11 +35,14 @@ const change = {
   reason: null,
 }
 
-async function withFakePeer<T>(send: (res: ServerResponse) => void, run: (path: string) => T) {
+async function withFakePeer<T>(
+  send: (res: ServerResponse, req: IncomingMessage) => void,
+  run: (path: string) => T,
+) {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
   const { server, socketPath } = await bindRunnerListener(
-    createServer((_, res) => {
-      send(res)
+    createServer((req, res) => {
+      send(res, req)
     }),
     home.path,
   )
@@ -65,16 +68,55 @@ test('reads nested change fields from the native peer', async () => {
   expect(await withFakePeer(reply(OK, change), get)).toEqual({ status: OK, body: change })
 })
 
-test('allows ten seconds of transport time beyond each requested change wait', async () => {
+test('sends each exact change request with the corresponding transport deadline', async () => {
   using timeout = vi.spyOn(AbortSignal, 'timeout')
-  await withFakePeer(reply(OK, change), async (path) => {
-    await put(path)
-    await get(path)
-    await client.getChange(path, token, id, 750)
-    await client.getChange(path, token, id, 30_000)
-    await stop(path)
-  })
-  expect(timeout.mock.calls).toEqual([[10_000], [10_000], [10_750], [40_000], [10_000]])
+  const requests: unknown[] = []
+  await withFakePeer(
+    (res, req) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        requests.push({
+          method: req.method,
+          url: req.url,
+          authorization: req.headers.authorization,
+          body: Buffer.concat(chunks).toString('utf8'),
+        })
+        reply(BAD_REQUEST, error('invalid-request'))(res)
+      })
+    },
+    async (path) => {
+      await putInstall(path)
+      await get(path)
+      await client.getChange(path, token, id, 750)
+      await client.getChange(path, token, id, 30_000)
+      await client.getChange(path, token, 'custom/id ?', 30_001)
+      await stop(path)
+    },
+  )
+  const changesPath = '/v1/changes'
+  const changePath = `${changesPath}/4f5a6b7c-8d9e-4f0a-8b1c-2d3e4f5a6b7c`
+  const encodedId = 'custom%2Fid%20%3F'
+  const authorization = `Bearer ${token}`
+  expect(requests).toEqual([
+    {
+      method: 'PUT',
+      url: changePath,
+      authorization,
+      body: '{"kind":"install-profile","languageProfileId":"python-3.13-r1"}',
+    },
+    { method: 'GET', url: `${changePath}?waitMs=0`, authorization, body: '' },
+    { method: 'GET', url: `${changePath}?waitMs=750`, authorization, body: '' },
+    { method: 'GET', url: `${changePath}?waitMs=30000`, authorization, body: '' },
+    {
+      method: 'GET',
+      url: `${changesPath}/${encodedId}?waitMs=30001`,
+      authorization,
+      body: '',
+    },
+    { method: 'POST', url: `${changePath}/stop`, authorization, body: '' },
+  ])
+  expect(timeout.mock.calls).toEqual([[10_000], [10_000], [10_750], [40_000], [10_000], [10_000]])
 })
 
 test.each([

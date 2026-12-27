@@ -228,7 +228,7 @@ function assertProduct2Stand() {
   const state = readSampleState(run, join(run, 'state.json'))
   if (!state?.sampleRun) throw new Error('The disposable sample runner is not recorded')
   const runner = resolve('scripts/stand/serve.ts')
-  if (!ownsSampleProcess(state.pid, runner, stand, state.sampleRun))
+  if (!ownsSampleProcess({ pid: state.pid, runner, root: stand, sampleRun: state.sampleRun }))
     throw new Error('The sample runner is not the owned disposable process')
   const listener = execFileSync('ss', ['-ltnp', 'sport = :43182'], { encoding: 'utf8' })
   const pids = [...listener.matchAll(/pid=(\d+)/g)].map((match) => Number(match[1]))

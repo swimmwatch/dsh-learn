@@ -1,11 +1,35 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { languages } from '../src/languages.js'
 import { parseReport, validateInput } from '../src/server/runner.js'
 
-test('accepts only supported languages and bounded source', () => {
-  for (const language of ['python', 'go', 'typescript']) assert.equal(validateInput({ language, code: 'x' }), true)
+test('preserves the selector order, first-option default, labels and solution filenames', () => {
+  assert.deepEqual(Object.entries(languages), [
+    ['python', { label: 'Python', filename: 'two_fer.py' }],
+    ['go', { label: 'Go', filename: 'two_fer.go' }],
+    ['typescript', { label: 'TypeScript', filename: 'two-fer.ts' }],
+  ])
+})
+
+test('accepts the exact demo request language IDs and refuses unknown IDs', () => {
+  assert.equal(validateInput({ language: 'python', code: 'pass' }), true)
+  assert.equal(validateInput({ language: 'go', code: 'package twofer' }), true)
+  assert.equal(validateInput({ language: 'typescript', code: 'export {}' }), true)
+  assert.equal(validateInput({ language: 'javascript', code: 'x' }), false)
+  assert.equal(validateInput({ language: 'Python', code: 'x' }), false)
   assert.equal(validateInput({ language: '__proto__', code: 'x' }), false)
+  assert.equal(validateInput({ language: 'constructor', code: 'x' }), false)
+  assert.equal(validateInput({ code: 'x' }), false)
+})
+
+test('requires a string source within the existing UTF-8 byte limit', () => {
+  assert.equal(validateInput({ language: 'python', code: '' }), true)
+  assert.equal(validateInput({ language: 'python', code: 'é'.repeat(32_768) }), true)
+  assert.equal(validateInput({ language: 'python', code: 'é'.repeat(32_769) }), false)
   assert.equal(validateInput({ language: 'python', code: 'x'.repeat(70_000) }), false)
+  assert.equal(validateInput({ language: 'python', code: 123 }), false)
+  assert.equal(validateInput({ language: 'python' }), false)
+  assert.equal(validateInput([]), false)
 })
 
 test('parses Exercism reports and preserves solution error', () => {

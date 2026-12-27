@@ -9,7 +9,11 @@ import {
   type createStoredText,
 } from '../../../packages/learn/src/host/reading/index.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
-import type { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
+import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+
+type Store = Parameters<typeof createRecordWriter>[0]
+type TableName = Parameters<Store['table']>[0]
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41a'
 const firstId = '93e371c6-5518-4d58-bf62-3b3667e2a41b'
@@ -84,8 +88,8 @@ function request(): Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]
 
 function fixture({
   unavailableKey,
-  cancelAfterStep,
-}: { unavailableKey?: string; cancelAfterStep?: AbortController } = {}) {
+  acknowledgeFirstStep,
+}: { unavailableKey?: string; acknowledgeFirstStep?: () => Promise<void> } = {}) {
   const initial = {
     v: 1,
     owner: courseId,
@@ -110,30 +114,50 @@ function fixture({
     },
   }
   const rows = new Map<string, unknown>([[`courses:${courseId}`, initial]])
+  const stagedFiles = new Map<string, string>()
   const events: string[] = []
-  const writer: ReturnType<typeof createRecordWriter> = {
-    requireCourseMutation: () =>
-      ['plan_versions', 'compositions', 'step_contents'].map((table) => ({
-        table,
-        records: [],
-        unreadableProfileRecords: [],
-      })),
-    read(table, key) {
-      const address = `${table}:${key}`
-      return address === unavailableKey ? undefined : rows.get(address)
-    },
-    write({ table, key, value, signal }) {
-      if (signal?.aborted) return Promise.resolve(false)
-      events.push(table)
-      rows.set(`${table}:${key}`, value)
-      if (table === 'step_contents') cancelAfterStep?.abort()
-      return Promise.resolve(true)
-    },
+  const puts: [table: TableName, key: string][] = []
+  const unsupported = () => {
+    throw new Error('Unexpected grouped publication table operation')
   }
+  function table(name: TableName): ReturnType<Store['table']> {
+    return {
+      get(key) {
+        const address = `${name}:${key}`
+        return address === unavailableKey ? undefined : rows.get(address)
+      },
+      put(key, value) {
+        puts.push([name, key])
+        events.push(name)
+        rows.set(`${name}:${key}`, value)
+        if (name === 'step_contents' && key === `${courseId}/${firstStep}/1/0`)
+          return acknowledgeFirstStep?.() ?? Promise.resolve()
+        return Promise.resolve()
+      },
+      entries: unsupported,
+      keys: unsupported,
+      get size() {
+        return unsupported()
+      },
+      delete: unsupported,
+      deleteMany: unsupported,
+      update: unsupported,
+    }
+  }
+  // Every table in the Learn domain has string keys and unknown raw values.
+  const store: Store = { table: table as Store['table'] }
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () =>
+    ['plan_versions', 'compositions', 'step_contents'].map((table) => ({
+      table,
+      records: [],
+      unreadableProfileRecords: [],
+    })),
+  )
   const texts: ReturnType<typeof createStoredText> = {
     write(_courseId, text) {
       if (text !== longText) return Promise.resolve({ value: inline })
       events.push('course_files')
+      stagedFiles.set(fileId, text)
       return Promise.resolve({
         value: file,
         retire: () => {
@@ -142,8 +166,11 @@ function fixture({
       })
     },
     read(_courseId, value) {
-      if (value.kind === 'file') events.push('verify-file')
-      return Promise.resolve(value.kind === 'file' ? longText : value.text)
+      if (value.kind === 'inline') return Promise.resolve(value.text)
+      events.push('verify-file')
+      const staged = stagedFiles.get(value.fileId)
+      if (staged === undefined) return Promise.reject(new Error('Missing staged fixture text'))
+      return Promise.resolve(staged)
     },
   }
   const gate = { available: () => true, eligible: () => true, freeNumber: () => true }
@@ -161,7 +188,7 @@ function fixture({
       events.push('announce')
     },
   )
-  return { initial, rows, events, publish, queue }
+  return { initial, rows, events, puts, stagedFiles, publish, queue }
 }
 
 test('publishes the three-module plan and both text placements with one deciding write', async ({
@@ -258,6 +285,7 @@ test('does not publish either module when the later composition cannot be verifi
     },
   })
   expect(rows.get(`compositions:${courseId}/${firstId}/1`)).toBeDefined()
+  expect(rows.get(`compositions:${lastComposition}`)).toBeDefined()
   expect(rows.get(`courses:${courseId}`)).toEqual(initial)
   expect(events).not.toContain('course_changes')
   expect(events).not.toContain('courses')
@@ -268,11 +296,31 @@ test('cancellation after one step acknowledgement prevents dispatching the next 
   onTestFinished,
 }) => {
   const cancellation = new AbortController()
-  const { initial, rows, events, publish, queue } = fixture({ cancelAfterStep: cancellation })
+  const stepDispatched = Promise.withResolvers<undefined>()
+  const acknowledgement = Promise.withResolvers<undefined>()
+  const { initial, rows, events, puts, stagedFiles, publish, queue } = fixture({
+    acknowledgeFirstStep() {
+      stepDispatched.resolve(undefined)
+      return acknowledgement.promise
+    },
+  })
   onTestFinished(() => queue.dispose())
-  await expect(publish(request(), cancellation.signal)).resolves.toEqual({ kind: 'cancelled' })
+  const firstKey = `${courseId}/${firstStep}/1/0`
+  const publishing = publish(request(), cancellation.signal)
+  try {
+    await Promise.race([stepDispatched.promise, publishing])
+    expect(puts).toStrictEqual([['step_contents', firstKey]])
+  } finally {
+    acknowledgement.resolve(undefined)
+    cancellation.abort()
+  }
+  await expect(publishing).resolves.toEqual({ kind: 'cancelled' })
+  expect(puts).toStrictEqual([['step_contents', firstKey]])
   expect(events).toEqual(['course_files', 'verify-file', 'step_contents'])
-  expect(rows.get(`step_contents:${courseId}/${firstStep}/1/0`)).toBeDefined()
-  expect(rows.get(`step_contents:${courseId}/${lastStep}/1/0`)).toBeUndefined()
-  expect(rows.get(`courses:${courseId}`)).toEqual(initial)
+  expect(stagedFiles.get(fileId)).toBe(longText)
+  expect(rows.get(`step_contents:${firstKey}`)).toMatchObject({
+    data: { blocks: [{ text: { kind: 'inline', text: 'Point' } }] },
+  })
+  expect([...rows.keys()]).toStrictEqual([`courses:${courseId}`, `step_contents:${firstKey}`])
+  expect(rows.get(`courses:${courseId}`)).toStrictEqual(initial)
 })

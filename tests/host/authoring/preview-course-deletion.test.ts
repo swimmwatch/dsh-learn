@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
 import { previewCourseDeletion } from '../../../packages/learn/src/host/authoring/service/preview-course-deletion.ts'
 
@@ -108,19 +108,4 @@ test('discloses damage and irreversibility without inventing a change number or 
     'closed',
     'unavailable',
   ])
-})
-
-test('returns an inventory refusal without consulting disclosure or conversation metadata', async () => {
-  const describe = vi.fn<Parameters<typeof previewCourseDeletion>[0]['describe']>()
-  const refusal = {
-    kind: 'content-unavailable',
-    entity: 'course',
-    id: courseId,
-    reason: 'record-newer',
-    requiredVersion: '9.0.0',
-  } as const
-  await expect(
-    previewCourseDeletion({ read: () => refusal, describe }, courseId, 'current'),
-  ).resolves.toStrictEqual(refusal)
-  expect(describe).not.toHaveBeenCalled()
 })

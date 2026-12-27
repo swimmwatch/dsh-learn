@@ -37,8 +37,8 @@ type RootExecution = Omit<Caller, 'parent' | 'toolStep'> & {
 type Outcome = Awaited<ReturnType<ReturnType<typeof deciding.decideCourseDeletion>>>
 type Cleanup = ReturnType<typeof cleanupStore.bindCourseDeletionCleanup>
 type Pending = NonNullable<ReturnType<Cleanup['readPending']>>
-type Scope = Parameters<privateStore.Assemble>[3]
-type Store = Parameters<privateStore.Assemble>[0]
+type Scope = privateStore.StoreAssembly['scope']
+type Store = privateStore.StoreAssembly['store']
 type TableName = Parameters<Store['table']>[0]
 type Questions = NonNullable<
   Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
@@ -311,6 +311,8 @@ async function mountFixture() {
   }
   records('courses').set(courseId, course(courseId))
   const refusals = new Set<TableName>()
+  const unexpectedWrite = () => Promise.reject(new Error('Unexpected native write'))
+  const writeLastPlace = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
   const table = (name: TableName): ReturnType<Store['table']> => {
     const current = records(name)
     if (refusals.has(name)) throw new Error('Unconfirmed fixture table access')
@@ -319,7 +321,7 @@ async function mountFixture() {
       entries: current.entries.bind(current),
       keys: current.keys.bind(current),
       size: current.size,
-      put: () => Promise.reject(new Error('Unexpected native write')),
+      put: name === 'last_places' ? writeLastPlace : unexpectedWrite,
       delete: () => Promise.reject(new Error('Unexpected native delete')),
       deleteMany: () => Promise.reject(new Error('Unexpected native delete')),
       update: () => Promise.reject(new Error('Unexpected native write')),
@@ -470,6 +472,7 @@ async function mountFixture() {
     recover,
     learn,
     reading,
+    writeLastPlace,
     records,
     refusals,
     cleanup,
@@ -619,6 +622,7 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(
       f.reading.replace({ courseId, stepId: otherId, openedAt: at }),
     ).rejects.toBeDefined()
+    f.writeLastPlace.mockClear()
     f.pending.set(courseId, {
       basis: 'damaged',
       courseId,
@@ -635,7 +639,7 @@ test('composed display and write adapters preserve readiness, typed failures and
       },
     })
     await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/course-deleting'))
-    await expect(f.learn.readAuthoredCourse(courseId)).resolves.toMatchObject({
+    await expect(f.learn.readAuthoredCourse(courseId)).resolves.toStrictEqual({
       kind: 'unavailable',
     })
     await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject({
@@ -648,6 +652,7 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(
       f.reading.replace({ courseId, stepId: otherId, openedAt: at }, undefined, aborted),
     ).resolves.toEqual({ kind: 'cancelled' })
+    expect(f.writeLastPlace).not.toHaveBeenCalled()
     state.throwPending = true
     await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
@@ -663,6 +668,73 @@ test('composed display and write adapters preserve readiness, typed failures and
     await expect(f.learn.listCourses({})).rejects.toMatchObject(
       code('dsh-learn/storage-unavailable'),
     )
+  }))
+
+// Failure changes the composed last-place guard or the authored readback, not the queue primitive.
+test('ordinary deletion remains readable but cancels last-place writes at queue admission', () =>
+  fixture(async ({ learn, reading, records, pending, queue, writeLastPlace, cleanupUnknown }) => {
+    const lastPlace = { courseId, stepId: otherId, openedAt: at }
+    writeLastPlace.mockResolvedValue(undefined)
+    await expect(reading.replace(lastPlace)).resolves.toStrictEqual({ kind: 'confirmed' })
+    expect(writeLastPlace).toHaveBeenCalledExactlyOnceWith(courseId, {
+      v: 1,
+      owner: courseId,
+      data: lastPlace,
+    })
+    writeLastPlace.mockClear()
+
+    const held = Promise.withResolvers<undefined>()
+    const turn = queue.within(courseId, () => held.promise)
+    const replacement = { ...lastPlace, stepId: absentId }
+    const blocked = reading.replace(replacement)
+    const row = course(courseId)
+    records('courses').set(courseId, {
+      ...row,
+      data: {
+        ...row.data,
+        state: 'deleting',
+        deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+      },
+    })
+    pending.set(courseId, pendingCourse(courseId))
+    held.resolve(undefined)
+    await turn
+    await expect(blocked).resolves.toStrictEqual({ kind: 'cancelled' })
+    await expect(learn.readAuthoredCourse(courseId)).resolves.toStrictEqual({
+      kind: 'deleting',
+      courseId,
+      changeNumber: 0,
+      creationKey: 'fixture-course',
+    })
+
+    cleanupUnknown.add(courseId)
+    pending.delete(courseId)
+    await expect(reading.replace(replacement)).rejects.toMatchObject({
+      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+    })
+    expect(writeLastPlace).not.toHaveBeenCalled()
+  }))
+
+// Failure changes caller signal forwarding in the composed last-place guard.
+test('caller abort cancels a queued last-place write for a writable course', () =>
+  fixture(async ({ reading, queue, writeLastPlace }) => {
+    writeLastPlace.mockResolvedValue(undefined)
+    const entered = Promise.withResolvers<undefined>()
+    const held = Promise.withResolvers<undefined>()
+    const turn = queue.within(courseId, () => {
+      entered.resolve(undefined)
+      return held.promise
+    })
+    await entered.promise
+    const abort = new AbortController()
+    const lastPlace = { courseId, stepId: otherId, openedAt: at }
+    const replacement = reading.replace(lastPlace, undefined, abort.signal)
+    abort.abort()
+    held.resolve(undefined)
+    await turn
+
+    await expect(replacement).resolves.toStrictEqual({ kind: 'cancelled' })
+    expect(writeLastPlace).not.toHaveBeenCalled()
   }))
 
 // Failure changes host/index.ts: archive outcomes and native replies are separate from post-commit cleanup.
@@ -1034,12 +1106,12 @@ test('pending courses are hidden from link restoration and both unrelated startu
     })
     expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
     records('courses').set(otherId, course(otherId))
-    const { steps } = plan
-    assert(steps[1] && steps[2] && steps[6])
-    await steps[1](signal)
+    const { resumeDeletions, recoverNumberedPublications, captureLeftovers } = plan.steps
+    assert(resumeDeletions && recoverNumberedPublications && captureLeftovers)
+    await resumeDeletions(signal)
     expect(f.recover).toHaveBeenCalledExactlyOnceWith(signal)
-    expect([...steps[2].courses()]).not.toContain(courseId)
-    expect([...steps[2].courses()]).toContain(otherId)
+    expect([...recoverNumberedPublications.courses()]).not.toContain(courseId)
+    expect([...recoverNumberedPublications.courses()]).toContain(otherId)
     const remove = vi.fn(() => true)
     using capture = vi
       .spyOn(leftovers, 'captureCourseLeftoverFiles')
@@ -1051,8 +1123,8 @@ test('pending courses are hidden from link restoration and both unrelated startu
           remove,
         }
       })
-    const step6 = await steps[6]({ canChangeCourse: () => true }, signal)
-    await step6(signal)
+    const removeLeftovers = await captureLeftovers({ canChangeCourse: () => true }, signal)
+    await removeLeftovers(signal)
     expect(capture).toHaveBeenCalledOnce()
     expect(remove).not.toHaveBeenCalled()
   }))

@@ -80,12 +80,20 @@ test('shares one initial skeleton while retaining the course header in every vis
 
 // Failure changes library/api.ts (typed outcome), window.ts (read identity), or about-page.tsx
 // and about-state-copy.ts (fallback and retry affordance).
-test('retains the matching row only after unavailable storage and retries the same course', async () => {
+test.each([
+  { listed: row, label: 'with a short description' },
+  { listed: { ...row, shortDescription: null }, label: 'without a short description' },
+])('retains the row and retries unavailable storage ($label)', async ({ listed }) => {
   const retried = Promise.withResolvers<CourseReply>()
   const read = vi.fn<LibraryRemote['getCourse']>()
   read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
   read.mockReturnValueOnce(retried.promise)
-  const mounted = await mountPlugin(apply, { language: 'ru', list: listReply, readCourse: read })
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [listed] } },
+    readCourse: read,
+  })
   const Copy = mounted.tab.component
   render(<Copy visible />)
   try {
@@ -99,10 +107,26 @@ test('retains the matching row only after unavailable storage and retries the sa
       expect.stringContaining('Описание не загрузилось'),
     )
     expect(about.getByText('1 модуль')).toBeDefined()
+    expect(about.getByRole('heading', { name: 'В курс входят' })).toBeDefined()
+    expect(about.queryByText('Описание пока не добавлено')).toBeNull()
+    expect(about.queryByRole('heading', { name: 'Темы курса' })).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
     const retry = about.getByRole('button', { name: 'Повторить загрузку' })
+    expect(retry.getAttribute('aria-disabled')).toBe('false')
+    retry.focus()
     fireEvent.click(retry)
+    expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(retry)
+    expect(document.activeElement).toBe(retry)
+    expect(about.getByRole('alert').textContent).toContain('Описание не загрузилось')
+    expect(about.getByText('1 модуль')).toBeDefined()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+    await act(async () => {
+      fireEvent.click(retry)
+      await Promise.resolve()
+    })
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+    expect(document.activeElement).toBe(retry)
     await act(async () => {
       retried.resolve({ ok: true, value: confirmed })
       await retried.promise

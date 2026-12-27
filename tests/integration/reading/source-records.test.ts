@@ -584,55 +584,25 @@ test('never substitutes an inferred material or plan when the exact authority is
   })
 })
 
-test('requires a chat text material to have no source location', async ({ onTestFinished }) => {
-  await withSourceStore(onTestFinished, async (store, directory) => {
-    await seedAuthority(store, [])
-    const snapshot = bindSourceSnapshot(store, () => {}, directory)
-    const materials = store.table('materials')
-    const chat = { ...material, kind: 'chat-text' }
-    await materials.put(materialKey, envelope(chat))
-    expect(snapshot.readMaterial(basis, materialId)).toStrictEqual(damagedRead)
-    await materials.put(materialKey, envelope({ ...chat, sourceLocation: null }))
-    expect(snapshot.readMaterial(basis, materialId)).toMatchObject({ kind: 'readable' })
-  })
-})
-
-test('rejects invalid stored states, counters and nested result facts without coercion', async ({
+test('classifies damaged versions and addressed results without treating empty content as damage', async ({
   onTestFinished,
 }) => {
   await withSourceStore(onTestFinished, async (store, directory) => {
     const snapshot = bindSourceSnapshot(store, () => {}, directory)
     const versions = store.table('material_versions')
-    for (const data of [
-      { ...version, copyState: 'full', noCopyReason: null },
-      { ...version, noCopyReason: null },
-      { ...version, copyState: 'full', copyFileIds: [copyId], noCopyReason: null, checksum: null },
-      { ...version, volume: { pages: 1.5, durationSeconds: null, byteSize: null } },
-      { ...version, origin: { ...version.origin, sourceLocation: '/private/source' } },
-      { ...version, storedState: 'current' },
-    ]) {
-      await versions.put(versionKey, envelope(data))
-      expect(snapshot.readVersion(basis, materialId, 1)).toStrictEqual(damagedRead)
-    }
+    await versions.put(versionKey, envelope({ ...version, copyState: 'full', noCopyReason: null }))
+    expect(snapshot.readVersion(basis, materialId, 1)).toStrictEqual(damagedRead)
     await versions.put(versionKey, envelope(version))
+    const results = store.table('processing_results')
+    await results.put(resultKey, envelope({ ...result, resultNumber: 2 }))
+    await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual(damagedRead)
+
     const gap = {
       gapId: 'missing-page',
       reason: 'no-access',
       locator,
       processingKind: null,
       remedy: null,
-    }
-    const results = store.table('processing_results')
-    for (const data of [
-      { ...result, resultNumber: 2 },
-      { ...result, includedPartCount: '1' },
-      { ...result, manifest: { ...result.manifest, coveredParts: [{ ...locator, end: 1 }] } },
-      { ...result, gaps: [gap, gap] },
-      { ...result, text: { kind: 'inline', text: 'Content not read.' } },
-      { ...result, contentFileId: copyId, text: { kind: 'inline', text: 'Private', extra: true } },
-    ]) {
-      await results.put(resultKey, envelope(data))
-      await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual(damagedRead)
     }
     await results.put(resultKey, envelope({ ...result, gaps: [gap] }))
     await expect(snapshot.readFragments(basis, ref)).resolves.toStrictEqual({

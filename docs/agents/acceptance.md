@@ -6,7 +6,7 @@ An acceptance is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
 
 ## Steps
 
-1. **Claim** the acceptance Task together with the [refactoring](refactoring.md) of the milestone: no other Task run is active, and none starts until both are resolved. The card goes to `В работе`.
+1. **Claim** the acceptance Task together with the [refactoring](refactoring.md) of the milestone: no other Task run is active, and none starts until both are resolved, except the parallel Tasks into which the refactoring divides its work. The card goes to `В работе`.
 2. **Prepare.** Start the [acceptance stand](#acceptance-stand) from `origin/main`. A Session goes through the whole script of the Task there and prepares the data that the script needs. It adapts the script to the outcome entries of the merged Tasks (`What the owner can try`). A step that fails is corrected before the invitation, as tickets of this Task by the route of a larger Task from step 4 on.
 3. **Invite.** Move the card to `Приёмка` and send the [invitation](#invitation), one message.
 4. **Wait.** Dot answers questions, restarts the stand on request and writes the owner's remarks down in his words under `## Remarks`. Beside the refactoring nothing is implemented, planned or merged, corrections included. The stand keeps the build of the invitation, whatever the refactoring merges. A reminder goes out once per `reminder_hours`. Silence, an interim remark and a good impression are no acceptance.

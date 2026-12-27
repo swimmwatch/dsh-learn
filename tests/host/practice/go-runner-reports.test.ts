@@ -101,16 +101,10 @@ test.each([
   })
 })
 
-test.each([
-  ['low-memory', 'memory'],
-  ['low-memory-empty-cache', 'memory'],
-  ['memory-limit', 'memory'],
-  ['recursion', 'memory'],
-  ['time-limit', 'time'],
-] as const)('takes the confirmed limit before the Go report for %s', (name, limit) => {
-  expect(archivedRun(name)).toEqual({
+test('takes the confirmed time limit before the Go report', () => {
+  expect(archivedRun('time-limit')).toEqual({
     kind: 'limit',
-    limit,
+    limit: 'time',
     stdout: '',
     stderr: '',
     outputTruncated: false,

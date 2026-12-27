@@ -309,6 +309,10 @@ test('the archive has usable library exports, keeps SQLite private and excludes 
     assert.ok(packed)
     const archive = readArchive(readFileSync(join(directory, packed)))
     assert.deepEqual(packageProblems(archive), [])
+    assert.ok(
+      archive.has('lib/types/shared/input-limits.d.ts'),
+      'Missing shared declaration for the public Learn error map',
+    )
     const patch = archive.get('cordis.patch.yml')?.toString('utf8')
     assert.ok(patch)
     assert.equal(
@@ -353,14 +357,22 @@ test('the archive has usable library exports, keeps SQLite private and excludes 
       'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.',
       'Представьте прогулку от библиотеки до парка в незнакомом районе.',
     ]
+    const client = archive.get('lib/client.js')
+    assert.ok(client, 'Missing lib/client.js')
+    assert.doesNotMatch(client.toString('utf8'), /__dshLearnRpcFixture/)
     for (const [path, bytes] of archive) {
       assert.ok(!path.includes('sample-course'), `Disposable fixture file shipped: ${path}`)
+      assert.doesNotMatch(path, /rpc-fixture|protocol-build-only/)
+      const body = bytes.toString('utf8')
+      assert.doesNotMatch(
+        body,
+        /rpc-fixture|__dshLearnRpcFixture/,
+        `RPC fixture shipped in ${path}`,
+      )
       // The JavaScript bundle can escape Cyrillic literals instead of preserving UTF-8 text.
-      const text = bytes
-        .toString('utf8')
-        .replaceAll(/\\u([\da-f]{4})/gi, (_, code: string) =>
-          String.fromCharCode(parseInt(code, 16)),
-        )
+      const text = body.replaceAll(/\\u([\da-f]{4})/gi, (_, code: string) =>
+        String.fromCharCode(parseInt(code, 16)),
+      )
       for (const marker of sampleMarkers) {
         assert.ok(!text.includes(marker), `${path} contains disposable sample marker: ${marker}`)
       }

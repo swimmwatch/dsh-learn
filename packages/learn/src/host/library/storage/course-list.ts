@@ -16,7 +16,11 @@ import {
 } from '../model.ts'
 import type { AgentCourseListRead } from '../service/list-agent-courses.ts'
 import { bindCourseRecords, courseRecordContract } from './course-record.ts'
-import { type CourseProgramReaders, readCurrentCourseProgram } from './current-course-program.ts'
+import {
+  type CourseProgramReaders,
+  publishedProgramChecks,
+  readCurrentCourseProgram,
+} from './current-course-program.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type TableName = keyof typeof nativeDomain.tables
@@ -45,6 +49,10 @@ type AgentReaders = CourseProgramReaders & {
 type AgentSnapshot = Extract<AgentCourseListRead, { kind: 'snapshot' }>
 type StorageUnavailable = Extract<CourseListRead, { kind: 'storage-unavailable' }>
 type ReadPending = (id: string) => { lastFailure: string | null } | undefined
+type PendingSnapshotReaders = {
+  listPendingCourseIds?: () => ReadonlySet<string>
+  readPendingCourseDeletion?: ReadPending
+}
 type SnapshotSource = {
   store: PublishedCourseStore
   report: RecordDiagnosticSink
@@ -92,22 +100,6 @@ type PublishedModule = Pick<
 
 type PublishedModules = { modules: PublishedModule[] } | RecordDiagnostic
 
-function uniqueMembers(
-  lessons: Composition['lessons'],
-  lessonIds: Set<string>,
-  stepIds: Set<string>,
-) {
-  for (const { lessonId, steps } of lessons) {
-    if (lessonIds.has(lessonId)) return false
-    lessonIds.add(lessonId)
-    for (const { stepId } of steps) {
-      if (stepIds.has(stepId)) return false
-      stepIds.add(stepId)
-    }
-  }
-  return true
-}
-
 /**
  * @param store The current open store, with no asynchronous gap between reads.
  * @param course The active authority naming the exact plan and compositions.
@@ -131,17 +123,15 @@ export function readPublishedModules(
   const damagedCourse = { table: 'courses', key: courseId, problem: 'damaged' } as const
   if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold)) return damagedCourse
 
-  const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
+  const checks = publishedProgramChecks(plan.data.modules, currentPlanVersion)
   const prepared = new Map<string, Composition['lessons']>()
-  const lessonIds = new Set<string>()
-  const stepIds = new Set<string>()
   for (const pointer of currentCompositions) {
-    if (!planned.has(pointer.moduleId)) return damagedCourse
+    if (!checks.hasModule(pointer.moduleId)) return damagedCourse
     const { table, key, record: composition } = readers.composition(read, courseId, pointer)
     if (composition.kind === 'unreadable') return { table, key, problem: composition.problem }
-    // A published composition can predate the current plan, but cannot come from an unconfirmed one.
-    if (composition.data.planVersion > currentPlanVersion) return { table, key, problem: 'damaged' }
-    if (!uniqueMembers(composition.data.lessons, lessonIds, stepIds)) return damagedCourse
+    if (!checks.acceptsPlanVersion(composition.data.planVersion))
+      return { table, key, problem: 'damaged' }
+    if (!checks.addUniqueMembers(composition.data.lessons)) return damagedCourse
     prepared.set(pointer.moduleId, composition.data.lessons)
   }
   return {
@@ -363,21 +353,20 @@ export function bindCourseListSnapshot(
  * @param store The ready native domain for this profile opening, if available.
  * @param report The metadata-only storage diagnostic sink.
  * @param readers The owning features' reads for the course authority's pointers.
- * @param readPendingIds The same-opening pending-deletion snapshot (throws if unknown).
- * @param readPending The addressed same-opening pending status (throws if unknown).
+ * @param pending Same-opening readers for the list's pending IDs and an addressed deletion status.
  * @returns List and addressed reads, each capturing metadata synchronously from one profile opening.
  */
 export function bindCourseSnapshots(
   store: PublishedCourseStore | undefined,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-  readPendingIds?: () => ReadonlySet<string>,
-  readPending: ReadPending = () => undefined,
+  pending: PendingSnapshotReaders = {},
 ) {
+  const { listPendingCourseIds, readPendingCourseDeletion = () => undefined } = pending
   return {
-    readCourseListSnapshot: bindCourseListSnapshot(store, report, readers, readPendingIds),
+    readCourseListSnapshot: bindCourseListSnapshot(store, report, readers, listPendingCourseIds),
     readCourseSnapshot: bindSnapshot(store, (ready, courseId: string) =>
-      captureCourse({ store: ready, report, readers }, courseId, readPending),
+      captureCourse({ store: ready, report, readers }, courseId, readPendingCourseDeletion),
     ),
   }
 }

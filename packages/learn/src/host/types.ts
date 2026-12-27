@@ -1,3 +1,5 @@
+import type { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
+
 export type CourseId = string
 export type ModuleId = string
 
@@ -341,7 +343,7 @@ export type EntityKind =
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
-    'dsh-learn/invalid-input': { issues: ValidationIssue[] }
+    [LEARN_INVALID_INPUT_CODE]: { issues: ValidationIssue[] }
     'dsh-learn/course-not-found': { courseId: CourseId }
     'dsh-learn/course-deleting': { courseId: CourseId; lastFailure: string | null }
     'dsh-learn/entity-not-found': { entity: EntityKind; id: string }

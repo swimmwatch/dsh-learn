@@ -1,7 +1,14 @@
 import { RUNNER_ERRORS } from './status-contract.ts'
 export type RunnerChangeRequest =
   { kind: 'install-profile' | 'remove-profile'; languageProfileId: string } | { kind: 'remove-all' }
-export const CHANGE = { ok: 200, accepted: 202, path: '/v1/changes', deadlineMs: 10_000 } as const
+export const CHANGE = {
+  ok: 200,
+  accepted: 202,
+  path: '/v1/changes',
+  stopSuffix: '/stop',
+  waitQueryKey: 'waitMs',
+  deadlineMs: 10_000,
+} as const
 const MAX_CHANGE_WAIT_MS = 30_000
 export const isChangeWait = (ms: number) =>
   Number.isInteger(ms) && ms >= 0 && ms <= MAX_CHANGE_WAIT_MS

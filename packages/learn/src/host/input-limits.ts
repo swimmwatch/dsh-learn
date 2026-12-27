@@ -4,6 +4,7 @@ import {
   exceedsByteLimit,
   exceedsCharacterLimit,
   exceedsRequestByteLimit,
+  LEARN_INVALID_INPUT_CODE,
   MAX_RPC_REQUEST_BYTES,
 } from '../shared/input-limits.ts'
 import type { ValidationIssue } from './types.ts'
@@ -32,6 +33,6 @@ export function checkInputLimits(request: object, textFields: readonly TextLimit
     if (tooLong) issues.push({ path, reason: 'too-long', limit: max })
   }
   if (issues.length > 0) {
-    throw new RemoteError('dsh-learn/invalid-input', 'Request exceeds input limits', { issues })
+    throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Request exceeds input limits', { issues })
   }
 }

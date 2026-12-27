@@ -127,16 +127,20 @@ test('only expands a requested current module, including an unprepared one', asy
       },
     )
   await expect(read()).resolves.toMatchObject({ kind: 'course', view: { module: null } })
-  await expect(read(unpreparedId)).resolves.toMatchObject({
-    kind: 'course',
-    view: {
-      module: {
-        moduleId: unpreparedId,
-        readiness: 'not-prepared',
-        caption: 'not-prepared',
-        lessons: [],
-      },
-    },
+  const addressed = await read(unpreparedId)
+  if (addressed.kind !== 'course') throw new Error(`Expected a course, got ${addressed.kind}`)
+  expect(addressed.view.module).toStrictEqual({
+    moduleId: unpreparedId,
+    number: '2',
+    title: 'Areas',
+    weightPercent: 60,
+    maxPoints: 12,
+    readiness: 'not-prepared',
+    caption: 'not-prepared',
+    progressPercent: 0,
+    score: 0,
+    completed: false,
+    lessons: [],
   })
   await expect(read(id(20))).resolves.toEqual({
     kind: 'entity-not-found',
@@ -145,10 +149,13 @@ test('only expands a requested current module, including an unprepared one', asy
   })
 })
 
-test('distinguishes missing, deleting, damaged and newer course authority', () => {
+test('reports course authority before any newer dependent record', () => {
   const read = (raw?: unknown, pending?: { lastFailure: string | null }) =>
     bindAgentCourseSnapshot(
-      storeFixture({ courses: new Map(raw === undefined ? [] : [[courseId, raw]]) }),
+      storeFixture({
+        courses: new Map(raw === undefined ? [] : [[courseId, raw]]),
+        plan_versions: new Map([[planKey, row({}, 99)]]),
+      }),
       () => [],
       () => pending,
     )({ courseId }, 'fixture-chat')
@@ -172,6 +179,11 @@ test('distinguishes missing, deleting, damaged and newer course authority', () =
     entity: 'course',
     id: courseId,
     reason: 'record-damaged',
+  })
+  expect(read(row(course, 1, id(50)), { lastFailure: null })).toEqual({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: null,
   })
   expect(read(row({}, 99))).toEqual({
     kind: 'content-unavailable',
@@ -205,10 +217,6 @@ test('does not render a partial program from damaged or newer current pointers',
   expect(
     read(row(plan), new Map([[compositionKey, row({ ...composition, planVersion: 3 })]])),
   ).toEqual({ ...failure, reason: 'record-damaged' })
-  expect(read(row(plan), new Map([[nextCompositionKey, row({}, 99)]]))).toEqual({
-    ...failure,
-    reason: 'record-newer',
-  })
   expect(
     read(
       row({
@@ -229,11 +237,45 @@ test('does not render a partial program from damaged or newer current pointers',
       ]),
     ),
   ).toEqual({ ...failure, reason: 'record-damaged' })
+  expect(
+    read(
+      row(plan),
+      new Map([
+        [compositionKey, row(composition)],
+        [
+          nextCompositionKey,
+          row({
+            ...composition,
+            moduleId: unpreparedId,
+            lessons: composition.lessons.map((lesson) => ({ ...lesson, lessonId: id(20) })),
+          }),
+        ],
+      ]),
+    ),
+  ).toEqual({ ...failure, reason: 'record-damaged' })
 })
 
-test.each([undefined, row(plan)])(
-  'list and detail prioritize a newer current composition over damage (%#)',
-  async (rawPlan) => {
+test.each([
+  ['damaged plan', undefined, undefined, { table: 'plan_versions', key: planKey }],
+  ['missing composition', row(plan), undefined, { table: 'compositions', key: compositionKey }],
+  [
+    'pointer outside the plan',
+    row({
+      ...plan,
+      modules: plan.modules.map((module) =>
+        module.moduleId === unpreparedId ? { ...module, moduleId: id(20) } : module,
+      ),
+    }),
+    row(composition),
+    { table: 'courses', key: courseId },
+  ],
+] as const)(
+  'keeps the panel’s first failure and the Agent’s newer diagnosis with a %s',
+  async (_label, rawPlan, rawFirstComposition, panelFailure) => {
+    const newerKey = `${courseId}/${unpreparedId}/1`
+    const compositions = new Map<string, unknown>()
+    if (rawFirstComposition !== undefined) compositions.set(compositionKey, rawFirstComposition)
+    compositions.set(newerKey, row({}, 99))
     const store = storeFixture({
       courses: new Map([
         [
@@ -248,21 +290,37 @@ test.each([undefined, row(plan)])(
         ],
       ]),
       plan_versions: new Map([[planKey, rawPlan]]),
-      compositions: new Map([[`${courseId}/${unpreparedId}/1`, row({}, 99)]]),
+      compositions,
     })
-    const list = bindAgentCourseListSnapshot(store, () => {}, {
+    const panelReports: unknown[] = []
+    const agentReports: unknown[] = []
+    const panel = bindCourseSnapshots(store, (detail) => panelReports.push(detail), {
+      plan: readPlanVersion,
+      composition: readModuleComposition,
+    })
+    const list = bindAgentCourseListSnapshot(store, (detail) => agentReports.push(detail), {
       plan: readPlanVersion,
       composition: readModuleComposition,
       agentRecords: bindCourseAgentRecords,
       pendingDeletionCourseIds: () => new Set<string>(),
     })
     const detail = bindAgentCourseSnapshot(store, () => [])
+    await expect(panel.readCourseSnapshot(courseId)).resolves.toStrictEqual({
+      kind: 'unreadable',
+      problem: 'damaged',
+    })
+    expect(panelReports).toStrictEqual([{ ...panelFailure, problem: 'damaged' }])
     await expect(list()).resolves.toMatchObject({
       courses: [],
       unreadable: [{ courseId, problem: 'newer-version' }],
     })
-    expect(detail({ courseId }, 'fixture-chat')).toMatchObject({
+    expect(agentReports).toStrictEqual([
+      { table: 'compositions', key: newerKey, problem: 'newer-version' },
+    ])
+    expect(detail({ courseId }, 'fixture-chat')).toStrictEqual({
       kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
       reason: 'record-newer',
     })
   },

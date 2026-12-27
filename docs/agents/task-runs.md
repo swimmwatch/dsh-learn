@@ -68,13 +68,25 @@ test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
 
 ## Checks while CI is off
 
-The three jobs of `.github/workflows/check.yml`, on Linux, for the pull request `<number>`; every command has to exit 0:
+The three jobs of `.github/workflows/check.yml`, on Linux, for the pull request `<number>`; every command has to exit 0. Run the block as a Bash script. The commit check fails if Git cannot list the range or if it lists no non-merge commits.
 
-```sh
+```bash
 set -eo pipefail
-git fetch origin && test -z "$(git status --porcelain)" && git merge-base --is-ancestor origin/main HEAD
-pnpm install --frozen-lockfile && pnpm run check && pnpm run check:package
-for sha in $(git rev-list --no-merges origin/main..HEAD); do git log -1 --format=%B "$sha" | pnpm run -s lint:commit; done
+git fetch origin
+worktree_status=$(git status --porcelain)
+test -z "$worktree_status"
+git merge-base --is-ancestor origin/main HEAD
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run check:package
+commits=$(git rev-list --no-merges origin/main..HEAD) || exit $?
+if [ -z "$commits" ]; then
+  printf '%s\n' 'No non-merge commits between origin/main and HEAD' >&2
+  exit 1
+fi
+for sha in $commits; do
+  git log -1 --format=%B "$sha" | pnpm run -s lint:commit
+done
 mkdir -p .local && gh api "repos/swimmwatch/dsh-learn/pulls/<number>" --jq '{number, title, body, labels: [.labels[].name]}' > .local/pr.json
 gh api "repos/swimmwatch/dsh-learn/pulls/<number>" --jq .title | pnpm run -s lint:commit
 node scripts/check-changelog.ts "$(git rev-parse origin/main)" "$(git rev-parse HEAD)" < .local/pr.json

@@ -2,8 +2,9 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { courseSearch } from '../../../shared/course-search.ts'
-import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
+import { exceedsCharacterLimit, LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
+import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
 
 const FIRST_OFFSET = 0
@@ -25,8 +26,13 @@ function integer(minimum: number, maximum = Infinity) {
 const nonblank = z.string().superRefine((value, ctx) => {
   if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
 })
-const id = z.uuid().superRefine((value, ctx) => {
-  if (value !== value.toLowerCase()) ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
+const id = z.string().superRefine((value, ctx) => {
+  const parsed = recordId.safeParse(value)
+  if (parsed.success) return
+  // Keep a format issue for each failed check, even when both refer to the same field.
+  parsed.error.issues.forEach(() => {
+    ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
+  })
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
@@ -225,7 +231,7 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
     execute<R>(input: unknown, dispatch: (request: T) => R): R {
       const parsed = schema.safeParse(input, { reportInput: true })
       if (!parsed.success) {
-        throw new RemoteError('dsh-learn/invalid-input', 'Correct the course tool request.', {
+        throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the course tool request.', {
           issues: parsed.error.issues.flatMap(validationIssues),
         })
       }

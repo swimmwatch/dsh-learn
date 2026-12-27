@@ -110,7 +110,7 @@ test.each([
 })
 
 // Failure changes library/list-state.tsx or library/list-state-locale.ts: only proof gives LIB-22.
-test('a confirmed empty library explains chat while a searchless empty view keeps only its menu', () => {
+test('distinguishes confirmed empty library, empty view and populated results', () => {
   const result = { kind: 'ready', page: emptyPage } satisfies StateProps['result']
   const { rerender } = render(view({ result, libraryEmpty: true }, 'ru'))
   expect(screen.getByRole('heading', { name: 'Курсов пока нет' })).toBeDefined()
@@ -123,6 +123,39 @@ test('a confirmed empty library explains chat while a searchless empty view keep
   expect(screen.getByRole('heading', { name: 'Здесь пока нет курсов' })).toBeDefined()
   expect(screen.getByRole('button', { name: 'View menu' })).toBeDefined()
   expect(screen.queryByText('Создайте или установите курс в чате DSH.')).toBeNull()
+
+  const populatedPage: CourseListPage = {
+    ...emptyPage,
+    total: 1,
+    items: [
+      {
+        courseId: 'algebra',
+        title: 'Algebra',
+        shortDescription: null,
+        icon: null,
+        section: 'in-progress',
+        metrics: {
+          score: 0,
+          maxScore: 0,
+          preparedMaxScore: 0,
+          passThreshold: 0,
+          progressPercent: 0,
+          passed: false,
+          thresholdReachable: true,
+        },
+        counts: { modules: 1, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
+        canContinue: false,
+        awaitingDiagnostic: false,
+        currentLesson: null,
+        lastActivityAt: null,
+        createdAt: '2026-01-01',
+      },
+    ],
+  }
+  rerender(view({ result: { kind: 'ready', page: populatedPage } }, 'ru'))
+  expect(screen.getByText('Ready list content')).toBeDefined()
+  expect(screen.getAllByRole('heading')).toEqual([screen.getByRole('heading', { name: 'Courses' })])
+  expect(screen.queryByRole('status')).toBeNull()
 })
 
 // Failure changes library/list-state.tsx or library/list-state-locale.ts: preserve the visible query.
@@ -167,39 +200,4 @@ test('unreadable courses stay visible and are never called a wholly empty librar
   rerender(view({ result, effectiveQuery: 'algebra' }))
   expect(screen.getByRole('heading', { name: 'No results found' })).toBeDefined()
   expect(screen.getByText('Ready list content')).toBeDefined()
-})
-
-test('a populated page keeps the existing rows without an empty or loading message', () => {
-  const page: CourseListPage = {
-    ...emptyPage,
-    total: 1,
-    items: [
-      {
-        courseId: 'algebra',
-        title: 'Algebra',
-        shortDescription: null,
-        icon: null,
-        section: 'in-progress',
-        metrics: {
-          score: 0,
-          maxScore: 0,
-          preparedMaxScore: 0,
-          passThreshold: 0,
-          progressPercent: 0,
-          passed: false,
-          thresholdReachable: true,
-        },
-        counts: { modules: 1, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
-        canContinue: false,
-        awaitingDiagnostic: false,
-        currentLesson: null,
-        lastActivityAt: null,
-        createdAt: '2026-01-01',
-      },
-    ],
-  }
-  render(view({ result: { kind: 'ready', page } }))
-  expect(screen.getByText('Ready list content')).toBeDefined()
-  expect(screen.getAllByRole('heading')).toHaveLength(1)
-  expect(screen.queryByRole('status')).toBeNull()
 })

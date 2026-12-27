@@ -1,22 +1,17 @@
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
-import { createRecordReader } from '../../storage/record-reader.ts'
+import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import { courseChangeKey, courseChangesTable } from './course-change-key.ts'
-import { parseCourseChangeRecord } from './course-change-record.ts'
+import { courseChangeContract } from './course-rename-records.ts'
 import { parsePlanVersionRecord, planVersionKey } from './plan-version-record.ts'
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
-type Report = Parameters<typeof createRecordReader>[3]
-const PLAN_VERSIONS_TABLE = 'plan_versions'
-
-const changeContract = {
-  version: nativeDomain.tables[courseChangesTable].recordVersion,
-  parse: parseCourseChangeRecord,
-  ownerOf: ({ courseId }: { courseId: string }) => courseId,
-  ownerFromKey: courseChangeKey.owner,
+type CourseChangeSnapshotSource = {
+  table(name: typeof courseChangesTable): { entries(): Iterable<[string, unknown]> }
 }
+const PLAN_VERSIONS_TABLE = 'plan_versions'
 
 const planOwnerFromKey = (key: string) =>
   isNativeRowKey(nativeDomain.tables, PLAN_VERSIONS_TABLE, key) ? key.split('/', 1)[0] : undefined
@@ -49,7 +44,7 @@ export function readPlanVersion(
  * @param report The sink for classified plan versions.
  * @returns The plan versions reader for this snapshot.
  */
-export function bindPlanVersions(store: Store, report: Report) {
+export function bindPlanVersions(store: Store, report: RecordDiagnosticSink) {
   return createRecordReader(
     PLAN_VERSIONS_TABLE,
     store.table(PLAN_VERSIONS_TABLE),
@@ -64,14 +59,11 @@ export function bindPlanVersions(store: Store, report: Report) {
  * @param report The sink for classified course changes.
  * @returns The course changes reader for this snapshot.
  */
-export function bindCourseChanges(
-  store: { table(name: typeof courseChangesTable): Parameters<typeof createRecordReader>[1] },
-  report: Report,
-) {
+export function bindCourseChanges(store: CourseChangeSnapshotSource, report: RecordDiagnosticSink) {
   return createRecordReader(
     courseChangesTable,
     store.table(courseChangesTable),
-    changeContract,
+    courseChangeContract,
     report,
   )
 }
@@ -93,6 +85,6 @@ export function* readPublishedChanges(store: Store, courseId: string, changeNumb
   }
   numbered.sort((a, b) => b.number - a.number)
   for (const { key, raw } of numbered) {
-    yield { table, key, record: classifyRecord(key, raw, changeContract) }
+    yield { table, key, record: classifyRecord(key, raw, courseChangeContract) }
   }
 }

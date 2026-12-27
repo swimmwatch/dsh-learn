@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,6 +10,8 @@ import { createGenerationFence } from '../../packages/learn/src/host/storage/gen
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
+import { isUnknownWriteFailure } from '../../packages/learn/src/host/storage/store-write-errors.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
@@ -25,11 +26,6 @@ const contract = {
 }
 const intent = { table: 'last_places', key: courseId, courseId, value, contract } as const
 const fence = createGenerationFence({ kind: 'current' })
-
-interface FixtureUnit {
-  db: { exec(sql: string): void }
-  putRecord(table: string, key: string, raw: unknown): Promise<void>
-}
 
 test('guards strict course writes while leaving unrelated courses writable', async ({
   onTestFinished,
@@ -106,17 +102,11 @@ test('guards strict course writes while leaving unrelated courses writable', asy
   })
 })
 
-test('maps native SQLite errors and quarantines an unknown outcome without retry', async ({
-  onTestFinished,
-}) => {
+test('maps raw table errors without retrying an unknown write', async ({ onTestFinished }) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-write-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
-    // The pinned native unit owns this fixture-only connection and put seam.
-    assert('unit' in store)
-    const unit = store.unit as FixtureUnit
-    const connection = unit.db
     const writer = createRecordWriter(store, fence, () => [])
     const previous = { v: 1, owner: courseId, data: 'confirmed' }
     const write = {
@@ -130,35 +120,83 @@ test('maps native SQLite errors and quarantines an unknown outcome without retry
       },
     } as const
     await writer.write(write)
-    const attempt = { ...write, value: { ...previous, data: 'x'.repeat(100_000) } }
-    connection.exec('PRAGMA max_page_count = 1')
-    await expect(writer.write(attempt)).rejects.toMatchObject({
-      outcome: { kind: 'write-failed', reason: 'disk-full' },
-    })
-    expect(writer.read('courses', courseId)).toStrictEqual(previous)
-    connection.exec('PRAGMA query_only = ON')
-    await expect(writer.write(attempt)).rejects.toMatchObject({
-      outcome: { kind: 'write-failed', reason: 'backend-error' },
-    })
-    expect(writer.read('courses', courseId)).toStrictEqual(previous)
-    connection.exec('PRAGMA query_only = OFF')
-    const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
-    const { StorageError } = peers('@deepseek-ai/dsh-storage') as {
-      StorageError: new (code: 'unknown-state', message: string) => Error
-    }
-    const run = vi.spyOn(unit, 'putRecord').mockImplementationOnce(() => {
-      throw new StorageError('unknown-state', 'Fixture rollback fault')
-    })
+    const attempt = { ...write, value: { ...previous, data: 'proposed' } }
+    const rows = store.table('courses')
+    const put = vi.spyOn(rows, 'put')
+    const get = vi.spyOn(rows, 'get')
+    const privateText = 'private fixture metadata: /fixture/local/raw'
     try {
+      const unreadableCode = Object.defineProperty(new Error(privateText), 'code', {
+        get: () => {
+          throw new Error(privateText)
+        },
+      })
+      const failures = [
+        [
+          Object.assign(new Error(privateText), { code: 'ERR_SQLITE_ERROR', errcode: 13 }),
+          'disk-full',
+          'sqlite-full',
+        ],
+        [
+          Object.assign(new Error(privateText), { code: 'ERR_SQLITE_ERROR', errcode: 8 }),
+          'backend-error',
+          'sqlite-error',
+        ],
+        [
+          Object.assign(new Error(privateText), { code: privateText, errcode: 13 }),
+          'backend-error',
+          'unclassified',
+        ],
+        [unreadableCode, 'backend-error', 'unclassified'],
+      ] as const
+      for (const [error, reason, nativeCause] of failures) {
+        put.mockClear()
+        put.mockRejectedValueOnce(error)
+        const writing = writer.write(attempt)
+        const refusal: unknown = await writing.catch((error: unknown) => error)
+        assert(refusal instanceof StoreError, 'Expected a sanitized store refusal')
+        expect(refusal.nativeCause).toBe(nativeCause)
+        expect(refusal.outcome).toStrictEqual({ kind: 'write-failed', reason })
+        expect(refusal.message).toBe('Запись не сохранена.')
+        expect(refusal).not.toHaveProperty('cause')
+        expect(refusal).not.toHaveProperty('code')
+        expect(refusal).not.toHaveProperty('errcode')
+        expect(Object.keys(refusal).sort()).toStrictEqual(['name', 'outcome'])
+        expect(isUnknownWriteFailure(refusal)).toBe(false)
+        expect(put).toHaveBeenCalledTimes(1)
+        expect(put).toHaveBeenCalledWith(courseId, attempt.value)
+        expect(writer.read('courses', courseId)).toStrictEqual(previous)
+      }
+
+      put.mockClear()
+      const unknownState = Object.assign(new Error(privateText), { code: 'unknown-state' })
+      put.mockRejectedValueOnce(unknownState)
       const unavailable = {
         outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+        message: 'Хранилище недоступно.',
       }
-      await expect(writer.write(attempt)).rejects.toMatchObject(unavailable)
+      const writing = writer.write(attempt)
+      await expect(writing).rejects.toHaveProperty('outcome', unavailable.outcome)
+      await expect(writing).rejects.toHaveProperty('message', unavailable.message)
+      await expect(writing).rejects.not.toHaveProperty('cause')
+      await expect(writing).rejects.not.toHaveProperty('code')
+      expect(isUnknownWriteFailure(await writing.catch((error: unknown) => error))).toBe(true)
+      expect(put).toHaveBeenCalledTimes(1)
+      expect(put).toHaveBeenCalledWith(courseId, attempt.value)
+
+      // Subsequent unavailability is a table condition, not a claim about a poisoned unit.
+      get.mockImplementation(() => {
+        throw unknownState
+      })
       expect(() => writer.read('courses', courseId)).toThrow(expect.objectContaining(unavailable))
-      await expect(writer.write(attempt)).rejects.toMatchObject(unavailable)
-      expect(run).toHaveBeenCalledTimes(1)
+      const retry = writer.write(attempt)
+      await expect(retry).rejects.toMatchObject(unavailable)
+      await expect(retry).rejects.toHaveProperty('nativeCause', 'native-unknown-state')
+      expect(isUnknownWriteFailure(await retry.catch((error: unknown) => error))).toBe(false)
+      expect(put).toHaveBeenCalledTimes(1)
     } finally {
-      run.mockRestore()
+      get.mockRestore()
+      put.mockRestore()
     }
     await store.close()
     const reopened = await facility.open(nativeDomain)

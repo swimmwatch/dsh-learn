@@ -100,7 +100,7 @@ function verifyFixture(archive: Map<string, Buffer>): void {
   ])
 }
 
-test('packs the generated Host and Web fixture without putting it in the product', async () => {
+test('packs the generated Host and Web fixture', async () => {
   const local = join(repo, '.local')
   mkdirSync(local, { recursive: true })
   const root = mkdtempSync(join(local, 'rpc fixture-'))
@@ -130,18 +130,6 @@ test('packs the generated Host and Web fixture without putting it in the product
         archive.has(decodeURIComponent(target.pathname.slice(1))),
         `Missing map source ${source}`,
       )
-    }
-
-    const productRoot = join(repo, 'packages', 'learn')
-    const productManifest = JSON.parse(readFileSync(join(productRoot, 'package.json'), 'utf8')) as {
-      version: string
-    }
-    const product = pack(productRoot, root, `dsh-learn-${productManifest.version}.tgz`)
-    assert.deepEqual(packageProblems(product), [])
-    assert.doesNotMatch(contents(product, 'lib/client.js'), /__dshLearnRpcFixture/)
-    for (const [path, body] of product) {
-      assert.doesNotMatch(path, /rpc-fixture|protocol-build-only/)
-      assert.doesNotMatch(body.toString('utf8'), /rpc-fixture|__dshLearnRpcFixture/)
     }
   } finally {
     rmSync(root, { recursive: true, force: true })

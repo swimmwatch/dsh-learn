@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { parseCourseChangeRecord } from '../../../packages/learn/src/host/authoring/storage/course-change-record.ts'
+import { bindCourseChanges } from '../../../packages/learn/src/host/authoring/storage/course-inventory.ts'
 
 const courseId = 'c0d0e64f-d85a-4463-9bc5-fa266db90e1b'
 const otherId = 'a4ad7cc2-b5ef-4f66-87de-0e22c14d1911'
@@ -111,4 +112,39 @@ test.each([
   { owner: courseId },
 ])('rejects a foreign or invalid change field: %j', (override) => {
   expect(parseCourseChangeRecord(key, { ...change, ...override })).toBeUndefined()
+})
+
+test('classifies course change rows by exact key, owner, version and payload', () => {
+  const row = { v: 1, owner: courseId, data: change }
+  const alias = `${courseId}/02`
+  const uppercase = `${courseId.toUpperCase()}/2`
+  const rows = new Map<string, unknown>([
+    [key, row],
+    [`${courseId}/3`, { ...row, owner: otherId, data: { ...change, changeNumber: 3 } }],
+    [`${courseId}/4`, { ...row, v: 2, data: null }],
+    [`${courseId}/5`, { ...row, data: change }],
+    [`${courseId}/6`, { ...row, data: { ...change, changeNumber: 6 }, extra: true }],
+    [alias, row],
+    [uppercase, row],
+  ])
+  const reader = bindCourseChanges({ table: () => rows }, () => {})
+
+  expect(reader.read(key)).toEqual({ kind: 'readable', owner: courseId, data: change })
+  expect(reader.read(`${courseId}/1`)).toEqual({ kind: 'missing' })
+  expect(reader.read(`${courseId}/4`)).toEqual({
+    kind: 'unreadable',
+    owner: courseId,
+    problem: 'newer-version',
+    version: 2,
+  })
+  for (const damaged of [`${courseId}/3`, `${courseId}/5`, `${courseId}/6`]) {
+    expect(reader.read(damaged)).toEqual({
+      kind: 'unreadable',
+      owner: courseId,
+      problem: 'damaged',
+    })
+  }
+  for (const invalidKey of [alias, uppercase]) {
+    expect(reader.read(invalidKey)).toEqual({ kind: 'unreadable', owner: null, problem: 'damaged' })
+  }
 })

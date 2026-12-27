@@ -4,18 +4,40 @@ The owner decided on 2026-12-26 that the whole project is checked against one [c
 
 A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 71–76. It is blocked by every Task of its milestone, like the acceptance, and runs beside it. The acceptance closes last, and the first Tasks of the next milestone are blocked by both, so nothing of it starts before the refactoring is merged.
 
+**Two stages** (owner, 2026-12-27), from Task 72 on: one Task finds and plans, then several Tasks correct at the same time, each in its own Session with its own review and merge. Task 71 did everything in one Session: its second group had its last ticket ready at 19:11 and the third began at 20:06, because review, corrections and merging of the whole group stood between them, and tickets whose blockers were ready at 18:13 waited as well. Task 71 itself finishes in its one Session.
+
 ## Steps
 
-1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs.
-2. **Survey**, complex, with `/improve-codebase-architecture` and the [text](#texts) below. Follow the [survey operating steps](#survey-operating-steps) at every milestone. Keep the [record](#record) at `.scratch/dsh-learn-roadmap-<NN>/checklist.md`. The survey is complete only after independent coverage review closes every gap.
-3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record itself and decides which findings become tickets ([limits](#what-a-finding-is)). The others stay in the record with their reason.
-4. **`/to-spec`**, then **`/to-tickets`**, both complex, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
-5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
-6. **Second pass.** Other fresh `reviewer` subagents answer the items with findings again, and groups A to C for the changed files, and `pnpm run measure` runs again. Done when no critical or major finding is open and the record has both columns of numbers. A number that got worse has its reason there.
-7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
-8. **`/pr`** and merge. Then the acceptance can [close](acceptance.md#steps).
+Steps 1 to 5 are the first stage, step 6 is the second, and steps 7 to 9 close both.
 
-What the owner says meanwhile reaches this Task at once: code that one of his remarks will change or remove leaves the refactoring.
+1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs until the division is merged.
+2. **Survey**, complex, with `/improve-codebase-architecture` and the [text](#texts) below. Follow the [survey operating steps](#survey-operating-steps) at every milestone. Keep the [record](#record) at `.scratch/dsh-learn-roadmap-<NN>/checklist.md`. The survey is complete only after independent coverage review closes every gap.
+3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record and assigns a correction and observable proof to every confirmed finding, regardless of severity. Group common causes, keep every original ID traceable, and apply the [disposition rules](#what-a-finding-is) before approving the specification.
+4. **`/to-spec`**, then **`/to-tickets`**, both complex, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
+5. **Divide** the tickets into parallel refactoring Tasks, as [Division](#division) says, and publish the plan in a pull request with `Refs #<issue>`. Dot reads the division before the merge. After the merge the new Tasks get their issues, cards and blockers, and this Task waits.
+6. **Correct** in the parallel Tasks, each by [its own route](#parallel-tasks). When all are merged, this Task goes on from the new `origin/main`.
+7. **Second pass.** Other fresh `reviewer` subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Independently recheck [test pruning](#prune-low-value-tests) for lost obligations or unaddressed redundancy. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check. What it finds is corrected as tickets of this Task.
+8. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
+9. **`/pr`** and merge. Then the acceptance can [close](acceptance.md#steps).
+
+What the owner says meanwhile reaches these Tasks at once: code that one of his remarks will change or remove leaves the refactoring.
+
+## Division
+
+- **By what is written.** Every file that a ticket changes, tests and fixtures included, belongs to exactly one Task. Findings with one cause stay together, and so do tickets that block each other. A change that several Tasks need, such as a shared rule or tool, is made in this Task before the plan is published.
+- **Three Tasks** of about equal work, because `max_active_tasks` is 5 and the acceptance and this Task hold two places. Fewer if the files do not divide cleanly. The planning number of 3–6 tickets does not apply to them. More Tasks at once are not faster: with ten implementers in Task 71 more than half of their time went into waiting for checks on the eight cores.
+- **Between the Tasks no blockers.** If one is needed, the division is wrong: move the ticket.
+- **Description** by the [template](task-description-template.md), with the next free numbers, `**Route:** refactoring, parallel`, the finding IDs, the tickets in order and the list of files it may write. `**Blocked by:**` names the acceptance and the refactoring of the milestone before, which are done. The map lists the Tasks in the milestone, and this Task and the acceptance get them as blockers, so that neither closes early.
+- Every finding ID stands in exactly one Task, and the record says in which.
+
+## Parallel Tasks
+
+1. **Claim** all of them at once, each with its own Session, worktree and branch, by step 1 of the larger route. Survey, specification and tickets exist already.
+2. **`/implement-spec`** with [behaviour kept](#behaviour-stays), without waves: a ticket starts as soon as its own blockers are `resolved`, and an implementer that is done makes room for the next ticket. The Session merges each finished ticket at once.
+3. **One review** of the whole Task at its end by fresh `reviewer` subagents, then corrections and one recheck. No review per group.
+4. **`/pr`** and merge as [the workflow](../../WORKFLOW.md#pull-request-and-merge) says, in the order in which they are ready: merge `origin/main`, repeat the checks, merge. No product check here; the closing steps do it once for all.
+
+A Task writes only its own files. When it needs another one, its Session asks Dot, who gives the file to one of the two Tasks. A new finding goes to the survey Task, and is corrected at once only inside the own files.
 
 ## Survey operating steps
 
@@ -35,19 +57,34 @@ At the same pins, retain supported work and reassign only missing or stale paths
 
 It names the item of the checklist, file and line, and the harm: which future change has to touch several places, what can go wrong, or how many files one has to open to understand one behaviour. Taste is no finding.
 
-| Severity | Meaning | Decision |
+For milestone refactoring Tasks 71–76, including Task 71, the owner's decision of 2026-12-27 16:13 Moscow time requires correcting every confirmed finding, including a minor in a file not otherwise touched. Severity orders corrections; it does not excuse one. This overrides the general [review severity gate](../../WORKFLOW.md#review) only for this route and does not change pinned Survey criteria or reopen verified coverage.
+
+| Severity | Meaning | Treatment |
 | --- | --- | --- |
 | Critical | A rule of the product, data or security is already broken | Corrected first, as a [defect](#behaviour-stays) |
-| Major | The next change will probably break something, or has to be made in more than one place | A ticket |
-| Minor | Reads worse than it could | Done only in a file that a ticket changes anyway |
+| Major | The next change will probably break something, or has to be made in more than one place | Corrected with the other findings of the same cause or seam |
+| Minor | Reads worse than it could | Corrected with the smallest preserving change, even outside the files already touched |
+
+Use the smallest correction that addresses the harm. Close an owned evidence gap with a targeted own-code check or a precise correction of what the documentation claims; record an external certification limit as a limit, not a product defect or a reason to run vendor tests. Authored historical examples can be corrected while retaining dated results and generated captures unchanged and preserving the original observation; cite the original pin. If evidence shows a candidate is not a real finding, the reviewer who last checked it confirms the reclassification and records why. If a necessary correction risks stored data, security or an approved behaviour, or is hard to undo, take that decision to Dot and keep the finding open until resolved.
 
 ## Behaviour stays
 
-- Contracts, stored records, texts, error codes and the order of writes stay as they are. Expected values of existing tests stay; tests change only in imports, set-up and place.
+- Contracts, stored records, texts, error codes and the order of writes stay as they are. Move tests without changing expected values. [Approved test pruning](#prune-low-value-tests) can remove or replace a low-value test, never a unique expected behaviour.
 - Code without a test for the behaviour that is about to move gets that test first, against the old code.
 - A defect gets its own ticket with a failing test and its own `fix` commit. If the owner can see its effect, it is added to his list of remarks.
 - Moving and changing are separate commits.
 - Every ticket leaves less than it found: fewer files, exports, lines, states or ways to do the same thing. Otherwise it says why. New functions, dependencies and options belong to other Tasks.
+
+## Prune low-value tests
+
+For milestone refactoring Tasks 71–76 only (owner, 2026-12-27 16:56 Moscow time), actively prune low-value tests across the **whole authored test suite**, including otherwise untouched files. This is checklist item 43, not a change to ordinary Task review. Use the Survey pin and prior evidence; classify tests by owned seam without redoing unrelated Survey items. For Task 71 add this targeted inventory after the measurement-only first group and before Dot approves group 2. In later Tasks do it before the plan is approved.
+
+1. **Inventory.** Assign disjoint test ownership groups, including mounted, native, offline, end-to-end and authored historical tests. Account for manual checks and fixtures by role. Inspect actual assertions and parameter rows; similar names and counts are not proof of duplication. Deduplicate proposals across groups before choosing.
+2. **Choose the smallest sufficient proof.** Delete tests of vendor behavior unless they witness a unique owned adapter contract. Keep one ordinary actual integration per owned connection and substitute for its edges, asserting our arguments, results and error translation. Retain the meaningful end-to-end path for facts that cannot be observed at a simpler reliable seam. Delete or merge exact duplicate risks; retain separate branches, boundary values, regressions, authorization, data safety, recovery and cancellation. Parameterize only where case readability improves.
+3. **Reject empty or self-fulfilling assertions.** Remove a test that just copies implementation, follows a mock's own answer, or pins snapshots, call counts or ordering without an observable obligation. Keep interactions that are requirements, such as a single confirmed write or no dispatch for invalid input. If the test holds a unique owned risk, keep it or establish a precise, independently expected behavioral replacement first. Slow or flaky is not a deletion reason; diagnose separately. No weaker checks, lower coverage or timeout gates, reduction quota, or vendor tests.
+4. **Show the preservation proof.** Before each removal or merge record exact file/test, the owned behavior at risk, why there is no owned obligation or the named surviving equivalent, and which original regression or distinct condition remains. An independent reviewer verifies the classification and absence of lost obligations; keep uncertain cases until evidence resolves them. After implementation recheck confirmed redundancies and report before/after counts by affected test group, removed/merged/replaced categories, preserved checks and known limits.
+
+The rationale comes from Google’s [behavior tests](https://testing.googleblog.com/2013/08/testing-on-toilet-test-behavior-not.html), [change detector tests](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html), [end-to-end scope](https://testing.googleblog.com/2016/09/testing-on-toilet-what-makes-good-end.html) and [ownership of test doubles](https://testing.googleblog.com/2020/07/testing-on-toilet-dont-mock-types-you.html), and Microsoft’s [unit testing guidance](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-best-practices): independently check observable results, keep larger checks for obligations smaller seams cannot see, and avoid substitutes that mirror a vendor interface throughout the suite. The inventory, one ordinary real integration per connection and unchanged gates are this project's rules.
 
 ## Record
 
@@ -64,6 +101,7 @@ Keep one `.scratch/dsh-learn-roadmap-<NN>/checklist.md` on the refactoring Task 
 | Independent verification | Reviewer, pins, inventory and assignment reconciliation, findings about evidence coverage, and open gaps or their verified resolutions. Record whether coverage is complete or Choose is pending. |
 | Resume | Retained, missing and stale work, what makes evidence reusable or not, and targeted assignments; on repin record input and boundary changes, reconciled paths and current applicability. |
 | Measurements and second pass | Keep the `pnpm run measure` before and after columns, their measured source revisions and any separate tool revision, and the later second-pass results. |
+| Test pruning | Keep the pinned authored-test inventory, independently verified candidate dispositions and exact surviving evidence, planned overlaps, and actual before/after test counts, affected groups and limits. |
 
 The numbers show where to look. They are no goals and no gates: a file is merged or split because a reader gains, not because a number moves.
 

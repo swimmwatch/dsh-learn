@@ -26,10 +26,31 @@ function newerDiagnostic({
     return { table, key, problem: record.problem }
 }
 
-function firstOccurrence(ids: Set<string>, id: string) {
-  if (ids.has(id)) return false
-  ids.add(id)
-  return true
+/**
+ * @param modules The modules in the readable published plan for this snapshot.
+ * @param currentPlanVersion The exact version named by the course's authority.
+ * @returns Publication checks with member IDs tracked across its current compositions.
+ */
+export function publishedProgramChecks(modules: Plan['modules'], currentPlanVersion: number) {
+  const moduleIds = new Set(modules.map(({ moduleId }) => moduleId))
+  const lessonIds = new Set<string>()
+  const stepIds = new Set<string>()
+  return {
+    hasModule: (moduleId: string) => moduleIds.has(moduleId),
+    // Older preparation may remain current, but an unconfirmed plan cannot supply it.
+    acceptsPlanVersion: (planVersion: number) => planVersion <= currentPlanVersion,
+    addUniqueMembers(lessons: Composition['lessons']) {
+      for (const { lessonId, steps } of lessons) {
+        if (lessonIds.has(lessonId)) return false
+        lessonIds.add(lessonId)
+        for (const { stepId } of steps) {
+          if (stepIds.has(stepId)) return false
+          stepIds.add(stepId)
+        }
+      }
+      return true
+    },
+  }
 }
 
 /**
@@ -49,11 +70,11 @@ export function readCurrentCourseProgram(
   if (newerPlan) return newerPlan
 
   const { table, key, record: plan } = planSlot
-  const planned =
+  const checks =
     plan.kind === 'readable'
-      ? new Set(plan.data.modules.map(({ moduleId }) => moduleId))
+      ? publishedProgramChecks(plan.data.modules, currentPlanVersion)
       : undefined
-  const result = scanCompositions(read, course, readers.composition, planned)
+  const result = scanCompositions(read, course, readers.composition, checks)
   if ('problem' in result) return result
   if (plan.kind === 'unreadable') return { table, key, problem: plan.problem }
   if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold))
@@ -63,43 +84,26 @@ export function readCurrentCourseProgram(
 
 function scanCompositions(
   read: Read,
-  { courseId, currentPlanVersion, currentCompositions }: ActiveCourse,
+  { courseId, currentCompositions }: ActiveCourse,
   readComposition: typeof readModuleComposition,
-  planned: ReadonlySet<string> | undefined,
+  checks: ReturnType<typeof publishedProgramChecks> | undefined,
 ) {
   const damagedCourse = { table: 'courses', key: courseId, problem: 'damaged' } as const
   const compositions = new Map<string, Composition>()
-  const lessons = new Set<string>()
-  const steps = new Set<string>()
   let damaged: RecordDiagnostic | undefined
   for (const pointer of currentCompositions) {
     const slot = readComposition(read, courseId, pointer)
     // The readable course already proves these addresses, even if its plan is damaged.
     const newerComposition = newerDiagnostic(slot)
     if (newerComposition) return newerComposition
-    if (damaged || !planned) continue
-    const data = applicableComposition(slot.record, currentPlanVersion)
-    if (!planned.has(pointer.moduleId)) damaged = damagedCourse
-    else if (!data) damaged = { table: slot.table, key: slot.key, problem: 'damaged' }
-    else if (!uniqueComposition(data, lessons, steps)) damaged = damagedCourse
-    else compositions.set(pointer.moduleId, data)
+    if (damaged || !checks) continue
+    const { record } = slot
+    const applicable =
+      record.kind === 'readable' && checks.acceptsPlanVersion(record.data.planVersion)
+    if (!checks.hasModule(pointer.moduleId)) damaged = damagedCourse
+    else if (!applicable) damaged = { table: slot.table, key: slot.key, problem: 'damaged' }
+    else if (!checks.addUniqueMembers(record.data.lessons)) damaged = damagedCourse
+    else compositions.set(pointer.moduleId, record.data)
   }
   return damaged ?? { compositions }
-}
-
-function applicableComposition(
-  record: ReturnType<typeof readModuleComposition>['record'],
-  currentPlanVersion: number,
-) {
-  // Preparation under an older plan may remain current, but not preparation from a future plan.
-  if (record.kind === 'readable' && record.data.planVersion <= currentPlanVersion)
-    return record.data
-}
-
-function uniqueComposition(composition: Composition, lessons: Set<string>, steps: Set<string>) {
-  return composition.lessons.every(
-    (lesson) =>
-      firstOccurrence(lessons, lesson.lessonId) &&
-      lesson.steps.every(({ stepId }) => firstOccurrence(steps, stepId)),
-  )
 }

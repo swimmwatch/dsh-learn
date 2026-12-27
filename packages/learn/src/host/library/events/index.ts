@@ -49,7 +49,7 @@ export class LibraryChanges {
   readonly #replay = new Map<number, ReplayEvent>()
   readonly #waiting = new Set<() => void>()
   readonly #lifetime = new AbortController()
-  #sequence = 0
+  #sequence = FIRST_CHANGE_SEQUENCE
 
   courseRemoved = (courseId: string): void => {
     this.publish({ topic: 'course-removed', courseId })

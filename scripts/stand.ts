@@ -7,19 +7,23 @@
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
  * from it (scripts/stand/model.ts).
  */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
+  closeSync,
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { createServer } from 'node:net'
+import { createConnection, createServer } from 'node:net'
 import { homedir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -49,6 +53,7 @@ import {
   GATEWAY_PACKAGE,
   gatewayArchive,
 } from './stand/model.ts'
+import { StandOperatorError } from './stand/operator-error.ts'
 import {
   type SampleCourseArguments,
   sampleCourseArguments,
@@ -59,13 +64,22 @@ import {
   assertPrivateSampleRun,
   changeSampleCourse,
   deliverSampleRequest,
+  isSampleRun,
   ownsSampleProcess,
   readSampleState,
   removeSampleSocket,
   sampleRunArguments,
 } from './stand/sample-course-command.ts'
+import {
+  isStopRun,
+  readLinuxStat,
+  readStopFrame,
+  STOP_RUN_ENV,
+  stopEndpoint,
+} from './stand/serve.ts'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
+const isMain = resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)
 const cli = process.argv.slice(2)
 const lasting = cli[0] === '--lasting'
 const [command, flag] = lasting ? cli.slice(1) : cli
@@ -85,6 +99,7 @@ interface State {
   port: number
   log: string
   sampleRun?: string
+  stopRun?: string
 }
 
 interface Archive {
@@ -98,23 +113,35 @@ const real = (path: string): string => (existsSync(path) ? realpathSync(path) : 
 const ownerHomes = [join(homedir(), '.dsh'), process.env.DSH_HOME].filter(
   (path): path is string => path !== undefined && path !== '',
 )
-const forbidden = [
-  ...new Set(
-    forbiddenRoots(instance, instances, ownerHomes, repo).flatMap((path) => [path, real(path)]),
-  ),
-]
+let forbidden: string[] = []
 
-function run(command: string, args: string[], options: { cwd: string; stand: boolean }): string {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd,
-    env: options.stand ? env : process.env,
-    encoding: 'utf8',
-    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
-    shell: isWindows,
-  })
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
+function commandExitFailure(operation: string, status: number | null): StandOperatorError {
+  const outcome = status === null ? 'did not exit normally' : `exit ${String(status)}`
+  return new StandOperatorError(`${operation} failed (${outcome})`)
+}
+
+function run(
+  command: string,
+  args: string[],
+  options: { cwd: string; stand: boolean; operation: string },
+): string {
+  let result: SpawnSyncReturns<string> | undefined
+  try {
+    result = spawnSync(command, args, {
+      cwd: options.cwd,
+      env: options.stand ? env : process.env,
+      encoding: 'utf8',
+      // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
+      shell: isWindows,
+    })
+  } catch {
+    // A thrown spawn error can carry the command and its arguments.
   }
+  // Only the stand's operation label and the structured exit result cross the diagnostic boundary.
+  if (result === undefined || result.error !== undefined) {
+    throw new StandOperatorError(`${options.operation} failed (could not run the command)`)
+  }
+  if (result.status !== 0) throw commandExitFailure(options.operation, result.status)
   return result.stdout
 }
 
@@ -131,8 +158,6 @@ function alive(pid: number): boolean {
   }
 }
 
-// shortcut: process ownership is proven through /proc on Linux only; other systems trust
-// the state file. Upgrade when the stand runs outside Linux.
 function standPids(): number[] {
   if (process.platform !== 'linux') return []
   const marker = `\0DSH_HOME=${layout.home}\0`
@@ -163,47 +188,74 @@ async function portFree(port: number): Promise<boolean> {
 }
 
 function preflight(): void {
-  assertIsolated(layout, env, forbidden)
-  const version = run(dsh, ['--version'], { cwd: layout.workspace, stand: true }).trim()
-  if (!version.includes(DSH_VERSION)) throw new Error(`dsh ${DSH_VERSION} required, got ${version}`)
-}
-
-function readCandidate(path: string): Archive {
-  const files = readArchive(readFileSync(path))
-  const problems = packageProblems(files)
-  if (problems.length > 0)
-    throw new Error(`the archive is not installable:\n${problems.join('\n')}`)
-  const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
-    name: string
+  try {
+    assertIsolated(layout, env, forbidden)
+  } catch {
+    throw new StandOperatorError('the stand layout does not meet isolation requirements')
   }
-  return { path, name, files }
+  const version = run(dsh, ['--version'], {
+    cwd: layout.workspace,
+    stand: true,
+    operation: 'checking the DSH version',
+  }).trim()
+  if (!version.includes(DSH_VERSION)) throw new StandOperatorError(`dsh ${DSH_VERSION} is required`)
 }
 
-// Build and pack the checkout, or take a given archive, and keep it under a content name.
-function packCandidate(given?: string): Archive {
+function readCandidate(path: string): { archive: Archive; bytes: Buffer } {
+  try {
+    const bytes = readFileSync(path)
+    const files = readArchive(bytes)
+    if (packageProblems(files).length === 0) {
+      const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
+        name: string
+      }
+      return { archive: { path, name, files }, bytes }
+    }
+  } catch {
+    // Archive parsing and reads can include external paths or untrusted manifest text.
+  }
+  throw new StandOperatorError('the archive is not installable')
+}
+
+/**
+ * Build and pack the checkout, or keep a supplied archive under a content name.
+ * @param given - The supplied archive, if any.
+ * @returns The checked stand-local copy for installation.
+ */
+export function packCandidate(given?: string): Archive {
   const incoming = join(layout.packages, 'incoming')
   rmSync(incoming, { recursive: true, force: true })
   mkdirSync(incoming, { recursive: true, mode: 0o700 })
   let source = given
   if (source === undefined) {
-    run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
+    run('pnpm', ['run', 'build'], { cwd: repo, stand: false, operation: 'building DSH Learn' })
     run('pnpm', ['pack', '--pack-destination', incoming], {
       cwd: join(repo, 'packages', 'learn'),
       stand: false,
+      operation: 'packing the DSH Learn archive',
     })
     const packed = readdirSync(incoming).find((file) => file.endsWith('.tgz'))
-    if (packed === undefined) throw new Error('pnpm pack produced no archive')
+    if (packed === undefined) throw new StandOperatorError('pnpm pack produced no archive')
     source = join(incoming, packed)
   }
-  const bytes = readFileSync(source)
-  const { name } = readCandidate(source)
+  const { archive, bytes } = readCandidate(source)
   const path = join(
     layout.packages,
-    archiveFileName(name, createHash('sha256').update(bytes).digest('hex')),
+    archiveFileName(archive.name, createHash('sha256').update(bytes).digest('hex')),
   )
   writeFileSync(path, bytes, { mode: 0o600 })
   rmSync(incoming, { recursive: true, force: true })
-  return readCandidate(path)
+  return readCandidate(path).archive
+}
+
+/**
+ * @param dump - The composed stand configuration.
+ * @param roots - Roots the stand must not reach.
+ */
+export function assertComposedConfig(dump: string, roots: readonly string[]): void {
+  const hits = findForbiddenReferences(dump, roots)
+  if (hits.length > 0)
+    throw new StandOperatorError('composed configuration reaches a forbidden root')
 }
 
 function installArchive(archive: Archive, gateway?: string, sample?: SampleCourseArguments): void {
@@ -218,7 +270,7 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
       archive.path,
       ...(sample?.install ?? []),
     ],
-    { cwd: layout.workspace, stand: true },
+    { cwd: layout.workspace, stand: true, operation: 'installing the DSH Learn archive' },
   )
   const installedRoot = join(layout.home, 'profiles', STAND_PROFILE, 'node_modules', archive.name)
   const installed = new Map(
@@ -228,16 +280,15 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
   )
   const stale = installedMismatches(archive.files, installed)
   if (stale.length > 0)
-    throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
+    throw new StandOperatorError('the profile did not install the complete archive')
   if (gateway !== undefined) installGateway(gateway)
   const dump = run(dsh, [...standProfileArguments(sample), '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'reading the composed stand configuration',
   })
   writeFileSync(join(layout.run, 'dump-config.yml'), dump, { mode: 0o600 })
-  const hits = findForbiddenReferences(dump, forbidden)
-  if (hits.length > 0)
-    throw new Error(`composed configuration reaches a forbidden root:\n${hits.join('\n')}`)
+  assertComposedConfig(dump, forbidden)
   writeFileSync(currentArchivePath, `${archive.path}\n`, { mode: 0o600 })
 }
 
@@ -252,16 +303,18 @@ const systemdEnv = {
   XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? `/run/user/${String(process.getuid?.())}`,
 }
 
-function systemctl(...args: string[]): { status: number | null; stdout: string; stderr: string } {
+function systemctl(...args: string[]): { status: number | null; stdout: string } {
   const result = spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', env: systemdEnv })
-  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() }
+  return { status: result.status, stdout: result.stdout.trim() }
 }
 
-function systemctlOrThrow(...args: string[]): void {
+/**
+ * @param operation - The stand's fixed operation label.
+ * @param args - The lasting service command arguments.
+ */
+export function systemctlOrThrow(operation: string, ...args: string[]): void {
   const result = systemctl(...args)
-  if (result.status !== 0) {
-    throw new Error(`systemctl --user ${args.join(' ')} failed: ${result.stderr}`)
-  }
+  if (result.status !== 0) throw commandExitFailure(operation, result.status)
 }
 
 // The unit runs copies of serve.ts and layout.ts kept in the stand root, outside any checkout.
@@ -281,8 +334,8 @@ function installService(port: number): void {
   writeFileSync(join(layout.run, 'unit.env'), `PATH=${path.join(delimiter)}\n`, { mode: 0o600 })
   mkdirSync(join(homedir(), '.config', 'systemd', 'user'), { recursive: true })
   writeFileSync(unitPath, lastingUnit(layout.root, port, dsh))
-  systemctlOrThrow('daemon-reload')
-  systemctlOrThrow('enable', unitName)
+  systemctlOrThrow('reloading the lasting stand service', 'daemon-reload')
+  systemctlOrThrow('enabling the lasting stand service', 'enable', unitName)
 }
 
 function restoreServeCopy(): void {
@@ -311,9 +364,11 @@ function runningPid(): number | undefined {
 function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string): void {
   rmSync(currentLogPath, { force: true })
   if (lasting) {
-    systemctlOrThrow('start', unitName)
+    systemctlOrThrow('starting the lasting stand', 'start', unitName)
     return
   }
+  // serve.ts rebuilds the child's environment, so this mark belongs only to the launcher.
+  const stopRun = process.platform === 'linux' ? randomUUID() : undefined
   const child = spawn(
     process.execPath,
     [
@@ -326,32 +381,53 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
     ],
     {
       cwd: layout.workspace,
-      env,
+      env: stopRun === undefined ? env : { ...env, [STOP_RUN_ENV]: stopRun },
       detached: true,
       stdio: 'ignore',
     },
   )
   child.unref()
-  if (child.pid === undefined) throw new Error('the stand did not start')
-  writeFileSync(statePath, JSON.stringify({ pid: child.pid, port, log: '', sampleRun }), {
-    mode: 0o600,
-  })
+  if (child.pid === undefined) {
+    child.once('error', () => {
+      // The refusal below owns this failed launch diagnostic, not Node's raw spawn event.
+    })
+    throw new StandOperatorError('the stand did not start')
+  }
+  try {
+    writeFileSync(
+      statePath,
+      JSON.stringify({ pid: child.pid, port, log: '', sampleRun, stopRun }),
+      {
+        mode: 0o600,
+      },
+    )
+  } catch (error) {
+    if (stopRun !== undefined) throw new UnknownLaunchPublication()
+    throw error
+  }
 }
 
-async function waitReady(): Promise<string> {
+/**
+ * @param stand - Readiness polling operations.
+ * @param stand.running - Whether the stand is still running.
+ * @param stand.pause - The pause before another readiness check.
+ */
+export async function waitReady(
+  stand: { running(): boolean; pause(ms: number): Promise<void> } = { running, pause: sleep },
+): Promise<void> {
   for (let waited = 0; waited < 180; waited += 1) {
     const log = existsSync(currentLogPath) ? readFileSync(currentLogPath, 'utf8').trim() : ''
     const text = log === '' ? '' : readFileSync(log, 'utf8')
     if (parseLaunchUrl(text) !== undefined) {
       const problems = startupProblems(text)
       if (problems.length > 0)
-        throw new Error(`unhealthy start: ${problems.join('; ')}; see ${log}`)
-      return log
+        throw new StandOperatorError('unhealthy start: a DSH entry did not activate')
+      return
     }
-    if (!running()) throw new Error(`dsh exited during startup; see ${log || layout.logs}`)
-    await sleep(1000)
+    if (!stand.running()) throw new StandOperatorError('dsh exited during startup')
+    await stand.pause(1000)
   }
-  throw new Error(`dsh did not report readiness; see ${layout.logs}`)
+  throw new StandOperatorError('dsh did not report readiness')
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
@@ -360,11 +436,11 @@ async function launch(
   sample?: SampleCourseArguments,
   sampleRun?: string,
 ): Promise<void> {
-  if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
+  if (!(await portFree(port))) throw new StandOperatorError(`port ${String(port)} is in use`)
   startProcess(port, sample, sampleRun)
-  const log = await waitReady()
+  await waitReady()
   await sleep(3000)
-  if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
+  if (!running()) throw new StandOperatorError('dsh exited after startup')
   const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
     signal: AbortSignal.timeout(10_000),
   })
@@ -389,7 +465,8 @@ function prepare(): void {
 }
 
 function ensureStopped(): void {
-  if (running()) throw new Error(`stand already running on port ${String(instance.port)}`)
+  if (running())
+    throw new StandOperatorError(`stand already running on port ${String(instance.port)}`)
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
@@ -400,10 +477,23 @@ const installedVersion = (profile: string): string =>
     ) as { version: string }
   ).version
 
-// The owner allowed only this: the Gateway plugin and its key, onto the disposable stand.
-function prepareModel(): string {
-  const archive = gatewayArchive(readFileSync(join(ownerProfile, 'package.json'), 'utf8'))
-  if (!existsSync(archive)) throw new Error(`the Gateway plugin archive ${archive} is missing`)
+/**
+ * Prepare only the Gateway plugin and its key for the disposable stand.
+ * @returns The selected archive path for the installer, not for operator diagnostics.
+ */
+export function prepareModel(): string {
+  let manifest: string
+  try {
+    manifest = readFileSync(join(ownerProfile, 'package.json'), 'utf8')
+  } catch {
+    throw new StandOperatorError('could not read the owner web profile manifest')
+  }
+  const archive = gatewayArchive(manifest)
+  if (!existsSync(archive)) {
+    throw new StandOperatorError(
+      'the Gateway plugin archive is missing; check the owner web profile installation',
+    )
+  }
   copyGatewayKey(
     join(homedir(), '.dsh', '.credentials.yaml'),
     join(layout.home, '.credentials.yaml'),
@@ -411,16 +501,35 @@ function prepareModel(): string {
   return archive
 }
 
-function installGateway(archive: string): void {
+/**
+ * Install the selected Gateway archive without exposing installer diagnostics.
+ * @param archive - The archive selected by the model setup.
+ */
+export function installGateway(archive: string): void {
   const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
   const workspace = join(standProfile, 'pnpm-workspace.yaml')
-  writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  try {
+    writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  } catch {
+    throw new StandOperatorError(
+      'could not prepare Gateway dependency settings in the stand profile',
+    )
+  }
   run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'installing the Gateway plugin',
   })
-  if (installedVersion(standProfile) !== installedVersion(ownerProfile)) {
-    throw new Error(`${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`)
+  let versionsMatch: boolean
+  try {
+    versionsMatch = installedVersion(standProfile) === installedVersion(ownerProfile)
+  } catch {
+    throw new StandOperatorError('could not verify the installed Gateway plugin versions')
+  }
+  if (!versionsMatch) {
+    throw new StandOperatorError(
+      `${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`,
+    )
   }
 }
 
@@ -431,13 +540,16 @@ async function start(
   sample?: SampleCourseArguments,
 ): Promise<void> {
   if (withModel && !instance.resettable) {
-    throw new Error('--with-model is for the disposable stand only; the key never goes elsewhere')
+    throw new StandOperatorError(
+      '--with-model is for the disposable stand only; the key never goes elsewhere',
+    )
   }
   ensureStopped()
   prepare()
   if (instance.resettable) {
     installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
-  } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
+  } else if (!existsSync(currentArchivePath))
+    throw new StandOperatorError('nothing installed yet; run update')
   const sampleRun = sample && process.platform === 'linux' ? randomUUID() : undefined
   if (sampleRun) assertPrivateSampleRun(layout.run)
   await launch(port, sample, sampleRun)
@@ -445,12 +557,24 @@ async function start(
 
 function previousArchive(): Archive | undefined {
   if (!existsSync(currentArchivePath)) return undefined
-  return readCandidate(readFileSync(currentArchivePath, 'utf8').trim())
+  const path = readFileSync(currentArchivePath, 'utf8').trim()
+  return readCandidate(path).archive
+}
+
+/**
+ * @param error - A failure from a stand operation.
+ * @returns Operator text that does not expose native or child diagnostics.
+ */
+export function standFailureMessage(error: unknown): string {
+  return error instanceof StandOperatorError
+    ? error.message
+    : 'the stand operation failed unexpectedly'
 }
 
 // Build or take an archive, check it, switch, check health; on failure restore the previous one.
 async function update(port: number, given?: string): Promise<void> {
-  if (instance.resettable) throw new Error('update is for the lasting stand; use start')
+  if (instance.resettable)
+    throw new StandOperatorError('update is for the lasting stand; use start')
   prepare()
   const candidate = packCandidate(given)
   const previous = previousArchive()
@@ -461,14 +585,16 @@ async function update(port: number, given?: string): Promise<void> {
     await launch(port)
     console.log(`updated to ${candidate.path}`)
   } catch (error) {
-    console.error(`stand: update failed: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`stand: update failed: ${standFailureMessage(error)}`)
     await stop()
     if (previous === undefined)
-      throw new Error('no previous build to restore; the stand is stopped', { cause: error })
+      throw new StandOperatorError('no previous build to restore; the stand is stopped', {
+        cause: error,
+      })
     restoreServeCopy()
     installArchive(previous)
     await launch(port)
-    throw new Error(`restored the previous build ${previous.path}`, { cause: error })
+    throw new StandOperatorError('restored the previous build', { cause: error })
   }
 }
 
@@ -480,12 +606,278 @@ async function waitGone(pids: () => number[], seconds: number): Promise<boolean>
   return pids().length === 0
 }
 
-async function stopRecorded(state: State): Promise<void> {
+type LinuxProcess = NonNullable<ReturnType<typeof readLinuxStat>>
+type StopRecord = State & { stopRun: string }
+
+interface Launcher extends LinuxProcess {
+  runner: string | undefined
+  root: string | undefined
+  home: string | undefined
+  stopRun: string | undefined
+  launchArgs: string[]
+}
+
+interface StopScope {
+  runner: string
+  root: string
+  home: string
+  defaultPort: number
+}
+
+export interface StopEffects {
+  inspect(pid: number): Launcher | undefined
+  sessionMembers(session: number): LinuxProcess[]
+  homeProcesses(): number[]
+  requestStop(run: string): Promise<boolean>
+  waitGone(pids: () => number[], seconds: number): Promise<boolean>
+  hasLaunchUrl(): boolean
+  portFree: (port: number) => Promise<boolean>
+  cleanup: {
+    verify(state: State): void
+    removeSample(sampleRun: string | undefined): void
+    removeLaunchUrl(): void
+    removeState(): void
+  }
+  reportStopped(): void
+}
+
+function refusal(): StandOperatorError {
+  return new StandOperatorError('stand process ownership could not be verified; refusing to stop')
+}
+
+function errorCode(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
+
+function ownPathInfo(path: string) {
+  try {
+    return lstatSync(path)
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return
+    throw refusal()
+  }
+}
+
+function verifyRunDirectory(): boolean {
+  const run = ownPathInfo(layout.run)
+  if (!run) return false
+  if (!run.isDirectory() || realpathSync(layout.run) !== layout.run) throw refusal()
+  if (process.platform === 'linux') verifyPrivateState(run.uid, run.mode)
+  return true
+}
+
+function hasPrivateStopFile(path: string): boolean {
+  const info = ownPathInfo(path)
+  if (!info) return false
+  if (!info.isFile() || info.nlink !== 1) throw refusal()
+  if (process.platform === 'linux') verifyPrivateState(info.uid, info.mode)
+  return true
+}
+
+function readDisposableStopState(): unknown {
+  if (!verifyRunDirectory() || !hasPrivateStopFile(statePath)) return
+  return JSON.parse(readFileSync(statePath, 'utf8'))
+}
+
+function verifyPrivateState(uid: number, mode: number): void {
+  if (uid !== process.getuid?.() || (mode & 0o077) !== 0) throw refusal()
+}
+
+function sameProcess(current: LinuxProcess | undefined, recorded: LinuxProcess): boolean {
+  return (
+    current?.pid === recorded.pid &&
+    current.birth === recorded.birth &&
+    current.session === recorded.session &&
+    current.group === recorded.group
+  )
+}
+
+function linuxProcess(pid: number): LinuxProcess | undefined {
+  try {
+    const stat = readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
+    return readLinuxStat(pid, stat)
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'ENOENT' || code === 'ESRCH') return
+    throw refusal()
+  }
+}
+
+function readLauncher(dir: string, processInfo: LinuxProcess): Launcher | undefined {
+  if (lstatSync(dir).uid !== process.getuid?.()) return
+  const commandLine = readFileSync(join(dir, 'cmdline'), 'utf8')
+  if (!commandLine.endsWith('\0')) return
+  const [, runner, root, ...launchArgs] = commandLine.slice(0, -1).split('\0')
+  if (runner !== servePath || root !== layout.root) return
+  const environment = readFileSync(join(dir, 'environ'), 'utf8').split('\0')
+  const readValue = (key: string) => {
+    const prefix = `${key}=`
+    const entries = environment.filter((entry) => entry.startsWith(prefix))
+    return entries.length === 1 ? entries[0]?.slice(prefix.length) : undefined
+  }
+  if (!sameProcess(linuxProcess(processInfo.pid), processInfo)) return
+  return {
+    ...processInfo,
+    runner,
+    root,
+    home: readValue('DSH_HOME'),
+    stopRun: readValue(STOP_RUN_ENV),
+    launchArgs,
+  }
+}
+
+function inspectDisposable(pid: number): Launcher | undefined {
+  if (process.platform !== 'linux') return
+  const processInfo = linuxProcess(pid)
+  if (processInfo?.group !== pid || processInfo.session !== pid) return
+  try {
+    return readLauncher(join('/proc', String(pid)), processInfo)
+  } catch {
+    return
+  }
+}
+
+function linuxSession(session: number): LinuxProcess[] {
+  try {
+    return readdirSync('/proc')
+      .filter((entry) => /^\d+$/.test(entry))
+      .map((entry) => linuxProcess(Number(entry)))
+      .filter((entry): entry is LinuxProcess => entry?.session === session)
+  } catch {
+    throw refusal()
+  }
+}
+
+export type DisposableProcField = 'stat' | 'status' | 'environ'
+
+interface DisposableProcEntry extends Disposable {
+  read(field: DisposableProcField): string
+}
+
+export interface DisposableProcReader {
+  pids: () => number[]
+  open: (pid: number) => DisposableProcEntry | undefined
+}
+
+const disposableProc: DisposableProcReader = {
+  pids: () =>
+    readdirSync('/proc')
+      .filter((entry) => /^\d+$/u.test(entry))
+      .map(Number),
+  open: openDisposableProcEntry,
+}
+
+function disappeared(error: unknown): boolean {
+  const code = errorCode(error)
+  return code === 'ENOENT' || code === 'ESRCH'
+}
+
+function openDisposableProcEntry(pid: number): DisposableProcEntry | undefined {
+  try {
+    const fd = openSync(`/proc/${String(pid)}`, 'r')
+    // Keep stat, UID and environment on one proc entry even if the numeric PID is reused.
+    const directory = `/proc/self/fd/${String(fd)}`
+    return {
+      read: (field) => readFileSync(join(directory, field), 'utf8'),
+      [Symbol.dispose]: () => {
+        closeSync(fd)
+      },
+    }
+  } catch (error) {
+    if (!disappeared(error)) throw error
+  }
+}
+
+function isLiveDisposableCandidate(pid: number, entry: DisposableProcEntry): boolean {
+  try {
+    return readLinuxStat(pid, entry.read('stat')) !== undefined
+  } catch (error) {
+    if (disappeared(error)) return false
+    throw error
+  }
+}
+
+function carriesHome(
+  pid: number,
+  entry: DisposableProcEntry,
+  uid: string,
+  marker: string,
+): boolean {
+  if (!isLiveDisposableCandidate(pid, entry)) return false
+  try {
+    const ids = /^Uid:[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]*$/mu.exec(
+      entry.read('status'),
+    )
+    if (!ids) throw refusal()
+    // proc directory ownership can differ from process UID for non-dumpable processes.
+    if (!ids.slice(1).includes(uid)) return false
+    return `\0${entry.read('environ')}\0`.includes(marker)
+  } catch {
+    if (!isLiveDisposableCandidate(pid, entry)) return false
+    throw refusal()
+  }
+}
+
+/**
+ * @param home Canonical disposable home recorded by the launcher.
+ * @param uid UID of the disposable stand's owner.
+ * @param proc The visible Linux process entries and their bound readers.
+ * @returns Observed stand-home PIDs; unavailable plausible ownership refuses the stop.
+ */
+export function disposableHomePids(
+  home: string,
+  uid: number | undefined,
+  proc = disposableProc,
+): number[] {
+  try {
+    if (uid === undefined) throw refusal()
+    const owner = String(uid)
+    const marker = `\0DSH_HOME=${home}\0`
+    return proc.pids().filter((pid) => {
+      using entry = proc.open(pid)
+      if (!entry) return false
+      return carriesHome(pid, entry, owner, marker)
+    })
+  } catch {
+    throw refusal()
+  }
+}
+
+function confirmLauncher(launcher: Launcher, current: Launcher | undefined): void {
+  if (!current) throw refusal()
+  if (!sameProcess(current, launcher)) throw refusal()
+  if (current.stopRun !== launcher.stopRun || current.home !== launcher.home) throw refusal()
+  if (current.runner !== launcher.runner || current.root !== launcher.root) throw refusal()
+  if (current.launchArgs.join('\0') !== launcher.launchArgs.join('\0')) throw refusal()
+}
+
+async function terminateDisposable(
+  run: string,
+  launcher: Launcher,
+  effects: StopEffects,
+): Promise<void> {
+  const { pid, group, session } = launcher
+  const members = effects.sessionMembers(session)
+  if (members.some((member) => member.group !== group)) throw refusal()
+  const homeProcesses = effects.homeProcesses()
+  if (homeProcesses.some((candidate) => !members.some((member) => member.pid === candidate)))
+    throw refusal()
+  confirmLauncher(launcher, effects.inspect(pid))
+  if (!(await effects.requestStop(run))) throw refusal()
+  const remaining = () => [
+    ...effects.sessionMembers(session).map((member) => member.pid),
+    ...effects.homeProcesses(),
+  ]
+  if (!(await effects.waitGone(remaining, 20))) throw refusal()
+}
+
+async function stopLastingRecorded(state: State): Promise<void> {
   if (!alive(state.pid)) return
   if (process.platform === 'linux') {
-    const ownedPids = standPids()
-    if (!ownedPids.includes(state.pid)) {
-      throw new Error(`pid ${String(state.pid)} is not a stand process; refusing to signal it`)
+    if (!standPids().includes(state.pid)) {
+      throw new StandOperatorError(
+        'the recorded process is not a stand process; refusing to signal it',
+      )
     }
   }
   if (isWindows) spawnSync('taskkill', ['/pid', String(state.pid), '/T', '/F'])
@@ -499,37 +891,248 @@ async function stopLeftovers(): Promise<void> {
     for (const pid of standPids()) process.kill(pid, signal)
     if (await waitGone(standPids, 10)) return
   }
-  throw new Error(`stand processes remain: ${standPids().join(', ')}`)
+  throw new StandOperatorError('stand processes remain; refusing to clear the stand state')
+}
+
+function readStopRecord(read: () => unknown): StopRecord | undefined {
+  try {
+    const state = read()
+    if (state === undefined) return
+    return validateStopRecord(state)
+  } catch {
+    throw refusal()
+  }
+}
+
+function hasOwnStopFields(state: unknown): state is Record<string, unknown> {
+  if (state === null || typeof state !== 'object' || Array.isArray(state)) return false
+  const keys = ['pid', 'port', 'log', 'stopRun', 'sampleRun']
+  return Object.keys(state).every((key) => keys.includes(key))
+}
+
+function validateStopRecord(state: unknown): StopRecord {
+  if (!hasOwnStopFields(state)) throw refusal()
+  const { pid, port, log, stopRun } = state
+  if (typeof pid !== 'number' || typeof port !== 'number') throw refusal()
+  verifyStopAddress(pid, port)
+  if (typeof log !== 'string' || !isStopRun(stopRun)) throw refusal()
+  if (!Object.hasOwn(state, 'sampleRun')) return { pid, port, log, stopRun }
+  if (!isSampleRun(state.sampleRun)) throw refusal()
+  return { pid, port, log, stopRun, sampleRun: state.sampleRun }
+}
+
+function verifyStopAddress(pid: number, port: number): void {
+  if (!Number.isSafeInteger(pid) || pid <= 0) throw refusal()
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw refusal()
+}
+
+function matchesLaunchArguments(args: string[], state: State): boolean {
+  const prefix = [...sampleRunArguments(state.sampleRun), '--']
+  if (!prefix.every((arg, index) => args[index] === arg)) return false
+  const [command, ...webArgs] = args.slice(prefix.length)
+  if (!command) return false
+  const portIndex = webArgs.indexOf('--port')
+  if (portIndex < 0 || portIndex !== webArgs.lastIndexOf('--port')) return false
+  if (webArgs.some((arg) => arg.startsWith('--port='))) return false
+  return webArgs[portIndex + 1] === String(state.port)
+}
+
+function selectLauncher(state: State, scope: StopScope, target: Launcher | undefined): Launcher {
+  if (target?.pid !== state.pid || target.group !== state.pid || target.session !== state.pid)
+    throw refusal()
+  if (target.stopRun !== state.stopRun || target.runner !== scope.runner) throw refusal()
+  if (target.root !== scope.root || target.home !== scope.home) throw refusal()
+  if (!matchesLaunchArguments(target.launchArgs, state)) throw refusal()
+  return target
+}
+
+/**
+ * @param read The selected disposable stand's own state reader.
+ * @param scope Exact launcher and disposable layout for this checkout.
+ * @param effects Local process facts and stop effects, unavailable off Linux.
+ */
+export async function stopRecordedStand(
+  read: () => unknown,
+  scope: StopScope,
+  effects: StopEffects,
+): Promise<void> {
+  const state = readStopRecord(read)
+  if (state === undefined) {
+    if (effects.hasLaunchUrl()) throw refusal()
+    await requirePortFree(scope.defaultPort, effects.portFree)
+    return
+  }
+  const target = selectLauncher(state, scope, effects.inspect(state.pid))
+  await terminateDisposable(state.stopRun, target, effects)
+  await requirePortFree(state.port, effects.portFree)
+  try {
+    effects.cleanup.verify(state)
+    effects.cleanup.removeSample(state.sampleRun)
+    effects.cleanup.removeLaunchUrl()
+    effects.cleanup.removeState()
+  } catch {
+    throw refusal()
+  }
+  effects.reportStopped()
+}
+
+async function requirePortFree(port: number, probe = portFree): Promise<void> {
+  if (await probe(port)) return
+  const label = Number.isSafeInteger(port) ? `port ${String(port)}` : 'the stand port'
+  throw new StandOperatorError(`${label} still in use`)
+}
+
+function clearStopped(sampleRun?: string): void {
+  removeSampleSocket(instance.resettable, layout.run, sampleRun)
+  rmSync(statePath, { force: true })
+  rmSync(launchUrlPath, { force: true })
+}
+
+function reportStopped(): void {
+  console.log('stand stopped; no stand processes remain')
+}
+
+async function requestLauncherStop(run: string): Promise<boolean> {
+  const path = stopEndpoint(layout.run, run)
+  const info = ownPathInfo(path)
+  if (!info?.isSocket() || info.uid !== process.getuid?.()) return false
+  try {
+    const socket = createConnection(path)
+    try {
+      socket.once('connect', () => socket.end(run))
+      return (await readStopFrame(socket, run.length)) === run
+    } finally {
+      socket.destroy()
+    }
+  } catch {
+    return false
+  }
 }
 
 async function stop(): Promise<void> {
+  if (!lasting) {
+    const scope = {
+      runner: servePath,
+      root: layout.root,
+      home: layout.home,
+      defaultPort: instance.port,
+    }
+    await stopRecordedStand(readDisposableStopState, scope, {
+      inspect: inspectDisposable,
+      sessionMembers: linuxSession,
+      homeProcesses: () => disposableHomePids(scope.home, process.getuid?.()),
+      requestStop: requestLauncherStop,
+      waitGone,
+      hasLaunchUrl: () => ownPathInfo(launchUrlPath) !== undefined,
+      portFree,
+      cleanup: {
+        verify(state) {
+          const latest = readStopRecord(readDisposableStopState)
+          if (
+            latest?.stopRun !== state.stopRun ||
+            latest?.pid !== state.pid ||
+            latest.port !== state.port
+          )
+            throw refusal()
+          if (latest.sampleRun !== state.sampleRun) throw refusal()
+          // The lifecycle slot excludes other CLI writers; child close ended launcher publication.
+          hasPrivateStopFile(launchUrlPath)
+        },
+        removeSample: (sampleRun) => {
+          removeSampleSocket(true, layout.run, sampleRun)
+        },
+        removeLaunchUrl: () => {
+          rmSync(launchUrlPath, { force: true })
+        },
+        removeState: () => {
+          rmSync(statePath, { force: true })
+        },
+      },
+      reportStopped,
+    })
+    return
+  }
   // A unit that is not installed yet has nothing to stop.
-  if (lasting) systemctl('stop', unitName)
+  systemctl('stop', unitName)
   const state = readState()
-  if (state) await stopRecorded(state)
+  if (state) await stopLastingRecorded(state)
   await stopLeftovers()
-  if (!(await portFree(state?.port ?? instance.port)))
-    throw new Error(`port ${String(state?.port ?? instance.port)} still in use`)
-  removeSampleSocket(instance.resettable, layout.run, state?.sampleRun)
-  rmSync(statePath, { force: true })
-  rmSync(launchUrlPath, { force: true })
-  console.log('stand stopped; no stand processes remain')
+  await requirePortFree(state?.port ?? instance.port)
+  clearStopped(state?.sampleRun)
+  reportStopped()
+}
+
+class UnknownLaunchPublication extends StandOperatorError {
+  constructor() {
+    super('Disposable launch could not be recorded; retaining its lifecycle slot')
+  }
+}
+
+/**
+ * @param root Private stand root.
+ * @param operation The disposable lifecycle command.
+ * @returns Completion of the command holding the lifecycle slot.
+ */
+export async function withDisposableLifecycle(root: string, operation: () => Promise<void>) {
+  const slot = join(root, 'lifecycle.lock')
+  try {
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    const info = lstatSync(root)
+    if (!info.isDirectory() || realpathSync(root) !== root) throw refusal()
+    verifyPrivateState(info.uid, info.mode)
+    mkdirSync(slot, { mode: 0o700 })
+  } catch {
+    throw refusal()
+  }
+  let release = true
+  try {
+    await operation()
+  } catch (error) {
+    release = !(error instanceof UnknownLaunchPublication)
+    throw error
+  } finally {
+    if (release) releaseLifecycleSlot(slot)
+  }
+}
+
+function releaseLifecycleSlot(slot: string): void {
+  try {
+    rmdirSync(slot)
+  } catch {
+    throw refusal()
+  }
+}
+
+async function disposableLifecycle(operation: () => Promise<void>): Promise<void> {
+  if (lasting || process.platform !== 'linux') return operation()
+  await withDisposableLifecycle(layout.root, async () => {
+    try {
+      if (verifyRunDirectory()) {
+        hasPrivateStopFile(statePath)
+        hasPrivateStopFile(currentLogPath)
+        hasPrivateStopFile(launchUrlPath)
+      }
+    } catch {
+      throw refusal()
+    }
+    await operation()
+  })
 }
 
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
-    throw new Error("the lasting stand holds the owner's data; it is never reset")
+    throw new StandOperatorError("the lasting stand holds the owner's data; it is never reset")
   let hasProcesses = running()
   if (!hasProcesses) {
     const processes = standPids()
     hasProcesses = processes.length > 0
   }
-  if (hasProcesses) throw new Error('stop the stand first')
+  if (hasProcesses) throw new StandOperatorError('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
   // a provider key. The file is never read, so only an explicit flag may discard it.
   const credentialsPath = join(layout.home, '.credentials.yaml')
   if (existsSync(credentialsPath) && !discardCredentials) {
-    throw new Error(
+    throw new StandOperatorError(
       'the stand holds a credentials file; if no provider key was saved in it, rerun with --discard-credentials',
     )
   }
@@ -563,33 +1166,48 @@ function status(): void {
   }
 }
 
-const options = lasting ? cli.slice(2) : cli.slice(1)
-const portIndex = options.indexOf('--port')
-// The lasting stand keeps its documented port; only the disposable one may move.
-const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
-try {
-  if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
-  const sample = sampleCourseArguments(repo, command, options, instance.resettable)
-  if (command === 'start') await start(port, options.includes('--with-model'), sample)
-  else if (command === 'update') await update(port, flag)
-  else if (command === 'stop') await stop()
-  else if (command === 'reset') reset(flag === '--discard-credentials')
-  else if (command === 'status') status()
-  else if (command === 'change-sample') {
-    console.log(
-      await changeSampleCourse(instance.resettable, options, {
-        find: () => readSampleState(layout.run, statePath),
-        alive,
-        owns: (pid, run) => ownsSampleProcess(pid, servePath, layout.root, run),
-        send: (run) => deliverSampleRequest(layout.run, run),
-      }),
-    )
-  } else
-    throw new Error(
-      'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
-        '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
-    )
-} catch (error) {
-  console.error(`stand: ${error instanceof Error ? error.message : String(error)}`)
-  process.exitCode = 1
+if (isMain) {
+  const options = lasting ? cli.slice(2) : cli.slice(1)
+  const portIndex = options.indexOf('--port')
+  // The lasting stand keeps its documented port; only the disposable one may move.
+  const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
+  try {
+    forbidden = [
+      ...new Set(
+        forbiddenRoots(instance, instances, ownerHomes, repo).flatMap((path) => [path, real(path)]),
+      ),
+    ]
+    if (!Number.isInteger(port) || port <= 0)
+      throw new StandOperatorError('--port needs a port number')
+    const sample = sampleCourseArguments(repo, command, options, instance.resettable)
+    if (command === 'start') {
+      const withModel = options.includes('--with-model')
+      await disposableLifecycle(() => start(port, withModel, sample))
+    } else if (command === 'update') await update(port, flag)
+    else if (command === 'stop') await disposableLifecycle(stop)
+    else if (command === 'reset')
+      await disposableLifecycle(() => {
+        reset(flag === '--discard-credentials')
+        return Promise.resolve()
+      })
+    else if (command === 'status') status()
+    else if (command === 'change-sample') {
+      console.log(
+        await changeSampleCourse(instance.resettable, options, {
+          find: () => readSampleState(layout.run, statePath),
+          alive,
+          owns: (pid, sampleRun) =>
+            ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
+          send: (run) => deliverSampleRequest(layout.run, run),
+        }),
+      )
+    } else
+      throw new StandOperatorError(
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
+          '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
+      )
+  } catch (error) {
+    console.error(`stand: ${standFailureMessage(error)}`)
+    process.exitCode = 1
+  }
 }

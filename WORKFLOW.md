@@ -109,7 +109,7 @@ Decided by the owner on 2026-12-25. For technical causes this replaces waiting f
 Decided by the owner on 2026-12-26. The [map](.scratch/dsh-learn-roadmap/map.md#order-of-work) has six milestones. Each ends with an acceptance Task, 64–69, in which the owner tries the product and gives his remarks. [Acceptance](docs/agents/acceptance.md) holds the steps, the stand and the form of the message.
 
 - **When:** the acceptance Task is ready as soon as every Task of its milestone is `resolved`. It is taken at once, together with the [refactoring Task](#route-refactoring-task) of the milestone and nothing else; the Tasks of the next milestone are blocked by it.
-- **During the acceptance Dot carries out one work only, the refactoring** (owner, 2026-12-26): no other Task, no correction and no change of the plan, small Tasks included. It answers the owner, keeps his stand on the build he was invited to and writes his remarks down.
+- **During the acceptance Dot carries out one work only, the refactoring** with its parallel Tasks (owner, 2026-12-26): no other Task, no correction and no change of the plan, small Tasks included. It answers the owner, keeps his stand on the build he was invited to and writes his remarks down.
 - **What the owner gets:** one message in Russian that says briefly what works now, where to go, what to look at and which steps to try, with the expected result of each.
 - **After his remarks** Dot sorts them into additions to later Tasks, new Tasks and points without a change. The owner confirms the list. Corrections are not made in the acceptance: they are added to later Tasks or become new ones, first in the next milestone (owner, 2026-12-27). Dot brings the later Tasks and their sources in line with the list.
 - **End:** the next milestone opens when the owner wrote «принято» or confirmed the list of his remarks, the changed plan and the refactoring are merged and the script passed again on that build. Silence is no acceptance.
@@ -142,7 +142,9 @@ At every scheduled check Dot sends the owner one message in Russian for all acti
 
 ## Route: refactoring Task
 
-Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [refactoring checklist](docs/agents/refactoring-checklist.md), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and a choice of findings, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route.
+Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [refactoring checklist](docs/agents/refactoring-checklist.md), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and Choose, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route, except for the [refactoring finding and completion gate](docs/agents/refactoring.md#what-a-finding-is), which overrides the general review severity gate for these Tasks only.
+
+From Task 72 on it has [two stages](docs/agents/refactoring.md#steps) (owner, 2026-12-27): the Task surveys, chooses and divides; then up to three refactoring Tasks correct different files at the same time, each with its own Session, review and pull request. When they are merged, the first Task checks the whole and closes.
 
 ## Route: small Task
 

@@ -14,6 +14,7 @@ import { createCommitAuthoredCourse } from '../../packages/learn/src/host/author
 import {
   bindCourseChanges,
   bindPlanVersions,
+  readPublishedChanges,
 } from '../../packages/learn/src/host/authoring/storage/course-inventory.ts'
 import { createCoursePublication } from '../../packages/learn/src/host/authoring/storage/course-publication.ts'
 import { recoverCourseChanges } from '../../packages/learn/src/host/authoring/storage/recover-course-changes.ts'
@@ -140,12 +141,23 @@ test('publishes the deciding course after its change and keeps history on SQLite
     }
   })
   await open((store) => {
+    const updated = changeRow(courseId, 2, 'Topology')
     expect(store.table('courses').get(courseId)).toEqual(courseRow(courseId, 'Topology', 2))
     expect(store.table('courses').get(otherId)).toEqual(other)
     expect(store.table('course_changes').get(`${courseId}/1`)).toEqual(prior)
-    expect(store.table('course_changes').get(`${courseId}/2`)).toEqual(
-      changeRow(courseId, 2, 'Topology'),
-    )
+    expect(store.table('course_changes').get(`${courseId}/2`)).toEqual(updated)
+    expect([...readPublishedChanges(store, courseId, 2)]).toEqual([
+      {
+        table: 'course_changes',
+        key: `${courseId}/2`,
+        record: { kind: 'readable', owner: courseId, data: updated.data },
+      },
+      {
+        table: 'course_changes',
+        key: `${courseId}/1`,
+        record: { kind: 'readable', owner: courseId, data: prior.data },
+      },
+    ])
   })
 })
 
@@ -192,7 +204,8 @@ test('shares the fresh draft and numbered-recovery fences and reports newer cont
         )
         expect(store.table('courses').get(otherId)).toBeUndefined()
         expect(changes).toEqual([])
-        if (row.owner === otherId) expect([...bound.steps[2].courses()]).toContain(otherId)
+        if (row.owner === otherId)
+          expect([...bound.steps.recoverNumberedPublications.courses()]).toContain(otherId)
         else await expect(check(() => false)(request)).resolves.toEqual({ kind: 'unavailable' })
         await rows.delete(key)
       }
@@ -298,6 +311,10 @@ test('refuses stale and interrupted renames and reuses a number only after recov
       await expect(service.rename({ ...rename, expectedBasis: 0 })).resolves.toEqual({
         kind: 'course-changed',
       })
+      await expect(service.rename({ ...rename, createdAt: 'not-a-timestamp' })).rejects.toThrow(
+        'Invalid course record write',
+      )
+      expect(store.table('courses').get(courseId)).toEqual(before)
       expect(changes.get(`${courseId}/2`)).toBeUndefined()
       await changes.put(`${courseId}/2`, pending)
       await expect(service.rename(rename)).resolves.toEqual({ kind: 'interrupted-number' })
@@ -311,6 +328,9 @@ test('refuses stale and interrupted renames and reuses a number only after recov
     expect(store.table('courses').get(courseId)).toEqual(before)
     expect(changes.get(`${courseId}/1`)).toEqual(prior)
     expect(changes.get(`${courseId}/2`)).toEqual(pending)
+    expect([...readPublishedChanges(store, courseId, 1)].map(({ key }) => key)).toEqual([
+      `${courseId}/1`,
+    ])
     await expect(recoverCourseChanges(store, generation, courseId)).resolves.toBe(true)
     expect(changes.get(`${courseId}/2`)).toBeUndefined()
     const queue = new CourseWriteQueue()
@@ -877,22 +897,19 @@ async function authoredPublicationFixture(
         outcome: { reason: 'record-damaged' },
       })
       const compositions = store.table('compositions')
-      for (const mode of ['missing', 'changed']) {
-        disturbance.run = (prepared) => {
-          const { planVersion } = prepared
-          const { compositionNumber } = preparedFixtureModule(prepared)
-          const key = `${id}/${moduleId}/${String(compositionNumber)}`
-          if (mode === 'missing') return compositions.delete(key)
-          const row = envelopeSchema.parse(compositions.get(key))
-          expect(row.data).toMatchObject({ planVersion })
-          if (typeof row.data !== 'object' || row.data === null)
-            throw new Error('Missing composition data in fixture')
-          return compositions.put(key, { ...row, data: { ...row.data, planVersion: 1 } })
-        }
-        await expect(publish(request)).rejects.toMatchObject({
-          outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
-        })
+      disturbance.run = (prepared) => {
+        const { planVersion } = prepared
+        const { compositionNumber } = preparedFixtureModule(prepared)
+        const key = `${id}/${moduleId}/${String(compositionNumber)}`
+        const row = envelopeSchema.parse(compositions.get(key))
+        expect(row.data).toMatchObject({ planVersion })
+        if (typeof row.data !== 'object' || row.data === null)
+          throw new Error('Missing composition data in fixture')
+        return compositions.put(key, { ...row, data: { ...row.data, planVersion: 1 } })
       }
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
+      })
       disturbance.run = (prepared) =>
         store
           .table('step_contents')

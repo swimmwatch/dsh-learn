@@ -73,7 +73,10 @@ import {
   readModuleComposition,
   stepRequestIssues,
 } from './reading/index.ts'
-import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
+import {
+  bindCourseLeftovers,
+  type ReadingStorage,
+} from './reading/storage/bind-course-leftovers.ts'
 import {
   bindCourseDeletionFileRemoval,
   bindCourseDeletionFiles,
@@ -81,7 +84,7 @@ import {
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
 import { createGenerationFence } from './storage/generation-fence.ts'
-import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
+import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { createRecordWriter } from './storage/record-writer.ts'
@@ -114,8 +117,8 @@ export const name = 'dsh-learn'
 const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
 
 function bindFileOpener(
-  directory: Parameters<Assemble>[3]['directory'],
-  queue: Parameters<Assemble>[3]['queue'],
+  directory: StoreAssembly['scope']['directory'],
+  queue: StoreAssembly['scope']['queue'],
 ) {
   return (file: Parameters<typeof openCourseFile>[2], signal: AbortSignal) => {
     const active = AbortSignal.any([queue.signal, signal])
@@ -133,11 +136,11 @@ function bindFileOpener(
 }
 
 function bindPublishedReads(
-  store: Parameters<Assemble>[0],
+  store: StoreAssembly['store'],
   report: Parameters<typeof bindStepSnapshot>[1],
   readers: Parameters<typeof bindStepSnapshot>[2],
   readText: ReturnType<typeof createStoredText>['read'],
-  { directory, queue }: Parameters<Assemble>[3],
+  { directory, queue }: StoreAssembly['scope'],
   readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
 ) {
   const steps = bindStepSnapshot(store, report, readers, readText, readPending)
@@ -207,10 +210,10 @@ function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
   afterReply: CourseDeletionReplies,
-  store: Parameters<Assemble>[0],
-  generation: Parameters<Assemble>[1],
+  store: StoreAssembly['store'],
+  generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
-  { directory, queue }: Parameters<Assemble>[3],
+  { directory, queue }: StoreAssembly['scope'],
 ) {
   const native = bindNativeCourseConversations(ctx)
   const capture = bindCourseDeletionFiles(directory)
@@ -293,9 +296,10 @@ const assembleStore =
   (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
-    const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
-      ...bindPublicationCourseRecords(store, diagnose),
-    ]
+    const readingStorage: ReadingStorage = {
+      store,
+      bindCourseInventory: (diagnose) => [...bindPublicationCourseRecords(store, diagnose)],
+    }
     const authored = bindAuthoredPublication(store, generation, directory)
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
@@ -310,27 +314,25 @@ const assembleStore =
       scope,
     )
     const { readPending, allowChanges } = status
-    const publication = authored.steps[2]
-    const leftover = bindCourseLeftovers(store, scope, snapshots)
+    const publication = authored.steps.recoverNumberedPublications
+    const captureLeftovers = bindCourseLeftovers({ ...readingStorage, scope })
     return {
       steps: {
-        1: recover,
-        2: {
+        resumeDeletions: recover,
+        recoverNumberedPublications: {
           ...publication,
-          courses: () => [...publication.courses()].filter((id) => !readPending(id)),
+          courses: status.bindRecoveryCourses(publication.courses),
         },
-        6: (eligibility, signal) => leftover(allowChanges(eligibility), signal),
+        captureLeftovers: (eligibility, signal) =>
+          captureLeftovers(allowChanges(eligibility), signal),
       },
       service(eligibility) {
-        const reading = createReading(store, generation, logger, snapshots)
+        const reading = createReading({ ...readingStorage, generation, logger })
         const readers = { plan: readPlanVersion, composition: readModuleComposition }
-        const courses = bindCourseSnapshots(
-          store,
-          report,
-          readers,
-          status.capturePendingIds,
-          readPending,
-        )
+        const courses = bindCourseSnapshots(store, report, readers, {
+          listPendingCourseIds: status.capturePendingIds,
+          readPendingCourseDeletion: readPending,
+        })
         const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
         const guarded = allowChanges(eligibility)
@@ -358,32 +360,10 @@ const assembleStore =
             )
           },
         )
-        const replace = reading.replace
         return Object.assign(reading, guarded, {
           publishCourseContent: publish,
-          // Keep the lock through complete-text reads, including during shutdown.
-          readAuthoredCourse: (id) =>
-            queue.within(id, () =>
-              readPending(id)?.basis === 'damaged'
-                ? Promise.resolve(undefined)
-                : readAuthoredCourse(id),
-            ),
-          async replace(
-            value: Parameters<typeof replace>[0],
-            preserveAt?: string,
-            signal?: AbortSignal,
-          ) {
-            const cancelled = { kind: 'cancelled' } as const
-            const result = await queue.within(
-              value.courseId,
-              (active) =>
-                readPending(value.courseId)
-                  ? Promise.resolve(cancelled)
-                  : replace(value, preserveAt, active),
-              signal,
-            )
-            return result ?? cancelled
-          },
+          readAuthoredCourse: status.bindAuthoredReadback(readAuthoredCourse),
+          replace: status.bindLastPlaceReplacement(reading.replace),
           ...courses,
           ...published,
           readProgramSnapshot,

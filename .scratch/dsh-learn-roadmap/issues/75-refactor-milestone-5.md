@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 5 is simpler than before it, every item of the checklis
 
 - **New here:** most processes, downloads and installations of the product.
 - **Look first at** one way to download, verify, install, update and remove a local part, used by Docker images, MinerU, Whisper, FFmpeg and Qdrant (items 8, 11); processes, limits and cancellation (item 26); the editor and its parts in the panel (item 33); places in a source, one form for pages, times and slides (item 7).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 
@@ -52,8 +52,8 @@ This Task owns no operation.
 
 ## Acceptance Criteria
 
-- [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
-- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] The record answers every item in every area with read/search evidence and before/after numbers. The [authored test-value review](../../../docs/agents/refactoring.md#prune-low-value-tests) covers the whole suite; independently verified pruning preserves every distinct owned obligation and reports before/after counts, affected groups and limits without weakening gates.
+- [ ] No confirmed finding of any severity is open after the second pass by other subagents; each correction or evidence-supported reclassification is verified.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
 - [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).

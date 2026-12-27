@@ -6,6 +6,8 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 
 **One pass.** A subagent reads its area once and then answers all items. An answer is `clean` with the place or search that shows it, the numbers of its findings, or `n/a`.
 
+**Disposition for milestone refactoring (Tasks 71–76).** Correct every confirmed finding, including minor findings in otherwise untouched files. Apply the [Choose and second-pass rules](refactoring.md#what-a-finding-is) for grouping, evidence gaps and reclassification. This rule controls execution, not what the pinned Survey items mean, and does not change ordinary Task review.
+
 ## A. Architecture
 
 | # | Requirement | Violation |
@@ -79,6 +81,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 36 | Tests check our code: one real path per adapter, substitutes for the rest ([What to test](../../AGENTS.md#what-to-test)) | A test that changes no file of ours when it fails |
 | 37 | A test goes through the interface, names the rule it proves, stands in the group of its source, and keeps its own literal for wire values and texts | It reads source text, counts calls or takes the expected value from the code |
 | 38 | Services are tested with typed fakes, storage with temporary stores, adapters through the composed plugin; credentials and HTTP are fake. + A rule is tested at one level | The same rule at three levels; copied fixtures |
+| 43 | In milestone refactoring Tasks 71–76, inventory and [prune low-value tests](refactoring.md#prune-low-value-tests) across the whole authored suite. Keep or replace each unique owned requirement and verify surviving evidence independently | Vendor-only, duplicate or self-fulfilling tests kept without an owned obligation; a deletion without an exact case, reason and surviving proof where needed; lost coverage justified by speed, a timeout or a quota |
 
 ## H. Documents and rules
 

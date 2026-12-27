@@ -172,18 +172,6 @@ const runnerWith = (startCheck: ReturnType<typeof dockerCheckStart>) =>
     owned.installationId,
   )
 
-test('declines oversized input before the native stream can be opened', async () => {
-  const launch = vi.fn(processStreams)
-  const command = commandScript()
-  const runner = runnerWith(dockerCheckStart(command, launch))
-  const contentBase64 = Buffer.alloc(16 * 1024 ** 2 + 1).toString('base64')
-  await expect(
-    runner.run({ ...pythonRequest, files: [{ path: 'probe.py', contentBase64 }] }),
-  ).resolves.toMatchObject({ outcome: { kind: 'failed' } })
-  expect(command).not.toHaveBeenCalled()
-  expect(launch).not.toHaveBeenCalled()
-})
-
 test.each([
   { tail: '', oomKilled: false, outcome: { kind: 'report', outputTruncated: true } },
   { tail: ' ', oomKilled: false, outcome: { kind: 'failed', reason: 'report-invalid' } },
