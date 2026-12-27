@@ -131,6 +131,30 @@ export const learnerProfileContract = {
   ...courseOwnership(PROFILE_TABLE),
 } satisfies RecordContract<z.infer<typeof profile>>
 
+/**
+ * @param courseId The owning course's address.
+ * @returns A blank profile before adding the current write timestamp.
+ */
+export function emptyLearnerProfile(courseId: string): Omit<z.infer<typeof profile>, 'updatedAt'> {
+  return {
+    courseId,
+    goal: null,
+    scope: null,
+    motivation: null,
+    subjectExperience: null,
+    difficulties: null,
+    time: null,
+    ownPreferences: {
+      language: null,
+      detail: null,
+      readingLanguages: null,
+      exampleContext: null,
+      formatLimits: null,
+    },
+    excludedFacts: [],
+  }
+}
+
 const sessionIds = z
   .array(formats.recordSessionId)
   .refine((ids) => new Set(ids).size === ids.length)

@@ -58,14 +58,21 @@ export function bindCourseLinkFacts(
   }
 }
 
-function mainTaken(courses: Courses, courseId: string, sessionId: string): boolean {
-  for (const [id, row] of courses.entries()) {
-    if (id === courseId || row.kind !== 'readable') continue
+function mainTaken(
+  courses: Courses,
+  courseId: string,
+  sessionId: string,
+  readPending?: Pending,
+): boolean {
+  const records = readConfirmed(() => [...courses.entries()])
+  for (const [id, row] of records) {
+    if (id === courseId || row.kind !== 'readable' || row.data.state === 'deleting') continue
     if (row.data.mainSessionId === sessionId) return true
   }
   // An unreadable authority could already own the main role. Links alone cannot prove otherwise.
-  for (const [id, row] of courses.entries()) {
-    if (row.kind === 'unreadable') throw dependentRecordError('course', id, row)
+  for (const [id, row] of records) {
+    if (row.kind === 'unreadable' && !readPending?.(id))
+      throw dependentRecordError('course', id, row)
   }
   return false
 }
@@ -98,13 +105,28 @@ export function bindCourseConversationLinks(
   writer: Writer,
   queue: Pick<CourseLinkRepository, 'within'>,
   admission?: LinkAdmission,
-): CourseLinkRepository {
-  return {
+) {
+  let authorityUnknown = false
+  function requireKnownAuthority() {
+    if (authorityUnknown) throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  }
+  async function confirmAuthority(write: () => Promise<boolean>) {
+    try {
+      return await write()
+    } catch (error) {
+      if (isUnknownWriteFailure(error)) authorityUnknown = true
+      throw error
+    }
+  }
+  const repository: CourseLinkRepository = {
     async within(courseId, work, signal) {
       try {
         return await queue.within(
           CONVERSATION_ORDER,
-          (active) => queue.within(courseId, work, active),
+          (active) => {
+            requireKnownAuthority()
+            return queue.within(courseId, work, active)
+          },
           signal,
         )
       } catch (error) {
@@ -139,20 +161,22 @@ export function bindCourseConversationLinks(
         mainSessionId: data.mainSessionId,
         linkedAt: link.kind === 'readable' ? link.data.linkedAt : undefined,
         otherCourseTitles: otherCourseTitles(courses, conversationLinks, courseId, sessionId),
-        mainTaken: () => mainTaken(courses, courseId, sessionId),
+        mainTaken: () => mainTaken(courses, courseId, sessionId, admission?.readPending),
         writeMain: (signal) =>
-          writer.write({
-            table: 'courses',
-            key: courseId,
-            courseId,
-            value: {
-              v: courseRecordContract.version,
-              owner: courseId,
-              data: { ...data, mainSessionId: sessionId },
-            },
-            contract: courseRecordContract,
-            signal,
-          }),
+          confirmAuthority(() =>
+            writer.write({
+              table: 'courses',
+              key: courseId,
+              courseId,
+              value: {
+                v: courseRecordContract.version,
+                owner: courseId,
+                data: { ...data, mainSessionId: sessionId },
+              },
+              contract: courseRecordContract,
+              signal,
+            }),
+          ),
       }
     },
     writeLink(data, signal) {
@@ -166,5 +190,13 @@ export function bindCourseConversationLinks(
         signal,
       })
     },
+  }
+  return {
+    ...repository,
+    requireKnownAuthority,
+    confirmAuthority,
+    readPending: admission?.readPending,
+    mainTaken: (courses: Courses, courseId: string, sessionId: string) =>
+      mainTaken(courses, courseId, sessionId, admission?.readPending),
   }
 }

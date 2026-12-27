@@ -1,0 +1,394 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { expect, test } from 'vitest'
+
+import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
+import { createCourseDraft } from '../../packages/learn/src/host/authoring/service/create-course-draft.ts'
+import { linkCourseConversation } from '../../packages/learn/src/host/authoring/service/link-course-conversation.ts'
+import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import { bindCourseConversationLinks } from '../../packages/learn/src/host/authoring/storage/course-conversation-links.ts'
+import { bindCourseDraftWrites } from '../../packages/learn/src/host/authoring/storage/course-draft-writes.ts'
+import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import {
+  bindAgentCourseListSnapshot,
+  bindCourseListSnapshot,
+  bindCourseRecords,
+  createLibraryService,
+  listAgentCourses,
+} from '../../packages/learn/src/host/library/index.ts'
+import {
+  bindAgentCourseSnapshot,
+  readAgentCourse,
+  readModuleComposition,
+} from '../../packages/learn/src/host/reading/index.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
+
+const report = () => {}
+const at = '2026-01-02T03:04:05.000Z'
+const turn = { sessionId: 'fixture-chat', openingMessageId: 'fixture-message' }
+const request = { title: 'Geometry' }
+const readers = { plan: readPlanVersion, composition: readModuleComposition }
+const courseIds = [
+  '93e371c6-5518-4d58-bf62-3b3667e2a41f',
+  'ff8769f7-a26e-4d45-bb25-2b9a2c9f3984',
+  '45a0347b-87a2-4feb-98a1-587ecf15a5aa',
+  '65173b19-052a-4b6a-9c25-000000000001',
+] as const
+
+type Store = Parameters<typeof createRecordWriter>[0]
+type Table = Parameters<Store['table']>[0]
+
+function memoryStore() {
+  const tables = new Map<Table, Map<string, unknown>>()
+  let save = (_table: Table, _commit: () => void) => {
+    _commit()
+    return Promise.resolve()
+  }
+  function table(name: Table): ReturnType<Store['table']> {
+    const rows = tables.get(name) ?? new Map<string, unknown>()
+    tables.set(name, rows)
+    const forbidden = () => Promise.reject(new Error('Unexpected non-publication mutation'))
+    return {
+      get: (key) => rows.get(key),
+      entries: () => rows.entries(),
+      keys: () => rows.keys(),
+      size: rows.size,
+      put: (key, value) =>
+        save(name, () => {
+          rows.set(key, value)
+        }),
+      delete: forbidden,
+      deleteMany: forbidden,
+      update: forbidden,
+    }
+  }
+  // The domain's native tables all have string keys and unknown raw values.
+  const store = { table: table as Store['table'] }
+  return {
+    store,
+    intercept: (next: typeof save) => {
+      save = next
+    },
+  }
+}
+
+function bind(store: Store, nextId?: () => string) {
+  const queue = new CourseWriteQueue()
+  const writer = createRecordWriter(
+    store,
+    createGenerationFence({ kind: 'current' }),
+    (id) => inspectPublicationInventory(store).course(id).scope,
+  )
+  const links = bindCourseConversationLinks(store, writer, queue)
+  const drafts = bindCourseDraftWrites(store, writer, links)
+  const listAgent = bindAgentCourseListSnapshot(store, report, {
+    ...readers,
+    agentRecords: bindCourseAgentRecords,
+    pendingDeletionCourseIds: () => new Set(drafts.captureUnconfirmedDraftIds()),
+  })
+  const listLinks = () => bindCourseAgentRecords(store, report).conversationLinks.entries()
+  const detail = bindAgentCourseSnapshot(store, listLinks, () => {
+    drafts.requireConfirmedDraftRead()
+    return undefined
+  })
+  return { create: createCourseDraft(drafts, () => at, nextId), listAgent, links, detail, queue }
+}
+
+test('publishes one durable draft that the agent can find but the library does not list', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-drafts-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await openNativeDomain(facility, report)
+    const { create, queue } = bind(store)
+    const saved = await create(request, turn).finally(async () => {
+      await queue.dispose()
+      await store.close()
+    })
+    if (saved.kind !== 'confirmed') throw new Error('Expected acknowledged draft')
+    expect(saved.needsOwnConversation).toBe(false)
+    const reopened = await openNativeDomain(facility, report)
+    const { create: repeat, listAgent, detail, queue: reopenedQueue } = bind(reopened)
+    try {
+      await expect(repeat(request, turn)).resolves.toEqual(saved)
+      await expect(listAgentCourses(listAgent, {}, 'en')).resolves.toMatchObject({
+        kind: 'page',
+        page: {
+          total: 1,
+          items: [{ courseId: saved.courseId, title: 'Geometry', state: 'draft' }],
+        },
+      })
+      const { learnerProfiles } = bindCourseAgentRecords(reopened, report)
+      expect(learnerProfiles.read(saved.courseId)).toMatchObject({
+        kind: 'readable',
+        data: {
+          goal: null,
+          scope: null,
+          motivation: null,
+          subjectExperience: null,
+          difficulties: null,
+          time: null,
+          excludedFacts: [],
+          ownPreferences: {
+            language: null,
+            detail: null,
+            readingLanguages: null,
+            exampleContext: null,
+            formatLimits: null,
+          },
+        },
+      })
+      const agent = await readAgentCourse(
+        { courseId: saved.courseId },
+        { sessionId: turn.sessionId, chatModelProvider: null },
+        {
+          readSnapshot: detail,
+          readConversations: () => Promise.resolve(new Map()),
+        },
+      )
+      expect(agent).toMatchObject({
+        kind: 'course',
+        view: {
+          state: 'draft',
+          changeNumber: 0,
+          preferences: null,
+          rules: null,
+          conversations: [{ sessionId: 'fixture-chat', role: 'main' }],
+        },
+      })
+      const library = createLibraryService(bindCourseListSnapshot(reopened, report, readers), () =>
+        Promise.reject(new Error('Unexpected detail read')),
+      )
+      await expect(library.listCourses({})).resolves.toMatchObject({
+        kind: 'page',
+        page: { total: 0, items: [] },
+      })
+    } finally {
+      await reopenedQueue.dispose()
+      await reopened.close()
+    }
+  })
+})
+
+test('hides an unacknowledged deciding row and blocks retry until an authoritative reopen', async () => {
+  const { store, intercept } = memoryStore()
+  const [first, second] = courseIds
+  const before = bind(store, () => first)
+  const written = Promise.withResolvers<undefined>()
+  const acknowledgement = Promise.withResolvers<undefined>()
+  intercept((table, commit) => {
+    commit()
+    if (table !== 'courses') return Promise.resolve()
+    written.resolve(undefined)
+    return acknowledgement.promise
+  })
+  const outcome = before.create(request, turn).catch((error: unknown) => error)
+  await written.promise
+  try {
+    await expect(listAgentCourses(before.listAgent, {}, 'en')).resolves.toMatchObject({
+      page: { total: 0 },
+    })
+    expect(before.detail({ courseId: first }, turn.sessionId)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+  } finally {
+    acknowledgement.reject({ code: 'unknown-state' })
+    await expect(outcome).resolves.toMatchObject({ outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' } })
+  }
+  await expect(listAgentCourses(before.listAgent, {}, 'en')).resolves.toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  await expect(before.create(request, turn)).rejects.toMatchObject({
+    outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+  })
+  await before.queue.dispose()
+  intercept(() => Promise.reject(new Error('Repeat must not write')))
+  const reopened = bind(store, () => second)
+  await expect(reopened.create(request, turn)).resolves.toEqual({
+    kind: 'confirmed',
+    courseId: first,
+    needsOwnConversation: false,
+  })
+  await reopened.queue.dispose()
+})
+
+const publicationTables = ['learner_profiles', 'conversation_links', 'courses'] as const
+const [first, second, third, fourth] = courseIds
+
+for (const [index, failedTable] of publicationTables.entries()) {
+  test(`preserves only the prerequisites written before ${failedTable} failed`, async () => {
+    const { store, intercept } = memoryStore()
+    const before = bind(store, () => first)
+    const attempted: Table[] = []
+    intercept((table, commit) => {
+      attempted.push(table)
+      if (table === failedTable)
+        return Promise.reject(
+          Object.assign(new Error('Fixture disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 }),
+        )
+      commit()
+      return Promise.resolve()
+    })
+    await expect(before.create(request, turn)).rejects.toMatchObject({
+      outcome: { kind: 'write-failed', reason: 'disk-full' },
+    })
+    expect(attempted).toEqual(publicationTables.slice(0, index + 1))
+    await expect(listAgentCourses(before.listAgent, {}, 'en')).resolves.toMatchObject({
+      page: { total: 0 },
+    })
+    await before.queue.dispose()
+
+    intercept((_table, commit) => {
+      commit()
+      return Promise.resolve()
+    })
+    const reopened = bind(store, () => second)
+    const records = bindCourseAgentRecords(store, report)
+    const priorProfiles = [...records.learnerProfiles.entries()]
+    const priorLinks = [...records.conversationLinks.entries()]
+    expect(priorProfiles).toHaveLength(Number(index > 0))
+    expect(priorLinks).toHaveLength(Number(index > 1))
+    if (index > 0) {
+      const collision = bind(store, () => first)
+      await expect(collision.create(request, turn)).rejects.toMatchObject({
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+      })
+      await collision.queue.dispose()
+    }
+    await expect(reopened.create(request, turn)).resolves.toEqual({
+      kind: 'confirmed',
+      courseId: second,
+      needsOwnConversation: false,
+    })
+    expect([...records.learnerProfiles.entries()]).toEqual(expect.arrayContaining(priorProfiles))
+    expect([...records.conversationLinks.entries()]).toEqual(expect.arrayContaining(priorLinks))
+    await reopened.queue.dispose()
+  })
+}
+
+test('serializes competing creations and explicit main links in the same profile', async () => {
+  const { store } = memoryStore()
+  const ids = courseIds.values()
+  const { create, links, queue, listAgent } = bind(store, () => ids.next().value ?? third)
+  const outcomes = await Promise.all([
+    create(request, turn),
+    create(request, turn),
+    create(request, { ...turn, openingMessageId: 'independent-message' }),
+  ])
+  expect(outcomes).toEqual([
+    { kind: 'confirmed', courseId: first, needsOwnConversation: false },
+    { kind: 'confirmed', courseId: first, needsOwnConversation: false },
+    { kind: 'confirmed', courseId: third, needsOwnConversation: true },
+  ])
+  const otherTurn = { ...turn, sessionId: 'next-chat' }
+  const link = linkCourseConversation(
+    links,
+    () => Promise.resolve(new Map([['next-chat', { title: null, available: true }]])),
+    () => at,
+  )
+  const competition = await Promise.all([
+    link({ courseId: third, role: 'main' }, otherTurn.sessionId),
+    create(request, otherTurn),
+  ])
+  expect(competition).toMatchObject([
+    { kind: 'linked', conversation: { role: 'main', sessionId: 'next-chat' } },
+    { kind: 'confirmed', courseId: fourth, needsOwnConversation: true },
+  ])
+  await expect(listAgentCourses(listAgent, {}, 'en')).resolves.toMatchObject({ page: { total: 3 } })
+  await queue.dispose()
+})
+
+test('rejects invalid input and does not infer a key from missing or unreadable authority', async () => {
+  const { store, intercept } = memoryStore()
+  const { create, queue } = bind(store, () => first)
+  await store.table('courses').put(second, { v: 99, owner: second, data: {} })
+  intercept(() => Promise.reject(new Error('Refused requests must not write')))
+  await expect(create({ title: '  ' }, turn)).resolves.toEqual({
+    kind: 'invalid-input',
+    issues: [{ path: 'title', reason: 'required', limit: null }],
+  })
+  await expect(create({ title: 'a'.repeat(201) }, turn)).resolves.toEqual({
+    kind: 'invalid-input',
+    issues: [{ path: 'title', reason: 'too-long', limit: 200 }],
+  })
+  await expect(create(request, undefined)).resolves.toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  await expect(create(request, turn, AbortSignal.abort())).resolves.toEqual({ kind: 'ABORTED' })
+  await expect(create(request, turn)).rejects.toMatchObject({
+    outcome: { kind: 'content-unavailable', reason: 'record-newer' },
+  })
+  await queue.dispose()
+})
+
+test('does not republish a deleting identity or reserve its former main role', async () => {
+  const { store } = memoryStore()
+  const before = bind(store, () => first)
+  await before.create(request, turn)
+  await before.queue.dispose()
+  const row = bindCourseRecords(store, report).read(first)
+  if (row.kind !== 'readable') throw new Error('Expected initial draft')
+  const deleting = {
+    state: 'deleting',
+    deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+  }
+  await store
+    .table('courses')
+    .put(first, { v: 1, owner: first, data: { ...row.data, ...deleting } })
+  const current = bind(store, () => second)
+  await expect(current.create(request, turn)).resolves.toEqual({
+    kind: 'course-deleting',
+    courseId: first,
+    lastFailure: null,
+  })
+  const independent = { ...turn, openingMessageId: 'independent-message' }
+  await expect(current.create(request, independent)).resolves.toEqual({
+    kind: 'confirmed',
+    courseId: second,
+    needsOwnConversation: false,
+  })
+  await store
+    .table('courses')
+    .put(third, { v: 1, owner: third, data: { ...row.data, courseId: third } })
+  await expect(current.create(request, turn)).rejects.toMatchObject({
+    outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+  })
+  await current.queue.dispose()
+})
+
+test('an unknown explicit main acknowledgement cannot be followed by a draft using that reservation', async () => {
+  const { store, intercept } = memoryStore()
+  const initial = bind(store, () => first)
+  await initial.create(request, turn)
+  const otherTurn = { ...turn, sessionId: 'other-chat' }
+  const link = linkCourseConversation(
+    initial.links,
+    () => Promise.resolve(new Map([['other-chat', { title: null, available: true }]])),
+    () => at,
+  )
+  intercept((table, commit) => {
+    commit()
+    return table === 'courses'
+      ? Promise.reject(
+          Object.assign(new Error('Fixture acknowledgement lost'), { code: 'unknown-state' }),
+        )
+      : Promise.resolve()
+  })
+  await expect(link({ courseId: first, role: 'main' }, otherTurn.sessionId)).rejects.toMatchObject({
+    outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+  })
+  await expect(initial.create(request, otherTurn)).rejects.toMatchObject({
+    outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+  })
+  await initial.queue.dispose()
+})
