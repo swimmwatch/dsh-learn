@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { test } from 'vitest'
 
+import type { DisposableProcField, DisposableProcReader, StopEffects } from '../../scripts/stand.ts'
 import {
   disposableHomePids,
   stopRecordedStand,
@@ -35,8 +36,6 @@ const launcher = {
   stopRun: 'd4961b6f-11fd-4f58-bf55-088f7bb8e03b',
   launchArgs: ['--sample-run', state.sampleRun, '--', 'dsh', '--port', '43210'],
 }
-
-type StopEffects = Parameters<typeof stopRecordedStand>[2]
 
 function standFixture(overrides: Partial<StopEffects> = {}) {
   const receipts: string[] = []
@@ -202,10 +201,7 @@ const liveStat = '51238 (fixture) S 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 
 const zombieStat = '51238 (fixture) Z 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
 const sameUid = 'Uid:\t1201\t1201\t1201\t1201\n'
 
-type ProcReader = NonNullable<Parameters<typeof disposableHomePids>[2]>
-type ProcField = Parameters<NonNullable<ReturnType<ProcReader['open']>>['read']>[0]
-
-function syntheticProc(read: (field: ProcField) => string): ProcReader {
+function syntheticProc(read: (field: DisposableProcField) => string): DisposableProcReader {
   return {
     pids: () => [51238],
     open: () => ({ read, [Symbol.dispose]() {} }),
@@ -236,17 +232,17 @@ test.each(['before', 'after'])(
 test.each([
   {
     name: 'a demonstrably gone process',
-    read: (field: ProcField) =>
+    read: (field: DisposableProcField) =>
       field === 'stat' ? missingObservation() : assert.fail('Gone process read'),
   },
   {
     name: 'a zombie',
-    read: (field: ProcField) =>
+    read: (field: DisposableProcField) =>
       field === 'stat' ? zombieStat : assert.fail('Zombie process read'),
   },
   {
     name: 'a proven foreign UID',
-    read: (field: ProcField) => {
+    read: (field: DisposableProcField) => {
       if (field === 'stat') return liveStat
       if (field === 'status') return 'Uid:\t42\t42\t42\t42\n'
       return assert.fail('Foreign environment read')
@@ -254,7 +250,7 @@ test.each([
   },
   {
     name: 'a readable neighboring home',
-    read: (field: ProcField) => {
+    read: (field: DisposableProcField) => {
       if (field === 'stat') return liveStat
       if (field === 'status') return sameUid
       return 'DSH_HOME=/fixture/checkout/.local/stand/dsh-home-other\0'

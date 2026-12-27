@@ -624,7 +624,7 @@ interface StopScope {
   defaultPort: number
 }
 
-interface StopEffects {
+export interface StopEffects {
   inspect(pid: number): Launcher | undefined
   sessionMembers(session: number): LinuxProcess[]
   homeProcesses(): number[]
@@ -748,11 +748,18 @@ function linuxSession(session: number): LinuxProcess[] {
   }
 }
 
+export type DisposableProcField = 'stat' | 'status' | 'environ'
+
 interface DisposableProcEntry extends Disposable {
-  read(field: 'stat' | 'status' | 'environ'): string
+  read(field: DisposableProcField): string
 }
 
-const disposableProc = {
+export interface DisposableProcReader {
+  pids: () => number[]
+  open: (pid: number) => DisposableProcEntry | undefined
+}
+
+const disposableProc: DisposableProcReader = {
   pids: () =>
     readdirSync('/proc')
       .filter((entry) => /^\d+$/u.test(entry))
