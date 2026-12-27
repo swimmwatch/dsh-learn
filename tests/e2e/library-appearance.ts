@@ -6,7 +6,7 @@ async function checkContrast(
   panel: Locator,
   view: 'library' | 'program' | 'marker' | 'outline' = 'library',
 ) {
-  const ratios = await panel.evaluate((element, view) => {
+  const ratios = await panel.evaluate(function measureThemeContrast(element, view) {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const context = canvas.getContext('2d')
@@ -19,7 +19,9 @@ async function checkContrast(
       }
       const { data } = painter.getImageData(0, 0, 1, 1)
       if (data[3] !== 255) throw new Error('Contrast backdrop is not opaque')
-      const channels = [...data].slice(0, 3).map((value) => {
+      const rgba = [...data]
+      const rgb = rgba.slice(0, 3)
+      const channels = rgb.map(function linearize(value) {
         const channel = value / 255
         return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
       })
@@ -33,7 +35,9 @@ async function checkContrast(
     }
     function backgrounds(node: Element | null): string[] {
       if (!node) return []
-      return [...backgrounds(node.parentElement), getComputedStyle(node).backgroundColor]
+      const ancestorPaint = backgrounds(node.parentElement)
+      const paint = getComputedStyle(node).backgroundColor
+      return [...ancestorPaint, paint]
     }
     const contrast = (
       role: string,
@@ -52,11 +56,30 @@ async function checkContrast(
     }
     function text(role: string, node: Element) {
       const surface = backgrounds(node)
-      return contrast(role, [...surface, getComputedStyle(node).color], surface, 4.5)
+      const ink = getComputedStyle(node).color
+      return contrast(role, [...surface, ink], surface, 4.5)
     }
     function focus(node: Element) {
       const surface = backgrounds(node.parentElement)
-      return contrast('keyboard focus', [...surface, outline(getComputedStyle(node))], surface)
+      const css = getComputedStyle(node)
+      const ring = outline(css)
+      return contrast('keyboard focus', [...surface, ring], surface)
+    }
+    function measureProgress(selector: string) {
+      const progress = sample(selector)
+      const adjacent = backgrounds(progress.parentElement)
+      const css = getComputedStyle(progress)
+      if (parseFloat(css.borderTopWidth) <= 0) throw new Error('Missing progress scale border')
+      const track = [...adjacent, css.backgroundColor]
+      const border = [...track, css.borderTopColor]
+      const fillNode = sample(`${selector} > span`)
+      const fill = getComputedStyle(fillNode).backgroundColor
+      return [
+        contrast(`${selector} border against surface`, border, adjacent),
+        contrast(`${selector} border against track`, border, track),
+        // The real course has no progress. Sample its configured paint without crediting it.
+        contrast(`${selector} fill`, [...track, fill], track),
+      ]
     }
     if (view === 'program') {
       return [
@@ -75,29 +98,16 @@ async function checkContrast(
       const current = sample('nav [aria-current="page"]:focus-visible')
       const selectedSurface = backgrounds(current.parentElement)
       const selectedPaint = getComputedStyle(current).backgroundColor
-      return [
-        text('current lesson', current),
-        focus(current),
-        contrast('current lesson highlight', [...selectedSurface, selectedPaint], selectedSurface),
-        ...['.dsh-learn-outline-progress > span', '.dsh-learn-module-progress'].flatMap(
-          (selector) => {
-            const progress = sample(selector)
-            const adjacent = backgrounds(progress.parentElement)
-            const css = getComputedStyle(progress)
-            if (parseFloat(css.borderTopWidth) <= 0)
-              throw new Error('Missing progress scale border')
-            const track = [...adjacent, css.backgroundColor]
-            const border = [...track, css.borderTopColor]
-            const fill = getComputedStyle(sample(`${selector} > span`)).backgroundColor
-            return [
-              contrast(`${selector} border against surface`, border, adjacent),
-              contrast(`${selector} border against track`, border, track),
-              // The real course has no progress. Sample its configured paint without crediting it.
-              contrast(`${selector} fill`, [...track, fill], track),
-            ]
-          },
-        ),
-      ]
+      const lessonText = text('current lesson', current)
+      const keyboardFocus = focus(current)
+      const highlight = contrast(
+        'current lesson highlight',
+        [...selectedSurface, selectedPaint],
+        selectedSurface,
+      )
+      const tracks = ['.dsh-learn-outline-progress > span', '.dsh-learn-module-progress']
+      const trackRatios = tracks.flatMap(measureProgress)
+      return [lessonText, keyboardFocus, highlight, ...trackRatios]
     }
 
     const field = sample('.dsh-learn-search-input')
@@ -126,7 +136,8 @@ async function checkContrast(
     const track = [...progressSurround, progressCss.backgroundColor]
     const scale = [...progressSurround, outline(progressCss)]
     // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
-    const fill = getComputedStyle(sample('.dsh-learn-course-progress > span')).backgroundColor
+    const fillNode = sample('.dsh-learn-course-progress > span')
+    const fill = getComputedStyle(fillNode).backgroundColor
 
     return [
       contrast('search placeholder', [...inputInside, placeholder.color], inputInside, 4.5),
@@ -178,9 +189,10 @@ async function checkScrollAndFocus(panel: Locator) {
 }
 
 async function checkAxe(panel: Locator) {
-  const accessibility = await panel.evaluate(async (element) => {
+  const accessibility = await panel.evaluate(async function auditPane(element) {
     // Transparent, click-through shell overlays obscure axe's contrast sample.
-    const layers = [...document.querySelectorAll<HTMLElement>('body *')].filter((node) => {
+    const shellNodes = document.querySelectorAll<HTMLElement>('body *')
+    const layers = [...shellNodes].filter(function obscuresContrast(node) {
       const css = getComputedStyle(node)
       return (
         ['fixed', 'absolute'].includes(css.position) &&
@@ -190,7 +202,7 @@ async function checkAxe(panel: Locator) {
         !element.contains(node)
       )
     })
-    const prior = layers.map(({ style }) => {
+    const prior = layers.map(function hideLayer({ style }) {
       const value = style.visibility
       const priority = style.getPropertyPriority('visibility')
       style.setProperty('visibility', 'hidden', 'important')
@@ -210,14 +222,15 @@ async function checkAxe(panel: Locator) {
         ['.dsh-learn-pager', 'pagination'],
         ['[data-dsh-learn-list]', 'course list'],
       ] as const
-      const summarize = (findings: readonly Result[]) =>
-        findings.map(({ id, nodes }) => ({
+      function summarize(findings: readonly Result[]) {
+        return findings.map(({ id, nodes }) => ({
           id,
           regions: nodes.map(
             ({ element: node }) =>
               regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
           ),
         }))
+      }
       return {
         violations: summarize(result.violations),
         incomplete: summarize(result.incomplete),
@@ -320,6 +333,17 @@ export function sampleReading(panel: Locator) {
   }
 }
 
+async function tabTo(panel: Locator, target: Locator) {
+  const keyboard = panel.page().keyboard
+  const controls = await panel.getByRole('button').count()
+  for (let step = 0; step < controls; step++) {
+    await keyboard.press('Tab')
+    const focused = await target.evaluate((node) => node === node.ownerDocument.activeElement)
+    if (focused) break
+  }
+  await expect(target).toBeFocused()
+}
+
 async function checkSampleProgramAppearance(
   panel: Locator,
   info: TestInfo,
@@ -327,30 +351,40 @@ async function checkSampleProgramAppearance(
   mode: string,
 ) {
   const { outline, lesson, marker, menu, currentLesson } = sampleReading(panel)
+  const keyboard = panel.page().keyboard
   await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
-  await expect(panel.getByRole('heading', { name: 'Course program' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Course program' })).toBeFocused()
   await expect(panel.getByText('Not prepared', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Обозначения на карте/u })).toHaveCount(0)
-  await lesson.press('Shift')
-  await expect(lesson).toBeFocused()
+  await tabTo(panel, lesson)
   await expect(lesson).toHaveCSS('white-space', 'normal')
   await checkContrast(panel, 'program')
   await checkAxe(panel)
   await panel.screenshot({ path: info.outputPath(`program-${mode}.png`) })
 
-  await lesson.press('Enter')
+  await keyboard.press('Enter')
   await expect(marker).toHaveAttribute('aria-current', 'step')
-  await marker.press('Shift')
+  await expect(panel.getByRole('heading', { name: 'Выбор маршрута', exact: true })).toBeFocused()
+  await keyboard.press('Shift+Tab')
+  await expect(panel.getByRole('button', { name: 'My Learning', exact: true })).toBeFocused()
+  await keyboard.press('Shift+Tab')
   await expect(marker).toBeFocused()
   await checkContrast(panel, 'marker')
-  if (width === 1440) await expect(outline).toBeVisible()
-  else {
+  if (width === 1440) {
+    await expect(outline).toBeVisible()
+    await tabTo(panel, currentLesson)
+  } else {
     expect([300, 480, 640]).toContain(width)
     await expect(outline).toBeHidden()
-    await menu.press('Enter')
+    await keyboard.press('Shift+Tab')
+    await expect(menu).toBeFocused()
+    await keyboard.press('Enter')
+    await expect(currentLesson).toBeFocused()
+    await keyboard.press('Shift+Tab')
+    await expect(currentLesson).not.toBeFocused()
+    await keyboard.press('Tab')
   }
   await expect(outline).toBeVisible()
-  await currentLesson.press('Shift')
   await expect(currentLesson).toBeFocused()
   await expect(currentLesson).toHaveAttribute('aria-current', 'page')
   await expect(currentLesson).toHaveCSS('white-space', 'normal')

@@ -110,20 +110,21 @@ test('only the current request refreshes the open tree and keeps the selected st
   await answer(0, ready())
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
-  window.onChange({ kind: 'invalidated', program: 'another-course' })
+  window.onChange({ kind: 'invalidated', programCourseId: 'another-course' })
   window.onChange({ kind: 'invalidated', removed: 'another-course' })
   window.onChange({ kind: 'opened', resumed: true })
   expect(getProgram).toHaveBeenCalledTimes(1)
 
-  window.onChange({ kind: 'invalidated', program: 'course-a' })
+  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
   expect(snapshot().program).toMatchObject({
     result: { kind: 'ready', program: { changeNumber: 8 } },
     target: { stepId: 'second' },
-    outlineRead: 'loading',
+    pending: true,
   })
   window.onChange({ kind: 'opened', resumed: false })
   expect(getProgram.mock.calls[1]?.[1].aborted).toBe(true)
   window.selectStep('first')
+  expect(snapshot().program?.target?.stepId).toBe('second')
   await answer(2, ready({ ...view, title: 'New caption', changeNumber: 8 }))
   await answer(1, ready({ ...view, title: 'Obsolete request', changeNumber: 8 }))
   window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
@@ -170,6 +171,7 @@ test('preparation adds an available lesson while the current step is retained', 
   window.selectLesson('future', 'future-lesson')
   expect(snapshot().programNotice).toBe('target-unavailable')
   expect(snapshot().program?.outlineRead).toBeUndefined()
+  await answer(1, ready({ ...view, modules: [laterModule, planned] }))
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
   window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
@@ -188,7 +190,7 @@ test('outline storage failure retries the same course without restarting the cur
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
   window.setOutlineOpen('overlay', true)
-  window.onChange({ kind: 'invalidated', program: 'course-a' })
+  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
   await answer(1, refusal('dsh-learn/storage-unavailable'))
   expect(snapshot().program).toMatchObject({
     outlineRead: 'retryable',
@@ -199,13 +201,49 @@ test('outline storage failure retries the same course without restarting the cur
   window.setOutlineOpen('overlay', true)
   expect(getProgram).toHaveBeenCalledTimes(2)
   window.retryProgram()
-  expect(snapshot().program?.outlineRead).toBe('loading')
   expect(getProgram.mock.calls[2]?.[0]).toEqual({ courseId: 'course-a' })
-  await answer(2, ready())
+  expect(snapshot().program).toMatchObject({ pending: true, outlineRead: 'retryable' })
+  window.selectStep('first')
+  await answer(2, ready({ ...view, title: 'Older tree', changeNumber: 7 }))
+  expect(snapshot().program).toMatchObject({
+    pending: false,
+    outlineRead: 'retryable',
+    result: { kind: 'ready', program: view },
+    target: { stepId: 'second' },
+  })
+  window.retryProgram()
+  await answer(3, ready({ ...view, title: 'Current tree' }))
   expect(snapshot().program?.outlineRead).toBeUndefined()
+  expect(snapshot().program?.course.title).toBe('Current tree')
   expect(snapshot().program?.target).toMatchObject({
     lesson: { lessonId: 'later-lesson' },
     stepId: 'second',
+  })
+})
+
+// Failure changes library/window.ts: a program-page failure does not reset its version floor.
+test('a program retry rejects an older response after failure and accepts the current version', async () => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  window.openProgram(course)
+  await answer(0, ready())
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  await answer(1, refusal('dsh-learn/storage-unavailable'))
+  window.retryProgram()
+  window.retryProgram()
+  expect(getProgram).toHaveBeenCalledTimes(3)
+  expect(snapshot().program).toMatchObject({ pending: true, result: { kind: 'retryable' } })
+  await answer(2, ready({ ...view, title: 'Older tree', changeNumber: 7 }))
+  expect(snapshot().program).toMatchObject({
+    course: { title: 'Concurrency' },
+    result: { kind: 'retryable' },
+    target: null,
+  })
+  window.retryProgram()
+  expect(getProgram.mock.calls[3]?.[0]).toEqual({ courseId: 'course-a' })
+  await answer(3, ready({ ...view, title: 'Current tree' }))
+  expect(snapshot().program?.result).toMatchObject({
+    kind: 'ready',
+    program: { title: 'Current tree', changeNumber: 8 },
   })
 })
 
@@ -258,20 +296,53 @@ test('reorder updates the open marker ordinals and vanished targets never replac
       ],
     },
   })
-  window.onChange({ kind: 'invalidated', program: 'course-a' })
-  await answer(2, ready({ ...view, changeNumber: 10, modules: [] }))
+  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
+  const removed = { ...view, changeNumber: 10, modules: [] }
+  await answer(2, ready(removed))
   expect(snapshot().program?.target?.stepId).toBe('second')
   expect(snapshot().programNotice).toBe('target-unavailable')
   window.selectStep('first')
   expect(snapshot().program?.target?.stepId).toBe('second')
   window.selectLesson('later-module', 'later-lesson')
   expect(snapshot().programNotice).toBe('target-unavailable')
+  await answer(3, ready(removed))
   expect(getProgram).toHaveBeenCalledTimes(5)
   await answer(4, ready({ ...view, changeNumber: 11 }))
   window.selectStep('first')
   expect(snapshot().program?.target?.stepId).toBe('first')
   expect(snapshot().programNotice).toBeUndefined()
 })
+
+// Failure changes library/window.ts: a click on the previous tree waits for the current response.
+test.each(['lesson', 'marker'] as const)(
+  'a stale %s clicked during refresh never replaces the reading step',
+  async (kind) => {
+    const { window, snapshot, answer, getProgram } = fixture()
+    const otherLesson = { ...lesson, lessonId: 'other', steps: [{ ...firstStep, stepId: 'other' }] }
+    const before = { ...view, modules: [{ ...laterModule, lessons: [lesson, otherLesson] }] }
+    const surviving = { ...lesson, steps: [firstStep], totalSteps: 1 }
+    const after = {
+      ...view,
+      changeNumber: 9,
+      modules: [{ ...laterModule, lessons: [surviving] }],
+    }
+    window.openProgram(course)
+    await answer(0, ready(before))
+    window.selectLesson('later-module', 'later-lesson')
+    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    if (kind === 'lesson') window.selectLesson('later-module', 'other')
+    else window.selectStep('second')
+    expect(snapshot().program?.target?.stepId).toBe('first')
+    expect(snapshot().programNotice).toBeUndefined()
+    await answer(1, ready(after))
+    expect(snapshot().program?.target?.stepId).toBe('first')
+    expect(snapshot().programNotice).toBe('target-unavailable')
+    expect(getProgram).toHaveBeenCalledTimes(3)
+    await answer(2, ready(after))
+    expect(snapshot().program?.target?.stepId).toBe('first')
+    expect(getProgram).toHaveBeenCalledTimes(3)
+  },
+)
 
 // Failure changes library/window.ts: close refused or removed courses and refresh the selected list.
 test.each([
@@ -421,7 +492,8 @@ test('a streamed outline failure retries the same course and recovers the curren
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
 
   fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
-  expect(outline.getByRole('status').textContent).toBe('Loading lessons…')
+  expect(pane.getByRole('status').textContent).toBe('Loading lessons…')
+  expect(outline.getByRole('heading', { name: 'Could not load lessons' })).toBeDefined()
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
   await act(() => {
     retryReply.resolve(ready({ ...view, title: 'Concurrency recovered', changeNumber: 9 }))
@@ -429,7 +501,7 @@ test('a streamed outline failure retries the same course and recovers the curren
   })
   expect(outline.getByText('Concurrency recovered')).toBeDefined()
   expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
-  expect(outline.queryByRole('status')).toBeNull()
+  expect(pane.queryByRole('status')).toBeNull()
   expect(currentLesson().getAttribute('aria-current')).toBe('page')
   expect(pane.getByRole('heading', { name: 'Later lesson' })).toBe(frameHeading)
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
@@ -441,4 +513,85 @@ test('a streamed outline failure retries the same course and recovers the curren
     { courseId: 'course-a' },
   ])
   expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'program'])
+})
+
+// Failure changes panel.tsx, reading/program-page.tsx or reading/lesson-frame.tsx: one visible status for a real read.
+test('real refreshes retain the program and announce once even with the primary outline closed', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.closest('[data-narrow]') ? 300 : 1440
+  })
+  const programReply = Promise.withResolvers<ProgramReply>()
+  const outlineReply = Promise.withResolvers<ProgramReply>()
+  const getProgram = vi
+    .fn<ProgramRead>()
+    .mockReturnValueOnce(ready())
+    .mockReturnValueOnce(programReply.promise)
+    .mockReturnValueOnce(outlineReply.promise)
+  const mounted = await mountPlugin(apply, 'en', undefined, getProgram)
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const primary = render(
+    <div data-narrow="">
+      <Copy visible />
+    </div>,
+  )
+  const narrow = within(primary.container)
+  const wide = within(render(<Copy visible />).container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    fireEvent.click(narrow.getByRole('button', { name: 'Concurrency in Python' }))
+    return Promise.resolve()
+  })
+  function invalidate(sequence: number) {
+    return act(() => {
+      mounted.open({
+        topic: 'preparation',
+        cursor: { epoch: 'one', sequence },
+        courseId: 'course-a',
+      })
+      return Promise.resolve()
+    })
+  }
+  const lessonName = '3.1 Later lesson'
+  const row = narrow.getByRole('button', { name: lessonName })
+  await invalidate(1)
+  const programStatus = narrow.getByRole('status')
+  expect(programStatus.textContent).toBe('Loading course program…')
+  expect(programStatus.childElementCount).toBe(0)
+  expect(wide.queryByRole('status')).toBeNull()
+  expect(narrow.getByRole('button', { name: lessonName })).toBe(row)
+  fireEvent.click(wide.getByRole('button', { name: lessonName }))
+  expect(wide.getByRole('heading', { name: 'Course program' })).toBeDefined()
+  await act(() => {
+    programReply.resolve(ready())
+    return programReply.promise
+  })
+  expect(document.activeElement).toBe(wide.getByRole('heading', { name: 'Later lesson' }))
+  const menu = narrow.getByRole('button', { name: 'Course outline' })
+  fireEvent.click(menu)
+  fireEvent.click(narrow.getByRole('button', { name: '3. Later module' }))
+  fireEvent.click(menu)
+  expect(narrow.queryByRole('navigation', { name: 'Course outline' })).toBeNull()
+  expect(narrow.queryByRole('status')).toBeNull()
+  expect(getProgram).toHaveBeenCalledTimes(2)
+
+  await invalidate(2)
+  const outlineStatus = narrow.getByRole('status')
+  expect(outlineStatus.textContent).toBe('Loading lessons…')
+  expect(outlineStatus.childElementCount).toBe(0)
+  expect(wide.queryByRole('status')).toBeNull()
+  expect(wide.getByRole('button', { name: lessonName }).getAttribute('aria-current')).toBe('page')
+  primary.unmount()
+  expect(wide.getByRole('status').textContent).toBe('Loading lessons…')
+  await act(() => {
+    outlineReply.resolve(ready())
+    return outlineReply.promise
+  })
+  expect(wide.queryByRole('status')).toBeNull()
+  expect(getProgram).toHaveBeenCalledTimes(3)
 })

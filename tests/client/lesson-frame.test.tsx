@@ -222,6 +222,10 @@ test('the beside-step outline shows real progress, preserves the current module 
   expect(
     screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
   ).toBe('page')
+  const currentLesson = screen.getByRole('button', { name: '1.2 Running tasks' })
+  currentLesson.focus()
+  fireEvent.click(currentLesson, { detail: 0 })
+  expect(document.activeElement).toBe(currentLesson)
 })
 
 // A failure changes reading/lesson-frame.tsx or panel.tsx: the overlay is explicit and returns focus without pinning.
@@ -234,6 +238,10 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
   expect(screen.queryByRole('navigation')).toBeNull()
   fireEvent.click(menu, { detail: 0 })
   const navigation = screen.getByRole('navigation', { name: 'Course outline' })
+  const decorativePin = within(navigation).getByText('Concurrency in Python').nextElementSibling
+  expect(decorativePin?.tagName).toBe('svg')
+  expect(decorativePin?.getAttribute('aria-hidden')).toBe('true')
+  expect(within(navigation).queryByRole('button', { name: 'Unpin course outline' })).toBeNull()
   const current = within(navigation).getByRole('button', { name: '1.1 Concurrency basics' })
   expect(document.activeElement).toBe(current)
   expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
@@ -281,8 +289,11 @@ test('outline retry and recovery keep the selected marker and render only one pe
   const route = ready.program
   if (!route) throw new Error('Expected an open lesson')
   const retry = vi.spyOn(windowOwner, 'retryProgram')
-  const show = (outlineRead?: NonNullable<Snapshot['program']>['outlineRead']) => {
-    projectedSnapshot = { ...ready, program: outlineRead ? { ...route, outlineRead } : route }
+  const show = (outlineRead?: NonNullable<Snapshot['program']>['outlineRead'], pending = false) => {
+    projectedSnapshot = {
+      ...ready,
+      program: outlineRead ? { ...route, outlineRead, pending } : route,
+    }
     view.rerender(<Copy visible />)
   }
 
@@ -300,13 +311,13 @@ test('outline retry and recovery keep the selected marker and render only one pe
   expect(retry).toHaveBeenCalledOnce()
 
   const copy = render(<Copy visible />)
-  show('loading')
+  show('retryable', true)
   copy.rerender(<Copy visible />)
   expect(screen.getAllByRole('status')).toHaveLength(1)
-  expect(outline.getByRole('button', { name: '1.1 Concurrency basics' })).toBeDefined()
+  expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
   copy.unmount()
   show()
-  expect(outline.queryByRole('status')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
   expect(
     outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
   ).toBe('page')

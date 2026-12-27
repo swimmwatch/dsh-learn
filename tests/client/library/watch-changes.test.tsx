@@ -114,9 +114,9 @@ test('each validated opening is accepted and an unknown topic advances replay wi
   expect(stream.accepted).toEqual([1, 2])
   const replay = [
     { topic: 'library', notice: { kind: 'invalidated' } },
-    { topic: 'course', notice: { kind: 'invalidated', program: 'course-a' } },
-    { topic: 'lessons-opened', notice: { kind: 'invalidated', program: 'course-a' } },
-    { topic: 'progress', notice: { kind: 'invalidated', program: 'course-a' } },
+    { topic: 'course', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
+    { topic: 'lessons-opened', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
+    { topic: 'progress', notice: { kind: 'invalidated', programCourseId: 'course-a' } },
     { topic: 'preparation', notice: { kind: 'program-invalidated', courseId: 'course-a' } },
     { topic: 'course-removed', notice: { kind: 'invalidated', removed: 'course-a' } },
   ]

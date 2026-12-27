@@ -6,7 +6,7 @@ import {
   StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
 import type { OutlineRead, ProgramRoute } from './index.ts'
@@ -18,18 +18,17 @@ interface OutlineProps {
   outlineRef: RefObject<HTMLElement | null>
   onUnpin: (() => void) | undefined
   onLesson: (moduleId: string, lessonId: string) => void
-  read: OutlineRead | undefined
-  loading: ReactNode
+  failure: OutlineRead | undefined
+  pending: boolean
   onRetry: () => void
 }
-
-type OutlineFailure = Exclude<OutlineRead, 'loading'>
 
 function FailedOutline({
   t,
   failure,
+  pending,
   onRetry,
-}: Pick<OutlineProps, 't' | 'onRetry'> & { failure: OutlineFailure }) {
+}: Pick<OutlineProps, 't' | 'pending' | 'onRetry'> & { failure: OutlineRead }) {
   const unreadable = failure === 'unreadable'
   return (
     <div className="dsh-learn-outline-failure">
@@ -41,7 +40,7 @@ function FailedOutline({
         {unreadable && <p>{t('outlineUnreadableHint')}</p>}
       </div>
       {failure === 'retryable' && (
-        <Button variant="primary" onClick={onRetry}>
+        <Button variant="primary" disabled={pending} onClick={onRetry}>
           {t('libraryRetry')}
         </Button>
       )}
@@ -117,10 +116,9 @@ function OutlineModule({
  * @returns The same course outline in either layout.
  */
 export function Outline(props: OutlineProps) {
-  const { t, program, target, outlineRef, onUnpin, onLesson, read, loading, onRetry } = props
+  const { t, program, target, outlineRef, onUnpin, onLesson, failure, pending, onRetry } = props
   const { title, modules, metrics } = program
   const progress = metrics.progressPercent
-  const failure = read === 'loading' ? undefined : read
   const lastFocus = useRef<EventTarget | null>(null)
   useLayoutEffect(() => {
     const former = lastFocus.current
@@ -149,10 +147,12 @@ export function Outline(props: OutlineProps) {
     >
       <div className="dsh-learn-outline-heading">
         <strong>{title}</strong>
-        {onUnpin && (
+        {onUnpin ? (
           <Button size="sm" aria-label={t('outlineUnpin')} onClick={onUnpin}>
             <IconPinFillMedium aria-hidden="true" />
           </Button>
+        ) : (
+          <IconPinFillMedium aria-hidden="true" />
         )}
       </div>
       <p className="dsh-learn-outline-progress-copy">
@@ -171,22 +171,19 @@ export function Outline(props: OutlineProps) {
         ))}
       </div>
       {failure ? (
-        <FailedOutline t={t} failure={failure} onRetry={retry} />
+        <FailedOutline t={t} failure={failure} pending={pending} onRetry={retry} />
       ) : (
-        <>
-          {loading}
-          <ol role="list" className="dsh-learn-outline-modules">
-            {modules.map((module) => (
-              <OutlineModule
-                key={module.moduleId}
-                t={t}
-                module={module}
-                target={target}
-                onLesson={onLesson}
-              />
-            ))}
-          </ol>
-        </>
+        <ol role="list" className="dsh-learn-outline-modules">
+          {modules.map((module) => (
+            <OutlineModule
+              key={module.moduleId}
+              t={t}
+              module={module}
+              target={target}
+              onLesson={onLesson}
+            />
+          ))}
+        </ol>
       )}
     </nav>
   )

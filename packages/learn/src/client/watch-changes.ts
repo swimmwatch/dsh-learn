@@ -10,7 +10,7 @@ import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string; program?: string }
+  | { kind: 'invalidated'; removed?: string; programCourseId?: string }
   | { kind: 'program-invalidated'; courseId: string }
 
 const PROGRAM_AND_LIST_TOPICS = new Set<string>([
@@ -88,7 +88,7 @@ function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
     return { kind: 'invalidated' }
   }
   if (PROGRAM_AND_LIST_TOPICS.has(topic)) {
-    if (typeof courseId === 'string') return { kind: 'invalidated', program: courseId }
+    if (typeof courseId === 'string') return { kind: 'invalidated', programCourseId: courseId }
     return { kind: 'invalidated' }
   }
 }

@@ -21,6 +21,7 @@ interface LessonFrameProps {
   outline: Readonly<Record<OutlineLayout, boolean>>
   outlineRead: OutlineRead | undefined
   loading: ReactNode
+  pending: boolean
   notice: ReactNode
   onOutline: (layout: OutlineLayout, open: boolean) => void
   onLesson: (moduleId: string, lessonId: string) => void
@@ -108,6 +109,7 @@ export function LessonFrame(props: LessonFrameProps) {
     outline,
     outlineRead,
     loading,
+    pending,
     notice,
     onOutline,
     onLesson,
@@ -213,6 +215,7 @@ export function LessonFrame(props: LessonFrameProps) {
         </Button>
       </div>
       {notice}
+      {loading}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
           <header className="dsh-learn-lesson-summary">
@@ -231,8 +234,8 @@ export function LessonFrame(props: LessonFrameProps) {
               outlineRef={outlineRef}
               program={program}
               target={target}
-              read={outlineRead}
-              loading={loading}
+              failure={outlineRead}
+              pending={pending}
               onUnpin={layout === 'beside' ? closeOutline : undefined}
               onLesson={chooseLesson}
               onRetry={onRetry}

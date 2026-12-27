@@ -14,7 +14,7 @@ interface Props {
   bookIcon: ReactNode
   loading: ReactNode
   onReturn: () => void
-  onLesson: (moduleId: string, lessonId: string) => 'diagnostic-required' | undefined
+  onLesson: (moduleId: string, lessonId: string, onDiagnostic: () => void) => void
   onRetry: () => void
 }
 
@@ -34,8 +34,9 @@ const unreadableHints = {
 function ProgramFailure({
   t,
   failure,
+  pending,
   onRetry,
-}: Pick<Props, 't' | 'onRetry'> & { failure: ProgramReadFailure }) {
+}: Pick<Props, 't' | 'onRetry'> & { failure: ProgramReadFailure; pending: boolean }) {
   const { heading, detail } = programErrors[failure.kind]
   const hint =
     failure.kind === 'unreadable' && failure.reason !== null
@@ -50,7 +51,7 @@ function ProgramFailure({
         {hint && <p>{t(hint)}</p>}
       </div>
       {failure.kind === 'retryable' && (
-        <Button type="button" variant="outline" onClick={onRetry}>
+        <Button type="button" variant="outline" disabled={pending} onClick={onRetry}>
           {t('libraryRetry')}
         </Button>
       )}
@@ -137,7 +138,9 @@ function ProgramModules({
       ? { lessonId: diagnosticLesson, message: courseDiagnosticInstruction(t, title) }
       : undefined
   function chooseLesson(moduleId: string, lessonId: string) {
-    if (onLesson(moduleId, lessonId) === 'diagnostic-required') setDiagnosticLesson(lessonId)
+    onLesson(moduleId, lessonId, () => {
+      setDiagnosticLesson(lessonId)
+    })
   }
   return (
     <>
@@ -177,7 +180,7 @@ function ProgramModules({
  * @returns The course program in the mounted Learn tab.
  */
 export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
-  const { course, result } = route
+  const { course, result, pending } = route
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   return (
     <div className="dsh-learn-program">
@@ -212,12 +215,12 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
       </header>
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>
-        {result.kind === 'loading' && loading}
+        {loading}
         {result.kind === 'ready' && (
           <ProgramModules t={t} program={result.program} onLesson={onLesson} />
         )}
         {result.kind !== 'ready' && result.kind !== 'loading' && (
-          <ProgramFailure t={t} failure={result} onRetry={onRetry} />
+          <ProgramFailure t={t} failure={result} pending={pending} onRetry={onRetry} />
         )}
       </div>
     </div>

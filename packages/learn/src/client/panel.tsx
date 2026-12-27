@@ -22,6 +22,11 @@ const panelStyle = {
   boxSizing: 'border-box',
 } as const
 const readingPanelStyle = { ...panelStyle, padding: 0 }
+const pendingStyle = {
+  margin: '8px 16px',
+  fontSize: '14px',
+  color: 'var(--dsw-alias-label-secondary)',
+} as const
 
 function headingRoute({
   program,
@@ -71,26 +76,32 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       focusRoute.current = undefined
       if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
     }, [route, visible])
-    function navigate<T>(action: () => T): T {
-      const before = headingRoute(library.getSnapshot())
-      const outcome = action()
-      const after = headingRoute(library.getSnapshot())
-      if (after !== before) focusRoute.current = after
-      return outcome
-    }
     function returnToLearning(): void {
-      navigate(() => {
-        library.returnToLearning()
-      })
+      focusRoute.current = 'library'
+      library.returnToLearning()
     }
-    function chooseLesson(moduleId: string, lessonId: string) {
-      return navigate(() => library.selectLesson(moduleId, lessonId))
+    function chooseLesson(moduleId: string, lessonId: string, onDiagnostic?: () => void): void {
+      library.selectLesson(moduleId, lessonId, (outcome) => {
+        if (outcome === 'diagnostic-required') onDiagnostic?.()
+        else {
+          const next = `lesson:${lessonId}`
+          if (headingRoute(library.getSnapshot()) !== next) focusRoute.current = next
+        }
+      })
     }
     function coursePane() {
       if (!program) return null
-      const { target, result: read, outlineRead } = program
+      const { target, result: read, outlineRead, pending } = program
+      const loadingMessage = t(target ? 'outlineLoading' : 'programLoading')
+      const showPending = primaryCopy && pending
+      const loading = !showPending ? null : read.kind === 'loading' ? (
+        <LibraryListSkeleton message={loadingMessage} />
+      ) : (
+        <p role="status" style={pendingStyle}>
+          {loadingMessage}
+        </p>
+      )
       if (target && read.kind === 'ready') {
-        const outlineLoading = primaryCopy && outlineRead === 'loading'
         return (
           <LessonFrame
             t={t}
@@ -98,7 +109,8 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             target={target}
             outline={outline}
             outlineRead={outlineRead}
-            loading={outlineLoading && <LibraryListSkeleton message={t('outlineLoading')} />}
+            loading={loading}
+            pending={pending}
             notice={notice}
             onOutline={(layout, open) => {
               library.setOutlineOpen(layout, open)
@@ -121,7 +133,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
-            loading={primaryCopy && <LibraryListSkeleton message={t('programLoading')} />}
+            loading={loading}
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {
@@ -184,9 +196,8 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                         items={result.page.items}
                         unreadable={result.page.unreadable}
                         onOpen={(course) => {
-                          navigate(() => {
-                            library.openProgram(course)
-                          })
+                          focusRoute.current = `course:${course.courseId}`
+                          library.openProgram(course)
                         }}
                         {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                       />
