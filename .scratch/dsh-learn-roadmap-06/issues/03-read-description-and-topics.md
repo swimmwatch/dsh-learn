@@ -6,7 +6,7 @@
 
 **Group:** 3 (parallel with 04)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -31,11 +31,11 @@ Build the ready description, ordered topics and result/diagnostic content. The n
 
 ## Acceptance criteria
 
-- [ ] Render the five named sections in order when nonempty; an empty section has no heading. For `description: null` show «Описание пока не добавлено» while retaining the summary, all topics and any real program navigation. Never turn a failed read into this success state.
-- [ ] Show the actual plan topics in order, even when none is prepared. Captions are «Не подготовлен» (including queued), «Подготовка», «Подготовка остановлена», «Ошибка подготовки», or absent for `none`; no action at a topic and no copied readiness figures in prose.
-- [ ] Headings, lists, emphasis and HTTP(S) links render through the one safe native-based path; other link schemes and raw HTML/script source stay visible as inert text, with no executable DOM or second rendering path for 08.
-- [ ] Show earned points, formal result and material progress separately from the plan threshold. At/above threshold show «Формально пройден», not 100% by inference. Below threshold use the ordinary label or PASS-13 with the actual prepared maximum and threshold. Remove the unreachable explanation when it no longer applies.
-- [ ] For an installed course awaiting diagnosis, show the LIB-56 instruction naming the course while keeping About readable and offering no diagnostic action or «Продолжить». Do not write to chat or to course data.
+- [x] Render the five named sections in order when nonempty; an empty section has no heading. For `description: null` show «Описание пока не добавлено» while retaining the summary, all topics and any real program navigation. Never turn a failed read into this success state.
+- [x] Show the actual plan topics in order, even when none is prepared. Captions are «Не подготовлен» (including queued), «Подготовка», «Подготовка остановлена», «Ошибка подготовки», or absent for `none`; no action at a topic and no copied readiness figures in prose.
+- [x] Headings, lists, emphasis and HTTP(S) links render through the one safe native-based path; other link schemes and raw HTML/script source stay visible as inert text, with no executable DOM or second rendering path for 08. See the bounded literal-copy limitation below.
+- [x] Show earned points, formal result and material progress separately from the plan threshold. At/above threshold show «Формально пройден», not 100% by inference. Below threshold use the ordinary label or PASS-13 with the actual prepared maximum and threshold. Remove the unreachable explanation when it no longer applies.
+- [x] For an installed course awaiting diagnosis, show the LIB-56 instruction naming the course while keeping About readable and offering no diagnostic action or «Продолжить». Do not write to chat or to course data.
 
 ## Comments
 
@@ -61,3 +61,6 @@ Read the four named Light 2295 snapshots at 300, 480, 640 and 1440 px, and the C
 | --- | --- | --- |
 | D6, AC4: one shared native-based path for About and Task 08. | [Shared mechanisms](../../../docs/ARCHITECTURE.md#shared-mechanisms) now names `client/reading/index.ts` and `SafeMarkdown`. | Existing About component seam: 10/10 passed; the safe-link case checks both direct and reference images without an `<img>` node. |
 | D6, AC4: preserve literal raw text; do not allow passive external media. | Keep the fail-closed image-opener guard in `safe-markdown.tsx`. Remaining minor: an exact `![` within literal raw HTML, prose or code gains a U+2060 word joiner; copying code can retain it. Stored source is unchanged. | Locked `MarkdownText` renders absolute HTTP(S) images and has no node filter or image opt-out; `renderCode` only replaces language-bearing fences and does not reach inline code or raw HTML. Restoring text before parsing would reopen image loading; removing image DOM at commit is too late. Revisit with Task 08's controlled media boundary; no second parser or renderer here. |
+
+- 2026-12-27 UTC — Resolved with implementation `87d00dcfc5157619870e992e999265fbf5b969cc` and owner-documentation correction `cbc23adb64b6365ed8d2301f8b706e7baffaff0d`. The Group 3 full review compared `19058f54ab5d9f05536659a1a74a04754b518a6a` with `c19af25aa9cb2c51492c6b662cdb1ec350e464e3`; the same reviewers checked only their findings on `6c3a1a608b01af9430140f7a79c4a3ae26b98885`. Standards verified the shared Markdown owner. Spec retains the literal `![` copy minor above: visible and inert, but copying code can retain the word joiner. Do not trade away the block on passive media; leave it for the controlled rendering work in 08 rather than add a second parser. No critical or major finding remains.
+- The exact combined corrected code passed `pnpm run check` (1,436 passed, three skipped; 2,724/2,724 branches; 47/47 offline), `pnpm run check:package`, message lint and whitespace checks. Scoped correction cases 10/10. Initial and correction evidence is retained in `.local/task-runs/dsh-learn-roadmap-06/03/` and the merged and final runs in `03-04/combined/` and `04/correction/` under the same evidence root. No mount, dependency or Host entry change; no stand or browser run.

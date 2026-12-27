@@ -6,7 +6,7 @@
 
 **Group:** 3 (parallel with 03)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -35,11 +35,11 @@ Loading and error variants only. Refresh failure and unusable-record treatment r
 
 ## Acceptance criteria
 
-- [ ] One initial read shows one skeleton over visible copies with known header and available tabs. Without a row use the known course header, never another course's data. Equivalent reads coalesce and chat/resize alone does not reread or reset the course.
-- [ ] A first retryable failure keeps the matching row summary if present and offers «Повторить загрузку» for the same course. A retryable refresh failure keeps the last successful content; a damaged/newer required record instead reports unavailable content without Retry and with update guidance for `record-newer`.
-- [ ] Matching `course`, `preparation`, `progress`, `lessons-opened` and fresh `opened` reread confirmed data. Resumed opening follows replay; unrelated events leave About alone. Preserve the last good read during refresh, ignore stale intent and smaller numbers, and accept a current equal-number reply with updated facts. Do not treat unknown topics as a refresh.
-- [ ] When all copies/page are hidden, retain the cursor, defer stale reads and refresh once when shown again. Hiding one copy does not stop another visible copy. Independent windows keep independent course choices.
-- [ ] `course-removed`, `course-not-found` or `course-deleting` leave About, show the appropriate LIB-43 notice and reread the saved library view/query and last valid page. No retry or late reply reopens a removed course or focuses its missing control; no writes occur.
+- [x] One initial read shows one skeleton over visible copies with known header and available tabs. Without a row use the known course header, never another course's data. Equivalent reads coalesce and chat/resize alone does not reread or reset the course.
+- [x] A first retryable failure keeps the matching row summary if present and offers «Повторить загрузку» for the same course. A retryable refresh failure keeps the last successful content; a damaged/newer required record instead reports unavailable content without Retry and with update guidance for `record-newer`.
+- [x] Matching `course`, `preparation`, `progress`, `lessons-opened` and fresh `opened` reread confirmed data. Resumed opening follows replay; unrelated events leave About alone. Preserve the last good read during refresh, ignore stale intent and smaller numbers, and accept a current equal-number reply with updated facts. Do not treat unknown topics as a refresh.
+- [x] When all copies/page are hidden, retain the cursor, defer stale reads and refresh once when shown again. Hiding one copy does not stop another visible copy. Independent windows keep independent course choices.
+- [x] `course-removed`, `course-not-found` or `course-deleting` leave About, show the appropriate LIB-43 notice and reread the saved library view/query and last valid page. No retry or late reply reopens a removed course or focuses its missing control; no writes occur.
 
 ## Comments
 
@@ -64,3 +64,7 @@ Loading and error variants only. Refresh failure and unusable-record treatment r
 | D4–D5, AC9, LIB-43/NAV-46: an authoritative withdrawal closes the current course even with a pending reread; stale or cancelled replies do not close a different selection. Preserve the list query, last valid page and focus rules. | `#loadAbout` checks pending identity first and handles `gone` before coalescing; contents invalidation and focus logic are unchanged. | `returns to the refreshed saved view when an invalidated read returns %s` (not-found and deleting, no second About call); `a late read (ok: $ok) cannot replace or close a different About selection`; existing stream-removal case. |
 | D5, AC8–AC9, COURSE-101: keep the confirmed page on an unexpected failure or mismatched course; only the two recognized unusable-record outcomes replace readable content with terminal guidance. | `#loadAbout` and `#acceptAboutView` accept matching current replies only; `aboutReadDisplay` keeps the last confirmed facts or matching row except for the terminal record outcomes. This remains a pure display projection; the window owns addressing, lifecycle and accepted facts. | `keeps the previous page after $name until a matching read replaces it` covers wrong ID, unrecognized error reason and rejected invocation; required-record cases verify distinct details, no Retry and no successful absence. |
 | NAV-46 and Client layer rules: preserve the same skeleton, with screen-local copy, and use a named error type across the view boundary. | `LibrarySkeleton` and the `AboutError` re-export in `library/window.ts`; no change to the indicator owner or native controls. | `shares one initial skeleton while retaining the course header in every visible copy`; existing list loading/paging tests. No new visual check (markup and styling reused unchanged). |
+
+- 2026-12-27 UTC — Resolved with implementation `e2c22d7b1e17b8922679ff8325f85c7e0c36e9cf` and correction `6c3a1a608b01af9430140f7a79c4a3ae26b98885`. In Group 3 the same reviewers checked only corrections after the full review at `c19af25aa9cb2c51492c6b662cdb1ec350e464e3`. Standards closed the transport-correlation major and the skeleton/type minors; Spec closed all three majors (correlation, current withdrawal, preserving the last good page). No critical or major finding remains. The possible Feature Envy in the pure fallback display selector is nonblocking: keep header/row display selection in one place without mixing it with the window's transport and intent state. Revisit only if 05's shell needs the same projection.
+- Full checks passed on combined `c19af25aa9cb2c51492c6b662cdb1ec350e464e3` and corrected `6c3a1a608b01af9430140f7a79c4a3ae26b98885`. Final: 1,436 passed, three skipped, 2,724/2,724 branches, 47/47 offline, package, commit lint and diff checks exit 0. Earlier TS, lint and coverage failures are retained; no coverage gate or Runner code changed. Evidence under `.local/task-runs/dsh-learn-roadmap-06/`: `04/ticket-branch/`, `03-04/combined/`, `04/correction/`. No changes to mount wiring, Host entry or dependencies and no stand run.
+- Handoff to 05: use the existing About content siblings, shared skeleton ownership, and current window selection/read state. Fit the ready/loading/error surfaces without changing read, Retry, removal/focus, or replay policy. Expose program and Continue only if the real destinations exist. Stop after Group 3.
