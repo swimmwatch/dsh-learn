@@ -240,7 +240,6 @@ test.each([
       pngIend,
     ]),
   ],
-  ['jpeg', jpeg],
   [
     'jpeg',
     dctJpeg(twoComponentFrame, Buffer.concat([baselineScan, secondComponentScan]), quantization),

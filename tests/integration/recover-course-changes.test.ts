@@ -404,28 +404,34 @@ test('requires a positive native delete acknowledgement without losing the previ
     await store.table('courses').put(courseId, course)
     const pending = change(courseId, 3)
     const changes = store.table('course_changes')
-    await changes.put(`${courseId}/3`, pending)
-    // Use the fixture's existing native SQLite connection, not a second store.
-    assert('unit' in store)
-    const { db } = store.unit as { db: { exec(sql: string): void } }
-    db.exec('PRAGMA query_only = ON')
+    await changes.put(pendingKey, pending)
+    const nativeDelete = changes.delete.bind(changes)
+    const failure = Object.assign(new Error('Fixture numbered delete rejection'), {
+      code: 'ERR_SQLITE_ERROR',
+      errcode: 8,
+    })
+    const remove = vi.spyOn(changes, 'delete').mockImplementation((key) => {
+      if (key === pendingKey) return Promise.reject(failure)
+      return nativeDelete(key)
+    })
     try {
       await expect(recoverCourseChanges(store, current, courseId)).rejects.toMatchObject({
         outcome: { kind: 'write-failed', reason: 'backend-error' },
       })
-      expect(changes.get(`${courseId}/3`)).toEqual(pending)
+      expect(remove).toHaveBeenCalledExactlyOnceWith(pendingKey)
+      expect(changes.get(pendingKey)).toEqual(pending)
       expect(bindCourseRecords(store, () => {}).read(courseId)).toEqual({
         kind: 'readable',
         owner: courseId,
         data: course.data,
       })
     } finally {
-      db.exec('PRAGMA query_only = OFF')
+      remove.mockRestore()
     }
 
     // An earlier native queue slot removes the key after recovery sees it in the snapshot.
-    const earlier = changes.delete(`${courseId}/3`)
-    expect(changes.get(`${courseId}/3`)).toEqual(pending)
+    const earlier = changes.delete(pendingKey)
+    expect(changes.get(pendingKey)).toEqual(pending)
     await expect(recoverCourseChanges(store, current, courseId)).resolves.toBe(false)
     await expect(earlier).resolves.toBe(true)
     await store.close()

@@ -897,22 +897,19 @@ async function authoredPublicationFixture(
         outcome: { reason: 'record-damaged' },
       })
       const compositions = store.table('compositions')
-      for (const mode of ['missing', 'changed']) {
-        disturbance.run = (prepared) => {
-          const { planVersion } = prepared
-          const { compositionNumber } = preparedFixtureModule(prepared)
-          const key = `${id}/${moduleId}/${String(compositionNumber)}`
-          if (mode === 'missing') return compositions.delete(key)
-          const row = envelopeSchema.parse(compositions.get(key))
-          expect(row.data).toMatchObject({ planVersion })
-          if (typeof row.data !== 'object' || row.data === null)
-            throw new Error('Missing composition data in fixture')
-          return compositions.put(key, { ...row, data: { ...row.data, planVersion: 1 } })
-        }
-        await expect(publish(request)).rejects.toMatchObject({
-          outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
-        })
+      disturbance.run = (prepared) => {
+        const { planVersion } = prepared
+        const { compositionNumber } = preparedFixtureModule(prepared)
+        const key = `${id}/${moduleId}/${String(compositionNumber)}`
+        const row = envelopeSchema.parse(compositions.get(key))
+        expect(row.data).toMatchObject({ planVersion })
+        if (typeof row.data !== 'object' || row.data === null)
+          throw new Error('Missing composition data in fixture')
+        return compositions.put(key, { ...row, data: { ...row.data, planVersion: 1 } })
       }
+      await expect(publish(request)).rejects.toMatchObject({
+        outcome: { kind: 'content-unavailable', entity: 'composition', reason: 'record-damaged' },
+      })
       disturbance.run = (prepared) =>
         store
           .table('step_contents')

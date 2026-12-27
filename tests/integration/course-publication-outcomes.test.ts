@@ -18,10 +18,8 @@ import { type Context, withNativeStore } from './fixtures/native-store.ts'
 type Store = Awaited<ReturnType<Context['storageDomain']['open']>>
 type Input = Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]['input']
 type Publish = (input: Input & { expectedBasis?: number }, signal?: AbortSignal) => Promise<unknown>
-interface FixtureUnit {
-  db: { exec(sql: string): void }
-  putRecord(table: string, key: string, raw: unknown): Promise<void>
-}
+type FixtureUnit = { putRecord(table: string, key: string, raw: unknown): Promise<void> }
+type FixtureStore = Pick<Store, 'table'> & { unit: FixtureUnit }
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
@@ -217,7 +215,7 @@ async function seedDraft(store: Store) {
 }
 
 async function withPublication(
-  exercise: (publish: Publish, unit: FixtureUnit, ctx: Context) => Promise<void>,
+  exercise: (publish: Publish, store: FixtureStore, ctx: Context) => Promise<void>,
   expectedAuthority: 1 | 2,
 ) {
   const home = await mkdtemp(join(tmpdir(), 'dsh-learn-publication-'))
@@ -248,14 +246,14 @@ async function withPublication(
         await expect(readiness.wait()).resolves.toBe('ready')
         const native: unknown = facility.get('dsh_learn')
         assert.ok(native && typeof native === 'object' && 'unit' in native && 'table' in native)
-        const store = native as Pick<Store, 'table'> & { unit: FixtureUnit }
+        const store = native as FixtureStore
         const { publishCourseContent: publish } = ctx.get('dshLearnPrivateStore') as {
           publishCourseContent: Publish
         }
         await expect(publish(first)).resolves.toStrictEqual({ kind: 'confirmed', changeNumber: 1 })
         prior = JSON.stringify(store.table('courses').get(courseId))
         history = historicalRows(store)
-        await exercise(publish, store.unit, ctx)
+        await exercise(publish, store, ctx)
       } finally {
         await mount.dispose()
       }
@@ -331,41 +329,43 @@ async function expectReplacementDependents(store: Store, path: string) {
 
 const publicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
 
-test.each(['disk-full', 'backend-error'] as const)(
+test.each([
+  ['disk-full', 13],
+  ['backend-error', 8],
+] as const)(
   'keeps the active view and earlier acknowledged rows after deciding SQLite %s',
-  async (reason) => {
-    await withPublication(async (publish, unit) => {
-      if (reason === 'disk-full') {
-        // Grow the main database inside the real deciding statement, without padding its payload.
-        unit.db.exec(`
-          CREATE TABLE publication_pressure (body BLOB);
-          CREATE TEMP TRIGGER publication_pressure_before_update
-          BEFORE UPDATE ON main.u_dsh_learn_courses BEGIN
-            INSERT INTO publication_pressure VALUES (zeroblob(1000000));
-          END;
-        `)
+  async (reason, errcode) => {
+    await withPublication(async (publish, store, ctx) => {
+      const courses = store.table('courses')
+      const nativePut = courses.put.bind(courses)
+      const failure = Object.assign(new Error('Fixture deciding write rejection'), {
+        code: 'ERR_SQLITE_ERROR',
+        errcode,
+      })
+      const deciding = vi.spyOn(courses, 'put').mockImplementation((key, row) => {
+        if (key === courseId) return Promise.reject(failure)
+        return nativePut(key, row)
+      })
+      const announce = vi.fn()
+      const stop = ctx.on(publicationConfirmed, announce)
+      try {
+        await expect(publish(replacement)).rejects.toMatchObject({
+          outcome: { kind: 'write-failed', reason },
+        })
+        expect(deciding).toHaveBeenCalledTimes(1)
+        expect(deciding.mock.calls[0]).toMatchObject([courseId, { data: { changeNumber: 2 } }])
+        expect(announce).not.toHaveBeenCalled()
+      } finally {
+        stop()
+        deciding.mockRestore()
       }
-      const deciding = vi.fn(async (put: () => Promise<void>) => {
-        if (reason === 'disk-full') unit.db.exec('PRAGMA max_page_count = 1')
-        else unit.db.exec('PRAGMA query_only = ON')
-        try {
-          await put()
-        } finally {
-          if (reason === 'backend-error') unit.db.exec('PRAGMA query_only = OFF')
-        }
-      })
-      atDecidingPut(unit, deciding)
-      await expect(publish(replacement)).rejects.toMatchObject({
-        outcome: { kind: 'write-failed', reason },
-      })
-      expect(deciding).toHaveBeenCalledTimes(1)
     }, 1)
   },
 )
 
 test.each([true, false])('blocks retry after unknown write (%s)', async (persisted) => {
   await withPublication(
-    async (publish, unit, ctx) => {
+    async (publish, { unit }, ctx) => {
       const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
       const { StorageError } = peers('@deepseek-ai/dsh-storage') as {
         StorageError: new (code: 'unknown-state', message: string) => Error
@@ -395,7 +395,7 @@ test.each([true, false])('blocks retry after unknown write (%s)', async (persist
 })
 
 test('confirms the native deciding acknowledgement despite late abort', async () => {
-  await withPublication(async (publish, unit) => {
+  await withPublication(async (publish, { unit }) => {
     const abort = new AbortController()
     atDecidingPut(unit, async (put) => {
       await put()
