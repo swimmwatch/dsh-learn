@@ -258,11 +258,12 @@ function controlledStore() {
       const change = { action, table: name, key }
       try {
         intercept.before(change)
+        let removed = false
         if (action === 'put') entries.set(key, structuredClone(value))
-        else entries.delete(key)
+        else removed = entries.delete(key)
         affected.push(change)
         intercept.after(change)
-        return ready()
+        return Promise.resolve(removed)
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new Error('Unknown fixture failure'))
       }
@@ -275,7 +276,7 @@ function controlledStore() {
       entries: () => entries.entries(),
       keys: () => entries.keys(),
       size: entries.size,
-      put: (key, value) => mutate('put', key, value),
+      put: (key, value) => mutate('put', key, value).then(() => undefined),
       delete: (key) => mutate('delete', key),
       deleteMany: () => Promise.reject(new Error('Unexpected bulk deletion')),
       update: () => Promise.reject(new Error('Unexpected generic update')),

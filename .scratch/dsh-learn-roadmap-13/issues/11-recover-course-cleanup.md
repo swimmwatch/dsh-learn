@@ -31,7 +31,7 @@
 
 - 2026-12-27 — Implemented the Authoring cleanup and startup step 1 adapter, with Reading-owned file removal. The normal decision now retains exact rows and bytes in `courses.deletion.proof`; the damaged decision retains its proved scope in the distinct confirmation. Generation 7 was appended without changing earlier history or digests. A legacy normal marker stays pending but grants no cleanup. No Host wiring, stand, live question, archive or model ran. The same-profile native archive signature and installed error classes were read locally after Context7 reported its quota limit.
 - 2026-12-27 — Ticket self-check (D6 and T4–T6; Task Data, Testing, Acceptance; contract IDs below). The real recovery fixture uses only authored temporary storage; failure and archive cases use typed substitutes. Task 13's composition and the separate disposable product gate remain deferred; no live archive success is claimed.
-- 2026-12-27 — Verification evidence is retained under `.local/task-runs/dsh-learn-roadmap-13/11/`, including first failures and the exact `final-check.head`, stdout, stderr and status. Status stays `ready-for-agent` for independent review.
+- 2026-12-27 — Verification evidence is retained under `.local/task-runs/dsh-learn-roadmap-13/11/`, including first failures and exact HEAD, stdout, stderr and status for `final-check*`. The first aggregate check caught a wrong return type in the synthetic native deletion substitute; the substitute now returns the native boolean acknowledgement. Status stays `ready-for-agent` for independent review.
 
 | Rule and source | Code | Check |
 | --- | --- | --- |
