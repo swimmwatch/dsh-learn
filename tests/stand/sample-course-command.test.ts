@@ -1,9 +1,11 @@
+import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
+import { StandOperatorError } from '../../scripts/stand/operator-error.ts'
 import {
   changeSampleCourse,
   deliverSampleRequest,
@@ -16,6 +18,11 @@ import { notesCourse, pythonCourses, sampleCourse } from '../fixtures/sample-cou
 
 const run = '2d60dd4b-7f6a-4b13-88fd-000000000001'
 const target: { pid: number; sampleRun?: string } = { pid: 123, sampleRun: run }
+const unconfirmed = 'No confirmed sample response. Verify the course before another request.'
+
+function expectSampleRefusal(result: Promise<string>, message: string): Promise<void> {
+  return assert.rejects(result, { constructor: StandOperatorError, message })
+}
 
 function substituteStand() {
   return {
@@ -38,43 +45,69 @@ test('change-sample sends one request to the recorded owned fixture and reports 
 test('change-sample refuses an unowned fixture before delivery', async () => {
   const stand = substituteStand()
   stand.owns.mockReturnValue(false)
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('not owned')
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), 'The sample fixture is not owned.')
   expect(stand.send).not.toHaveBeenCalled()
 })
 
 test('ownership requires the recorded run and the exact disposable runner arguments', () => {
-  const commandLine = (root: string, id: string) =>
-    ['node', '/checkout/scripts/stand/serve.ts', root, '--sample-run', id, '--', 'dsh', ''].join(
-      '\0',
-    )
-  const owns = (args?: string) =>
-    ownsSampleProcess(123, '/checkout/scripts/stand/serve.ts', '/disposable', run, () => args)
-  expect(owns(commandLine('/disposable', run))).toBe(true)
-  expect(owns(commandLine('/lasting', run))).toBe(false)
-  expect(owns(commandLine('/disposable', 'different-run'))).toBe(false)
+  const commandLine = [
+    'node',
+    '/checkout/scripts/stand/serve.ts',
+    '/disposable',
+    '--sample-run',
+    '2d60dd4b-7f6a-4b13-88fd-000000000001',
+    '--',
+    'dsh',
+    '',
+  ].join('\0')
+  const read = vi.fn<(pid: number) => string | undefined>()
+  const ownership = {
+    pid: 123,
+    runner: '/checkout/scripts/stand/serve.ts',
+    root: '/disposable',
+    sampleRun: run,
+  }
+  const owns = () => ownsSampleProcess(ownership, read)
+  read.mockReturnValueOnce(commandLine)
+  expect(owns()).toBe(true)
+  expect(read).toHaveBeenCalledExactlyOnceWith(123)
+  for (const [part, other] of [
+    ['/checkout/scripts/stand/serve.ts', '/other-checkout/scripts/stand/serve.ts'],
+    ['/disposable', '/lasting'],
+    [run, '2d60dd4b-7f6a-4b13-88fd-000000000002'],
+  ] as const) {
+    read.mockReturnValueOnce(commandLine.replace(part, other))
+    expect(owns()).toBe(false)
+  }
   expect(owns()).toBe(false)
 })
 
 test('change-sample refuses lasting and alternate targets before looking for a fixture', async () => {
   const stand = substituteStand()
-  await expect(changeSampleCourse(false, [], stand)).rejects.toThrow(
-    'only for the disposable stand',
+  await expectSampleRefusal(
+    changeSampleCourse(false, [], stand),
+    'change-sample is only for the disposable stand',
   )
-  await expect(changeSampleCourse(true, ['--port', '43181'], stand)).rejects.toThrow('no arguments')
+  await expectSampleRefusal(
+    changeSampleCourse(true, ['--port', '43181'], stand),
+    'change-sample takes no arguments',
+  )
   expect(stand.find).not.toHaveBeenCalled()
   expect(stand.send).not.toHaveBeenCalled()
 })
 
 test('change-sample refuses missing, stopped and non-fixture stands without delivery', async () => {
   const stand = substituteStand()
+  const notRunning = 'The disposable stand is not running.'
+  const noFixture = 'The running stand has no sample fixture.'
   stand.find.mockReturnValueOnce(undefined)
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('not running')
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), notRunning)
   stand.alive.mockReturnValueOnce(false)
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('not running')
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), notRunning)
   stand.find.mockReturnValueOnce({ pid: 123 })
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('no sample fixture')
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), noFixture)
   stand.find.mockReturnValueOnce({ pid: 123, sampleRun: '../other' })
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('no sample fixture')
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), noFixture)
   expect(stand.owns).not.toHaveBeenCalled()
   expect(stand.send).not.toHaveBeenCalled()
 })
@@ -84,10 +117,29 @@ test('an unconfirmed reply or failed handoff never causes another send', async (
   stand.send
     .mockResolvedValueOnce('foreign response')
     .mockRejectedValueOnce(new Error('foreign detail'))
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('No confirmed sample response')
-  expect(stand.send).toHaveBeenCalledTimes(1)
-  await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('No confirmed sample response')
-  expect(stand.send).toHaveBeenCalledTimes(2)
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), unconfirmed)
+  expect(stand.send).toHaveBeenCalledExactlyOnceWith(run)
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), unconfirmed)
+  expect(stand.send.mock.calls).toEqual([[run], [run]])
+})
+
+test('an already-changed acknowledgement reports that no write was dispatched', async () => {
+  const stand = substituteStand()
+  stand.send.mockResolvedValueOnce('already-changed')
+  await expect(changeSampleCourse(true, [], stand)).resolves.toBe(
+    'Sample course was already changed; no write dispatched.',
+  )
+  expect(stand.send).toHaveBeenCalledExactlyOnceWith(run)
+})
+
+test.each([
+  ['already-requested', 'A sample change was already requested on this start.'],
+  ['refused', 'The sample fixture refused the change.'],
+])('a %s acknowledgement keeps its typed refusal without replay', async (reply, message) => {
+  const stand = substituteStand()
+  stand.send.mockResolvedValueOnce(reply)
+  await expectSampleRefusal(changeSampleCourse(true, [], stand), message)
+  expect(stand.send).toHaveBeenCalledExactlyOnceWith(run)
 })
 
 test.skipIf(process.platform !== 'linux')(
@@ -148,13 +200,17 @@ test.skipIf(process.platform !== 'linux')(
         send: (id: string) => deliverSampleRequest(directory, id),
       }
       await expect(changeSampleCourse(true, [], stand)).resolves.toBe('Sample course changed.')
-      await expect(changeSampleCourse(true, [], stand)).rejects.toThrow('already requested')
+      await expectSampleRefusal(
+        changeSampleCourse(true, [], stand),
+        'A sample change was already requested on this start.',
+      )
       dispose?.()
       expect(publishCourseContent).toHaveBeenCalledTimes(1)
-      expect(publishCourseContent.mock.calls[0]?.[1]?.aborted).toBe(true)
-      await expect(changeSampleCourse(true, [], stand)).rejects.toThrow(
-        'No confirmed sample response',
+      expect(publishCourseContent.mock.calls[0]?.[0].courseId).toBe(
+        'f5b0d12e-bc67-4a81-b800-000000000001',
       )
+      expect(publishCourseContent.mock.calls[0]?.[1]?.aborted).toBe(true)
+      await expectSampleRefusal(changeSampleCourse(true, [], stand), unconfirmed)
     } finally {
       dispose?.()
       vi.unstubAllEnvs()

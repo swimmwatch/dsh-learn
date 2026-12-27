@@ -1189,7 +1189,8 @@ if (isMain) {
         await changeSampleCourse(instance.resettable, options, {
           find: () => readSampleState(layout.run, statePath),
           alive,
-          owns: (pid, run) => ownsSampleProcess(pid, servePath, layout.root, run),
+          owns: (pid, sampleRun) =>
+            ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
           send: (run) => deliverSampleRequest(layout.run, run),
         }),
       )
