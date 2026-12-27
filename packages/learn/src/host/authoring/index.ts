@@ -6,7 +6,7 @@ export { CourseOperationFailure } from './model/course-operation-failure.ts'
 export { bindCourseChanges, bindPlanVersions, readPlanVersion } from './storage/course-inventory.ts'
 export { parsePlanVersionRecord } from './storage/plan-version-record.ts'
 export { sourceRef } from './storage/source-reference.ts'
-export type { CourseToolInvocation } from './tools/course-deletion-reply.ts'
+export type { CourseToolInvocation, PrepareCourseReplyStep } from './tools/course-deletion-reply.ts'
 export { type bindCourseDiscard, type CourseDiscardAnswer } from './tools/course-deletion-tool.ts'
 export type { bindCourseLinkTool, bindCourseUpdateTool } from './tools/course-write-tools.ts'
 

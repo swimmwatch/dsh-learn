@@ -174,18 +174,18 @@ export class CourseToolAnswers {
       return this.#result(partial, jsonLine(partial), lead, next)
     }
 
-    // Nothing left to reread can reconstruct these failures. Retain the report, not a write.
+    // Nothing left to reread can reconstruct this confirmation. Retain the outcome, not a write.
     const failedSessions = answer.failedSessions.map(({ sessionId, title, reason }) => ({
       sessionId,
       title,
       reason,
     }))
-    const report = splitAnswer({ failedSessions })
+    const report = splitAnswer({ ...answer, failedSessions })
     const nextCursor = this.#snapshots.save(conversation, report, false)
     const applied = { result: answer.result, ...summary }
     const next = outcome(
       WRITE_TOOL.discard,
-      'read archive failures with learn_course_read:more',
+      'read the complete outcome with learn_course_read:more',
       'applied',
     )
     return this.#result(applied, jsonLine(applied), next, nextCursor)

@@ -1,6 +1,8 @@
 import { BUNDLED_SKILL_RANK, renderSkillContent, type SkillCandidate } from '@deepseek-ai/dsh-skill'
 import type { ToolRunContext, ToolsService } from '@deepseek-ai/dsh-tools'
 
+import type { PrepareCourseReplyStep } from '../../authoring/index.ts'
+
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
 
@@ -56,18 +58,28 @@ function isBundledSkill(value: unknown): boolean {
 /**
  * @param ctx The Learn Host activation scope owning discovery and instructions.
  * @param activate Offer the remaining course tools to the Agent that loaded the skill.
+ * @param prepareReplyStep Observe the native model-step identity when assembling course instructions.
  */
-export function registerCourseManagement(ctx: Context, activate: (agent: Agent) => void): void {
+export function registerCourseManagement(
+  ctx: Context,
+  activate: (agent: Agent) => void,
+  prepareReplyStep?: PrepareCourseReplyStep,
+): void {
   ctx.skills.registerProvider(() => ({
     name: provider,
     list: () => Promise.resolve([candidate]),
     get: () => Promise.resolve(skill),
   }))
+  const instructions =
+    'For DSH Learn course management, start with learn_course_read or load the dsh-learn-course-management skill. If the chat does not offer a required capability, explain the restriction and do not bypass it.'
   ctx.effect(() =>
     ctx.systemPrompt.section({
       name: provider,
       order: ctx.systemPrompt.getSectionOrder('TOOL_GOAL'),
-      text: 'For DSH Learn course management, start with learn_course_read or load the dsh-learn-course-management skill. If the chat does not offer a required capability, explain the restriction and do not bypass it.',
+      text: ({ session, toolStep }) => {
+        if (session && toolStep?.agent.session === session) prepareReplyStep?.(session, toolStep)
+        return instructions
+      },
     }),
   )
   ctx.on('tools/result', ({ agent, name: tool }, result) => {

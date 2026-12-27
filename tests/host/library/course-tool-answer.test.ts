@@ -193,7 +193,7 @@ test('describes unapplied deletion outcomes without substituting consent', () =>
   replies.dispose()
 })
 
-test('reports all selected archive failures after deletion through bounded same-chat reads', () => {
+test('reassembles the whole applied confirmation through bounded same-chat reads', () => {
   const replies = new CourseToolAnswers()
   const firstFailure = {
     sessionId: 'selected-one',
@@ -202,7 +202,20 @@ test('reports all selected archive failures after deletion through bounded same-
   }
   const secondFailure = { sessionId: 'selected-two', title: 'Second', reason: 'Already closed' }
   const failedSessions = [{ ...firstFailure, privateNote: 'Do not expose' }, secondFailure]
-  const first = replies.discard(conversation, { result: 'applied', failedSessions })
+  const first = replies.discard(conversation, {
+    result: 'applied',
+    confirmationId: '182e8a7c-2877-56e5-9756-6aa3b69443c7',
+    changeNumber: null,
+    approvedParts: ['main'],
+    proposal: null,
+    operation: null,
+    queue: null,
+    practice: null,
+    processingEnvironment: null,
+    gapChoice: null,
+    learnerText: null,
+    failedSessions,
+  })
   const parts: string[] = []
 
   try {
@@ -230,6 +243,17 @@ test('reports all selected archive failures after deletion through bounded same-
     }
     expect(cursor).toBe('')
     expect(JSON.parse(parts.join('')) as unknown).toEqual({
+      result: 'applied',
+      confirmationId: '182e8a7c-2877-56e5-9756-6aa3b69443c7',
+      changeNumber: null,
+      approvedParts: ['main'],
+      proposal: null,
+      operation: null,
+      queue: null,
+      practice: null,
+      processingEnvironment: null,
+      gapChoice: null,
+      learnerText: null,
       failedSessions: [firstFailure, originalSecondFailure],
     })
   } finally {

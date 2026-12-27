@@ -275,7 +275,7 @@ export async function apply(ctx: Context): Promise<void> {
   const changes = new LibraryChanges()
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
-  const afterReply = registerCourseDeletionReplies(ctx)
+  const replies = registerCourseDeletionReplies(ctx)
   const library = createLibraryService(async (signal) => {
     const snapshot = await useStore((store) => {
       signal?.throwIfAborted()
@@ -303,7 +303,7 @@ export async function apply(ctx: Context): Promise<void> {
   })
   ctx.provide(LIBRARY_CHANGES, changes)
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleStore(ctx, changes, afterReply))
+  activatePrivateStore(ctx, readiness, assembleStore(ctx, changes, replies.reserve))
   async function agentCall<T>(use: (agent: CourseOperations) => T | Promise<T>): Promise<T> {
     try {
       const result = await useStore(async (store) => use(store.agent))
@@ -324,6 +324,7 @@ export async function apply(ctx: Context): Promise<void> {
       discard: (...args) => agentCall((agent) => agent.discard(...args)),
       hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
       onStoreReady: readiness.onReady,
+      prepareReplyStep: replies.prepareStep,
     }),
   )
   let startup: Promise<void> | undefined

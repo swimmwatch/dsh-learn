@@ -270,18 +270,41 @@ test.each([
 })
 
 test('the bundled course-management instructions are served in full and withdrawn on disable', async () => {
-  await exercise(async (ctx, unmount, sections) => {
-    expect(await ctx.skills.list()).toMatchObject([{ name: skillName, source: 'bundled' }])
-    const skill = await ctx.skills.get(skillName)
-    expect(skill?.content).toContain('nextOffset')
-    expect(skill?.content).toContain('ask the learner')
-    expect(skill?.content).toContain('Chat text is not consent')
-    expect(sections).toHaveLength(1)
-    expect(sections[0]?.text).toContain('do not bypass')
-    await unmount()
-    expect(await ctx.skills.get(skillName)).toBeUndefined()
-    expect(sections).toEqual([])
-  })
+  const caller = agent('prompt-owner')
+  type ModelStep = Parameters<NonNullable<Operations['prepareReplyStep']>>[1]
+  const { ToolStep } = await load<{
+    ToolStep: { capture(registry: Pick<Context['tools'], 'getAll'>, owner: Agent): ModelStep }
+  }>('@deepseek-ai/dsh-tools/pipeline')
+  const modelStep = ToolStep.capture({ getAll: () => [] }, caller)
+  const observed: Agent['session'][] = []
+  await exercise(
+    async (ctx, unmount, sections) => {
+      expect(await ctx.skills.list()).toMatchObject([{ name: skillName, source: 'bundled' }])
+      const skill = await ctx.skills.get(skillName)
+      expect(skill?.content).toContain('nextOffset')
+      expect(skill?.content).toContain('ask the learner')
+      expect(skill?.content).toContain('Chat text is not consent')
+      expect(sections).toHaveLength(1)
+      const text = sections[0]?.text
+      assert(typeof text === 'function')
+      expect(text({})).toContain('do not bypass')
+      expect(text({ session: agent('other-prompt-owner').session, toolStep: modelStep })).toContain(
+        'do not bypass',
+      )
+      expect(observed).toEqual([])
+      expect(text({ session: caller.session, toolStep: modelStep })).toContain('do not bypass')
+      expect(observed).toEqual([caller.session])
+      await unmount()
+      expect(await ctx.skills.get(skillName)).toBeUndefined()
+      expect(sections).toEqual([])
+    },
+    [],
+    {
+      prepareReplyStep: (session) => {
+        observed.push(session)
+      },
+    },
+  )
 })
 
 test('only saved course declarations or an authoritative link restore the stage', async () => {

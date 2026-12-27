@@ -13,6 +13,7 @@ import {
   type CourseDiscardAnswer,
   CourseOperationFailure,
   type CourseToolInvocation,
+  type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
 import type { readAgentCourse } from '../../reading/index.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
@@ -53,6 +54,7 @@ export interface CourseOperations {
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
   onStoreReady?: (restore: () => void) => () => void
+  prepareReplyStep?: PrepareCourseReplyStep
 }
 
 const READ = 'learn_course_read'
@@ -94,8 +96,8 @@ function tool<T>(
           throw new ToolContextUnavailableError(`${name} requires a DSH conversation`)
         const signal = AbortSignal.any([mount, exec.signal])
         signal.throwIfAborted()
-        const { agent, callId, rootCallId, token, parent } = exec
-        return run(request, { agent, callId, rootCallId, token, signal, parent })
+        const { agent, callId, rootCallId, token, parent, toolStep } = exec
+        return run(request, { agent, callId, rootCallId, token, signal, parent, toolStep })
       })
       // The native pipeline checks that this canonical value is lossless JSON.
       return { answer: answer as JsonValue, text, nextCursor }
@@ -226,7 +228,7 @@ export async function registerCourseTools(
   )
   ctx.tools.include(additional)
 
-  registerCourseManagement(ctx, activate)
+  registerCourseManagement(ctx, activate, operations.prepareReplyStep)
   // Only a final native success may advance this exact Agent; raw tool calls cannot.
   ctx.on('tools/result', ({ agent, definition }, result) => {
     if (agent && definition === read && !result.isError) activate(agent)

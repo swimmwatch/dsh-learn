@@ -27,7 +27,13 @@ type Agent = Caller['agent']
 type Event = NonNullable<ReturnType<Agent['session']['eventAt']>>
 type Reply = Extract<Event, { type: 'tool/result' }>
 type Call = Extract<Event, { type: 'tool/call' }>
-type RootExecution = Omit<Caller, 'parent'> & { name: string; arguments: unknown }
+type ModelReply = Extract<Event, { type: 'assistant/message' }>
+type UserMessage = Extract<Event, { type: 'user/message' }>
+type RootExecution = Omit<Caller, 'parent' | 'toolStep'> & {
+  name: string
+  arguments: unknown
+  toolStep: NonNullable<Caller['toolStep']>
+}
 type Outcome = Awaited<ReturnType<ReturnType<typeof deciding.decideCourseDeletion>>>
 type Cleanup = ReturnType<typeof cleanupStore.bindCourseDeletionCleanup>
 type Pending = NonNullable<ReturnType<Cleanup['readPending']>>
@@ -41,6 +47,7 @@ type Questions = NonNullable<
 const cordis = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain')).resolve(
   '@deepseek-ai/cordis',
 )
+const learnRequire = createRequire(new URL('../../../packages/learn/package.json', import.meta.url))
 const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
 const otherId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const absentId = 'c0d0e35d-6390-4617-9620-48b328448a38'
@@ -75,11 +82,16 @@ function course(id: string) {
   }
 }
 
-function replyFor(rootCallId: Caller['rootCallId'], source: Event['seq'], turn: number): Reply {
+function replyFor(
+  rootCallId: Caller['rootCallId'],
+  source: Event['seq'],
+  turn: number,
+  seq: number,
+): Reply {
   return {
     type: 'tool/result',
     time: 0,
-    seq: (source + 1) as Reply['seq'],
+    seq: seq as Reply['seq'],
     surfaceOp: 'append',
     sourceEventSeqs: [source],
     data: {
@@ -111,6 +123,13 @@ async function mountFixture() {
   const { Context: NativeContext } = (await import(pathToFileURL(cordis).href)) as {
     Context: new () => Context
   }
+  const { ToolStep } = (await import(
+    pathToFileURL(learnRequire.resolve('@deepseek-ai/dsh-tools/pipeline')).href
+  )) as {
+    ToolStep: {
+      capture(tools: Pick<Context['tools'], 'getAll'>, agent: Agent): RootExecution['toolStep']
+    }
+  }
   const ctx = new NativeContext()
   let publication: Event | undefined
   let nextSeq = 0
@@ -130,6 +149,7 @@ async function mountFixture() {
       current: () => ({ provider: 'fixture-provider', model: 'fixture-model' }),
     },
   } as Agent
+  const modelStep = () => ToolStep.capture({ getAll: () => [] }, agent)
   const child = {
     ...agent,
     session: { ...agent.session, header: { ...agent.session.header, origin: 'subagent' } },
@@ -140,8 +160,10 @@ async function mountFixture() {
     rootCallId: 'program-call' as Caller['rootCallId'],
     token: Symbol() as Caller['token'],
     parent: { token: Symbol() as Caller['token'], host: undefined },
+    toolStep: undefined,
     signal,
   }
+  let operations: registration.CourseOperations | undefined
   const publish = (event: Event) => {
     nextSeq = event.seq + 1
     publication = event
@@ -151,9 +173,57 @@ async function mountFixture() {
       publication = undefined
     }
   }
-  const start = async (ptc = true, turn = 1, unproved?: 'intervening-event' | 'different-tool') => {
+  type Scenario =
+    | 'delayed-approval'
+    | 'different-tool'
+    | 'invalid-arguments'
+    | 'missing-model-step'
+    | 'ambiguous-model-call'
+    | 'substituted-model-reply'
+  function prepareModel(turn: number, root: RootExecution, raw: string, scenario?: Scenario) {
+    assert(operations?.prepareReplyStep)
+    if (scenario !== 'missing-model-step') {
+      operations.prepareReplyStep(agent.session, root.toolStep)
+      operations.prepareReplyStep(agent.session, root.toolStep)
+    }
+    publish({ type: 'step/start', seq: nextSeq as Event['seq'], time: 0, data: { turn, step: 1 } })
+    const block = { type: 'tool-call' as const, id: root.callId, name: root.name, arguments: raw }
+    const modelMessage: ModelReply = {
+      type: 'assistant/message',
+      seq: nextSeq as Event['seq'],
+      time: 0,
+      surfaceOp:
+        scenario === 'substituted-model-reply'
+          ? {
+              op: 'replace',
+              startSeq: (nextSeq - 1) as Event['seq'],
+              endSeq: (nextSeq - 1) as Event['seq'],
+            }
+          : 'append',
+      data: {
+        turn,
+        step: 1,
+        stream: [],
+        message: {
+          role: 'assistant',
+          id: 'fixture-step' as ModelReply['data']['message']['id'],
+          source: { kind: 'model', provider: 'fixture', model: 'fixture' },
+          content: [
+            { type: 'text', text: 'Substitute model response' },
+            block,
+            ...(scenario === 'ambiguous-model-call' ? [block] : []),
+          ],
+        },
+      },
+    }
+    publish(modelMessage)
+    return modelMessage
+  }
+  const start = async (ptc = true, turn = 1, scenario?: Scenario) => {
+    const toolStep = modelStep()
     const root: RootExecution = {
       agent,
+      toolStep,
       signal,
       name: ptc ? 'run_code' : 'learn_discard',
       arguments: {},
@@ -161,6 +231,8 @@ async function mountFixture() {
       rootCallId: caller.rootCallId,
       token: Symbol() as Caller['token'],
     }
+    const raw = scenario === 'invalid-arguments' ? '{' : '{}'
+    const modelMessage = prepareModel(turn, root, raw, scenario)
     const call: Call = {
       type: 'tool/call',
       seq: nextSeq as Event['seq'],
@@ -169,16 +241,29 @@ async function mountFixture() {
         turn,
         step: 1,
         callId: root.callId,
-        name: unproved === 'different-tool' ? 'another_tool' : root.name,
-        arguments: '{}',
+        name: scenario === 'different-tool' ? 'another_tool' : root.name,
+        arguments: raw,
       },
     }
     publish(call)
-    if (unproved === 'intervening-event')
-      publish({ type: 'turn/start', seq: (call.seq + 1) as Event['seq'], time: 0, data: { turn } })
-    await ctx.waterfall('tools/pre-execute', root, () => Promise.resolve({ kind: 'allow' }))
+    if (scenario === 'delayed-approval') {
+      // Prior middleware owns approval and need never call the rest of the pre-execute waterfall.
+      await Promise.resolve()
+      publish({
+        type: 'user/message',
+        seq: nextSeq as Event['seq'],
+        time: 0,
+        surfaceOp: 'append',
+        data: {
+          role: 'user',
+          id: 'fixture-context' as UserMessage['data']['id'],
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'Substitute earlier middleware append' }],
+        },
+      })
+    } else await ctx.waterfall('tools/pre-execute', root, () => Promise.resolve({ kind: 'allow' }))
     const execution: Caller = ptc
-      ? { ...caller, parent: { token: root.token, host: undefined } }
+      ? { ...caller, toolStep, parent: { token: root.token, host: undefined } }
       : {
           agent,
           signal,
@@ -186,21 +271,30 @@ async function mountFixture() {
           rootCallId: root.callId,
           token: root.token,
           parent: undefined,
+          toolStep,
         }
-    if (ptc) {
-      const { parent } = execution
-      assert(parent)
-      await ctx.waterfall(
-        'tools/pre-execute',
-        { ...execution, parent, name: 'learn_discard', arguments: {} },
-        () => Promise.resolve({ kind: 'allow' }),
-      )
-    }
     return {
       execution,
-      reply: replyFor(root.callId, call.seq, turn),
-      settle: () => {
-        ctx.emit('tools/result', root, { isError: false, value: null, content: [] })
+      call,
+      modelMessage,
+      reply: replyFor(root.callId, call.seq, turn, nextSeq),
+      settle: (override?: Partial<RootExecution>) => {
+        const result = { isError: false as const, value: null, content: [] }
+        if (ptc) {
+          const parent = { token: root.token, host: undefined }
+          ctx.emit(
+            'tools/result',
+            {
+              ...root,
+              name: 'learn_discard',
+              callId: execution.callId,
+              token: execution.token,
+              parent,
+            },
+            result,
+          )
+        }
+        ctx.emit('tools/result', { ...root, ...override }, result)
       },
     }
   }
@@ -354,7 +448,6 @@ async function mountFixture() {
       ready.opened()
     })
   const tryOpen = vi.spyOn(startup, 'attemptProfileStore').mockResolvedValue(undefined)
-  let operations: registration.CourseOperations | undefined
   const register = vi
     .spyOn(registration, 'registerCourseTools')
     .mockImplementation((_ctx, provided) => {
@@ -384,6 +477,7 @@ async function mountFixture() {
     queue,
     publish,
     start,
+    modelStep,
     setLive: (value: Agent | undefined) => {
       live = value
     },
@@ -738,6 +832,8 @@ test('a late native reply cannot release a newer use of the same model call ID',
       result: 'applied',
     })
     old.settle()
+    f.publish({ type: 'step/end', seq: old.reply.seq, time: 0, data: { turn: 1, step: 1 } })
+    f.publish(old.reply)
     f.publish({
       type: 'turn/end',
       seq: old.reply.seq,
@@ -745,6 +841,8 @@ test('a late native reply cannot release a newer use of the same model call ID',
       data: { turn: 1, reason: { kind: 'interrupted' } },
     })
     f.publish(old.reply)
+    assert(old.execution.toolStep)
+    f.operations.prepareReplyStep?.(old.execution.agent.session, old.execution.toolStep)
     const next = await f.start(false, 2)
     f.state.duringFinish = () => {
       next.settle()
@@ -759,28 +857,92 @@ test('a late native reply cannot release a newer use of the same model call ID',
     expect(f.cleanup).toHaveBeenCalledOnce()
   }))
 
-test.each(['intervening-event', 'different-tool'] as const)(
-  'leaves cleanup to startup when the logged source is unproved (%s)',
-  (mismatch) =>
+test.each([false, true])(
+  'cleanup waits for a proved reply after earlier middleware granted approval (PTC: %s)',
+  (ptc) =>
     fixture(async (f) => {
       f.state.confirm = true
       f.ctx.provide('userQuestions', {
         ask: (request) => Promise.resolve(approveFirst(request)),
       } satisfies Questions)
-      const unmatched = await f.start(false, 1, mismatch)
-      const { callId, rootCallId, token, signal } = unmatched.execution
-      f.ctx.emit(
-        'tools/result',
-        { name: 'learn_discard', arguments: {}, callId, rootCallId, token, signal },
-        { isError: false, value: null, content: [] },
-      )
+      const approved = await f.start(ptc, 1, 'delayed-approval')
       await expect(
-        f.operations.discard({ kind: 'course', courseId }, unmatched.execution),
+        f.operations.discard({ kind: 'course', courseId }, approved.execution),
       ).resolves.toMatchObject({ result: 'applied' })
-      unmatched.settle()
-      f.publish(unmatched.reply)
       expect(f.cleanup).not.toHaveBeenCalled()
+      approved.settle()
+      f.publish(approved.reply)
+      expect(f.cleanup).toHaveBeenCalledOnce()
     }),
+)
+
+test.each([
+  'different-tool',
+  'invalid-arguments',
+  'missing-model-step',
+  'ambiguous-model-call',
+  'substituted-model-reply',
+] as const)('leaves cleanup to startup when the logged source is unproved (%s)', (mismatch) =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const unmatched = await f.start(false, 1, mismatch)
+    const { callId, rootCallId, token, signal } = unmatched.execution
+    f.ctx.emit(
+      'tools/result',
+      { name: 'learn_discard', arguments: {}, callId, rootCallId, token, signal },
+      { isError: false, value: null, content: [] },
+    )
+    await expect(
+      f.operations.discard({ kind: 'course', courseId }, unmatched.execution),
+    ).resolves.toMatchObject({ result: 'applied' })
+    unmatched.settle()
+    f.publish(unmatched.reply)
+    expect(f.cleanup).not.toHaveBeenCalled()
+  }),
+)
+
+test.each([
+  'duplicate call',
+  'duplicate declaration',
+  'different final token',
+  'different step',
+  'competing step',
+  'competing execution',
+] as const)('ambiguous or foreign native evidence leaves cleanup pending (%s)', (mismatch) =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const request = { kind: 'course', courseId } as const
+    const foreignStep = f.modelStep()
+    const independentToken = Symbol() as Caller['token']
+    if (mismatch === 'competing step')
+      f.operations.prepareReplyStep?.(f.caller.agent.session, foreignStep)
+    const native = await f.start(false)
+    if (mismatch === 'duplicate call') f.publish({ ...native.call, seq: native.reply.seq })
+    if (mismatch === 'duplicate declaration')
+      f.publish({ ...native.modelMessage, seq: native.reply.seq })
+    const invocation =
+      mismatch === 'different step'
+        ? { ...native.execution, toolStep: foreignStep }
+        : native.execution
+    await expect(f.operations.discard(request, invocation)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    if (mismatch === 'competing execution')
+      await expect(
+        f.operations.discard(request, { ...invocation, token: independentToken }),
+      ).resolves.toMatchObject({ result: 'applied' })
+    if (mismatch === 'different final token') native.settle({ token: independentToken })
+    else if (mismatch === 'different step') native.settle({ toolStep: foreignStep })
+    else native.settle()
+    f.publish(native.reply)
+    expect(f.cleanup).not.toHaveBeenCalled()
+  }),
 )
 
 test.each(['metadata', 'question'] as const)(
