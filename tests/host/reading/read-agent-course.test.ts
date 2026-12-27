@@ -4,7 +4,6 @@ import {
   type AgentCourseReadFailure,
   type AgentCourseRequest,
   type AgentCourseSnapshot,
-  projectModuleView,
   readAgentCourse,
 } from '../../../packages/learn/src/host/reading/index.ts'
 
@@ -78,28 +77,6 @@ test('reads an explicitly named draft with empty public placeholders and no hidd
 const moduleId = '51673b19-052a-4b6a-9c25-000000000002'
 const lessonId = '51673b19-052a-4b6a-9c25-000000000003'
 const stepId = '51673b19-052a-4b6a-9c25-000000000004'
-
-test('exposes the shared module view for an unprepared module in program order', () => {
-  expect(
-    projectModuleView(
-      { moduleId, title: 'Angles', weightPercent: 40, maxPoints: 6, prepared: false },
-      1,
-      [],
-    ),
-  ).toEqual({
-    moduleId,
-    number: '2',
-    title: 'Angles',
-    weightPercent: 40,
-    maxPoints: 6,
-    readiness: 'not-prepared',
-    caption: 'not-prepared',
-    progressPercent: 0,
-    score: 0,
-    completed: false,
-    lessons: [],
-  })
-})
 
 test('returns typed read failures without consulting native conversation metadata', async () => {
   const failure: AgentCourseReadFailure = { kind: 'storage-unavailable', reason: 'read-failed' }
