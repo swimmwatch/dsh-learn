@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — Find courses in the current profile; 06 — Change exact course details; 07 — Link a conversation explicitly; 11 — Finish only confirmed course cleanup; 12 — Deliver tools and the bundled skill.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None owned by Task 13. The existing Task 05 library is an observer; no board or snapshot applies. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) lines 13, 129–140.
 
@@ -27,6 +27,8 @@
 - [ ] The existing window refreshes a saved title, removes a deleted course without reopening it on restart, and rereads after a lost notice on a fresh baseline without repeating the write. Use existing coalescing, and notify actual `getCourse`/`getProgram` consumers only once present. Scenario 13 keeps its selected chat independent and adds no panel edit/confirmation controls.
 
 ## Comments
+
+- 2026-12-27 — Group 5 resolved. The recovered implementation at `b497a1261a6ea736b372c1634d65799a0f9f755f` passed its exact gates and the ordinary activation smoke. Same-reviewer checks closed the mounted cancellation/readiness, native reply, concurrent consent, pending snapshot, and complete confirmation findings through `9aef9df9b52ebe1cfe6d69d55ddfb8f7bd1138c4`. The final whole-Task review used main `ab5e05910c8fff87da7682b1c424d67970f20553`; its serious findings are closed. Exact final code `947af344f51b8f84974b75aba5a429a6ee5aba24` passed the aggregate and archive checks. See [final evidence and dispositions](../map.md#group-5-and-final-review-outcome). Product acceptance remains a separate step.
 
 - 2026-12-27 — Implementer self-check. Status stays `ready-for-agent` for independent review. This ticket mounts the actual tools; it does not run the live question, archive, stand or model. The checked SDK is the locked and installed `0.3.0-rc.4`, not an inferred newer API. Context7 returned a quota error; the installed SDK declarations and implementation supplied the missing evidence.
 
