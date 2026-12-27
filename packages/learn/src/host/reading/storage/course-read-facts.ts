@@ -13,6 +13,9 @@ export type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   { state: 'active' }
 >
+export type ReadPendingCourseDeletion = (
+  courseId: string,
+) => { lastFailure: string | null } | undefined
 
 /**
  * @param store The synchronous ready profile opening.
@@ -27,17 +30,25 @@ export function confirmedCourseTables(store: PublishedCourseStore): PublishedCou
   }
 }
 
+// Persisted cleanup details are free-form; expose only the failure state.
+const deleting = (courseId: string, lastFailure: string | null) =>
+  ({ kind: 'course-deleting', courseId, cleanupFailed: lastFailure !== null }) as const
+
 /**
  * @param store The synchronous ready profile opening.
  * @param courseId The requested course.
  * @param report Metadata-only diagnostics for unreadable authority.
+ * @param readPending The exact course's deletion status from the same opening, including uncertainty.
  * @returns The classified deciding record without reading dependent records.
  */
 export function readCourseState(
   store: PublishedCourseStore,
   courseId: string,
   report: RecordDiagnosticSink,
+  readPending?: ReadPendingCourseDeletion,
 ) {
+  const pending = readPending?.(courseId)
+  if (pending) return deleting(courseId, pending.lastFailure)
   const table = 'courses'
   const raw = store.table(table).get(courseId)
   if (raw === undefined) return { kind: 'course-not-found', courseId } as const
@@ -48,14 +59,7 @@ export function readCourseState(
   }
   const course = row.data
   if (course.state === 'draft') return { kind: 'course-not-found', courseId } as const
-  if (course.state === 'deleting') {
-    // Persisted cleanup details are free-form; expose only the failure state.
-    return {
-      kind: 'course-deleting',
-      courseId,
-      cleanupFailed: course.deletion.lastFailure !== null,
-    } as const
-  }
+  if (course.state === 'deleting') return deleting(courseId, course.deletion.lastFailure)
   return { kind: 'active', course } as const
 }
 

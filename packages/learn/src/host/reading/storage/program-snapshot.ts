@@ -12,6 +12,7 @@ import {
   confirmedCourseTables,
   readCourseDiagnostic,
   readCourseState,
+  type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
 
 function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
@@ -29,8 +30,9 @@ function capture(
   courseId: string,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
+  readPending?: ReadPendingCourseDeletion,
 ): ProgramRead {
-  const state = readCourseState(store, courseId, report)
+  const state = readCourseState(store, courseId, report, readPending)
   if (state.kind === 'course-unreadable') return unreadable(courseId, state.reason)
   if (state.kind !== 'active') return state
   const data = state.course
@@ -83,16 +85,13 @@ export function bindProgramSnapshot(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-  readPending: (id: string) => { lastFailure: string | null } | undefined = () => undefined,
+  readPending?: ReadPendingCourseDeletion,
 ) {
   const confirmed = confirmedCourseTables(store)
   return async (courseId: string): Promise<ProgramRead> => {
     let outcome: ProgramRead
     try {
-      const pending = readPending(courseId)
-      if (pending)
-        return { kind: 'course-deleting', courseId, cleanupFailed: pending.lastFailure !== null }
-      outcome = capture(confirmed, courseId, report, readers)
+      outcome = capture(confirmed, courseId, report, readers, readPending)
     } catch (error) {
       if (
         !(error instanceof StoreError) ||

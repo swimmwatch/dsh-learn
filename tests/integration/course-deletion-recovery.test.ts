@@ -563,19 +563,26 @@ test('promotes a stable older store without acting on an ordinary answer without
   expect(store.table('store_state').get('profile')).toStrictEqual(stamp)
 })
 
-test.for([undefined, []])(
-  'an unanswered damaged-course question remains inactive during promotion (%j)',
-  async (answers) => {
-    const { store } = controlledStore()
+test.for([
+  { state: 'missing', answers: undefined },
+  { state: 'empty', answers: [] },
+])(
+  'an unreadable damaged deletion authority with $state answers blocks promotion without effects',
+  async ({ answers }) => {
+    const { store, affected } = controlledStore()
     const prior = await seedPriorDecision(store, true)
-    const unanswered = { ...prior, data: { ...prior.data, answers } }
-    await store.table('confirmations').put(questionId, unanswered)
+    const unreadable = { ...prior, data: { ...prior.data, answers } }
+    await store.table('confirmations').put(questionId, unreadable)
     const authority = store.table('courses').get(courseId)
-    const { promote, effects } = promoteWithRecovery(store)
-    await expect(promote()).resolves.toStrictEqual({ kind: 'current' })
+    const { promote, effects, removeFiles } = promoteWithRecovery(store)
+    affected.length = 0
+    await expect(promote()).rejects.toThrow('Legacy deletion authority could not be established')
+    expect(affected).toStrictEqual([])
     expect(effects.stopCourseWork).not.toHaveBeenCalled()
-    expect(store.table('confirmations').get(questionId)).toStrictEqual(unanswered)
+    expect(removeFiles).not.toHaveBeenCalled()
+    expect(store.table('confirmations').get(questionId)).toStrictEqual(unreadable)
     expect(store.table('courses').get(courseId)).toStrictEqual(authority)
+    expect(store.table('store_state').get('profile')).toStrictEqual(legacyStamp)
   },
 )
 

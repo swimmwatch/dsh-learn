@@ -20,6 +20,7 @@ import {
   confirmedCourseTables,
   readCourseDiagnostic,
   readCourseState,
+  type ReadPendingCourseDeletion,
 } from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
@@ -47,8 +48,12 @@ function unavailable(entity: 'course' | 'step-version', id: string, reason: Reco
 const stepMissing = (id: string) => ({ kind: 'entity-not-found', entity: 'step', id }) as const
 const revisionId = (stepId: string, version: number) => `${stepId}/${String(version)}`
 
-function courseGate(opening: PublishedCourseStore, courseId: string, report: RecordDiagnosticSink) {
-  const state = readCourseState(opening, courseId, report)
+function courseGate(
+  opening: PublishedCourseStore,
+  courseId: string,
+  report: RecordDiagnosticSink,
+  state: ReturnType<typeof readCourseState>,
+) {
   if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
   if (state.kind !== 'active') return state
   const diagnostic = readCourseDiagnostic(opening, state.course, report)
@@ -56,10 +61,16 @@ function courseGate(opening: PublishedCourseStore, courseId: string, report: Rec
   return diagnostic ? ({ kind: 'diagnostic-required', courseId } as const) : state
 }
 
-function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: PublishedModuleReaders) {
+function takeSnapshot(
+  store: Store,
+  report: RecordDiagnosticSink,
+  readers: PublishedModuleReaders,
+  readPending?: ReadPendingCourseDeletion,
+) {
   const opening = confirmedCourseTables(store)
   const read = (table: Parameters<PublishedCourseStore['table']>[0], key: string) =>
     opening.table(table).get(key)
+  const readCourse = (courseId: string) => readCourseState(opening, courseId, report, readPending)
   const published = (course: ActiveCourse) => readPublishedModules(opening, course, readers)
 
   function* historyCompositions(course: ActiveCourse) {
@@ -110,9 +121,10 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
   return {
     historyCompositions,
     published,
-    readCourse: (courseId: string) => readCourseState(opening, courseId, report),
+    readCourse,
     publication(courseId: string, stepId: string) {
-      const gate = courseGate(opening, courseId, report)
+      const state = readCourse(courseId)
+      const gate = courseGate(opening, courseId, report, state)
       if (gate.kind !== 'active') return gate
       const authority = published(gate.course)
       if (!('modules' in authority)) {
@@ -306,6 +318,7 @@ async function readBlocks(
  * @param report The private record diagnostic sink.
  * @param readers The existing ordered metadata readers.
  * @param text The existing full StoredText reader for the same opening.
+ * @param readPending The same opening's authoritative deletion status.
  * @returns Step and source reads that capture their deciding facts synchronously before any await.
  */
 export function bindStepSnapshot(
@@ -313,8 +326,9 @@ export function bindStepSnapshot(
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
   text: ReturnType<typeof createStoredText>['read'],
+  readPending?: ReadPendingCourseDeletion,
 ) {
-  const snapshot = takeSnapshot(store, report, readers)
+  const snapshot = takeSnapshot(store, report, readers, readPending)
   return {
     readStructuredImageUse(courseId: string, fileId: string): CourseFileUse | undefined {
       // The file's UUID identifies bytes, not a step; inspect the proved compositions.

@@ -11,6 +11,7 @@ import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, test, vi } from 'vitest'
 
 import manifest from '../../../packages/learn/package.json' with { type: 'json' }
+import * as deletionStatus from '../../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import * as Host from '../../../packages/learn/src/host/index.ts'
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { courseFileError } from '../../../packages/learn/src/host/storage/course-file-errors.ts'
@@ -65,6 +66,7 @@ const svg =
 const OK = 200
 const FORBIDDEN = 403
 const NOT_FOUND = 404
+const GONE = 410
 const UNAVAILABLE = 503
 
 async function seedImage(facility: Context['storageDomain'], home: string) {
@@ -269,3 +271,100 @@ test('disposes late and failed bodies with an already admitted substitute and un
     await rm(home, { recursive: true, force: true })
   }
 })
+
+test.for(['damaged course pending', 'unconfirmed write'] as const)(
+  'the mounted step, source and file share course admission (%s)',
+  async (state, { onTestFinished }) => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-course-admission-')))
+    onTestFinished(() => rm(home, { recursive: true, force: true }))
+    const dir = join(home, 'profiles', 'test-profile')
+    const bind = deletionStatus.bindCourseDeletionStatus
+    let status: ReturnType<typeof bind> | undefined
+    let showDamagedPending = false
+    using bindStatus = vi
+      .spyOn(deletionStatus, 'bindCourseDeletionStatus')
+      .mockImplementation((cleanup) => {
+        status = bind({
+          ...cleanup,
+          readPending(id) {
+            if (!showDamagedPending || id !== courseId) return cleanup.readPending(id)
+            return {
+              basis: 'damaged',
+              courseId,
+              callingSessionId: 'fixture-session',
+              confirmationId: stepId,
+              scope: {
+                courseId,
+                generation: 8,
+                authorityChecksum: `sha256:${'1'.repeat(64)}`,
+                inventory: { rows: [], files: [] },
+              },
+              confirmedAt: '2026-01-02T03:04:05.000Z',
+              archiveSessionIds: [],
+              lastFailure: null,
+            }
+          },
+        })
+        return status
+      })
+    await initializeProfile(home)
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
+      ctx.provide('profileContext', { home, name: 'test-profile', dir })
+      type Owner = { readonly principal: { readonly kind: 'owner' }; readonly signal: AbortSignal }
+      type Resource = (request: Request, peer: Owner) => Promise<Response>
+      let resource: Resource | undefined
+      ctx.provide('webServer', {
+        register(route: { resource: Resource }) {
+          resource = route.resource
+          return () => {}
+        },
+      })
+      const mount = ctx.plugin(Host)
+      try {
+        await mount
+        const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
+        assert.equal(await readiness.wait(), 'ready')
+        const learn = ctx.get('dshLearn') as DshLearnService
+        const store = facility.get('dsh_learn')
+        assert.ok(status && store && resource)
+        const damaged = state === 'damaged course pending'
+        if (damaged) {
+          // A confirmed damaged deletion can keep its own authority after the course row is gone.
+          await store.table('courses').delete(courseId)
+          showDamagedPending = true
+        } else {
+          await learn.publishCourseContent(publication('Native geometry', 'Triangle', 0))
+          await seedImage(facility, home)
+          status.noteUnknownDecision(courseId)
+        }
+        using plan = vi.spyOn(store.table('plan_versions'), 'get')
+        using file = vi.spyOn(store.table('course_files'), 'get')
+        const code = damaged ? 'dsh-learn/course-deleting' : 'dsh-learn/storage-unavailable'
+        const details = damaged ? { courseId, lastFailure: null } : { reason: 'read-failed' }
+        await expect(learn.getProgram({ courseId })).rejects.toMatchObject({ code, details })
+        await expect(learn.getStep({ courseId, stepId })).rejects.toMatchObject({ code, details })
+        const ref = {
+          materialId: fileId,
+          materialVersion: 1,
+          resultNumber: null,
+          locator: { kind: 'whole', label: 'Whole source', start: null, end: null },
+          fragmentKind: 'verbatim',
+        } as const
+        await expect(learn.getSource({ courseId, stepId, ref })).rejects.toMatchObject({
+          code,
+          details,
+        })
+        const request = new Request(`http://fixture.test/dsh-learn/files/${courseId}/${fileId}`)
+        const peer = { principal: { kind: 'owner' }, signal: new AbortController().signal } as const
+        const response = await resource(request, peer)
+        expect(response.status).toBe(damaged ? GONE : UNAVAILABLE)
+        await expect(response.json()).resolves.toMatchObject({ error: { code, details } })
+        expect(plan).not.toHaveBeenCalled()
+        expect(file).not.toHaveBeenCalled()
+        expect(bindStatus).toHaveBeenCalledOnce()
+      } finally {
+        await mount.dispose()
+      }
+    })
+  },
+)

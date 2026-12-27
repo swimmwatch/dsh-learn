@@ -22,7 +22,12 @@ import {
 } from '../model/file-link.ts'
 import { courseFileKey } from './course-file-record.ts'
 import { readCourseFileMetadata } from './course-file-repository.ts'
-import { readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
+import {
+  confirmedCourseTables,
+  readCourseDiagnostic,
+  readCourseState,
+  type ReadPendingCourseDeletion,
+} from './course-read-facts.ts'
 
 type Metadata = NonNullable<ReturnType<typeof readCourseFileMetadata>>
 type OpenFile = (file: Metadata & FinalPlacement, signal: AbortSignal) => Promise<OpenedCourseFile>
@@ -37,6 +42,7 @@ const copyLoss = (reason: Extract<FileAccessFailure, { kind: 'content-unavailabl
  * @param directory Proof from that opening's profile lock.
  * @param open The injected verified byte owner, using an already bound placement.
  * @param readUse The trusted same-opening metadata owner (absent until composed).
+ * @param readPending The same opening's authoritative deletion status.
  * @returns Scoped course, diagnostic and file metadata facts with a deferred opener.
  */
 export function bindCourseFileAccess(
@@ -45,7 +51,9 @@ export function bindCourseFileAccess(
   directory: OwnedDirectory,
   open: OpenFile,
   readUse?: ReadUse,
+  readPending?: ReadPendingCourseDeletion,
 ) {
+  const confirmed = confirmedCourseTables(store)
   const readMetadata = (courseId: string, fileId: string) => {
     const key = courseFileKey(courseId, fileId)
     const raw = readConfirmed(() => store.table('course_files').get(key))
@@ -92,7 +100,7 @@ export function bindCourseFileAccess(
   const access: CourseFileFacts = {
     kind: 'ready',
     readCourse(courseId) {
-      const state = readConfirmed(() => readCourseState(store, courseId, report))
+      const state = readCourseState(confirmed, courseId, report, readPending)
       if (state.kind !== 'active') return state
       return {
         kind: 'active',

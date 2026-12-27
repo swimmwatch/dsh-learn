@@ -370,12 +370,8 @@ export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletio
   for (const [key, raw] of store.table('confirmations').entries()) {
     const data = ownField(raw, 'data')
     const subject = ownField(data, 'subject')
-    if (ownField(subject, 'kind') !== 'delete-damaged-course') continue
-    const answers = ownField(data, 'answers')
-    if (
-      Array.isArray(answers) &&
-      answers.some((answer: unknown) => ownField(answer, 'approved') === true)
-    )
+    // The writer only persists this subject after assent. Even unreadable assent must veto promotion.
+    if (ownField(subject, 'kind') === 'delete-damaged-course')
       yield { basis: 'damaged', courseId: ownField(data, 'courseId'), key }
   }
 }

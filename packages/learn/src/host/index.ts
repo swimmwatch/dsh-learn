@@ -138,8 +138,9 @@ function bindPublishedReads(
   readers: Parameters<typeof bindStepSnapshot>[2],
   readText: ReturnType<typeof createStoredText>['read'],
   { directory, queue }: Parameters<Assemble>[3],
+  readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
 ) {
-  const steps = bindStepSnapshot(store, report, readers, readText)
+  const steps = bindStepSnapshot(store, report, readers, readText, readPending)
   const materials = bindSourceSnapshot(store, report, directory)
   const files = bindCourseFileAccess(
     store,
@@ -150,6 +151,7 @@ function bindPublishedReads(
       file.role === 'step-media'
         ? steps.readStructuredImageUse(file.courseId, file.fileId)
         : materials.readMaterialFileUse(file),
+    readPending,
   )
   const sources = createSourceService({
     ...materials,
@@ -336,10 +338,14 @@ const assembleStore =
           guarded,
           available,
         )
-        const published = bindPublishedReads(store, report, readers, readStoredText, {
-          directory,
-          queue,
-        })
+        const published = bindPublishedReads(
+          store,
+          report,
+          readers,
+          readStoredText,
+          scope,
+          readPending,
+        )
         const publish = publishCourseContent(
           admission,
           queue,
