@@ -10,12 +10,11 @@ import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string }
+  | { kind: 'invalidated'; removed?: string; program?: string }
+  | { kind: 'program-invalidated'; courseId: string }
 
-const LIST_TOPICS = new Set<string>([
-  'library',
+const PROGRAM_AND_LIST_TOPICS = new Set<string>([
   'course',
-  'course-removed',
   'lessons-opened',
   'progress',
 ] satisfies ChangeEvent['topic'][])
@@ -80,9 +79,18 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
 }
 
 function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
-  if (!LIST_TOPICS.has(topic)) return
-  const removed = topic === 'course-removed' && typeof courseId === 'string' ? courseId : undefined
-  return removed === undefined ? { kind: 'invalidated' } : { kind: 'invalidated', removed }
+  if (topic === 'library') return { kind: 'invalidated' }
+  if (topic === 'preparation' && typeof courseId === 'string') {
+    return { kind: 'program-invalidated', courseId }
+  }
+  if (topic === 'course-removed') {
+    if (typeof courseId === 'string') return { kind: 'invalidated', removed: courseId }
+    return { kind: 'invalidated' }
+  }
+  if (PROGRAM_AND_LIST_TOPICS.has(topic)) {
+    if (typeof courseId === 'string') return { kind: 'invalidated', program: courseId }
+    return { kind: 'invalidated' }
+  }
 }
 
 /**

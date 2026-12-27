@@ -1,0 +1,377 @@
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import type {
+  LibraryRemote,
+  ProgramRemote,
+  ProgramReply,
+} from '../../packages/learn/src/client/host-types.ts'
+import { apply } from '../../packages/learn/src/client/index.ts'
+import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
+import type { ProgramView } from '../../packages/learn/src/host/types.ts'
+import { mountPlugin, noRecentItems, normalPage, type ProgramRead } from './mounted-panel.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('./native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
+const course = {
+  courseId: 'course-a',
+  title: 'Concurrency',
+  metrics: {
+    score: 0,
+    maxScore: 0,
+    preparedMaxScore: 0,
+    passThreshold: 0,
+    progressPercent: 0,
+    passed: false,
+    thresholdReachable: true,
+  },
+}
+const firstStep = {
+  stepId: 'first',
+  position: 1,
+  kind: 'text',
+  exerciseType: null,
+  completed: false,
+} as const
+const secondStep = { ...firstStep, stepId: 'second', position: 2 }
+const lesson = {
+  lessonId: 'later-lesson',
+  number: '3.1',
+  title: 'Later lesson',
+  completedSteps: 0,
+  totalSteps: 2,
+  score: 0,
+  maxPoints: 0,
+  completed: false,
+  steps: [firstStep, secondStep],
+} satisfies ProgramView['modules'][number]['lessons'][number]
+const laterModule = {
+  moduleId: 'later-module',
+  number: '3',
+  title: 'Later module',
+  readiness: 'prepared',
+  caption: 'none',
+  weightPercent: 50,
+  maxPoints: 0,
+  progressPercent: 0,
+  score: 0,
+  completed: false,
+  lessons: [lesson],
+} satisfies ProgramView['modules'][number]
+const view: ProgramView = {
+  ...course,
+  modules: [laterModule],
+  awaitingDiagnostic: false,
+  changeNumber: 8,
+}
+const ready = (program = view) => ({ ok: true, value: program }) as const
+const refusal = (code: string) => ({ ok: false, error: { code } }) as const
+
+const windows: LibraryWindow[] = []
+const disposals: (() => Promise<void>)[] = []
+afterEach(async () => {
+  cleanup()
+  for (const window of windows.splice(0)) window.dispose()
+  for (const dispose of disposals.splice(0)) await dispose()
+})
+
+function fixture(failList = false) {
+  const pending: PromiseWithResolvers<ProgramReply>[] = []
+  const getProgram = vi.fn<ProgramRemote['getProgram']>(() => {
+    const reply = Promise.withResolvers<ProgramReply>()
+    pending.push(reply)
+    return reply.promise
+  })
+  const listCourses = vi.fn<LibraryRemote['listCourses']>((request) => {
+    if (failList) return Promise.reject(new Error('Local list binding failure'))
+    return Promise.resolve(request.hasActivity ? noRecentItems : { ok: true, value: normalPage })
+  })
+  const window = new LibraryWindow(listCourses, document, getProgram)
+  windows.push(window)
+  const snapshot = window.getSnapshot
+  async function answer(index: number, reply: ProgramReply) {
+    const call = pending[index]
+    if (!call) throw new Error('Expected program read')
+    call.resolve(reply)
+    await call.promise
+    await Promise.resolve()
+  }
+  return { window, snapshot, getProgram, listCourses, answer }
+}
+
+// Failure changes library/window.ts: matching invalidation, recovery and version/intent ordering.
+test('only the current request refreshes the open tree and keeps the selected step', async () => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  window.openProgram(course)
+  await answer(0, ready())
+  window.selectLesson('later-module', 'later-lesson')
+  window.selectStep('second')
+  window.onChange({ kind: 'invalidated', program: 'another-course' })
+  window.onChange({ kind: 'invalidated', removed: 'another-course' })
+  window.onChange({ kind: 'opened', resumed: true })
+  expect(getProgram).toHaveBeenCalledTimes(1)
+
+  window.onChange({ kind: 'invalidated', program: 'course-a' })
+  expect(snapshot().program).toMatchObject({
+    result: { kind: 'ready', program: { changeNumber: 8 } },
+    target: { stepId: 'second' },
+    outlineRead: 'loading',
+  })
+  window.onChange({ kind: 'opened', resumed: false })
+  expect(getProgram.mock.calls[1]?.[1].aborted).toBe(true)
+  window.selectStep('first')
+  await answer(2, ready({ ...view, title: 'New caption', changeNumber: 8 }))
+  await answer(1, ready({ ...view, title: 'Obsolete request', changeNumber: 8 }))
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  await answer(3, ready({ ...view, title: 'Older tree', changeNumber: 7 }))
+  expect(snapshot().program).toMatchObject({
+    result: { kind: 'ready', program: { title: 'New caption', changeNumber: 8 } },
+    target: { stepId: 'first' },
+  })
+  expect(snapshot().program?.outlineRead).toBeUndefined()
+  expect(getProgram.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+  ])
+})
+
+// Failure changes library/window.ts: publication changes lesson availability without reopening the frame.
+test('preparation adds an available lesson while the current step is retained', async () => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  const planned: ProgramView['modules'][number] = {
+    ...laterModule,
+    moduleId: 'future',
+    number: '4',
+    readiness: 'not-prepared',
+    caption: 'not-prepared',
+    lessons: [],
+  }
+  const future = {
+    ...laterModule,
+    moduleId: 'future',
+    number: '4',
+    lessons: [
+      {
+        ...lesson,
+        lessonId: 'future-lesson',
+        number: '4.1',
+        steps: [{ ...firstStep, stepId: 'future-step' }],
+      },
+    ],
+  }
+  window.openProgram(course)
+  await answer(0, ready({ ...view, modules: [laterModule, planned] }))
+  window.selectLesson('future', 'future-lesson')
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  expect(snapshot().program?.outlineRead).toBeUndefined()
+  window.selectLesson('later-module', 'later-lesson')
+  window.selectStep('second')
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  await answer(2, ready({ ...view, changeNumber: 9, modules: [laterModule, future] }))
+  expect(snapshot().program?.target?.stepId).toBe('second')
+  window.selectLesson('future', 'future-lesson')
+  expect(snapshot().program?.target?.stepId).toBe('future-step')
+  expect(getProgram).toHaveBeenCalledTimes(3)
+})
+
+// Failure changes library/window.ts: a failure belongs to the outline, not the current step.
+test('outline storage failure retries the same course without restarting the current lesson', async () => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  window.openProgram(course)
+  await answer(0, ready())
+  window.selectLesson('later-module', 'later-lesson')
+  window.selectStep('second')
+  window.setOutlineOpen('overlay', true)
+  window.onChange({ kind: 'invalidated', program: 'course-a' })
+  await answer(1, refusal('dsh-learn/storage-unavailable'))
+  expect(snapshot().program).toMatchObject({
+    outlineRead: 'retryable',
+    result: { kind: 'ready', program: view },
+    target: { stepId: 'second' },
+  })
+  window.setOutlineOpen('overlay', false)
+  window.setOutlineOpen('overlay', true)
+  expect(getProgram).toHaveBeenCalledTimes(2)
+  window.retryProgram()
+  expect(snapshot().program?.outlineRead).toBe('loading')
+  expect(getProgram.mock.calls[2]?.[0]).toEqual({ courseId: 'course-a' })
+  await answer(2, ready())
+  expect(snapshot().program?.outlineRead).toBeUndefined()
+  expect(snapshot().program?.target).toMatchObject({
+    lesson: { lessonId: 'later-lesson' },
+    stepId: 'second',
+  })
+})
+
+// Failure changes library/window.ts: unrecoverable outline errors do not acquire a retry.
+test.each([
+  ['dsh-learn/content-unavailable', 'unreadable'],
+  ['gateway/internal', 'failed'],
+])('an outline failure %s is local and is refreshed by a later event', async (code, state) => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  window.openProgram(course)
+  await answer(0, ready())
+  window.selectLesson('later-module', 'later-lesson')
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  await answer(1, refusal(code))
+  expect(snapshot().program).toMatchObject({ outlineRead: state, target: { stepId: 'first' } })
+  window.retryProgram()
+  expect(getProgram).toHaveBeenCalledTimes(2)
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(2, ready())
+  expect(snapshot().program?.outlineRead).toBeUndefined()
+})
+
+// Failure changes library/window.ts: reconcile identities against the latest tree, not ordinal numbers.
+test('reorder updates the open marker ordinals and vanished targets never replace it', async () => {
+  const { window, snapshot, answer, getProgram } = fixture()
+  window.openProgram(course)
+  await answer(0, ready())
+  window.selectLesson('later-module', 'later-lesson')
+  window.selectStep('second')
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  const reordered = {
+    ...lesson,
+    number: '1.1',
+    steps: [
+      { ...secondStep, position: 1 },
+      { ...firstStep, position: 2 },
+    ],
+  }
+  await answer(
+    1,
+    ready({ ...view, changeNumber: 9, modules: [{ ...laterModule, lessons: [reordered] }] }),
+  )
+  expect(snapshot().program?.target).toMatchObject({
+    stepId: 'second',
+    lesson: {
+      number: '1.1',
+      steps: [
+        { stepId: 'second', position: 1 },
+        { stepId: 'first', position: 2 },
+      ],
+    },
+  })
+  window.onChange({ kind: 'invalidated', program: 'course-a' })
+  await answer(2, ready({ ...view, changeNumber: 10, modules: [] }))
+  expect(snapshot().program?.target?.stepId).toBe('second')
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  window.selectStep('first')
+  expect(snapshot().program?.target?.stepId).toBe('second')
+  window.selectLesson('later-module', 'later-lesson')
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  expect(getProgram).toHaveBeenCalledTimes(5)
+  await answer(4, ready({ ...view, changeNumber: 11 }))
+  window.selectStep('first')
+  expect(snapshot().program?.target?.stepId).toBe('first')
+  expect(snapshot().programNotice).toBeUndefined()
+})
+
+// Failure changes library/window.ts: close refused or removed courses and refresh the selected list.
+test.each([
+  ['course-not-found', 'missing'],
+  ['course-deleting', 'deleting'],
+  ['removed-event', 'missing'],
+])(
+  'a current %s returns to the refreshed library without an obsolete error',
+  async (cause, notice) => {
+    const { window, snapshot, answer, getProgram, listCourses } = fixture()
+    window.attachCopy({})
+    window.setView('all')
+    window.setSearch('concurrency')
+    window.onChange({ kind: 'opened', resumed: false })
+    await vi.waitFor(() => {
+      expect(snapshot().result.kind).toBe('ready')
+    })
+    window.openProgram(course)
+    await answer(0, ready())
+    window.selectLesson('later-module', 'later-lesson')
+    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    if (cause === 'removed-event') {
+      window.onChange({ kind: 'invalidated', removed: 'course-a' })
+      expect(getProgram.mock.calls[1]?.[1].aborted).toBe(true)
+      await answer(1, refusal('dsh-learn/course-deleting'))
+    } else {
+      await answer(1, refusal(`dsh-learn/${cause}`))
+    }
+    expect(snapshot()).toMatchObject({
+      program: null,
+      programNotice: notice,
+      selection: { courseId: null },
+    })
+    expect(listCourses.mock.calls.map(([request]) => request)).toEqual([
+      { search: 'concurrency', offset: 0 },
+      { search: 'concurrency', offset: 0 },
+    ])
+    window.openProgram({ ...course, courseId: 'course-b' })
+    expect(snapshot().programNotice).toBeUndefined()
+  },
+)
+
+// Failure changes library/window.ts: a local list fault must not mask removal of an open program.
+test('a fatal library read does not silence program activity or removal', async () => {
+  const { window, snapshot, answer, getProgram, listCourses } = fixture(true)
+  window.attachCopy({})
+  window.openProgram(course)
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(1, ready())
+  await vi.waitFor(() => {
+    expect(snapshot().result.kind).toBe('fatal')
+  })
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(2, ready())
+  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'invalidated', removed: 'course-a' })
+  expect(getProgram.mock.calls[3]?.[1].aborted).toBe(true)
+  expect(snapshot()).toMatchObject({ program: null, programNotice: 'missing' })
+  expect(listCourses).toHaveBeenCalledTimes(1)
+})
+
+// Failure changes watch-changes.ts or library/window.ts: one mounted watch and a read-only unlock across copies.
+test('one mounted stream delivers selected-course preparation and diagnostic changes to both copies', async () => {
+  const initial = { ...view, awaitingDiagnostic: true }
+  const updated = { ...view, changeNumber: 9 }
+  const program = vi
+    .fn<ProgramRead>()
+    .mockReturnValueOnce(ready(initial))
+    .mockReturnValueOnce(ready(updated))
+  const mounted = await mountPlugin(apply, 'en', undefined, program)
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const first = within(render(<Copy visible />).container)
+  const second = within(render(<Copy visible />).container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
+    return Promise.resolve()
+  })
+  fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
+  expect(first.getByRole('heading', { name: 'Course program' })).toBeDefined()
+  await act(() => {
+    mounted.open({
+      topic: 'preparation',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'another-course',
+    })
+    mounted.open({
+      topic: 'lessons-opened',
+      cursor: { epoch: 'one', sequence: 2 },
+      courseId: 'course-a',
+    })
+    return Promise.resolve()
+  })
+  fireEvent.click(second.getByRole('button', { name: '3.1 Later lesson' }))
+  expect(first.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
+  expect(second.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
+  expect(mounted.rawRequests).toEqual([{ after: null }])
+  expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
+})
