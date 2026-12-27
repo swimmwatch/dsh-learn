@@ -108,6 +108,11 @@ codegraph sync .
 
 The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code rules of this file as items to check. Whoever changes a rule here changes its item in the same commit.
 
+### Pattern decisions
+
+- Record the exact file and line and the concrete harm from demonstrated variation, responsibility, coupling or a specific future change. Name the candidate pattern and why it fits. Compare the simpler options that apply: leave the code unchanged, change it directly, reuse native DSH or use an [existing shared mechanism](docs/ARCHITECTURE.md#shared-mechanisms).
+- Record the expected net gain and costs. Accept an evidence-backed choice of no pattern; reject candidates without demonstrated harm. Name existing or proposed tests at observable interfaces that would prove the refactor preserves affected contracts, stored records, messages, errors and write order.
+
 ### Expression readability
 
 - Name intermediate results of complex or reused expressions. Separate retrieval, parsing, validation, normalization and use when those stages do different jobs and the reader needs to see each result or decision. Name multi-stage callbacks when a name clarifies their responsibility. Keep names local and state with its owner; naming a value calls for no helper, singleton or new layer.
