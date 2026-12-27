@@ -12,6 +12,11 @@ Every design state of the latest revision belongs to exactly one roadmap Task; [
 - Older Light snapshots of revision 2295, on homelab-worker only: `/home/harness/workspaces/dsh-learn/.scratch/design-screen-defects/gate-20261220/light-2295/<folder>/<board ID>.png`. Folders C-01…C-16 hold one component sheet each; folders V300-01…15, V480-01…08, V640-01…18 and V1440-01…06 are capture batches that mix screens, so find a state by its board ID. 361 of the 497 states have a snapshot; the others are known only from the index. Revision 2295 is the last captured one: later partial edits, up to 2345 (stopped on 2026-12-21), changed the boards of Run, Submit, page 2, the numeric format and matching, so their 2295 snapshots are outdated.
 - Dark: no full-screen Dark captures exist. 24 region crops of the Penpot Dark copy (revisions 2250 and 2253), which the Dark records cite, are on the laptop only (`.scratch/design-remaining-2084/visual-light/*dark*`, 48 files with their JSON, 1.8 MB). Dark is checked against the `modes/dark` definitions in DESIGN.md and those records; rendering parity is not confirmed ([package](../design-remaining-2084/coding-agent-current/README.md)).
 
+## First milestone corrections
+
+- The approved pagination change is only the position above the course list on the Courses and «Моё обучение» boards at 300, 480, 640 and 1440 px, where the pager is shown. Task 80 changes those boards in its first ticket, exports actual images and waits for the owner's approval of those images before code. The current planning change does not edit any board or certify the new position. No other Penpot change is authorized by this decision.
+- Task 79 first prepares one representative disposable fixture from the current Penpot boards: the same Russian titles and full descriptions, populated progress and enough courses to show a second page. Tasks 80–82 compare with this same fixture; use the [design acceptance rules](../../docs/agents/design-acceptance.md#material) for the actual pairs and transition evidence. The [first review pairs](https://github.com/swimmwatch/dsh-learn/tree/0f966262a84b59b0da8252b3704068dd726227f2/acceptance-1/review/pairs) document the old build, not the corrected boards.
+
 ## Screen groups
 
 | Group | Rule over the state name | States | With snapshot | Widths | Snapshot folders | Owner | Description |

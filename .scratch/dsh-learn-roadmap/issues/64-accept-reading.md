@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** none planned; one per confirmed correction.
+**Tickets:** none planned; confirmed corrections are later Tasks.
 
 ## Context
 
@@ -82,7 +82,20 @@ This Task owns no operation.
 
 New features that the owner did not confirm, and work of the next milestone.
 
+## Remarks
+
+All 13 [issue comments and remarks](https://github.com/swimmwatch/dsh-learn/issues/100) and the [41-finding record](https://github.com/swimmwatch/dsh-learn/blob/0f966262a84b59b0da8252b3704068dd726227f2/acceptance-1/review/findings.md) are mapped, with the original words, permalinks and image observations, in the [Sort report](../../dsh-learn-roadmap-64/acceptance-sort.md). The five confirmed Tasks start milestone 2; no correction is implemented inside this Task.
+
+## Owner answers
+
+- 2026-12-27 19:26 MSK (16:26 UTC) — «Подтверждаю список, макет менять можно». Received via the Prototype session at 19:27 MSK (16:27 UTC). This confirms the list, not the closure of Task 64. The plan and the paired refactoring must still be merged and the full acceptance script replayed before step 7 closes it.
+- [Task 79](79-stabilize-panel-loading.md) begins with a representative fixture from the current Penpot boards: the same Russian titles and full descriptions, populated progress and enough courses for page two. [Tasks 80](80-polish-course-library.md), [81](81-polish-about-program.md) and [82](82-polish-text-lesson-outline.md) reuse it.
+- Task 80's first ticket may move only pagination above the course list on the Courses and «Моё обучение» boards at 300, 480, 640 and 1440 px. Show the real exported images and wait for owner approval before code. The other boards and elements are not authorized for design changes here.
+- [Task 83](83-better-sidebar-tab-icon.md) shows actual-size glyph options in Light and Dark both in the launcher and on the open tab, and waits for the owner's exact choice before the final implementation. Check the effective Better Sidebar version there and use its ordinary tab descriptor; no vendor patch or manifest swap.
+- 2026-12-27 19:32 MSK (16:32 UTC) — «второй этап должен начаться после рефакторинга». Received at 19:33 MSK (16:33 UTC). Tasks 11, 14, 79 and 83 explicitly wait for both this acceptance and [refactoring Task 71](71-refactor-milestone-1.md), in addition to their existing or approved same-surface blockers. Nothing in Task 71 or its board position changes.
+
 ## Comments
 
 - 2026-12-27 — Claimed on `task-dsh-learn-roadmap-64` from `origin/main` at `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, paired with Task 71. All 17 blockers are resolved.
 - 2026-12-27 — All seven rehearsal observations were verified, including the saved-source PDF, navigation without progress, native search and description, rename, and refusal followed by consent that removed only the separate target. Restored all eight original titles before invitation, including both readable targets and the rich course with its pinned source. The stand on port `43183` is frozen at base `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, archive SHA-256 `4ed6e450ca792b774b2171ee87e305c841c7867c8b0078df8df5e3b936219749`. Verified issue #100 moved from `В работе` to `Приёмка`. Ready for Dot to send the invitation; delivery is not recorded here.
+- 2026-12-27 — Step 6 records the confirmed plan on `origin/main` base `d27122daaeaa018199c7e4ba490744ab25cc7453`. Tasks 79–83 are issues [#137](https://github.com/swimmwatch/dsh-learn/issues/137), [#138](https://github.com/swimmwatch/dsh-learn/issues/138), [#139](https://github.com/swimmwatch/dsh-learn/issues/139), [#140](https://github.com/swimmwatch/dsh-learn/issues/140) and [#141](https://github.com/swimmwatch/dsh-learn/issues/141). Their native blockers match the Markdown, the five cards are first in the queue, and the previous cards retain their relative order. No product or board design changed; there is nothing new to try on a stand. macOS and Windows: not run. The independent next-milestone read and the plan merge are still required; neither this record nor its pull request closes #100.

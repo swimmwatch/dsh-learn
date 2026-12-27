@@ -31,7 +31,7 @@ In a lesson step the learner chooses one option or several, submits the answer o
 - **Panel.** React components inside the DSH Learn tab of Better Sidebar `0.36.0`; [platform rules](../map.md#panel-platform).
 - The exercise step for `single-choice` and `multiple-choice`: condition, options (C-03), maximum, scoring and success texts, buttons, result (C-13). The `CHOICE` group holds normal, loading, required, incorrect, check-failed, retained-selection and checking states. Anchors at 640 px: single check failed `6355b972-e08b-8059-8008-f1051e8a558b`, single retained selection `6355b972-e08b-8059-8008-f1051e8aa63b`, multiple check failed `6355b972-e08b-8059-8008-f1051e8ac014`.
 - The common part of every type: accepting a submission, one attempt per result, the repeat of a request, the unknown outcome, the recovery after a restart. Later types add a form, a check and refusals.
-- Density and shapes follow the indexed board; «Следующий шаг» is the button of the text step.
+- Density and shapes follow the indexed board; «Следующий шаг» is the corrected button of the [text step](82-polish-text-lesson-outline.md). Reuse the shared frame, loading and control states, and the progress presentation integrated by Task 11. Keep the choice and the place of the actions when a check or refresh is pending.
 - **Deviations from the boards.** `single / incorrect` `6355b972-e08b-8059-8008-f1051e8aa6a5` and `multiple / incorrect` `6355b972-e08b-8059-8008-f1051e8ac100` show «Отправить на проверку» active under a result: here it is off or removed until he returns to the answer (EX-32). Both miss «Начать сначала», which stands beside «Изменить ответ». After a technical failure «Отправить» stays active as drawn.
 - No board shows the scoring text and the success condition before sending: follow C-16 and C-13 ([screens](../screens.md#requirements-with-an-interface-and-no-screen)).
 - Open question, with the recommendation that applies until the answer: how the answer to an earlier version is shown ([question 38](../../../docs/business-logic/owner-questions.md#вопрос-38), apart from the form and never filled in).
@@ -181,7 +181,7 @@ The order of all eleven reasons is fixed from the start: `attachment-not-ready` 
 - A test that no answer of `getStep`, `submitAnswer` or the stream contains the key, a note or a comment before a result.
 - Two presses in a row with the check ending between them: one submission, one attempt.
 - Component tests through `apply(ctx)`: states, keyboard, focus, the unknown outcome and its recovery from `sessionStorage`.
-- On the disposable stand: one path with a wrong and a correct answer, one lost connection during a check, one restart; compare with the `CHOICE` snapshots. Run `pnpm run check`.
+- On the disposable stand, extend the shared Russian fixture from [Task 79](79-stabilize-panel-loading.md) through Tasks 11 and 12 with the `CHOICE` states. Check a wrong and a correct answer, a lost connection and a restart; compare with the live boards. Exercise short and long pending states and retry without moving «Следующий шаг», dropping the choice or changing the rules of an attempt. Run `pnpm run check`.
 
 ## Out of Scope
 

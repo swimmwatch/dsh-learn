@@ -2,7 +2,7 @@
 
 **Stage:** Milestone 2: refactoring beside the acceptance
 
-**Blocked by:** 11, 12, 14, 15, 21, 46, 47, 48
+**Blocked by:** 11, 12, 14, 15, 21, 46, 47, 48, 79, 80, 81, 82, 83
 
 **Issue:** #116
 
@@ -29,6 +29,7 @@ The code after milestone 2 is simpler than before it, every item of the checklis
 ## Scope
 
 - **New here:** the first exercise, the first writes of the learner and the first local service with its own process, Qdrant.
+- Compare the merged milestone 1 corrections (Tasks 79–83) alongside the new screens: common frame and loading, shared fixture, three corrected surfaces and the approved tab icon. Keep their observable behaviour; do not implement acceptance remarks in this refactoring.
 - **Look first at** the state of a step, which panel, scores and agent all need (item 6); requests and their late answers in the panel (item 28); the parts of the panel that several screens draw (item 33); the processes and downloads of the knowledge base beside those of the execution server (items 8, 26).
 - Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
 

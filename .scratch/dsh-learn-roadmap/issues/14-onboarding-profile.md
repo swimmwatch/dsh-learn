@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 13, 64
+**Blocked by:** 13, 64, 71
 
 **Issue:** #23
 
@@ -147,6 +147,7 @@ Full descriptions, the source of truth: [`learn_course_write:create`](../../../d
 ## Dependencies
 
 - Blocking: [Accept milestone 1: open and read a course](64-accept-reading.md). The owner tries the milestone before; his remarks may change this Task.
+- Blocking: [Refactor the project after milestone 1](71-refactor-milestone-1.md). The owner requires the refactored build before milestone 2; no panel correction blocks this chat task.
 - Blocking: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the tool adapter, the delivery of skills, the list of courses, the link of a conversation and the change of course details.
 - Consumed by [Add course materials in the chat and see what was read](48-add-materials.md), which needs the draft as the owner of materials; [Run the short diagnostic without scores](15-start-diagnostic.md), which reads goal, experience and difficulties; [Build a personal plan from the learner's sources](16-plan-from-sources.md), which reads goal, time, preferences and the practice choice.
 - Related, not blocking: [Choose and install the optional execution build](31-execution-build-consent.md) acts on the stored choice.
