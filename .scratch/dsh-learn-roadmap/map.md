@@ -10,13 +10,13 @@ Stages: 0 design decisions; 1 reading a course with saved progress; 2 course cre
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–77 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: Tasks 45–78 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
 The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a milestone starts before the acceptance of the one before.
 
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
-| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06 | 71 | 64 |
+| 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
 | 2 | Mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 11, 14, 12, 48, 46, 21, 47, 15 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
@@ -66,6 +66,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 60 | 1 | Write a course and recover after a failure | 54 | — | 3 |
 | 05 | 1 | See the course library in the panel | 01, 02, 45, 60 | LIB-LIST, LIB-LOAD, LIB-ERROR, C-01, C-02, C-05, C-08, C-10 | 5–6 |
 | 77 | 1 | [Make complex source expressions readable](issues/77-expression-readability.md) | 05 | — | 3 |
+| 78 | 1 | [Make the refactoring survey complete and use design patterns deliberately](issues/78-refactoring-survey-and-patterns.md) | — | — | 3 |
 | 06 | 1 | Open a course's About page | 05 | LIB-ABOUT | 3 |
 | 07 | 1 | Navigate a course's program in any order | 05 | NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, C-11 | 4 |
 | 08 | 1 | Read a text step | 07 | TEXT-STEP, C-04, C-07, C-14 | 5–6 |
