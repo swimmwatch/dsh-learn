@@ -50,6 +50,8 @@ const losslessJpeg = Buffer.concat([
   Buffer.from('ffda00080101000100007f', 'hex'),
   jpegEnd,
 ])
+const losslessAtPrecision = (precision: number) =>
+  Buffer.concat([losslessJpeg.subarray(0, 6), Buffer.of(precision), losslessJpeg.subarray(7)])
 const dctJpeg = (frame: Buffer, scan: Buffer, ...tables: Buffer[]) =>
   Buffer.concat([jpegStart, frame, ...tables, baselineHuffman, scan, jpegEnd])
 // 1×1 lossless: no transforms or cache, five single-symbol prefix codes.
@@ -244,6 +246,8 @@ test.each([
     dctJpeg(twoComponentFrame, Buffer.concat([baselineScan, secondComponentScan]), quantization),
   ],
   ['jpeg', losslessJpeg],
+  ['jpeg', losslessAtPrecision(2)],
+  ['jpeg', losslessAtPrecision(16)],
   ['jpeg', dctJpeg(Buffer.from('ffc0000b080001000101011101', 'hex'), baselineScan, twoTables)],
   [
     'jpeg',
@@ -344,6 +348,24 @@ test.each([
   ],
   ['PNG with trailing bytes after IEND', Buffer.concat([png, Buffer.of(0)])],
   ['JPEG with a malformed frame', Buffer.from('ffd8ffc00002ffd9', 'hex')],
+  [
+    'baseline JPEG with two-bit sample precision',
+    dctJpeg(Buffer.from('ffc0000b020001000101011100', 'hex'), baselineScan, quantization),
+  ],
+  [
+    'baseline JPEG with twelve-bit sample precision',
+    dctJpeg(Buffer.from('ffc0000b0c0001000101011100', 'hex'), baselineScan, quantization),
+  ],
+  [
+    'progressive JPEG with sixteen-bit sample precision',
+    dctJpeg(
+      Buffer.from('ffc2000b100001000101011100', 'hex'),
+      Buffer.from('ffda00080101000000007fffda0008010100013f007f', 'hex'),
+      quantization,
+    ),
+  ],
+  ['lossless JPEG with one-bit sample precision', losslessAtPrecision(1)],
+  ['lossless JPEG with seventeen-bit sample precision', losslessAtPrecision(17)],
   [
     'JPEG ending before all frame components are scanned',
     dctJpeg(twoComponentFrame, baselineScan, quantization),

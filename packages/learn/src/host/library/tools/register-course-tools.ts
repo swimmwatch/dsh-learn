@@ -109,7 +109,6 @@ function tool<T>(
   const definition = defineTool({
     name,
     description,
-    host: 'independent',
     parameters: {},
     output: {
       schema: {

@@ -93,6 +93,7 @@ function pngData(bytes: Buffer, start: number) {
 }
 
 const JPEG_PREFIX = 0xff
+const JPEG_BASELINE = 0xc0
 const JPEG_END = 0xd9
 const JPEG_SCAN = 0xda
 const JPEG_QUANTIZATION = 0xdb
@@ -104,18 +105,17 @@ const isRestart = (code: number) => code >= 0xd0 && code <= 0xd7
 
 function validJpegFrameHeader(bytes: Buffer, start: number, size: number) {
   if (size < 11) return false
-  const precision = bytes.readUInt8(start + 2)
   const height = bytes.readUInt16BE(start + 3)
   const width = bytes.readUInt16BE(start + 5)
   const components = bytes.readUInt8(start + 7)
-  return (
-    precision >= 2 &&
-    precision <= 16 &&
-    width > 0 &&
-    height > 0 &&
-    components > 0 &&
-    size === 8 + 3 * components
-  )
+  return width > 0 && height > 0 && components > 0 && size === 8 + 3 * components
+}
+
+function validJpegSamplePrecision(code: number, precision: number, lossless: boolean) {
+  // T.81 B.2.2: baseline DCT requires 8 bits, other DCT processes allow 8 or 12.
+  if (lossless) return precision >= 2 && precision <= 16
+  if (code === JPEG_BASELINE) return precision === 8
+  return precision === 8 || precision === 12
 }
 
 function jpegScanEnd(bytes: Buffer, start: number) {
@@ -156,13 +156,15 @@ function jpegFrame(bytes: Buffer, { code, start, size, end }: JpegSegment) {
   if (!validJpegFrameHeader(bytes, start, size)) return
   // SOF3, SOF7, SOF11 and SOF15 are lossless processes: they do not use DQT.
   const lossless = (code & 3) === 3
+  const precision = bytes.readUInt8(start + 2)
+  if (!validJpegSamplePrecision(code, precision, lossless)) return
   const components = new Map<number, number | null>()
   for (let offset = start + 8; offset < end; offset += 3) {
     const id = bytes.readUInt8(offset)
     if (components.has(id)) return
     components.set(id, lossless ? null : bytes.readUInt8(offset + 2))
   }
-  return { components, scanned: new Set<number>(), precision: bytes.readUInt8(start + 2) }
+  return { components, scanned: new Set<number>(), precision }
 }
 
 type JpegFrame = NonNullable<ReturnType<typeof jpegFrame>>

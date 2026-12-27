@@ -112,6 +112,11 @@ const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const stepId = 'c0d0e35d-6390-4617-9620-48b328448a38'
 const stepOwner = `${courseId}/${stepId}`
 const otherCourse = 'af81c98b-2d46-404a-86fa-2b4824490533'
+const courseAgentSlots = {
+  conversation_links: `${courseId}/dABlAHMAdAA`,
+  learner_profiles: courseId,
+  confirmations: stepId,
+} as const
 const value = { courseId, stepId, openedAt: '2026-01-02T03:04:05.000Z' }
 const lastPlace = { v: 1, owner: courseId, data: value }
 const publishedGeneration = Math.max(...generationHistory.map(({ generation }) => generation))
@@ -262,6 +267,9 @@ async function exerciseNativeReading(
     ['step_contents', `${stepOwner}/1/0`, stepOwner],
     ['course_files', stepOwner, courseId],
     ['course_changes', `${courseId}/1`, courseId],
+    ['conversation_links', courseAgentSlots.conversation_links, courseId],
+    ['learner_profiles', courseAgentSlots.learner_profiles, courseId],
+    ['confirmations', courseAgentSlots.confirmations, courseId],
   ] as const) {
     const rows = store.table(table)
     const futureRow = { v: 2, owner, data: 'unreadable future fixture' }
@@ -611,12 +619,26 @@ async function expectReopenedPublication(store: OpenStore, path: string) {
   ).toBe(authoredText)
 }
 
-async function prepareTemporaryLeftover(databasePath: string, leftovers?: boolean) {
-  if (!leftovers) return () => Promise.resolve()
-  const temporary = join(dirname(databasePath), 'course-files', courseId, `${randomUUID()}.tmp`)
+async function prepareTemporaryLeftover(databasePath: string, id: string) {
+  const temporary = join(dirname(databasePath), 'course-files', id, `${randomUUID()}.tmp`)
   await mkdir(dirname(temporary), { recursive: true })
   await writeFile(temporary, 'partial bytes')
-  return () => vi.waitFor(() => expect(readdir(dirname(temporary))).resolves.toEqual([]))
+  return temporary
+}
+
+async function prepareLeftoverFixture(
+  databasePath: string,
+  blocked?: keyof typeof courseAgentSlots,
+) {
+  const retained = blocked ? await prepareTemporaryLeftover(databasePath, courseId) : undefined
+  const removable = await prepareTemporaryLeftover(databasePath, blocked ? otherCourse : courseId)
+  return {
+    waitForCleanup: () =>
+      vi.waitFor(() => expect(readdir(dirname(removable))).resolves.toEqual([])),
+    verifyRetained: async () => {
+      if (retained) await expect(readFile(retained, 'utf8')).resolves.toBe('partial bytes')
+    },
+  }
 }
 
 test.each<{
@@ -626,7 +648,7 @@ test.each<{
   stamp?: StampFixture
   numbered?: 'confirmed' | 'refused'
   publication?: 'drain' | 'observe'
-  leftovers?: boolean
+  leftovers?: true | keyof typeof courseAgentSlots
 }>([
   { built: true, incompatible: false, stop: undefined },
   { built: true, incompatible: false, stamp: 'future' },
@@ -647,6 +669,9 @@ test.each<{
   { built: true, incompatible: false, numbered: 'confirmed', publication: 'drain' },
   { built: true, incompatible: false, numbered: 'confirmed', publication: 'observe' },
   { built: false, incompatible: false, numbered: 'confirmed', leftovers: true },
+  { built: false, incompatible: false, numbered: 'confirmed', leftovers: 'conversation_links' },
+  { built: false, incompatible: false, numbered: 'confirmed', leftovers: 'learner_profiles' },
+  { built: false, incompatible: false, numbered: 'confirmed', leftovers: 'confirmations' },
 ])(
   'Host activates private tables or unwinds startup (built: $built, incompatible: $incompatible, stop: $stop, stamp: $stamp, numbered: $numbered, publication: $publication, leftovers: $leftovers)',
   async ({ built, incompatible, stop, stamp, numbered, publication, leftovers }) => {
@@ -656,7 +681,8 @@ test.each<{
     const path = await profile(ctx, home, 'reading')
     const interruptedKey = `${courseId}/1`
     const otherKey = `${otherCourse}/1`
-    const expectLeftovers = await prepareTemporaryLeftover(path, leftovers)
+    const damagedTable = typeof leftovers === 'string' ? leftovers : undefined
+    const leftoverFixture = leftovers ? await prepareLeftoverFixture(path, damagedTable) : undefined
     if (numbered) {
       await withNativeStore(path, async (facility) => {
         const store = await facility.open(nativeDomain)
@@ -670,6 +696,12 @@ test.each<{
           await changes.put(`${id}/1`, { v: 1, owner: id, data: null })
         }
         await store.table('last_places').put(courseId, lastPlace)
+        if (damagedTable)
+          await store.table(damagedTable).put(courseAgentSlots[damagedTable], {
+            v: 1,
+            owner: courseId,
+            data: { courseId, confirmationId: stepId },
+          })
         await store.close()
       })
     } else await seedExistingStore(path, !stop, incompatible, stamp)
@@ -781,11 +813,12 @@ test.each<{
           expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
           expect(reading.canChangeCourse(courseId)).toBe(numbered === 'confirmed')
           expect(reading.canChangeCourse(otherCourse)).toBe(true)
-          await expectLeftovers()
+          await leftoverFixture?.waitForCleanup()
         } else await exerciseReading(ctx, openedTables, built, stamp)
       }
       await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication, changes)
       await plugin.dispose()
+      await leftoverFixture?.verifyRetained()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
       expect(await releaseProbe(path)).toBe('acquired')

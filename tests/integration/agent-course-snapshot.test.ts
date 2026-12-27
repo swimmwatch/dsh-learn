@@ -6,7 +6,10 @@ import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
 import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
-import { bindAgentCourseListSnapshot } from '../../packages/learn/src/host/library/index.ts'
+import {
+  bindAgentCourseListSnapshot,
+  bindCourseSnapshots,
+} from '../../packages/learn/src/host/library/index.ts'
 import {
   bindAgentCourseSnapshot,
   readAgentCourse,
@@ -261,6 +264,42 @@ test.each([undefined, row(plan)])(
     expect(detail({ courseId }, 'fixture-chat')).toMatchObject({
       kind: 'content-unavailable',
       reason: 'record-newer',
+    })
+  },
+)
+
+test.each([
+  [row(composition), 'damaged', 'record-damaged'],
+  [row({}, 99), 'newer-version', 'record-newer'],
+] as const)(
+  'checks the active course threshold without changing panel or agent precedence (%s)',
+  async (storedComposition, agentProblem, agentReason) => {
+    const store = storeFixture({
+      courses: new Map([[courseId, row({ ...course, rules: { ...rules, passThreshold: 19 } })]]),
+      plan_versions: new Map([[planKey, row(plan)]]),
+      compositions: new Map([[compositionKey, storedComposition]]),
+    })
+    const readers = { plan: readPlanVersion, composition: readModuleComposition }
+    const panel = bindCourseSnapshots(store, () => {}, readers)
+    const list = bindAgentCourseListSnapshot(store, () => {}, {
+      ...readers,
+      agentRecords: bindCourseAgentRecords,
+      pendingDeletionCourseIds: () => new Set(),
+    })
+    const detail = bindAgentCourseSnapshot(store, () => [])
+    await expect(panel.readCourseSnapshot(courseId)).resolves.toEqual({
+      kind: 'unreadable',
+      problem: 'damaged',
+    })
+    await expect(list()).resolves.toMatchObject({
+      courses: [],
+      unreadable: [{ courseId, problem: agentProblem }],
+    })
+    expect(detail({ courseId }, 'fixture-chat')).toEqual({
+      kind: 'content-unavailable',
+      entity: 'course',
+      id: courseId,
+      reason: agentReason,
     })
   },
 )

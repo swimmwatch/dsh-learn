@@ -1,6 +1,7 @@
 import type { readPlanVersion } from '../../authoring/index.ts'
 import type { readModuleComposition } from '../../reading/index.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
+import { passThresholdFitsPlan } from '../model.ts'
 import type { parseCourseRecord } from './course-record.ts'
 
 type ActiveCourse = Extract<NonNullable<ReturnType<typeof parseCourseRecord>>, { state: 'active' }>
@@ -54,9 +55,10 @@ export function readCurrentCourseProgram(
       : undefined
   const result = scanCompositions(read, course, readers.composition, planned)
   if ('problem' in result) return result
-  return plan.kind === 'readable'
-    ? { plan: plan.data, compositions: result.compositions }
-    : { table, key, problem: plan.problem }
+  if (plan.kind === 'unreadable') return { table, key, problem: plan.problem }
+  if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold))
+    return { table: 'courses', key: courseId, problem: 'damaged' }
+  return { plan: plan.data, compositions: result.compositions }
 }
 
 function scanCompositions(

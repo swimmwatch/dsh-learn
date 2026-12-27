@@ -1,5 +1,6 @@
 import { bindCourseRecords, bindDiagnosticRecords } from '../../library/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
+import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import { bindCourseAgentRecords } from './course-agent-records.ts'
@@ -9,19 +10,30 @@ const ignoreDiagnostic = () => {}
 
 /**
  * @param store The open Learn domain.
+ * @param report Metadata-only diagnostics for these records.
+ * @returns Classified course records shared by publication, Reading writes and leftover recovery.
+ */
+export function bindPublicationCourseRecords(
+  store: Parameters<typeof createRecordWriter>[0],
+  report: RecordDiagnosticSink,
+) {
+  return [
+    bindCourseRecords(store, report),
+    bindCourseChanges(store, report),
+    bindPlanVersions(store, report),
+    ...bindReadingCourseRecords(store, report),
+    bindDiagnosticRecords(store, report),
+    ...Object.values(bindCourseAgentRecords(store, report)),
+  ] as const
+}
+
+/**
+ * @param store The open Learn domain.
  * @returns One classified inventory for numbered recovery and guarded authoring.
  */
 export function inspectPublicationInventory(store: Parameters<typeof createRecordWriter>[0]) {
-  const courses = bindCourseRecords(store, ignoreDiagnostic)
-  const changes = bindCourseChanges(store, ignoreDiagnostic)
+  const [courses, changes, ...content] = bindPublicationCourseRecords(store, ignoreDiagnostic)
   const saved = preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic)
-  const agent = bindCourseAgentRecords(store, ignoreDiagnostic)
-  const content = [
-    bindPlanVersions(store, ignoreDiagnostic),
-    ...bindReadingCourseRecords(store, ignoreDiagnostic),
-    bindDiagnosticRecords(store, ignoreDiagnostic),
-    ...Object.values(agent),
-  ]
   const places = bindLastPlaces(store, ignoreDiagnostic)
   return {
     courses,

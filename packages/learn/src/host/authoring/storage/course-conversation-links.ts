@@ -130,10 +130,10 @@ export function bindCourseConversationLinks(
       const data = course.data
       if (data.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: data.deletion.lastFailure }
-      if (admission?.canChangeCourse(courseId) === false)
-        throw new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
       const link = conversationLinks.read(conversationLinkKey(courseId, sessionId))
       if (link.kind === 'unreadable') throw dependentRecordError('conversation', sessionId, link)
+      if (admission?.canChangeCourse(courseId) === false)
+        throw new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
       return {
         kind: 'ready',
         mainSessionId: data.mainSessionId,

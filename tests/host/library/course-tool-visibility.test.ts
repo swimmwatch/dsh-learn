@@ -223,6 +223,11 @@ test('a successful course read offers only the approved course tools to that cha
     expect(response).toMatchObject({ isError: false, value: { nextCursor: null } })
     expect(text(response)).toContain('Concurrency')
     expect(toolNames(ctx, caller)).toEqual([read, write, discard])
+    expect(ctx.tools.getAll(caller).map(({ host }) => host)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+    ])
     expect(toolNames(ctx, agent('another'))).toEqual([read])
     await unmount()
     expect(toolNames(ctx, caller)).toEqual([])

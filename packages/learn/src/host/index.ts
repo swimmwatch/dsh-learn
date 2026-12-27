@@ -2,8 +2,6 @@ import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 
 import {
   type AuthoredCoursePort,
-  bindCourseChanges,
-  bindPlanVersions,
   CourseOperationFailure,
   readPlanVersion,
 } from './authoring/index.ts'
@@ -22,7 +20,10 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseUpdate } from './authoring/storage/course-update.ts'
-import { inspectPublicationInventory } from './authoring/storage/publication-inventory.ts'
+import {
+  bindPublicationCourseRecords,
+  inspectPublicationInventory,
+} from './authoring/storage/publication-inventory.ts'
 import {
   bindNativeCourseConversations,
   describeCourseDeletion,
@@ -36,9 +37,7 @@ import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/cour
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
   bindAgentCourseListSnapshot,
-  bindCourseRecords,
   bindCourseSnapshots,
-  bindDiagnosticRecords,
   createLibraryService,
 } from './library/index.ts'
 import { CourseToolError } from './library/tools/course-tool-error.ts'
@@ -52,7 +51,6 @@ import {
   bindAgentCourseReader,
   bindAgentCourseSnapshot,
   bindProgramSnapshot,
-  bindReadingCourseRecords,
   createProgramService,
   createReading,
   readModuleComposition,
@@ -179,11 +177,7 @@ const assembleStore =
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
     const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
-      bindCourseRecords(store, diagnose),
-      bindDiagnosticRecords(store, diagnose),
-      bindPlanVersions(store, diagnose),
-      ...bindReadingCourseRecords(store, diagnose),
-      bindCourseChanges(store, diagnose),
+      ...bindPublicationCourseRecords(store, diagnose),
     ]
     const authored = bindAuthoredPublication(store, generation, directory)
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
