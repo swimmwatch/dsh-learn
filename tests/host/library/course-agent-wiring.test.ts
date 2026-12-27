@@ -686,10 +686,7 @@ test('ordinary deletion remains readable but cancels last-place writes at queue 
     const held = Promise.withResolvers<undefined>()
     const turn = queue.within(courseId, () => held.promise)
     const replacement = { ...lastPlace, stepId: absentId }
-    const abort = new AbortController()
-    const aborted = reading.replace(replacement, undefined, abort.signal)
     const blocked = reading.replace(replacement)
-    abort.abort()
     const row = course(courseId)
     records('courses').set(courseId, {
       ...row,
@@ -703,7 +700,6 @@ test('ordinary deletion remains readable but cancels last-place writes at queue 
     held.resolve(undefined)
     await turn
     await expect(blocked).resolves.toStrictEqual({ kind: 'cancelled' })
-    await expect(aborted).resolves.toStrictEqual({ kind: 'cancelled' })
     await expect(learn.readAuthoredCourse(courseId)).resolves.toStrictEqual({
       kind: 'deleting',
       courseId,
@@ -716,6 +712,28 @@ test('ordinary deletion remains readable but cancels last-place writes at queue 
     await expect(reading.replace(replacement)).rejects.toMatchObject({
       outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
     })
+    expect(writeLastPlace).not.toHaveBeenCalled()
+  }))
+
+// Failure changes caller signal forwarding in the composed last-place guard.
+test('caller abort cancels a queued last-place write for a writable course', () =>
+  fixture(async ({ reading, queue, writeLastPlace }) => {
+    writeLastPlace.mockResolvedValue(undefined)
+    const entered = Promise.withResolvers<undefined>()
+    const held = Promise.withResolvers<undefined>()
+    const turn = queue.within(courseId, () => {
+      entered.resolve(undefined)
+      return held.promise
+    })
+    await entered.promise
+    const abort = new AbortController()
+    const lastPlace = { courseId, stepId: otherId, openedAt: at }
+    const replacement = reading.replace(lastPlace, undefined, abort.signal)
+    abort.abort()
+    held.resolve(undefined)
+    await turn
+
+    await expect(replacement).resolves.toStrictEqual({ kind: 'cancelled' })
     expect(writeLastPlace).not.toHaveBeenCalled()
   }))
 
