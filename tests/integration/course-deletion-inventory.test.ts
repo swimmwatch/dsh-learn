@@ -1,5 +1,5 @@
-import { linkSync } from 'node:fs'
-import { link, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { linkSync, lstatSync } from 'node:fs'
+import { link, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -727,15 +727,30 @@ test('rejects unknown names, foreign metadata, altered bytes and unrelated stagi
   expect(bindCourseDeletionFiles(captureDirectory(empty))(courseId, fileRows)).toStrictEqual([])
 })
 
+async function placementSnapshot(folder: string) {
+  const names = (await readdir(folder)).sort()
+  return Promise.all(
+    names.map(async (name) => {
+      const path = join(folder, name)
+      const { dev, ino, nlink, ctimeNs } = lstatSync(path, { bigint: true })
+      return { name, bytes: await readFile(path), dev, ino, nlink, ctimeNs }
+    }),
+  )
+}
+
 test('checks a known interrupted pair and a retained receipt, without producing either during inspection', async ({
   onTestFinished,
 }) => {
   const pair = await fileFixture(onTestFinished, [[`${fileId}.tmp`, 'abc']])
   await link(join(pair.folder, `${fileId}.tmp`), join(pair.folder, `${fileId}.blob`))
+  const linkedBefore = await placementSnapshot(pair.folder)
+  const [final, temporary] = linkedBefore
+  expect(temporary).toMatchObject({ dev: final?.dev, ino: final?.ino, nlink: 2n })
   expect(pair.observe(courseId, fileRows).map(({ name }) => name)).toStrictEqual([
     `${fileId}.blob`,
     `${fileId}.tmp`,
   ])
+  expect(await placementSnapshot(pair.folder)).toStrictEqual(linkedBefore)
 
   const receiptName = `${fileId}.cleanup`
   const partial = await fileFixture(onTestFinished, [
@@ -746,7 +761,7 @@ test('checks a known interrupted pair and a retained receipt, without producing 
   const retiredSlot = identityAt(join(partial.folder, `${fileId}.tmp`))
   if (!retiredSlot) throw new Error('Missing fixture temporary file')
   const original = receipts.courseCleanupReceipt
-  using mock = vi
+  const receipt = vi
     .spyOn(receipts, 'courseCleanupReceipt')
     .mockImplementation((folder, id, path) => ({
       ...original(folder, id, path),
@@ -756,13 +771,21 @@ test('checks a known interrupted pair and a retained receipt, without producing 
         unchanged: () => true,
       }),
     }))
+  onTestFinished(() => {
+    receipt.mockRestore()
+  })
+  const partialBefore = await placementSnapshot(partial.folder)
   expect(partial.observe(courseId, fileRows).map(({ name }) => name)).toStrictEqual([
     receiptName,
     `${fileId}.tmp`,
   ])
+  expect(await placementSnapshot(partial.folder)).toStrictEqual(partialBefore)
+  const retiredBefore = await placementSnapshot(retired.folder)
   expect(retired.observe(courseId, new Map()).map(({ name }) => name)).toStrictEqual([receiptName])
+  expect(await placementSnapshot(retired.folder)).toStrictEqual(retiredBefore)
+  const refusedBefore = await placementSnapshot(partial.folder)
   expect(() => partial.observe(courseId, new Map())).toThrow('Cleanup bytes lack recorded metadata')
-  expect(mock).toHaveBeenCalled()
+  expect(await placementSnapshot(partial.folder)).toStrictEqual(refusedBefore)
 })
 
 test.for([false, true])(

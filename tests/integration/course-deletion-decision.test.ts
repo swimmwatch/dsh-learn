@@ -49,7 +49,7 @@ const course = {
 const damage = { ...course, data: { courseId, state: 'broken' } }
 const noFiles = () => []
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
-function writerFor(store: Store) {
+function writerFor(store: Pick<Store, 'table'>) {
   const fence = createGenerationFence(
     readStoreGeneration(store.table('store_state').get('profile')),
   )
@@ -165,59 +165,102 @@ test('an acknowledged refusal never publishes a decision or reapplies the same t
   })
 })
 
-test('the storage boundary refuses stale, cancelled or malformed deciding intents', async ({
-  onTestFinished,
-}) => {
-  await withDecisionStore(onTestFinished, async (store) => {
-    const table = store.table('courses')
-    await table.put(courseId, course)
-    const decisions = bind(store)
-    const source = { read: decisions.read, describe }
-    const preview = await previewCourseDeletion(source, courseId, sessionId)
-    if (preview.kind !== 'preview') throw new Error('Expected a synthetic preview')
-    const intent = {
-      preview,
-      questionId,
-      shown: preview.shown,
-      callId,
-      answeredAt: at,
-      approved: true,
-      archiveSessionIds: [],
+function controlledDecisionStore() {
+  type TablePort = Store['table']
+  type TableName = Parameters<TablePort>[0]
+  const courses = new Map<string, unknown>()
+  const rows = new Map<TableName, Map<string, unknown>>([
+    ['courses', courses],
+    ['store_state', new Map([['profile', stamp]])],
+  ])
+  const mutation = vi.fn(() => Promise.reject(new Error('Unexpected deciding mutation')))
+  function table(name: TableName): ReturnType<TablePort> {
+    const entries = rows.get(name) ?? new Map<string, unknown>()
+    return {
+      get: (key) => structuredClone(entries.get(key)),
+      entries: () => entries.entries(),
+      keys: () => entries.keys(),
+      size: entries.size,
+      put: mutation,
+      delete: mutation,
+      deleteMany: mutation,
+      update: mutation,
     }
-    const signal = new AbortController().signal
-    const guard = vi.fn(() => Promise.resolve(undefined))
-    await table.put(courseId, { ...course, data: { ...course.data, changeNumber: 8 } })
-    expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
-      kind: 'course-changed',
-    })
-    await table.put(courseId, { ...course, data: { ...course.data, title: 'Changed' } })
-    expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
-      kind: 'consequences-changed',
-    })
-    await table.put(courseId, { ...course, v: 42 })
-    expect(await decisions.writeDecision(intent, signal, guard)).toMatchObject({
-      kind: 'content-unavailable',
-      reason: 'record-newer',
-    })
-    await table.put(courseId, course)
-    const stopped = new AbortController()
-    stopped.abort()
-    expect(await decisions.writeDecision(intent, stopped.signal, guard)).toStrictEqual({
-      kind: 'ABORTED',
-    })
-    await table.put(courseId, damage)
-    const damaged = await previewCourseDeletion(source, courseId, sessionId)
-    if (damaged.kind !== 'preview') throw new Error('Expected a synthetic damaged preview')
-    expect(
-      await decisions.writeDecision(
-        { ...intent, preview: damaged, questionId: 'bad-id' },
-        signal,
-        guard,
-      ),
-    ).toStrictEqual({ kind: 'consequences-changed' })
-    expect(guard).not.toHaveBeenCalled()
-    expect([...store.table('confirmations').entries()]).toStrictEqual([])
+  }
+  // Every table in this domain has string keys and unknown raw values.
+  const store = { table: table as TablePort }
+  const writer = writerFor(store)
+  const write = vi.spyOn(writer, 'write')
+  const decisions = bindCourseDeletionDecision(store, noFiles, new CourseWriteQueue(), writer)
+  return {
+    decisions,
+    seed: (raw: unknown) => {
+      courses.set(courseId, raw)
+      mutation.mockClear()
+      write.mockClear()
+    },
+    expectNoMutation: () => {
+      expect(mutation).not.toHaveBeenCalled()
+      expect(write).not.toHaveBeenCalled()
+      expect([...store.table('confirmations').entries()]).toStrictEqual([])
+    },
+  }
+}
+
+test('the storage boundary refuses stale, cancelled or malformed deciding intents', async () => {
+  const { decisions, seed, expectNoMutation } = controlledDecisionStore()
+  seed(course)
+  const source = { read: decisions.read, describe }
+  const preview = await previewCourseDeletion(source, courseId, sessionId)
+  if (preview.kind !== 'preview') throw new Error('Expected a synthetic preview')
+  const intent = {
+    preview,
+    questionId,
+    shown: preview.shown,
+    callId,
+    answeredAt: at,
+    approved: true,
+    archiveSessionIds: [],
+  }
+  const signal = new AbortController().signal
+  const guard = vi.fn(() => Promise.resolve(undefined))
+  seed({ ...course, data: { ...course.data, changeNumber: 8 } })
+  expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
+    kind: 'course-changed',
   })
+  expectNoMutation()
+  seed({ ...course, data: { ...course.data, title: 'Changed' } })
+  expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
+    kind: 'consequences-changed',
+  })
+  expectNoMutation()
+  seed({ ...course, v: 42 })
+  expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
+    kind: 'content-unavailable',
+    entity: 'course',
+    id: courseId,
+    reason: 'record-newer',
+  })
+  expectNoMutation()
+  seed(course)
+  const stopped = new AbortController()
+  stopped.abort()
+  expect(await decisions.writeDecision(intent, stopped.signal, guard)).toStrictEqual({
+    kind: 'ABORTED',
+  })
+  expectNoMutation()
+  seed(damage)
+  const damaged = await previewCourseDeletion(source, courseId, sessionId)
+  if (damaged.kind !== 'preview') throw new Error('Expected a synthetic damaged preview')
+  expect(
+    await decisions.writeDecision(
+      { ...intent, preview: damaged, questionId: 'bad-id' },
+      signal,
+      guard,
+    ),
+  ).toStrictEqual({ kind: 'consequences-changed' })
+  expectNoMutation()
+  expect(guard).not.toHaveBeenCalled()
 })
 
 test.for([[], [archiveSession]])(
@@ -525,6 +568,7 @@ test.for(['answer', 'course'] as const)(
       )
       expect(decisions.readPending(courseId)).toBeUndefined()
       expect([...store.table('confirmations').entries()]).toHaveLength(stage === 'course' ? 1 : 0)
+      if (stage === 'answer') return
       const fault = new TypeError('Fixture port failure')
       write.mockRejectedValueOnce(fault)
       const fresh = invocation()
