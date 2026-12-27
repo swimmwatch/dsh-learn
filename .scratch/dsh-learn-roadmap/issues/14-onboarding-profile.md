@@ -6,7 +6,7 @@
 
 **Issue:** #23
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §4, §4.1, §4.2, §4.4, §10; PRD §11 scenarios 13; `.scratch/dsh-learn/onboarding.md` (all sections); [onboarding](../../../docs/business-logic/onboarding-and-diagnostic.md): ONB, [data](../../../docs/business-logic/onboarding-and-diagnostic.md#данные), [course settings](../../../docs/business-logic/onboarding-and-diagnostic.md#настройки-курса), DIAG-36; [course states](../../../docs/business-logic/course-structure.md#состояния-курса): COURSE-54–COURSE-58; [agent actions](../../../docs/business-logic/plan-and-modules.md#правила-agent): AGENT-32; [panel](../../../docs/business-logic/library-and-navigation.md): LIB-58; [practice with the engine](../../../docs/business-logic/code-practice.md): ENV-02–ENV-07, ENV-11, ENV-32; contracts: [`learn_course_write:create`](../../../docs/contracts/creation-course.md#learn_course_writecreate), [learner](../../../docs/contracts/creation-course.md#ученик-и-диагностика), [`learn_profile_read:practice`](../../../docs/contracts/exercises.md#learn_profile_readpractice), [`learn_learner_write:practice`](../../../docs/contracts/exercises.md#learn_learner_writepractice), [learner data](../../../docs/contracts/entities/learner.md)
 
@@ -170,3 +170,7 @@ Full descriptions, the source of truth: [`learn_course_write:create`](../../../d
 ## Out of Scope
 
 Materials belong to [Add course materials in the chat and see what was read](48-add-materials.md), the questions about knowledge to [Run the short diagnostic without scores](15-start-diagnostic.md), the summary and its confirmation to [Build a personal plan from the learner's sources](16-plan-from-sources.md), the installation of the engine to [Choose and install the optional execution build](31-execution-build-consent.md), the onboarding of a recipient to [Onboard the recipient of a course](59-recipient-onboarding.md).
+
+## Comments
+
+- 2026-12-27 — Claimed on branch `task-dsh-learn-roadmap-14` from `bb0b42191fd10191d8ac6c5db49563fc12194e18`. Reserved disposable stand port 43186; no stand started. Ordinary route: `openai-codex/gpt-6.2-sol`, `high` (selection and readback reported by Dot). No subagents requested.
