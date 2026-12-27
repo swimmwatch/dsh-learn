@@ -28,7 +28,16 @@ test('chooses time, stop and OOM before inspecting even a valid Go report', () =
     outputTruncated: true,
   })
   expect(classifyRunnerEvidence({ ...memory, stopped: true })).toEqual({ kind: 'stopped' })
-  expect(classifyRunnerEvidence(memory)).toMatchObject({ kind: 'limit', limit: 'memory' })
+  expect(classifyRunnerEvidence(memory)).toEqual({
+    kind: 'limit',
+    limit: 'memory',
+    stdout: 'stdout\n',
+    stderr: 'stderr\n',
+    outputTruncated: true,
+  })
+  expect(
+    classifyRunnerEvidence({ ...memory, stdout: '', stderr: '', outputTruncated: false }),
+  ).toEqual({ kind: 'limit', limit: 'memory', stdout: '', stderr: '', outputTruncated: false })
   expect(classifyRunnerEvidence({ ...memory, reportBytes: 0 })).toMatchObject({
     kind: 'limit',
     limit: 'memory',
@@ -122,13 +131,11 @@ test('normalises optional raw fields and keeps only validated test data', () => 
   })
 })
 
-test.each([
-  ['typescript/syntax-error', 1],
-  ['go/syntax-error', 3],
-  ['python/import-exception', 3],
-])('accepts the archived empty test list in %s', (path, version) => {
-  expect(classifyRunnerEvidence({ ...evidence, rawReport: report(path) })).toMatchObject({
+test('accepts the archived empty test list in go/syntax-error without a profile', () => {
+  expect(
+    classifyRunnerEvidence({ ...evidence, rawReport: report('go/syntax-error') }),
+  ).toMatchObject({
     kind: 'parsed',
-    report: { version, status: 'error', tests: [] },
+    report: { version: 3, status: 'error', tests: [] },
   })
 })

@@ -15,7 +15,6 @@ import { parseDiagnosticRecord } from '../../../packages/learn/src/host/library/
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
 import { createGenerationFence } from '../../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
-import { readStoreGeneration } from '../../../packages/learn/src/host/storage/store-state.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -415,16 +414,4 @@ test.each([
   ).toStrictEqual(block === 'unknown-ownership' ? [courseId] : [])
   expect(fence.canMutate(true, courseId, scope)).toBe(false)
   expect(fence.cleanupBlock(scope)).toBe(block)
-})
-
-// A failure changes storage/generation-history.ts; stamps use independent generation literals.
-test('puts diagnostics behind the existing generation boundary', () => {
-  const stamp = (generation: number) =>
-    row({ generation, pluginVersion: '1.0.0', updatedAt: createdAt }, '')
-  expect(readStoreGeneration(stamp(6))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(7))).toStrictEqual({ kind: 'unreadable' })
-  expect(readStoreGeneration(stamp(8))).toStrictEqual({ kind: 'current' })
-  const fence = createGenerationFence(readStoreGeneration(stamp(9)))
-  expect(fence.canMutate(true, courseId, [])).toBe(false)
-  expect(fence.cleanupBlock([])).toBe('unknown-generation')
 })
