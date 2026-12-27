@@ -4,16 +4,19 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 import { test, vi } from 'vitest'
 
+import { packageProblems, readArchive } from '../../scripts/package-check/archive.ts'
 import {
   assertComposedConfig,
   installGateway,
+  packCandidate,
   prepareModel,
-  readCandidate,
   standFailureMessage,
   systemctlOrThrow,
   waitReady,
 } from '../../scripts/stand.ts'
 import { copyGatewayKey } from '../../scripts/stand/model.ts'
+import { sampleCourseArguments } from '../../scripts/stand/sample-course.ts'
+import { changeSampleCourse } from '../../scripts/stand/sample-course-command.ts'
 
 const { childResult } = vi.hoisted(() => ({
   childResult: vi.fn<() => SpawnSyncReturns<string>>(),
@@ -21,7 +24,9 @@ const { childResult } = vi.hoisted(() => ({
 vi.mock('node:child_process', () => ({ spawnSync: childResult }))
 vi.mock('node:fs', () => ({
   existsSync: vi.fn(() => false),
+  mkdirSync: vi.fn(),
   readFileSync: vi.fn(() => 'records: {dt-gateway/gateway-key: {kind: api-key, key: fake-key}}'),
+  rmSync: vi.fn(),
   writeFileSync: vi.fn(),
 }))
 vi.mock('../../scripts/package-check/archive.ts', () => ({
@@ -155,14 +160,45 @@ test('refuses unverifiable installed Gateway versions without quoting the manife
   })
 })
 
-test('rejects candidate archives without displaying filesystem or package checker details', () => {
-  const loadCandidate = () => readCandidate(archivePath)
-  vi.mocked(readFileSync).mockImplementationOnce(() => {
-    throw writeError('ENOENT')
+test.each(['ENOENT', 'EACCES'])('rejects the supplied archive at its first read: %s', (code) => {
+  const read = vi.mocked(readFileSync).mockClear()
+  const write = vi.mocked(writeFileSync).mockClear()
+  read.mockImplementationOnce(() => {
+    throw writeError(code)
   })
-  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+  assert.throws(
+    () => packCandidate(archivePath),
+    (error) => {
+      assert.equal(standFailureMessage(error), 'the archive is not installable')
+      return true
+    },
+  )
+  assert.deepEqual(read.mock.calls, [[archivePath]])
+  assert.deepEqual(write.mock.calls, [])
+})
+
+test('rejects candidate archives without displaying package checker details', () => {
   vi.mocked(readFileSync).mockReturnValueOnce(Buffer.from('inert archive input'))
-  assert.throws(loadCandidate, { message: 'the archive is not installable' })
+  assert.throws(() => packCandidate(archivePath), { message: 'the archive is not installable' })
+})
+
+test('checks and copies the same supplied bytes before verifying the stored archive', () => {
+  const bytes = Buffer.from('inert archive input')
+  const files = new Map([['package.json', Buffer.from('{"name":"fixture-package"}')]])
+  const read = vi.mocked(readFileSync).mockClear()
+  const parse = vi.mocked(readArchive).mockClear()
+  const write = vi.mocked(writeFileSync).mockClear()
+  read.mockReturnValueOnce(bytes).mockReturnValueOnce(bytes)
+  parse.mockReturnValueOnce(files).mockReturnValueOnce(files)
+  vi.mocked(packageProblems).mockReturnValueOnce([]).mockReturnValueOnce([])
+
+  const candidate = packCandidate(archivePath)
+  assert(candidate.path.endsWith('fixture-package-4c5117e992cb.tgz'))
+  assert.deepEqual(read.mock.calls, [[archivePath], [candidate.path]])
+  assert.deepEqual(parse.mock.calls, [[bytes], [bytes]])
+  assert.deepEqual(write.mock.calls, [[candidate.path, bytes, { mode: 0o600 }]])
+  assert.equal(candidate.name, 'fixture-package')
+  assert.deepEqual(candidate.files, files)
 })
 
 test('rejects composed configuration without quoting matching child output', () => {
@@ -211,16 +247,39 @@ test('reports a fixed message for unforeseen native or non-Error failures', () =
   }
 })
 
-test('preserves the sample no-replay instruction only at its matching boundary', () => {
-  const noReplay = 'No confirmed sample response. Verify the course before another request.'
-  assert.equal(standFailureMessage(new Error(noReplay), 'change'), noReplay)
-  assert.equal(standFailureMessage(new Error(noReplay)), 'the stand operation failed unexpectedly')
-  assert.equal(
-    standFailureMessage(new Error(`${noReplay} ${privatePath}`), 'change'),
-    'the stand operation failed unexpectedly',
+test('projects the sample owner’s read-before-retry guidance after an unknown acknowledgement', async () => {
+  const sampleRun = '2d60dd4b-7f6a-4b13-88fd-000000000001'
+  const send = vi.fn<(run: string) => Promise<string>>().mockRejectedValue(writeError('EIO'))
+  await assert.rejects(
+    changeSampleCourse(true, [], {
+      find: () => ({ pid: 123, sampleRun }),
+      alive: (pid) => pid === 123,
+      owns: (pid, run) => pid === 123 && run === sampleRun,
+      send,
+    }),
+    (error) => {
+      assert.equal(
+        standFailureMessage(error),
+        'No confirmed sample response. Verify the course before another request.',
+      )
+      return true
+    },
   )
-  const sampleOption = '--with-sample-course is only for a disposable start'
-  assert.equal(standFailureMessage(new Error(sampleOption), 'option'), sampleOption)
+  assert.deepEqual(send.mock.calls, [[sampleRun]])
+})
+
+test('projects the actual sample option refusal but not the same prose from an untrusted error', () => {
+  const expected = '--with-sample-course is only for a disposable start'
+  assert.throws(
+    () => sampleCourseArguments('synthetic-checkout', 'start', ['--with-sample-course'], false),
+    (error) => {
+      assert.equal(standFailureMessage(error), expected)
+      return true
+    },
+  )
+  for (const error of [new Error(expected), new Error(`${expected} ${privatePath}`)]) {
+    assert.equal(standFailureMessage(error), 'the stand operation failed unexpectedly')
+  }
 })
 
 test('projects a safe model refusal through the CLI failure boundary', () => {

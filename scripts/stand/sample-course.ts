@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 
 import { STAND_PROFILE } from './layout.ts'
+import { StandOperatorError } from './operator-error.ts'
 
 export interface SampleCourseArguments {
   install: string[]
@@ -22,7 +23,7 @@ export function sampleCourseArguments(
 ): SampleCourseArguments | undefined {
   if (!options.includes('--with-sample-course')) return
   if (command !== 'start' || !disposable)
-    throw new Error('--with-sample-course is only for a disposable start')
+    throw new StandOperatorError('--with-sample-course is only for a disposable start')
   const fixture = join(repo, 'tests', 'fixtures', 'sample-course')
   return {
     install: [`link:${fixture}`],
