@@ -584,26 +584,51 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
-      const returnToChat = async () => {
-        await selectOriginalChat()
-        await openLibrary(page)
-        await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
-        await expect(ready).toBeAttached()
-      }
-      await plugins.click()
-      await expect(toggle).toBeEnabled()
-      await expect(toggle).not.toBeChecked()
+      const shortWait = { timeout: 5000 }
+      const restoreTheme = () =>
+        test.step('Restore the disabled theme and remove the Claude skin', async () => {
+          if (!(await toggle.isVisible())) await plugins.click(shortWait)
+          await expect(toggle).toBeEnabled(shortWait)
+          if (await toggle.isChecked(shortWait)) await toggle.click(shortWait)
+          await expect(toggle).not.toBeChecked(shortWait)
+          await expect(skin).toHaveCount(0, shortWait)
+        })
+
+      await test.step('Open Plugins and find the disabled Claude switch', async () => {
+        await plugins.click(shortWait)
+        await expect(toggle).toBeEnabled(shortWait)
+        await expect(toggle).not.toBeChecked(shortWait)
+      })
       try {
-        await toggle.click()
-        await expect(skin).toBeAttached()
-        await returnToChat()
+        await test.step('Enable Claude and confirm the native switch is checked', async () => {
+          await toggle.click(shortWait)
+          await expect(toggle).toBeChecked(shortWait)
+        })
+        await test.step('Confirm the actual Claude skin is applied', async () => {
+          await expect(skin).toBeAttached(shortWait)
+        })
+        await test.step('Return to the original native chat', selectOriginalChat)
+        await test.step('Reopen the original Learn panel and confirm its ready list', async () => {
+          await openLibrary(page)
+          await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible(shortWait)
+          await expect(ready).toBeAttached(shortWait)
+        })
         await checkLibraryAppearance(panel, info, 'claude', true)
-      } finally {
-        if (!(await toggle.isVisible())) await plugins.click()
-        if (await toggle.isChecked()) await toggle.click()
-        await expect(toggle).not.toBeChecked()
-        await expect(skin).toHaveCount(0)
+      } catch (error) {
+        try {
+          await restoreTheme()
+        } catch (cleanupError) {
+          const privateValues = observations.get(page)?.privateValues ?? []
+          await info
+            .attach('theme-restoration-error', {
+              body: browserErrorDetail(cleanupError, privateValues),
+              contentType: 'text/plain',
+            })
+            .catch(() => undefined)
+        }
+        throw error
       }
+      await restoreTheme()
     })
   }
 })
