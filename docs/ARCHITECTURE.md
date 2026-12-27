@@ -81,6 +81,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Validate the canonical lowercase UUID scalar in both requests and stored records | `shared/record-id.ts` |
 | Fold and bound the effective library title query | `shared/course-search.ts` |
 | Validate the change cursor's semantic fields and identify its wire issue paths | `shared/change-cursor.ts`; the Host and Client check shape at their own boundaries |
+| Render untrusted course Markdown without active HTML or passive external media | `client/reading/index.ts` exports `SafeMarkdown`, the single native-based path for About and Task 08 to reuse |
 | Talk to the execution server | `practice/service/runner-client.ts` |
 
 ## Where a change goes
