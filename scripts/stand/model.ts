@@ -80,17 +80,20 @@ export function copyGatewayKey(ownerPath: string, standPath: string): void {
     throw new Error('could not read the owner credentials file')
   }
   const document = gatewayKeyDocument(source)
+  let alreadyExists: boolean
   try {
     // 'wx' refuses an existing file, so other records of a used stand are never mixed in.
     writeFileSync(standPath, document, { mode: 0o600, flag: 'wx' })
+    return
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      throw new Error('the stand already has a credentials file; reset the stand first')
-    }
-    throw new Error(
-      'could not create the stand credentials file; check that the stand can write to its home',
-    )
+    alreadyExists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
   }
+  if (alreadyExists) {
+    throw new Error('the stand already has a credentials file; reset the stand first')
+  }
+  throw new Error(
+    'could not create the stand credentials file; check that the stand can write to its home',
+  )
 }
 
 /**

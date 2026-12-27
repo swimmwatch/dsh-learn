@@ -447,7 +447,10 @@ const installedVersion = (profile: string): string =>
     ) as { version: string }
   ).version
 
-// The owner allowed only this: the Gateway plugin and its key, onto the disposable stand.
+/**
+ * Prepare only the Gateway plugin and its key for the disposable stand.
+ * @returns The selected archive path for the installer, not for operator diagnostics.
+ */
 export function prepareModel(): string {
   let manifest: string
   try {
@@ -468,6 +471,10 @@ export function prepareModel(): string {
   return archive
 }
 
+/**
+ * Install the selected Gateway archive without exposing installer diagnostics.
+ * @param archive - The archive selected by the model setup.
+ */
 export function installGateway(archive: string): void {
   const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
   const workspace = join(standProfile, 'pnpm-workspace.yaml')

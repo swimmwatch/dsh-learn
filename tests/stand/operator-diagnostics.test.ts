@@ -20,21 +20,34 @@ vi.mock('node:fs', () => ({
 const privatePath = '/fixture/private/sentinel-external-file'
 const writeError = (code: string) => Object.assign(new Error(`EEXIST: ${privatePath}`), { code })
 
-test.each<[string, Error]>([
-  ['access denied', writeError('EACCES')],
-  ['directory missing', writeError('ENOENT')],
-  ['untyped EEXIST', new Error(`EEXIST: ${privatePath}`)],
-])('refuses a credential write without a typed collision: %s', (_, failure) => {
+const writeRefusal =
+  'could not create the stand credentials file; check that the stand can write to its home'
+
+test.each<[string, Error, string]>([
+  ['access denied', writeError('EACCES'), writeRefusal],
+  ['directory missing', writeError('ENOENT'), writeRefusal],
+  ['untyped EEXIST', new Error(`EEXIST: ${privatePath}`), writeRefusal],
+  [
+    'typed EEXIST without matching prose',
+    Object.assign(new Error(privatePath), { code: 'EEXIST' }),
+    'the stand already has a credentials file; reset the stand first',
+  ],
+])('reports the credential write outcome: %s', (_, failure, expected) => {
   vi.mocked(writeFileSync).mockImplementationOnce(() => {
     throw failure
   })
-  assert.throws(() => copyGatewayKey('synthetic-source', privatePath), {
-    message:
-      'could not create the stand credentials file; check that the stand can write to its home',
-  })
+  assert.throws(
+    () => {
+      copyGatewayKey('synthetic-source', privatePath)
+    },
+    { message: expected },
+  )
 })
 
 const archivePath = `${privatePath}.tgz`
+const installModelFixture = () => {
+  installGateway(archivePath)
+}
 
 test('reports the missing model archive without printing its external path', () => {
   vi.mocked(readFileSync).mockReturnValueOnce(
@@ -61,9 +74,14 @@ test('refuses unreadable source credentials without quoting the filesystem error
   vi.mocked(readFileSync).mockImplementationOnce(() => {
     throw writeError('EACCES')
   })
-  assert.throws(() => copyGatewayKey(privatePath, 'synthetic-destination'), {
-    message: 'could not read the owner credentials file',
-  })
+  assert.throws(
+    () => {
+      copyGatewayKey(privatePath, 'synthetic-destination')
+    },
+    {
+      message: 'could not read the owner credentials file',
+    },
+  )
 })
 
 const failedChild: SpawnSyncReturns<string> = {
@@ -89,7 +107,7 @@ test.each<[string, SpawnSyncReturns<string>, string]>([
   (_, result, expected) => {
     vi.mocked(readFileSync).mockReturnValueOnce('packages: [.]')
     childResult.mockReturnValueOnce(result)
-    assert.throws(() => installGateway(archivePath), {
+    assert.throws(installModelFixture, {
       message: `installing the Gateway plugin failed (${expected})`,
     })
   },
@@ -100,7 +118,7 @@ test('refuses a native launch error without quoting its metadata', () => {
   childResult.mockImplementationOnce(() => {
     throw writeError('EINVAL')
   })
-  assert.throws(() => installGateway(archivePath), {
+  assert.throws(installModelFixture, {
     message: 'installing the Gateway plugin failed (could not run the command)',
   })
 })
@@ -110,7 +128,7 @@ test('refuses a Gateway settings write without quoting the filesystem error', ()
   vi.mocked(writeFileSync).mockImplementationOnce(() => {
     throw writeError('EACCES')
   })
-  assert.throws(() => installGateway(archivePath), {
+  assert.throws(installModelFixture, {
     message: 'could not prepare Gateway dependency settings in the stand profile',
   })
 })
@@ -120,7 +138,7 @@ test('refuses unverifiable installed Gateway versions without quoting the manife
     .mockReturnValueOnce('packages: [.]')
     .mockReturnValueOnce('sentinel-private-invalid-json')
   childResult.mockReturnValueOnce({ ...failedChild, status: 0 })
-  assert.throws(() => installGateway(archivePath), {
+  assert.throws(installModelFixture, {
     message: 'could not verify the installed Gateway plugin versions',
   })
 })
