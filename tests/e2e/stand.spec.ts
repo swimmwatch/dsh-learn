@@ -1,9 +1,16 @@
 /// <reference lib="dom" />
 import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 
-import { expect, type Locator, type Page, test, type TestInfo } from '@playwright/test'
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Response,
+  test,
+  type TestInfo,
+} from '@playwright/test'
 import axe from 'axe-core'
 
 import {
@@ -1163,19 +1170,84 @@ async function checkReadingJourney(panel: Locator) {
   })
 }
 
-async function observeDsl83TabBoundary(page: Page) {
+const betterSidebarBundle = 'dsh-better-sidebar/client.js'
+const dsl83Origin = 'http://127.0.0.1:43184'
+
+function dsl83ClientResponse(response: Response): boolean {
+  if (!response.ok()) return false
+  if (response.request().resourceType() !== 'script') return false
+  const url = new URL(response.url())
+  if (url.origin !== dsl83Origin || url.pathname !== '/plugins/') return false
+  // The documented combo route lists package resources before its revision parameter.
+  const resources = /^\?\?([^&]+)&rev=/u.exec(url.search)?.[1]?.split(',')
+  return resources?.includes(betterSidebarBundle) === true
+}
+
+async function matchesDsl83Client(response: Response | undefined): Promise<boolean> {
+  if (!response) return false
+  try {
+    const profile = join(stand, 'dsh-home', 'profiles', 'web', 'node_modules')
+    const bundlePath = join('dsh-better-sidebar', 'lib', 'client.js')
+    const artifact = realpathSync(join(profile, bundlePath))
+    if (!artifact.startsWith(`${profile}${sep}`)) return false
+    if (!artifact.endsWith(`${sep}${bundlePath}`)) return false
+    const expected = readFileSync(artifact)
+    if (expected.length === 0) return false
+    const observed = await response.body()
+    return observed.includes(expected)
+  } catch {
+    return false // Report only a match result, never browser URLs or bundle contents.
+  }
+}
+
+async function selectExistingDsl83Workspace(page: Page) {
+  const picker = workspacePicker(page)
+  const name = 'workspace'
+  await expect(picker, 'The disposable workspace picker is not available').toBeVisible()
+  if ((await picker.textContent())?.trim() === name) return
+
+  const entry = page.getByRole('menuitem', { name, exact: true })
+  const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+  const loading = page.getByText('Loading workspaces…', { exact: true })
+  const directory = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  await picker.click() // The native picker opens a directory dialog automatically for an empty list.
+  await expect
+    .poll(
+      async () =>
+        (await entry.isVisible()) ||
+        (await directory.isVisible()) ||
+        ((await add.isVisible()) && !(await loading.isVisible())),
+      { message: 'The disposable workspace picker did not expose a settled choice' },
+    )
+    .toBe(true)
+  if (await directory.isVisible())
+    throw new Error('The disposable workspace list is empty; no workspace was created')
+  await expect(entry, 'No unique existing disposable workspace named workspace').toHaveCount(1)
+  await entry.click()
+  await expect(picker).toHaveText(name)
+}
+
+async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
+  const clientResponse = page
+    .waitForResponse(dsl83ClientResponse, { timeout: 12_000 })
+    .catch(() => undefined)
   await test.step('Sign in once to the verified DSL-83 stand', () =>
     signIn(page, DSL83_OBSERVATION))
+  const matched = await test.step('Identify the Client script served in this browser', async () => {
+    const matches = await matchesDsl83Client(await clientResponse)
+    const evidence = matches
+      ? 'Better Sidebar Client asset matches the installed artifact recorded as 0.36.0'
+      : 'Better Sidebar Client asset match was not observed'
+    writeFileSync(info.outputPath('dsl83-client.txt'), `${evidence}\n`, { mode: 0o600 })
+    return matches
+  })
+  await test.step('Select only the existing disposable workspace', () =>
+    selectExistingDsl83Workspace(page))
   const sidebar = page.locator('[data-sidebar-right-panel]:visible')
   const entry = sidebar.getByRole('button', { name: /^DSH Learn(?:$|\s)/u })
   const title = page.locator('[data-dockkit-tab-title]').filter({ hasText: /^DSH Learn$/u })
   const chip = sidebar.getByRole('tab').filter({ has: title })
   await test.step('Observe the native Learn launcher before opening its tab', async () => {
-    try {
-      await expect(workspacePicker(page)).toHaveText('workspace')
-    } catch {
-      throw new Error('The approved workspace is not already active; no workspace was changed')
-    }
     try {
       const expand = page.getByRole('button', {
         name: /^(?:Open right sidebar|Открыть правую боковую панель)$/u,
@@ -1200,6 +1272,7 @@ async function observeDsl83TabBoundary(page: Page) {
       throw new Error('The native Learn tab could not be observed as selected')
     }
   })
+  expect(matched, 'The effective Better Sidebar Client could not be identified').toBe(true)
 }
 
 function ordinaryMode() {
@@ -1232,7 +1305,7 @@ async function checkInstalledAppearance(
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
   const mode = ordinaryMode()
   return mode === DSL83_OBSERVATION
-    ? observeDsl83TabBoundary(page)
+    ? observeDsl83TabBoundary(page, info)
     : checkReadyLibrary(page, info, mode)
 })
 
