@@ -80,12 +80,20 @@ test('shares one initial skeleton while retaining the course header in every vis
 
 // Failure changes library/api.ts (typed outcome), window.ts (read identity), or about-page.tsx
 // and about-state-copy.ts (fallback and retry affordance).
-test('retains the matching row only after unavailable storage and retries the same course', async () => {
+test.each([
+  { listed: row, label: 'with a short description' },
+  { listed: { ...row, shortDescription: null }, label: 'without a short description' },
+])('retains the row and retries unavailable storage ($label)', async ({ listed }) => {
   const retried = Promise.withResolvers<CourseReply>()
   const read = vi.fn<LibraryRemote['getCourse']>()
   read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
   read.mockReturnValueOnce(retried.promise)
-  const mounted = await mountPlugin(apply, { language: 'ru', list: listReply, readCourse: read })
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [listed] } },
+    readCourse: read,
+  })
   const Copy = mounted.tab.component
   render(<Copy visible />)
   try {
