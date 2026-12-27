@@ -9,18 +9,19 @@ import { profileKey } from './record-formats.ts'
 import { preservation } from './set-aside-record.ts'
 import { prepareStartupRecovery, type StartupRecoveryPlan } from './startup-recovery.ts'
 import type { StoreReadiness } from './store-readiness.ts'
-import { initializeStoreState } from './store-state.ts'
+import { initializeStoreState, type StoreGeneration } from './store-state.ts'
 
 type Context = Parameters<typeof applyDomain>[0]
 type Gate = { directory: OwnedDirectory; takeFreshness(): boolean; fail(): void }
 type OpenStore = Awaited<ReturnType<typeof openNativeDomain>>
 type Scope = { directory: OwnedDirectory; queue: CourseWriteQueue }
-export type Assemble = (
-  store: OpenStore,
-  generation: Awaited<ReturnType<typeof initializeStoreState>>,
-  logger: ReturnType<Context['logger']>,
-  scope: Scope,
-) => StartupRecoveryPlan
+export type StoreAssembly = {
+  store: OpenStore
+  generation: StoreGeneration
+  logger: ReturnType<Context['logger']>
+  scope: Scope
+}
+export type Assemble = (input: StoreAssembly) => StartupRecoveryPlan
 
 /**
  * @param ctx The isolated Host that owns the lock and native route.
@@ -42,7 +43,7 @@ export function activatePrivateStore(
     const queue = new CourseWriteQueue()
     const scope = { directory: gate.directory, queue }
     const report = logger.warn.bind(logger, 'Private store %o')
-    let store: Parameters<Assemble>[0] | undefined
+    let store: OpenStore | undefined
     const startup = (async () => {
       const opened = await openNativeDomain(child.storageDomain, report)
       store = opened
@@ -57,7 +58,7 @@ export function activatePrivateStore(
       )
       if (generation.kind === 'missing' || generation.kind === 'unreadable')
         report({ table: 'store_state', key: profileKey, problem: generation.kind })
-      const plan = assemble(opened, generation, logger, scope)
+      const plan = assemble({ store: opened, generation, logger, scope })
       const recovered = await prepareStartupRecovery(plan.steps, generation.kind, queue.signal)
       queue.signal.throwIfAborted()
       child.provide(STORE_OPEN, plan.service(recovered.eligibility))

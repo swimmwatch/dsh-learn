@@ -1239,13 +1239,17 @@ test('startup checks captured temporary files against live native references and
         })
         const savedRow = reference(saved, courseId)
         await records.put(courseId, savedRow)
-        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
-          bindCourseRecords(store, report),
-          bindPlanVersions(store, report),
-          ...bindReadingCourseRecords(store, report),
-          bindCourseChanges(store, report),
-        ])
-        const ready = await prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        const captureLeftovers = bindCourseLeftovers({
+          store,
+          scope: { directory, queue },
+          bindCourseInventory: (report) => [
+            bindCourseRecords(store, report),
+            bindPlanVersions(store, report),
+            ...bindReadingCourseRecords(store, report),
+            bindCourseChanges(store, report),
+          ],
+        })
+        const ready = await prepareStartupRecovery({ captureLeftovers }, 'current', queue.signal)
         await expect(readFile(temp(safe), 'utf8')).resolves.toBe('partial bytes')
         expect(records.get(courseId)).toEqual(savedRow)
         expect(records.get(stepId)).toBeUndefined()
@@ -1329,13 +1333,17 @@ test('resumes only receipted course file cleanup across both interrupted handoff
           true,
         )
         await seedCourse(store, courseId)
-        const capture = bindCourseLeftovers(store, { directory, queue }, (report) => [
-          bindCourseRecords(store, report),
-          bindPlanVersions(store, report),
-          ...bindReadingCourseRecords(store, report),
-          bindCourseChanges(store, report),
-        ])
-        const prepare = () => prepareStartupRecovery({ 6: capture }, 'current', queue.signal)
+        const captureLeftovers = bindCourseLeftovers({
+          store,
+          scope: { directory, queue },
+          bindCourseInventory: (report) => [
+            bindCourseRecords(store, report),
+            bindPlanVersions(store, report),
+            ...bindReadingCourseRecords(store, report),
+            bindCourseChanges(store, report),
+          ],
+        })
+        const prepare = () => prepareStartupRecovery({ captureLeftovers }, 'current', queue.signal)
         const sweep = async () => (await prepare()).removeLeftovers?.()
         const metadata = store.table('course_files')
         const changeDuringRecheck = async (target: string, change: () => void) => {
