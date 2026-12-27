@@ -146,12 +146,18 @@ afterEach(async () => {
 
 type SourceRead = NonNullable<Parameters<typeof mountPlugin>[1]['source']>
 
-async function openLesson(source?: SourceRead, current: () => StepView = () => view) {
+async function openLesson(
+  source?: SourceRead,
+  current: () => StepView = () => view,
+  onListRead?: () => void,
+) {
   const mounted = await mountPlugin(apply, {
     language: 'en',
     program: () => success(program),
-    list: (request) =>
-      request.hasActivity ? noRecentItems : success({ ...normalPage, items: [course] }),
+    list: (request) => {
+      onListRead?.()
+      return request.hasActivity ? noRecentItems : success({ ...normalPage, items: [course] })
+    },
     step: (request) => Promise.resolve(success({ ...current(), stepId: request.stepId })),
     ...(source ? { source } : {}),
   })
@@ -446,7 +452,9 @@ test('discards a closed chip result and retries only the current exact pin after
   fireEvent.click(panel.getByRole('button', { name: /Field notes/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Close source' }))
   expect(readAt(0).signal.aborted).toBe(true)
-  fireEvent.click(panel.getByRole('button', { name: /Site article/ }))
+  const chip = panel.getByRole('button', { name: /Site article/ })
+  chip.focus()
+  fireEvent.click(chip)
   const dialog = screen.getByRole('dialog', { name: 'Site article' })
   const detail = within(dialog)
   await answer(0, success({ ...unavailable, excerpt: 'Obsolete result.' }))
@@ -466,7 +474,9 @@ test('discards a closed chip result and retries only the current exact pin after
   retry.focus()
   fireEvent.click(retry)
   expect(detail.getByRole('status').textContent).toBe('Loading source…')
-  expect(dialog.contains(document.activeElement)).toBe(true)
+  const close = detail.getByRole('button', { name: 'Close source' })
+  expect(document.activeElement).toBe(close)
+  expect(close.tabIndex).toBe(0)
   expect(readAt(2).request).toEqual(readAt(1).request)
   expect(readAt(2).signal).not.toBe(readAt(1).signal)
   await answer(2, { ok: false, error: { code: 'gateway/internal' } })
@@ -481,6 +491,146 @@ test('discards a closed chip result and retries only the current exact pin after
   fireEvent.click(detail.getByRole('button', { name: 'Retry loading' }))
   await answer(4, success({ ...unavailable, ref: other.ref, excerpt: 'Selected result only.' }))
   expect(detail.getByText('Selected result only.')).toBeTruthy()
+  fireEvent.keyDown(close, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(chip)
+  expect(mounted.stepRequests).toHaveLength(1)
+  expect(mounted.rawRequests).toHaveLength(1)
+})
+
+// Failure changes api.ts, step-source.tsx or panel.tsx: the source refusal offers an explicit exit.
+test.each([
+  ['dsh-learn/course-not-found', 'The course was not found or has already been removed'],
+  ['dsh-learn/course-deleting', 'The course is being removed'],
+])('offers Return to library for %s without leaving until selected', async (code, message) => {
+  const { source, answer } = pendingSources()
+  const { mounted, panel } = await openLesson(source)
+  const chip = panel.getByRole('button', { name: /Field notes/ })
+  chip.focus()
+  fireEvent.click(chip)
+  const detail = within(screen.getByRole('dialog', { name: 'Field notes' }))
+  await answer(0, { ok: false, error: { code, details: { courseId: course.courseId } } })
+  expect(detail.getByRole('alert').textContent).toBe(message)
+  expect(panel.getByText('A readable introduction.')).toBeTruthy()
+  expect(detail.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  const leave = detail.getByRole('button', { name: 'Return to library' })
+  leave.focus()
+  fireEvent.click(leave)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(panel.queryByText('A readable introduction.')).toBeNull()
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'My Learning' }))
+  expect(mounted.stepRequests).toHaveLength(1)
+  expect(mounted.rawRequests).toHaveLength(1)
+})
+
+// Failure changes api.ts or step-source.tsx: the known diagnosis refusal shows the LIB-56 copy.
+test('explains diagnosis without reloading the source or changing the shown step', async () => {
+  const { source, answer } = pendingSources()
+  const { mounted, panel } = await openLesson(source)
+  const chip = panel.getByRole('button', { name: /Field notes/ })
+  chip.focus()
+  fireEvent.click(chip)
+  const detail = within(screen.getByRole('dialog', { name: 'Field notes' }))
+  await answer(0, {
+    ok: false,
+    error: { code: 'dsh-learn/diagnostic-required', details: { courseId: course.courseId } },
+  })
+  const alert = detail.getByRole('alert')
+  expect(alert.textContent).toContain('Waiting for diagnosis')
+  expect(alert.textContent).toContain('Continue the diagnosis for the course Concurrency in Python')
+  const close = detail.getByRole('button', { name: 'Close source' })
+  expect(detail.getAllByRole('button')).toEqual([close])
+  fireEvent.keyDown(close, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(chip)
+  expect(panel.getByText('A readable introduction.')).toBeTruthy()
+  expect(mounted.stepRequests).toHaveLength(1)
+  expect(mounted.rawRequests).toHaveLength(1)
+})
+
+// Failure changes api.ts, step-source.tsx or window.ts: reread the shown address, not the refused entity.
+test.each([
+  ['step', { stepVersion: 5, presentationRevision: 0 }],
+  ['material', { stepVersion: 4, presentationRevision: 3 }],
+] as const)(
+  'rereads only the shown step when the source reports a missing %s',
+  async (entity, edition) => {
+    const { source, answer } = pendingSources()
+    let published = view
+    const { mounted, panel } = await openLesson(source, () => published)
+    const chip = panel.getByRole('button', { name: /Field notes/ })
+    chip.focus()
+    fireEvent.click(chip)
+    const detail = within(screen.getByRole('dialog', { name: 'Field notes' }))
+    published = {
+      ...view,
+      ...edition,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'updated',
+          markdown: 'Updated material.',
+          modelSupplement: false,
+          sources: [],
+        },
+      ],
+    }
+    await answer(0, {
+      ok: false,
+      error: { code: 'dsh-learn/entity-not-found', details: { entity, id: 'refused-address' } },
+    })
+    expect(detail.getByRole('alert').textContent).toBe(
+      'This source is no longer available for the step',
+    )
+    expect(mounted.stepRequests).toHaveLength(1)
+    expect(detail.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+    const reread = detail.getByRole('button', { name: 'Reread this step' })
+    reread.focus()
+    const calls = mounted.calls.length
+    fireEvent.click(reread)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await panel.findByRole('button', { name: 'Show updated step' })).toBeTruthy()
+    expect(panel.getByText('A readable introduction.')).toBeTruthy()
+    expect(panel.queryByText('Updated material.')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+    expect(mounted.stepRequests).toEqual([
+      { courseId: '4c4a31e5-5f29-4209-bee3-bb8b2c4cd179', stepId: 'first' },
+      { courseId: '4c4a31e5-5f29-4209-bee3-bb8b2c4cd179', stepId: 'first' },
+    ])
+    expect(mounted.calls.slice(calls)).toEqual(['step'])
+    expect(mounted.rawRequests).toHaveLength(1)
+  },
+)
+
+// Failure changes window.ts: a stale recovery click cannot reopen a removed course.
+test('ignores a reread intent overtaken by a course removal', async () => {
+  const { source, answer } = pendingSources()
+  let onRemovalRead: (() => void) | undefined
+  const { mounted, panel } = await openLesson(source, undefined, () => {
+    onRemovalRead?.()
+  })
+  fireEvent.click(panel.getByRole('button', { name: /Field notes/ }))
+  const detail = within(screen.getByRole('dialog', { name: 'Field notes' }))
+  await answer(0, { ok: false, error: { code: 'dsh-learn/entity-not-found' } })
+  const reread = detail.getByRole('button', { name: 'Reread this step' })
+  const invoked = Promise.withResolvers<boolean>()
+  onRemovalRead = () => {
+    onRemovalRead = undefined
+    // The window has accepted the removal, but the rendered intent has not detached yet.
+    const connected = reread.isConnected
+    reread.click()
+    invoked.resolve(connected)
+  }
+  await act(async () => {
+    mounted.open({
+      topic: 'course-removed',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: course.courseId,
+    })
+    expect(await invoked.promise).toBe(true)
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(panel.queryByText('A readable introduction.')).toBeNull()
   expect(mounted.stepRequests).toHaveLength(1)
   expect(mounted.rawRequests).toHaveLength(1)
 })
@@ -539,13 +689,14 @@ test('keeps unavailable chips and non-actionable saved file names without invent
     ...file('212943c9-c535-4d58-bf73-67c4cf65017f', 'Other course file', 'text/plain'),
     url: '/dsh-learn/files/c471c41c-a42a-4586-be0d-e7789c70c57f/212943c9-c535-4d58-bf73-67c4cf65017f',
   }
+  const unissued = file('legacy-id', 'Legacy notes', 'text/plain')
   const source = vi.fn<SourceRead>((request) =>
     Promise.resolve(
       success({
         ...unavailable,
         ref: request.ref,
         availability: 'copy',
-        files: [noDownload, foreign],
+        files: [noDownload, foreign, unissued],
       }),
     ),
   )
@@ -569,6 +720,7 @@ test('keeps unavailable chips and non-actionable saved file names without invent
   const detail = within(screen.getByRole('dialog', { name: 'Field notes' }))
   expect(await detail.findByText('Protected notes')).toBeTruthy()
   expect(detail.getByText('Other course file')).toBeTruthy()
+  expect(detail.getByText('Legacy notes')).toBeTruthy()
   expect(detail.queryByText('No known place')).toBeNull()
   expect(detail.queryByRole('link')).toBeNull()
 })

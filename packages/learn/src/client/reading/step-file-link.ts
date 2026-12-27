@@ -1,6 +1,8 @@
 import type { FileLink } from 'dsh-learn/types'
 
-const courseFilePath = /^\/dsh-learn\/files\/([\da-f-]{36})\/([\da-f-]{36})$/
+import { courseFilePath } from '../../shared/course-file-address.ts'
+
+const issuedIdShape = /^[\da-f-]{36}$/
 
 /**
  * @param file - The file link from the structured read model, not course-authored text.
@@ -8,6 +10,6 @@ const courseFilePath = /^\/dsh-learn\/files\/([\da-f-]{36})\/([\da-f-]{36})$/
  * @returns The issued same-course path unchanged, or no navigation target.
  */
 export function stepFileUrl(file: FileLink, courseId: string) {
-  const path = courseFilePath.exec(file.url)
-  return path?.[1] === courseId && path[2] === file.fileId ? file.url : undefined
+  if (!issuedIdShape.test(courseId) || !issuedIdShape.test(file.fileId)) return undefined
+  return file.url === courseFilePath(courseId, file.fileId) ? file.url : undefined
 }

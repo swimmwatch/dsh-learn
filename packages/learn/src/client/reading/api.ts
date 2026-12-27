@@ -1,10 +1,11 @@
-import type { GetProgramRequest, GetSourceRequest, ProgramView, SourceRef } from 'dsh-learn/types'
+import type { GetProgramRequest, GetSourceRequest, ProgramView, SourceView } from 'dsh-learn/types'
 
 import {
   COURSE_READ_ERROR,
   readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
+import { sameSource } from '../../shared/source-reference.ts'
 import {
   GATEWAY_INTERNAL,
   type PossibleCarrierFailure,
@@ -50,40 +51,44 @@ export async function loadProgram(
   }
 }
 
-/**
- * @param ref - Exact material, processing result and locator pin from the wire.
- * @returns A stable identity independent of property order in a decoded object.
- */
-function sourcePin(ref: SourceRef) {
-  const { materialId, materialVersion, resultNumber, locator, fragmentKind } = ref
-  return JSON.stringify([
-    materialId,
-    materialVersion,
-    resultNumber,
-    locator.kind,
-    locator.label,
-    locator.start,
-    locator.end,
-    fragmentKind,
-  ])
+export type SourceLoadResult =
+  | { kind: 'ready'; source: SourceView }
+  | { kind: 'retryable' | 'missing' | 'deleting' | 'diagnostic-required' | 'entity-not-found' }
+
+const sourceRetry = { kind: 'retryable' } as const
+
+function sourceRefusal(code: string): SourceLoadResult {
+  switch (code) {
+    case COURSE_READ_ERROR.missing:
+      return { kind: 'missing' }
+    case COURSE_READ_ERROR.deleting:
+      return { kind: 'deleting' }
+    case 'dsh-learn/diagnostic-required':
+      return { kind: 'diagnostic-required' }
+    case 'dsh-learn/entity-not-found':
+      return { kind: 'entity-not-found' }
+    default:
+      return sourceRetry
+  }
 }
 
 /**
  * @param remote - Scoped generated source call.
  * @param request - Shown step address and selected complete pin.
  * @param signal - Selection lifetime.
- * @returns Only an exact source response, never diagnostics or a substitute pin.
+ * @returns An exact source response or a typed recovery outcome, never Remote diagnostics.
  */
 export async function loadSource(
   remote: SourceRemote['getSource'],
   request: GetSourceRequest,
   signal: AbortSignal,
-) {
+): Promise<SourceLoadResult> {
   try {
     const reply = await remote(request, signal)
-    if (!reply.ok) return null
-    return sourcePin(reply.value.ref) === sourcePin(request.ref) ? reply.value : null
+    if (!reply.ok) return sourceRefusal(reply.error.code)
+    const source = reply.value
+    return sameSource(source.ref, request.ref) ? { kind: 'ready', source } : sourceRetry
   } catch {
-    return null
+    return sourceRetry
   }
 }

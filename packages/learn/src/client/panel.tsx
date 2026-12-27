@@ -208,6 +208,12 @@ export function createPanel(
                 t={t}
                 step={step}
                 getSource={visible ? getSource : undefined}
+                sourceRecovery={{
+                  returnToLibrary: returnToLearning,
+                  rereadStep: () => {
+                    library.rereadStep(step)
+                  },
+                }}
                 removedFromProgram={
                   target.removed === true && target.stepId === step?.address.stepId
                 }

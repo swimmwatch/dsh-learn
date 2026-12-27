@@ -19,13 +19,14 @@ import { courseDiagnosticInstruction } from '../library/index.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
 import type { StepReadState } from './step-read.ts'
-import { StepSourceDetail, StepSources } from './step-source.tsx'
+import { type SourceRecovery, StepSourceDetail, StepSources } from './step-source.tsx'
 import { useStepSource } from './use-step-source.ts'
 
 type Props = {
   t: Translate
   step: StepReadState | null
   getSource: SourceRemote['getSource'] | undefined
+  sourceRecovery: SourceRecovery
   removedFromProgram: boolean
   courseTitle: string
   loading: ReactNode
@@ -100,10 +101,14 @@ type Ready = Extract<StepReadState, { kind: 'ready' }>
 
 function StepBody({
   t,
-  blocks,
+  view,
   address,
   getSource,
-}: Pick<Props, 't' | 'getSource'> & { blocks: StepView['blocks']; address: Ready['address'] }) {
+  sourceRecovery,
+}: Pick<Props, 't' | 'getSource' | 'sourceRecovery'> & {
+  view: StepView
+  address: Ready['address']
+}) {
   const source = useStepSource(getSource, address)
   const copyLabel = t('lessonCopyCode')
   const copiedLabel = t('lessonCopiedCode')
@@ -114,7 +119,7 @@ function StepBody({
   )
   return (
     <div className="dsh-learn-step-blocks">
-      {blocks.map((block) => (
+      {view.blocks.map((block) => (
         <div key={block.blockId}>
           {block.kind === 'text' ? (
             <SafeMarkdown text={block.markdown} labels={labels} />
@@ -127,7 +132,13 @@ function StepBody({
           <StepSources t={t} chips={block.sources} open={source.open} />
         </div>
       ))}
-      <StepSourceDetail t={t} detail={source.detail} courseId={address.courseId} />
+      <StepSourceDetail
+        t={t}
+        detail={source.detail}
+        courseId={address.courseId}
+        courseTitle={view.courseTitle}
+        recovery={sourceRecovery}
+      />
     </div>
   )
 }
@@ -136,13 +147,20 @@ function ReadyStep({
   t,
   step,
   getSource,
+  sourceRecovery,
   removedFromProgram,
   onNext,
   onReplace,
   onFocusHeading,
 }: Pick<
   Props,
-  't' | 'getSource' | 'removedFromProgram' | 'onNext' | 'onReplace' | 'onFocusHeading'
+  | 't'
+  | 'getSource'
+  | 'sourceRecovery'
+  | 'removedFromProgram'
+  | 'onNext'
+  | 'onReplace'
+  | 'onFocusHeading'
 > & {
   step: Ready
 }) {
@@ -186,7 +204,14 @@ function ReadyStep({
           </Button>
         </div>
       )}
-      <StepBody key={edition} t={t} blocks={view.blocks} address={address} getSource={getSource} />
+      <StepBody
+        key={edition}
+        t={t}
+        view={view}
+        address={address}
+        getSource={getSource}
+        sourceRecovery={sourceRecovery}
+      />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
       {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
     </div>
@@ -202,6 +227,7 @@ export function StepMaterial(props: Props) {
     t,
     step,
     getSource,
+    sourceRecovery,
     courseTitle,
     loading,
     onRetry,
@@ -218,6 +244,7 @@ export function StepMaterial(props: Props) {
         t={t}
         step={step}
         getSource={getSource}
+        sourceRecovery={sourceRecovery}
         removedFromProgram={removedFromProgram}
         onNext={onNext}
         onReplace={onReplace}

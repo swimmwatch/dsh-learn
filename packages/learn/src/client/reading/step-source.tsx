@@ -1,12 +1,14 @@
 import { Button, Modal, ReferenceChip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SourceChip, SourceView } from 'dsh-learn/types'
-import { useId, useRef } from 'react'
+import { useId } from 'react'
 
 import type { Translate } from '../host-types.ts'
+import { courseDiagnosticInstruction } from '../library/index.ts'
 import { stepFileUrl } from './step-file-link.ts'
 import type { useStepSource } from './use-step-source.ts'
 
 type SourceState = ReturnType<typeof useStepSource>
+export type SourceRecovery = { returnToLibrary: () => void; rereadStep: () => void }
 
 function versionLabel(t: Translate, version: number, older: boolean) {
   const label = t('lessonSourceVersion').replace('{version}', String(version))
@@ -152,25 +154,103 @@ function SourceContent({
   )
 }
 
-/**
- * @param props - Only the current source selection and dialog intents.
- * @param props.t - Lesson translator.
- * @param props.detail - Current source selection and local retry/close intents.
- * @param props.courseId - Shown step's course identity for issued file links.
- * @returns A native dialog rather than a second step or navigation state.
- */
-export function StepSourceDetail({
-  t,
-  detail,
-  courseId,
-}: {
+type DetailProps = {
   t: Translate
   detail: SourceState['detail']
   courseId: string
-}) {
-  const version = useRef<HTMLParagraphElement>(null)
+  courseTitle: string
+  recovery: SourceRecovery
+}
+
+function SourceResult({
+  t,
+  detail,
+  courseId,
+  courseTitle,
+  recovery,
+}: DetailProps & { detail: NonNullable<SourceState['detail']> }) {
+  const { result, close, retry } = detail
+  function recover(action: () => void) {
+    close()
+    action()
+  }
+  switch (result?.kind) {
+    case undefined:
+      return <p role="status">{t('lessonSourceLoading')}</p>
+    case 'ready':
+      return <SourceContent t={t} detail={result.source} courseId={courseId} />
+    case 'retryable':
+      return (
+        <>
+          <p role="alert">{t('lessonSourceLoadFailed')}</p>
+          <Button
+            variant="outline"
+            onClick={(event) => {
+              // Retry removes its own button; keep focus on the dialog's persistent tab stop.
+              const dialog = event.currentTarget.closest('[role="dialog"]')
+              const closeLabel = t('lessonSourceClose')
+              dialog?.querySelectorAll('button').forEach((button) => {
+                if (button.getAttribute('aria-label') === closeLabel) {
+                  button.focus({ preventScroll: true })
+                }
+              })
+              retry()
+            }}
+          >
+            {t('libraryRetry')}
+          </Button>
+        </>
+      )
+    case 'missing':
+    case 'deleting':
+      return (
+        <>
+          <p role="alert">
+            {t(result.kind === 'deleting' ? 'libraryCourseDeleting' : 'libraryCourseNotFound')}
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              recover(recovery.returnToLibrary)
+            }}
+          >
+            {t('lessonSourceReturnToLibrary')}
+          </Button>
+        </>
+      )
+    case 'diagnostic-required':
+      return (
+        <div role="alert">
+          <p>{t('libraryCourseDiagnosticWait')}</p>
+          <p>{courseDiagnosticInstruction(t, courseTitle)}</p>
+        </div>
+      )
+    case 'entity-not-found':
+      return (
+        <>
+          <p role="alert">{t('lessonSourceNotInStep')}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              recover(recovery.rereadStep)
+            }}
+          >
+            {t('lessonSourceReread')}
+          </Button>
+        </>
+      )
+  }
+}
+
+/**
+ * @param props - The current source selection, shown course and owning panel's recovery intents.
+ * @returns A native dialog rather than a second step or navigation state.
+ */
+export function StepSourceDetail(props: DetailProps) {
+  const { t, detail } = props
   if (detail === null) return null
-  const { chip, result, close, retry } = detail
+  const { chip, result, close } = detail
+  const olderVersion = result?.kind === 'ready' ? result.source.olderVersion : chip.olderVersion
   return (
     <Modal
       open
@@ -180,25 +260,8 @@ export function StepSourceDetail({
       className="dsh-learn-source-dialog"
       contentClassName="dsh-learn-source-content"
     >
-      <p ref={version} tabIndex={-1}>
-        {versionLabel(t, chip.ref.materialVersion, result?.olderVersion ?? chip.olderVersion)}
-      </p>
-      {result === undefined && <p role="status">{t('lessonSourceLoading')}</p>}
-      {result === null && (
-        <>
-          <p role="alert">{t('lessonSourceLoadFailed')}</p>
-          <Button
-            variant="outline"
-            onClick={() => {
-              version.current?.focus({ preventScroll: true })
-              retry()
-            }}
-          >
-            {t('libraryRetry')}
-          </Button>
-        </>
-      )}
-      {result && <SourceContent t={t} detail={result} courseId={courseId} />}
+      <p>{versionLabel(t, chip.ref.materialVersion, olderVersion)}</p>
+      <SourceResult {...props} detail={detail} />
     </Modal>
   )
 }

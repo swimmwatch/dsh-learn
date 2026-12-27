@@ -1,11 +1,11 @@
-import type { GetSourceRequest, SourceChip, SourceView } from 'dsh-learn/types'
+import type { GetSourceRequest, SourceChip } from 'dsh-learn/types'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import type { SourceRemote } from '../host-types.ts'
-import { loadSource } from './api.ts'
+import { loadSource, type SourceLoadResult } from './api.ts'
 
 type GetSource = SourceRemote['getSource']
-type Selection = { chip: SourceChip; owner: GetSource; result?: SourceView | null }
+type Selection = { chip: SourceChip; owner: GetSource; result?: SourceLoadResult }
 
 /**
  * @param remote - Read capability of the visible panel copy.

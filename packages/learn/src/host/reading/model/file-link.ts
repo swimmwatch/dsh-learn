@@ -1,8 +1,10 @@
+import { courseFilePath } from '../../../shared/course-file-address.ts'
 import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { isCourseId } from '../../library/index.ts'
 import type { EntityKind, StorageUnavailableReason } from '../../types.ts'
 
-export const COURSE_FILE_PREFIX = '/dsh-learn/files'
+export { COURSE_FILE_PREFIX } from '../../../shared/course-file-address.ts'
+
 export const DOWNLOAD_PARAMETER = 'download'
 export const DOWNLOAD_VALUE = '1'
 
@@ -111,6 +113,6 @@ export function projectCourseFileLink(
   if (!isBrowserCourseFile(file) || !isCourseId(courseId) || !isCourseId(fileId)) return null
   if (action === 'download' && !downloadable) return null
   const query = action === 'download' ? `?${DOWNLOAD_PARAMETER}=${DOWNLOAD_VALUE}` : ''
-  const url = `${COURSE_FILE_PREFIX}/${courseId}/${fileId}${query}`
+  const url = `${courseFilePath(courseId, fileId)}${query}`
   return { fileId, url, fileName: safeCourseFileName(fileName), mediaType, byteSize, downloadable }
 }

@@ -582,6 +582,13 @@ export class LibraryWindow {
     })
   }
 
+  /** @param shown - Material whose source asked for a fresh read, not a replacement. */
+  rereadStep(shown: StepReadState | null): void {
+    if (shown?.kind !== 'ready' || this.#snapshot.step !== shown) return
+    this.#stepDirty = false
+    this.#loadStep(shown)
+  }
+
   returnToProgram(): void {
     const { program, outline } = this.#snapshot
     if (!program?.target) return
