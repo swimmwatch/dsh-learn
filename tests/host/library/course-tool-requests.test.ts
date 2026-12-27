@@ -183,6 +183,14 @@ const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
     { request: { view: 'course', courseId, moduleId: 'module-1' } },
     [['request.moduleId', 'format']],
   ],
+  [
+    'read',
+    { request: { view: 'course', courseId: 'COURSE-1' } },
+    [
+      ['request.courseId', 'format'],
+      ['request.courseId', 'format'],
+    ],
+  ],
   ['read', { request: { view: 'more' } }, [['request.cursor', 'required']]],
   ['write', { request: { kind: false } }, [['request.kind', 'format']]],
   [

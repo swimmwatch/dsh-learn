@@ -27,7 +27,10 @@ const nonblank = z.string().superRefine((value, ctx) => {
   if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
 })
 const id = z.string().superRefine((value, ctx) => {
-  if (!recordId.safeParse(value).success) ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
+  const parsed = recordId.safeParse(value)
+  if (parsed.success) return
+  // Keep a format issue for each failed check, even when both refer to the same field.
+  parsed.error.issues.forEach(() => ctx.addIssue({ code: 'invalid_format', format: 'uuid' }))
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
