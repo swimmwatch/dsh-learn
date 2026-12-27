@@ -1,7 +1,7 @@
 const WEB_ADDRESS = /^https?:\/\//i
 
 export type MaterialVersionBasis = {
-  planVersion: number | null
+  plannedMaterialVersion: number | null
   acceptedVersions: readonly { materialVersion: number; changeNumber: number }[]
   firstReadVersion: number | null
 }
@@ -12,7 +12,7 @@ export type MaterialVersionBasis = {
  * @returns The selected number before checking whether that version survives.
  */
 export function selectedMaterialVersion(material: MaterialVersionBasis, changeNumber: number) {
-  if (material.planVersion !== null) return material.planVersion
+  if (material.plannedMaterialVersion !== null) return material.plannedMaterialVersion
   let selected = material.firstReadVersion
   for (const accepted of material.acceptedVersions) {
     if (accepted.changeNumber <= changeNumber) selected = accepted.materialVersion

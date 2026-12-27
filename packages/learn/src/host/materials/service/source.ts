@@ -14,8 +14,9 @@ import {
 } from '../model/source-fragment.ts'
 
 type CourseBasis = { courseId: string; changeNumber: number }
-type PublishedSources =
-  | ({ kind: 'published'; refs: readonly SourceReference[] } & CourseBasis)
+type PublishedSource =
+  | ({ kind: 'published'; ref: SourceReference } & CourseBasis)
+  | { kind: 'unmatched' }
   | { kind: 'course-not-found' | 'diagnostic-required'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
@@ -43,12 +44,13 @@ type VersionFacts = {
 }
 
 type SourceFacts = {
-  // One course authority must gate and prove every candidate, including removed history.
-  readPublishedSources(
+  // Reading gates one course snapshot and searches only published candidates, including removed history.
+  findPublishedSource(
     courseId: string,
     stepId: string,
+    matches: (candidate: SourceReference) => boolean,
     signal?: AbortSignal,
-  ): Awaitable<PublishedSources>
+  ): Awaitable<PublishedSource>
   readMaterial(
     basis: CourseBasis,
     materialId: string,
@@ -80,9 +82,13 @@ const unreadable = (
   id: string,
   reason: RecordReadReason | 'missing',
 ) => ({ kind: 'content-unavailable', entity, id, reason }) as const
+const unavailableVersion = (ref: SourceReference, reason: RecordReadReason | 'missing') => {
+  const id = `${ref.materialId}/${String(ref.materialVersion)}`
+  return unreadable('material-version', id, reason)
+}
 
 /**
- * @param facts Course authority, published candidates and classified source evidence.
+ * @param facts Course authority, exact published proof lookup and classified source evidence.
  * @returns The source proof workflow and projection for a previously proved reference.
  */
 export function createSourceService(facts: SourceFacts) {
@@ -114,6 +120,7 @@ export function createSourceService(facts: SourceFacts) {
       signal,
     )
     signal?.throwIfAborted()
+    if (result.kind === 'unreadable') return unavailableVersion(ref, result.reason)
     return result.kind === 'readable' ? exactExcerpt(ref, result.value) : null
   }
 
@@ -127,6 +134,34 @@ export function createSourceService(facts: SourceFacts) {
     return sourceAvailability(version.origin.address, version.noCopyReason, copies)
   }
 
+  async function projectProvenSource(
+    basis: CourseBasis,
+    ref: SourceReference,
+    material: MaterialFacts,
+    pinned: VersionFacts,
+    signal?: AbortSignal,
+  ) {
+    const { origin, erased, erasedResultNumber } = pinned
+    const olderVersion = await isOlder(basis, material, ref, signal)
+    const excerpt = erased ? null : await readExcerpt(basis, ref, erasedResultNumber, signal)
+    if (excerpt !== null && typeof excerpt !== 'string') return excerpt
+    const access = erased
+      ? sourceAvailability(null, 'Версия источника стёрта.', [])
+      : await readCopies(basis, pinned, signal)
+    signal?.throwIfAborted()
+    return {
+      kind: 'source' as const,
+      source: {
+        title: material.title,
+        ref,
+        olderVersion,
+        excerpt,
+        readAt: origin.readAt,
+        ...access,
+      },
+    }
+  }
+
   async function readProvenSource(basis: CourseBasis, ref: SourceReference, signal?: AbortSignal) {
     signal?.throwIfAborted()
     const material = await facts.readMaterial(basis, ref.materialId, signal)
@@ -138,26 +173,9 @@ export function createSourceService(facts: SourceFacts) {
     signal?.throwIfAborted()
     if (pinned.kind !== 'readable') {
       const reason = pinned.kind === 'missing' ? 'missing' : pinned.reason
-      const id = `${ref.materialId}/${String(ref.materialVersion)}`
-      return unreadable('material-version', id, reason)
+      return unavailableVersion(ref, reason)
     }
-    const { origin, erased, erasedResultNumber } = pinned.value
-    const olderVersion = await isOlder(basis, material.value, ref, signal)
-    const excerpt = erased ? null : await readExcerpt(basis, ref, erasedResultNumber, signal)
-    const access = erased
-      ? sourceAvailability(null, 'Версия источника стёрта.', [])
-      : await readCopies(basis, pinned.value, signal)
-    return {
-      kind: 'source' as const,
-      source: {
-        title: material.value.title,
-        ref,
-        olderVersion,
-        excerpt,
-        readAt: origin.readAt,
-        ...access,
-      },
-    }
+    return projectProvenSource(basis, ref, material.value, pinned.value, signal)
   }
 
   return {
@@ -168,15 +186,15 @@ export function createSourceService(facts: SourceFacts) {
       signal?: AbortSignal,
     ) {
       signal?.throwIfAborted()
-      const published = await facts.readPublishedSources(courseId, stepId, signal)
+      const matches = (entry: SourceReference) => sameSource(entry, ref)
+      const published = await facts.findPublishedSource(courseId, stepId, matches, signal)
       signal?.throwIfAborted()
+      if (published.kind === 'unmatched') return missingMaterial(ref.materialId)
       if (published.kind !== 'published') return published
       if (published.courseId !== courseId) return missingMaterial(ref.materialId)
-      const candidate = published.refs.find((entry) => sameSource(entry, ref))
-      if (!candidate) return missingMaterial(ref.materialId)
       return readProvenSource(
         { courseId: published.courseId, changeNumber: published.changeNumber },
-        candidate,
+        published.ref,
         signal,
       )
     },

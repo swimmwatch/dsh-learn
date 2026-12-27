@@ -12,11 +12,17 @@ const ref = {
   fragmentKind: 'verbatim',
 } as const
 const request = { courseId, stepId, ref }
-const published = { kind: 'published', courseId, changeNumber: 20, refs: [ref] } as const
+type SourceRequest = Parameters<ReturnType<typeof createSourceService>['getSource']>[0]
+type Proof = Parameters<typeof createSourceService>[0]['findPublishedSource']
+const published = { kind: 'published', courseId, changeNumber: 20, ref } as const
+const proof =
+  (candidate: SourceRequest['ref']): Proof =>
+  (_course, _step, matches) =>
+    matches(candidate) ? { ...published, ref: candidate } : { kind: 'unmatched' }
 const readAt = '2026-04-04T10:00:00.000Z'
 const material = {
   title: 'Field notes',
-  planVersion: null,
+  plannedMaterialVersion: null,
   acceptedVersions: [],
   firstReadVersion: 2,
 }
@@ -30,9 +36,9 @@ const version = {
 
 test('opens the exact reference of a removed step without substituting a newer read', async () => {
   const service = createSourceService({
-    readPublishedSources: (course, step) =>
+    findPublishedSource: (course, step, matches) =>
       course === courseId && step === stepId
-        ? published
+        ? proof(ref)(course, step, matches)
         : { kind: 'entity-not-found', entity: 'step', id: step },
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: (_basis, _id, number) =>
@@ -63,22 +69,37 @@ const laterAcceptance = [
 ]
 
 test.each([
-  { planVersion: 2, acceptedVersions: laterAcceptance, firstReadVersion: 1, expected: false },
-  { planVersion: null, acceptedVersions: laterAcceptance, firstReadVersion: 1, expected: true },
   {
-    planVersion: null,
+    plannedMaterialVersion: 2,
+    acceptedVersions: laterAcceptance,
+    firstReadVersion: 1,
+    expected: false,
+  },
+  {
+    plannedMaterialVersion: null,
+    acceptedVersions: laterAcceptance,
+    firstReadVersion: 1,
+    expected: true,
+  },
+  {
+    plannedMaterialVersion: null,
     acceptedVersions: [{ materialVersion: 9, changeNumber: 21 }],
     firstReadVersion: 1,
     expected: false,
   },
-  { planVersion: null, acceptedVersions: [], firstReadVersion: 3, expected: true },
-  { planVersion: null, acceptedVersions: [], firstReadVersion: null, expected: false },
-  { planVersion: 8, acceptedVersions: laterAcceptance, firstReadVersion: 1, expected: false },
+  { plannedMaterialVersion: null, acceptedVersions: [], firstReadVersion: 3, expected: true },
+  { plannedMaterialVersion: null, acceptedVersions: [], firstReadVersion: null, expected: false },
+  {
+    plannedMaterialVersion: 8,
+    acceptedVersions: laterAcceptance,
+    firstReadVersion: 1,
+    expected: false,
+  },
 ])(
-  'checks olderVersion using plan $planVersion, accepted and first read $firstReadVersion → $expected',
+  'checks olderVersion using plan $plannedMaterialVersion, accepted and first read $firstReadVersion → $expected',
   async ({ expected, ...basis }) => {
     const service = createSourceService({
-      readPublishedSources: () => published,
+      findPublishedSource: () => published,
       readMaterial: () => ({ kind: 'readable', value: { ...material, ...basis } }),
       readVersion: (_basis, _id, number) => {
         if (number === 9) throw new Error('Unconfirmed acceptance must not be used')
@@ -98,7 +119,7 @@ test.each([
 test('uses only the exact locator and fragment kind from the pinned result', async () => {
   const derived = { ...ref, fragmentKind: 'derived' } as const
   const service = createSourceService({
-    readPublishedSources: () => ({ ...published, refs: [derived] }),
+    findPublishedSource: proof(derived),
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({ kind: 'readable', value: version }),
     readFragments: (_basis, pin) => ({
@@ -131,7 +152,7 @@ test('lists verified copy files in stored order and names a lost file without le
     path: '/private/notes.pdf',
   }
   const service = createSourceService({
-    readPublishedSources: () => published,
+    findPublishedSource: () => published,
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({
       kind: 'readable',
@@ -185,7 +206,7 @@ test('lists verified copy files in stored order and names a lost file without le
 
 test('does not open retained content of an erased version', async () => {
   const service = createSourceService({
-    readPublishedSources: () => published,
+    findPublishedSource: () => published,
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({
       kind: 'readable',
@@ -216,7 +237,7 @@ test('does not open retained content of an erased version', async () => {
 
 test('omits an erased pinned result when the same version becomes readable again', async () => {
   const service = createSourceService({
-    readPublishedSources: () => published,
+    findPublishedSource: () => published,
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({ kind: 'readable', value: { ...version, erasedResultNumber: 3 } }),
     readFragments: unexpectedRead,
@@ -230,7 +251,7 @@ test('omits an erased pinned result when the same version becomes readable again
 
 test('rejects candidates reported for a different course', async () => {
   const service = createSourceService({
-    readPublishedSources: () => ({
+    findPublishedSource: () => ({
       ...published,
       courseId: '37c07e97-5c66-4da5-8af7-82875a529616',
     }),
@@ -255,7 +276,7 @@ test.each([
   'reports lost copies without guessing another URL: %s',
   async (address, availability, originalUrl) => {
     const service = createSourceService({
-      readPublishedSources: () => published,
+      findPublishedSource: () => published,
       readMaterial: () => ({ kind: 'readable', value: material }),
       readVersion: () => ({
         kind: 'readable',
@@ -292,7 +313,7 @@ test.each([
 test('keeps a full copy for a reference with no processing result', async () => {
   const unprocessed = { ...ref, resultNumber: null }
   const service = createSourceService({
-    readPublishedSources: () => ({ ...published, refs: [unprocessed] }),
+    findPublishedSource: proof(unprocessed),
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({
       kind: 'readable',
@@ -335,7 +356,7 @@ test.each([
   ],
 ] as const)('keeps the typed refusal for a %o material', async (result, expected) => {
   const service = createSourceService({
-    readPublishedSources: () => published,
+    findPublishedSource: () => published,
     readMaterial: () => result,
     readVersion: unexpectedRead,
     readFragments: unexpectedRead,
@@ -349,8 +370,8 @@ test.each([
   [{ kind: 'unreadable', reason: 'record-damaged' }, 'record-damaged'],
 ] as const)('does not fall back from a %o pinned version', async (result, reason) => {
   const service = createSourceService({
-    readPublishedSources: () => published,
-    readMaterial: () => ({ kind: 'readable', value: { ...material, planVersion: 4 } }),
+    findPublishedSource: () => published,
+    readMaterial: () => ({ kind: 'readable', value: { ...material, plannedMaterialVersion: 4 } }),
     readVersion: (_basis, _id, number) => (number === 2 ? result : unexpectedRead()),
     readFragments: unexpectedRead,
     readCopyFile: unexpectedRead,
@@ -366,8 +387,8 @@ test.each([
 test('does not use a reference from another step or a never-published revision', async () => {
   const otherStep = '73d1ed40-3258-4980-a11a-0b38b018f82e'
   const service = createSourceService({
-    readPublishedSources: (_course, step) =>
-      step === otherStep ? published : { ...published, refs: [] },
+    findPublishedSource: (_course, step) =>
+      step === otherStep ? published : { kind: 'unmatched' },
     readMaterial: unexpectedRead,
     readVersion: unexpectedRead,
     readFragments: unexpectedRead,
@@ -384,8 +405,6 @@ const unexpectedRead = (): never => {
   throw new Error('Rejected source must not read material evidence')
 }
 
-type SourceRequest = Parameters<ReturnType<typeof createSourceService>['getSource']>[0]
-
 const changedRefs: [string, SourceRequest['ref']][] = [
   ['material identifier', { ...ref, materialId: '4bf041ad-9c2d-4c8f-b130-a07036964d51' }],
   ['material version', { ...ref, materialVersion: 4 }],
@@ -399,7 +418,7 @@ const changedRefs: [string, SourceRequest['ref']][] = [
 
 test.each(changedRefs)('rejects a published reference with a different %s', async (_, changed) => {
   const service = createSourceService({
-    readPublishedSources: () => ({ kind: 'published', courseId, changeNumber: 20, refs: [ref] }),
+    findPublishedSource: proof(ref),
     readMaterial: unexpectedRead,
     readVersion: unexpectedRead,
     readFragments: unexpectedRead,
@@ -421,7 +440,7 @@ test.each([
   { kind: 'entity-not-found', entity: 'step', id: stepId },
 ] as const)('returns $kind before looking up material evidence', async (refusal) => {
   const service = createSourceService({
-    readPublishedSources: () => refusal,
+    findPublishedSource: () => refusal,
     readMaterial: unexpectedRead,
     readVersion: unexpectedRead,
     readFragments: unexpectedRead,
@@ -430,18 +449,60 @@ test.each([
   await expect(service.getSource(request)).resolves.toEqual(refusal)
 })
 
+test.each(['record-damaged', 'record-newer'] as const)(
+  'returns %s for the unreadable pinned result without an opening action',
+  async (reason) => {
+    const service = createSourceService({
+      findPublishedSource: () => published,
+      readMaterial: () => ({ kind: 'readable', value: material }),
+      readVersion: () => ({ kind: 'readable', value: { ...version, copyFileIds: ['notes'] } }),
+      readFragments: () => ({ kind: 'unreadable', reason }),
+      readCopyFile: unexpectedRead,
+    })
+    await expect(service.getSource(request)).resolves.toEqual({
+      kind: 'content-unavailable',
+      entity: 'material-version',
+      id: '4bf041ad-9c2d-4c8f-b130-a07036964d50/2',
+      reason,
+    })
+  },
+)
+
 test('does not publish an openable copy after cancellation during verification', async () => {
   const abort = new AbortController()
   const reason = new Error('Source closed')
   const service = createSourceService({
-    readPublishedSources: () => published,
+    findPublishedSource: () => published,
     readMaterial: () => ({ kind: 'readable', value: material }),
     readVersion: () => ({ kind: 'readable', value: { ...version, copyFileIds: ['notes'] } }),
-    readFragments: () => ({ kind: 'unreadable', reason: 'record-damaged' }),
+    readFragments: () => ({ kind: 'missing' }),
     readCopyFile: (_basis, _id, signal) => {
       if (signal === abort.signal) abort.abort(reason)
       return { kind: 'missing', fileName: 'notes.pdf' }
     },
   })
   await expect(service.getSource(request, abort.signal)).rejects.toBe(reason)
+})
+
+test('does not publish an original after cancellation on a read with no fragments or files', async () => {
+  const abort = new AbortController()
+  const reason = new Error('Source closed')
+  const unprocessed = { ...ref, resultNumber: null }
+  const service = createSourceService({
+    findPublishedSource: proof(unprocessed),
+    readMaterial: () => ({ kind: 'readable', value: material }),
+    readVersion: () => {
+      queueMicrotask(() => {
+        queueMicrotask(() => {
+          abort.abort(reason)
+        })
+      })
+      return { kind: 'readable', value: version }
+    },
+    readFragments: unexpectedRead,
+    readCopyFile: unexpectedRead,
+  })
+  await expect(service.getSource({ ...request, ref: unprocessed }, abort.signal)).rejects.toBe(
+    reason,
+  )
 })
