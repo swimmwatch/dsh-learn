@@ -64,3 +64,5 @@ export function parsePlanVersionRecord(key: string, value: unknown) {
   const { courseId, planVersion } = parsed.data
   return key === planVersionKey(courseId, planVersion) ? parsed.data : undefined
 }
+
+parsePlanVersionRecord.recordSchema = planVersionRecord

@@ -169,6 +169,8 @@ export function parseMaterialRecord(key: string, value: unknown) {
   return data && key === materialKey(data.courseId, data.materialId) ? data : undefined
 }
 
+parseMaterialRecord.recordSchema = material
+
 /**
  * @param key The exact key in the material versions table.
  * @param value The untrusted envelope payload.
@@ -180,6 +182,8 @@ export function parseMaterialVersionRecord(key: string, value: unknown) {
     ? data
     : undefined
 }
+
+parseMaterialVersionRecord.recordSchema = version
 
 /**
  * @param key The exact key in the processing results table.
@@ -194,3 +198,5 @@ export function parseProcessingResultRecord(key: string, value: unknown) {
     ? data
     : undefined
 }
+
+parseProcessingResultRecord.recordSchema = result
