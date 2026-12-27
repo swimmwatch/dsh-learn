@@ -386,7 +386,10 @@ test('reads profile authority and preserves unreadable rows without loading step
       await store.table('courses').put(excessThreshold, excessRow)
       await store
         .table('plan_versions')
-        .put(`${excessThreshold}/1`, row(excessThreshold, { ...planData, courseId: excessThreshold }))
+        .put(
+          `${excessThreshold}/1`,
+          row(excessThreshold, { ...planData, courseId: excessThreshold }),
+        )
       await expect(library.getCourse({ courseId: excessThreshold })).resolves.toStrictEqual({
         kind: 'unreadable',
         problem: 'damaged',
