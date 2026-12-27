@@ -12,10 +12,6 @@ def overlap(p):
         for b in B[i+1:]:
             if min(a[2],b[2])-max(a[0],b[0])>.05: m=max(m,min(a[3],b[3])-max(a[1],b[1]))
     return m*100
-def lines(im,box,ang):
-    """Text lines with ink inside a region, on the straightened picture."""
-    w,h=im.size; a=np.asarray(im.crop((int(box[0]*w),int(box[1]*h),int(box[2]*w),int(box[3]*h))).rotate(ang,fillcolor=int(np.median(np.asarray(im)))),float)
-    return a
 def density(p):
     """Letters per area of a region against the page median: largest ratio."""
     r=[len(ltr(t))/((b[2]-b[0])*(b[3]-b[1])) for b,t in boxes(p) if len(ltr(t))>60]

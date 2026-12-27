@@ -3,11 +3,13 @@ import numpy as np,pypdfium2 as p,glob
 from PIL import Image,ImageDraw,ImageFont
 import deskew
 def probe(im,limit=5.0):
-    """same code as tilt(), also returns best score / median score over all coarse angles"""
-    g=im.convert('L'); s=1000/max(g.size); g=g.resize((int(g.width*s),int(g.height*s))); a=np.asarray(g,float)
-    bg=np.asarray(g.resize((max(1,g.width//40),max(1,g.height//40)),Image.BOX).resize(g.size,Image.BILINEAR),float); ink=Image.fromarray(((bg-a)>25).astype('uint8')*255)
-    def sc(x): r=np.asarray(ink.rotate(x,resample=Image.BILINEAR),float).sum(1); return float(((r[1:]-r[:-1])**2).sum())
-    A=np.arange(-limit,limit+.01,.5); S=[sc(x) for x in A]; k=int(np.argmax(S)); return round(deskew.tilt(im),1), round(S[k]/(np.median(S)+1e-9),2), 'AT LIMIT' if k in(0,len(A)-1) else ''
+    """Return the default tilt, with confidence and edge status over the diagnostic range."""
+    angles, scores, best, _ = deskew.coarse_scan(im, limit)
+    return (
+        round(deskew.tilt(im), 1),
+        round(scores[best] / (np.median(scores) + 1e-9), 2),
+        'AT LIMIT' if best in (0, len(angles) - 1) else '',
+    )
 ok=[]
 for f in('ru_text','ru_scan','ru_poor','en_scan','q_a300','q_b200tilt','q_c150','q_d130','q_e100','t25','v90','p17'):
     d=p.PdfDocument(f'data/{f}.pdf'); r=[probe(d[i].render(scale=1.6).to_pil()) for i in range(len(d))]; ok+=[x[1] for x in r]; print(f,'ratio min',min(x[1] for x in r),'max',max(x[1] for x in r),{x[2] for x in r})
