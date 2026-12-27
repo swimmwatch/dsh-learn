@@ -6,6 +6,7 @@ import { expect, test, vi } from 'vitest'
 
 import { decideCourseDeletion } from '../../packages/learn/src/host/authoring/service/decide-course-deletion.ts'
 import { previewCourseDeletion } from '../../packages/learn/src/host/authoring/service/preview-course-deletion.ts'
+import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { bindCourseDeletionDecision } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
@@ -413,17 +414,18 @@ test.for([
     await withDecisionStore(onTestFinished, async (store) => {
       const courses = store.table('courses')
       await courses.put(courseId, course)
-      const confirmations = store.table('confirmations')
+      const { confirmations } = bindCourseAgentRecords(store, () => {})
       const control = new AbortController()
       const calling = invocation(control.signal)
       const revised = { ...course, data: { ...course.data, changeNumber: 8 } }
       let live = true
       const facts = async () => {
-        const answer = confirmations.get(questionId)
-        if (answer === undefined) return describe()
+        const answer = confirmations.read(questionId)
+        if (answer.kind !== 'readable') return describe()
         if (change === 'answer')
-          await confirmations.put(questionId, {
-            ...answer,
+          await store.table('confirmations').put(questionId, {
+            v: 1,
+            owner: courseId,
             data: { ...answer.data, shown: 'Different synthetic disclosure' },
           })
         if (change === 'course-number') await courses.put(courseId, revised)
