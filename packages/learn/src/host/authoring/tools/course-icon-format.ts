@@ -162,11 +162,12 @@ function jpegFrame(bytes: Buffer, { code, start, size, end }: JpegSegment) {
     if (components.has(id)) return
     components.set(id, lossless ? null : bytes.readUInt8(offset + 2))
   }
-  return { components, precision: bytes.readUInt8(start + 2) }
+  return { components, scanned: new Set<number>(), precision: bytes.readUInt8(start + 2) }
 }
 
 type JpegFrame = NonNullable<ReturnType<typeof jpegFrame>>
 type JpegTables = Map<number, number>
+const completeJpegFrame = (frame: JpegFrame) => frame.scanned.size === frame.components.size
 
 function jpegQuantization(bytes: Buffer, { start, end }: JpegSegment, tables: JpegTables) {
   let offset = start + 2
@@ -209,18 +210,20 @@ function jpegScan(
     if (!usableJpegTable(tables, table, frame.precision)) return
     seen.add(id)
   }
-  return jpegScanEnd(bytes, end)
+  const next = jpegScanEnd(bytes, end)
+  if (next !== undefined) for (const id of seen) frame.scanned.add(id)
+  return next
 }
 
 interface JpegImage {
   frame?: JpegFrame | undefined
   tables: JpegTables
-  hasScan: boolean
 }
 
 function nextJpegSegment(bytes: Buffer, segment: JpegSegment, image: JpegImage) {
   const { code, end } = segment
   if (jpegFrameMarkers.has(code)) {
+    if (image.frame && !completeJpegFrame(image.frame)) return
     image.frame = jpegFrame(bytes, segment)
     return image.frame ? end : undefined
   }
@@ -228,17 +231,18 @@ function nextJpegSegment(bytes: Buffer, segment: JpegSegment, image: JpegImage) 
     return jpegQuantization(bytes, segment, image.tables) ? end : undefined
   if (code !== JPEG_SCAN) return end
   if (!image.frame) return
-  const next = jpegScan(bytes, segment, image.frame, image.tables)
-  if (next !== undefined) image.hasScan = true
-  return next
+  return jpegScan(bytes, segment, image.frame, image.tables)
 }
 
 function isJpeg(bytes: Buffer) {
-  const image: JpegImage = { tables: new Map(), hasScan: false }
+  const image: JpegImage = { tables: new Map() }
   for (let offset = 2; offset < bytes.length;) {
     const segment = jpegSegment(bytes, offset)
     if (!segment) return false
-    if (segment.code === JPEG_END) return image.hasScan && segment.end === bytes.length
+    if (segment.code === JPEG_END)
+      return (
+        image.frame !== undefined && completeJpegFrame(image.frame) && segment.end === bytes.length
+      )
     const next = nextJpegSegment(bytes, segment, image)
     if (next === undefined) return false
     offset = next

@@ -16,6 +16,8 @@ const jpegStart = Buffer.from('ffd8', 'hex')
 const jpegEnd = Buffer.from('ffd9', 'hex')
 const baselineFrame = Buffer.from('ffc0000b080001000101011100', 'hex')
 const baselineScan = Buffer.from('ffda0008010100003f003f', 'hex')
+const twoComponentFrame = Buffer.from('ffc0000e080001000102011100021100', 'hex')
+const secondComponentScan = Buffer.from('ffda0008010200003f003f', 'hex')
 const singleCode = Buffer.from(`01${'00'.repeat(16)}`, 'hex')
 const baselineHuffman = Buffer.concat([
   Buffer.from('ffc4002600', 'hex'),
@@ -237,6 +239,10 @@ test.each([
     ]),
   ],
   ['jpeg', jpeg],
+  [
+    'jpeg',
+    dctJpeg(twoComponentFrame, Buffer.concat([baselineScan, secondComponentScan]), quantization),
+  ],
   ['jpeg', losslessJpeg],
   ['jpeg', dctJpeg(Buffer.from('ffc0000b080001000101011101', 'hex'), baselineScan, twoTables)],
   [
@@ -338,6 +344,26 @@ test.each([
   ],
   ['PNG with trailing bytes after IEND', Buffer.concat([png, Buffer.of(0)])],
   ['JPEG with a malformed frame', Buffer.from('ffd8ffc00002ffd9', 'hex')],
+  [
+    'JPEG ending before all frame components are scanned',
+    dctJpeg(twoComponentFrame, baselineScan, quantization),
+  ],
+  [
+    'JPEG starting a new frame before all prior components are scanned',
+    dctJpeg(
+      twoComponentFrame,
+      Buffer.concat([baselineScan, baselineFrame, baselineScan]),
+      quantization,
+    ),
+  ],
+  [
+    'JPEG counting scans from a previous frame as current component data',
+    dctJpeg(
+      baselineFrame,
+      Buffer.concat([baselineScan, twoComponentFrame, secondComponentScan]),
+      quantization,
+    ),
+  ],
   [
     'JPEG with a scan component absent from its frame',
     dctJpeg(baselineFrame, Buffer.from('ffda0008010200003f003f', 'hex'), quantization),
