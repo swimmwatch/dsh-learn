@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -22,10 +22,10 @@ New `packages/learn/src/host/reading/service/step.ts`, `packages/learn/src/host/
 
 ## Acceptance criteria
 
-- [ ] Validating IDs and the two revision axes yields the declared result or typed issue; a revision without a version identifies `stepVersion` / `required`.
-- [ ] Current, published historical (last or exact revision) and explicitly requested removed steps resolve from deciding authority; rejected/uncommitted or other-course candidates do not. Removed history has null lesson/place and a `program` target, with no current-step action.
-- [ ] Active/diagnostic access precedes content; absent/draft/deleting, unprepared, missing version, store failure, empty/damaged/newer content and missing/altered text remain distinguishable. Full text is read rather than the stored prefix; a missing image body does not fail the whole step.
-- [ ] Next follows current lesson/module order, explains skipped unprepared modules and ends at the program; no read writes progress, attempts or last place. Typed service and existing snapshot seams demonstrate normal and refusal cases.
+- [x] Validating IDs and the two revision axes yields the declared result or typed issue; a revision without a version identifies `stepVersion` / `required`.
+- [x] Current, published historical (last or exact revision) and explicitly requested removed steps resolve from deciding authority; rejected/uncommitted or other-course candidates do not. Removed history has null lesson/place and a `program` target, with no current-step action.
+- [x] Active/diagnostic access precedes content; absent/draft/deleting, unprepared, missing version, store failure, empty/damaged/newer content and missing/altered text remain distinguishable. Full text is read rather than the stored prefix; a missing image body does not fail the whole step.
+- [x] Next follows current lesson/module order, explains skipped unprepared modules and ends at the program; no read writes progress, attempts or last place. Typed service and existing snapshot seams demonstrate normal and refusal cases.
 
 ## Comments
 
@@ -43,3 +43,5 @@ New `packages/learn/src/host/reading/service/step.ts`, `packages/learn/src/host/
 | STEP-05, NAV-30, D1–D2: no progress, attempt, last place or course change writes; text-only outputs have no studied, video or exercise variant. | `bindStepSnapshot` and `createStepService` are read-only; `projectStep` returns the text-only result. | `reads only acting and committed revisions and follows the current published order` checks unchanged stored state; `projects full material and keeps a recorded image distinct from an absent image` checks text-only result. |
 | D1/D3, persistence 82–84: prove an exact source for this course/step with no snapshot gap. Prefer the acting pair; stop at proof; consult committed history only as needed. If no match can be established, retain classified evidence failures rather than calling an unreadable candidate absent. | `findPublishedSource`, `proveSource`, and Authoring's `readPublishedChanges` reuse the deciding number and canonical keys. The matcher belongs to 02; no new publication authority or wire DTO. | `reads only acting and committed revisions and follows the current published order`; `proves the acting source without needing unreadable history`; `proves a historical source without reading older content or substituting a broken candidate`; `does not silently replace an older edition when its publication proof cannot be read` also checks an exact removed-step ref that has separate readable evidence. |
 | D2, full `StoredText`: failure leaves no sibling read pending beyond the snapshot; do not start a later read when the current one fails. | `readBlocks` awaits each owned full read, in order, and checks cancellation before the next read. | `stops full text reads at the first owned failure`. |
+
+- 2026-12-27 — Group 1 standards/spec recheck closed all findings for 01. Acting proof takes precedence over unrelated unreadable history, full text reads finish inside the existing lifetime, and Program keeps its result with the shared course facts. `findPublishedSource` supplies the exact proved reference to 02. The full corrected [group check](../map.md#group-1-outcome) passed; 06 owns runtime composition.

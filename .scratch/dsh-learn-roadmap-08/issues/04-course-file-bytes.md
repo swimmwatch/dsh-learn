@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -21,9 +21,9 @@ New `packages/learn/src/host/storage/stream-course-file.ts`; `packages/learn/src
 
 ## Acceptance criteria
 
-- [ ] Open only the verified course-owned file and check identity/size and exact selection on the descriptor before returning bytes. Reject unreachable or altered placement with existing typed file reasons, not a fallback to raw paths.
-- [ ] The stream is bounded for full and range delivery, respects cancellation/backpressure at the owned boundary and closes the descriptor on completion, failure and cancellation; an incomplete read never looks like a complete answer.
-- [ ] Preserve existing full StoredText checksum/length verification and range policy. Test actual owned byte selection once against a temporary fixture and model the other product outcomes at the existing boundary, with no HTTP carrier, cryptographic primitive or filesystem vendor tests.
+- [x] Open only the verified course-owned file and check identity/size and exact selection on the descriptor before returning bytes. Reject unreachable or altered placement with existing typed file reasons, not a fallback to raw paths.
+- [x] The stream is bounded for full and range delivery, respects cancellation/backpressure at the owned boundary and closes the descriptor on completion, failure and cancellation; an incomplete read never looks like a complete answer.
+- [x] Preserve existing full StoredText checksum/length verification and range policy. Test actual owned byte selection once against a temporary fixture and model the other product outcomes at the existing boundary, with no HTTP carrier, cryptographic primitive or filesystem vendor tests.
 
 ## Comments
 
@@ -39,3 +39,5 @@ New `packages/learn/src/host/storage/stream-course-file.ts`; `packages/learn/src
 | D2 / buffered read / stored-text integrity: keep full text size, checksum and code-point length and existing range/recovery behavior. | `read-course-file.ts` and `stored-text.ts` unchanged; new stream path is separate and reuses the architecture's placement owner. | Existing `requires both the reference checksum and exact code point length on full read`; aggregate check retains old cases. |
 
 Review correction: the fixture supplies a wrong recorded size and a never-created owned file instead of truncating and unlinking live files to model admission failures. The one post-open truncation stays: it checks our short-read classification after successful descriptor verification, not the pre-open case. The paused-disconnect test demonstrates abort between chunks, not absence of read-ahead. For the latter, [`fileBody.stream`](../../../packages/learn/src/host/storage/stream-course-file.ts#L68-L106) sets `highWaterMark: 0` and calls `readExact` for body bytes exclusively in `pull`. The approved seam does not expose descriptor reads; no timing probe, vendor stream test or new seam was added.
+
+- 2026-12-27 — Group 1 recheck: no critical/major findings. Retain one Standards minor (real temporary-file short-read case, which tests our error after descriptor admission) and one Spec minor (no independent paused/no-read-ahead assertion; verified by source). Closing either via descriptor injection would add a test seam, not product behavior. The full corrected [group check](../map.md#group-1-outcome) passed with unchanged floors.

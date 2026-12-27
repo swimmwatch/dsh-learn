@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -22,10 +22,10 @@ New `packages/learn/src/host/materials/service/source.ts`, `packages/learn/src/h
 
 ## Acceptance criteria
 
-- [ ] Gate the course before source lookup; compare every `SourceRef` field against this step's published candidates, including removed history, and reject refs from another step, unpublished content or another course.
-- [ ] Keep title, used version and exact place; compute `olderVersion` against the effective accepted/plan version, not the highest stored record; use only the pinned result's matching fragment and distinguish derived text from verbatim, omitting an absent excerpt.
-- [ ] Prefer the verified copy, in order, without guessing which file contains the place. Explain partial/lost copies; if none survives, allow only an explicit HTTP(S) original with read time, reason and a change warning, or return unavailable. Erasure never exposes retained content and no fallback changes the pinned version.
-- [ ] No server probe, write, private path/checksum or neighboring text is exposed. Verify availability, invalid proof and pinned-fragment cases through the typed fact substitutes.
+- [x] Gate the course before source lookup; compare every `SourceRef` field against this step's published candidates, including removed history, and reject refs from another step, unpublished content or another course.
+- [x] Keep title, used version and exact place; compute `olderVersion` against the effective accepted/plan version, not the highest stored record; use only the pinned result's matching fragment and distinguish derived text from verbatim, omitting an absent excerpt.
+- [x] Prefer the verified copy, in order, without guessing which file contains the place. Explain partial/lost copies; if none survives, allow only an explicit HTTP(S) original with read time, reason and a change warning, or return unavailable. Erasure never exposes retained content and no fallback changes the pinned version.
+- [x] No server probe, write, private path/checksum or neighboring text is exposed. Verify availability, invalid proof and pinned-fragment cases through the typed fact substitutes.
 
 ## Comments
 
@@ -44,3 +44,5 @@ Tests below use the typed Host service and classified fact substitutes in [sourc
 | MAT-92/126/127, STEP-15/16, `getSource`: with no surviving copy, only an explicit HTTP(S) original with read time and reason; otherwise unavailable. UI distinguishes the original action and shows its change warning in 09 | `originalAddress`, `sourceAvailability`, `readProvenSource`; no probing or implicit opening in the workflow | `reports lost copies without guessing another URL: %s`; `opens the exact reference of a removed step without substituting a newer read` |
 | Copy-state erasure 81–141: first erased record hides retained bytes, text and original; restored copy cannot expose an erased result | `readProvenSource`, `readExcerpt` check the erasure marker before file or fragment reads | `does not open retained content of an erased version`; `omits an erased pinned result when the same version becomes readable again` |
 | Spec D3 and service checks, map 21–27, `getSource` repeatability: one authority for chips and detail; no write, no publication invention, no network/transport dependency; late cancellation does not return an action even without a file or fragment read | `getSource` uses `readProvenSource` after proof and the latter checks the signal before projecting any action. Facts expose read-only ports | copy test compares both entry points and repeated detail; `does not publish an openable copy after cancellation during verification`; `does not publish an original after cancellation on a read with no fragments or files` |
+
+- 2026-12-27 — Group 1 standards/spec recheck closed all findings for 02. Unreadable pinned results retain their classified refusal, and cancellation before projection returns no opening action. The full corrected [group check](../map.md#group-1-outcome) passed; strict durable readers and generation remain in 05, runtime composition in 06.

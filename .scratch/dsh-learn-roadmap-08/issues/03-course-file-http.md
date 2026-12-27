@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs and boundaries
 
@@ -21,10 +21,10 @@ New `packages/learn/src/host/reading/http/course-file.ts`, `packages/learn/src/h
 
 ## Acceptance criteria
 
-- [ ] Require native owner before path/query checks, then active same-course browser-audience file and diagnostic gate (icon exception); indistinguishable `404` for missing, foreign, server-only or excluded illustration files. Other typed access and content failures use the contracted status and details; do not replace platform admission.
-- [ ] Whole/ranged GET and bodyless HEAD implement documented `200/206/304/416`, three single range shapes, multiple-range and stale `If-Range` fallback, access-before-conditional handling, `ETag` and correct length/range headers.
-- [ ] Closed verified MIME decisions and safe download names use the agreed response policy; emit `nosniff`, full CSP including `sandbox`, and cache/range headers as contracted. No protected-header exception for PDF; links expose no internal paths or checksums.
-- [ ] Abort stops consumption and cleans up through the verified byte port; after body begins a read failure terminates it. Test the owned handler using typed substitutes for the principal, metadata and byte port, not a second actual HTTP or vendor integration.
+- [x] Require native owner before path/query checks, then active same-course browser-audience file and diagnostic gate (icon exception); indistinguishable `404` for missing, foreign, server-only or excluded illustration files. Other typed access and content failures use the contracted status and details; do not replace platform admission.
+- [x] Whole/ranged GET and bodyless HEAD implement documented `200/206/304/416`, three single range shapes, multiple-range and stale `If-Range` fallback, access-before-conditional handling, `ETag` and correct length/range headers.
+- [x] Closed verified MIME decisions and safe download names use the agreed response policy; emit `nosniff`, full CSP including `sandbox`, and cache/range headers as contracted. No protected-header exception for PDF; links expose no internal paths or checksums.
+- [x] Abort stops consumption and cleans up through the verified byte port; after body begins a read failure terminates it. Test the owned handler using typed substitutes for the principal, metadata and byte port, not a second actual HTTP or vendor integration.
 
 ## Comments
 
@@ -56,3 +56,5 @@ Self-check at the owned [handler test seam](../../../tests/host/reading/course-f
 | D4/map 21 / browser-only fields: one server open/download projection lists only approved fields and does not reveal path, checksum or server-only files | `projectCourseFileLink` | `projects only approved link fields from verified metadata and owns the download address` |
 | Reading 1240/1244 / conventions 703: request abort reaches the same verified file, disposal before transfer, and body failure terminates streaming | `createCourseFileHandler`, `serve` | Probing abort, verified read owner and post-bytes failure cases |
 | Reading 1242/1244: read-only per request; do not introduce a writer or global stream queue | `CourseFileFacts`, `bindCourseFileAccess`, `serve` | Exact readable records and verified read owner cases, using read-only substitutes |
+
+- 2026-12-27 — Group 1 standards/spec recheck closed all findings for 03. The Reading workflow owns admission, and the handler and FileLink require the same trusted use evidence for structured images and non-erased material. The full corrected [group check](../map.md#group-1-outcome) passed. 05/06 must supply the actual same-opening evidence before mounting a route; no media exception or PDF header weakening.
