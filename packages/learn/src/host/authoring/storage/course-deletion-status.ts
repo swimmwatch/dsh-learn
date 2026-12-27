@@ -17,15 +17,16 @@ export function bindCourseDeletionStatus(cleanup: Cleanup) {
       throw storageUnavailable(reread.reason, 'Хранилище недоступно.')
     return pending
   }
+  const read: Cleanup['read'] = (id) => {
+    const current = cleanup.read(id)
+    return current.kind !== 'course-deleting' && uncertain.has(id) ? reread : current
+  }
   return {
     noteUnknownDecision: (id: string) => {
       uncertain.add(id)
     },
     readPending,
-    read: (id: string) => {
-      const current = cleanup.read(id)
-      return current.kind !== 'course-deleting' && uncertain.has(id) ? reread : current
-    },
+    read,
     capturePendingIds: () => {
       const ids = new Set(cleanup.pendingCourseIds())
       for (const id of [...uncertain, ...cleanup.uncertainCourseIds()]) {

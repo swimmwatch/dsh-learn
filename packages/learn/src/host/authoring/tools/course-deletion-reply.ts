@@ -45,7 +45,10 @@ function nativeReply(call: CallSource, event: Reply, result: ToolExecutionResult
   if (event.surfaceOp !== 'append' || event.seq <= call.seq) return false
   if (turn !== call.turn || step !== call.step) return false
   if (message.toolCallId !== callId || message.source.callId !== callId) return false
-  return isDeepStrictEqual([message.content, error], [result.content, result.error?.info])
+  return isDeepStrictEqual(
+    [message.content, error, Boolean(message.isError)],
+    [result.content, result.error?.info, result.isError],
+  )
 }
 
 function claimCall(calls: SessionCalls, session: Session, exec: ToolExecution) {

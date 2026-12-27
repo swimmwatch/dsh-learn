@@ -252,7 +252,7 @@ export async function registerCourseTools(
     await restore(agent, caller)
     return undefined
   })
-  const restoreCurrent = () =>
+  const restoreCurrent = async () =>
     Promise.all(
       ctx.agents
         .list()
@@ -262,7 +262,8 @@ export async function registerCourseTools(
   if (subscribe)
     ctx.effect(() =>
       subscribe(() => {
-        void restoreCurrent()
+        // A withdrawing native scope must not interfere with the store's readiness transition.
+        void restoreCurrent().catch(() => undefined)
       }),
     )
   await restoreCurrent()

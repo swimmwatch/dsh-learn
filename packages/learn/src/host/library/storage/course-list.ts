@@ -319,7 +319,7 @@ export function bindAgentCourseListSnapshot(
   readers: AgentReaders,
 ) {
   return bindSnapshot(store, (ready): AgentSnapshot => {
-    const pendingDeletionCourseIds = readers.pendingDeletionCourseIds()
+    const pendingDeletionCourseIds = new Set(readers.pendingDeletionCourseIds())
     const reportAgent: RecordDiagnosticSink = ({ table, key, problem }) => {
       report({ table, key: safeProfileKey(table, key), problem })
     }

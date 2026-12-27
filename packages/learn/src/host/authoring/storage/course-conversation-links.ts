@@ -47,7 +47,10 @@ export function bindCourseLinkFacts(
   }
   return {
     readLinks,
-    hasCourseLink: (id: string) => [...linkedCourses(id)].some(({ title }) => title !== null),
+    hasCourseLink: (id: string) => {
+      for (const { title } of linkedCourses(id)) if (title !== null) return true
+      return false
+    },
     otherCourseTitles: (courseId: string, sessionId: string) =>
       [...linkedCourses(sessionId)]
         .filter((other) => other.courseId !== courseId)

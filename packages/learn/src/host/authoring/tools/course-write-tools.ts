@@ -50,7 +50,10 @@ export function bindCourseUpdateTool(
  * @returns An adapter binding the default target to the native calling conversation.
  */
 export function bindCourseLinkTool(link: Link) {
-  return (request: Parameters<Link>[0], { agent, signal }: CourseToolInvocation) => {
+  return async (
+    request: Parameters<Link>[0],
+    { agent, signal }: CourseToolInvocation,
+  ): ReturnType<Link> => {
     const calling = agent.session.id
     const target = request.sessionId ?? calling
     if (target === calling && agent.session.header.origin === 'subagent')

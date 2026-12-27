@@ -9,6 +9,7 @@ import { decideCourseDeletion } from '../../packages/learn/src/host/authoring/se
 import { finishCourseDeletion } from '../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import { bindCourseDeletionCleanup } from '../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
 import { bindCourseDeletionDecision } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
+import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
   bindCourseDeletionFileRemoval,
@@ -460,6 +461,9 @@ test.for([false, true])(
       kind: 'course-deleting',
       lastFailure: 'storage-outcome-unknown',
     })
+    expect(bindCourseDeletionStatus(current.repository).capturePendingIds()).toStrictEqual(
+      new Set([courseId]),
+    )
     await current.finish.recover(active())
     expect(affected.map(({ table }) => table)).toStrictEqual(
       applied ? ['confirmations', 'conversation_links'] : ['confirmations'],
@@ -520,9 +524,12 @@ test.for([false, true])(
       reason: 'read-failed',
     })
     expect(() => repository.readPending(courseId)).toThrow()
+    expect(() => bindCourseDeletionStatus(repository).capturePendingIds()).toThrow()
     await finish.recover(active())
     expect(effects.stopCourseWork).toHaveBeenCalledTimes(1)
-    expect(open().repository.read(courseId)).toMatchObject({ kind: 'course-not-found' })
+    const reopened = open().repository
+    expect(reopened.read(courseId)).toMatchObject({ kind: 'course-not-found' })
+    expect(bindCourseDeletionStatus(reopened).capturePendingIds()).toStrictEqual(new Set())
   },
 )
 

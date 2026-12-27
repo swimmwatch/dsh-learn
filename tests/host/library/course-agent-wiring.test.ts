@@ -394,6 +394,9 @@ test('composed display and write adapters preserve readiness, typed failures and
       code('dsh-learn/storage-unavailable'),
     )
     state.ready = true
+    await expect(ops.list(list, { ...caller, signal: AbortSignal.abort() })).rejects.toMatchObject(
+      code('ABORTED'),
+    )
     f.setLive(undefined)
     await expect(ops.list(list, caller)).rejects.toMatchObject(
       code('dsh-learn/confirmation-unavailable'),
@@ -576,17 +579,20 @@ test('the composed discard returns the canonical answer and binds cleanup to a p
     ctx.provide('sessionQuery', {
       listSessions: () => Promise.resolve([{ header: { id: linkedId } }]),
     })
+    const archived: string[] = []
     ctx.provide('workspaceRegistry', {
-      archivedSessionIds: [],
+      archivedSessionIds: archived,
       archiveSession: () => Promise.resolve(),
     })
     const shown: string[] = []
+    const details: string[] = []
     let questionId: string | undefined
     ctx.provide('userQuestions', {
       ask: ({ questions }) => {
         const [first, archives] = questions
         assert(first)
         questionId = first.id
+        details.push(first.detail)
         shown.push(...(archives?.options.map(({ label }) => label) ?? []))
         return Promise.resolve({ answers: [{ id: first.id, selected: ['Удалить курс'] }] })
       },
@@ -608,7 +614,19 @@ test('the composed discard returns the canonical answer and binds cleanup to a p
     f.publish({ ...reply, data: { ...reply.data, turn: 2 } })
     f.publish({ ...reply, data: { ...reply.data, step: 2 } })
     f.publish({ ...reply, sourceEventSeqs: [] })
+    const noSource = { ...reply }
+    delete noSource.sourceEventSeqs
+    f.publish(noSource)
     f.publish({ ...reply, sourceEventSeqs: [reply.seq] })
+    f.publish({ ...reply, seq: (reply.seq - 1) as Reply['seq'] })
+    f.publish({
+      ...reply,
+      data: { ...reply.data, message: { ...reply.data.message, toolCallId: caller.callId } },
+    })
+    f.publish({
+      ...reply,
+      data: { ...reply.data, message: { ...reply.data.message, isError: true } },
+    })
     f.publish({
       ...reply,
       data: {
@@ -626,9 +644,12 @@ test('the composed discard returns the canonical answer and binds cleanup to a p
     f.publish(reply)
     expect(f.cleanup).toHaveBeenCalledTimes(1)
     state.deferCleanup = true
+    archived.push(linkedId)
     await expect(ops.discard({ ...discard, courseId: otherId }, caller)).resolves.toMatchObject({
       result: 'applied',
     })
+    await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'applied' })
+    expect(details.at(-1)).toContain('«Без названия» (общая беседа)')
     expect(f.cleanup).toHaveBeenCalledTimes(1)
     state.loseDecision = true
     const unknown = { ...discard, courseId: absentId }
