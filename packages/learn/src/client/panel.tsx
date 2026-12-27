@@ -25,12 +25,12 @@ type PanelState = ReturnType<typeof useCourseList>
 
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
   const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
-  let summary: CourseSummary | null = null
-  if (aboutError === null) summary = courseView
-  else if (aboutError === 'retryable') {
+  const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
+  let summary: CourseSummary | null = recordUnreadable ? null : courseView
+  if (!recordUnreadable && aboutError !== null && summary === null) {
     const courseId = about.header.courseId
     const matches = (item: (typeof rowItems)[number]) => item.courseId === courseId
-    summary = courseView ?? rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
+    summary = rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
   }
   return {
     header: courseView ?? about.header,

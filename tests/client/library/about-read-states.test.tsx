@@ -76,45 +76,65 @@ test('shares one initial skeleton while retaining the course header in every vis
 
 // Failure changes library/api.ts (typed outcome), window.ts (read identity), or about-page.tsx
 // and about-state-copy.ts (fallback and retry affordance).
-test.each(['dsh-learn/storage-unavailable', 'gateway/internal'])(
-  'retains the matching row only after a retryable failure and retries the same course (%s)',
-  async (code) => {
-    const retried = Promise.withResolvers<CourseReply>()
-    const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
-    read.mockResolvedValueOnce({ ok: false, error: { code } })
-    read.mockReturnValueOnce(retried.promise)
-    const mounted = await mountPlugin(apply, 'ru', listReply, read)
-    const Copy = mounted.tab.component
-    render(<Copy visible />)
-    try {
-      await ready(mounted)
-      const calls = [...mounted.calls]
-      fireEvent.click(screen.getByRole('button', { name: row.title }))
-      const about = within(screen.getByRole('region', { name: 'О курсе' }))
-      expect(about.queryByText('В курс входят')).toBeNull()
-      expect(await about.findByRole('alert')).toHaveProperty(
-        'textContent',
-        expect.stringContaining('Описание не загрузилось'),
-      )
-      expect(about.getByText('1 модуль')).toBeDefined()
-      const retry = about.getByRole('button', { name: 'Повторить загрузку' })
-      fireEvent.click(retry)
-      expect(retry.getAttribute('aria-disabled')).toBe('true')
-      fireEvent.click(retry)
-      await act(async () => {
-        retried.resolve({ ok: true, value: confirmed })
-        await retried.promise
-      })
-      expect(await about.findByRole('heading', { name: 'Confirmed view' })).toBeDefined()
-      expect(about.getByText('3 модуля')).toBeDefined()
-      expect(about.queryByRole('alert')).toBeNull()
-      expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
-      expect(mounted.calls).toEqual(calls)
-    } finally {
-      await mounted.dispose()
-    }
-  },
-)
+test('retains the matching row only after unavailable storage and retries the same course', async () => {
+  const retried = Promise.withResolvers<CourseReply>()
+  const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+  read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+  read.mockReturnValueOnce(retried.promise)
+  const mounted = await mountPlugin(apply, 'ru', listReply, read)
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await ready(mounted)
+    const calls = [...mounted.calls]
+    fireEvent.click(screen.getByRole('button', { name: row.title }))
+    const about = within(screen.getByRole('region', { name: 'О курсе' }))
+    expect(about.queryByText('В курс входят')).toBeNull()
+    expect(await about.findByRole('alert')).toHaveProperty(
+      'textContent',
+      expect.stringContaining('Описание не загрузилось'),
+    )
+    expect(about.getByText('1 модуль')).toBeDefined()
+    const retry = about.getByRole('button', { name: 'Повторить загрузку' })
+    fireEvent.click(retry)
+    expect(retry.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(retry)
+    await act(async () => {
+      retried.resolve({ ok: true, value: confirmed })
+      await retried.promise
+    })
+    expect(await about.findByRole('heading', { name: 'Confirmed view' })).toBeDefined()
+    expect(about.getByText('3 модуля')).toBeDefined()
+    expect(about.queryByRole('alert')).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
+    expect(mounted.calls).toEqual(calls)
+  } finally {
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/api.ts or window.ts: an internal reply alone is not an outage.
+test('does not offer Retry or dispatch another read for an internal error while the stream is healthy', async () => {
+  const mounted = await mountPlugin(apply, 'en', listReply, () =>
+    Promise.resolve({ ok: false, error: { code: 'gateway/internal' } }),
+  )
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await ready(mounted)
+    fireEvent.click(screen.getByRole('button', { name: row.title }))
+    const about = within(screen.getByRole('region', { name: 'About the Course' }))
+    const alert = await about.findByRole('alert')
+    expect(
+      within(alert).getByRole('heading', { name: 'The description did not load' }),
+    ).toBeDefined()
+    expect(about.getByText('1 module')).toBeDefined()
+    expect(about.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+  } finally {
+    await mounted.dispose()
+  }
+})
 
 const cursor = (sequence: number) => ({ epoch: 'one', sequence })
 
@@ -125,7 +145,7 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
   const finalRefresh = Promise.withResolvers<CourseReply>()
   const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
   read.mockResolvedValueOnce({ ok: true, value: confirmed })
-  read.mockResolvedValueOnce({ ok: false, error: { code: 'gateway/internal' } })
+  read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
   read.mockResolvedValueOnce({
     ok: true,
     value: { ...confirmed, title: 'Older result', changeNumber: 7 },
@@ -206,68 +226,81 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
 test.each([
   ['dsh-learn/course-not-found', 'Курс не найден или уже удалён'],
   ['dsh-learn/course-deleting', 'Курс удаляется'],
-])('returns to the refreshed saved view when the course read returns %s', async (code, notice) => {
-  const held = Promise.withResolvers<CourseReply>()
-  const survivor = { ...row, courseId: 'survivor', title: 'Concurrency essentials' }
-  let removed = false
-  const mounted = await mountPlugin(
-    apply,
-    'ru',
-    (request) => {
-      if (request.hasActivity) return noRecentItems
-      const value = removed
-        ? { ...normalPage, items: [survivor] }
-        : { ...normalPage, items: [row], total: 6, offset: request.offset ?? 0 }
-      return { ok: true, value }
-    },
-    () => held.promise,
-  )
-  const Copy = mounted.tab.component
-  render(<Copy visible />)
-  try {
-    await ready(mounted)
-    fireEvent.click(screen.getByRole('button', { name: 'Все курсы' }))
-    const query = screen.getByRole('textbox')
-    fireEvent.change(query, { target: { value: 'Concurrency' } })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Искать' }))
-      await Promise.resolve()
-    })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }))
-      await Promise.resolve()
-    })
-    const source = screen.getByRole('button', { name: row.title })
-    fireEvent.click(source)
-    removed = true
-    const reads = mounted.requests.length
-    const error = { code, details: { courseId: 'course-a' } }
-    await act(async () => {
-      held.resolve({ ok: false, error })
-      await held.promise
-    })
-    expect(screen.queryByRole('region', { name: 'О курсе' })).toBeNull()
-    expect(screen.getByText(notice)).toBeDefined()
-    expect(mounted.requests.slice(reads)).toEqual([{ offset: 5, search: 'Concurrency' }])
-    expect(screen.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
-    expect(screen.getByDisplayValue('Concurrency')).toBe(query)
-    expect(screen.queryByRole('button', { name: 'Страница 2' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Concurrency essentials' })).toBeDefined()
-    expect(source.isConnected).toBe(false)
-    expect(document.activeElement).not.toBe(source)
-    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
-  } finally {
-    await mounted.dispose()
-  }
-})
+])(
+  'returns to the refreshed saved view when an invalidated read returns %s',
+  async (code, notice) => {
+    const held = Promise.withResolvers<CourseReply>()
+    const survivor = { ...row, courseId: 'survivor', title: 'Concurrency essentials' }
+    let removed = false
+    const mounted = await mountPlugin(
+      apply,
+      'ru',
+      (request) => {
+        if (request.hasActivity) return noRecentItems
+        const value = removed
+          ? { ...normalPage, items: [survivor] }
+          : { ...normalPage, items: [row], total: 6, offset: request.offset ?? 0 }
+        return { ok: true, value }
+      },
+      () => held.promise,
+    )
+    const Copy = mounted.tab.component
+    render(<Copy visible />)
+    try {
+      await ready(mounted)
+      fireEvent.click(screen.getByRole('button', { name: 'Все курсы' }))
+      const query = screen.getByRole('textbox')
+      fireEvent.change(query, { target: { value: 'Concurrency' } })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Искать' }))
+        await Promise.resolve()
+      })
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Страница 2' }))
+        await Promise.resolve()
+      })
+      const source = screen.getByRole('button', { name: row.title })
+      fireEvent.click(source)
+      await act(async () => {
+        const event: ChangeEvent = {
+          topic: 'preparation',
+          cursor: cursor(1),
+          courseId: 'course-a',
+          moduleId: 'm',
+          caption: 'preparing',
+        }
+        mounted.open(event)
+        await Promise.resolve()
+      })
+      expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+      removed = true
+      const reads = mounted.requests.length
+      const error = { code, details: { courseId: 'course-a' } }
+      await act(async () => {
+        held.resolve({ ok: false, error })
+        await held.promise
+      })
+      expect(screen.queryByRole('region', { name: 'О курсе' })).toBeNull()
+      expect(screen.getByText(notice)).toBeDefined()
+      expect(mounted.requests.slice(reads)).toEqual([{ offset: 5, search: 'Concurrency' }])
+      expect(screen.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
+      expect(screen.getByDisplayValue('Concurrency')).toBe(query)
+      expect(screen.queryByRole('button', { name: 'Страница 2' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Concurrency essentials' })).toBeDefined()
+      expect(source.isConnected).toBe(false)
+      expect(document.activeElement).not.toBe(source)
+      expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+    } finally {
+      await mounted.dispose()
+    }
+  },
+)
 
 // Failure changes library/api.ts or about-page.tsx and about-state-copy.ts (record guidance),
 // or library/window.ts if a failed refresh exposes the old content as still readable.
 test.each([
   ['record-damaged', 'Запись курса повреждена.'],
   ['record-newer', 'Обновите плагин DSH Learn, чтобы прочитать этот курс.'],
-  ['future-reason', null],
-  ['misaddressed', null],
 ])(
   'does not present a required %s record as retryable or a successful absence',
   async (reason, detail) => {
@@ -277,11 +310,7 @@ test.each([
     }
     const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
     read.mockResolvedValueOnce({ ok: true, value: confirmed })
-    read.mockResolvedValueOnce(
-      reason === 'misaddressed'
-        ? { ok: true, value: { ...confirmed, courseId: 'other', title: 'Unrelated course' } }
-        : { ok: false, error },
-    )
+    read.mockResolvedValueOnce({ ok: false, error })
     const mounted = await mountPlugin(apply, 'ru', listReply, read)
     const Copy = mounted.tab.component
     render(<Copy visible />)
@@ -302,11 +331,87 @@ test.each([
       })
       const alert = within(about.getByRole('alert'))
       expect(alert.getByRole('heading', { name: 'Курс не удалось прочитать' })).toBeDefined()
-      if (detail !== null) expect(alert.getByText(detail)).toBeDefined()
-      expect(about.queryByRole('heading', { name: 'Unrelated course' })).toBeNull()
+      expect(alert.getByText(detail)).toBeDefined()
       expect(about.queryByRole('button', { name: 'Повторить загрузку' })).toBeNull()
       expect(about.queryByText('В курс входят')).toBeNull()
       expect(about.queryByText('Описание пока не добавлено')).toBeNull()
+    } finally {
+      await mounted.dispose()
+    }
+  },
+)
+
+const unrecognizedContentError = {
+  code: 'dsh-learn/content-unavailable',
+  details: { entity: 'course', id: 'course-a', reason: 'future-reason' },
+}
+
+// Failure changes library/window.ts or panel.tsx: unconfirmed replies cannot hide confirmed content.
+test.each([
+  {
+    name: 'wrong course',
+    reply: { ok: true, value: { ...confirmed, courseId: 'other', title: 'Unrelated course' } },
+  },
+  {
+    name: 'unrecognized content reason',
+    reply: { ok: false, error: unrecognizedContentError },
+  },
+  { name: 'unexpected invocation rejection', reply: new Error('Rejected course read') },
+] satisfies { name: string; reply: CourseReply | Error }[])(
+  'keeps the previous page after $name until a matching read replaces it',
+  async ({ reply }) => {
+    const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+    read.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ...confirmed,
+        description: {
+          about: 'Confirmed description',
+          outcomes: '',
+          audience: '',
+          prerequisites: '',
+          learningFlow: '',
+        },
+      },
+    })
+    if (reply instanceof Error) read.mockRejectedValueOnce(reply)
+    else read.mockResolvedValueOnce(reply)
+    read.mockResolvedValueOnce({
+      ok: true,
+      value: { ...confirmed, title: 'Updated course', changeNumber: 9 },
+    })
+    const mounted = await mountPlugin(apply, 'en', listReply, read)
+    const Copy = mounted.tab.component
+    render(<Copy visible />)
+    const change = async (sequence: number) => {
+      await act(async () => {
+        const event: ChangeEvent = {
+          topic: 'course',
+          cursor: cursor(sequence),
+          courseId: 'course-a',
+          changeNumber: 9,
+        }
+        mounted.open(event)
+        await Promise.resolve()
+      })
+    }
+    try {
+      await ready(mounted)
+      fireEvent.click(screen.getByRole('button', { name: row.title }))
+      const about = within(screen.getByRole('region', { name: 'About the Course' }))
+      const heading = await about.findByRole('heading', { name: 'Confirmed view' })
+      await change(1)
+      const alert = within(about.getByRole('alert'))
+      expect(alert.getByRole('heading', { name: 'The description did not load' })).toBeDefined()
+      expect(about.getByRole('heading', { name: 'Confirmed view' })).toBe(heading)
+      expect(about.getByText('The course includes')).toBeDefined()
+      expect(about.getByText('Confirmed description')).toBeDefined()
+      expect(about.queryByRole('heading', { name: 'Unrelated course' })).toBeNull()
+      expect(about.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+      await change(2)
+      expect(about.getByRole('heading', { name: 'Updated course' })).toBeDefined()
+      expect(about.queryByRole('alert')).toBeNull()
+      expect(about.queryByText('Confirmed description')).toBeNull()
     } finally {
       await mounted.dispose()
     }

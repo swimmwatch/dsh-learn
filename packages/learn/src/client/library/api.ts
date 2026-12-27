@@ -21,6 +21,7 @@ type CourseOutcome =
   | { readonly kind: 'ready'; readonly course: CourseView }
   | { readonly kind: 'failed'; readonly reason: AboutError }
   | { readonly kind: 'gone'; readonly reason: CourseGoneReason }
+  | { readonly kind: 'carrier-possible' }
 
 function unreadableRecord(details: unknown): AboutError {
   if (typeof details !== 'object' || details === null || !('reason' in details))
@@ -36,10 +37,11 @@ function courseReadFailure(error: Extract<CourseReply, { ok: false }>['error']):
       return { kind: 'gone', reason: 'not-found' }
     case 'dsh-learn/course-deleting':
       return { kind: 'gone', reason: 'deleting' }
-    // The pinned Gateway folds unary carrier failures into gateway/internal.
     case 'dsh-learn/storage-unavailable':
-    case 'gateway/internal':
       return { kind: 'failed', reason: 'retryable' }
+    // The pinned Gateway folds unary carrier failures and Host faults into the same code.
+    case 'gateway/internal':
+      return { kind: 'carrier-possible' }
     case 'dsh-learn/content-unavailable':
       return { kind: 'failed', reason: unreadableRecord('details' in error ? error.details : null) }
     default:

@@ -1,6 +1,10 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { LibraryRemote, ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import type {
+  CourseReply,
+  LibraryRemote,
+  ListReply,
+} from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
 import { normalPage } from '../mounted-panel.ts'
@@ -404,6 +408,53 @@ test('a known header without a row follows accepted replay and refreshes on a fr
     { courseId: 'without-row' },
   ])
 })
+
+// Failure changes library/window.ts: resumed readiness must finish an interrupted About read.
+test.each(['reply-first', 'waiting-first', 'reopened-before-reply'] as const)(
+  'correlates an About internal reply with the stream interruption (%s)',
+  async (order) => {
+    const first = Promise.withResolvers<CourseReply>()
+    const second = Promise.withResolvers<CourseReply>()
+    const read = vi.fn<LibraryRemote['getCourse']>()
+    read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { library, opened, showCopy } = fixture(read)
+    showCopy()
+    opened()
+    library.openCourseAbout(chosen)
+    const fail = () => {
+      first.resolve({ ok: false, error: { code: 'gateway/internal' } })
+    }
+    if (order === 'reply-first') {
+      fail()
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().aboutError).toBe('unavailable')
+      })
+    }
+    library.onChange({ kind: 'waiting' })
+    if (order === 'waiting-first') fail()
+    if (order !== 'reopened-before-reply') {
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().aboutError).toBe('retryable')
+      })
+    }
+    expect(read).toHaveBeenCalledTimes(1)
+    opened(true)
+    if (order === 'reopened-before-reply') fail()
+    await vi.waitFor(() => {
+      expect(read.mock.calls.map(([request]) => request)).toEqual([
+        { courseId: 'course-a' },
+        { courseId: 'course-a' },
+      ])
+    })
+    second.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({ aboutError: 'retryable', aboutPending: false })
+    })
+    library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(read).toHaveBeenCalledTimes(2)
+  },
+)
 
 // Failure changes library/window.ts: resumed readiness must finish an interrupted visible read.
 test.each([

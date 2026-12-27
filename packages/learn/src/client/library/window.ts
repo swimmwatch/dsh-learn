@@ -15,6 +15,8 @@ import {
 import { coursePageNumber } from './course-paging.ts'
 import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
+export type { AboutError } from './api.ts'
+
 const RECENT_REQUEST = {
   section: viewDefinitions[learningView].section,
   hasActivity: true,
@@ -86,10 +88,13 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
   )
 }
 
-interface PendingRead {
+interface InterruptibleRead {
   abort: AbortController
-  revision: number
   interrupted: boolean
+}
+
+interface PendingRead extends InterruptibleRead {
+  revision: number
   emptySection?: CourseListPage
 }
 
@@ -129,7 +134,8 @@ export class LibraryWindow {
   #recentDirty = true
   #recentRead: AbortController | undefined
   #aboutDirty = false
-  #aboutRead: AbortController | undefined
+  #aboutRead: InterruptibleRead | undefined
+  #aboutCarrier: 'possible' | 'interrupted' | null = null
 
   constructor(
     { listCourses, getCourse }: Pick<LibraryRemote, 'listCourses' | 'getCourse'>,
@@ -228,42 +234,58 @@ export class LibraryWindow {
     const { loadingCopy, selection, aboutPending } = this.#snapshot
     if (!selection.about || loadingCopy === undefined || !this.#aboutDirty || this.#aboutRead)
       return
+    if (this.#aboutCarrier === 'interrupted' && !this.#opened) return
     const { courseId } = selection.about.header
-    const abort = new AbortController()
-    this.#aboutRead = abort
+    const pending = { abort: new AbortController(), interrupted: false }
+    this.#aboutRead = pending
     this.#aboutDirty = false
+    this.#aboutCarrier = null
     if (!aboutPending) this.#publish({ aboutPending: true })
-    void this.#loadAbout(courseId, abort)
+    void this.#loadAbout(courseId, pending)
   }
 
-  async #loadAbout(courseId: string, abort: AbortController): Promise<void> {
-    const result = await loadCourse(this.#readCourse, { courseId }, abort.signal)
-    if (this.#aboutRead !== abort) return
+  async #loadAbout(courseId: string, pending: InterruptibleRead): Promise<void> {
+    const result = await loadCourse(this.#readCourse, { courseId }, pending.abort.signal)
+    if (this.#aboutRead !== pending) return
     this.#aboutRead = undefined
-    // A confirmed change arrived after dispatch and may not be in this response.
-    if (this.#aboutDirty) {
-      this.#readAboutIfVisible()
-      return
-    }
+    // Withdrawal of the still-selected course is authoritative even after an invalidation.
     if (result.kind === 'gone') {
       this.#forgetRemovedCourse(courseId, result.reason)
       this.#invalidateContents()
       return
     }
-    if (result.kind === 'ready') {
-      const { courseView } = this.#snapshot
-      if (result.course.courseId !== courseId) {
-        this.#publish({ aboutPending: false, aboutError: 'unavailable' })
-      } else if (courseView && result.course.changeNumber < courseView.changeNumber) {
-        this.#publish({ aboutPending: false })
-      } else this.#publish({ aboutPending: false, aboutError: null, courseView: result.course })
+    if (result.kind === 'carrier-possible' && pending.interrupted) {
+      this.#interruptAbout()
+      this.#readAboutIfVisible()
+      return
+    }
+    // A confirmed change arrived after dispatch and may not be in this response.
+    if (this.#aboutDirty) {
+      this.#readAboutIfVisible()
+      return
+    }
+    if (result.kind === 'carrier-possible') {
+      this.#aboutCarrier = 'possible'
+      this.#publish({ aboutPending: false, aboutError: 'unavailable' })
+    } else if (result.kind === 'ready') {
+      this.#acceptAboutView(courseId, result.course)
     } else this.#publish({ aboutPending: false, aboutError: result.reason })
   }
 
+  #acceptAboutView(courseId: string, course: CourseView): void {
+    const { courseView } = this.#snapshot
+    if (course.courseId !== courseId) {
+      this.#publish({ aboutPending: false, aboutError: 'unavailable' })
+    } else if (courseView && course.changeNumber < courseView.changeNumber) {
+      this.#publish({ aboutPending: false })
+    } else this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+  }
+
   #cancelAbout(): void {
-    this.#aboutRead?.abort()
+    this.#aboutRead?.abort.abort()
     this.#aboutRead = undefined
     this.#aboutDirty = false
+    this.#aboutCarrier = null
   }
 
   returnToLibrary(): void {
@@ -289,46 +311,54 @@ export class LibraryWindow {
     if (this.#snapshot.result.kind === 'failed') this.#invalidate()
   }
 
-  #observeAbout(notice: ChangeNotice): void {
+  #observeAbout(notice: Extract<ChangeNotice, { kind: 'invalidated' | 'preparation' }>): void {
     if (notice.kind === 'invalidated' && notice.removed !== undefined) {
       this.#forgetRemovedCourse(notice.removed)
       return
     }
     const courseId = this.#snapshot.selection.about?.header.courseId
-    if (courseId === undefined) return
-    if (notice.kind === 'opened' && !notice.resumed) this.#invalidateAbout()
-    if (notice.kind === 'invalidated' || notice.kind === 'preparation') {
-      if (notice.courseId === courseId) this.#invalidateAbout()
-    }
+    if (courseId !== undefined && notice.courseId === courseId) this.#invalidateAbout()
   }
 
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
   readonly onChange = (notice: ChangeNotice): void => {
-    this.#observeAbout(notice)
-    const { result } = this.#snapshot
-    if (result.kind === 'fatal') return
     switch (notice.kind) {
       case 'waiting':
         this.#waitForOpening()
         break
-      case 'failed':
+      case 'failed': {
         this.#opened = false
+        const { result } = this.#snapshot
+        if (result.kind === 'fatal') return
         if (this.#pending) this.#dirty = true
         this.#cancelRead()
         this.#cancelRecent()
         this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
         break
+      }
       case 'opened':
-        this.#opened = true
-        if (result.kind === 'watch-failed') this.#publish({ result: result.previous })
-        if (notice.resumed) this.#readIfVisible()
-        else {
-          this.#cancelRead()
-          this.#invalidateContents()
-        }
+        this.#acceptOpening(notice.resumed)
         break
       case 'invalidated':
-        this.#invalidateContents()
+        this.#observeAbout(notice)
+        if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
+        break
+      case 'preparation':
+        this.#observeAbout(notice)
+    }
+  }
+
+  #acceptOpening(resumed: boolean): void {
+    this.#opened = true
+    if (resumed) this.#readAboutIfVisible()
+    else if (this.#snapshot.selection.about) this.#invalidateAbout()
+    const { result } = this.#snapshot
+    if (result.kind === 'fatal') return
+    if (result.kind === 'watch-failed') this.#publish({ result: result.previous })
+    if (resumed) this.#readIfVisible()
+    else {
+      this.#cancelRead()
+      this.#invalidateContents()
     }
   }
 
@@ -349,6 +379,15 @@ export class LibraryWindow {
       this.#dirty = true
       this.#possibleCarrierFailure = false
     }
+    // The unary reply and waiting notice can arrive in either order.
+    if (this.#aboutRead) this.#aboutRead.interrupted = true
+    if (this.#aboutCarrier === 'possible') this.#interruptAbout()
+  }
+
+  #interruptAbout(): void {
+    this.#aboutCarrier = 'interrupted'
+    this.#aboutDirty = true
+    this.#publish({ aboutPending: false, aboutError: 'retryable' })
   }
 
   readonly #updatePageVisibility = (): void => {

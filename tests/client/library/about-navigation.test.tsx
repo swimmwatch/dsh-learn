@@ -125,49 +125,56 @@ test('one addressed read replaces the row facts in every copy without changing r
 })
 
 // Failure changes library/window.ts: the previous navigation cannot publish its reply.
-test('a late successful read cannot take over a different About selection', async () => {
-  const held = Promise.withResolvers<{ ok: true; value: CourseView }>()
-  const second = { ...confirmed, courseId: recent.courseId, title: 'New selection' }
-  const read = vi.fn<LibraryRemote['getCourse']>((request) =>
-    request.courseId === row.courseId
-      ? held.promise
-      : Promise.resolve({ ok: true as const, value: second }),
-  )
-  const mounted = await mountPlugin(
-    apply,
-    'en',
-    (request) =>
-      request.hasActivity
-        ? noRecentItems
-        : { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } },
-    read,
-  )
-  const Copy = mounted.tab.component
-  render(<Copy visible />)
-  try {
-    await ready(mounted)
-    fireEvent.click(screen.getByRole('button', { name: row.title }))
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Courses' }))
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: recent.title }))
-      await Promise.resolve()
-    })
-    expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
-    expect(read.mock.calls[0]?.[1].aborted).toBe(true)
-    await act(async () => {
-      held.resolve({ ok: true, value: confirmed })
-      await held.promise
-    })
-    expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
-    expect(screen.queryByRole('heading', { name: confirmed.title })).toBeNull()
-    expect(mounted.courseRequests).toStrictEqual([
-      { courseId: row.courseId },
-      { courseId: recent.courseId },
-    ])
-  } finally {
-    await mounted.dispose()
-  }
-})
+test.each([
+  { ok: true, value: confirmed },
+  { ok: false, error: { code: 'dsh-learn/course-deleting' } },
+] satisfies CourseReply[])(
+  'a late read (ok: $ok) cannot replace or close a different About selection',
+  async (reply) => {
+    const held = Promise.withResolvers<CourseReply>()
+    const second = { ...confirmed, courseId: recent.courseId, title: 'New selection' }
+    const read = vi.fn<LibraryRemote['getCourse']>((request) =>
+      request.courseId === row.courseId
+        ? held.promise
+        : Promise.resolve({ ok: true as const, value: second }),
+    )
+    const mounted = await mountPlugin(
+      apply,
+      'en',
+      (request) =>
+        request.hasActivity
+          ? noRecentItems
+          : { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } },
+      read,
+    )
+    const Copy = mounted.tab.component
+    render(<Copy visible />)
+    try {
+      await ready(mounted)
+      fireEvent.click(screen.getByRole('button', { name: row.title }))
+      fireEvent.click(screen.getByRole('button', { name: 'Back to Courses' }))
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: recent.title }))
+        await Promise.resolve()
+      })
+      expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
+      expect(read.mock.calls[0]?.[1].aborted).toBe(true)
+      await act(async () => {
+        held.resolve(reply)
+        await held.promise
+      })
+      expect(screen.getByRole('heading', { name: 'New selection' })).toBeDefined()
+      expect(screen.queryByRole('heading', { name: confirmed.title })).toBeNull()
+      expect(screen.queryByText('The course is being removed')).toBeNull()
+      expect(mounted.courseRequests).toStrictEqual([
+        { courseId: row.courseId },
+        { courseId: recent.courseId },
+      ])
+    } finally {
+      await mounted.dispose()
+    }
+  },
+)
 
 // Failure changes about-page.tsx: the existing header-only entry has no invented summary.
 test('renders a known header without inventing counts or a threshold', () => {

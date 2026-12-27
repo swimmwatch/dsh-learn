@@ -4,10 +4,9 @@ import type { Ref } from 'react'
 import type { CourseHeader, Translate } from '../host-types.ts'
 import { AboutSummary, type CourseSummary } from './about-content.tsx'
 import { CourseIcon } from './course-items.tsx'
+import { LibrarySkeleton } from './list-state.tsx'
 import { listStateStyles as styles } from './list-state-styles.ts'
-import type { LibraryWindow } from './window.ts'
-
-type AboutError = NonNullable<ReturnType<LibraryWindow['getSnapshot']>['aboutError']>
+import type { AboutError } from './window.ts'
 
 const aboutStyles = {
   header: { marginBlock: '24px', lineHeight: 1.6 },
@@ -36,23 +35,6 @@ interface AboutPageProps {
   onRetry?: () => void
 }
 
-function AboutSkeleton({ t }: { t: Translate }) {
-  return (
-    <div role="status">
-      <p style={styles.detail}>{t('libraryAboutLoading')}</p>
-      <div aria-hidden="true" style={styles.skeleton}>
-        {[1, 2, 3].map((row) => (
-          <div key={row} style={styles.skeletonRow}>
-            {['100%', '84%', '60%'].map((inlineSize) => (
-              <span key={inlineSize} style={{ ...styles.skeletonBar, inlineSize }} />
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function AboutReadError({
   error,
   t,
@@ -65,12 +47,13 @@ function AboutReadError({
   retrying: boolean
 }) {
   const retryable = error === 'retryable'
+  const heading =
+    retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
   return (
     <div style={{ ...styles.stack, marginBlock: 24 }}>
       <div role="alert" style={styles.stack}>
         <h3 style={styles.heading}>
-          <StateDot state="error" />{' '}
-          {t(retryable ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable')}
+          <StateDot state="error" /> {t(heading)}
         </h3>
         {retryable && <p style={styles.paragraph}>{t('libraryAboutLoadFailedDetail')}</p>}
         {error === 'record-damaged' && <p style={styles.paragraph}>{t('libraryAboutDamaged')}</p>}
@@ -129,7 +112,7 @@ export function AboutPage({
       <span aria-current="page" style={aboutStyles.description}>
         {t('libraryAboutDescription')}
       </span>
-      {showLoading && <AboutSkeleton t={t} />}
+      {showLoading && <LibrarySkeleton message={t('libraryAboutLoading')} />}
       {confirmed && errorArea}
       {summary && <AboutSummary item={summary} t={t} />}
       {!confirmed && errorArea}
