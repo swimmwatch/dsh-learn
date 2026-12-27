@@ -1,0 +1,146 @@
+import type { sourceRef } from '../../authoring/index.ts'
+import { isCourseId } from '../../library/index.ts'
+import type { StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import type { locateStep } from '../model/step-navigation.ts'
+
+export type StepRequest = {
+  courseId: string
+  stepId: string
+  stepVersion?: number
+  presentationRevision?: number
+}
+
+type Authority = { courseId: string; changeNumber: number }
+type SourceRef = ReturnType<typeof sourceRef.parse>
+export type ReadBlock = { blockId: string; modelSupplement: boolean; sources: SourceRef[] } & (
+  | { kind: 'text'; markdown: string }
+  | { kind: 'image'; fileId: string | null; altText: string; caption: string | null }
+)
+
+export type SnapshotFailure =
+  | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | {
+      kind: 'content-unavailable'
+      entity: 'course' | 'step-version'
+      id: string
+      reason: 'record-damaged' | 'record-newer' | 'missing' | 'altered' | 'unreadable'
+    }
+
+type StepFailure =
+  | SnapshotFailure
+  | { kind: 'course-not-found'; courseId: string }
+  | { kind: 'diagnostic-required'; courseId: string }
+  | { kind: 'course-deleting'; courseId: string; cleanupFailed: boolean }
+  | { kind: 'entity-not-found'; entity: 'step' | 'step-version'; id: string }
+  | { kind: 'module-not-prepared'; courseId: string; moduleId: string }
+
+export type StepRead =
+  | StepFailure
+  | {
+      kind: 'snapshot'
+      authority: Authority
+      courseTitle: string
+      stepVersion: number
+      presentationRevision: number
+      current: ReturnType<typeof locateStep>
+      blocks: ReadBlock[]
+    }
+
+interface Ports<Chip, Link> {
+  read: (request: StepRequest, signal?: AbortSignal) => Promise<StepRead>
+  projectSource: (
+    authority: Authority,
+    ref: SourceRef,
+    signal?: AbortSignal,
+  ) => Chip | Promise<Chip>
+  projectFile: (courseId: string, fileId: string, signal?: AbortSignal) => Link | Promise<Link>
+}
+
+function checkNumber(path: string, value: number | undefined, min: number): ValidationIssue[] {
+  if (value === undefined) return []
+  if (!Number.isInteger(value)) return [{ path, reason: 'not-integer', limit: null }]
+  if (value < min) return [{ path, reason: 'too-small', limit: min }]
+  if (!Number.isSafeInteger(value))
+    return [{ path, reason: 'too-large', limit: Number.MAX_SAFE_INTEGER }]
+  return []
+}
+
+function validate({ courseId, stepId, stepVersion, presentationRevision }: StepRequest) {
+  const issues: ValidationIssue[] = []
+  if (!isCourseId(courseId)) issues.push({ path: 'courseId', reason: 'format', limit: null })
+  if (!isCourseId(stepId)) issues.push({ path: 'stepId', reason: 'format', limit: null })
+  if (presentationRevision !== undefined && stepVersion === undefined)
+    issues.push({ path: 'stepVersion', reason: 'required', limit: null })
+  issues.push(...checkNumber('stepVersion', stepVersion, 1))
+  issues.push(...checkNumber('presentationRevision', presentationRevision, 0))
+  return issues
+}
+
+async function projectStep<Chip, Link>(
+  {
+    authority,
+    blocks,
+    current,
+    courseTitle,
+    stepVersion,
+    presentationRevision,
+  }: Extract<StepRead, { kind: 'snapshot' }>,
+  stepId: string,
+  ports: Ports<Chip, Link>,
+  signal?: AbortSignal,
+) {
+  const isCurrentVersion = current?.step.stepVersion === stepVersion
+  const isCurrent = isCurrentVersion && current.step.presentationRevision === presentationRevision
+  const material = await Promise.all(
+    blocks.map(async ({ sources, ...block }) => {
+      const chips = await Promise.all(
+        sources.map((ref) => ports.projectSource(authority, ref, signal)),
+      )
+      if (block.kind === 'text') return { ...block, sources: chips }
+      signal?.throwIfAborted()
+      const { fileId, ...image } = block
+      const file =
+        fileId === null ? null : await ports.projectFile(authority.courseId, fileId, signal)
+      return { ...image, file, sources: chips }
+    }),
+  )
+  signal?.throwIfAborted()
+  return {
+    courseId: authority.courseId,
+    courseTitle,
+    stepId,
+    stepVersion,
+    presentationRevision,
+    isCurrentVersion,
+    lesson: current?.lesson ?? null,
+    position: current?.position ?? null,
+    next: isCurrent ? current.next : { kind: 'program' },
+    kind: 'text',
+    blocks: material,
+    completed: false,
+    studied: null,
+    video: null,
+    exercise: null,
+  } as const
+}
+
+/**
+ * @param ports The published snapshot and projections of its proven source and file references.
+ * @returns The owner-panel read workflow, without a write capability.
+ */
+export function createStepService<Chip, Link>(ports: Ports<Chip, Link>) {
+  return {
+    getStep: async (request: StepRequest, signal?: AbortSignal) => {
+      signal?.throwIfAborted()
+      const issues = validate(request)
+      if (issues.length) return { kind: 'invalid-input', issues } as const
+      const snapshot = await ports.read(request, signal)
+      signal?.throwIfAborted()
+      if (snapshot.kind !== 'snapshot') return snapshot
+      return {
+        kind: 'step',
+        step: await projectStep(snapshot, request.stepId, ports, signal),
+      } as const
+    },
+  }
+}
