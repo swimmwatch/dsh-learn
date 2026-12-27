@@ -4,7 +4,7 @@
 
 ## Groups and blockers
 
-**Total: 6 tickets, 3 groups, 0 resolved.** A group starts only after its blockers are resolved on the Task branch. Tickets in group 2 have no blockers on one another.
+**Total: 6 tickets, 3 groups, 1 resolved (01).** A group starts only after its blockers are resolved on the Task branch. Tickets in group 2 have no blockers on one another; Dot must accept the [bounded assignments](#baseline-assignments-for-dot) before opening repairs.
 
 | Group | Ticket | Direct blockers | Deliverable |
 | --- | --- | --- | --- |
