@@ -39,7 +39,7 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - `tests/integration/host-service.test.ts (mechanical fixture keys)`
 - `tests/integration/course-metadata-publication.test.ts (mechanical fixture keys)`
 - `tests/integration/course-deletion-recovery.test.ts (mechanical fixture keys)`
-- `tests/integration/course-files-downgrade.test.ts (existing recovery call's mechanical fixture key only)`
+- `tests/integration/course-files-downgrade.test.ts (one existing recovery fixture call: named key and Reading arguments only)`
 - `tests/host/library/course-agent-wiring.test.ts (mechanical fixture keys)`
 
 ## Acceptance criteria
@@ -50,4 +50,4 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 
 ## Comments
 
-- 2026-12-27 — Dot verified the existing downgrade fixture at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, lines 162–163, and approved changing its one numbered `prepareStartupRecovery` key to the same named role. Keep its values, order and independent assertions; no compatibility alias or behavior change.
+- 2026-12-27 — Dot verified the existing downgrade fixture at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, lines 162–163, and approved mechanically adapting that one `prepareStartupRecovery({ 6: bindCourseLeftovers(...) })` call to the named role and the same Reading arguments. Keep its values, order and independent assertions; no compatibility alias or behavior change.
