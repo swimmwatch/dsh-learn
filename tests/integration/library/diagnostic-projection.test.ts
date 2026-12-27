@@ -381,8 +381,8 @@ test.each([
 test('puts diagnostics behind the existing generation boundary', () => {
   const stamp = (generation: number) =>
     row({ generation, pluginVersion: '1.0.0', updatedAt: createdAt }, '')
-  expect(readStoreGeneration(stamp(5))).toStrictEqual({ kind: 'current' })
-  const fence = createGenerationFence(readStoreGeneration(stamp(6)))
+  expect(readStoreGeneration(stamp(6))).toStrictEqual({ kind: 'current' })
+  const fence = createGenerationFence(readStoreGeneration(stamp(999)))
   expect(fence.canMutate(true, courseId, [])).toBe(false)
   expect(fence.cleanupBlock([])).toBe('unknown-generation')
 })

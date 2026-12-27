@@ -16,6 +16,9 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
   ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
+  ['materials', [recordId, recordId]],
+  ['material_versions', [recordId, recordId, recordVersion]],
+  ['processing_results', [recordId, recordId, recordVersion, recordVersion]],
 ])
 
 /**

@@ -801,6 +801,9 @@ test.each<{
             'course_changes',
             'last_places',
             'diagnostics',
+            'materials',
+            'material_versions',
+            'processing_results',
             'set_aside_records',
             'store_state',
           ])

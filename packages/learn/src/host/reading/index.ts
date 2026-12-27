@@ -3,9 +3,12 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 
+export type { CourseFileUse } from './model/file-link.ts'
 export { createProgramService } from './service/program.ts'
 export { prepareAuthoredComposition } from './storage/authored-composition.ts'
 export { createAuthoredStepContent } from './storage/authored-step-content.ts'
+export { courseFileKey } from './storage/course-file-record.ts'
+export { readCourseFileMetadata } from './storage/course-file-repository.ts'
 export {
   bindLastPlaces,
   bindReadingCourseRecords,
@@ -14,6 +17,7 @@ export {
 export { bindProgramSnapshot } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { createStoredText } from './storage/stored-text.ts'
+export { storedText } from './storage/stored-text-schema.ts'
 
 /**
  * @param store The open Learn domain.
