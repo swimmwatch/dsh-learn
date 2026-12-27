@@ -1,3 +1,4 @@
+import type { RecordReadReason } from '../../../shared/course-read-errors.ts'
 import type { sourceRef } from '../../authoring/index.ts'
 import { isCourseId } from '../../library/index.ts'
 import type { StorageUnavailableReason, ValidationIssue } from '../../types.ts'
@@ -23,7 +24,7 @@ export type SnapshotFailure =
       kind: 'content-unavailable'
       entity: 'course' | 'step-version'
       id: string
-      reason: 'record-damaged' | 'record-newer' | 'missing' | 'altered' | 'unreadable'
+      reason: RecordReadReason | 'missing' | 'altered' | 'unreadable'
     }
 
 type StepFailure =

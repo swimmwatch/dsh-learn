@@ -1,32 +1,34 @@
-import { bindCourseChanges } from '../../authoring/index.ts'
+import { RECORD_READ_REASON, type RecordReadReason } from '../../../shared/course-read-errors.ts'
+import { readPublishedChanges } from '../../authoring/index.ts'
 import {
-  applyRecipientDiagnostic,
-  courseRecordContract,
   type PublishedCourseStore,
   type PublishedModuleReaders,
   readPublishedModules,
-  readRecipientDiagnostics,
 } from '../../library/index.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
-import type { RecordDiagnostic, RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead, StepRequest } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract, courseContract } from './course-inventory.ts'
+import {
+  type ActiveCourse,
+  readCourseDiagnostic,
+  readCourseState,
+  recordReadReason,
+} from './course-read-facts.ts'
+import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 
 const contents = courseContract('step_contents')
-type Store = Parameters<typeof bindCourseChanges>[0]
-type ActiveCourse = Extract<
-  NonNullable<ReturnType<typeof courseRecordContract.parse>>,
-  { state: 'active' }
->
+type Store = Parameters<typeof readPublishedChanges>[0]
 type Place = ReturnType<typeof locateStep>
 type Pair = NonNullable<Place>['step']
 type Content = NonNullable<ReturnType<typeof contents.parse>>
 type Ref = Content['blocks'][number]['sources'][number]
+type MatchSource = (candidate: Ref) => boolean
 
 class StepUnavailable extends Error {
   readonly outcome: Extract<SnapshotFailure, { kind: 'content-unavailable' }>
@@ -36,46 +38,20 @@ class StepUnavailable extends Error {
   }
 }
 
-function unavailable(
-  entity: 'course' | 'step-version',
-  id: string,
-  problem: RecordDiagnostic['problem'],
-) {
-  return new StepUnavailable({
-    kind: 'content-unavailable',
-    entity,
-    id,
-    reason: problem === 'damaged' ? 'record-damaged' : 'record-newer',
-  })
+function unavailable(entity: 'course' | 'step-version', id: string, reason: RecordReadReason) {
+  return new StepUnavailable({ kind: 'content-unavailable', entity, id, reason })
 }
 
 const stepMissing = (id: string) => ({ kind: 'entity-not-found', entity: 'step', id }) as const
 const revisionId = (stepId: string, version: number) => `${stepId}/${String(version)}`
 
 function courseGate(opening: PublishedCourseStore, courseId: string, report: RecordDiagnosticSink) {
-  const table = 'courses'
-  const raw = opening.table(table).get(courseId)
-  if (raw === undefined) return { kind: 'course-not-found', courseId } as const
-  const record = classifyRecord(courseId, raw, courseRecordContract)
-  if (record.kind === 'unreadable') {
-    report({ table, key: courseId, problem: record.problem })
-    throw unavailable('course', courseId, record.problem)
-  }
-  const course = record.data
-  if (course.state === 'draft') return { kind: 'course-not-found', courseId } as const
-  if (course.state === 'deleting')
-    return {
-      kind: 'course-deleting',
-      courseId,
-      cleanupFailed: course.deletion.lastFailure !== null,
-    } as const
-  const origin = course.origin.kind
-  const diagnostics =
-    origin === 'package' ? readRecipientDiagnostics(opening, report).get(courseId) : undefined
-  const diagnosed = applyRecipientDiagnostic({ courseId, title: course.title, origin }, diagnostics)
-  if ('problem' in diagnosed) throw unavailable('course', courseId, diagnosed.problem)
-  if (diagnosed.awaitingDiagnostic) return { kind: 'diagnostic-required', courseId } as const
-  return { kind: 'admitted', course } as const
+  const state = readCourseState(opening, courseId, report)
+  if (state.kind === 'course-unreadable') throw unavailable('course', courseId, state.reason)
+  if (state.kind !== 'active') return state
+  const diagnostic = readCourseDiagnostic(opening, state.course, report)
+  if (typeof diagnostic !== 'boolean') throw unavailable('course', courseId, diagnostic)
+  return diagnostic ? ({ kind: 'diagnostic-required', courseId } as const) : state
 }
 
 function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: PublishedModuleReaders) {
@@ -88,28 +64,23 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
   const read = (table: Parameters<PublishedCourseStore['table']>[0], key: string) =>
     opening.table(table).get(key)
 
-  function* history(course: ActiveCourse, stepId: string): Iterable<Pair> {
+  function* history(course: ActiveCourse, stepId: string): Iterable<Pair | StepUnavailable> {
     const { courseId, changeNumber, currentPlanVersion, currentCompositions } = course
-    const changes = readConfirmed(() => bindCourseChanges(store, () => {}).course(courseId))
-    const numbered = changes.records
-      .map(([key, row]) => ({ key, row, number: Number(key.split('/')[1]) }))
-      .filter(({ number }) => number <= changeNumber)
-      .sort((a, b) => b.number - a.number)
     const visited = new Set(
       currentCompositions.map(({ moduleId, compositionNumber }) =>
         compositionKey(courseId, moduleId, compositionNumber),
       ),
     )
-    for (const { key, row } of numbered) {
+    for (const { table, key, record: row } of readPublishedChanges(store, courseId, changeNumber)) {
       if (row.kind === 'unreadable') {
-        report({ table: changes.table, key, problem: row.problem })
-        throw unavailable('course', courseId, row.problem)
+        report({ table, key, problem: row.problem })
+        yield unavailable('course', courseId, recordReadReason(row.problem))
+        continue
       }
       const limit = row.data.planVersion ?? currentPlanVersion
       for (const pointer of row.data.compositions) {
         const address = compositionKey(courseId, pointer.moduleId, pointer.compositionNumber)
         if (visited.has(address)) continue
-        visited.add(address)
         const { table, key, record } = readers.composition(read, courseId, pointer)
         const problem = record.kind === 'unreadable' ? record.problem : 'damaged'
         if (
@@ -117,8 +88,10 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
           record.data.planVersion > Math.min(limit, currentPlanVersion)
         ) {
           report({ table, key, problem })
-          throw unavailable('course', courseId, problem)
+          yield unavailable('course', courseId, recordReadReason(problem))
+          continue
         }
+        visited.add(address)
         const pair = record.data.lessons
           .flatMap(({ steps }) => steps)
           .find((step) => step.stepId === stepId)
@@ -130,11 +103,11 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
   return {
     publication(courseId: string, stepId: string) {
       const gate = courseGate(opening, courseId, report)
-      if (gate.kind !== 'admitted') return gate
+      if (gate.kind !== 'active') return gate
       const authority = readPublishedModules(opening, gate.course, readers)
       if (!('modules' in authority)) {
         report(authority)
-        throw unavailable('course', courseId, authority.problem)
+        throw unavailable('course', courseId, recordReadReason(authority.problem))
       }
       const current = locateStep(authority.modules, stepId)
       return {
@@ -148,13 +121,13 @@ function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: Publi
     content(courseId: string, pair: Pair): Content {
       const { stepId, stepVersion, presentationRevision, checkVersion } = pair
       const id = revisionId(stepId, stepVersion)
-      if (checkVersion !== null) throw unavailable('step-version', id, 'damaged')
+      if (checkVersion !== null) throw unavailable('step-version', id, RECORD_READ_REASON.damaged)
       const table = 'step_contents'
-      const key = `${courseId}/${id}/${String(presentationRevision)}`
+      const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
       const record = classifyRecord(key, read(table, key), contents)
       if (record.kind === 'readable') return record.data
       report({ table, key, problem: record.problem })
-      throw unavailable('step-version', id, record.problem)
+      throw unavailable('step-version', id, recordReadReason(record.problem))
     },
     unprepared(course: ActiveCourse, modules: PublishedModules, stepId: string) {
       const unprepared = new Set(
@@ -191,11 +164,57 @@ function select({ stepVersion, presentationRevision }: StepRequest, publication:
     return { pair: current, known: true }
   let known = current !== undefined
   for (const pair of publication.previous()) {
+    if (pair instanceof StepUnavailable) throw pair
     if (stepVersion === undefined) return { pair: undefined, known: true }
     if (matches(pair)) return { pair, known: true }
     known = true
   }
   return { pair: undefined, known }
+}
+
+function* candidates(publication: Publication) {
+  if (publication.current) yield publication.current.step
+  yield* publication.previous()
+}
+
+function matchContent({ blocks }: Content, matches: MatchSource) {
+  for (const block of blocks) {
+    const ref = block.sources.find(matches)
+    if (ref) return ref
+  }
+  return undefined
+}
+
+function proveSource(
+  publication: Publication,
+  snapshot: Pick<ReturnType<typeof takeSnapshot>, 'content'>,
+  matches: MatchSource,
+) {
+  const { courseId, changeNumber } = publication.course
+  const visited = new Set<string>()
+  let firstFailure: StepUnavailable | undefined
+  for (const candidate of candidates(publication)) {
+    if (candidate instanceof StepUnavailable) {
+      firstFailure ??= candidate
+      continue
+    }
+    const { stepId, stepVersion, presentationRevision } = candidate
+    const key = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
+    if (visited.has(key)) continue
+    let content: Content
+    try {
+      content = snapshot.content(courseId, candidate)
+    } catch (error) {
+      if (!(error instanceof StepUnavailable)) throw error
+      firstFailure ??= error
+      continue
+    }
+    visited.add(key)
+    const ref = matchContent(content, matches)
+    if (ref) return { kind: 'published', courseId, changeNumber, ref } as const
+  }
+  if (firstFailure) throw firstFailure
+  return visited.size ? ({ kind: 'unmatched' } as const) : undefined
 }
 
 async function capture<T>(
@@ -219,16 +238,20 @@ async function capture<T>(
 async function readBlocks(
   content: Content,
   text: ReturnType<typeof createStoredText>['read'],
+  signal?: AbortSignal,
 ): Promise<ReadBlock[]> {
   const { courseId, stepId, stepVersion } = content
   try {
-    return await Promise.all(
-      content.blocks.map(async (block) => {
-        if (block.kind === 'image') return block
+    const blocks: ReadBlock[] = []
+    for (const block of content.blocks) {
+      signal?.throwIfAborted()
+      if (block.kind === 'image') blocks.push(block)
+      else {
         const { text: stored, ...metadata } = block
-        return { ...metadata, markdown: await text(courseId, stored) }
-      }),
-    )
+        blocks.push({ ...metadata, markdown: await text(courseId, stored) })
+      }
+    }
+    return blocks
   } catch (error) {
     if (!(error instanceof StoreError) || error.outcome.kind !== 'content-unavailable') throw error
     throw new StepUnavailable({
@@ -274,7 +297,7 @@ export function bindStepSnapshot(
             : stepMissing(stepId)
         }
         const content = snapshot.content(courseId, pair)
-        const blocks = await readBlocks(content, text)
+        const blocks = await readBlocks(content, text, signal)
         return {
           kind: 'snapshot',
           authority: { courseId, changeNumber: course.changeNumber },
@@ -286,27 +309,16 @@ export function bindStepSnapshot(
         } as const
       })
     },
-    readPublishedSources: (courseId: string, stepId: string, signal?: AbortSignal) => {
+    findPublishedSource: (
+      courseId: string,
+      stepId: string,
+      matches: MatchSource,
+      signal?: AbortSignal,
+    ) => {
       return capture(signal, () => {
         const publication = snapshot.publication(courseId, stepId)
         if (publication.kind !== 'published') return publication
-        const pairs = new Map<string, Pair>()
-        const add = (pair: Pair) =>
-          pairs.set(`${String(pair.stepVersion)}/${String(pair.presentationRevision)}`, pair)
-        if (publication.current) add(publication.current.step)
-        for (const pair of publication.previous()) add(pair)
-        if (!pairs.size) return stepMissing(stepId)
-        const refs: Ref[] = []
-        for (const pair of pairs.values()) {
-          const { blocks } = snapshot.content(courseId, pair)
-          for (const block of blocks) refs.push(...block.sources)
-        }
-        return {
-          kind: 'published',
-          courseId,
-          changeNumber: publication.course.changeNumber,
-          refs,
-        } as const
+        return proveSource(publication, snapshot, matches) ?? stepMissing(stepId)
       })
     },
   }

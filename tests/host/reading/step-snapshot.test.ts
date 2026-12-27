@@ -96,6 +96,12 @@ const content = (
 
 type Store = Parameters<typeof bindStepSnapshot>[0]
 type Text = Parameters<typeof bindStepSnapshot>[3]
+type MatchSource = Parameters<ReturnType<typeof bindStepSnapshot>['findPublishedSource']>[2]
+// Reading only dispatches the matcher; Materials tests the exact field equality.
+const matchesVersion =
+  (number: number): MatchSource =>
+  (candidate) =>
+    candidate.materialVersion === number
 const readers = { plan: readPlanVersion, composition: readModuleComposition }
 
 async function withStepStore(
@@ -206,7 +212,7 @@ test('reads only acting and committed revisions and follows the current publishe
 }) => {
   await withStepStore(onTestFinished, async (store) => {
     await seed(store)
-    const { readStep, readPublishedSources } = bindStepSnapshot(
+    const { readStep, findPublishedSource } = bindStepSnapshot(
       store,
       (problem) => {
         throw new Error(JSON.stringify(problem))
@@ -274,17 +280,20 @@ test('reads only acting and committed revisions and follows the current publishe
         blocks: [{ markdown: 'Removed history' }],
       },
     })
-    await expect(readPublishedSources(courseId, removed)).resolves.toEqual({
+    await expect(findPublishedSource(courseId, removed, matchesVersion(1))).resolves.toEqual({
       kind: 'published',
       courseId,
       changeNumber: 3,
-      refs: [ref(1)],
+      ref: ref(1),
     })
-    await expect(readPublishedSources(courseId, stepId)).resolves.toEqual({
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(2))).resolves.toEqual({
       kind: 'published',
       courseId,
       changeNumber: 3,
-      refs: [ref(2), ref(1), ref(1)],
+      ref: ref(2),
+    })
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(9))).resolves.toEqual({
+      kind: 'unmatched',
     })
     expect(Array.from(store.table('last_places').entries())).toEqual([])
     expect(store.table('courses').get(courseId)).toEqual({ v: 1, owner: courseId, data: active })
@@ -300,7 +309,7 @@ test('refuses missing, draft, deleting and diagnostic courses before reading con
     const readText: Text = () => {
       throw new Error('Read a body before admission')
     }
-    const { readStep, readPublishedSources } = bindStepSnapshot(store, () => {}, readers, readText)
+    const { readStep, findPublishedSource } = bindStepSnapshot(store, () => {}, readers, readText)
     const request = { courseId, stepId }
     const notFound = { kind: 'course-not-found', courseId }
     await expect(readStep(request)).resolves.toEqual(notFound)
@@ -345,7 +354,9 @@ test('refuses missing, draft, deleting and diagnostic courses before reading con
     for (const [data, refusal] of scenarios) {
       await table.put(courseId, { v: 1, owner: courseId, data })
       await expect(readStep(request)).resolves.toEqual(refusal)
-      await expect(readPublishedSources(courseId, stepId)).resolves.toEqual(refusal)
+      await expect(findPublishedSource(courseId, stepId, matchesVersion(2))).resolves.toEqual(
+        refusal,
+      )
     }
     const unreadable = { kind: 'content-unavailable', entity: 'course', id: courseId }
     await store.table('diagnostics').put(uuid(21), { v: 2, owner: courseId, data: {} })
@@ -384,7 +395,7 @@ test('distinguishes known unfinished preparation from an absent step and store f
     const readText: Text = () => {
       throw new Error('No step was published')
     }
-    const { readStep, readPublishedSources } = bindStepSnapshot(store, () => {}, readers, readText)
+    const { readStep, findPublishedSource } = bindStepSnapshot(store, () => {}, readers, readText)
     await expect(readStep({ courseId, stepId: step })).resolves.toEqual({
       kind: 'module-not-prepared',
       courseId,
@@ -392,7 +403,9 @@ test('distinguishes known unfinished preparation from an absent step and store f
     })
     const missing = { kind: 'entity-not-found', entity: 'step', id: uuid(18) }
     await expect(readStep({ courseId, stepId: uuid(18) })).resolves.toEqual(missing)
-    await expect(readPublishedSources(courseId, uuid(18))).resolves.toEqual(missing)
+    await expect(findPublishedSource(courseId, uuid(18), matchesVersion(2))).resolves.toEqual(
+      missing,
+    )
     const currentCompositions = [
       ...active.currentCompositions,
       { moduleId: gap, compositionNumber: 1 },
@@ -494,6 +507,99 @@ test('distinguishes unreadable records and text failures without replacing the r
       },
     })
     await expect(readStep(request)).resolves.toEqual({ ...refusal, reason: 'record-damaged' })
+  })
+})
+
+test('proves the acting source without needing unreadable history', async ({ onTestFinished }) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const history = store.table('course_changes')
+    await history.put(`${courseId}/2`, { v: 2, owner: courseId, data: {} })
+    const report = () => {
+      throw new Error('Unneeded history was read')
+    }
+    const { findPublishedSource } = bindStepSnapshot(store, report, readers, () => {
+      throw new Error('Proof does not load a text body')
+    })
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(2))).resolves.toEqual({
+      kind: 'published',
+      courseId,
+      changeNumber: 3,
+      ref: ref(2),
+    })
+  })
+})
+
+test('proves a historical source without reading older content or substituting a broken candidate', async ({
+  onTestFinished,
+}) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const owner = `${courseId}/${stepId}`
+    const contents = store.table('step_contents')
+    await contents.put(`${owner}/1/0`, { v: 2, owner, data: {} })
+    const { findPublishedSource } = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      () => {
+        throw new Error('Proof does not load a text body')
+      },
+    )
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(1))).resolves.toEqual({
+      kind: 'published',
+      courseId,
+      changeNumber: 3,
+      ref: ref(1),
+    })
+    await expect(findPublishedSource(courseId, stepId, matchesVersion(9))).resolves.toEqual({
+      kind: 'content-unavailable',
+      entity: 'step-version',
+      id: `${stepId}/1`,
+      reason: 'record-newer',
+    })
+  })
+})
+
+test('stops full text reads at the first owned failure', async ({ onTestFinished }) => {
+  await withStepStore(onTestFinished, async (store) => {
+    await seed(store)
+    const row = content(stepId, 2, 1, 'First body')
+    const block = row.blocks[0]
+    assert(block)
+    const owner = `${courseId}/${stepId}`
+    await store.table('step_contents').put(`${owner}/2/1`, {
+      v: 1,
+      owner,
+      data: {
+        ...row,
+        blocks: [
+          block,
+          { ...block, blockId: 'sibling', text: { kind: 'inline', text: 'Sibling body' } },
+        ],
+      },
+    })
+    const started: string[] = []
+    const { readStep } = bindStepSnapshot(
+      store,
+      () => {},
+      readers,
+      (_, text) => {
+        assert(text.kind === 'inline')
+        started.push(text.text)
+        if (text.text === 'First body') {
+          return Promise.reject(courseFileError(uuid(19), 'unreadable'))
+        }
+        assert.fail('A sibling read outlived the failure of the first owned read')
+      },
+    )
+    await expect(readStep({ courseId, stepId })).resolves.toEqual({
+      kind: 'content-unavailable',
+      entity: 'step-version',
+      id: `${stepId}/2`,
+      reason: 'unreadable',
+    })
+    expect(started).toEqual(['First body'])
   })
 })
 
