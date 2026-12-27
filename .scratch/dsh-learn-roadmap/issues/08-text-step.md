@@ -50,7 +50,7 @@ The learner reads a text step in the panel with formatted text, code, images and
 | STEP-03–STEP-05 | Labels the step «Теория · 0 баллов»; reading and scrolling complete nothing |
 | STEP-06 | Puts «Следующий шаг» below the material and keeps the place of «Отметить изученным» |
 | STEP-07 | Supports the named Markdown and nothing that executes |
-| STEP-08, STEP-09 | Code is for reading: it neither runs nor is edited; copying says «Скопировано» |
+| STEP-08, STEP-09 | Code is read-only and non-executing. Use native copy, with «Скопировано» only for confirmed success and the [owner-accepted SDK limitations](#owner-answers) |
 | STEP-10, STEP-32 | Highlights a named and known language; otherwise shows the code as plain text |
 | STEP-11, STEP-33 | Scrolls wide code inside its block and limits the line of prose |
 | STEP-12 | Treats the content as untrusted: HTML and scripts do not run. The isolated illustration is the only exception, in [Task 50](50-slides-illustrations.md) |
@@ -137,7 +137,7 @@ Full descriptions, the source of truth: [`getStep`](../../../docs/contracts/read
 
 ## Acceptance Criteria
 
-- [ ] A text step shows the Markdown of STEP-07, highlighted code of a known language, copying, images with caption and alternative text, and «Из знаний модели» at its block; HTML, scripts, event attributes and `javascript:` links from the content have no effect (STEP-07–STEP-13, STEP-18, STEP-25, STEP-28, STEP-29, STEP-32).
+- [ ] A text step shows the Markdown of STEP-07, native read-only code and copying subject to the [owner-accepted SDK limits](#owner-answers), images with caption and alternative text, and «Из знаний модели» at its block. Raw HTML is inert, link activation is HTTP(S)-only and no Markdown image loads implicitly (STEP-07–STEP-13, STEP-18, STEP-25, STEP-28, STEP-29, STEP-32).
 - [ ] A source chip opens the saved copy of the version that was used and shows the text read at its place, a derived description labelled as such; an older version, a missing copy and an unavailable source are told apart as the rules say (STEP-14–STEP-17, STEP-30, MAT-87, MAT-90, MAT-126, MAT-127).
 - [ ] «Следующий шаг» leads through lessons and prepared modules to the program and marks nothing; a failed step keeps the way back, and a changed step is replaced only when the learner asks (STEP-05, STEP-20, STEP-21, NAV-21–NAV-24, NAV-30).
 - [ ] On the stand the file route serves the owner only, answers whole files and the three forms of a range, sends the protecting headers, and gives the same `404` for a foreign, hidden and missing file (COURSE-46, NAV-48).
@@ -147,7 +147,7 @@ Full descriptions, the source of truth: [`getStep`](../../../docs/contracts/read
 
 - Service tests: current, earlier, rejected and removed versions; a text in a file that is missing or changed; a damaged and a newer record; an empty step; the next step over unprepared modules and at the end; a reference of another step; a waiting course.
 - Route tests: every row of the [table of codes](../../../docs/contracts/conventions.md#коды-http) that applies, a link out of the folder, a wrong size, an SVG with a script, an HTML file named as an image, a Russian file name for a download, a closed connection.
-- Component tests through `apply(ctx)`: two steps of one lesson in quick succession, a new version, a new presentation, a moved and a removed step during reading, one failed image and one not passed on, code wider than the panel, copying without a clipboard.
+- Component tests through `apply(ctx)`: two steps of one lesson in quick succession, a new version, a new presentation, a moved and a removed step during reading, one failed image and one not passed on, code wider than the panel, and integration with the existing native render/copy controls without asserting unsupported clipboard feedback.
 - On the disposable stand: samples in Latin, Cyrillic and code with the font roles of DSH; images; a saved PDF under `sandbox`; a call of the route without authentication and from a foreign origin. Compare with the Light snapshots and the Dark tokens, then `pnpm run stand:browser <chrome>` and `pnpm run check`.
 
 ## Out of Scope
@@ -180,6 +180,7 @@ Diagrams belong to [See Mermaid diagrams in lessons](09-lesson-diagrams.md), vid
 ### Owner answers
 
 - 2026-12-27 — No new direct owner answer was needed. Safe PDF viewing or Download and reuse of the Markdown renderer owned by 06 are the Dot decisions above, not new owner approvals. No owner consent to weaken file protections was given.
+- 2026-12-27, 10:18 Moscow time (07:18 UTC) — Owner: «Оставить нативный SDK, ограничения записать». Keep shared `SafeMarkdown` unchanged: DSH `0.3.0-rc.4` offers no general authored Markdown image opt-out before rendering without modifying source, and the existing word joiner changes literal `![`, including fenced code and its copy. Keep native copy behavior and confirmed-success feedback; there is no native outcome callback for all code blocks and no promise of general failure feedback. Exact authored code is passed directly to native CodeBlock only where an existing structured block provides it. No alternate renderer/parser, weaker security, vendor change, or new clipboard behavior. Possible later SDK improvements: pre-render image opt-out and an accessible clipboard outcome for all fences. No external issue or new Task was requested.
 
 ## Comments
 

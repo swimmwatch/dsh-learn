@@ -14,6 +14,7 @@ import type { LibraryWindow } from './library/window.ts'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
+import { StepMaterial } from './reading/step-material.tsx'
 
 const panelStyle = {
   padding: '16px',
@@ -103,6 +104,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       programNotice,
       primaryCopy,
       outline,
+      step,
     } = panel
     const { view, search, about } = selection
     const aboutRow = about?.row
@@ -150,6 +152,9 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       focusRoute.current = undefined
       if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
     }, [route, visible])
+    function focusHeading() {
+      pane.current?.querySelector('h2')?.focus()
+    }
     function returnToLearning(): void {
       focusRoute.current = 'library'
       library.returnToLearning()
@@ -163,11 +168,14 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         }
       })
     }
+    function materialSkeleton() {
+      return primaryCopy ? <LibrarySkeleton message={t('lessonMaterialLoading')} /> : null
+    }
     function coursePane() {
       if (!program) return null
       const { target, result: read, outlineRead, pending } = program
       const loadingMessage = t(target ? 'outlineLoading' : 'programLoading')
-      const showPending = primaryCopy && pending
+      const showPending = primaryCopy && pending && step?.kind !== 'loading'
       const loading = !showPending ? null : read.kind === 'loading' ? (
         <LibrarySkeleton message={loadingMessage} />
       ) : (
@@ -186,6 +194,31 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             loading={loading}
             pending={pending}
             notice={notice}
+            material={
+              <StepMaterial
+                t={t}
+                step={step}
+                courseTitle={read.program.title}
+                loading={materialSkeleton()}
+                onRetry={() => {
+                  focusHeading()
+                  library.retryStep()
+                }}
+                onProgram={() => {
+                  focusRoute.current = `course:${read.program.courseId}`
+                  library.returnToProgram()
+                }}
+                onNext={(toProgram) => {
+                  focusHeading()
+                  if (toProgram) focusRoute.current = `course:${read.program.courseId}`
+                  library.nextStep()
+                }}
+                onReplace={() => {
+                  focusHeading()
+                  library.replaceStep()
+                }}
+              />
+            }
             onOutline={(layout, open) => {
               library.setOutlineOpen(layout, open)
             }}
@@ -211,7 +244,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {
-              pane.current?.querySelector('h2')?.focus()
+              focusHeading()
               library.retryProgram()
             }}
           />
