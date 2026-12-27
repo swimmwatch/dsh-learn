@@ -336,27 +336,11 @@ test('advertises only the closed read branches and the scoped set of update fiel
     ],
     ['kind', 'courseId', 'sessionId', 'role'],
   ])
-  const readCourse = typeof reads === 'object' ? reads.oneOf?.[1] : undefined
-  const update = typeof writes === 'object' ? writes.oneOf?.[0] : undefined
-  const link = typeof writes === 'object' ? writes.oneOf?.[1] : undefined
-  expect(readCourse).toMatchObject({ additionalProperties: false, required: ['view', 'courseId'] })
-  expect(typeof readCourse === 'object' && readCourse.properties?.moduleId).toEqual({
-    type: 'string',
-  })
-  expect(update).toMatchObject({
-    additionalProperties: false,
-    required: ['kind', 'courseId'],
+  expect(typeof writes === 'object' && writes.oneOf?.[0]).toMatchObject({
     properties: {
       language: { oneOf: [{ type: 'string' }, { type: 'null' }] },
     },
   })
-  expect(link).toMatchObject({
-    additionalProperties: false,
-    required: ['kind', 'courseId', 'role'],
-  })
-  for (const branch of [readCourse, update, link]) {
-    expect(typeof branch === 'object' && branch.properties?.courseId).toEqual({ type: 'string' })
-  }
   expect(discards).toEqual({
     additionalProperties: false,
     properties: { kind: { const: 'course', type: 'string' }, courseId: { type: 'string' } },
@@ -364,3 +348,22 @@ test('advertises only the closed read branches and the scoped set of update fiel
     type: 'object',
   })
 })
+
+const addressedSchemas = [
+  ['read', 1, ['view', 'courseId']],
+  ['write', 0, ['kind', 'courseId']],
+  ['write', 1, ['kind', 'courseId', 'role']],
+] as const
+
+test.each(addressedSchemas)(
+  '%s schema branch %i advertises string IDs and preserves required fields',
+  (tool, index, required) => {
+    const request = courseRequests[tool].parameters.properties?.request
+    const branch = typeof request === 'object' ? request.oneOf?.[index] : undefined
+    const properties = typeof branch === 'object' ? branch.properties : undefined
+
+    expect(branch).toMatchObject({ type: 'object', additionalProperties: false, required })
+    expect(properties?.courseId).toEqual({ type: 'string' })
+    if (tool === 'read') expect(properties?.moduleId).toEqual({ type: 'string' })
+  },
+)
