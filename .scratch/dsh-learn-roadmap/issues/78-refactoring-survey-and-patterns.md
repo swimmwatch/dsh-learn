@@ -6,7 +6,7 @@
 
 **Issue:** #130
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); workflow documentation and optional focused coverage tooling, not the milestone-wide refactoring route.
 
@@ -68,3 +68,7 @@ Exercise the procedure on a bounded synthetic repository or inventory. Record th
 ## Out of Scope
 
 Applying patterns to product code, executing a whole-project refactoring, new product features, revising product contracts, testing dependencies or SDK internals, and promising that structural checks prove reasoning or semantic completeness. Actual application-wide refactoring belongs to Tasks 71–76.
+
+## Comments
+
+- 2026-12-27 — Claimed on branch `task-dsh-learn-roadmap-78`.
