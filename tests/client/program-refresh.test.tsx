@@ -601,10 +601,21 @@ test('a streamed outline failure retries the same course and recovers the curren
   expect(pane.getByRole('heading', { name: 'Later lesson' })).toBe(frameHeading)
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
 
-  fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
+  const retry = outline.getByRole('button', { name: 'Retry loading' })
+  expect(retry).toHaveProperty('disabled', false)
+  fireEvent.click(retry)
+  marker.focus()
+  expect(outline.getByRole('button', { name: 'Retry loading' })).toBe(retry)
+  expect(retry).toHaveProperty('disabled', true)
   expect(pane.getByRole('status').textContent).toBe('Loading lessons…')
   expect(outline.getByRole('heading', { name: 'Could not load lessons' })).toBeDefined()
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
+  await act(async () => {
+    fireEvent.click(retry)
+    await Promise.resolve()
+  })
+  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program', 'program', 'program'])
+  expect(document.activeElement).toBe(marker)
   await act(() => {
     retryReply.resolve(ready({ ...view, title: 'Concurrency recovered', changeNumber: 9 }))
     return retryReply.promise
@@ -616,6 +627,7 @@ test('a streamed outline failure retries the same course and recovers the curren
   expect(pane.getByRole('heading', { name: 'Later lesson' })).toBe(frameHeading)
   expect(pane.getByRole('button', { name: markerName })).toBe(marker)
   expect(marker.getAttribute('aria-current')).toBe('step')
+  expect(document.activeElement).toBe(marker)
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([
     { courseId: 'course-a' },

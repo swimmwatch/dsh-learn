@@ -591,6 +591,69 @@ test('lesson and marker selection read exactly one request per window and abort 
   expect(copy.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
 })
 
+// Failure changes panel.tsx, reading/step-material.tsx or the window's step recovery intent.
+test('a failed marker selection keeps lesson navigation and recovers the requested material on retry', async () => {
+  const selected = Promise.withResolvers<StepReply>()
+  const retried = Promise.withResolvers<StepReply>()
+  const step = vi
+    .fn<StepRemote['getStep']>()
+    .mockResolvedValueOnce(ready(firstView))
+    .mockReturnValueOnce(selected.promise)
+    .mockReturnValueOnce(retried.promise)
+  const mounted = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const { container } = render(<Copy visible />)
+  const pane = within(container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await openMountedLesson(container)
+  await pane.findByText('First material.')
+  const heading = pane.getByRole('heading', { name: 'The lesson' })
+  const marker = pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
+  marker.focus()
+  fireEvent.click(marker)
+  const selectedName = 'Step 2 of 2, text, current, not completed'
+  expect(pane.getByRole('status').textContent).toBe('Loading material…')
+  expect(pane.getByRole('button', { name: selectedName })).toBe(marker)
+  expect(pane.queryByText('First material.')).toBeNull()
+
+  await act(() => {
+    selected.resolve(refusal('dsh-learn/content-unavailable'))
+    return selected.promise
+  })
+  const error = within(pane.getByRole('alert'))
+  expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  expect(pane.queryByRole('button', { name: 'Next step' })).toBeNull()
+  expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
+  expect(document.activeElement).toBe(marker)
+  const retry = pane.getByRole('button', { name: 'Retry loading' })
+  retry.focus()
+  fireEvent.click(retry)
+  expect(document.activeElement).toBe(heading)
+  await pane.findByText('Loading material…')
+  expect(pane.getByRole('status').textContent).toBe('Loading material…')
+  expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+
+  const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
+  await act(() => {
+    retried.resolve(ready({ ...secondView, blocks }))
+    return retried.promise
+  })
+  expect(pane.getByText('Second material.')).toBeDefined()
+  expect(pane.queryByRole('alert')).toBeNull()
+  expect(pane.queryByRole('status')).toBeNull()
+  expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
+  expect(document.activeElement).toBe(heading)
+  expect(mounted.stepRequests).toEqual([
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'second' },
+    { courseId: 'course-a', stepId: 'second' },
+  ])
+})
+
 // Failure changes watch-changes.ts or library/window.ts: topics address the shared material, not each copy.
 test('the mounted material ignores unrelated notices, resumes one hidden read, and closes on removal', async () => {
   const mounted = await mountPlugin(apply, {
