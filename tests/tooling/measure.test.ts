@@ -162,6 +162,9 @@ test('measure counts uses of destructured dynamic imports, not unused or forward
     [
       'tests/client/support.ts',
       `export const actual = 1
+export const { declared } = { declared: 2 }
+export const exportsValue = 2
+export const moduleValue = 3
 export const unused = 2
 export const forwarded = 3
 export const shadowed = 4
@@ -169,7 +172,13 @@ export const shadowed = 4
     ],
     [
       'tests/client/window.test.tsx',
-      `async function setup() {
+      `import { declared, exportsValue, moduleValue } from './support.ts'
+void declared
+const exports: Record<string, unknown> = {}
+const module = { exports: {} as Record<string, unknown> }
+exports.value = exportsValue
+module.exports.value = moduleValue
+async function setup() {
   const { actual: run, unused, forwarded, shadowed } = await import('./support.ts')
   function local(shadowed = 5) { return shadowed }
   void 'unused'
@@ -187,7 +196,7 @@ export default alias
   assert.equal(report.sameFolderSingleImporterFiles, 1)
   assert.ok(report.exports !== null && typeof report.exports === 'object')
   assert.ok('oneUser' in report.exports && 'oneUserOutsideTests' in report.exports)
-  assert.equal(report.exports.oneUser, 1)
+  assert.equal(report.exports.oneUser, 4)
   assert.equal(report.exports.oneUserOutsideTests, 0)
 })
 

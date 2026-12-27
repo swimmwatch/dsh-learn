@@ -174,22 +174,33 @@ function identifierTarget(checker: ts.TypeChecker, node: ts.Identifier) {
   const shorthand = checker.getShorthandAssignmentValueSymbol(node.parent)
   const local = canonical(checker, shorthand ?? checker.getSymbolAtLocation(node))
   const binding = local?.declarations?.find(ts.isBindingElement)
-  return binding ? canonical(checker, destructuredExport(checker, binding)) : local
+  if (!binding) return local
+  const imported = destructuredExport(checker, binding)
+  return canonical(checker, imported) ?? local
 }
 
-function commonJsExportTarget(node: ts.Expression) {
+function unshadowedCommonJsName(checker: ts.TypeChecker, node: ts.Expression, name: string) {
+  if (!ts.isIdentifier(node) || node.text !== name) return false
+  // Lexical lookup avoids TS resolving the receiver to the exported property itself.
+  const symbol = checker.resolveName(name, node, ts.SymbolFlags.Value | ts.SymbolFlags.Alias, true)
+  const local = symbol?.declarations?.some((declaration) => {
+    // The compiler represents the implicit CommonJS bindings with a bare identifier or file.
+    return !ts.isIdentifier(declaration) && !ts.isSourceFile(declaration)
+  })
+  return !local
+}
+
+function commonJsExportTarget(checker: ts.TypeChecker, node: ts.Expression) {
   if (!ts.isPropertyAccessExpression(node)) return false
   const receiver = node.expression
-  if (ts.isIdentifier(receiver)) {
-    return (
-      receiver.text === 'exports' || (receiver.text === 'module' && node.name.text === 'exports')
-    )
-  }
-  if (!ts.isPropertyAccessExpression(receiver) || receiver.name.text !== 'exports') return false
-  return ts.isIdentifier(receiver.expression) && receiver.expression.text === 'module'
+  if (unshadowedCommonJsName(checker, receiver, 'exports')) return true
+  const member = ts.isPropertyAccessExpression(receiver) ? receiver : node
+  return (
+    member.name.text === 'exports' && unshadowedCommonJsName(checker, member.expression, 'module')
+  )
 }
 
-function forwardOnly(node: ts.Identifier) {
+function forwardOnly(checker: ts.TypeChecker, node: ts.Identifier) {
   const parent = node.parent
   let value: ts.Node = node
   if (ts.isShorthandPropertyAssignment(parent) || ts.isPropertyAssignment(parent)) {
@@ -202,7 +213,7 @@ function forwardOnly(node: ts.Identifier) {
   if (!ts.isBinaryExpression(assignment) || assignment.right !== value) return false
   return (
     assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-    commonJsExportTarget(assignment.left)
+    commonJsExportTarget(checker, assignment.left)
   )
 }
 
@@ -210,7 +221,7 @@ function referencedSymbol(checker: ts.TypeChecker, node: ts.Node, source: ts.Sou
   if (!ts.isIdentifier(node)) return undefined
   const parent = node.parent
   if (ts.isBindingElement(parent) && parent.initializer !== node) return undefined
-  if (forwardOnly(node)) return undefined
+  if (forwardOnly(checker, node)) return undefined
   const symbol = identifierTarget(checker, node)
   if (symbol?.declarations?.some((declaration) => declaration.getSourceFile() === source)) {
     return undefined
