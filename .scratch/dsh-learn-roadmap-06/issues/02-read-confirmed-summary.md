@@ -6,7 +6,7 @@
 
 **Group:** 2
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -66,3 +66,7 @@ Evidence: `.local/task-runs/dsh-learn-roadmap-06/02/`. `red-native` failed at th
 | D1/D2 and `CourseTopic`: the public topic identifies its plan module, not a lesson or step | No new adapter or route; the existing native publication fixture accepts distinct identifiers for this case. | `the generated Client receives the real profile page and stream opening` checks the decoded topic against an independent module UUID. |
 
 The About entry stays independent of `courseView`: it owns the library origin and return-focus identity even when no confirmed view is available. Revisit grouping the view and read status only with 04's refresh and error lifecycle. Correction logs: `.local/task-runs/dsh-learn-roadmap-06/02/correction/`.
+
+- 2026-12-27 UTC — Group 2 resolved. One full review compared `3b620446a51857d3c3636275309b1219eb9c1b0d` with `ee8e5b1cba4d7d0b3e6295289f8dfcbccc46f07f`. The same reviewers' targeted check of `d733f2c6a855dff9303f127faf6cd9616c570f14` closed the Spec major on the persisted threshold invariant and all four Standards minors. No critical or major finding remains. The possible Data Clumps smell is nonblocking: 04 may group the response with its refresh/retry state while leaving the originating entry separate for return focus.
+- The exact corrected code passed `pnpm run check` (1,409 passed, three skipped; 2,592/2,592 branches; 47/47 offline), `pnpm run check:package`, message lint and whitespace checks. The first coverage failure was retained; no coverage floor or unrelated Runner code changed. Evidence is split under `.local/task-runs/dsh-learn-roadmap-06/02/` into `ticket-branch/`, `correction/` and `activation/`. The one required ordinary activation ran on the mount-changing commit `ee8e5b1cba4d7d0b3e6295289f8dfcbccc46f07f`, port `43184`, archive `dsh-learn-c2d90f656529.tgz`; installed archive verified, HTTP 401, no activation failure, start and stop both exit 0, port released. The correction did not change mount wiring; the smoke was not repeated. No product, browser, model or CI run.
+- Handoff: 03 consumes the canonical description, topics, diagnostic flag and independent metrics directly. 04 owns typed error presentation and refresh on the existing stream; keep older requests from replacing a newer selection and preserve the initiating entry for focus. No program, Continue, file route, writer or second subscription was added. Stop after Group 2.
