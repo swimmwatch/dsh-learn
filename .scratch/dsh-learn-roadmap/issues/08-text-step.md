@@ -6,7 +6,7 @@
 
 **Issue:** #18
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §9.2; [rules of a text step](../../../docs/business-logic/lesson-steps.md#1-текстовый-шаг-и-общие-правила): STEP; [the next step](../../../docs/business-logic/library-and-navigation.md#33-правила-урока-шага-и-оглавления): NAV-21–NAV-24, NAV-30, NAV-48; [source references](../../../docs/business-logic/materials.md): MAT-86–MAT-92, MAT-126, MAT-127; [course structure](../../../docs/business-logic/course-structure.md): COURSE-25, COURSE-38, COURSE-45, COURSE-46; contracts [`getStep`](../../../docs/contracts/reading.md#getstep), [`getSource`](../../../docs/contracts/reading.md#getsource), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile), [HTTP routes](../../../docs/contracts/conventions.md#http-маршруты), [what must not reach the browser](../../../docs/contracts/conventions.md#что-не-попадает-в-браузер); [screens](../screens.md) of the groups below, [DESIGN.md](../../../DESIGN.md) tokens and components, [design package](../../design-remaining-2084/coding-agent-current/README.md)
 
@@ -153,3 +153,7 @@ Full descriptions, the source of truth: [`getStep`](../../../docs/contracts/read
 ## Out of Scope
 
 Diagrams belong to [See Mermaid diagrams in lessons](09-lesson-diagrams.md), video and formulas to [Watch a video step and read formulas](10-media-step.md), slides and illustrations to [See slides and interactive illustrations](50-slides-illustrations.md), quoting to [Quote a course step into the current chat](41-quote-step.md). Running code from theory, comments and an editor of a step are not product requirements.
+
+## Comments
+
+- 2026-12-27 — Claimed on `task-dsh-learn-roadmap-08` from `origin/main` at `16149e7ebfb8b67651523cc5ce13a5b59fb2264b`.
