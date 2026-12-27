@@ -4,20 +4,18 @@ import { python } from '@codemirror/lang-python'
 import { go } from '@codemirror/lang-go'
 import { javascript } from '@codemirror/lang-javascript'
 import { oneDark } from '@codemirror/theme-one-dark'
+import { languages } from '../languages.js'
 
-const languages = {
+const editorProfiles = {
   python: {
-    filename: 'two_fer.py',
     starter: "def two_fer(name='you'):\n    # Write your solution here.\n    pass\n",
     extension: python(),
   },
   go: {
-    filename: 'two_fer.go',
     starter: 'package twofer\n\nfunc ShareWith(name string) string {\n\t// Write your solution here.\n\treturn ""\n}\n',
     extension: go(),
   },
   typescript: {
-    filename: 'two-fer.ts',
     starter: "export function twoFer(name = 'you'): string {\n  // Write your solution here.\n  return ''\n}\n",
     extension: javascript({ typescript: true }),
   },
@@ -29,9 +27,16 @@ const resetButton = document.querySelector('#reset')
 const fileName = document.querySelector('#file-name')
 const status = document.querySelector('#status')
 const resultContent = document.querySelector('#result-content')
-const codeByLanguage = Object.fromEntries(Object.entries(languages).map(([key, value]) => [key, value.starter]))
+const codeByLanguage = Object.fromEntries(Object.entries(editorProfiles).map(([id, profile]) => [id, profile.starter]))
 const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
+for (const [id, { label }] of Object.entries(languages)) {
+  const option = document.createElement('option')
+  option.value = id
+  option.textContent = label
+  languageSelect.append(option)
+}
 let language = languageSelect.value
+fileName.textContent = languages[language].filename
 let checking = false
 let revision = 0
 
@@ -50,7 +55,7 @@ function editorState() {
     doc: codeByLanguage[language],
     extensions: [
       basicSetup,
-      languages[language].extension,
+      editorProfiles[language].extension,
       ...(darkMode.matches ? [oneDark] : []),
       EditorView.contentAttributes.of({ 'aria-label': 'Код решения', spellcheck: 'false' }),
       EditorView.updateListener.of((update) => {
@@ -76,7 +81,7 @@ languageSelect.addEventListener('change', () => {
 })
 
 resetButton.addEventListener('click', () => {
-  codeByLanguage[language] = languages[language].starter
+  codeByLanguage[language] = editorProfiles[language].starter
   revision += 1
   editor.setState(editorState())
   clearResults()

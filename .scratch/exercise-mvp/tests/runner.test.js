@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { languages } from '../src/languages.js'
 import { parseReport, validateInput } from '../src/server/runner.js'
+
+test('preserves the selector order, first-option default, labels and solution filenames', () => {
+  assert.deepEqual(Object.entries(languages), [
+    ['python', { label: 'Python', filename: 'two_fer.py' }],
+    ['go', { label: 'Go', filename: 'two_fer.go' }],
+    ['typescript', { label: 'TypeScript', filename: 'two-fer.ts' }],
+  ])
+})
 
 test('accepts the exact demo request language IDs and refuses unknown IDs', () => {
   assert.equal(validateInput({ language: 'python', code: 'pass' }), true)
