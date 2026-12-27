@@ -2,9 +2,9 @@ import type { parseCourseRecord, projectCourseListItem } from '../../library/ind
 import {
   type ProgramModuleFacts,
   projectModuleItem,
-  projectModuleView,
   type TextLessonFacts,
 } from '../model/module-view.ts'
+import { projectModule, type StepFact } from './program.ts'
 
 const CONVERSATION_PAGE_SIZE = 10
 
@@ -66,6 +66,35 @@ interface ReadPorts {
     sessionIds: readonly string[],
     signal?: AbortSignal,
   ): Promise<ReadonlyMap<string, { title: string | null; available: boolean }>>
+}
+
+/**
+ * @param facts The current plan in program order and its confirmed readiness.
+ * @param index The module's zero-based position in the plan.
+ * @param lessons The current text-lesson metadata, empty when not expanded.
+ * @returns The shared program projection, without reading any step body.
+ */
+export function projectModuleView(
+  facts: ProgramModuleFacts,
+  index: number,
+  lessons: readonly TextLessonFacts[],
+) {
+  const { prepared, ...planned } = facts
+  const published = prepared
+    ? lessons.map(({ lessonId, title, steps }) => ({
+        lessonId,
+        title,
+        steps: steps.map<StepFact>(({ stepId }) => ({
+          stepId,
+          kind: 'text',
+          exerciseType: null,
+          completed: false,
+          score: 0,
+          maxPoints: 0,
+        })),
+      }))
+    : null
+  return projectModule({ ...planned, lessons: published }, index)
 }
 
 async function conversationPage(

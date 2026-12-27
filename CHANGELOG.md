@@ -10,10 +10,12 @@ Notable changes for learners and package users are recorded here. This changelog
 - Store course records and last place in private, profile-scoped SQLite, with safe writes and protection against incompatible records (#92).
 - Publish course changes atomically and recover interrupted writes without exposing partial course content (#112).
 - Browse and search the profile's course library in the sidebar, with saved progress and automatic refresh (#125).
+- Open any prepared lesson from the course program and use the outline to navigate without changing progress (#128).
 
 ### Changed
 
 - Qualify local language profiles without a separate Docker restriction self-check; keep every container restriction (#110).
+- Make complex source expressions easier to read without changing plugin behaviour (#127).
 
 ### Deprecated
 

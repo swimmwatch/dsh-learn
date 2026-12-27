@@ -13,8 +13,10 @@ export const reportCommand = (
 ) => [timeRunId === undefined ? 'check' : controlPurpose(timeRunId), ...runner, exerciseSlug]
 const controlCommands = PROFILES.map(({ command }) => JSON.stringify([...command, 'probe']))
 const array = (value: unknown): value is readonly unknown[] => Array.isArray(value)
-const isFixedControl = (program: string, command: readonly unknown[]) =>
-  program === CHECK_COMMAND && controlCommands.includes(JSON.stringify(command))
+const isFixedControl = (program: string, command: readonly unknown[]) => {
+  if (program !== CHECK_COMMAND) return false
+  return controlCommands.includes(JSON.stringify(command))
+}
 export const fixedDeadlineFixture = (value: unknown, runId: string) => {
   if (!array(value)) return
   const [path, args, finishedAt] = value

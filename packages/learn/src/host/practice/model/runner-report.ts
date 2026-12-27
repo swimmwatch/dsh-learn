@@ -60,7 +60,8 @@ export const normaliseTest = (
   const failed = test.status === 'fail' && wrong(text)
   const failure = test.status === 'pass' ? null : failed ? 'wrong-answer' : 'runtime-error'
   const chars = Array.from(parts.output)
-  const shown = chars.slice(0, TEST_OUTPUT_CHARACTERS).join('') || null
+  const clipped = chars.slice(0, TEST_OUTPUT_CHARACTERS).join('')
+  const shown = clipped || null
   const name = cleanReportText(test.name)
   const testCode = cleanReportText(test.testCode) || null
   const clean = { ...test, name, testCode, message: parts.message || null, output: shown, failure }

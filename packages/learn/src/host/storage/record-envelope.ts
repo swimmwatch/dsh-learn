@@ -3,9 +3,11 @@ import { z } from 'zod'
 import { recordId, recordVersion } from './record-formats.ts'
 
 const ownerParts = z.array(recordId).min(1).max(2)
-export const recordOwnerSchema = z
-  .string()
-  .refine((owner) => owner === '' || ownerParts.safeParse(owner.split('/')).success)
+export const recordOwnerSchema = z.string().refine((owner) => {
+  if (owner === '') return true
+  const parsed = ownerParts.safeParse(owner.split('/'))
+  return parsed.success
+})
 export const envelopeSchema = z.strictObject({
   v: recordVersion,
   owner: recordOwnerSchema,

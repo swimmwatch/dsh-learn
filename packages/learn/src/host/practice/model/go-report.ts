@@ -14,7 +14,8 @@ const error = (text: string, paths: ReportPaths) => {
   const tests = paths.otherPaths.some((path) => locations.includes(path))
   const source = solution.length ? 'solution' : tests ? 'tests' : 'unknown'
   if (solution.length && text.startsWith('panic:')) solution.unshift(...lines.slice(0, 1))
-  return { phase, source, solutionText: solution.map((line) => line.trim()).join('\n') || null }
+  const solutionText = solution.map((line) => line.trim()).join('\n')
+  return { phase, source, solutionText: solutionText || null }
 }
 
 const testPath = (line: string) => /^(?:\.\/)?([^:]+\.go):\d+:/u.exec(line)?.[1] ?? ''
@@ -30,8 +31,8 @@ function splitTestText(text: string, otherPaths: readonly string[]) {
       continued = false
       continue
     }
-    continued =
-      otherPaths.includes(testPath(line)) || (continued && /^(?: {8}| {4}\t|\t)/u.test(raw))
+    const startsDiagnostic = otherPaths.includes(testPath(line))
+    continued = startsDiagnostic || (continued && /^(?: {8}| {4}\t|\t)/u.test(raw))
     if (continued || panic.test(line)) message.push(line)
     else output.push(raw)
   }

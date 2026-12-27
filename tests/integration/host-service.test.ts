@@ -1712,6 +1712,8 @@ test('reports damage, failed I/O and missing content without returning file byte
     }
     await rm(path)
     await rejects('missing')
+    await mkdir(path)
+    await rejects('unreadable')
     await rm(directory, { recursive: true })
     await rejects('missing')
   }))

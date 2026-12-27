@@ -32,37 +32,3 @@ export function projectModuleItem(facts: ProgramModuleFacts, index: number) {
     completed: false,
   }
 }
-
-/**
- * @param facts The current plan in program order and its confirmed readiness.
- * @param index The module's zero-based position in the plan.
- * @param lessons The current text-lesson metadata, empty when not expanded.
- * @returns The shared program projection, without reading any step body.
- */
-export function projectModuleView(
-  facts: ProgramModuleFacts,
-  index: number,
-  lessons: readonly TextLessonFacts[],
-) {
-  const module = projectModuleItem(facts, index)
-  return {
-    ...module,
-    lessons: lessons.map(({ lessonId, title, steps }, lessonIndex) => ({
-      lessonId,
-      number: `${module.number}.${String(lessonIndex + 1)}`,
-      title,
-      completedSteps: 0,
-      totalSteps: steps.length,
-      score: 0,
-      maxPoints: 0,
-      completed: false,
-      steps: steps.map(({ stepId }, stepIndex) => ({
-        stepId,
-        position: stepIndex + 1,
-        kind: 'text' as const,
-        exerciseType: null,
-        completed: false,
-      })),
-    })),
-  }
-}

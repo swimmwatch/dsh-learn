@@ -93,11 +93,9 @@ ${output.text}
 }
 
 const entry = process.argv[1]
-if (
-  entry !== undefined &&
-  existsSync(entry) &&
-  pathToFileURL(realpathSync(entry)).href === import.meta.url
-) {
+const entryUrl =
+  entry !== undefined && existsSync(entry) ? pathToFileURL(realpathSync(entry)) : undefined
+if (entryUrl !== undefined && entryUrl.href === import.meta.url) {
   await import('./prepare-rpc-protocol.ts')
   await buildPlugin(
     fileURLToPath(new URL('../', import.meta.url)),

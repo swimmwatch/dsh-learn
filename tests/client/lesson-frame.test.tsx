@@ -1,0 +1,389 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import { apply } from '../../packages/learn/src/client/index.ts'
+import type { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
+import type { ModuleView, ProgramView } from '../../packages/learn/src/host/types.ts'
+import { accessibilityViolations } from './axe.ts'
+import { mountPlugin, normalPage } from './mounted-panel.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('./native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
+type Snapshot = ReturnType<LibraryWindow['getSnapshot']>
+const windows: LibraryWindow[] = []
+let projectedSnapshot: Snapshot | undefined
+vi.mock('../../packages/learn/src/client/library/window.ts', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../packages/learn/src/client/library/window.ts')>()
+  class SnapshotWindow extends actual.LibraryWindow {
+    constructor(...args: ConstructorParameters<typeof actual.LibraryWindow>) {
+      super(...args)
+      const getSnapshot = this.getSnapshot
+      Object.defineProperty(this, 'getSnapshot', {
+        value: () => projectedSnapshot ?? getSnapshot(),
+      })
+      windows.push(this)
+    }
+  }
+  return { ...actual, LibraryWindow: SnapshotWindow }
+})
+
+let dispose: (() => Promise<void>) | undefined
+afterEach(async () => {
+  cleanup()
+  await dispose?.()
+  dispose = undefined
+  projectedSnapshot = undefined
+  windows.length = 0
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const lesson: ModuleView['lessons'][number] = {
+  lessonId: 'lesson-one',
+  number: '1.1',
+  title: 'Concurrency basics',
+  completedSteps: 1,
+  totalSteps: 3,
+  score: 2,
+  maxPoints: 6,
+  completed: false,
+  steps: [
+    { stepId: 'text-id', position: 1, kind: 'text', exerciseType: null, completed: false },
+    { stepId: 'video-id', position: 2, kind: 'video', exerciseType: null, completed: true },
+    {
+      stepId: 'exercise-id',
+      position: 3,
+      kind: 'exercise',
+      exerciseType: 'code',
+      completed: false,
+    },
+  ],
+}
+const otherLesson = {
+  ...lesson,
+  lessonId: 'lesson-two',
+  number: '1.2',
+  title: 'Running tasks',
+  steps: lesson.steps.map((step) => ({ ...step, stepId: `other-${step.stepId}` })),
+}
+const module: ModuleView = {
+  moduleId: 'module-one',
+  number: '1',
+  title: 'Asynchronous programming fundamentals',
+  readiness: 'prepared',
+  caption: 'none',
+  weightPercent: 70,
+  maxPoints: 12,
+  progressPercent: 33,
+  score: 4,
+  completed: false,
+  lessons: [lesson, otherLesson],
+}
+const [libraryCourse] = normalPage.items
+if (!libraryCourse) throw new Error('Expected the mounted library fixture to contain a course')
+const course = libraryCourse
+const program: ProgramView = {
+  courseId: course.courseId,
+  title: course.title,
+  metrics: { ...course.metrics, progressPercent: 23 },
+  modules: [
+    module,
+    {
+      ...module,
+      moduleId: 'module-two',
+      number: '2',
+      title: 'Projects',
+      readiness: 'not-prepared',
+      caption: 'not-prepared',
+      weightPercent: 30,
+      progressPercent: 0,
+      lessons: [],
+    },
+  ],
+  awaitingDiagnostic: false,
+  changeNumber: 1,
+}
+
+async function openLesson() {
+  const mounted = await mountPlugin(apply, 'en', undefined, () => ({ ok: true, value: program }))
+  dispose = mounted.dispose
+  const Copy = mounted.tab.component
+  const view = render(<Copy visible />)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    fireEvent.click(screen.getByRole('button', { name: course.title }))
+    return Promise.resolve()
+  })
+  fireEvent.click(screen.getByRole('button', { name: '1.1 Concurrency basics' }))
+  const windowOwner = windows.at(-1)
+  if (!windowOwner) throw new Error('Expected the mounted panel to have a window owner')
+  return { ...mounted, view, windowOwner }
+}
+
+function panelWidth(initialWidth: number) {
+  let width = initialWidth
+  let measure: (() => void) | undefined
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(onResize: () => void) {
+        measure = onResize
+      }
+      observe() {}
+      disconnect() {}
+    },
+  )
+  return (next: number) => {
+    width = next
+    act(() => {
+      measure?.()
+    })
+  }
+}
+
+// A failure changes reading/lesson-frame.tsx or reading/lesson-copy.ts: the markers expose the actual lesson and selection.
+test('lesson results and SVG markers show kind, completion and the current step without a read or write', async () => {
+  const { calls } = await openLesson()
+  const bar = within(screen.getByRole('group', { name: 'Lesson steps' }))
+  const text = bar.getByRole('button', { name: 'Step 1 of 3, text, current, not completed' })
+  const video = bar.getByRole('button', { name: 'Step 2 of 3, video, completed' })
+  const exercise = bar.getByRole('button', { name: 'Step 3 of 3, exercise, not completed' })
+  expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBeDefined()
+  expect(screen.getByText('1 of 3 steps completed')).toBeDefined()
+  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  expect(bar.getAllByRole('button')).toEqual([text, video, exercise])
+  expect([text, video, exercise].every((marker) => marker.firstElementChild?.matches('svg'))).toBe(
+    true,
+  )
+  expect(text.getAttribute('aria-current')).toBe('step')
+  video.focus()
+  fireEvent.click(video, { detail: 0 })
+  expect(document.activeElement).toBe(video)
+  expect(video.getAttribute('aria-label')).toBe('Step 2 of 3, video, current, completed')
+  expect(video.getAttribute('aria-current')).toBe('step')
+  fireEvent.click(exercise)
+  expect(exercise.getAttribute('aria-current')).toBe('step')
+  expect(text.getAttribute('aria-current')).toBeNull()
+  expect(video.getAttribute('aria-current')).toBeNull()
+  expect(calls.slice(4)).toEqual(['list', 'list', 'program'])
+})
+
+// A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
+test('the beside-step outline shows real progress, preserves the current module when collapsed, and reopens expanded', async () => {
+  panelWidth(1440)
+  const { view } = await openLesson()
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const outline = within(screen.getByRole('navigation', { name: 'Course outline' }))
+  expect(outline.getByText('Concurrency in Python')).toBeDefined()
+  expect(outline.getByText('Course progress: 23%')).toBeDefined()
+  expect(
+    outline.getByRole('meter', { name: 'Course progress' }).getAttribute('aria-valuenow'),
+  ).toBe('23')
+  expect(
+    outline
+      .getByRole('meter', { name: 'Module progress: 1. Asynchronous programming fundamentals' })
+      .getAttribute('aria-valuenow'),
+  ).toBe('33')
+  expect(outline.getByText('Module not prepared')).toBeDefined()
+  expect(outline.queryByRole('button', { name: /Projects/u })).toBeNull()
+  expect(outline.queryByRole('button', { name: /^Step /u })).toBeNull()
+  expect(
+    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
+  ).toBe('page')
+
+  const disclosure = outline.getByRole('button', {
+    name: '1. Asynchronous programming fundamentals',
+  })
+  disclosure.focus()
+  fireEvent.keyDown(disclosure, { key: 'Enter' })
+  expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+  expect(outline.getByText('Contains the current lesson')).toBeDefined()
+  expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
+  expect(document.activeElement).toBe(disclosure)
+  expect(await accessibilityViolations(view.container)).toEqual([])
+
+  fireEvent.click(outline.getByRole('button', { name: 'Unpin course outline' }))
+  expect(document.activeElement).toBe(menu)
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(menu, { detail: 0 })
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('button', { name: '1.1 Concurrency basics' })).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: '1.2 Running tasks' }))
+  expect(menu.getAttribute('aria-expanded')).toBe('true')
+  expect(
+    screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
+  ).toBe('page')
+  const currentLesson = screen.getByRole('button', { name: '1.2 Running tasks' })
+  currentLesson.focus()
+  fireEvent.click(currentLesson, { detail: 0 })
+  expect(document.activeElement).toBe(currentLesson)
+})
+
+// A failure changes reading/lesson-frame.tsx or panel.tsx: the overlay is explicit and returns focus without pinning.
+test('opening the overlay, resizing and selecting another lesson preserve the reading context and pin preference', async () => {
+  const resize = panelWidth(300)
+  await openLesson()
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const video = screen.getByRole('button', { name: /^Step 2 of 3/u })
+  fireEvent.click(video)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(menu, { detail: 0 })
+  const navigation = screen.getByRole('navigation', { name: 'Course outline' })
+  const decorativePin = within(navigation).getByText('Concurrency in Python').nextElementSibling
+  expect(decorativePin?.tagName).toBe('svg')
+  expect(decorativePin?.getAttribute('aria-hidden')).toBe('true')
+  expect(within(navigation).queryByRole('button', { name: 'Unpin course outline' })).toBeNull()
+  const current = within(navigation).getByRole('button', { name: '1.1 Concurrency basics' })
+  expect(document.activeElement).toBe(current)
+  expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
+
+  resize(1440)
+  expect(document.activeElement).toBe(current)
+  resize(1440)
+  expect(document.activeElement).toBe(current)
+  expect(video.getAttribute('aria-current')).toBe('step')
+  expect(screen.getByRole('button', { name: 'My Learning' })).toBeDefined()
+  resize(480)
+  expect(document.activeElement).toBe(current)
+  fireEvent.keyDown(current, { key: 'Escape' })
+  expect(document.activeElement).toBe(menu)
+  expect(video.getAttribute('aria-current')).toBe('step')
+  expect(screen.queryByRole('navigation')).toBeNull()
+
+  resize(1440)
+  const beside = screen.getByRole('navigation', { name: 'Course outline' })
+  within(beside).getByRole('button', { name: '1.1 Concurrency basics' }).focus()
+  resize(640)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(document.activeElement).toBe(menu)
+  fireEvent.click(menu, { detail: 0 })
+  fireEvent.click(screen.getByRole('button', { name: '1.2 Running tasks' }), { detail: 0 })
+  expect(screen.queryByRole('navigation')).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Running tasks' }))
+  expect(screen.getByRole('button', { name: /^Step 1 of 3/u }).getAttribute('aria-current')).toBe(
+    'step',
+  )
+  resize(1440)
+  expect(
+    screen.getByRole('button', { name: '1.2 Running tasks' }).getAttribute('aria-current'),
+  ).toBe('page')
+})
+
+// A failure changes reading/outline.tsx or panel.tsx: the existing window's read state affects only the outline.
+test('outline retry and recovery keep the selected marker and render only one pending indicator', async () => {
+  panelWidth(1440)
+  const { tab, view, windowOwner } = await openLesson()
+  const Copy = tab.component
+  const marker = screen.getByRole('button', { name: /^Step 2 of 3/u })
+  fireEvent.click(marker)
+  const ready = windowOwner.getSnapshot()
+  const route = ready.program
+  if (!route) throw new Error('Expected an open lesson')
+  const retry = vi.spyOn(windowOwner, 'retryProgram')
+  const show = (outlineRead?: NonNullable<Snapshot['program']>['outlineRead'], pending = false) => {
+    projectedSnapshot = {
+      ...ready,
+      program: outlineRead ? { ...route, outlineRead, pending } : route,
+    }
+    view.rerender(<Copy visible />)
+  }
+
+  const navigation = screen.getByRole('navigation', { name: 'Course outline' })
+  const outline = within(navigation)
+  outline.getByRole('button', { name: '1.2 Running tasks' }).focus()
+  outline.getByRole('button', { name: '1.1 Concurrency basics' }).focus()
+  show('retryable')
+  expect(outline.getByRole('alert').textContent).toContain('Could not load lessons')
+  expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
+  expect(document.activeElement).toBe(navigation)
+  expect(marker.getAttribute('aria-current')).toBe('step')
+  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
+  expect(retry).toHaveBeenCalledOnce()
+
+  const copy = render(<Copy visible />)
+  show('retryable', true)
+  copy.rerender(<Copy visible />)
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
+  copy.unmount()
+  show()
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(
+    outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
+  ).toBe('page')
+  expect(document.activeElement).toBe(navigation)
+  for (const failure of ['unreadable', 'failed'] as const) {
+    show(failure)
+    expect(outline.getByRole('alert')).toBeDefined()
+    expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+    expect(marker.getAttribute('aria-current')).toBe('step')
+  }
+})
+
+// Failure changes reading/lesson-frame.tsx or outline.tsx: focus must not be stolen from the reading pane.
+test('outline failure keeps focus on a surviving marker and reopening the failed tree focuses its region', async () => {
+  panelWidth(1440)
+  const { tab, view, windowOwner } = await openLesson()
+  const Copy = tab.component
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const marker = screen.getByRole('button', { name: /^Step 1 of 3/u })
+  const ready = windowOwner.getSnapshot()
+  const errorRoute = ready.program
+  if (!errorRoute) throw new Error('Expected an open lesson')
+  const nav = screen.getByRole('navigation', { name: 'Course outline' })
+  const oldRow = within(nav).getByRole('button', { name: '1.1 Concurrency basics' })
+  const failed = { ...errorRoute, outlineRead: 'retryable' as const }
+
+  // A stale focus event must not steal the active control from outside the outline.
+  marker.focus()
+  fireEvent.focusIn(oldRow)
+  projectedSnapshot = { ...ready, program: failed }
+  view.rerender(<Copy visible />)
+  expect(document.activeElement).toBe(marker)
+
+  fireEvent.click(menu, { detail: 0 })
+  projectedSnapshot = { ...ready, program: failed, outline: { beside: false, overlay: false } }
+  view.rerender(<Copy visible />)
+  expect(document.activeElement).toBe(menu)
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(menu, { detail: 0 })
+  projectedSnapshot = { ...ready, program: failed }
+  view.rerender(<Copy visible />)
+  expect(screen.getByRole('alert').textContent).toContain('Could not load lessons')
+  expect(document.activeElement).toBe(screen.getByRole('navigation', { name: 'Course outline' }))
+})
+
+// A failure changes panel.tsx or reading/lesson-copy.ts: safe refusal guidance belongs to the current pane.
+test('window notices remain localized and report absent courses or a stale navigation choice without backend detail', async () => {
+  panelWidth(300)
+  const { tab, view, switchTo, windowOwner } = await openLesson()
+  const Copy = tab.component
+  const ready = windowOwner.getSnapshot()
+  projectedSnapshot = { ...ready, programNotice: 'target-unavailable' }
+  view.rerender(<Copy visible />)
+  expect(screen.getByRole('alert').textContent).toBe('That lesson or step is no longer available.')
+  expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBeDefined()
+  act(() => {
+    switchTo('ru')
+  })
+  expect(screen.getByRole('alert').textContent).toBe('Этот урок или шаг больше недоступен.')
+  for (const [notice, message] of [
+    ['missing', 'Курс не найден или уже удалён'],
+    ['deleting', 'Курс удаляется'],
+  ] as const) {
+    projectedSnapshot = { ...ready, program: null, programNotice: notice }
+    view.rerender(<Copy visible />)
+    expect(screen.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
+    expect(screen.getByRole('alert').textContent).toBe(message)
+  }
+})

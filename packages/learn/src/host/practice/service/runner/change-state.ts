@@ -10,7 +10,9 @@ const missing = (error: unknown) =>
 
 async function boundedRead(file: string, privateHome: string) {
   const info = await lstat(file).catch(async (error: unknown) => {
-    if (!missing(error) || !(await lstat(privateHome)).isDirectory()) throw error
+    if (!missing(error)) throw error
+    const home = await lstat(privateHome)
+    if (!home.isDirectory()) throw error
   })
   if (!info) return { status: 'missing' } as const
   if (!info.isFile()) return { status: 'unreadable' } as const
@@ -50,8 +52,9 @@ export const runnerChangeState = (privateHome: string, installationId: string) =
       const bytes = Buffer.from(
         JSON.stringify({ ...state, version: STATE_VERSION, installationId }),
       )
-      if (bytes.length > MAX_STATE_BYTES || parse(bytes, installationId).status !== 'loaded')
-        return 'unconfirmed' as const
+      if (bytes.length > MAX_STATE_BYTES) return 'unconfirmed' as const
+      const parsed = parse(bytes, installationId)
+      if (parsed.status !== 'loaded') return 'unconfirmed' as const
       const prior = await read()
       if (prior.status !== 'missing' && prior.status !== 'loaded') return 'unconfirmed' as const
       await using stage = await mkdtempDisposable(join(privateHome, '.change-state-'))

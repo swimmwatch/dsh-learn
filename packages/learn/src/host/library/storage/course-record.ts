@@ -49,11 +49,17 @@ export function parseCourseRecord(key: string, value: unknown) {
   return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
 }
 
+/**
+ * @param id A course identity supplied at a Learn boundary.
+ * @returns Whether it has the canonical lowercase UUID format.
+ */
+export const isCourseId = (id: string) => formats.recordId.safeParse(id).success
+
 export const courseRecordContract = {
   version: nativeDomain.tables.courses.recordVersion,
   parse: parseCourseRecord,
   ownerOf: ({ courseId }) => courseId,
-  ownerFromKey: (key) => (formats.recordId.safeParse(key).success ? key : undefined),
+  ownerFromKey: (key) => (isCourseId(key) ? key : undefined),
 } satisfies RecordContract<z.infer<typeof courseRecord>>
 
 /**

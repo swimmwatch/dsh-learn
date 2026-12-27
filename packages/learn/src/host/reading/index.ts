@@ -3,11 +3,12 @@ import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
 
-export { projectModuleView } from './model/module-view.ts'
+export { createProgramService } from './service/program.ts'
 export {
   type AgentCourseReadFailure,
   type AgentCourseRequest,
   type AgentCourseSnapshot,
+  projectModuleView,
   readAgentCourse,
 } from './service/read-agent-course.ts'
 export { bindAgentCourseSnapshot } from './storage/agent-course-snapshot.ts'
@@ -19,6 +20,7 @@ export {
   bindReadingCourseRecords,
   readModuleComposition,
 } from './storage/course-inventory.ts'
+export { bindProgramSnapshot } from './storage/program-snapshot.ts'
 export { bindAuthoredModuleReadback } from './storage/read-authored-module.ts'
 export { createStoredText } from './storage/stored-text.ts'
 

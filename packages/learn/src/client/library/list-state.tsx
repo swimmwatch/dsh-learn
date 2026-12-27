@@ -71,6 +71,11 @@ function ReadyListState({
 
 function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps) {
   const canRetry = result.kind === 'failed'
+  const requestedPageDetail = (intent: Extract<Snapshot['readIntent'], { kind: 'page' }>) => (
+    <p style={styles.detail}>
+      {t('libraryUnavailablePage').replace('{page}', String(intent.page))}
+    </p>
+  )
   return (
     <div style={styles.stack}>
       <div role="alert" style={styles.stack}>
@@ -78,11 +83,7 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
           <StateDot state="error" /> {t('libraryUnavailable')}
         </h3>
         <p style={styles.paragraph}>{t('libraryUnavailableHint')}</p>
-        {canRetry && readIntent.kind === 'page' && (
-          <p style={styles.detail}>
-            {t('libraryUnavailablePage').replace('{page}', String(readIntent.page))}
-          </p>
-        )}
+        {canRetry && readIntent.kind === 'page' && requestedPageDetail(readIntent)}
       </div>
       {canRetry && (
         <Button
@@ -99,7 +100,12 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
   )
 }
 
-function ListSkeleton({ message }: { message: string }) {
+/**
+ * @param props - Loading presentation content.
+ * @param props.message - Announced text for the current read.
+ * @returns One status with a decorative structure placeholder.
+ */
+export function LibraryListSkeleton({ message }: { message: string }) {
   return (
     <div role="status">
       <p style={styles.detail}>{message}</p>
@@ -142,5 +148,5 @@ export function LibraryListState(props: ListStateProps) {
     readIntent.kind === 'initial'
       ? t('libraryLoading')
       : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
-  return <ListSkeleton message={message} />
+  return <LibraryListSkeleton message={message} />
 }
