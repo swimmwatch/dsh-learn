@@ -112,26 +112,55 @@ test('each validated opening is accepted and an unknown topic advances replay wi
   stream.native.carrierFailed()
   await stream.open(opened('one', 6, true))
   expect(stream.accepted).toEqual([1, 2])
-  const replay = ['library', 'course', 'lessons-opened', 'progress', 'course-removed']
-  for (const [index, topic] of replay.entries()) {
+  const replay = [
+    { topic: 'library', notice: { kind: 'invalidated' } },
+    { topic: 'course', notice: { kind: 'invalidated', program: 'course-a' } },
+    { topic: 'lessons-opened', notice: { kind: 'invalidated', program: 'course-a' } },
+    { topic: 'progress', notice: { kind: 'invalidated', program: 'course-a' } },
+    { topic: 'preparation', notice: { kind: 'program-invalidated', courseId: 'course-a' } },
+    { topic: 'course-removed', notice: { kind: 'invalidated', removed: 'course-a' } },
+  ]
+  for (const [index, { topic, notice }] of replay.entries()) {
     stream.deliver({ ...change(topic, index + 7), courseId: 'course-a' })
     await vi.waitFor(() => {
-      expect(stream.notices.filter(({ kind }) => kind === 'invalidated')).toHaveLength(index + 1)
+      expect(stream.notices.at(-1)).toEqual(notice)
     })
   }
-  expect(stream.notices.at(-1)).toEqual({ kind: 'invalidated', removed: 'course-a' })
   await stream.open(opened('two', 0, false))
   expect(stream.accepted).toEqual([1, 2, 3])
   expect(stream.requests).toEqual([
     { after: null },
     { after: { epoch: 'one', sequence: 6 } },
-    { after: { epoch: 'one', sequence: 11 } },
+    { after: { epoch: 'one', sequence: 12 } },
   ])
   expect(stream.notices.at(-1)).toEqual({ kind: 'opened', resumed: false })
   expect(stream.native.ended(true)).toMatchObject({ code: 'gateway/carrier-lost' })
   expect(stream.native.ended(false)).not.toHaveProperty('code')
   await stream.stop()
   expect(stream.notices.at(-1)).toEqual({ kind: 'opened', resumed: false })
+})
+
+// Failure changes watch-changes.ts: a missing course identity never becomes a program invalidation.
+test('a topic without course identity still advances the cursor and never targets a program', async () => {
+  const stream = standIn()
+  await stream.open(opened('one', 0, false))
+  stream.deliver(change('preparation', 1))
+  await Promise.resolve()
+  expect(stream.notices).toEqual([{ kind: 'waiting' }, { kind: 'opened', resumed: false }])
+  stream.deliver(change('course', 2))
+  await vi.waitFor(() => {
+    expect(stream.notices).toEqual([
+      { kind: 'waiting' },
+      { kind: 'opened', resumed: false },
+      { kind: 'invalidated' },
+    ])
+  })
+  stream.deliver(change('course-removed', 3))
+  await vi.waitFor(() => {
+    expect(stream.notices.slice(2)).toEqual([{ kind: 'invalidated' }, { kind: 'invalidated' }])
+  })
+  await stream.open(opened('one', 3, true))
+  expect(stream.requests.at(-1)).toEqual({ after: { epoch: 'one', sequence: 3 } })
 })
 
 // Failure changes watch-changes.ts: terminal refusal of malformed opening frames.

@@ -2,8 +2,11 @@
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 import type { Result } from 'axe-core'
 
-async function checkContrast(panel: Locator) {
-  const ratios = await panel.evaluate((element) => {
+async function checkContrast(
+  panel: Locator,
+  view: 'library' | 'program' | 'marker' | 'outline' = 'library',
+) {
+  const ratios = await panel.evaluate((element, view) => {
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = 1
     const context = canvas.getContext('2d')
@@ -46,6 +49,55 @@ async function checkContrast(panel: Locator) {
       if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
         throw new Error('Expected a rendered focus or progress outline')
       return css.outlineColor
+    }
+    function text(role: string, node: Element) {
+      const surface = backgrounds(node)
+      return contrast(role, [...surface, getComputedStyle(node).color], surface, 4.5)
+    }
+    function focus(node: Element) {
+      const surface = backgrounds(node.parentElement)
+      return contrast('keyboard focus', [...surface, outline(getComputedStyle(node))], surface)
+    }
+    if (view === 'program') {
+      return [
+        text('program metrics', sample('.dsh-learn-program-metrics')),
+        text('lesson number', sample('.dsh-learn-program-number')),
+        focus(sample('.dsh-learn-program-lesson:focus-visible')),
+      ]
+    }
+    if (view === 'marker') {
+      const current = sample('[aria-current="step"]:focus-visible')
+      const css = getComputedStyle(current)
+      const surface = backgrounds(current)
+      return [focus(current), contrast('step marker icon', [...surface, css.color], surface)]
+    }
+    if (view === 'outline') {
+      const current = sample('nav [aria-current="page"]:focus-visible')
+      const selectedSurface = backgrounds(current.parentElement)
+      const selectedPaint = getComputedStyle(current).backgroundColor
+      return [
+        text('current lesson', current),
+        focus(current),
+        contrast('current lesson highlight', [...selectedSurface, selectedPaint], selectedSurface),
+        ...['.dsh-learn-outline-progress > span', '.dsh-learn-module-progress'].flatMap(
+          (selector) => {
+            const progress = sample(selector)
+            const adjacent = backgrounds(progress.parentElement)
+            const css = getComputedStyle(progress)
+            if (parseFloat(css.borderTopWidth) <= 0)
+              throw new Error('Missing progress scale border')
+            const track = [...adjacent, css.backgroundColor]
+            const border = [...track, css.borderTopColor]
+            const fill = getComputedStyle(sample(`${selector} > span`)).backgroundColor
+            return [
+              contrast(`${selector} border against surface`, border, adjacent),
+              contrast(`${selector} border against track`, border, track),
+              // The real course has no progress. Sample its configured paint without crediting it.
+              contrast(`${selector} fill`, [...track, fill], track),
+            ]
+          },
+        ),
+      ]
     }
 
     const field = sample('.dsh-learn-search-input')
@@ -91,7 +143,7 @@ async function checkContrast(panel: Locator) {
       contrast('scale outline against track', scale, track),
       contrast('progress fill against track', [...track, fill], track),
     ]
-  })
+  }, view)
   for (const { role, ratio, minimum } of ratios) expect(ratio, role).toBeGreaterThanOrEqual(minimum)
 }
 
@@ -229,6 +281,12 @@ async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
         const image = `panel-${mode}-target-${String(target)}-actual-${String(actual)}.png`
         await panel.screenshot({ path: info.outputPath(image) })
         sizes.push({ target, actual, matched: actual === target, image })
+        await checkSampleProgramAppearance(
+          panel,
+          info,
+          actual,
+          `${mode}-target-${String(target)}-actual-${String(actual)}`,
+        )
       }
     } finally {
       await resizePane(panel, splitter, original.width)
@@ -241,6 +299,69 @@ async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
     body: JSON.stringify({ sizes }),
     contentType: 'application/json',
   })
+  expect(sizes.map(({ actual }) => actual)).toEqual(targets)
+}
+
+export const sampleCourseTitle = 'Чтение карты'
+const laterLesson = '3.1 Выбор маршрута'
+
+/**
+ * @param panel - The installed pane on either library or program route.
+ * @returns Named controls and current-state surfaces of the installed map-reading sample.
+ */
+export function sampleReading(panel: Locator) {
+  const outline = panel.getByRole('navigation', { name: 'Course outline' })
+  return {
+    outline,
+    menu: panel.getByRole('button', { name: 'Course outline', exact: true }),
+    lesson: panel.getByRole('button', { name: laterLesson, exact: true }),
+    currentLesson: outline.getByRole('button', { name: laterLesson, exact: true }),
+    marker: panel.getByRole('button', { name: /^Step 1 of 1, /u }),
+  }
+}
+
+async function checkSampleProgramAppearance(
+  panel: Locator,
+  info: TestInfo,
+  width: number,
+  mode: string,
+) {
+  const { outline, lesson, marker, menu, currentLesson } = sampleReading(panel)
+  await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
+  await expect(panel.getByRole('heading', { name: 'Course program' })).toBeVisible()
+  await expect(panel.getByText('Not prepared', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: /Обозначения на карте/u })).toHaveCount(0)
+  await lesson.press('Shift')
+  await expect(lesson).toBeFocused()
+  await expect(lesson).toHaveCSS('white-space', 'normal')
+  await checkContrast(panel, 'program')
+  await checkAxe(panel)
+  await panel.screenshot({ path: info.outputPath(`program-${mode}.png`) })
+
+  await lesson.press('Enter')
+  await expect(marker).toHaveAttribute('aria-current', 'step')
+  await marker.press('Shift')
+  await expect(marker).toBeFocused()
+  await checkContrast(panel, 'marker')
+  if (width === 1440) await expect(outline).toBeVisible()
+  else {
+    expect([300, 480, 640]).toContain(width)
+    await expect(outline).toBeHidden()
+    await menu.press('Enter')
+  }
+  await expect(outline).toBeVisible()
+  await currentLesson.press('Shift')
+  await expect(currentLesson).toBeFocused()
+  await expect(currentLesson).toHaveAttribute('aria-current', 'page')
+  await expect(currentLesson).toHaveCSS('white-space', 'normal')
+  expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await checkContrast(panel, 'outline')
+  await checkAxe(panel)
+  await panel.screenshot({ path: info.outputPath(`outline-${mode}.png`) })
+  await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+  await expect(panel.getByRole('heading', { name: 'All Courses', exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: sampleCourseTitle, exact: true })).toBeVisible()
 }
 
 /**

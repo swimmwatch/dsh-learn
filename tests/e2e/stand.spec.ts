@@ -2,12 +2,12 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Page, test, type TestInfo } from '@playwright/test'
+import { expect, type Page, type Response, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
-import { checkLibraryAppearance } from './library-appearance.ts'
+import { checkLibraryAppearance, sampleCourseTitle, sampleReading } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
 
 const stand = resolve('.local', 'stand')
@@ -192,6 +192,12 @@ function isLibraryRead(url: string, method: string) {
   return address.pathname === '/api/dsh-learn/listCourses'
 }
 
+function isProgramRead(response: Response) {
+  if (response.request().method() !== 'POST') return false
+  const url = new URL(response.url())
+  return url.pathname === '/api/dsh-learn/getProgram'
+}
+
 function responseField(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined
 }
@@ -201,6 +207,35 @@ function isFilteredPage(body: unknown) {
   if (responseField(result, 'ok') !== true) return false
   const page = responseField(result, 'value')
   return responseField(page, 'total') === 1
+}
+
+async function observeProgram(page: Page, action: () => Promise<void>) {
+  const observation = new AbortController()
+  const pending = page.waitForResponse(isProgramRead, { signal: observation.signal }).then(
+    (response) => ({ response }),
+    (error: unknown) => ({ error }),
+  )
+  try {
+    await action()
+    const observed = await pending
+    if ('error' in observed) {
+      const privateValues = observations.get(page)?.privateValues ?? []
+      throw new Error(browserErrorDetail(observed.error, privateValues))
+    }
+    expect(observed.response.ok()).toBe(true)
+    const decoded: unknown = await observed.response.json()
+    const result = responseField(decoded, 'result')
+    expect(responseField(result, 'ok')).toBe(true)
+    const program = responseField(result, 'value')
+    const metrics = responseField(program, 'metrics')
+    return {
+      changeNumber: responseField(program, 'changeNumber'),
+      progress: responseField(metrics, 'progressPercent'),
+      score: responseField(metrics, 'score'),
+    }
+  } finally {
+    observation.abort()
+  }
 }
 
 async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
@@ -235,7 +270,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   const currentChat = () => chat.evaluate((node, original) => original.relation(node), first)
   const originalScope = () => panel.evaluate((node, original) => original.owns(node), first)
   const search = panel.getByRole('textbox', { name: 'Search by course title' })
-  const course = panel.getByRole('heading', { name: 'Чтение карты', exact: true })
+  const course = panel.getByRole('heading', { name: sampleCourseTitle, exact: true })
   const notes = panel.getByRole('heading', { name: 'Ведение полевых заметок', exact: true })
   const list = panel.locator('[data-dsh-learn-list="ready"]')
   const pager = panel.getByRole('navigation', { name: 'Course pages' })
@@ -269,7 +304,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       panel.locator('[data-conversation-region], textarea, [contenteditable=true]'),
     ).toHaveCount(0)
     await expect(panel.getByRole('link')).toHaveCount(0)
-    await expect(panel.getByRole('button')).toHaveCount(5)
+    await expect(panel.getByRole('button')).toHaveCount(6)
   })
 
   let listReads = 0
@@ -313,7 +348,31 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     expect(listReads).toBe(0)
   })
 
-  await test.step('Confirm a fixture edit and observe the installed panel reread its selected page', async () => {
+  const { lesson, marker, menu, outline, currentLesson } = sampleReading(panel)
+  let unexpectedOperations = 0
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
+    if (!['listCourses', 'getProgram', 'watchChanges'].includes(pathname.split('/').at(-1) ?? '')) {
+      unexpectedOperations++
+    }
+  })
+  await test.step('Take a later prepared lesson and select its marker without credit or a write', async () => {
+    const program = await observeProgram(page, () => course.getByRole('button').press('Enter'))
+    expect(program).toEqual({ changeNumber: 1, progress: 0, score: 0 })
+    await expect(panel.getByText('0 / 1 steps · 0 / 0 points', { exact: true })).toHaveCount(2)
+    await lesson.press('Enter')
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await marker.press('Enter')
+    await expect(marker).toBeFocused()
+    if (!(await outline.isVisible())) await menu.press('Enter')
+    await expect(currentLesson).toHaveAttribute('aria-current', 'page')
+    await expect.poll(currentChat).toBe('original')
+    expect(listReads).toBe(0)
+    expect(unexpectedOperations).toBe(0)
+  })
+
+  await test.step('Publish the existing edit with the outline open and preserve the current step', async () => {
     const observation = new AbortController()
     const refresh = page
       .waitForResponse((response) => isLibraryRead(response.url(), response.request().method()), {
@@ -325,7 +384,8 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       )
     const privateValues = observations.get(page)?.privateValues ?? []
     try {
-      await confirmSampleChange(info, privateValues)
+      const program = await observeProgram(page, () => confirmSampleChange(info, privateValues))
+      expect(program).toEqual({ changeNumber: 2, progress: 0, score: 0 })
       const observed = await refresh
       if ('error' in observed) throw new Error(browserErrorDetail(observed.error, privateValues))
       expect(observed.response.ok()).toBe(true)
@@ -335,6 +395,12 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       observation.abort()
     }
     expect(listReads).toBe(1)
+    await expect(currentLesson).toHaveAttribute('aria-current', 'page')
+    if (!(await marker.isVisible())) await menu.press('Enter')
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    expect(unexpectedOperations).toBe(0)
+    await select('My Learning')
+    await select('All Courses')
     await expect(list).toBeAttached()
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(course).toBeVisible()

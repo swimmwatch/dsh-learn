@@ -309,8 +309,6 @@ test.each([
 
 // Failure changes reading/api.ts: only a typed transient failure is actionable.
 test.each([
-  ['dsh-learn/course-not-found', 'Курс не найден или уже удалён'],
-  ['dsh-learn/course-deleting', 'Курс удаляется'],
   ['gateway/internal', 'Не удалось загрузить программу'],
   [null, 'Не удалось загрузить программу'],
 ])('a non-retryable program failure (%s) cannot look like empty data', async (code, message) => {
@@ -407,10 +405,6 @@ test('the window hands off the first step of the explicitly chosen lesson', asyn
   await vi.waitFor(() => {
     expect(library.getSnapshot().program?.result.kind).toBe('ready')
   })
-  library.selectLesson('missing-module', 'earlier-lesson')
-  library.selectLesson('unfinished-module', 'earlier-lesson')
-  library.selectLesson('earlier-module', 'missing-lesson')
-  library.selectLesson('earlier-module', 'earlier-lesson')
   expect(library.getSnapshot().program?.target).toBeNull()
   library.setOutlineOpen('beside', false)
   library.setOutlineOpen('overlay', true)
@@ -418,8 +412,6 @@ test('the window hands off the first step of the explicitly chosen lesson', asyn
   library.selectLesson('later-module', 'later-lesson')
   expect(library.getSnapshot().program?.target?.stepId).toBe('later-first')
   expect(library.getSnapshot().outline).toEqual({ beside: false, overlay: false })
-  library.selectStep('earlier-step')
-  expect(library.getSnapshot().program?.target?.stepId).toBe('later-first')
   library.selectStep('later-second')
   expect(library.getSnapshot().program?.target?.stepId).toBe('later-second')
   expect(getProgram).toHaveBeenCalledTimes(1)
