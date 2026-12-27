@@ -185,3 +185,4 @@ Diagrams belong to [See Mermaid diagrams in lessons](09-lesson-diagrams.md), vid
 
 - 2026-12-27 — Claimed on `task-dsh-learn-roadmap-08` from `origin/main` at `16149e7ebfb8b67651523cc5ce13a5b59fb2264b`.
 - 2026-12-27 — Recorded preparation and the existing read boundaries. No product code or runtime changes.
+- 2026-12-27 — Reserved disposable port `43180` at first ordinary start. At `29becf7207f9b6bd37d81f626ee5097d184a25ec`, installed files matched the built archive and every entry activated. The script's anonymous readiness probe returned `401`; start, stop and final status exited 0. No disposable process or listener remains. No model or sample was enabled.
