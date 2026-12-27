@@ -1,7 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import type { CourseScope } from './course-publication-port.ts'
-import { type DeletionRefusal, previewCourseDeletion } from './preview-course-deletion.ts'
+import {
+  type DeletionRefusal,
+  previewCourseDeletion,
+  type ProvenCourse,
+} from './preview-course-deletion.ts'
 
 type Source = Parameters<typeof previewCourseDeletion>[0]
 type Preview = Extract<Awaited<ReturnType<typeof previewCourseDeletion>>, { kind: 'preview' }>
@@ -58,15 +62,23 @@ type DecisionRefusal =
 
 type DecisionWrite =
   | DecisionRefusal
+  | QuestionUnavailable
   | { kind: 'decided'; confirmationId: string; archiveSessionIds: readonly string[] }
   | { kind: 'declined'; confirmationId: string | null }
 
-type DecisionOutcome =
-  DecisionWrite | QuestionUnavailable | { kind: 'no-answer'; learnerText?: string }
+type DecisionOutcome = DecisionWrite | { kind: 'no-answer'; learnerText?: string }
+
+type FinalDecisionGuard = (
+  beforeAcknowledgement: ProvenCourse,
+) => Promise<DecisionRefusal | QuestionUnavailable | undefined>
 
 export interface CourseDeletionRepository extends CourseScope {
   read: Source['read']
-  writeDecision(intent: DeletionIntent, signal: AbortSignal): Promise<DecisionWrite>
+  writeDecision(
+    intent: DeletionIntent,
+    signal: AbortSignal,
+    guard: FinalDecisionGuard,
+  ): Promise<DecisionWrite>
 }
 
 const aborted = { kind: 'ABORTED' } as const
@@ -195,7 +207,19 @@ export function decideCourseDeletion(
         if (current.kind !== 'preview') return current
         const stale = checkRevisedPreview(preview, current)
         if (stale) return stale
-        return repository.writeDecision({ ...answer, preview: current }, active)
+        const guard: FinalDecisionGuard = async (beforeAcknowledgement) => {
+          if (!stillCalling()) return unavailable
+          // Use the proved local links; storage rechecks them and the ACK after this native read.
+          const refreshed = await previewCourseDeletion(
+            { read: () => beforeAcknowledgement, describe },
+            courseId,
+            sessionId,
+          )
+          if (!stillCalling()) return unavailable
+          // The approved subset stays eligible only if the full set of offered choices still matches.
+          return isDeepStrictEqual(refreshed, current) ? undefined : changed
+        }
+        return repository.writeDecision({ ...answer, preview: current }, active, guard)
       },
       signal,
     )

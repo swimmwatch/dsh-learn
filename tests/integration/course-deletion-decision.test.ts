@@ -183,27 +183,37 @@ test('the storage boundary refuses stale, cancelled or malformed deciding intent
       archiveSessionIds: [],
     }
     const signal = new AbortController().signal
+    const guard = vi.fn(() => Promise.resolve(undefined))
     await table.put(courseId, { ...course, data: { ...course.data, changeNumber: 8 } })
-    expect(await decisions.writeDecision(intent, signal)).toStrictEqual({ kind: 'course-changed' })
+    expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
+      kind: 'course-changed',
+    })
     await table.put(courseId, { ...course, data: { ...course.data, title: 'Changed' } })
-    expect(await decisions.writeDecision(intent, signal)).toStrictEqual({
+    expect(await decisions.writeDecision(intent, signal, guard)).toStrictEqual({
       kind: 'consequences-changed',
     })
     await table.put(courseId, { ...course, v: 42 })
-    expect(await decisions.writeDecision(intent, signal)).toMatchObject({
+    expect(await decisions.writeDecision(intent, signal, guard)).toMatchObject({
       kind: 'content-unavailable',
       reason: 'record-newer',
     })
     await table.put(courseId, course)
     const stopped = new AbortController()
     stopped.abort()
-    expect(await decisions.writeDecision(intent, stopped.signal)).toStrictEqual({ kind: 'ABORTED' })
+    expect(await decisions.writeDecision(intent, stopped.signal, guard)).toStrictEqual({
+      kind: 'ABORTED',
+    })
     await table.put(courseId, damage)
     const damaged = await previewCourseDeletion(source, courseId, sessionId)
     if (damaged.kind !== 'preview') throw new Error('Expected a synthetic damaged preview')
     expect(
-      await decisions.writeDecision({ ...intent, preview: damaged, questionId: 'bad-id' }, signal),
+      await decisions.writeDecision(
+        { ...intent, preview: damaged, questionId: 'bad-id' },
+        signal,
+        guard,
+      ),
     ).toStrictEqual({ kind: 'consequences-changed' })
+    expect(guard).not.toHaveBeenCalled()
     expect([...store.table('confirmations').entries()]).toStrictEqual([])
   })
 })
@@ -319,6 +329,115 @@ test.for([
         expect(await decide(courseId, invocation())).toStrictEqual({ kind: 'already-applied' })
         expect(put).toHaveBeenCalledOnce()
       }
+    })
+  },
+)
+
+test.for(['shared', 'unavailable', 'caller'] as const)(
+  'does not decide when %s changes while the ordinary confirmation awaits acknowledgement',
+  async (change, { onTestFinished }) => {
+    await withDecisionStore(onTestFinished, async (store) => {
+      await store.table('courses').put(courseId, course)
+      await store.table('conversation_links').put(`${courseId}/YQA`, {
+        v: 1,
+        owner: courseId,
+        data: { courseId, sessionId: archiveSession, linkedAt: at },
+      })
+      const entered = Promise.withResolvers<undefined>()
+      const acknowledge = Promise.withResolvers<undefined>()
+      const confirmations = store.table('confirmations')
+      const put = confirmations.put.bind(confirmations)
+      vi.spyOn(confirmations, 'put').mockImplementationOnce(async (key, value) => {
+        entered.resolve(undefined)
+        await acknowledge.promise
+        await put(key, value)
+      })
+      let changed = false
+      const facts = () => ({
+        ...describe(),
+        archiveSupported: true,
+        conversations: [
+          {
+            sessionId: archiveSession,
+            title: 'Geometry notes',
+            otherCourseTitles: changed && change === 'shared' ? ['Other course'] : [],
+            canArchive: !(changed && change === 'unavailable'),
+          },
+        ],
+      })
+      const decisions = bind(store)
+      const calling = invocation()
+      const question = calling.prepare()
+      const ask = vi.fn(() =>
+        Promise.resolve({
+          kind: 'approved' as const,
+          binding: question.binding,
+          archiveSessionIds: [archiveSession],
+        }),
+      )
+      const pending = decideCourseDeletion(
+        decisions,
+        facts,
+        () => at,
+      )(courseId, {
+        ...calling,
+        caller: () => (changed && change === 'caller' ? undefined : calling.caller()),
+        prepare: () => ({ ...question, ask }),
+      })
+      await entered.promise
+      changed = true
+      acknowledge.resolve(undefined)
+      await expect(pending).resolves.toStrictEqual(
+        change === 'caller'
+          ? { kind: 'confirmation-unavailable', reason: 'no-live-agent' }
+          : { kind: 'consequences-changed' },
+      )
+      expect(ask).toHaveBeenCalledOnce()
+      expect(store.table('courses').get(courseId)).toStrictEqual(course)
+      expect(decisions.readPending(courseId)).toBeUndefined()
+      expect(confirmations.get(questionId)).toMatchObject({
+        data: { courseId, confirmationId: questionId, subject: { kind: 'delete-course' } },
+      })
+    })
+  },
+)
+
+test.for([
+  ['answer', { kind: 'consequences-changed' }],
+  ['course-number', { kind: 'course-changed' }],
+  ['caller', { kind: 'confirmation-unavailable', reason: 'no-live-agent' }],
+  ['cancellation', { kind: 'ABORTED' }],
+] as const)(
+  'refuses a change to %s while awaiting final consequence evidence',
+  async ([change, expected], { onTestFinished }) => {
+    await withDecisionStore(onTestFinished, async (store) => {
+      const courses = store.table('courses')
+      await courses.put(courseId, course)
+      const confirmations = store.table('confirmations')
+      const control = new AbortController()
+      const calling = invocation(control.signal)
+      const revised = { ...course, data: { ...course.data, changeNumber: 8 } }
+      let live = true
+      const facts = async () => {
+        const answer = confirmations.get(questionId)
+        if (answer === undefined) return describe()
+        if (change === 'answer')
+          await confirmations.put(questionId, {
+            ...answer,
+            data: { ...answer.data, shown: 'Different synthetic disclosure' },
+          })
+        if (change === 'course-number') await courses.put(courseId, revised)
+        if (change === 'caller') live = false
+        if (change === 'cancellation') control.abort()
+        return describe()
+      }
+      const decisions = bind(store)
+      const decide = decideCourseDeletion(decisions, facts, () => at)
+      await expect(
+        decide(courseId, { ...calling, caller: () => (live ? calling.caller() : undefined) }),
+      ).resolves.toStrictEqual(expected)
+      expect(courses.get(courseId)).toStrictEqual(change === 'course-number' ? revised : course)
+      expect(decisions.readPending(courseId)).toBeUndefined()
     })
   },
 )

@@ -8,6 +8,7 @@ import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { putConfirmed, readConfirmed } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseDeletionRepository, DeletionIntent } from '../service/decide-course-deletion.ts'
+import type { ProvenCourse } from '../service/preview-course-deletion.ts'
 import { bindCourseAgentRecords, confirmationContract } from './course-agent-records.ts'
 import { bindCourseDeletionInventory } from './course-deletion-inventory.ts'
 
@@ -15,6 +16,10 @@ type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
 type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
 type Inventory = ReturnType<typeof bindCourseDeletionInventory>
 type DecisionWrite = Awaited<ReturnType<CourseDeletionRepository['writeDecision']>>
+type FinalGuard = Parameters<CourseDeletionRepository['writeDecision']>[2]
+type OrdinaryIntent = DeletionIntent & {
+  preview: Extract<DeletionIntent['preview'], { basis: 'readable' }>
+}
 type Confirmation = NonNullable<ReturnType<typeof confirmationContract.parse>>
 type AnswerRecord = { v: number; owner: string; data: Confirmation }
 type DamagedSubject = Extract<Confirmation['subject'], { kind: 'delete-damaged-course' }>
@@ -35,11 +40,7 @@ const ignoreDiagnostic = () => {}
 const confirmationRecords = (store: Store) =>
   bindCourseAgentRecords(store, ignoreDiagnostic).confirmations
 
-function decisionRefusal(
-  preview: DeletionIntent['preview'],
-  current: ReturnType<Inventory['previewEvidence']>,
-) {
-  if (current.kind !== 'readable' && current.kind !== 'damaged') return current
+function decisionRefusal(preview: DeletionIntent['preview'], current: ProvenCourse) {
   if (current.kind === 'readable' && preview.basis === 'readable') {
     if (current.changeNumber !== preview.changeNumber) return { kind: 'course-changed' } as const
   }
@@ -129,11 +130,10 @@ async function publishReadable(
   store: Store,
   inventory: Inventory,
   writer: Writer,
-  intent: DeletionIntent,
+  intent: OrdinaryIntent,
   answer: AnswerRecord,
   signal: AbortSignal,
 ): Promise<DecisionWrite> {
-  if (signal.aborted) return aborted
   const { preview, questionId, answeredAt, archiveSessionIds } = intent
   const { courseId } = preview
   const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
@@ -146,6 +146,7 @@ async function publishReadable(
     ({ table, key }) => table !== 'confirmations' || key !== questionId,
   )
   if (course.kind !== 'readable') return changed
+  if (course.data.changeNumber !== preview.changeNumber) return { kind: 'course-changed' }
   const scope = { ...current, inventory: { ...current.inventory, rows } }
   if (!isDeepStrictEqual(scope, preview.scope)) return changed
   const next = {
@@ -191,16 +192,19 @@ export function bindCourseDeletionDecision(
   async function writeDecision(
     intent: DeletionIntent,
     signal: AbortSignal,
+    guard: FinalGuard,
   ): Promise<DecisionWrite> {
     const { preview, approved, questionId, archiveSessionIds } = intent
     const { courseId } = preview
     const current = inventory.previewEvidence(courseId)
+    if (current.kind !== 'readable' && current.kind !== 'damaged') return current
     const blocked = decisionRefusal(preview, current)
     if (blocked) return blocked
     if (signal.aborted) return aborted
     const data = makeConfirmation(intent)
     if (usedAnswer(store, data)) return { kind: 'already-applied' }
-    if (preview.basis !== 'damaged') return recordOrdinary(intent, data, signal)
+    if (preview.basis === 'readable')
+      return recordOrdinary({ ...intent, preview }, data, signal, () => guard(current))
     if (!approved) return { kind: 'declined', confirmationId: null }
     const contract = confirmationContract
     const value = { v: contract.version, owner: courseId, data }
@@ -212,9 +216,10 @@ export function bindCourseDeletionDecision(
   }
 
   async function recordOrdinary(
-    intent: DeletionIntent,
+    intent: OrdinaryIntent,
     data: Confirmation,
     signal: AbortSignal,
+    recheck: () => ReturnType<FinalGuard>,
   ): Promise<DecisionWrite> {
     const { courseId, confirmationId: key } = data
     const contract = confirmationContract
@@ -229,15 +234,21 @@ export function bindCourseDeletionDecision(
     })
     if (!recorded) return aborted
     if (!intent.approved) return { kind: 'declined', confirmationId: key }
+    const cancelled = () => signal.aborted
+    if (cancelled()) return aborted
+    const stale = await recheck()
+    // The guard can await native metadata, so recheck cancellation before local recapture.
+    if (cancelled()) return aborted
+    if (stale) return stale
     return publishReadable(store, inventory, writer, intent, value, signal)
   }
 
   return {
     within: queue.within.bind(queue),
     read: (courseId) => inventory.previewEvidence(courseId),
-    async writeDecision(intent, signal) {
+    async writeDecision(intent, signal, guard) {
       try {
-        return await writeDecision(intent, signal)
+        return await writeDecision(intent, signal, guard)
       } catch (error) {
         if (error instanceof StoreError) throw new CourseOperationFailure(error.outcome)
         throw error
