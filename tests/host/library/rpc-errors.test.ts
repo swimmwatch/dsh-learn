@@ -504,7 +504,7 @@ test.each([
   ],
 ] satisfies [ProgramOutcome, string, object, string?][])(
   'maps the program outcome %j to %s',
-  async (outcome, code, details, message) => {
+  async (outcome, code, details, message?: string) => {
     const getProgram = vi.fn<GetProgram>().mockResolvedValue(outcome)
     const request = { courseId: programCourseId }
     const { signal } = new AbortController()
