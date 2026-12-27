@@ -5,6 +5,7 @@ import {
   changeSequenceProblem,
   validChangeEpoch,
 } from '../shared/change-cursor.ts'
+import { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
 import {
   type ClientContext,
   GATEWAY_INTERNAL,
@@ -56,7 +57,7 @@ function sameCursor(left: ChangeCursor, right: ChangeCursor | null): boolean {
 }
 
 function isInvalidCursor(error: unknown): boolean {
-  if (!isRecord(error) || error.code !== 'dsh-learn/invalid-input') return false
+  if (!isRecord(error) || error.code !== LEARN_INVALID_INPUT_CODE) return false
   const { details } = error
   return (
     isRecord(details) &&
