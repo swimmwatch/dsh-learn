@@ -34,7 +34,9 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - `packages/learn/src/host/index.ts (wiring only)`
 - `packages/learn/src/host/authoring/storage/bind-authored-publication.ts`
 - `packages/learn/src/host/reading/index.ts`
+- `packages/learn/src/host/reading/service/read-agent-course.ts (export existing internal ReadPorts type only)`
 - `packages/learn/src/host/reading/storage/bind-course-leftovers.ts`
+- `packages/learn/src/host/reading/storage/course-writer.ts (export existing internal CourseInventory type only)`
 - `tests/integration/startup-recovery.test.ts (mechanical fixture keys)`
 - `tests/integration/host-service.test.ts (mechanical fixture keys)`
 - `tests/integration/course-metadata-publication.test.ts (mechanical fixture keys)`
@@ -51,3 +53,4 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 ## Comments
 
 - 2026-12-27 — Dot verified the existing downgrade fixture at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb`, lines 162–163, and approved mechanically adapting that one `prepareStartupRecovery({ 6: bindCourseLeftovers(...) })` call to the named role and the same Reading arguments. Keep its values, order and independent assertions; no compatibility alias or behavior change.
+- 2026-12-27 — Dot verified the two existing RD-1 type owners at `8ef3685086840384b0cc1033ab3d11b0b2c58cbb` and approved adding only `export` to `ReadPorts` (`read-agent-course.ts:60`) and `CourseInventory` (`course-writer.ts:9`). Use direct type imports instead of positional `Parameters` in the already planned callers. No public package re-export, signature, field or runtime change.
