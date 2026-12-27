@@ -1,6 +1,7 @@
 import type { EntityKind } from '../types.ts'
 
 type StorageUnavailable = { kind: 'storage-unavailable'; reason: 'not-open' | 'read-failed' }
+type NativeCause = 'sqlite-full' | 'sqlite-error' | 'native-unknown-state' | 'unclassified'
 export type CourseFileFailureReason = 'missing' | 'altered' | 'unreadable'
 type StoreFailure =
   | StorageUnavailable
@@ -14,11 +15,18 @@ type StoreFailure =
 
 export class StoreError extends Error {
   readonly outcome: StoreFailure
+  readonly #nativeCause: NativeCause | undefined
 
-  constructor(outcome: StoreFailure, message: string) {
+  constructor(outcome: StoreFailure, message: string, nativeCause?: NativeCause) {
     super(message)
     this.name = 'StoreError'
     this.outcome = outcome
+    this.#nativeCause = nativeCause
+  }
+
+  // Host-only diagnostic; not an enumerable field or a public failure detail.
+  get nativeCause() {
+    return this.#nativeCause
   }
 }
 

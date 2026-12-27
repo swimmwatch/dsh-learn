@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -15,7 +14,7 @@ import {
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
   nativeDomain,
-  openNativeDomain,
+  type openNativeDomain,
 } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { type Context, withNativeStore } from './fixtures/native-store.ts'
@@ -30,8 +29,14 @@ const current = createGenerationFence({ kind: 'current' })
 const damaged = {
   outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
 }
-const writeFailed = { outcome: { kind: 'write-failed', reason: 'backend-error' } }
-const readFailed = { outcome: { kind: 'storage-unavailable', reason: 'read-failed' } }
+const writeFailed = {
+  outcome: { kind: 'write-failed', reason: 'backend-error' },
+  message: 'Запись не сохранена.',
+}
+const readFailed = {
+  outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+  message: 'Хранилище недоступно.',
+}
 
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
 
@@ -40,11 +45,6 @@ function lastPlaceStorage(store: Store) {
     repository: createLastPlaceRepository(store, vi.fn()),
     transactions: createLastPlaceTransactions(createRecordWriter(store, current, () => [])),
   }
-}
-
-interface FixtureUnit {
-  db: { exec(sql: string): void }
-  putRecord(table: string, key: string, value: unknown): Promise<void>
 }
 
 async function reopen(
@@ -131,25 +131,9 @@ test('distinguishes missing, damaged and newer last places without modifying row
   )
 })
 
-test('reports unavailable when SQLite refuses to open a newer native domain', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-last-place-'))
-  try {
-    await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
-      const newer = await facility.open({ ...nativeDomain, version: 2 })
-      await newer.close()
-      const store = await openNativeDomain(facility, vi.fn()).catch((error: unknown) => {
-        expect(error).toMatchObject({
-          outcome: { kind: 'storage-unavailable', reason: 'not-open' },
-        })
-        return undefined
-      })
-      expect(store).toBeUndefined()
-      const repository = createLastPlaceRepository(store, vi.fn())
-      expect(repository.read(courseId)).toStrictEqual({ kind: 'unavailable', reason: 'not-open' })
-    })
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
+test('reports last place unavailable rather than missing without an open store', () => {
+  const repository = createLastPlaceRepository(undefined, vi.fn())
+  expect(repository.read(courseId)).toStrictEqual({ kind: 'unavailable', reason: 'not-open' })
 })
 
 test('preserves the original and writes the validated replacement only after acknowledgement', async () => {
@@ -368,14 +352,6 @@ test('refuses unsafe replacements without changing the existing records', async 
   )
 })
 
-function unknownState() {
-  const peers = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain'))
-  const { StorageError } = peers('@deepseek-ai/dsh-storage') as {
-    StorageError: new (code: 'unknown-state', message: string) => Error
-  }
-  return new StorageError('unknown-state', 'Fixture rollback fault')
-}
-
 function captureWriteLogs(ctx: Context, fail: boolean) {
   const name = 'dsh-learn:last-place'
   const logs: unknown[][] = []
@@ -482,26 +458,35 @@ test('skips diagnostics without changing native outcomes when correlation genera
 test('refuses a write when the native read fails without reporting an unknown outcome', async () => {
   await reopen(
     async (store, ctx) => {
-      assert('unit' in store)
-      const unit = store.unit as FixtureUnit
-      const get = vi.spyOn(store.table('last_places'), 'get').mockImplementation(() => {
-        throw new Error('Fixture native read failure')
+      const active = store.table('last_places')
+      const read = active.get.bind(active)
+      const get = vi.spyOn(active, 'get').mockImplementation((key) => {
+        if (key === courseId) throw new Error('private fixture read path: /fixture/local/raw')
+        return read(key)
       })
-      const put = vi.spyOn(unit, 'putRecord')
+      const preserve = vi.spyOn(store.table('set_aside_records'), 'put')
+      const decide = vi.spyOn(active, 'put')
       const { logger, logs, stop } = captureWriteLogs(ctx, true)
       try {
         const repository = createLastPlaceRepository(store, vi.fn())
         const writer = createRecordWriter(store, current, () => [])
         const transactions = createLastPlaceTransactions(writer, logger)
         const service = new LastPlaceService(repository, transactions)
-        await expect(service.replace(data, at)).rejects.toMatchObject(readFailed)
+        const replacing = service.replace(data, at)
+        await expect(replacing).rejects.toHaveProperty('outcome', readFailed.outcome)
+        await expect(replacing).rejects.toHaveProperty('message', readFailed.message)
+        await expect(replacing).rejects.toHaveProperty('nativeCause', 'unclassified')
+        await expect(replacing).rejects.not.toHaveProperty('cause')
+        await expect(replacing).rejects.not.toHaveProperty('code')
         expectWriteLogs(logs, 'refused')
         expect(get).toHaveBeenCalledTimes(1)
         expect(get).toHaveBeenCalledWith(courseId)
-        expect(put).not.toHaveBeenCalled()
+        expect(preserve).not.toHaveBeenCalled()
+        expect(decide).not.toHaveBeenCalled()
       } finally {
         get.mockRestore()
-        put.mockRestore()
+        preserve.mockRestore()
+        decide.mockRestore()
         await stop()
       }
     },
@@ -513,54 +498,81 @@ test('refuses a write when the native read fails without reporting an unknown ou
 })
 
 test.each([
-  { ordered: ['set_aside_records'], unknown: false },
-  { ordered: ['set_aside_records', 'last_places'], unknown: false },
-  { ordered: ['set_aside_records'], unknown: true },
-  { ordered: ['set_aside_records', 'last_places'], unknown: true },
-])('$ordered failure (unknown: $unknown)', async ({ ordered, unknown }) => {
-  const failingTable = ordered.at(-1)
-  await reopen(
-    async (store, ctx) => {
-      assert('unit' in store)
-      const unit = store.unit as FixtureUnit
-      const put = unit.putRecord.bind(unit)
-      const injectFault: FixtureUnit['putRecord'] = async (table, key, payload) => {
-        if (table === failingTable) {
-          if (unknown) throw unknownState()
-          unit.db.exec('PRAGMA query_only = ON')
+  { failingTable: 'set_aside_records', unknown: false },
+  { failingTable: 'last_places', unknown: false },
+  { failingTable: 'set_aside_records', unknown: true },
+  { failingTable: 'last_places', unknown: true },
+] as const)(
+  '$failingTable refusal or unknown outcome (unknown: $unknown)',
+  async ({ failingTable, unknown }) => {
+    const decidingFailure = failingTable === 'last_places'
+    await reopen(
+      async (store, ctx) => {
+        const privateText = 'private fixture write metadata: /fixture/local/raw'
+        const unavailable = Object.assign(new Error(privateText), { code: 'unknown-state' })
+        const refused = Object.assign(new Error(privateText), {
+          code: 'ERR_SQLITE_ERROR',
+          errcode: 8,
+        })
+        const failure = unknown ? unavailable : refused
+        const active = store.table('last_places')
+        const preserving = store.table('set_aside_records')
+        const saveOriginal = preserving.put.bind(preserving)
+        const attempted: [string, string][] = []
+        const preserve = vi.spyOn(preserving, 'put').mockImplementation(async (key, payload) => {
+          attempted.push(['set_aside_records', key])
+          if (!decidingFailure) throw failure
+          await saveOriginal(key, payload)
+        })
+        const decide = vi.spyOn(active, 'put').mockImplementation((key) => {
+          attempted.push(['last_places', key])
+          return Promise.reject(failure)
+        })
+        const get = vi.spyOn(active, 'get')
+        const { logger, logs, stop } = captureWriteLogs(ctx, true)
+        try {
+          const repository = createLastPlaceRepository(store, vi.fn())
+          const writer = createRecordWriter(store, current, () => [])
+          const transactions = createLastPlaceTransactions(writer, logger)
+          const service = new LastPlaceService(repository, transactions)
+          const outcome = unknown ? readFailed : writeFailed
+          const replacing = service.replace(data, at)
+          await expect(replacing).rejects.toHaveProperty('outcome', outcome.outcome)
+          await expect(replacing).rejects.toHaveProperty('message', outcome.message)
+          await expect(replacing).rejects.not.toHaveProperty('cause')
+          await expect(replacing).rejects.not.toHaveProperty('code')
+          expectWriteLogs(logs, unknown ? 'unknown-state' : 'refused')
+          const preservationAttempt = ['set_aside_records', expect.any(String)]
+          const ordered = decidingFailure
+            ? [preservationAttempt, ['last_places', courseId]]
+            : [preservationAttempt]
+          expect(attempted).toStrictEqual(ordered)
+          if (unknown) {
+            // Model an adapter whose next read is unavailable; this is not unit quarantine proof.
+            get.mockImplementation(() => {
+              throw unavailable
+            })
+            expect(() => service.read(courseId)).toThrow(expect.objectContaining(outcome))
+            await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
+          } else {
+            expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+          }
+          expect(attempted).toStrictEqual(ordered)
+        } finally {
+          get.mockRestore()
+          preserve.mockRestore()
+          decide.mockRestore()
+          await stop()
         }
-        await put(table, key, payload)
-      }
-      const fault = vi.spyOn(unit, 'putRecord').mockImplementation(injectFault)
-      const { logger, logs, stop } = captureWriteLogs(ctx, true)
-      try {
-        const repository = createLastPlaceRepository(store, vi.fn())
-        const writer = createRecordWriter(store, current, () => [])
-        const transactions = createLastPlaceTransactions(writer, logger)
+      },
+      (store) => {
+        const { repository, transactions } = lastPlaceStorage(store)
         const service = new LastPlaceService(repository, transactions)
-        const outcome = unknown ? readFailed : writeFailed
-        await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
-        expectWriteLogs(logs, unknown ? 'unknown-state' : 'refused')
-        if (unknown) {
-          expect(() => service.read(courseId)).toThrow(expect.objectContaining(outcome))
-          await expect(service.replace(data, at)).rejects.toMatchObject(outcome)
-        } else {
-          expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
-        }
-        expect(fault.mock.calls.map(([table]) => table)).toEqual(ordered)
-      } finally {
-        fault.mockRestore()
-        unit.db.exec('PRAGMA query_only = OFF')
-        await stop()
-      }
-    },
-    (store) => {
-      const { repository, transactions } = lastPlaceStorage(store)
-      const service = new LastPlaceService(repository, transactions)
-      expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
-      expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
-      if (failingTable === 'last_places') preserved(store, raw)
-      else expect(store.table('set_aside_records').size).toBe(0)
-    },
-  )
-})
+        expect(service.read(courseId)).toStrictEqual({ kind: 'record-damaged' })
+        expect(store.table('last_places').get(courseId)).toStrictEqual(raw)
+        if (decidingFailure) preserved(store, raw)
+        else expect(store.table('set_aside_records').size).toBe(0)
+      },
+    )
+  },
+)

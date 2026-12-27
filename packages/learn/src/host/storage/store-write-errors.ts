@@ -19,6 +19,18 @@ class UnknownWriteError extends StoreError {
 }
 export const isUnknownWriteFailure = (error: unknown) => error instanceof UnknownWriteError
 
+function classifyNativeCause(error: unknown) {
+  try {
+    const native = nativeError.safeParse(error).data
+    if (native?.code === 'unknown-state') return 'native-unknown-state'
+    if (native?.code === 'ERR_SQLITE_ERROR')
+      return native.errcode === SQLITE_FULL ? 'sqlite-full' : 'sqlite-error'
+  } catch {
+    // Error metadata may itself be unreadable. Keep the public failure sanitized.
+  }
+  return 'unclassified'
+}
+
 /**
  * @param read A read of native table state.
  * @returns Its result or a sanitized read failure.
@@ -26,8 +38,8 @@ export const isUnknownWriteFailure = (error: unknown) => error instanceof Unknow
 export function readConfirmed<T>(read: () => T): T {
   try {
     return read()
-  } catch {
-    throw new StoreError(READ_FAILURE, UNAVAILABLE_MESSAGE)
+  } catch (error) {
+    throw new StoreError(READ_FAILURE, UNAVAILABLE_MESSAGE, classifyNativeCause(error))
   }
 }
 
@@ -39,12 +51,12 @@ export async function writeConfirmed<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write()
   } catch (error) {
-    const native = nativeError.safeParse(error).data
-    if (native?.code === 'unknown-state') throw new UnknownWriteError()
-    const full = native?.code === 'ERR_SQLITE_ERROR' && native.errcode === SQLITE_FULL
+    const cause = classifyNativeCause(error)
+    if (cause === 'native-unknown-state') throw new UnknownWriteError()
     throw new StoreError(
-      { kind: 'write-failed', reason: full ? 'disk-full' : 'backend-error' },
+      { kind: 'write-failed', reason: cause === 'sqlite-full' ? 'disk-full' : 'backend-error' },
       'Запись не сохранена.',
+      cause,
     )
   }
 }
