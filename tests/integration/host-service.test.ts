@@ -629,7 +629,7 @@ async function prepareTemporaryLeftover(databasePath: string, id: string) {
 type LeftoverFixture = {
   seed(store: OpenStore): Promise<void>
   waitForCleanup(): Promise<void>
-  verifyRetained(): Promise<void>
+  verify(ctx: Context): Promise<void>
 }
 
 async function prepareLeftoverFixture(
@@ -638,7 +638,7 @@ async function prepareLeftoverFixture(
 ): Promise<LeftoverFixture> {
   if (!kind) {
     const skip = () => Promise.resolve()
-    return { seed: skip, waitForCleanup: skip, verifyRetained: skip }
+    return { seed: skip, waitForCleanup: skip, verify: skip }
   }
   const blocked = typeof kind === 'string' ? kind : undefined
   const retained = blocked ? await prepareTemporaryLeftover(databasePath, courseId) : undefined
@@ -654,8 +654,16 @@ async function prepareLeftoverFixture(
     },
     waitForCleanup: () =>
       vi.waitFor(() => expect(readdir(dirname(removable))).resolves.toEqual([])),
-    verifyRetained: async () => {
+    async verify(ctx) {
       if (retained) await expect(readFile(retained, 'utf8')).resolves.toBe('partial bytes')
+      if (blocked === 'conversation_links') {
+        const warnings = storeWarnings(ctx)
+        expect(warnings).toContainEqual([
+          'Private store %o',
+          { table: blocked, problem: 'damaged' },
+        ])
+        expect(JSON.stringify(warnings)).not.toContain(courseAgentSlots.conversation_links)
+      }
     },
   }
 }
@@ -831,7 +839,7 @@ test.each<{
       }
       await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication, changes)
       await plugin.dispose()
-      await leftoverFixture.verifyRetained()
+      await leftoverFixture.verify(ctx)
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
       expect(await releaseProbe(path)).toBe('acquired')

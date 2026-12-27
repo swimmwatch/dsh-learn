@@ -76,3 +76,9 @@ The correction evidence is under `.local/task-runs/dsh-learn-roadmap-13/group-5-
 | COURSE-103 and [unreadable dependent records](../../../docs/contracts/entities/persistence.md#запись-поверх-нечитаемой): preserve the addressed record's typed refusal even if startup also blocked changes | [Link inspection](../../../packages/learn/src/host/authoring/storage/course-conversation-links.ts) tests the already classified exact link before generic change eligibility. Pending or unreadable course authority still takes precedence. | `composed display and write adapters preserve readiness, typed failures and scoped files` checks `record-newer`, retained raw fixture and the unchanged generic refusal when no dependent record is unreadable. |
 
 The focused regressions were red before their fixes. The first aggregate stopped on two lint findings in the new fixtures (matcher typing and callback complexity); the follow-up keeps the same assertions and moves fixture setup out of the callback. Logs with stdout, stderr, status and HEAD are kept under `.local/task-runs/dsh-learn-roadmap-13/final-fixes/` in the correction worktree.
+
+- 2026-12-27 — Final diagnostic correction. Status stays `ready-for-agent`; verification uses synthetic course and conversation data only.
+
+| Corrected rule | Code | Regression |
+| --- | --- | --- |
+| D2 and [diagnostic metadata](../../../docs/INTEGRATIONS.md#credentials-files-and-diagnostics): the reversible conversation address is not needed in a storage warning | The [Reading sink](../../../packages/learn/src/host/reading/storage/course-writer.ts) reports the table and problem without the link key. Other diagnostics, inventory classification and recovery are unchanged. | `Host activates private tables or unwinds startup` (`leftovers: conversation_links`) observes the warning without a key and checks that no warning contains the synthetic link key. Before the fix it observed the encoded key. |

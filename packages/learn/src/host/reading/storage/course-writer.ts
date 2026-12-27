@@ -26,9 +26,10 @@ export function createReadingWriter(
   requiredVersion: string | undefined
 } {
   const report: Report = ({ table, key, problem }) => {
-    const detail = isNativeRowKey(nativeDomain.tables, table, key)
-      ? { table, key, problem }
-      : { table, problem }
+    // Even a canonical link key contains a reversible conversation address.
+    const includeKey =
+      table !== 'conversation_links' && isNativeRowKey(nativeDomain.tables, table, key)
+    const detail = includeKey ? { table, key, problem } : { table, problem }
     log(detail)
   }
   snapshots(report)
