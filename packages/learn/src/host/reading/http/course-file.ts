@@ -1,4 +1,5 @@
 import { COURSE_READ_ERROR } from '../../../shared/course-read-errors.ts'
+import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import { isCourseId } from '../../library/index.ts'
 import type { ValidationIssue } from '../../types.ts'
 import {
@@ -202,7 +203,7 @@ export function createCourseFileHandler(
     if (peer?.principal.kind !== 'owner') return new Response(null, { status: FORBIDDEN })
     const { courseId, fileId, download, issues } = address(new URL(request.url))
     if (issues.length)
-      return problem(request, BAD_REQUEST, 'dsh-learn/invalid-input', 'Проверьте адрес файла.', {
+      return problem(request, BAD_REQUEST, LEARN_INVALID_INPUT_CODE, 'Проверьте адрес файла.', {
         issues,
       })
     const { signal } = request
