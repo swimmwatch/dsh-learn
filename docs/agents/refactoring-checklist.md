@@ -25,9 +25,10 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 8 | + [Shared mechanisms](../ARCHITECTURE.md#shared-mechanisms) are used by all, and new ones are in that table | A write past the course queue; an own lock, retry, temporary file, error mapping or change event |
 | 9 | + A small helper exists once | The same guard, decoder, promisified call or fixed result in two files |
 | 10 | Existing code, the standard library, the DSH SDK and installed dependencies come before own code. Ours does only what they do not | Own lifecycle, dispatch, settings, transport or parsing that the SDK or a library offers |
-| 11 | An abstraction exists for shown variation, lifecycle or responsibility. A shape repeated three times gets the fitting pattern | An interface, factory, option, generic or base class with one use; inheritance for later |
+| 11 | An abstraction exists for demonstrated variation, lifecycle or responsibility | An interface, factory, option, generic or base class without a demonstrated need; inheritance for later |
 | 12 | A dependency is used, maintained, licensed and worth its size; versions come from manifest and lockfile, contracts from public packages | Two libraries for one purpose; an import from an installed Harness or an internal path; a second lockfile |
 | 13 | Nothing is dead | Branches, options, fields, fixtures and texts of behaviour that was removed or never used |
+| 42 | [Pattern decisions](../../AGENTS.md#pattern-decisions): record exact file and line, applicable simpler options (unchanged or direct code, native DSH, shared mechanisms), net gain and costs. If proposing a pattern, name it and show how it addresses concrete harm from demonstrated variation, responsibility, coupling or a specific future change. Accept no pattern when evidence shows a simpler option suffices. For a proposed refactor, name existing or proposed tests at observable interfaces that prove preservation of affected contracts, stored records, messages, errors and write order | Repetition or an imagined future use offered as harm; a pattern chosen without comparing simpler options; a promise to test later; accepting an unsupported or rejecting a supported no-pattern choice |
 
 ## C. Objects, functions and names
 
