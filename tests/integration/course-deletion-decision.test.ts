@@ -6,12 +6,13 @@ import { expect, test, vi } from 'vitest'
 
 import { decideCourseDeletion } from '../../packages/learn/src/host/authoring/service/decide-course-deletion.ts'
 import { previewCourseDeletion } from '../../packages/learn/src/host/authoring/service/preview-course-deletion.ts'
-import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import { confirmationContract } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { bindCourseDeletionDecision } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { classifyRecord } from '../../packages/learn/src/host/storage/record-envelope.ts'
 import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -414,16 +415,20 @@ test.for([
     await withDecisionStore(onTestFinished, async (store) => {
       const courses = store.table('courses')
       await courses.put(courseId, course)
-      const { confirmations } = bindCourseAgentRecords(store, () => {})
+      const confirmations = store.table('confirmations')
       const control = new AbortController()
       const calling = invocation(control.signal)
       const revised = { ...course, data: { ...course.data, changeNumber: 8 } }
       let live = true
       const facts = async () => {
-        const answer = confirmations.read(questionId)
+        const answer = classifyRecord(
+          questionId,
+          confirmations.get(questionId),
+          confirmationContract,
+        )
         if (answer.kind !== 'readable') return describe()
         if (change === 'answer')
-          await store.table('confirmations').put(questionId, {
+          await confirmations.put(questionId, {
             v: 1,
             owner: courseId,
             data: { ...answer.data, shown: 'Different synthetic disclosure' },
