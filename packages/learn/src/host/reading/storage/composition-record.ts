@@ -49,3 +49,4 @@ export function parseModuleCompositionRecord(key: string, value: unknown) {
   const { courseId, moduleId, compositionNumber } = parsed.data
   return key === compositionKey(courseId, moduleId, compositionNumber) ? parsed.data : undefined
 }
+parseModuleCompositionRecord.recordSchema = moduleCompositionRecord
