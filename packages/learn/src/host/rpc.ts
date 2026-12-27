@@ -1,7 +1,7 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
-import { COURSE_READ_ERROR } from '../shared/course-read-errors.ts'
+import { COURSE_READ_ERROR, RECORD_READ_REASON } from '../shared/course-read-errors.ts'
 import type { AuthoredCoursePort } from './authoring/index.ts'
 import { checkInputLimits } from './input-limits.ts'
 import {
@@ -14,9 +14,12 @@ import type { readSidebarAvailability as readAvailability } from './sidebar-avai
 import type {
   ChangeEvent,
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
   GetProgramRequest,
   ListCoursesRequest,
   ProgramView,
+  StorageUnavailableReason,
   ValidationIssue,
   WatchChangesRequest,
 } from './types.ts'
@@ -27,6 +30,19 @@ const unavailable = Object.freeze({ kind: 'unavailable' } as const)
 
 function invalidInput(issues: ValidationIssue[]) {
   return new RemoteError('dsh-learn/invalid-input', 'Correct the library request.', { issues })
+}
+
+function storageUnavailable(reason: StorageUnavailableReason) {
+  return new RemoteError(COURSE_READ_ERROR.storageUnavailable, 'Course storage is unavailable.', {
+    reason,
+  })
+}
+
+function courseDeleting(courseId: string, cleanupFailed: boolean, message: string) {
+  return new RemoteError(COURSE_READ_ERROR.deleting, message, {
+    courseId,
+    lastFailure: cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
+  })
 }
 
 export class DshLearnService extends TypertRemoteService {
@@ -72,9 +88,33 @@ export class DshLearnService extends TypertRemoteService {
     const outcome = await this.library.listCourses(request, signal)
     if (outcome.kind === 'page') return outcome.page
     if (outcome.kind === 'invalid-input') throw invalidInput(outcome.issues)
-    throw new RemoteError(COURSE_READ_ERROR.storageUnavailable, 'Course storage is unavailable.', {
-      reason: outcome.reason,
-    })
+    throw storageUnavailable(outcome.reason)
+  }
+
+  @Remote
+  async getCourse(request: GetCourseRequest, signal?: AbortSignal): Promise<CourseView> {
+    checkInputLimits(request)
+    const outcome = await this.library.getCourse(request, signal)
+    const { courseId } = request
+    switch (outcome.kind) {
+      case 'view':
+        return outcome.view
+      case 'invalid-input':
+        throw invalidInput(outcome.issues)
+      case 'storage-unavailable':
+        throw storageUnavailable(outcome.reason)
+      case 'course-not-found':
+        throw new RemoteError(COURSE_READ_ERROR.missing, 'Course not found.', { courseId })
+      case 'course-deleting':
+        throw courseDeleting(courseId, outcome.cleanupFailed, 'Course is being removed.')
+      case 'unreadable':
+        throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Course content is unavailable.', {
+          entity: 'course',
+          id: courseId,
+          reason:
+            outcome.problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer,
+        })
+    }
   }
 
   @Remote
@@ -93,10 +133,7 @@ export class DshLearnService extends TypertRemoteService {
           courseId: outcome.courseId,
         })
       case 'course-deleting':
-        throw new RemoteError(COURSE_READ_ERROR.deleting, 'Курс удаляется.', {
-          courseId: outcome.courseId,
-          lastFailure: outcome.cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
-        })
+        throw courseDeleting(outcome.courseId, outcome.cleanupFailed, 'Курс удаляется.')
       case 'content-unavailable':
         throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Программа курса недоступна.', {
           entity: 'course',

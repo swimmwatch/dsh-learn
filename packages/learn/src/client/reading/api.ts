@@ -2,7 +2,7 @@ import type { GetProgramRequest, ProgramView } from 'dsh-learn/types'
 
 import {
   COURSE_READ_ERROR,
-  RECORD_READ_REASON,
+  readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
 import { GATEWAY_INTERNAL, type PossibleCarrierFailure, type ProgramRemote } from '../host-types.ts'
@@ -11,14 +11,6 @@ export type ProgramLoadResult =
   | { readonly kind: 'ready'; readonly program: ProgramView }
   | { readonly kind: 'unreadable'; readonly reason: RecordReadReason | null }
   | { readonly kind: 'retryable' | 'missing' | 'deleting' | 'failed' }
-
-function unreadableReason(details: unknown): RecordReadReason | null {
-  if (typeof details !== 'object' || details === null || !('reason' in details)) return null
-  const { reason } = details
-  return reason === RECORD_READ_REASON.damaged || reason === RECORD_READ_REASON.newer
-    ? reason
-    : null
-}
 
 /**
  * @param remote - Scoped program read.
@@ -40,7 +32,7 @@ export async function loadProgram(
       case COURSE_READ_ERROR.storageUnavailable:
         return { kind: 'retryable' }
       case COURSE_READ_ERROR.unreadable:
-        return { kind: 'unreadable', reason: unreadableReason(reply.error.details) }
+        return { kind: 'unreadable', reason: readRecordReason(reply.error.details) }
       case COURSE_READ_ERROR.missing:
         return { kind: 'missing' }
       case COURSE_READ_ERROR.deleting:

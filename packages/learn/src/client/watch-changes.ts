@@ -15,10 +15,10 @@ import {
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string; programCourseId?: string }
-  | { kind: 'program-invalidated'; courseId: string }
+  | { kind: 'invalidated'; removed?: string; courseId?: string }
+  | { kind: 'preparation'; courseId: string }
 
-const PROGRAM_AND_LIST_TOPICS = new Set<string>([
+const COURSE_AND_LIST_TOPICS = new Set<string>([
   'course',
   'lessons-opened',
   'progress',
@@ -86,14 +86,14 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
 function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
   if (topic === 'library') return { kind: 'invalidated' }
   if (topic === 'preparation' && typeof courseId === 'string') {
-    return { kind: 'program-invalidated', courseId }
+    return { kind: 'preparation', courseId }
   }
   if (topic === 'course-removed') {
     if (typeof courseId === 'string') return { kind: 'invalidated', removed: courseId }
     return { kind: 'invalidated' }
   }
-  if (PROGRAM_AND_LIST_TOPICS.has(topic)) {
-    if (typeof courseId === 'string') return { kind: 'invalidated', programCourseId: courseId }
+  if (COURSE_AND_LIST_TOPICS.has(topic)) {
+    if (typeof courseId === 'string') return { kind: 'invalidated', courseId }
     return { kind: 'invalidated' }
   }
 }

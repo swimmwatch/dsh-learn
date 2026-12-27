@@ -90,7 +90,7 @@ function fixture(failList = false) {
     if (failList) return Promise.reject(new Error('Local list binding failure'))
     return Promise.resolve(request.hasActivity ? noRecentItems : { ok: true, value: normalPage })
   })
-  const window = new LibraryWindow(listCourses, document, getProgram)
+  const window = new LibraryWindow({ listCourses, getCourse: vi.fn(), getProgram }, document)
   windows.push(window)
   const snapshot = window.getSnapshot
   async function answer(index: number, reply: ProgramReply) {
@@ -110,12 +110,12 @@ test('only the current request refreshes the open tree and keeps the selected st
   await answer(0, ready())
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
-  window.onChange({ kind: 'invalidated', programCourseId: 'another-course' })
+  window.onChange({ kind: 'invalidated', courseId: 'another-course' })
   window.onChange({ kind: 'invalidated', removed: 'another-course' })
   window.onChange({ kind: 'opened', resumed: true })
   expect(getProgram).toHaveBeenCalledTimes(1)
 
-  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
+  window.onChange({ kind: 'invalidated', courseId: 'course-a' })
   expect(snapshot().program).toMatchObject({
     result: { kind: 'ready', program: { changeNumber: 8 } },
     target: { stepId: 'second' },
@@ -127,7 +127,7 @@ test('only the current request refreshes the open tree and keeps the selected st
   expect(snapshot().program?.target?.stepId).toBe('second')
   await answer(2, ready({ ...view, title: 'New caption', changeNumber: 8 }))
   await answer(1, ready({ ...view, title: 'Obsolete request', changeNumber: 8 }))
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await answer(3, ready({ ...view, title: 'Older tree', changeNumber: 7 }))
   expect(snapshot().program).toMatchObject({
     result: { kind: 'ready', program: { title: 'New caption', changeNumber: 8 } },
@@ -153,7 +153,7 @@ test.each(['reply before waiting', 'waiting before reply', 'opening before reply
     window.selectLesson('later-module', 'later-lesson')
     window.selectStep('second')
 
-    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    window.onChange({ kind: 'preparation', courseId: 'course-a' })
     const failRead = () => answer(1, refusal('gateway/internal'))
     if (order === 'reply before waiting') await failRead()
     window.onChange({ kind: 'waiting' })
@@ -210,7 +210,7 @@ test('preparation adds an available lesson while the current step is retained', 
   await answer(1, ready({ ...view, modules: [laterModule, planned] }))
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await answer(2, ready({ ...view, changeNumber: 9, modules: [laterModule, future] }))
   expect(snapshot().program?.target?.stepId).toBe('second')
   window.selectLesson('future', 'future-lesson')
@@ -226,7 +226,7 @@ test('outline storage failure retries the same course without restarting the cur
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
   window.setOutlineOpen('overlay', true)
-  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
+  window.onChange({ kind: 'invalidated', courseId: 'course-a' })
   await answer(1, refusal('dsh-learn/storage-unavailable'))
   expect(snapshot().program).toMatchObject({
     outlineRead: 'retryable',
@@ -262,7 +262,7 @@ test('a program retry rejects an older response after failure and accepts the cu
   const { window, snapshot, answer, getProgram } = fixture()
   window.openProgram(course)
   await answer(0, ready())
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await answer(1, refusal('dsh-learn/storage-unavailable'))
   window.retryProgram()
   window.retryProgram()
@@ -293,7 +293,7 @@ test.each([
   window.openProgram(course)
   await answer(0, ready())
   window.selectLesson('later-module', 'later-lesson')
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await answer(1, refusal(code))
   expect(snapshot().program).toMatchObject({ outlineRead: state, target: { stepId: 'first' } })
   window.retryProgram()
@@ -311,7 +311,7 @@ test('reorder updates the open marker ordinals and vanished targets never replac
   await answer(0, ready())
   window.selectLesson('later-module', 'later-lesson')
   window.selectStep('second')
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   const reordered = {
     ...lesson,
     number: '1.1',
@@ -334,7 +334,7 @@ test('reorder updates the open marker ordinals and vanished targets never replac
       ],
     },
   })
-  window.onChange({ kind: 'invalidated', programCourseId: 'course-a' })
+  window.onChange({ kind: 'invalidated', courseId: 'course-a' })
   const removed = { ...view, changeNumber: 10, modules: [] }
   await answer(2, ready(removed))
   expect(snapshot().program?.target?.stepId).toBe('second')
@@ -367,7 +367,7 @@ test.each(['lesson', 'marker'] as const)(
     window.openProgram(course)
     await answer(0, ready(before))
     window.selectLesson('later-module', 'later-lesson')
-    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    window.onChange({ kind: 'preparation', courseId: 'course-a' })
     if (kind === 'lesson') window.selectLesson('later-module', 'other')
     else window.selectStep('second')
     expect(snapshot().program?.target?.stepId).toBe('first')
@@ -395,7 +395,7 @@ test.each([
     window.openProgram(course)
     await answer(0, ready(before))
     window.selectLesson('later-module', 'later-lesson')
-    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    window.onChange({ kind: 'preparation', courseId: 'course-a' })
     await answer(1, refusal(code))
 
     window.selectStep('first')
@@ -432,7 +432,7 @@ test.each([
     window.openProgram(course)
     await answer(0, ready())
     window.selectLesson('later-module', 'later-lesson')
-    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    window.onChange({ kind: 'preparation', courseId: 'course-a' })
     if (cause === 'removed-event') {
       window.onChange({ kind: 'invalidated', removed: 'course-a' })
       expect(getProgram.mock.calls[1]?.[1].aborted).toBe(true)
@@ -466,7 +466,7 @@ test('a fatal library read does not silence program activity or removal', async 
   })
   window.onChange({ kind: 'opened', resumed: false })
   await answer(2, ready())
-  window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
   window.onChange({ kind: 'invalidated', removed: 'course-a' })
   expect(getProgram.mock.calls[3]?.[1].aborted).toBe(true)
   expect(snapshot()).toMatchObject({ program: null, programNotice: 'missing' })
@@ -481,7 +481,7 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     .fn<ProgramRead>()
     .mockReturnValueOnce(ready(initial))
     .mockReturnValueOnce(ready(updated))
-  const mounted = await mountPlugin(apply, 'en', undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'en', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const first = within(render(<Copy visible />).container)
@@ -490,8 +490,9 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
+  fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
   await act(() => {
-    fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(first.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
   fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
@@ -514,14 +515,14 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
   expect(second.getByRole('heading', { name: /Later lesson/ })).toBeDefined()
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
-  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
+  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
 })
 
 // Failure changes index.ts or library/window.ts: opening a marker affects only that window's copies.
 test('open steps are shared by copies of one window but independent between windows', async () => {
-  const left = await mountPlugin(apply, 'en', undefined, () => ready())
+  const left = await mountPlugin(apply, { language: 'en', program: () => ready() })
   disposals.push(left.dispose)
-  const right = await mountPlugin(apply, 'en', undefined, () => ready())
+  const right = await mountPlugin(apply, { language: 'en', program: () => ready() })
   disposals.push(right.dispose)
   const Left = left.tab.component
   const Right = right.tab.component
@@ -533,9 +534,11 @@ test('open steps are shared by copies of one window but independent between wind
     right.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
+  fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
+  fireEvent.click(other.getByRole('button', { name: 'Concurrency in Python' }))
   await act(() => {
-    fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
-    fireEvent.click(other.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(first.getByRole('button', { name: 'Content' }))
+    fireEvent.click(other.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
   fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
@@ -563,7 +566,7 @@ test('a streamed outline failure retries the same course and recovers the curren
     .mockReturnValueOnce(ready())
     .mockReturnValueOnce(refusal('dsh-learn/storage-unavailable'))
     .mockReturnValueOnce(retryReply.promise)
-  const mounted = await mountPlugin(apply, 'en', undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'en', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const pane = within(render(<Copy visible />).container)
@@ -571,8 +574,9 @@ test('a streamed outline failure retries the same course and recovers the curren
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
+  fireEvent.click(pane.getByRole('button', { name: 'Concurrency in Python' }))
   await act(() => {
-    fireEvent.click(pane.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(pane.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
   fireEvent.click(pane.getByRole('button', { name: '3.1 Later lesson' }))
@@ -618,7 +622,7 @@ test('a streamed outline failure retries the same course and recovers the curren
     { courseId: 'course-a' },
     { courseId: 'course-a' },
   ])
-  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'program'])
+  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program', 'program', 'program'])
 })
 
 // Failure changes panel.tsx, reading/program-page.tsx or reading/lesson-frame.tsx: one visible status for a real read.
@@ -635,7 +639,7 @@ test('real refreshes retain the program and announce once even with the primary 
     .mockReturnValueOnce(ready())
     .mockReturnValueOnce(programReply.promise)
     .mockReturnValueOnce(outlineReply.promise)
-  const mounted = await mountPlugin(apply, 'en', undefined, getProgram)
+  const mounted = await mountPlugin(apply, { language: 'en', program: getProgram })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const primary = render(
@@ -649,8 +653,9 @@ test('real refreshes retain the program and announce once even with the primary 
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
+  fireEvent.click(narrow.getByRole('button', { name: 'Concurrency in Python' }))
   await act(() => {
-    fireEvent.click(narrow.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(narrow.getByRole('button', { name: 'Content' }))
     return Promise.resolve()
   })
   function invalidate(sequence: number) {

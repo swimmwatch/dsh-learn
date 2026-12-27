@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { courseDescription, courseRules } from '../../library/index.ts'
+import { courseDescription, courseRules, passThresholdFitsPlan } from '../../library/index.ts'
 import * as formats from '../../storage/record-formats.ts'
 import { plannedModule } from './planned-module.ts'
 
@@ -47,10 +47,7 @@ const planVersionRecord = z
     ({ modules }) =>
       modules.reduce((sum, { weightPercent }) => sum + weightPercent, 0) === TOTAL_WEIGHT_PERCENT,
   )
-  .refine(
-    ({ modules, rules }) =>
-      modules.reduce((sum, { maxPoints }) => sum + maxPoints, 0) >= rules.passThreshold,
-  )
+  .refine(({ modules, rules }) => passThresholdFitsPlan(modules, rules.passThreshold))
 
 export const planVersionKey = (courseId: string, planVersion: number) =>
   `${courseId}/${String(planVersion)}`

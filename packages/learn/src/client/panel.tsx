@@ -1,8 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, Translate } from './host-types.ts'
+import type { CourseSummary } from './library/about-content.tsx'
+import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
-import { LibraryListSkeleton, LibraryListState } from './library/list-state.tsx'
+import { LibraryListState, LibrarySkeleton } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
@@ -32,10 +34,44 @@ function headingRoute({
   program,
   selection,
 }: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection'>) {
+  if (selection.about) return 'about'
   if (!program || selection.courseId === null) return 'library'
   return program.target
     ? `lesson:${program.target.lesson.lessonId}`
     : `course:${selection.courseId}`
+}
+
+function panelStyleFor(route: string) {
+  return route === 'about' || route.startsWith('lesson:') ? readingPanelStyle : panelStyle
+}
+
+type PanelState = ReturnType<typeof useCourseList>
+
+function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
+  const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
+  const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
+  let summary: CourseSummary | null = recordUnreadable ? null : courseView
+  if (!recordUnreadable && aboutError !== null && summary === null) {
+    const courseId = about.header.courseId
+    const matches = (item: (typeof rowItems)[number]) => item.courseId === courseId
+    summary = rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
+  }
+  return {
+    header: courseView ?? about.header,
+    summary,
+    error: aboutError,
+    showLoading: showAboutLoading,
+    retrying: aboutPending,
+  }
+}
+
+function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
+  if (notice === null) return null
+  return (
+    <p role="status">
+      {t(notice === 'deleting' ? 'libraryCourseDeleting' : 'libraryCourseNotFound')}
+    </p>
+  )
 }
 
 /**
@@ -51,7 +87,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
   return function Panel({ visible }: { visible: boolean }) {
     // Re-render when the active language changes.
     useSyncExternalStore(subscribe, snapshot)
-    const state = useCourseList(library, visible)
+    const panel = useCourseList(library, visible)
     const {
       selection,
       result,
@@ -59,18 +95,56 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       effectiveQuery,
       showLoading,
       libraryEmpty,
+      rowItems,
       recentItems,
+      returnedAbout,
+      goneNotice,
       program,
       programNotice,
       primaryCopy,
       outline,
-    } = state
+    } = panel
+    const { view, search, about } = selection
+    const aboutRow = about?.row
+    const source = useRef<{
+      button: HTMLButtonElement
+      about: NonNullable<typeof aboutRow>
+      focusOnOpen: boolean
+    }>(null)
+    const back = useRef<HTMLButtonElement>(null)
+    useEffect(() => {
+      const entry = source.current
+      if (!entry) return
+      if (aboutRow === entry.about) {
+        if (visible && entry.focusOnOpen) back.current?.focus()
+        entry.focusOnOpen = false
+        return
+      }
+      source.current = null
+      if (returnedAbout === entry.about && visible && entry.button.isConnected) {
+        entry.button.focus({ preventScroll: true })
+      }
+    }, [aboutRow, returnedAbout, visible])
     const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
-    const style = program?.target ? readingPanelStyle : panelStyle
-    const { view, search } = selection
     const pane = useRef<HTMLElement>(null)
     const focusRoute = useRef<string>(undefined)
-    const route = headingRoute(state)
+    const route = headingRoute(panel)
+    const listScroll = useRef(0)
+    const visitedAbout = useRef(false)
+    const paneRef = useCallback(
+      (element: HTMLElement | null) => {
+        pane.current = element
+        if (!element) return
+        if (route === 'about') {
+          element.scrollTop = 0
+          visitedAbout.current = true
+        } else if (visitedAbout.current) {
+          if (route === 'library') element.scrollTop = listScroll.current
+          visitedAbout.current = false
+        }
+      },
+      [route],
+    )
     useEffect(() => {
       const requested = focusRoute.current
       focusRoute.current = undefined
@@ -95,7 +169,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       const loadingMessage = t(target ? 'outlineLoading' : 'programLoading')
       const showPending = primaryCopy && pending
       const loading = !showPending ? null : read.kind === 'loading' ? (
-        <LibraryListSkeleton message={loadingMessage} />
+        <LibrarySkeleton message={loadingMessage} />
       ) : (
         <p role="status" style={pendingStyle}>
           {loadingMessage}
@@ -144,18 +218,46 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         </>
       )
     }
+    function aboutPane() {
+      if (!about) return null
+      const read = aboutReadDisplay(about, panel)
+      const { courseId, title } = read.header
+      const metrics =
+        read.summary?.metrics ?? (read.error === null ? about.row?.metrics : undefined)
+      function openProgram() {
+        focusRoute.current = `course:${courseId}`
+        library.openProgram({ courseId, title, metrics })
+      }
+      return (
+        <AboutPage
+          {...read}
+          t={t}
+          back={back}
+          onBack={() => {
+            library.returnToLibrary()
+          }}
+          onRetry={() => {
+            library.retryAbout()
+          }}
+          onProgram={library.hasProgram ? openProgram : undefined}
+        />
+      )
+    }
     return (
       <section
-        ref={pane}
+        ref={paneRef}
         className="dsh-learn-library"
-        style={style}
+        style={panelStyleFor(route)}
         aria-label={t('libraryTitle')}
         tabIndex={0}
+        onScroll={(event) => {
+          if (route === 'library') listScroll.current = event.currentTarget.scrollTop
+        }}
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
         {coursePane() ?? (
-          <div className="dsh-learn-layout">
+          <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>
             <LibraryNavigation
               t={t}
               view={view}
@@ -174,6 +276,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                 }}
               />
               {notice}
+              <CourseGoneNotice notice={goneNotice} t={t} />
               <div data-dsh-learn-list={result.kind}>
                 <LibraryListState
                   t={t}
@@ -193,11 +296,12 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                     <>
                       <CourseItems
                         t={t}
-                        items={result.page.items}
+                        items={rowItems}
                         unreadable={result.page.unreadable}
-                        onOpen={(course) => {
-                          focusRoute.current = `course:${course.courseId}`
-                          library.openProgram(course)
+                        onOpenAbout={(item, button) => {
+                          if (library.openAbout(item)) {
+                            source.current = { button, about: item, focusOnOpen: true }
+                          }
                         }}
                         {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                       />
@@ -215,6 +319,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             </div>
           </div>
         )}
+        {aboutPane()}
       </section>
     )
   }

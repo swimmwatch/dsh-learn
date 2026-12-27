@@ -3,6 +3,20 @@ export const libraryViewStyles = `
 .dsh-learn-library {
   container-type: inline-size;
 }
+.dsh-learn-course-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 48px;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-learn-course-icon :is(svg, img) {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
 .dsh-learn-library:focus-visible,
 .dsh-learn-library :is(button, h2, .dsh-learn-program-note):focus-visible,
 .dsh-learn-library .dsh-learn-search-input:has(input:focus-visible) {

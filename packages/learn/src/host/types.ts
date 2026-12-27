@@ -3,6 +3,10 @@ export type ModuleId = string
 
 export type LibrarySection = 'in-progress' | 'completed'
 
+export interface GetCourseRequest {
+  courseId: CourseId
+}
+
 export interface ListCoursesRequest {
   section?: LibrarySection
   hasActivity?: boolean
@@ -87,7 +91,7 @@ export interface ProgramView {
   changeNumber: number
 }
 
-interface CourseListItem {
+interface CourseSummary {
   courseId: CourseId
   title: string
   shortDescription: string | null
@@ -109,6 +113,9 @@ interface CourseListItem {
   }
   canContinue: boolean
   awaitingDiagnostic: boolean
+}
+
+interface CourseListItem extends CourseSummary {
   currentLesson: {
     lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string }
     completedSteps: number
@@ -126,6 +133,24 @@ export interface CourseListPage {
   limit: number
   hasMore: boolean
   unreadable: { courseId: CourseId; title: string | null; problem: 'damaged' | 'newer-version' }[]
+}
+
+export interface CourseView extends CourseSummary {
+  description: {
+    about: string
+    outcomes: string
+    audience: string
+    prerequisites: string
+    learningFlow: string
+  } | null
+  rules: { passThreshold: number; attemptLimit: number | null; countingRule: 'best' | 'last' }
+  topics: {
+    moduleId: ModuleId
+    title: string
+    readiness: 'prepared' | 'not-prepared'
+    caption: ModuleCaption
+  }[]
+  changeNumber: number
 }
 
 export interface ChangeCursor {

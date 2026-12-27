@@ -7,7 +7,8 @@ import { expect, test } from 'vitest'
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
 import { inspectPublicationInventory } from '../../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
-  bindCourseListSnapshot,
+  bindCourseSnapshots,
+  createLibraryService,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
 import { parseDiagnosticRecord } from '../../../packages/learn/src/host/library/storage/diagnostic-record.ts'
@@ -119,7 +120,12 @@ function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [
 // A failure changes library/storage/course-list.ts (snapshot) or library/model.ts (item).
 test('keeps an installed course with no diagnostic in the library without continuation', async () => {
   const { store, accesses } = substitute()
-  const snapshot = await bindCourseListSnapshot(store, () => {}, authorities)()
+  const { readCourseListSnapshot, readCourseSnapshot } = bindCourseSnapshots(
+    store,
+    () => {},
+    authorities,
+  )
+  const snapshot = await readCourseListSnapshot()
   expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
   if (snapshot.kind !== 'snapshot') throw new Error('Expected the profile snapshot')
   const [facts] = snapshot.courses
@@ -131,6 +137,19 @@ test('keeps an installed course with no diagnostic in the library without contin
     metrics: { score: 0, progressPercent: 0 },
     awaitingDiagnostic: true,
     canContinue: false,
+  })
+  const library = createLibraryService(readCourseListSnapshot, readCourseSnapshot)
+  await expect(library.getCourse({ courseId })).resolves.toMatchObject({
+    kind: 'view',
+    view: {
+      courseId,
+      description: null,
+      awaitingDiagnostic: true,
+      canContinue: false,
+      metrics: { maxScore: 1, preparedMaxScore: 0, passThreshold: 1, thresholdReachable: false },
+      counts: { modules: 1, preparedModules: 0, preparedLessons: 0, preparedSteps: 0 },
+      topics: [{ title: 'Installed geometry', readiness: 'not-prepared', caption: 'not-prepared' }],
+    },
   })
   expect(accesses).not.toContain('step_contents')
   expect(accesses).not.toContain('course_files')
@@ -149,7 +168,7 @@ test('reads finished required diagnosis with a do-not-know answer through the na
       await store.table('plan_versions').put(`${courseId}/1`, row(planData))
       await store.table('diagnostics').put(diagnosticId, row(finished))
       const accessed: string[] = []
-      const snapshot = await bindCourseListSnapshot(
+      const snapshot = await bindCourseSnapshots(
         {
           table(name) {
             accessed.push(name)
@@ -158,7 +177,7 @@ test('reads finished required diagnosis with a do-not-know answer through the na
         },
         () => {},
         authorities,
-      )()
+      ).readCourseListSnapshot()
       expect(snapshot).toMatchObject({ kind: 'snapshot', unreadable: [] })
       if (snapshot.kind !== 'snapshot') throw new Error('Expected the profile snapshot')
       const [facts] = snapshot.courses
@@ -262,11 +281,11 @@ test.each([
   const raw = row(data)
   const { store, rows } = substitute([[diagnosticId, raw]])
   const problems: unknown[] = []
-  const snapshot = await bindCourseListSnapshot(
+  const snapshot = await bindCourseSnapshots(
     store,
     (detail) => problems.push(detail),
     authorities,
-  )()
+  ).readCourseListSnapshot()
   expect(snapshot).toStrictEqual({
     kind: 'snapshot',
     courses: [],
@@ -300,7 +319,7 @@ test.each([
   ['diagnostic without an owner', { v: 1, data: finished }],
 ])('does not use a %s diagnostic to open the installed course', async (_label, raw) => {
   const { store } = substitute([[diagnosticId, raw]])
-  const snapshot = await bindCourseListSnapshot(store, () => {}, authorities)()
+  const snapshot = await bindCourseSnapshots(store, () => {}, authorities).readCourseListSnapshot()
   expect(snapshot).toMatchObject({
     kind: 'snapshot',
     courses: [{ courseId, awaitingDiagnostic: true }],
@@ -316,7 +335,11 @@ test('preserves a newer diagnostic and exposes an upgrade problem when completio
     [diagnosticId, newer],
     [otherId, damaged],
   ])
-  const read = bindCourseListSnapshot(store, () => {}, authorities)
+  const { readCourseListSnapshot: read, readCourseSnapshot } = bindCourseSnapshots(
+    store,
+    () => {},
+    authorities,
+  )
   expect(await read()).toStrictEqual({
     kind: 'snapshot',
     courses: [],
@@ -326,6 +349,10 @@ test('preserves a newer diagnostic and exposes an upgrade problem when completio
     [diagnosticId, newer],
     [otherId, damaged],
   ])
+  expect(await readCourseSnapshot(courseId)).toStrictEqual({
+    kind: 'unreadable',
+    problem: 'newer-version',
+  })
 
   rows.set(otherId, row({ ...finished, diagnosticId: otherId }))
   expect(await read()).toMatchObject({
@@ -334,6 +361,10 @@ test('preserves a newer diagnostic and exposes an upgrade problem when completio
     unreadable: [],
   })
   expect(rows.get(diagnosticId)).toStrictEqual(newer)
+  expect(await readCourseSnapshot(courseId)).toMatchObject({
+    kind: 'active',
+    course: { awaitingDiagnostic: false },
+  })
   rows.delete(diagnosticId)
   rows.set(diagnosticId, newer)
   expect(await read()).toMatchObject({
@@ -346,13 +377,22 @@ test('preserves a newer diagnostic and exposes an upgrade problem when completio
 // A failure changes library/storage/course-list.ts (one scan and course-bound dependency).
 test('reads diagnostics once and keeps an unrelated installed course usable', async () => {
   const { store, accesses } = substitute([[diagnosticId, row(null)]], [courseId, otherId])
-  const snapshot = await bindCourseListSnapshot(store, () => {}, authorities)()
+  const { readCourseListSnapshot, readCourseSnapshot } = bindCourseSnapshots(
+    store,
+    () => {},
+    authorities,
+  )
+  const snapshot = await readCourseListSnapshot()
   expect(snapshot).toMatchObject({
     kind: 'snapshot',
     courses: [{ courseId: otherId, awaitingDiagnostic: true }],
     unreadable: [{ courseId, problem: 'damaged' }],
   })
   expect(accesses.filter((name) => name === 'diagnostics')).toStrictEqual(['diagnostics'])
+  expect(await readCourseSnapshot(otherId)).toMatchObject({
+    kind: 'active',
+    course: { awaitingDiagnostic: true },
+  })
 })
 
 // A failure changes authoring/storage/publication-inventory.ts (fence input) or

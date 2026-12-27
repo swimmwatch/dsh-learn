@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
-export const recordId = z.uuid().refine((value) => value === value.toLowerCase())
+import { recordId } from '../../shared/record-id.ts'
+
+export { recordId }
 export const recordTimestamp = z.iso.datetime({ precision: 3 })
 export const recordVersion = z.int().positive()
 export const recordCounter = z.int().nonnegative()

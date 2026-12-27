@@ -117,7 +117,7 @@ const publishedProgram: ProgramView = {
 }
 
 async function openLibrary(program: ProgramRead) {
-  const mounted = await mountPlugin(apply, 'ru', undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'ru', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const view = render(<Copy visible />)
@@ -129,17 +129,22 @@ async function openLibrary(program: ProgramRead) {
 }
 
 async function openCourse() {
+  fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
   await act(() => {
-    fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Содержание' }))
     return Promise.resolve()
   })
 }
 
-// Failure changes client/index.ts, library/course-items.tsx or panel.tsx: the real title opens the program.
-test('the course title opens one pending program with the known summary and returns to My Learning', async () => {
+// Failure changes library/course-items.tsx, library/about-page.tsx or panel.tsx: title → About → program.
+test('About Content opens one pending program with the known summary and returns to My Learning', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
   const mounted = await openLibrary(() => pending.promise)
   fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
+  expect(screen.getByRole('region', { name: 'О курсе' })).toBeDefined()
+  expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+  expect(mounted.programRequests).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Содержание' }))
 
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
   expect(screen.getByRole('status').textContent).toBe('Загрузка программы…')
@@ -169,6 +174,8 @@ test('keyboard navigation focuses the initiating copy, not the loading copy', as
   }
 
   activate(second.getByRole('button', { name: 'Concurrency in Python' }))
+  expect(document.activeElement).toBe(second.getByRole('button', { name: 'К курсам' }))
+  activate(second.getByRole('button', { name: 'Содержание' }))
   expect(first.getByRole('status').textContent).toBe('Загрузка программы…')
   expect(second.queryByRole('status')).toBeNull()
   expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Программа курса' }))
@@ -211,7 +218,7 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   const lesson = screen.getByRole('heading', { name: 'Несколько задач' })
   expect(document.activeElement).toBe(lesson)
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program'])
+  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program'])
 })
 
 // Failure changes reading/program-page.tsx or program-copy.ts: planned modules remain visible in an empty program.
@@ -251,7 +258,7 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
   expect(panel.queryByText(/Чтобы открыть уроки/u)).toBeNull()
   expect(other.getByRole('heading', { name: 'Программа курса' })).toBeDefined()
   expect(other.getAllByRole('button')).toHaveLength(3)
-  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program'])
+  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program'])
 })
 
 // Failure changes reading/api.ts or library/window.ts: retry reads exactly the selected course again.
@@ -350,11 +357,12 @@ test('changing the selected course abandons the previous program read', async ()
   const pending = Promise.withResolvers<ProgramReply>()
   const getProgram = vi.fn<ProgramRemote['getProgram']>(() => pending.promise)
   const library = new LibraryWindow(
-    () => {
-      throw new Error('No library read expected')
+    {
+      listCourses: vi.fn(),
+      getCourse: vi.fn(),
+      getProgram,
     },
     document,
-    getProgram,
   )
   disposals.push(() => {
     library.dispose()
@@ -374,6 +382,9 @@ test('changing the selected course abandons the previous program read', async ()
     selection: { courseId: 'course-b' },
     program: null,
   })
+  library.onChange({ kind: 'invalidated', removed: 'course-b' })
+  expect(library.getSnapshot()).toMatchObject({ selection: { courseId: null }, program: null })
+  expect(library.getSnapshot().programNotice).toBeUndefined()
   expect(getProgram).toHaveBeenCalledTimes(1)
 })
 
@@ -386,11 +397,12 @@ test('the window hands off the first step of the explicitly chosen lesson', asyn
   const view = { ...publishedProgram, modules: [emptyLessonModule, laterModule, unprepared] }
   const getProgram = vi.fn(() => Promise.resolve({ ok: true, value: view } as const))
   const library = new LibraryWindow(
-    () => {
-      throw new Error('No library read expected')
+    {
+      listCourses: vi.fn(),
+      getCourse: vi.fn(),
+      getProgram,
     },
     document,
-    getProgram,
   )
   disposals.push(() => {
     library.dispose()

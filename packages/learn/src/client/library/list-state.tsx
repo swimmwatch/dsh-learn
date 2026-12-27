@@ -101,11 +101,11 @@ function UnavailableListState({ t, result, readIntent, onRetry }: ListStateProps
 }
 
 /**
- * @param props - Loading presentation content.
- * @param props.message - Announced text for the current read.
- * @returns One status with a decorative structure placeholder.
+ * @param props - Copy for the pending read.
+ * @param props.message - Localized loading message.
+ * @returns The single status and shared visual skeleton.
  */
-export function LibraryListSkeleton({ message }: { message: string }) {
+export function LibrarySkeleton({ message }: { message: string }) {
   return (
     <div role="status">
       <p style={styles.detail}>{message}</p>
@@ -148,5 +148,5 @@ export function LibraryListState(props: ListStateProps) {
     readIntent.kind === 'initial'
       ? t('libraryLoading')
       : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
-  return <LibraryListSkeleton message={message} />
+  return <LibrarySkeleton message={message} />
 }
