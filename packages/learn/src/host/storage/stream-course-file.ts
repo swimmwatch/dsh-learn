@@ -12,6 +12,15 @@ const isByteCount = (value: number) => Number.isSafeInteger(value) && value >= 0
 
 type ByteSelection = Readonly<{ offset: number; length: number }>
 
+/**
+ * Keep prefix inspection and body delivery on the verified descriptor: reopening
+ * the path could read a different file.
+ * @param descriptor The verified handle whose ownership passes to this opening.
+ * @param fileId The stored identity to report on read and close failures.
+ * @param byteSize The verified extent used to bound prefix and body reads.
+ * @param signal Cancellation that applies even before a body is selected.
+ * @returns An opening whose `closed` promise resolves after the close attempt, even if it fails.
+ */
 function fileBody(descriptor: FileHandle, fileId: string, byteSize: number, signal?: AbortSignal) {
   let release!: () => void
   const closed = new Promise<void>((resolve) => {
@@ -73,6 +82,14 @@ function fileBody(descriptor: FileHandle, fileId: string, byteSize: number, sign
         throw new RangeError('Course file prefix exceeds the read limit')
       return readExact(0, Math.min(maxBytes, byteSize))
     },
+    /**
+     * Withhold the last chunk until the descriptor closes so a close failure or
+     * late request abort cannot look like successful completion.
+     * @param selection The byte range to deliver; omission selects the entire file.
+     * @param selection.offset Absolute byte position, independent of prefix reads.
+     * @param selection.length Bytes to deliver; zero still retires the opening.
+     * @returns A demand-driven body that takes over descriptor retirement from the caller.
+     */
     stream({ offset, length }: ByteSelection = { offset: 0, length: byteSize }) {
       requireOpen()
       if (!isByteCount(offset) || !isByteCount(length) || length > byteSize - offset)
