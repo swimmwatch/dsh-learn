@@ -1,5 +1,5 @@
 # When the angle counts as known: best score against the median, on the test pages and on pages without text (run last)
-import numpy as np,pypdfium2 as p,glob
+import numpy as np,pypdfium2 as p
 from PIL import Image,ImageDraw,ImageFont
 import deskew
 def probe(im,limit=5.0):
