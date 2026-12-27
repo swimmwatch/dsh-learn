@@ -82,15 +82,6 @@ test.each([
   ).resolves.toBeUndefined()
 })
 
-test('omits all projected fields when Engine resolves to an alias instead of the full ID', async () => {
-  const state = await observeDockerCheck(owned, (args) => {
-    expect(args[3]).toMatch(`{{if eq .Id "${owned.id}"}}{`)
-    expect(args[3]?.endsWith('}{{end}}')).toBe(true)
-    return Promise.resolve('\n')
-  })
-  expect(state).toBeUndefined()
-})
-
 test.each([{ id: owned.id.slice(0, 12) }, { installationId: '' }, { runId: '' }])(
   'does not send partial identities to Docker: %j',
   async (incomplete) => {

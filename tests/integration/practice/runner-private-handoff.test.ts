@@ -49,9 +49,6 @@ test.skipIf(windows)('disposes only the owned directory after failed startup', a
     throw new Error('Simulated startup failure')
   }).rejects.toThrow('Simulated startup failure')
   expect(await readdir(temp.path)).toEqual(['dsh-learn-unowned1'])
-  await expect(prepareRunnerSocket(longHome, process.platform, longHome)).rejects.toThrow(
-    'Runner socket path too long',
-  )
 })
 
 test.skipIf(windows)('preserves replacements and unrelated contents', async () => {
@@ -83,9 +80,22 @@ test('prepares and idempotently releases an owned Unix address without binding',
   expect(await readdir(home.path)).toEqual(['unrelated'])
 })
 
+test('rejects overlong Unix primary and fallback addresses without creating a directory', async () => {
+  await using root = await mkdtempDisposable('rh-')
+  const longRoot = join(root.path, 'é'.repeat(50))
+  await mkdir(longRoot)
+
+  await expect(prepareRunnerSocket(longRoot, 'linux', longRoot)).rejects.toThrow(
+    /^Runner socket path too long$/u,
+  )
+  expect(await readdir(longRoot)).toEqual([])
+})
+
 test('preserves the Windows pipe address without creating a Unix fallback', async () => {
-  await using pipe = await prepareRunnerSocket(longHome, 'win32', longHome)
+  await using fallback = await mkdtempDisposable('rh-')
+  await using pipe = await prepareRunnerSocket(longHome, 'win32', fallback.path)
   expect(pipe.path).toMatch(/^\\\\\.\\pipe\\dsh-learn-[\w-]{8}$/u)
+  expect(await readdir(fallback.path)).toEqual([])
 })
 
 test('rotates a fake native record and hands a token to the child only by descriptor 3', async () => {
