@@ -47,7 +47,7 @@ The script. Dot adapts it to what was really merged, keeps at most ten steps and
 | 6 | In a new chat say vaguely what you want to learn | A few short blocks of questions, then a draft with goal and scope | [14](14-onboarding-profile.md) |
 | 7 | Accept the environment for materials when the agent offers it | Size, memory and changes come before the button; afterwards it is ready or names the reason. The download takes a while | [46](46-processing-environment.md) |
 | 8 | Give a link, a file and pasted text | The agent says what was read and asks what to do with the rest | [48](48-add-materials.md) |
-| 9 | Ask something that stands in the materials | Passages with material and place | [47](47-course-knowledge-base.md) |
+| 9 | Ask something in the materials using a known-local chat model or an external recipient with approved, matching current consent. As appropriate, demonstrate a read or search refusal with an unknown or uncovered recipient using the disposable fixture | Allowed results name the material and place. A refusal reports `dsh-learn/consent-required` without material text or fragments, even for word search. Naming the provider or consenting to environment installation is not consent to disclose materials | [47](47-course-knowledge-base.md), [48](48-add-materials.md) |
 | 10 | Take the diagnostic and answer one question with «не знаю» | 5–10 minutes, no points, a short summary of what was observed | [15](15-start-diagnostic.md) |
 
 **Questions to the owner:**

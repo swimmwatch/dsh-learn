@@ -14,7 +14,7 @@ Every design state of the latest revision belongs to exactly one roadmap Task; [
 
 ## First milestone corrections
 
-- The approved pagination change is only the position above the course list on the Courses and «Моё обучение» boards at 300, 480, 640 and 1440 px, where the pager is shown. Task 80 changes those boards in its first ticket, exports actual images and waits for the owner's approval of those images before code. The current planning change does not edit any board or certify the new position. No other Penpot change is authorized by this decision.
+- The approved pagination change is only the position above the course list on the [closed set of eight Courses and «Моё обучение» boards](issues/80-polish-course-library.md#scope) at 300, 480, 640 and 1440 px. Task 80's first ticket must verify and record their exact live board IDs before any edit. If any mapping is missing or ambiguous, stop and ask; do not edit a lookalike. Task 80 exports actual images and waits for the owner's approval of those images before code. The current planning change does not edit any board or certify the new position. No other Penpot change is authorized by this decision.
 - Task 79 first prepares one representative disposable fixture from the current Penpot boards: the same Russian titles and full descriptions, populated progress and enough courses to show a second page. Tasks 80–82 compare with this same fixture; use the [design acceptance rules](../../docs/agents/design-acceptance.md#material) for the actual pairs and transition evidence. The [first review pairs](https://github.com/swimmwatch/dsh-learn/tree/0f966262a84b59b0da8252b3704068dd726227f2/acceptance-1/review/pairs) document the old build, not the corrected boards.
 
 ## Screen groups
