@@ -395,7 +395,10 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       panel.locator('[data-conversation-region], textarea, [contenteditable=true]'),
     ).toHaveCount(0)
     await expect(panel.getByRole('link')).toHaveCount(0)
-    await expect(panel.getByRole('button')).toHaveCount(6)
+    await expect(
+      panel.getByRole('button', { name: `About the Course: ${sampleCourseTitle}`, exact: true }),
+    ).toBeVisible()
+    await expect(panel.getByRole('button')).toHaveCount(7)
   })
 
   let listReads = 0
