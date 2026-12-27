@@ -2,9 +2,13 @@
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 import type { Result } from 'axe-core'
 
-async function checkContrast(
+/**
+ * @param panel - The installed pane containing the measured controls.
+ * @param view - The surface whose paint is being checked.
+ */
+export async function checkContrast(
   panel: Locator,
-  view: 'library' | 'about' | 'program' | 'marker' | 'outline' = 'library',
+  view: 'library' | 'about' | 'program' | 'marker' | 'outline' | 'reading' = 'library',
 ) {
   const ratios = await panel.evaluate(function measureThemeContrast(element, view) {
     const canvas = document.createElement('canvas')
@@ -81,6 +85,26 @@ async function checkContrast(
         contrast(`${selector} fill`, [...track, fill], track),
       ]
     }
+    function measureReading() {
+      const next = sample('.dsh-learn-step-next button:focus-visible')
+      const background = backgrounds(next.parentElement)
+      const css = getComputedStyle(next)
+      const marker = sample('.dsh-learn-reading [aria-current="step"]')
+      const indicator = getComputedStyle(marker, '::after')
+      if (indicator.borderBottomStyle === 'none' || parseFloat(indicator.borderBottomWidth) <= 0)
+        throw new Error('The active step marker has no visible state border')
+      const markerSurface = backgrounds(marker)
+      return [
+        contrast('Primary Next boundary', [...background, css.backgroundColor], background),
+        focus(next),
+        contrast(
+          'Current step border',
+          [...markerSurface, indicator.borderBottomColor],
+          markerSurface,
+        ),
+      ]
+    }
+    if (view === 'reading') return measureReading()
     if (view === 'about') {
       const action = sample('.dsh-learn-about-summary-action:focus-visible')
       const css = getComputedStyle(action)
@@ -205,8 +229,9 @@ async function checkScrollAndFocus(panel: Locator) {
   }
 }
 
-async function checkAxe(panel: Locator) {
-  const accessibility = await panel.evaluate(async function auditPane(element) {
+/** @param scope - The installed pane, or the separately audited portaled dialog. */
+export async function checkAxe(scope: Locator) {
+  const accessibility = await scope.evaluate(async function auditPane(element) {
     // Transparent, click-through shell overlays obscure axe's contrast sample.
     const shellNodes = document.querySelectorAll<HTMLElement>('body *')
     const layers = [...shellNodes].filter(function obscuresContrast(node) {
@@ -274,7 +299,13 @@ function measurePane(panel: Locator) {
   )
 }
 
-async function resizePane(panel: Locator, splitter: Locator, width: number) {
+/**
+ * @param panel - The installed pane being resized.
+ * @param splitter - The native resize handle.
+ * @param width - The requested pane width in CSS pixels.
+ * @returns The actual width after the native resize settles.
+ */
+export async function resizePane(panel: Locator, splitter: Locator, width: number) {
   const before = await measurePane(panel)
   const mouse = panel.page().mouse
   // Allow one new grab only if the first gesture left the pane unchanged.

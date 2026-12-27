@@ -8,13 +8,14 @@ import axe from 'axe-core'
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import { longText, sampleCourse } from '../fixtures/sample-course/sample.ts'
-import { checkLibraryAppearance, sampleCourseTitle, sampleReading } from './library-appearance.ts'
-import { confirmSampleChange } from './library-fixture-change.ts'
 import {
-  checkReadingAxe,
-  checkTextStepAppearance,
-  openReadingSample,
-} from './text-step-appearance.ts'
+  checkAxe,
+  checkLibraryAppearance,
+  sampleCourseTitle,
+  sampleReading,
+} from './library-appearance.ts'
+import { confirmSampleChange } from './library-fixture-change.ts'
+import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
 
 const stand = resolve('.local', 'stand')
 const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT)
@@ -646,7 +647,7 @@ async function checkReadingJourney(panel: Locator) {
       }),
     ).toBeVisible()
     await expect(copy.getByRole('link', { name: 'Open original', exact: true })).toHaveCount(0)
-    await checkReadingAxe(copy)
+    await checkAxe(copy)
     await checkSavedPdf(copy)
     await page.keyboard.press('Escape')
     await expect(pinned).toBeFocused()
@@ -667,7 +668,7 @@ async function checkReadingJourney(panel: Locator) {
     )
     await expect(external).toHaveAttribute('href', 'https://course-fixture.invalid/landmarks')
     await expect(external).toHaveAttribute('target', '_blank')
-    await checkReadingAxe(detail)
+    await checkAxe(detail)
     await page.keyboard.press('Escape')
     await expect(original).toBeFocused()
   })

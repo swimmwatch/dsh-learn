@@ -1,5 +1,7 @@
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
 
+import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
+
 /** @param panel - The installed Learn pane on the unfiltered All Courses list. */
 export async function openReadingSample(panel: Locator) {
   await panel.getByRole('button', { name: 'Маршрут по кварталу', exact: true }).press('Enter')
@@ -8,87 +10,6 @@ export async function openReadingSample(panel: Locator) {
   await expect(
     panel.getByRole('heading', { name: 'Start here: Север и масштаб', exact: true }),
   ).toBeVisible()
-}
-
-async function setPaneWidth(panel: Locator, width: number) {
-  const actual = () => panel.evaluate((node) => node.getBoundingClientRect().width)
-  const distance = (await actual()) - width
-  if (distance === 0) return
-  const page = panel.page()
-  const handle = await page.locator('div[data-side="rightbar"]:visible').boundingBox()
-  if (!handle) throw new Error('Missing native sidebar resize handle')
-  const x = handle.x + handle.width / 2
-  const y = handle.y + handle.height / 2
-  await page.mouse.move(x, y)
-  await page.mouse.down()
-  try {
-    await page.mouse.move(x + distance, y)
-  } finally {
-    await page.mouse.up()
-  }
-  await expect.poll(actual).toBe(width)
-}
-
-async function checkReadingContrast(next: Locator) {
-  const ratios = await next.evaluate((button) => {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 1
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) throw new Error('Cannot sample effective control colors')
-    function backgrounds(surface: Element | null) {
-      const paints: string[] = []
-      for (let node = surface; node !== null; node = node.parentElement) {
-        paints.unshift(getComputedStyle(node).backgroundColor)
-      }
-      return paints
-    }
-    const luminance = (paints: string[]) => {
-      context.clearRect(0, 0, 1, 1)
-      for (const paint of paints) {
-        context.fillStyle = paint
-        context.fillRect(0, 0, 1, 1)
-      }
-      const { data } = context.getImageData(0, 0, 1, 1)
-      if (data[3] !== 255) throw new Error('The reading surface has no opaque backing')
-      function linear(value: number) {
-        const channel = value / 255
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
-      }
-      return (
-        0.2126 * linear(data[0] ?? 0) +
-        0.7152 * linear(data[1] ?? 0) +
-        0.0722 * linear(data[2] ?? 0)
-      )
-    }
-    function contrast(surface: string[], color: string) {
-      const background = luminance(surface)
-      const paint = luminance([...surface, color])
-      return (Math.max(paint, background) + 0.05) / (Math.min(paint, background) + 0.05)
-    }
-    const css = getComputedStyle(button)
-    if (
-      !button.matches(':focus-visible') ||
-      css.outlineStyle === 'none' ||
-      parseFloat(css.outlineWidth) <= 0
-    ) {
-      throw new Error('Next has no visible keyboard focus outline')
-    }
-    const marker = button.closest('.dsh-learn-reading')?.querySelector('[aria-current="step"]')
-    if (!marker) throw new Error('Missing the current reading marker')
-    const indicator = getComputedStyle(marker, '::after')
-    if (indicator.borderBottomStyle === 'none' || parseFloat(indicator.borderBottomWidth) <= 0) {
-      throw new Error('The active step marker has no visible state border')
-    }
-    const surface = backgrounds(button.parentElement)
-    return {
-      edge: contrast(surface, css.backgroundColor),
-      focus: contrast(surface, css.outlineColor),
-      marker: contrast(backgrounds(marker), indicator.borderBottomColor),
-    }
-  })
-  expect(ratios.edge, 'Primary Next boundary against the reading surface').toBeGreaterThanOrEqual(3)
-  expect(ratios.focus, 'Next focus ring against the reading surface').toBeGreaterThanOrEqual(3)
-  expect(ratios.marker, 'Current step border against its control fill').toBeGreaterThanOrEqual(3)
 }
 
 async function checkReadingLayout(panel: Locator, width: number) {
@@ -148,16 +69,6 @@ async function checkReadingLayout(panel: Locator, width: number) {
   }
 }
 
-/** @param reading - The installed reading pane or its portaled source dialog. */
-export async function checkReadingAxe(reading: Locator) {
-  const violations = await reading.evaluate(async (node) => {
-    const result = await window.axe.run(node)
-    // Keep diagnostics scoped to rules; axe can include host markup and selectors.
-    return result.violations.map(({ id }) => id)
-  })
-  expect(violations).toEqual([])
-}
-
 /**
  * @param panel - Actual installed DSH Learn pane.
  * @param info - Private per-run artifact destination.
@@ -172,6 +83,11 @@ export async function checkTextStepAppearance(
   const viewport = page.viewportSize()
   const original = await panel.boundingBox()
   if (!viewport || !original) throw new Error('Cannot size the installed reading pane')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await expect(splitter).toHaveCount(1)
+  async function setPaneWidth(width: number) {
+    expect(await resizePane(panel, splitter, width)).toBe(width)
+  }
   const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
   const next = panel.getByRole('button', { name: 'Next step', exact: true })
   await openReadingSample(panel)
@@ -183,7 +99,7 @@ export async function checkTextStepAppearance(
         const suffix = `${theme}-${scheme}-${String(width)}px`
         // Failure changes client/reading/lesson-styles.ts, lesson-frame.tsx or step-image.tsx.
         await test.step(`Check installed text step: ${suffix}`, async () => {
-          await setPaneWidth(panel, width)
+          await setPaneWidth(width)
           if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
           await checkReadingLayout(panel, width)
           await panel.evaluate((node) => {
@@ -203,15 +119,15 @@ export async function checkTextStepAppearance(
             .last()
           await lastSource.press('Tab')
           await expect(next).toBeFocused()
-          await checkReadingContrast(next)
-          await checkReadingAxe(panel)
+          await checkContrast(panel, 'reading')
+          await checkAxe(panel)
         })
       }
     }
   } finally {
     // Restore the physical pane width before shrinking the viewport back to its original bounds.
     try {
-      await setPaneWidth(panel, original.width)
+      await setPaneWidth(original.width)
     } finally {
       await page.setViewportSize(viewport)
     }
