@@ -111,21 +111,41 @@ function hasOggAudio(bytes: Buffer) {
   )
 }
 
+const MPEG_FRAME_HEADER_BYTES = 4
+const MPEG_LAYER_THREE_SYNC_MASK = 0xffe6
+const MPEG_LAYER_THREE_SYNC = 0xffe2
+const MPEG_VERSION_MASK = 0x18
+const MPEG_RESERVED_VERSION = 0x08
+const MPEG_UNSPECIFIED_BITRATE_INDEX = 0
+const MPEG_INVALID_BITRATE_INDEX = 15
+const MPEG_SAMPLE_RATE_MASK = 0x0c
+const MPEG_RESERVED_SAMPLE_RATE = 0x0c
+
 function hasMpegAudioFrame(bytes: Buffer) {
-  if (bytes.length < 4) return false
+  if (bytes.length < MPEG_FRAME_HEADER_BYTES) return false
   const header = bytes.readUInt16BE(0)
-  const isLayerThree = (header & 0xffe6) === 0xffe2
-  const validVersion = (header & 0x18) !== 0x08
+  const isLayerThree = (header & MPEG_LAYER_THREE_SYNC_MASK) === MPEG_LAYER_THREE_SYNC
+  const validVersion = (header & MPEG_VERSION_MASK) !== MPEG_RESERVED_VERSION
   const rates = bytes.readUInt8(2)
-  const bitrate = rates >> 4
-  return isLayerThree && validVersion && bitrate > 0 && bitrate < 15 && (rates & 0x0c) !== 0x0c
+  const bitrateIndex = rates >> 4
+  return (
+    isLayerThree &&
+    validVersion &&
+    bitrateIndex > MPEG_UNSPECIFIED_BITRATE_INDEX &&
+    bitrateIndex < MPEG_INVALID_BITRATE_INDEX &&
+    (rates & MPEG_SAMPLE_RATE_MASK) !== MPEG_RESERVED_SAMPLE_RATE
+  )
 }
+
+const ID3_HEADER_BYTES = 10
+const ID3_MIN_MAJOR_VERSION = 2
+const ID3_MAX_MAJOR_VERSION = 4
 
 function audioType(bytes: Buffer) {
   if (hasOggAudio(bytes)) return 'audio/ogg'
-  if (bytes.length >= 10 && signatureAt(bytes, 0, 'ID3')) {
+  if (bytes.length >= ID3_HEADER_BYTES && signatureAt(bytes, 0, 'ID3')) {
     const version = bytes.readUInt8(3)
-    if (version >= 2 && version <= 4) return 'audio/mpeg'
+    if (version >= ID3_MIN_MAJOR_VERSION && version <= ID3_MAX_MAJOR_VERSION) return 'audio/mpeg'
   }
   if (hasMpegAudioFrame(bytes)) return 'audio/mpeg'
 }
