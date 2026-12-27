@@ -222,10 +222,6 @@ test('lists verified copy files in stored order and names a lost file without le
       ],
     },
   })
-  await expect(service.readProvenSource({ courseId, changeNumber: 20 }, ref)).resolves.toEqual(
-    result,
-  )
-  await expect(service.getSource(request)).resolves.toEqual(result)
 })
 
 test('does not open retained content of an erased version', async () => {

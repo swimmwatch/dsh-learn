@@ -204,7 +204,6 @@ export function createSourceService(facts: SourceFacts) {
 
   return {
     // Reading supplies its already-proved chip references here; requests enter via getSource.
-    readProvenSource,
     async projectSourceChip(
       basis: CourseBasis,
       ref: SourceReference,
