@@ -22,14 +22,13 @@ export function directCourseChange(
   infoChanges: NonNullable<ReturnType<typeof parseCourseChangeRecord>>['infoChanges'],
 ) {
   const { courseId, sessionId, createdAt } = input
-  const contract = courseChangeContract
   return {
     table: courseChangesTable,
     key: courseChangeKey.make(courseId, number),
     courseId,
-    contract,
+    contract: courseChangeContract,
     value: {
-      v: contract.version,
+      v: courseChangeContract.version,
       owner: courseId,
       data: {
         courseId,
