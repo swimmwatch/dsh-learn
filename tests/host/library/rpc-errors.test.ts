@@ -14,6 +14,7 @@ import {
 } from '../../../packages/learn/src/host/library/index.ts'
 import type { bindProgramSnapshot } from '../../../packages/learn/src/host/reading/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import { courseFileError } from '../../../packages/learn/src/host/storage/course-file-errors.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
 import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
@@ -22,6 +23,7 @@ import {
   STORE_READINESS,
   type StoreReadiness,
 } from '../../../packages/learn/src/host/storage/store-readiness.ts'
+import * as bytes from '../../../packages/learn/src/host/storage/stream-course-file.ts'
 import type {
   ChangeEvent,
   CourseListPage,
@@ -146,7 +148,7 @@ test.each(readRefusals)('maps step read refusal %o to %s', async (outcome, code,
   )
 })
 
-test('rejects invalid source identity before dispatch and maps missing published proof', async () => {
+test('maps source validation and missing published proof from the feature', async () => {
   const getSource = vi.fn<Ports['reading']['getSource']>().mockResolvedValue({
     kind: 'entity-not-found',
     entity: 'material',
@@ -167,11 +169,14 @@ test('rejects invalid source identity before dispatch and maps missing published
     vi.fn(),
     vi.fn(),
     async (rpc) => {
+      getSource.mockResolvedValueOnce({
+        kind: 'invalid-input',
+        issues: [{ path: 'stepId', reason: 'format', limit: null }],
+      })
       await expect(rpc.getSource({ ...sourceRequest, stepId: 'invalid' })).rejects.toMatchObject({
         code: 'dsh-learn/invalid-input',
         details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
       })
-      expect(getSource).not.toHaveBeenCalled()
       await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
         code: 'dsh-learn/entity-not-found',
         details: { entity: 'material', id: sourceRequest.ref.materialId },
@@ -514,6 +519,31 @@ test.each([
   },
 )
 
+// Failure changes the order of feature validation and readiness in host/index.ts.
+test('validates step and source input before admitting the current opening', async () => {
+  const host = new Context()
+  const mount = host.plugin(composition)
+  try {
+    await mount
+    const readiness = host.get(STORE_READINESS) as StoreReadiness
+    readiness.report('route-missing')
+    const rpc = host.get('dshLearn') as DshLearnService
+    await expect(rpc.getStep({ courseId, stepId, presentationRevision: 0 })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'stepVersion', reason: 'required', limit: null }] },
+    })
+    await expect(rpc.getSource({ ...sourceRequest, stepId: 'invalid' })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
+    })
+    await expect(rpc.getStep({ courseId, stepId })).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+    })
+  } finally {
+    await mount.dispose()
+  }
+})
+
 // Failure changes host/index.ts or host/rpc.ts: reuse readiness and return the view only when ready.
 test('program readiness preserves refusal, cancellation and the ready view', async () => {
   const host = new Context()
@@ -612,16 +642,33 @@ test('the composed list sees late private readiness and does not read after an a
   }
 })
 
+type FileResource = (
+  request: Request,
+  peer: {
+    principal: { kind: 'owner' }
+    signal: AbortSignal
+  },
+) => Promise<Response>
+
 async function withSimulatedOpening(
   use: (
     host: Context,
     queue: CourseWriteQueue,
     courses: Map<string, unknown>,
     logger: ReturnType<Context['logger']>,
+    files: Map<string, unknown>,
+    resource: FileResource,
   ) => Promise<void>,
 ) {
   using activate = vi.spyOn(privateStore, 'activatePrivateStore').mockImplementation(() => {})
   const host = new Context()
+  let resource: FileResource | undefined
+  host.provide('webServer', {
+    register(route: { resource: FileResource }) {
+      resource = route.resource
+      return () => {}
+    },
+  })
   const logger = host.logger('dsh-learn')
   const mount = host.plugin(composition)
   const queue = new CourseWriteQueue()
@@ -631,6 +678,7 @@ async function withSimulatedOpening(
     if (!call) throw new Error('Expected the store assembly')
     const [, readiness, assemble] = call
     const courses = new Map<string, unknown>()
+    const files = new Map<string, unknown>()
     const empty = new Map<string, unknown>()
     const unexpected = () => {
       throw new Error('The list must only read tables')
@@ -638,7 +686,8 @@ async function withSimulatedOpening(
     type Store = Parameters<typeof assemble>[0]
     type Table = Store['table']
     const table = (name: Parameters<Table>[0]): ReturnType<Table> => {
-      const rows = name === 'courses' ? courses : empty
+      const byTable = { courses, course_files: files }
+      const rows = name === 'courses' || name === 'course_files' ? byTable[name] : empty
       return {
         get: rows.get.bind(rows),
         entries: rows.entries.bind(rows),
@@ -660,13 +709,14 @@ async function withSimulatedOpening(
       close: unexpected,
     }
     const plan = assemble(store, { kind: 'current' }, logger, {
-      directory: { path: 'unused', verify: unexpected },
+      directory: { path: 'unused', verify: () => {} },
       queue,
     })
     host.provide(STORE_OPEN, plan.service({ canChangeCourse: () => false }))
     readiness.gateActive = () => true
     readiness.opened()
-    await use(host, queue, courses, logger)
+    if (!resource) throw new Error('Expected the mounted file resource')
+    await use(host, queue, courses, logger, files, resource)
   } finally {
     await mount.dispose()
     await queue.dispose()
@@ -713,3 +763,100 @@ test('keeps typed reading refusals through an in-flight store error and a draine
     expect(() => courseFiles.readCourse(courseId)).toThrow('Course opening closed')
   })
 })
+
+// Failure changes the mounted HTTP error boundary, not the native carrier.
+test.each(['open', 'prefix'] as const)(
+  'reports a closed opening when shutdown interrupts %s',
+  async (during) => {
+    const fileId = '51673b19-052a-4b6a-9c25-000000000003'
+    const { plan, createdAt, preferences } = publication('Fixture', 'Text', 0)
+    const statusServiceUnavailable = 503
+    await withSimulatedOpening(async (_host, queue, courses, _logger, files, resource) => {
+      courses.set(courseId, {
+        v: 1,
+        owner: courseId,
+        data: {
+          courseId,
+          title: 'Geometry',
+          shortDescription: null,
+          description: null,
+          iconFileId: fileId,
+          origin: { kind: 'created' },
+          state: 'active',
+          currentPlanVersion: 1,
+          currentCompositions: [],
+          preferences,
+          mainSessionId: null,
+          lastPackageVersion: 0,
+          rules: plan.rules,
+          changeNumber: 1,
+          createdAt,
+          creationKey: 'fixture-course',
+          deletion: null,
+        },
+      })
+      files.set(`${courseId}/${fileId}`, {
+        v: 1,
+        owner: courseId,
+        data: {
+          courseId,
+          fileId,
+          relativePath: `${fileId}.blob`,
+          fileName: 'lesson.txt',
+          mediaType: 'text/plain',
+          byteSize: 1,
+          role: 'icon',
+          audience: 'browser',
+          checksum: `sha256:${'a'.repeat(64)}`,
+          createdAt,
+        },
+      })
+      const entered = Promise.withResolvers<undefined>()
+      const finish = Promise.withResolvers<never>()
+      const closed = Promise.withResolvers<undefined>()
+      const dispose = vi.fn(() => {
+        closed.resolve(undefined)
+        return closed.promise
+      })
+      const stream = vi.fn<Awaited<ReturnType<typeof bytes.openCourseFile>>['stream']>()
+      const wait = () => {
+        entered.resolve(undefined)
+        return finish.promise
+      }
+      using open = vi.spyOn(bytes, 'openCourseFile').mockImplementation(() =>
+        during === 'open'
+          ? wait()
+          : Promise.resolve({
+              byteSize: 1,
+              closed: closed.promise,
+              dispose,
+              stream,
+              readPrefix: wait,
+            }),
+      )
+      const request = new Request(`http://fixture.test/dsh-learn/files/${courseId}/${fileId}`)
+      const response = resource(request, { principal: { kind: 'owner' }, signal: request.signal })
+      await Promise.race([
+        entered.promise,
+        response.then(() => {
+          throw new Error('Expected an in-flight file read')
+        }),
+      ])
+      const drained = queue.dispose()
+      // Both an abort and a concurrent byte failure must remain a storage shutdown.
+      finish.reject(during === 'open' ? queue.signal.reason : courseFileError(fileId, 'unreadable'))
+      const reply = await response
+      expect(reply.status).toBe(statusServiceUnavailable)
+      await expect(reply.json()).resolves.toMatchObject({
+        error: {
+          code: 'dsh-learn/storage-unavailable',
+          details: { reason: 'not-open' },
+        },
+      })
+      expect(open).toHaveBeenCalledOnce()
+      expect(stream).not.toHaveBeenCalled()
+      if (during === 'prefix') expect(dispose).toHaveBeenCalledOnce()
+      await drained
+    })
+  },
+)

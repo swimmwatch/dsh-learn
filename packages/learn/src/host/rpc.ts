@@ -7,7 +7,6 @@ import { checkInputLimits } from './input-limits.ts'
 import {
   type createLibraryService,
   InvalidChangeCursor,
-  isCourseId,
   type LibraryChanges,
 } from './library/index.ts'
 import type { createProgramService } from './reading/index.ts'
@@ -200,11 +199,6 @@ export class DshLearnService extends TypertRemoteService {
   @Remote
   async getSource(request: GetSourceRequest, signal?: AbortSignal): Promise<SourceView> {
     checkInputLimits(request)
-    const paths = ['courseId', 'stepId'] as const
-    const issues = paths
-      .filter((path) => !isCourseId(request[path]))
-      .map<ValidationIssue>((path) => ({ path, reason: 'format', limit: null }))
-    if (issues.length) throw readingError({ kind: 'invalid-input', issues })
     const outcome = await this.reading.getSource(request, signal)
     if (outcome.kind === 'source') return outcome.source
     throw readingError(outcome)

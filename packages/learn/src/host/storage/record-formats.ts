@@ -9,6 +9,8 @@ export const recordCounter = z.int().nonnegative()
 export const recordSessionId = z.string().min(1)
 const checksumPrefix = 'sha256:'
 export const formatChecksum = (hex: string) => `${checksumPrefix}${hex}`
+export const matchesChecksum = (hex: string, stored: string) =>
+  formatChecksum(hex) === stored.toLowerCase()
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
 

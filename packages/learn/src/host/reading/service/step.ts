@@ -63,15 +63,48 @@ function checkNumber(path: string, value: number | undefined, min: number): Vali
   return []
 }
 
-function validate({ courseId, stepId, stepVersion, presentationRevision }: StepRequest) {
+/**
+ * @param address The published step identity used by both step and source reads.
+ * @returns Independent path-specific issues before any store admission.
+ */
+export function publishedStepAddressIssues(address: Pick<StepRequest, 'courseId' | 'stepId'>) {
+  const { courseId, stepId } = address
   const issues: ValidationIssue[] = []
   if (!isCourseId(courseId)) issues.push({ path: 'courseId', reason: 'format', limit: null })
   if (!isCourseId(stepId)) issues.push({ path: 'stepId', reason: 'format', limit: null })
+  return issues
+}
+
+/**
+ * @param request The addressed published step and optional version selection.
+ * @returns Issues with the identity or version selection before looking up the step.
+ */
+export function stepRequestIssues(request: StepRequest) {
+  const { stepVersion, presentationRevision } = request
+  const issues = publishedStepAddressIssues(request)
   if (presentationRevision !== undefined && stepVersion === undefined)
     issues.push({ path: 'stepVersion', reason: 'required', limit: null })
   issues.push(...checkNumber('stepVersion', stepVersion, 1))
   issues.push(...checkNumber('presentationRevision', presentationRevision, 0))
   return issues
+}
+
+async function projectBlock<Chip, Link>(
+  { sources, ...block }: ReadBlock,
+  authority: Authority,
+  ports: Ports<Chip, Link>,
+  signal?: AbortSignal,
+) {
+  const chips: Chip[] = []
+  for (const ref of sources) {
+    signal?.throwIfAborted()
+    chips.push(await ports.projectSource(authority, ref, signal))
+  }
+  signal?.throwIfAborted()
+  if (block.kind === 'text') return { ...block, sources: chips }
+  const { fileId, ...image } = block
+  const file = fileId === null ? null : await ports.projectFile(authority.courseId, fileId, signal)
+  return { ...image, file, sources: chips }
 }
 
 async function projectStep<Chip, Link>(
@@ -89,19 +122,9 @@ async function projectStep<Chip, Link>(
 ) {
   const isCurrentVersion = current?.step.stepVersion === stepVersion
   const isCurrent = isCurrentVersion && current.step.presentationRevision === presentationRevision
-  const material = await Promise.all(
-    blocks.map(async ({ sources, ...block }) => {
-      const chips = await Promise.all(
-        sources.map((ref) => ports.projectSource(authority, ref, signal)),
-      )
-      if (block.kind === 'text') return { ...block, sources: chips }
-      signal?.throwIfAborted()
-      const { fileId, ...image } = block
-      const file =
-        fileId === null ? null : await ports.projectFile(authority.courseId, fileId, signal)
-      return { ...image, file, sources: chips }
-    }),
-  )
+  // A projection may hold a descriptor in this opening. Do not start siblings that could outlive a failure.
+  const material: Awaited<ReturnType<typeof projectBlock<Chip, Link>>>[] = []
+  for (const block of blocks) material.push(await projectBlock(block, authority, ports, signal))
   signal?.throwIfAborted()
   return {
     courseId: authority.courseId,
@@ -130,7 +153,7 @@ export function createStepService<Chip, Link>(ports: Ports<Chip, Link>) {
   return {
     getStep: async (request: StepRequest, signal?: AbortSignal) => {
       signal?.throwIfAborted()
-      const issues = validate(request)
+      const issues = stepRequestIssues(request)
       if (issues.length) return { kind: 'invalid-input', issues } as const
       const snapshot = await ports.read(request, signal)
       signal?.throwIfAborted()

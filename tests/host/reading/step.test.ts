@@ -126,6 +126,48 @@ test('projects full material and keeps a recorded image distinct from an absent 
   })
 })
 
+// Failure changes reading/service/step.ts: a failed projection must not release its read scope early.
+test('no source projection outlives a failed step read', async () => {
+  const ports = fixture()
+  ports.read.mockResolvedValue({
+    kind: 'snapshot',
+    authority: { courseId, changeNumber: 7 },
+    courseTitle: 'Geometry',
+    stepVersion: 2,
+    presentationRevision: 0,
+    current: undefined,
+    blocks: [
+      {
+        kind: 'text',
+        blockId: 'body',
+        markdown: 'Full text',
+        modelSupplement: false,
+        sources: [sourceRef, { ...sourceRef, materialId: courseId }],
+      },
+    ],
+  })
+  const failing = Promise.withResolvers<string>()
+  const sibling = Promise.withResolvers<string>()
+  const failure = new Error('Excerpt read failed')
+  let pendingSibling = false
+  const projectSource = async (_authority: unknown, ref: { materialId: string }) => {
+    if (ref.materialId === stepId) return failing.promise
+    pendingSibling = true
+    try {
+      return await sibling.promise
+    } finally {
+      pendingSibling = false
+    }
+  }
+  const completed = createStepService({ ...ports, projectSource }).getStep(request)
+  const rejected = completed.catch((error: unknown) => ({ error, pendingSibling }))
+  failing.reject(failure)
+  // Allow any eager peer to start and any fail-fast projection to leave the read scope.
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  sibling.resolve('other source')
+  await expect(rejected).resolves.toEqual({ error: failure, pendingSibling: false })
+})
+
 // Failure changes reading/service/step.ts: a formatting revision is not a semantic version.
 test('withholds current navigation from older formatting of the same version', async () => {
   const ports = fixture()

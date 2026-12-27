@@ -519,6 +519,38 @@ test('maps an unavailable profile and typed backend read failure without exposin
   }
 })
 
+test.each(['GET', 'HEAD'] as const)(
+  'reports shutdown before handing off %s headers',
+  async (method) => {
+    const { access, active, dispose, send, stream } = fixture()
+    const opening = new AbortController()
+    const cancel = vi.fn()
+    access.mockResolvedValue({ kind: 'ready', opening: opening.signal, readCourse: () => active })
+    stream.mockImplementation(() => {
+      queueMicrotask(() => {
+        opening.abort()
+      })
+      return new ReadableStream({ cancel })
+    })
+    if (method === 'HEAD')
+      dispose.mockImplementation(() => {
+        opening.abort()
+        return Promise.resolve()
+      })
+    const response = await send({ method })
+    expect(response.status).toBe(unavailable)
+    if (method === 'GET') {
+      expect(cancel).toHaveBeenCalledOnce()
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: 'dsh-learn/storage-unavailable', details: { reason: 'not-open' } },
+      })
+    } else {
+      expect(response.body).toBeNull()
+      expect(dispose).toHaveBeenCalledOnce()
+    }
+  },
+)
+
 const { plan, createdAt, preferences } = publication('Fixture', 'Unused text', 0)
 const activeRecord = {
   courseId,
@@ -681,6 +713,89 @@ test.each(['open', 'prefix'] as const)(
     expect(stream).not.toHaveBeenCalled()
   },
 )
+
+// Failure changes the owned HTTP body guard, not the supplied metadata or byte readers.
+test.each([
+  ['material-original', 'between'],
+  ['material-result', 'during'],
+] as const)('stops a %s body when material is erased %s pulls', async (role, timing) => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const file = { v: 1, owner: courseId, data: { ...fileRecord, role } }
+  let erased = false
+  const { send, stream } = binding(row, file, [], () => ({ ...materialUse, kind: role, erased }))
+  const entered = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  const cancel = vi.fn()
+  let pulls = 0
+  stream.mockReturnValue(
+    new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          pulls++
+          if (pulls === 1) {
+            controller.enqueue(Uint8Array.of(48))
+            return
+          }
+          entered.resolve(undefined)
+          await finish.promise
+          controller.enqueue(Uint8Array.of(49))
+        },
+        cancel,
+      },
+      { highWaterMark: 0 },
+    ),
+  )
+  const response = await send()
+  expect(response.status).toBe(ok)
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('Expected the verified body')
+  expect(pulls).toBe(0)
+  await expect(reader.read()).resolves.toStrictEqual({ value: Uint8Array.of(48), done: false })
+  expect(pulls).toBe(1)
+  if (timing === 'between') erased = true
+  const pending = reader.read()
+  if (timing === 'during') {
+    await entered.promise
+    erased = true
+  }
+  finish.resolve(undefined)
+  await expect(pending).rejects.toThrow('Course file use ended')
+  expect(pulls).toBe(timing === 'between' ? 1 : 2)
+  expect(cancel).toHaveBeenCalledOnce()
+})
+
+test('cancels the selected material read without checking proof after cancellation', async () => {
+  const row = { v: 1, owner: courseId, data: activeRecord }
+  const file = { v: 1, owner: courseId, data: fileRecord }
+  const readUse = vi.fn(() => materialUse)
+  const { send, stream } = binding(row, file, [], readUse)
+  const entered = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  const cancel = vi.fn()
+  stream.mockReturnValue(
+    new ReadableStream<Uint8Array>(
+      {
+        pull() {
+          entered.resolve(undefined)
+          return finish.promise
+        },
+        cancel,
+      },
+      { highWaterMark: 0 },
+    ),
+  )
+  const response = await send()
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error('Expected the verified body')
+  const pending = reader.read()
+  await entered.promise
+  readUse.mockClear()
+  await reader.cancel('viewer closed')
+  finish.resolve(undefined)
+  await expect(pending).resolves.toEqual({ done: true, value: undefined })
+  expect(cancel).toHaveBeenCalledWith('viewer closed')
+  expect(readUse).not.toHaveBeenCalled()
+})
 
 test('links a structured image only with scoped evidence and does not open its bytes', () => {
   const row = { v: 1, owner: courseId, data: activeRecord }

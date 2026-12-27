@@ -21,6 +21,8 @@ const FORBIDDEN = 403
 const NOT_FOUND = 404
 const GONE = 410
 const SERVICE_UNAVAILABLE = 503
+const closedOpening = { kind: 'storage-unavailable', reason: 'not-open' } as const
+const openingIsClosed = (opening?: AbortSignal) => opening?.aborted === true
 
 function filePath(pathname: string) {
   if (!pathname.startsWith(`${COURSE_FILE_PREFIX}/`)) return []
@@ -53,6 +55,7 @@ function problem(request: Request, status: number, code: string, message: string
 
 type Peer = { readonly principal: { readonly kind: string } }
 type Selection = ReturnType<typeof selectCourseFile>
+type SelectedFile = Extract<Selection, { kind: 'file' }>['file']
 type Failure = Exclude<Selection, { kind: 'file' }> | FileAccessFailure
 
 function accessProblem(request: Request, failure: Failure, courseId: string, fileId: string) {
@@ -93,20 +96,62 @@ function accessProblem(request: Request, failure: Failure, courseId: string, fil
   }
 }
 
-function lostAdmission(request: Request, file: Extract<Selection, { kind: 'file' }>['file']) {
+function lostAdmission(request: Request, file: SelectedFile) {
   if (file.isVisible?.() !== false) return undefined
   return accessProblem(request, { kind: 'file-not-found' }, file.courseId, file.fileId)
 }
 
+function protectMaterialBody(
+  body: ReadableStream<Uint8Array>,
+  file: SelectedFile,
+  request: AbortSignal,
+  opening?: AbortSignal,
+) {
+  const { isVisible } = file
+  if (file.role === 'step-media' || !isVisible) return body
+  const requireVisible = () => {
+    request.throwIfAborted()
+    opening?.throwIfAborted()
+    if (!isVisible()) throw new Error('Course file use ended')
+  }
+  // Forward demand to the selected descriptor only after proving current material use.
+  const reader = body.getReader()
+  let cancelled = false
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        try {
+          requireVisible()
+          const { done, value } = await reader.read()
+          if (cancelled) return
+          requireVisible()
+          if (done) controller.close()
+          else controller.enqueue(value)
+        } catch (error) {
+          await reader.cancel(error).catch(() => undefined)
+          throw error
+        }
+      },
+      cancel(reason: unknown) {
+        cancelled = true
+        return reader.cancel(reason)
+      },
+    },
+    { highWaterMark: 0 },
+  )
+}
+
 async function serve(
   request: Request,
-  file: Extract<Selection, { kind: 'file' }>['file'],
+  file: SelectedFile,
   download: boolean,
+  opening?: AbortSignal,
 ) {
   const opened = await file.open(request.signal)
   let transferred = false
   try {
     request.signal.throwIfAborted()
+    opening?.throwIfAborted()
     const refusedAfterOpen = lostAdmission(request, file)
     if (refusedAfterOpen) return refusedAfterOpen
     if (opened.byteSize !== file.byteSize) {
@@ -122,12 +167,16 @@ async function serve(
     if (!plan.representation) return new Response(null, { status, headers })
     const prefix = await opened.readPrefix(COURSE_FILE_PREFIX_BYTES)
     request.signal.throwIfAborted()
+    opening?.throwIfAborted()
     const refusedAfterPrefix = lostAdmission(request, file)
     if (refusedAfterPrefix) return refusedAfterPrefix
     setFilePresentation(headers, prefix, file, download)
     if (request.method === 'HEAD') return new Response(null, { status, headers })
     const body = plan.range ? opened.stream(plan.range) : opened.stream()
-    const response = new Response(body, { status, headers })
+    const response = new Response(protectMaterialBody(body, file, request.signal, opening), {
+      status,
+      headers,
+    })
     transferred = true
     return response
   } finally {
@@ -152,16 +201,23 @@ export function createCourseFileHandler(
         issues,
       })
     const { signal } = request
+    let opening: AbortSignal | undefined
     try {
       signal.throwIfAborted()
       const port = await access(signal)
       signal.throwIfAborted()
+      if (port.kind === 'ready') opening = port.opening
       const selected = selectCourseFile(port, courseId, fileId)
       if (selected.kind !== 'file') return accessProblem(request, selected, courseId, fileId)
-      return await serve(request, selected.file, download)
+      const response = await serve(request, selected.file, download, opening)
+      if (!openingIsClosed(opening)) return response
+      await response.body?.cancel().catch(() => undefined)
+      signal.throwIfAborted()
+      return accessProblem(request, closedOpening, courseId, fileId)
     } catch (error) {
       signal.throwIfAborted()
-      return accessProblem(request, classifyFailure(error), courseId, fileId)
+      const failure = openingIsClosed(opening) ? closedOpening : classifyFailure(error)
+      return accessProblem(request, failure, courseId, fileId)
     }
   }
 }

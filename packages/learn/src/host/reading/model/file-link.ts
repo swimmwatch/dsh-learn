@@ -72,6 +72,8 @@ export type CourseFileCandidate = LinkFacts & {
 export type CourseFileDiagnostic = boolean | RecordReadReason
 export type CourseFileFacts = {
   kind: 'ready'
+  // Storage shutdown is distinct from cancellation by the request, peer or route mount.
+  opening?: AbortSignal
   readCourse(courseId: string):
     | {
         kind: 'active'

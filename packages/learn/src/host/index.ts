@@ -35,7 +35,9 @@ import {
   createStepService,
   type createStoredText,
   fileAccessFailure,
+  publishedStepAddressIssues,
   readModuleComposition,
+  stepRequestIssues,
 } from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { DshLearnService } from './rpc.ts'
@@ -136,6 +138,7 @@ function bindPublishedReads(
   return {
     courseFiles: {
       kind: 'ready' as const,
+      opening: queue.signal,
       readCourse(courseId: string) {
         if (queue.signal.aborted) throw storageUnavailable('not-open', 'Course opening closed')
         return files.readCourse(courseId)
@@ -254,9 +257,18 @@ export async function apply(ctx: Context): Promise<void> {
     library,
     program,
     reading: {
-      getStep: (request, signal) => readReady(signal, (store) => store.getStep(request, signal)),
-      getSource: (request, signal) =>
-        readReady(signal, (store) => store.getSource(request, signal)),
+      async getStep(request, signal) {
+        signal?.throwIfAborted()
+        const issues = stepRequestIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.getStep(request, signal))
+      },
+      async getSource(request, signal) {
+        signal?.throwIfAborted()
+        const issues = publishedStepAddressIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.getSource(request, signal))
+      },
     },
     readSidebarAvailability: () =>
       readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),

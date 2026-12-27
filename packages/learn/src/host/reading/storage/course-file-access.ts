@@ -7,7 +7,7 @@ import {
   type FinalPlacement,
 } from '../../storage/course-file-placement.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
-import { formatChecksum } from '../../storage/record-formats.ts'
+import { matchesChecksum } from '../../storage/record-formats.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
@@ -75,8 +75,8 @@ export function bindCourseFileAccess(
         try {
           const hash = createHash('sha256')
           for await (const chunk of opened.stream()) hash.update(chunk)
-          const checksum = formatChecksum(hash.digest('hex'))
-          if (checksum !== data.checksum.toLowerCase()) throw courseFileError(fileId, 'altered')
+          if (!matchesChecksum(hash.digest('hex'), data.checksum))
+            throw courseFileError(fileId, 'altered')
         } finally {
           await opened.dispose()
         }
