@@ -4,18 +4,40 @@ The owner decided on 2026-12-26 that the whole project is checked against one [c
 
 A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 71–76. It is blocked by every Task of its milestone, like the acceptance, and runs beside it. The acceptance closes last, so nothing of the next milestone starts before both are done.
 
+**Two stages** (owner, 2026-12-27), from Task 72 on: one Task finds and plans, then several Tasks correct at the same time, each in its own Session with its own review and merge. Task 71 did everything in one Session: its second group had its last ticket ready at 19:11 and the third began at 20:06, because review, corrections and merging of the whole group stood between them, and tickets whose blockers were ready at 18:13 waited as well. Task 71 itself finishes in its one Session.
+
 ## Steps
 
-1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs.
+Steps 1 to 5 are the first stage, step 6 is the second, and steps 7 to 9 close both.
+
+1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs until the division is merged.
 2. **Survey** with `/improve-codebase-architecture` and the [text](#texts) below. Follow the [survey operating steps](#survey-operating-steps) at every milestone. Keep the [record](#record) at `.scratch/dsh-learn-roadmap-<NN>/checklist.md`. The survey is complete only after independent coverage review closes every gap.
 3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record and assigns a correction and observable proof to every confirmed finding, regardless of severity. Group common causes, keep every original ID traceable, and apply the [disposition rules](#what-a-finding-is) before approving the specification.
 4. **`/to-spec`**, then **`/to-tickets`**, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
-5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
-6. **Second pass.** Other fresh subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Independently recheck [test pruning](#prune-low-value-tests) for lost obligations or unaddressed redundancy. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check.
-7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
-8. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
+5. **Divide** the tickets into parallel refactoring Tasks, as [Division](#division) says, and publish the plan in a pull request with `Refs #<issue>`. Dot reads the division before the merge. After the merge the new Tasks get their issues, cards and blockers, and this Task waits.
+6. **Correct** in the parallel Tasks, each by [its own route](#parallel-tasks). When all are merged, this Task goes on from the new `origin/main`.
+7. **Second pass.** Other fresh subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Independently recheck [test pruning](#prune-low-value-tests) for lost obligations or unaddressed redundancy. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check. What it finds is corrected as tickets of this Task.
+8. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
+9. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
 
-What the owner says meanwhile reaches this Task at once: code that one of his remarks will change or remove leaves the refactoring.
+What the owner says meanwhile reaches these Tasks at once: code that one of his remarks will change or remove leaves the refactoring.
+
+## Division
+
+- **By what is written.** Every file that a ticket changes, tests and fixtures included, belongs to exactly one Task. Findings with one cause stay together, and so do tickets that block each other. A change that several Tasks need, such as a shared rule or tool, is made in this Task before the plan is published.
+- **Three Tasks** of about equal work, because `max_active_tasks` is 5 and the acceptance and this Task hold two places. Fewer if the files do not divide cleanly. The planning number of 3–6 tickets does not apply to them. More Tasks at once are not faster: with ten implementers in Task 71 more than half of their time went into waiting for checks on the eight cores.
+- **Between the Tasks no blockers.** If one is needed, the division is wrong: move the ticket.
+- **Description** by the [template](task-description-template.md), with the next free numbers, `**Route:** refactoring, parallel`, the finding IDs, the tickets in order and the list of files it may write. `**Blocked by:**` names the acceptance and the refactoring of the milestone before, which are done. The map lists the Tasks in the milestone, and this Task and the acceptance get them as blockers, so that neither closes early.
+- Every finding ID stands in exactly one Task, and the record says in which.
+
+## Parallel Tasks
+
+1. **Claim** all of them at once, each with its own Session, worktree and branch, by step 1 of the larger route. Survey, specification and tickets exist already.
+2. **`/implement-spec`** with [behaviour kept](#behaviour-stays), without waves: a ticket starts as soon as its own blockers are `resolved`, and an implementer that is done makes room for the next ticket. The Session merges each finished ticket at once.
+3. **One review** of the whole Task at its end by fresh `reviewer` subagents, then corrections and one recheck. No review per group.
+4. **`/pr`** and merge as [the workflow](../../WORKFLOW.md#pull-request-and-merge) says, in the order in which they are ready: merge `origin/main`, repeat the checks, merge. No product check here; the closing steps do it once for all.
+
+A Task writes only its own files. When it needs another one, its Session asks Dot, who gives the file to one of the two Tasks. A new finding goes to the survey Task, and is corrected at once only inside the own files.
 
 ## Survey operating steps
 

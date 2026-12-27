@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 2 is simpler than before it, every item of the checklis
 
 - **New here:** the first exercise, the first writes of the learner and the first local service with its own process, Qdrant.
 - **Look first at** the state of a step, which panel, scores and agent all need (item 6); requests and their late answers in the panel (item 28); the parts of the panel that several screens draw (item 33); the processes and downloads of the knowledge base beside those of the execution server (items 8, 26).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 

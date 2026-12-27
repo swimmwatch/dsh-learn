@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 3 is simpler than before it, every item of the checklis
 
 - **New here:** operations that run for minutes, survive a restart and are written by an agent.
 - **Look first at** the states and stops of an operation, which preparation, processing and the knowledge base share (items 6, 8); the checks of prepared content, one for all exercise types (item 6); the instructions for the agent, which repeat rules of the code (item 7); the views of a step, one frame for all kinds (item 33).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 

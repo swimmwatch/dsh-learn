@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 6 is simpler than before it, every item of the checklis
 
 - **All code is read,** because this is the last refactoring before the release.
 - **Look first at** language profiles, where a new language should need one place (item 11); the package of a course against the stored records, so that a rule is not written twice (item 6); leftovers of six milestones (item 13); documents for a stranger (item 39); entry points and logs once more (items 23, 29).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 

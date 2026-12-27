@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 5 is simpler than before it, every item of the checklis
 
 - **New here:** most processes, downloads and installations of the product.
 - **Look first at** one way to download, verify, install, update and remove a local part, used by Docker images, MinerU, Whisper, FFmpeg and Qdrant (items 8, 11); processes, limits and cancellation (item 26); the editor and its parts in the panel (item 33); places in a source, one form for pages, times and slides (item 7).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 
