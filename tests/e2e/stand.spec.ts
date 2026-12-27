@@ -575,6 +575,22 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   }
 }
 
+async function checkSourceDialogAxe(dialog: Locator) {
+  // Focus can arrive before the native portal finishes fading in the card and mask.
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => {
+        const mask = element.parentElement?.querySelector(':scope > [aria-hidden="true"]')
+        return {
+          dialog: getComputedStyle(element).opacity,
+          mask: mask ? getComputedStyle(mask, '::after').opacity : null,
+        }
+      }),
+    )
+    .toEqual({ dialog: '1', mask: '1' })
+  await checkAxe(dialog)
+}
+
 async function checkSavedPdf(dialog: Locator) {
   const link = dialog.getByRole('link', { name: 'Download: field-notes.pdf', exact: true })
   await expect(link).toHaveAttribute('download', 'field-notes.pdf')
@@ -647,7 +663,7 @@ async function checkReadingJourney(panel: Locator) {
       }),
     ).toBeVisible()
     await expect(copy.getByRole('link', { name: 'Open original', exact: true })).toHaveCount(0)
-    await checkAxe(copy)
+    await checkSourceDialogAxe(copy)
     await checkSavedPdf(copy)
     await page.keyboard.press('Escape')
     await expect(pinned).toBeFocused()
@@ -668,7 +684,7 @@ async function checkReadingJourney(panel: Locator) {
     )
     await expect(external).toHaveAttribute('href', 'https://course-fixture.invalid/landmarks')
     await expect(external).toHaveAttribute('target', '_blank')
-    await checkAxe(detail)
+    await checkSourceDialogAxe(detail)
     await page.keyboard.press('Escape')
     await expect(original).toBeFocused()
   })

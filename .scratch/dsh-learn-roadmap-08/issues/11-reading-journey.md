@@ -50,3 +50,11 @@ The scenario implementation and offline checks are complete. Leave the two insta
 | `TEST-STAND.md` and criterion 2: fail on axe violations **and** undecided checks; keep diagnostics sanitized and preserve native paint and width measurements. | Shared `checkAxe` audits the pane and each portaled dialog separately; `checkContrast` and `resizePane` retain the existing paint math and settled native gesture. | `Check installed text step` and the two source dialogs in `Read the synthetic first step…`; static collection only, no browser result claimed. |
 
 - 2026-12-27 — Scenario implementation resolved after the whole-Task Standards and Spec rechecks; no remaining critical or major findings. Corrected code `b88d4361a2e15fa773e8639378c466a082e7920e` passed the full and package gates and lists one ordinary Playwright test. This is not an installed acceptance pass. See the [group 7 outcome](../map.md#group-7-outcome-and-final-review) for evidence and the next step on the reserved port `43180`.
+
+### Product check correction self-check
+
+| Rule | Code | Test or evidence |
+| --- | --- | --- |
+| Criterion 2: audit native dialog paint, not the entrance fade; do not alter the screen. | [Source dialog audits](../../../tests/e2e/stand.spec.ts) wait for computed opacity `1` on both the card and the mask paint before invoking the shared audit. | The same pinned-copy and original-only cases now require the settled paint state. Static collection does not execute this assertion. |
+| Stand guide: fail on violations and undecided checks; retain only necessary sanitized evidence. | [Shared axe audit](../../../tests/e2e/library-appearance.ts) retains both failure categories and adds fixed source regions based on structural selectors. | The first run failed with 3 `color-contrast` violations and 5 incomplete nodes, all `other`. No palette change was inferred from those labels. |
+| Criterion 3: reuse the owned scenario, no new browser or fixture path. | The correction changes only the two installed source audits and their shared summary. | The product check was not repeated; the cause of the contrast findings, settled-paint result and remaining installed assertions are unverified. |

@@ -255,7 +255,20 @@ export async function checkAxe(scope: Locator) {
     try {
       const result = await window.axe.run(element, { elementRef: true })
       // Emit only rule IDs and fixed region names, never axe's markup or generated selectors.
+      const source = '.dsh-learn-source-dialog'
       const regions = [
+        [`${source} h2`, 'source title'],
+        [`${source} button[aria-label]`, 'close source'],
+        [`${source} ol a[download]`, 'saved file download'],
+        [`${source} :is(ol, strong:has(+ ol))`, 'saved copy'],
+        [`${source} a[target="_blank"]`, 'open original'],
+        [`${source} p:has(time)`, 'source read time'],
+        [
+          `${source} :is(.dsh-learn-source-excerpt, strong:has(+ .dsh-learn-source-excerpt))`,
+          'source excerpt',
+        ],
+        [`${source} p`, 'source details'],
+        [source, 'source dialog'],
         ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
         ['.dsh-learn-view-nav', 'view navigation'],
         ['.dsh-learn-search-input', 'search input'],
