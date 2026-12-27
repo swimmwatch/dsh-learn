@@ -444,12 +444,7 @@ async function mountFixture() {
   const activate = vi
     .spyOn(privateStore, 'activatePrivateStore')
     .mockImplementation((scopeCtx, ready, assemble) => {
-      plan = assemble({
-        store,
-        generation: { kind: 'current' },
-        logger: scopeCtx.logger('dsh-learn'),
-        scope,
-      })
+      plan = assemble(store, { kind: 'current' }, scopeCtx.logger('dsh-learn'), scope)
       scopeCtx.provide(STORE_OPEN, plan.service({ canChangeCourse: () => state.eligible }))
       ready.gateActive = () => state.ready
       ready.opened()

@@ -294,7 +294,7 @@ function composeCourseAgent(
 
 const assembleStore =
   (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
-  ({ store, generation, logger, scope }) => {
+  (store, generation, logger, scope) => {
     const { directory, queue } = scope
     const readingStorage: ReadingStorage = {
       store,

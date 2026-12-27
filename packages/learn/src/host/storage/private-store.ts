@@ -21,7 +21,12 @@ export type StoreAssembly = {
   logger: ReturnType<Context['logger']>
   scope: Scope
 }
-export type Assemble = (input: StoreAssembly) => StartupRecoveryPlan
+export type Assemble = (
+  store: StoreAssembly['store'],
+  generation: StoreAssembly['generation'],
+  logger: StoreAssembly['logger'],
+  scope: StoreAssembly['scope'],
+) => StartupRecoveryPlan
 
 /**
  * @param ctx The isolated Host that owns the lock and native route.
@@ -58,7 +63,7 @@ export function activatePrivateStore(
       )
       if (generation.kind === 'missing' || generation.kind === 'unreadable')
         report({ table: 'store_state', key: profileKey, problem: generation.kind })
-      const plan = assemble({ store: opened, generation, logger, scope })
+      const plan = assemble(opened, generation, logger, scope)
       const recovered = await prepareStartupRecovery(plan.steps, generation.kind, queue.signal)
       queue.signal.throwIfAborted()
       child.provide(STORE_OPEN, plan.service(recovered.eligibility))
