@@ -7,9 +7,8 @@ import {
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
-import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
-import { readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
+import { confirmedCourseTables, readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
 
 function unreadable(courseId: string, reason: RecordReadReason): ProgramRead {
   return { kind: 'content-unavailable', courseId, reason }
@@ -80,12 +79,7 @@ export function bindProgramSnapshot(
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
 ) {
-  const confirmed: PublishedCourseStore = {
-    table: (name) => ({
-      get: (key) => readConfirmed(() => store.table(name).get(key)),
-      entries: () => readConfirmed(() => Array.from(store.table(name).entries())),
-    }),
-  }
+  const confirmed = confirmedCourseTables(store)
   return async (courseId: string): Promise<ProgramRead> => {
     let outcome: ProgramRead
     try {

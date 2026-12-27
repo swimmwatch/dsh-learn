@@ -9,14 +9,18 @@ import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
-import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { GetStepRequest as StepRequest } from '../../types.ts'
 import type { CourseFileUse } from '../model/file-link.ts'
 import { locateStep, type PublishedModules } from '../model/step-navigation.ts'
 import type { ReadBlock, SnapshotFailure, StepRead } from '../service/step.ts'
 import { compositionKey } from './composition-record.ts'
 import { compositionRecordContract, courseContract } from './course-inventory.ts'
-import { type ActiveCourse, readCourseDiagnostic, readCourseState } from './course-read-facts.ts'
+import {
+  type ActiveCourse,
+  confirmedCourseTables,
+  readCourseDiagnostic,
+  readCourseState,
+} from './course-read-facts.ts'
 import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 
@@ -53,12 +57,7 @@ function courseGate(opening: PublishedCourseStore, courseId: string, report: Rec
 }
 
 function takeSnapshot(store: Store, report: RecordDiagnosticSink, readers: PublishedModuleReaders) {
-  const opening: PublishedCourseStore = {
-    table: (name) => ({
-      get: (key) => readConfirmed(() => store.table(name).get(key)),
-      entries: () => readConfirmed(() => Array.from(store.table(name).entries())),
-    }),
-  }
+  const opening = confirmedCourseTables(store)
   const read = (table: Parameters<PublishedCourseStore['table']>[0], key: string) =>
     opening.table(table).get(key)
   const published = (course: ActiveCourse) => readPublishedModules(opening, course, readers)

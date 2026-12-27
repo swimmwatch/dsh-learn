@@ -7,11 +7,25 @@ import {
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { recordReadReason } from '../../storage/record-read-errors.ts'
 import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { readConfirmed } from '../../storage/store-write-errors.ts'
 
 export type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   { state: 'active' }
 >
+
+/**
+ * @param store The synchronous ready profile opening.
+ * @returns Table reads that classify failures and capture enumerated rows before leaving the read.
+ */
+export function confirmedCourseTables(store: PublishedCourseStore): PublishedCourseStore {
+  return {
+    table: (name) => ({
+      get: (key) => readConfirmed(() => store.table(name).get(key)),
+      entries: () => readConfirmed(() => Array.from(store.table(name).entries())),
+    }),
+  }
+}
 
 /**
  * @param store The synchronous ready profile opening.

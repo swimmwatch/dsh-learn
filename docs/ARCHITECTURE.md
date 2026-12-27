@@ -74,6 +74,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Read, classify and write a stored record | `storage/record-envelope.ts`, `storage/record-reader.ts`, `storage/record-writer.ts` |
 | Refuse work after an unknown generation; set an unreadable record aside | `storage/generation-fence.ts`, `storage/set-aside-record.ts` |
 | Stage, verify, read and remove a file of a course | `storage/stage-course-file.ts`, `storage/verified-course-file.ts`, `storage/read-course-file.ts`, `storage/remove-course-file.ts` |
+| Stream a bounded selection from a verified course file | `storage/stream-course-file.ts`; keep the descriptor in the current opening until retirement |
 | Recover after a restart | `storage/startup-recovery.ts`, with the steps that each feature supplies |
 | Publish a change of a course so that it is complete or absent | `authoring/service/publish-course-content.ts` |
 | Deliver confirmed invalidations during one Host mount | `library/events/index.ts`; writers select the topic after confirmation and scope release |
@@ -81,7 +82,9 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Validate the canonical lowercase UUID scalar in both requests and stored records | `shared/record-id.ts` |
 | Fold and bound the effective library title query | `shared/course-search.ts` |
 | Share course read error codes and record unreadability reasons | `shared/course-read-errors.ts` |
-| Classify the requested course and read its recipient diagnostic facts | `reading/storage/course-read-facts.ts`; callers apply the gate in their own read order |
+| Read confirmed course tables and classify course and recipient diagnostic facts | `reading/storage/course-read-facts.ts`; callers apply the gate in their own read order |
+| Compare exact source references for proof and reply acceptance | `shared/source-reference.ts` |
+| Format the path of an issued course-file link | `shared/course-file-address.ts`; admission, validation and download policy remain at their boundaries |
 | Validate the change cursor's semantic fields and identify its wire issue paths | `shared/change-cursor.ts`; the Host and Client check shape at their own boundaries |
 | Render untrusted course Markdown without active HTML or passive external media | `client/reading/index.ts` exports `SafeMarkdown`, the single native-based path for About and Task 08 to reuse |
 | Talk to the execution server | `practice/service/runner-client.ts` |
