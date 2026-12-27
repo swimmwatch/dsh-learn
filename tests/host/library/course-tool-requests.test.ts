@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, expectTypeOf, test, vi } from 'vitest'
 
 import {
   type CourseRequest,
@@ -10,6 +10,15 @@ type Tool = keyof typeof courseRequests
 type ValidRequest = { [K in Tool]: [K, CourseRequest<K>] }[Tool]
 type Issue = [path: string, reason: ValidationReason, limit?: number]
 const courseId = '3f0e5c1a-7b52-4d0e-9a41-2c8f6d1b7e90'
+const moduleId = 'd90c27fa-61ea-435a-ad45-6e9c79cf5fe1'
+
+type AddressedRead = Extract<CourseRequest<'read'>, { view: 'course' }>
+expectTypeOf<Pick<AddressedRead, 'courseId' | 'moduleId'>>().toEqualTypeOf<{
+  courseId: string
+  moduleId?: string | undefined
+}>()
+expectTypeOf<CourseRequest<'write'>['courseId']>().toEqualTypeOf<string>()
+expectTypeOf<CourseRequest<'discard'>['courseId']>().toEqualTypeOf<string>()
 
 function invocation(tool: Tool, input: unknown) {
   const dispatch = vi.fn<(request: unknown) => void>()
@@ -169,6 +178,11 @@ const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
       ['request.courseId', 'unknown-value'],
     ],
   ],
+  [
+    'read',
+    { request: { view: 'course', courseId, moduleId: 'module-1' } },
+    [['request.moduleId', 'format']],
+  ],
   ['read', { request: { view: 'more' } }, [['request.cursor', 'required']]],
   ['write', { request: { kind: false } }, [['request.kind', 'format']]],
   [
@@ -215,6 +229,27 @@ test.each(invalidRequests)('%s rejects %j without dispatch', (tool, input, issue
   expect(dispatch).not.toHaveBeenCalled()
 })
 
+const addressedRequests = [
+  ['read', { view: 'course' }],
+  ['write', { kind: 'update', title: 'Updated title' }],
+  ['write', { kind: 'link-conversation', role: 'main' }],
+  ['discard', { kind: 'course' }],
+] as const satisfies readonly [Tool, object][]
+
+test.each(addressedRequests)('%s requires a lowercase UUID courseId for %j', (tool, request) => {
+  const invalidCourseIds = [
+    [{ courseId: 'course-1' }, 'format'],
+    [{ courseId: '3F0E5C1A-7B52-4D0E-9A41-2C8F6D1B7E90' }, 'format'],
+    [{}, 'required'],
+  ] as const
+  for (const [field, reason] of invalidCourseIds) {
+    const { dispatch, run } = invocation(tool, { request: { ...request, ...field } })
+
+    expect(run).toThrow(invalidInput([['request.courseId', reason]]))
+    expect(dispatch).not.toHaveBeenCalled()
+  }
+})
+
 const validRequests: readonly ValidRequest[] = [
   ['read', { view: 'list' }],
   [
@@ -222,6 +257,7 @@ const validRequests: readonly ValidRequest[] = [
     { view: 'list', state: 'draft', sort: 'title', search: ` ${'📖'.repeat(200)} `, limit: 100 },
   ],
   ['read', { view: 'course', courseId, conversationsOffset: 0 }],
+  ['read', { view: 'course', courseId, moduleId }],
   ['read', { view: 'more', cursor: 'opaque-page' }],
   ['write', { kind: 'update', courseId, language: null, detail: null }],
   ['write', { kind: 'update', courseId, language: 'i-klingon', title: ' Exact title ' }],
@@ -300,11 +336,27 @@ test('advertises only the closed read branches and the scoped set of update fiel
     ],
     ['kind', 'courseId', 'sessionId', 'role'],
   ])
-  expect(typeof writes === 'object' && writes.oneOf?.[0]).toMatchObject({
+  const readCourse = typeof reads === 'object' ? reads.oneOf?.[1] : undefined
+  const update = typeof writes === 'object' ? writes.oneOf?.[0] : undefined
+  const link = typeof writes === 'object' ? writes.oneOf?.[1] : undefined
+  expect(readCourse).toMatchObject({ additionalProperties: false, required: ['view', 'courseId'] })
+  expect(typeof readCourse === 'object' && readCourse.properties?.moduleId).toEqual({
+    type: 'string',
+  })
+  expect(update).toMatchObject({
+    additionalProperties: false,
+    required: ['kind', 'courseId'],
     properties: {
       language: { oneOf: [{ type: 'string' }, { type: 'null' }] },
     },
   })
+  expect(link).toMatchObject({
+    additionalProperties: false,
+    required: ['kind', 'courseId', 'role'],
+  })
+  for (const branch of [readCourse, update, link]) {
+    expect(typeof branch === 'object' && branch.properties?.courseId).toEqual({ type: 'string' })
+  }
   expect(discards).toEqual({
     additionalProperties: false,
     properties: { kind: { const: 'course', type: 'string' }, courseId: { type: 'string' } },
