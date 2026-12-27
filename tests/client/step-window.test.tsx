@@ -1,0 +1,571 @@
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+
+import type {
+  ProgramRemote,
+  StepRemote,
+  StepReply,
+} from '../../packages/learn/src/client/host-types.ts'
+import { apply } from '../../packages/learn/src/client/index.ts'
+import { LibraryWindow } from '../../packages/learn/src/client/library/window.ts'
+import type { ProgramView, StepView } from '../../packages/learn/src/host/types.ts'
+import { mountPlugin, normalPage } from './mounted-panel.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('./native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
+const course = { courseId: 'course-a', title: 'Concurrency in Python' }
+const first = {
+  stepId: 'first',
+  position: 1,
+  kind: 'text',
+  exerciseType: null,
+  completed: false,
+} as const
+const second = { ...first, stepId: 'second', position: 2 }
+const lesson = {
+  lessonId: 'lesson',
+  number: '1.1',
+  title: 'The lesson',
+  completedSteps: 0,
+  totalSteps: 2,
+  score: 0,
+  maxPoints: 0,
+  completed: false,
+  steps: [first, second],
+}
+const module = {
+  moduleId: 'module',
+  number: '1',
+  title: 'The module',
+  readiness: 'prepared',
+  caption: 'none',
+  weightPercent: 100,
+  maxPoints: 0,
+  progressPercent: 0,
+  score: 0,
+  completed: false,
+  lessons: [lesson],
+} satisfies ProgramView['modules'][number]
+const program: ProgramView = {
+  courseId: 'course-a',
+  title: course.title,
+  metrics: {
+    score: 0,
+    maxScore: 0,
+    preparedMaxScore: 0,
+    passThreshold: 0,
+    progressPercent: 0,
+    passed: false,
+    thresholdReachable: true,
+  },
+  modules: [{ ...module }],
+  awaitingDiagnostic: false,
+  changeNumber: 1,
+}
+const firstView: StepView = {
+  courseId: 'course-a',
+  courseTitle: course.title,
+  stepId: 'first',
+  lesson: { ...lesson, moduleId: 'module' },
+  position: 1,
+  kind: 'text',
+  stepVersion: 1,
+  presentationRevision: 0,
+  isCurrentVersion: true,
+  blocks: [
+    {
+      kind: 'text',
+      blockId: 'material',
+      markdown: 'First material.',
+      modelSupplement: false,
+      sources: [],
+    },
+  ],
+  completed: false,
+  video: null,
+  studied: null,
+  exercise: null,
+  next: { kind: 'step', stepId: 'second', skippedModuleTitles: [] },
+}
+const secondView: StepView = {
+  ...firstView,
+  stepId: 'second',
+  position: 2,
+  next: { kind: 'program' },
+}
+const ready = <T,>(value: T) => ({ ok: true, value }) as const
+const disposals: (() => Promise<void>)[] = []
+const refusal = (code: string) => ({ ok: false, error: { code } }) as const
+
+afterEach(async () => {
+  cleanup()
+  for (const dispose of disposals.splice(0)) await dispose()
+})
+
+async function openStepWindow() {
+  const pending: PromiseWithResolvers<StepReply>[] = []
+  const getStep = vi.fn<StepRemote['getStep']>(() => {
+    const reply = Promise.withResolvers<StepReply>()
+    pending.push(reply)
+    return reply.promise
+  })
+  const getProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
+  const window = new LibraryWindow(
+    {
+      getCourse: () => Promise.resolve(refusal('dsh-learn/storage-unavailable')),
+      listCourses: () => Promise.resolve(ready(normalPage)),
+      getProgram,
+      getStep,
+    },
+    document,
+  )
+  disposals.push(() => {
+    window.dispose()
+    return Promise.resolve()
+  })
+  window.attachCopy({})
+  window.openProgram(course)
+  await vi.waitFor(() => {
+    expect(window.getSnapshot().program?.result.kind).toBe('ready')
+  })
+  window.selectLesson('module', 'lesson')
+  async function answer(reply: StepReply | Error, index = pending.length - 1) {
+    const current = pending[index]
+    if (!current) throw new Error('Expected a pending step read')
+    if (reply instanceof Error) current.reject(reply)
+    else current.resolve(reply)
+    await Promise.allSettled([current.promise])
+    await Promise.resolve()
+  }
+  return { window, getStep, getProgram, answer, snapshot: window.getSnapshot }
+}
+
+// Failure changes reading/step-read.ts and library/window.ts: freshness preserves the material being read.
+test('refresh updates same-edition navigation, offers newer editions, and rereads only on explicit replacement', async () => {
+  const { window, snapshot, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  const refresh = () => {
+    window.onChange({ kind: 'opened', resumed: false })
+  }
+  refresh()
+  const moved = { ...firstView, position: 2, next: { kind: 'program' } } as const
+  await answer(ready(moved))
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: moved })
+  refresh()
+  const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Revised material.' }))
+  const revised = { ...firstView, presentationRevision: 1, position: 3, blocks }
+  await answer(ready(revised))
+  expect(snapshot().step).toMatchObject({
+    kind: 'ready',
+    notice: 'presentation',
+    view: {
+      position: 3,
+      presentationRevision: 0,
+      blocks: firstView.blocks,
+      next: { kind: 'step', stepId: 'second' },
+    },
+  })
+  const shown = snapshot().step
+  refresh()
+  const changed = { ...moved, stepVersion: 2, blocks }
+  await answer(ready(changed))
+  expect(snapshot().step).toMatchObject({ ...shown, notice: 'version' })
+  window.replaceStep()
+  expect(snapshot().step?.kind).toBe('loading')
+  expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'first' })
+  await answer(ready(changed))
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: changed })
+  expect(snapshot().step).not.toHaveProperty('notice')
+})
+
+// Failure changes reading/step-read.ts and library/window.ts: a published target can disappear before replacement.
+test('a removed replacement keeps the exact shown material and disables further replacement and Next', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(ready({ ...firstView, stepVersion: 2 }))
+  window.replaceStep()
+  await answer(refusal('dsh-learn/entity-not-found'))
+  expect(snapshot().step).toMatchObject({ kind: 'ready', notice: 'removed', view: firstView })
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  expect(getProgram).toHaveBeenCalledTimes(3)
+  window.replaceStep()
+  window.nextStep()
+  window.retryStep()
+  expect(getStep).toHaveBeenCalledTimes(3)
+  expect(getProgram).toHaveBeenCalledTimes(3)
+})
+
+// Failure changes library/window.ts and reading/step-read.ts: a missing marker must not erase the reader's previous material.
+test.each([false, true])(
+  'a vanished marker restores the previously shown step (previous target also removed: %s)',
+  async (bothRemoved) => {
+    const { window, snapshot, getProgram, answer } = await openStepWindow()
+    await answer(ready(firstView))
+    window.selectStep('second')
+    expect(snapshot().step).toMatchObject({ kind: 'loading', address: { stepId: 'second' } })
+    if (bothRemoved) {
+      getProgram.mockResolvedValueOnce(ready({ ...program, changeNumber: 2, modules: [] }))
+      window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+      await vi.waitFor(() => {
+        expect(snapshot().program?.pending).toBe(false)
+      })
+    }
+    await answer(refusal('dsh-learn/entity-not-found'))
+    expect(snapshot()).toMatchObject({
+      step: { kind: 'ready', address: { stepId: 'first' }, view: firstView },
+      program: { target: { stepId: 'first' } },
+      programNotice: 'target-unavailable',
+    })
+    expect(getProgram).toHaveBeenCalledTimes(2)
+  },
+)
+
+// Failure changes reading/step-read.ts and library/window.ts: current course refusals close the route.
+test.each([
+  ['dsh-learn/course-not-found', 'missing'],
+  ['dsh-learn/course-deleting', 'deleting'],
+])('a step read refused as %s returns to the library', async (code, notice) => {
+  const { snapshot, answer } = await openStepWindow()
+  await answer(refusal(code))
+  expect(snapshot()).toMatchObject({ program: null, step: null, programNotice: notice })
+})
+
+// Failure changes reading/step-read.ts: the addressed failure never becomes material from a different target.
+test.each([
+  [new Error('Local read failed'), 'unavailable'],
+  [ready(secondView), 'unavailable'],
+  [refusal('dsh-learn/storage-unavailable'), 'unavailable'],
+  [refusal('dsh-learn/module-not-prepared'), 'not-prepared'],
+  [refusal('dsh-learn/diagnostic-required'), 'diagnostic-required'],
+  [refusal('dsh-learn/entity-not-found'), 'removed'],
+] as const)(
+  'a refused or mismatched initial read leaves the same target in the error state (%#)',
+  async (reply, reason) => {
+    const { snapshot, answer } = await openStepWindow()
+    await answer(reply)
+    expect(snapshot().step).toMatchObject({
+      kind: 'failed',
+      reason,
+      address: { courseId: 'course-a', stepId: 'first' },
+    })
+  },
+)
+
+// Failure changes library/window.ts: retry is tied to the requested step, not a stale ordinal.
+test('Next revalidates published order, and a read failure retries that same destination', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  const third = { ...second, stepId: 'third' }
+  const ordered = (steps: typeof lesson.steps): ProgramView => ({
+    ...program,
+    changeNumber: 2,
+    modules: [{ ...module, lessons: [{ ...lesson, steps }] }],
+  })
+  getProgram.mockResolvedValueOnce(ready(ordered([first, third, second])))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().programNotice).toBe('target-unavailable')
+  })
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: firstView })
+  expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'first' })
+
+  getProgram.mockResolvedValue(ready(ordered([first, second])))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().step).toMatchObject({ kind: 'loading', address: { stepId: 'second' } })
+  })
+  await answer(refusal('dsh-learn/content-unavailable'))
+  expect(snapshot().step).toMatchObject({
+    kind: 'failed',
+    reason: 'content-unavailable',
+    address: { stepId: 'second' },
+  })
+  window.retryStep()
+  await vi.waitFor(() => {
+    expect(snapshot().step?.kind).toBe('loading')
+  })
+  expect(getStep.mock.lastCall?.[0]).toEqual({ courseId: 'course-a', stepId: 'second' })
+  await answer(ready(secondView))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.target).toBeNull()
+  })
+  window.returnToProgram()
+  expect(snapshot().step).toBeNull()
+  expect(getStep.mock.calls.map(([request]) => request.stepId)).toEqual([
+    'first',
+    'second',
+    'second',
+  ])
+})
+
+// Failure changes library/window.ts: Next follows published lessons and skips unprepared modules.
+test('Next crosses a lesson and an unprepared module using the published destination', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  const anotherLesson = { ...lesson, lessonId: 'another-lesson', steps: [second] }
+  const nextModule = {
+    ...module,
+    moduleId: 'next-module',
+    lessons: [
+      { ...lesson, lessonId: 'next-module-lesson', steps: [{ ...second, stepId: 'third' }] },
+    ],
+  }
+  getProgram.mockResolvedValue(
+    ready({
+      ...program,
+      changeNumber: 2,
+      modules: [
+        { ...module, lessons: [{ ...lesson, steps: [first] }, anotherLesson] },
+        {
+          ...module,
+          moduleId: 'unprepared',
+          title: 'Not prepared',
+          readiness: 'not-prepared',
+          lessons: [],
+        },
+        nextModule,
+      ],
+    }),
+  )
+  await answer(ready(firstView))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.target?.lesson.lessonId).toBe('another-lesson')
+  })
+  await answer(
+    ready({
+      ...secondView,
+      next: { kind: 'step', stepId: 'third', skippedModuleTitles: ['Not prepared'] },
+    }),
+  )
+  expect(snapshot().step).toMatchObject({
+    kind: 'ready',
+    view: { next: { skippedModuleTitles: ['Not prepared'] } },
+  })
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.target?.moduleId).toBe('next-module')
+  })
+  expect(getStep.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'second' },
+    { courseId: 'course-a', stepId: 'third' },
+  ])
+})
+
+// Failure changes library/window.ts: retry and Next do not use a vanished or superseded selection.
+test('a removed current step blocks Next and a removed failed step blocks retry', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  const unprepared: ProgramView['modules'][number] = {
+    ...module,
+    moduleId: 'future',
+    readiness: 'not-prepared',
+    caption: 'not-prepared',
+    lessons: [],
+  }
+  const removed: ProgramView = {
+    ...program,
+    changeNumber: 2,
+    modules: [unprepared, { ...module, lessons: [{ ...lesson, steps: [second] }] }],
+  }
+  getProgram.mockResolvedValueOnce(ready(removed))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: firstView })
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  window.selectStep('second')
+  await answer(refusal('dsh-learn/storage-unavailable'))
+  getProgram.mockResolvedValueOnce(ready({ ...removed, modules: [unprepared] }))
+  window.retryStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  expect(snapshot().step).toMatchObject({ kind: 'failed', address: { stepId: 'second' } })
+  expect(snapshot().programNotice).toBe('target-unavailable')
+  expect(getStep).toHaveBeenCalledTimes(2)
+})
+
+// Failure changes library/window.ts or reading/step-read.ts: outline refresh and material state have independent lifetimes.
+test('outline retry preserves material and an obsolete retry cannot replace a refreshed step', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  getProgram.mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
+  window.onChange({ kind: 'preparation', courseId: 'course-a' })
+  await vi.waitFor(() => {
+    expect(snapshot().program?.outlineRead).toBe('retryable')
+  })
+  window.retryProgram()
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: firstView })
+  expect(getStep).toHaveBeenCalledTimes(1)
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  window.selectStep('second')
+  await answer(refusal('dsh-learn/diagnostic-required'))
+  const stale = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  const unlocked = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  getProgram.mockReturnValueOnce(stale.promise).mockReturnValueOnce(unlocked.promise)
+  window.retryStep()
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  await answer(ready(secondView))
+  unlocked.resolve(ready(program))
+  stale.resolve(ready(program))
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: secondView })
+  expect(getStep).toHaveBeenCalledTimes(3)
+})
+
+// Failure changes reading/step-read.ts or library/window.ts: late observations cannot overwrite a reread edition.
+test('an accepted replacement supersedes queued Next and older editions never roll it back', async () => {
+  const { window, getStep, getProgram, snapshot, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  window.onChange({ kind: 'opened', resumed: false })
+  const newer = { ...firstView, stepVersion: 2, presentationRevision: 1 }
+  await answer(ready(newer))
+  const checked = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  getProgram.mockReturnValueOnce(checked.promise)
+  window.nextStep()
+  window.replaceStep()
+  await answer(ready(newer))
+  checked.resolve(ready(program))
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  for (const obsolete of [firstView, { ...newer, presentationRevision: 0 }]) {
+    window.onChange({ kind: 'opened', resumed: false })
+    await answer(ready(obsolete))
+    expect(snapshot().step).toMatchObject({ kind: 'ready', view: newer })
+  }
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(refusal('dsh-learn/storage-unavailable'))
+  expect(snapshot().step).toMatchObject({ kind: 'ready', view: newer })
+  window.onChange({ kind: 'opened', resumed: false })
+  await answer(refusal('dsh-learn/diagnostic-required'))
+  expect(snapshot().step).toMatchObject({ kind: 'failed', reason: 'diagnostic-required' })
+  expect(snapshot().step).not.toHaveProperty('view')
+  expect(snapshot().step).not.toHaveProperty('previous', newer)
+  expect(getStep.mock.calls.every(([address]) => address.stepId === 'first')).toBe(true)
+})
+
+async function openMountedLesson(container: HTMLElement) {
+  const pane = within(container)
+  fireEvent.click(pane.getByRole('button', { name: course.title }))
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Content' }))
+    return Promise.resolve()
+  })
+  fireEvent.click(pane.getByRole('button', { name: '1.1 The lesson' }))
+}
+
+// Failure changes client/library/window.ts and client/reading/step-read.ts.
+test('lesson and marker selection read exactly one request per window and abort an obsolete marker', async () => {
+  const stalled = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+  const step = vi
+    .fn<StepRemote['getStep']>()
+    .mockReturnValueOnce(stalled.promise)
+    .mockResolvedValueOnce(ready(secondView))
+  const left = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
+  const right = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ready(program),
+    step: () => Promise.resolve(ready(firstView)),
+  })
+  disposals.push(left.dispose, right.dispose)
+  const Left = left.tab.component
+  const Right = right.tab.component
+  const leftTab = render(<Left visible />)
+  const a = within(leftTab.container)
+  const copy = within(render(<Left visible />).container)
+  const rightTab = render(<Right visible />).container
+  await act(() => {
+    for (const window of [left, right]) {
+      window.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    }
+    return Promise.resolve()
+  })
+  for (const pane of [leftTab.container, rightTab]) await openMountedLesson(pane)
+  fireEvent.click(copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  const otherScope = {
+    visible: true,
+    scope: { sessionId: 'another-chat', cwd: 'another-workspace' },
+  }
+  leftTab.rerender(<Left {...otherScope} />)
+  expect(left.stepRequests).toEqual([
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'second' },
+  ])
+  expect(right.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+  expect(left.rawRequests).toEqual([{ after: null }])
+  expect(right.rawRequests).toEqual([{ after: null }])
+  expect(step.mock.calls[0]?.[1]).toHaveProperty('aborted', true)
+  await act(() => {
+    stalled.resolve(ready(firstView))
+    return stalled.promise
+  })
+  const marker = 'Step 2 of 2, text, current, not completed'
+  expect(a.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
+  expect(copy.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
+})
+
+// Failure changes watch-changes.ts or library/window.ts: topics address the shared material, not each copy.
+test('the mounted material ignores unrelated notices, resumes one hidden read, and closes on removal', async () => {
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ready(program),
+    step: () => Promise.resolve(ready(firstView)),
+  })
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const tab = render(<Copy visible />)
+  const pane = within(tab.container)
+  const epoch = 'one'
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch, sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await openMountedLesson(tab.container)
+  function change(topic: string, sequence: number, courseId = 'course-a', stepId?: string) {
+    return act(() => {
+      mounted.open({ topic, cursor: { epoch, sequence }, courseId, stepId })
+      return Promise.resolve()
+    })
+  }
+  await change('course', 1, 'other-course')
+  await change('progress', 2, 'course-a', 'second')
+  await change('progress', 3)
+  await change('progress', 4, undefined, 'first')
+  expect(mounted.stepRequests).toHaveLength(2)
+  await change('preparation', 5)
+  await change('sources', 6)
+  expect(mounted.stepRequests).toHaveLength(2)
+  tab.rerender(<Copy visible={false} />)
+  await change('course', 7)
+  await change('lessons-opened', 8)
+  expect(mounted.stepRequests).toHaveLength(2)
+  tab.rerender(<Copy visible />)
+  expect(mounted.stepRequests).toEqual([
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'first' },
+    { courseId: 'course-a', stepId: 'first' },
+  ])
+  await act(() => {
+    mounted.open({ topic: 'progress', cursor: { epoch, sequence: 9 }, stepId: 'first' })
+    return Promise.resolve()
+  })
+  expect(mounted.stepRequests).toHaveLength(3)
+  await change('lessons-opened', 10)
+  expect(mounted.stepRequests).toHaveLength(4)
+  await change('course-removed', 11)
+  expect(pane.queryByRole('heading', { name: 'The lesson' })).toBeNull()
+  expect(mounted.stepRequests).toHaveLength(4)
+  expect(mounted.rawRequests).toEqual([{ after: null }])
+})

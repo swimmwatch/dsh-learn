@@ -1,4 +1,4 @@
-import type { ChangeCursor, ChangeEvent } from 'dsh-learn/types'
+import type { ChangeCursor } from 'dsh-learn/types'
 
 import {
   CHANGE_CURSOR_FIELDS,
@@ -15,14 +15,13 @@ import {
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string; courseId?: string }
+  | {
+      kind: 'invalidated'
+      removed?: string
+      courseId?: string
+      step?: 'selected' | { readonly stepId: string }
+    }
   | { kind: 'preparation'; courseId: string }
-
-const COURSE_AND_LIST_TOPICS = new Set<string>([
-  'course',
-  'lessons-opened',
-  'progress',
-] satisfies ChangeEvent['topic'][])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -69,6 +68,7 @@ function readFrame(value: unknown) {
     cursor: value.cursor,
     resumed: value.resumed,
     courseId: value.courseId,
+    stepId: value.stepId,
   }
 }
 
@@ -83,19 +83,35 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
   return frame.resumed
 }
 
-function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
-  if (topic === 'library') return { kind: 'invalidated' }
-  if (topic === 'preparation' && typeof courseId === 'string') {
-    return { kind: 'preparation', courseId }
+function noticeFor({
+  topic,
+  courseId,
+  stepId,
+}: ReturnType<typeof readFrame>): ChangeNotice | undefined {
+  switch (topic) {
+    case 'library':
+      return { kind: 'invalidated' }
+    case 'preparation':
+      if (typeof courseId === 'string') return { kind: 'preparation', courseId }
+      break
+    case 'course-removed':
+      return typeof courseId === 'string'
+        ? { kind: 'invalidated', removed: courseId }
+        : { kind: 'invalidated' }
+    case 'course':
+    case 'lessons-opened':
+      return typeof courseId === 'string'
+        ? { kind: 'invalidated', courseId, step: 'selected' }
+        : { kind: 'invalidated' }
+    case 'progress':
+      return progressNotice(courseId, stepId)
   }
-  if (topic === 'course-removed') {
-    if (typeof courseId === 'string') return { kind: 'invalidated', removed: courseId }
-    return { kind: 'invalidated' }
-  }
-  if (COURSE_AND_LIST_TOPICS.has(topic)) {
-    if (typeof courseId === 'string') return { kind: 'invalidated', courseId }
-    return { kind: 'invalidated' }
-  }
+}
+
+function progressNotice(courseId: unknown, stepId: unknown): ChangeNotice {
+  if (typeof courseId !== 'string') return { kind: 'invalidated' }
+  if (typeof stepId !== 'string') return { kind: 'invalidated', courseId }
+  return { kind: 'invalidated', courseId, step: { stepId } }
 }
 
 /**
@@ -170,7 +186,7 @@ export function startWatchChanges(
       )
         throw new Error('Unexpected library change cursor')
       cursor = frame.cursor
-      const notice = noticeFor(frame.topic, frame.courseId)
+      const notice = noticeFor(frame)
       if (notice) notify(notice)
     }
   }
