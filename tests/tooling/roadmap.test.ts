@@ -284,7 +284,7 @@ test('a Task outside the milestones, an early acceptance and an early start are 
   const first = [blocked('01', none), blocked('02', '01')]
   const good = [...first, blocked('71', '01, 02'), blocked('64', '01, 02')]
   const end = [blocked('72', '03'), blocked('65', '03')]
-  assert.deepEqual(milestoneProblems([...good, blocked('03', '64'), ...end], milestones), [])
+  assert.deepEqual(milestoneProblems([...good, blocked('03', '64, 71'), ...end], milestones), [])
   const early = [...first, blocked('71', '02'), blocked('64', '01')]
   assert.deepEqual(
     milestoneProblems([...early, blocked('03', '02'), ...end, blocked('04', '65')], milestones),
@@ -293,11 +293,12 @@ test('a Task outside the milestones, an early acceptance and an early start are 
       '71 does not wait for 01',
       '64 does not wait for 02',
       '03 does not wait for 64',
+      '03 does not wait for 71',
     ],
   )
 })
 
-test('every milestone waits for the acceptance of the one before', () => {
+test('every milestone waits for the acceptance and the refactoring of the one before', () => {
   const milestones = parseMilestones(read('.scratch/dsh-learn-roadmap/map.md'))
   assert.equal(milestones.length, 6)
   assert.deepEqual(milestoneProblems(roadmap, milestones), [])

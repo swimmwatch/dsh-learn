@@ -2,7 +2,7 @@
 
 **Stage:** Stage 3: exercises, scores and attempts
 
-**Blocked by:** 16, 21, 66
+**Blocked by:** 16, 21, 66, 73
 
 **Issue:** #38
 
