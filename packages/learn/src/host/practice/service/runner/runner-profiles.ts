@@ -9,6 +9,17 @@ const ARCHITECTURE = 'amd64'
 const SOLUTION = Object.freeze({ bytes: 16 * MIB, inodes: 1_000 })
 const TEMP = Object.freeze({ path: '/tmp', bytes: 512 * MIB, inodes: 20_000 })
 
+/**
+ * Use the same image identity for launching a runner and interpreting its report.
+ * @param language Selects the checked-in launch conventions for the report producer.
+ * @param imageDigest Exact pin supplied by the corresponding report reader.
+ * @param timeMs Shipped wall limit before any caller ceiling.
+ * @param memoryMiB Shipped memory limit, normalized to bytes for launch and status.
+ * @param outputMiB Writable output volume capacity, not the retained stderr allowance.
+ * @param reportBytes Separate budget for the structured report payload.
+ * @param extraEnv Overrides required by the pinned runner image.
+ * @returns A common source of launch arguments and the advertised resource limits.
+ */
 function profile(
   language: 'python' | 'go' | 'typescript',
   imageDigest: string,

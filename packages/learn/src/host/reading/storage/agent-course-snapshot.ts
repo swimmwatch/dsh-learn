@@ -39,6 +39,14 @@ const unavailableCourse = (
   reason: Extract<AgentCourseReadFailure, { kind: 'content-unavailable' }>['reason'],
 ) => ({ kind: 'content-unavailable', entity: 'course', id, reason }) as const
 
+/**
+ * Validate shared program authority before reporting a missing requested module; the unexpanded
+ * modules still need their confirmed readiness and planned points.
+ * @param read Synchronous reads in the opening that supplied the course.
+ * @param course Active authority naming the current plan and composition versions.
+ * @param moduleId Optional expansion address, not a filter on the program totals.
+ * @returns Program metadata and optional lesson expansion, or a classified failure.
+ */
 function program(
   read: Read,
   course: ActiveCourse,
@@ -69,6 +77,13 @@ function program(
   return { modules, selectedLessons, metrics: courseMetrics(course, modules, compositions) }
 }
 
+/**
+ * Reuse library metrics so the detailed view and the card agree on what is attainable now.
+ * @param course Active authority supplying the pass threshold.
+ * @param modules The full plan, including modules still unprepared.
+ * @param compositions Confirmed preparation used to distinguish prepared and planned maxima.
+ * @returns Course metrics for the current text-only publication.
+ */
 function courseMetrics(
   course: ActiveCourse,
   modules: AgentCourseSnapshot['modules'],
@@ -96,6 +111,17 @@ function courseMetrics(
   return projectCourseListItem(facts).metrics
 }
 
+/**
+ * A damaged owned link is not missing, but cannot supply conversation details. Other titles are
+ * added only through the caller's visibility check.
+ * @param readLinks Classified inventory from the same opening.
+ * @param otherTitle Returns only safe titles of other courses permitted in this view.
+ * @param course The authority naming the main conversation, independently of link health.
+ * @param course.courseId Owner constraint for the addressed course's links.
+ * @param course.mainSessionId Link expected to exist when a main conversation was assigned.
+ * @param unreadable Receives classified failures without raw record fields.
+ * @returns Readable links enriched with the safe titles of courses sharing those conversations.
+ */
 function conversationFacts(
   readLinks: ReadLinks,
   otherTitle: (courseId: string) => string | undefined,

@@ -37,6 +37,12 @@ const noOverrides = {
   formatLimits: null,
 }
 
+/**
+ * An absent override row can be initialized; an unreadable row must not be replaced.
+ * @param writer Access through the open profile's record guards.
+ * @param courseId Owner of the override slot, not of any inherited defaults.
+ * @returns An exact merge that leaves the other learner facts and overrides intact.
+ */
 function bindDraftPreferences(
   writer: Writer,
   courseId: string,

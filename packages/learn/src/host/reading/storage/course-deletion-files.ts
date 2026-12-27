@@ -61,6 +61,13 @@ function fileHash(descriptor: number, size: bigint) {
   return hash.digest('hex')
 }
 
+/**
+ * Check the observed slot across the read, but retain evidence that survives a proved sibling unlink.
+ * @param folder The verified course directory owning the name.
+ * @param directory Captured directory identity included in the slot evidence.
+ * @param name A classified managed filename, not a path supplied by a caller.
+ * @returns Evidence of placement and bytes suitable for exact rechecks before removal.
+ */
 function inspectSlot(folder: OwnedDirectory, directory: BigIntStats, name: string) {
   const path = join(folder.path, name)
   const initial = identityAt(path)
@@ -97,6 +104,15 @@ type Slots = ReturnType<typeof leftoverCleanupPaths>
 type Metadata = NonNullable<ReturnType<typeof readCourseFileMetadata>>
 type FileSlot = { readonly fileId: string; readonly name: string; readonly checksum: string }
 
+/**
+ * Each unlink may change the remaining proof. Recheck both the selected name and the absence of
+ * unapproved aliases before touching the next one.
+ * @param paths Managed names for this file's stages and receipt.
+ * @param fileId Address used to match each name against the approved inventory.
+ * @param slots Exact slots remaining in the approved group before any unlink.
+ * @param exact Recaptures a slot to reject replacements.
+ * @param qualify Revalidates the staging or receipt proof currently authorizing removal.
+ */
 function removeProvedSiblings(
   paths: Slots,
   fileId: string,
@@ -125,6 +141,19 @@ function removeProvedSiblings(
   }
 }
 
+/**
+ * Which alias goes last depends on the surviving authority: a receipt or stage for interrupted
+ * cleanup, otherwise the canonical placement named by recorded metadata.
+ * @param store The retained private root that owns the canonical placement.
+ * @param paths Sibling names of this one managed file group.
+ * @param file Logical owner and evidence for the selected removal path.
+ * @param file.courseId Owner required for canonical placement verification.
+ * @param file.fileId Identity used to distinguish the managed sibling roles.
+ * @param file.metadata Classified record when the canonical placement still exists.
+ * @param file.raw Original row to match when resuming from a cleanup receipt.
+ * @param slots Exact proved placements that may be removed.
+ * @param exact Rechecks proof before an individual unlink.
+ */
 function removeExactGroup(
   store: OwnedDirectory,
   paths: Slots,
@@ -173,6 +202,18 @@ function provedPlacement(paths: Slots, metadata: unknown) {
   if (final?.isFile() && (!temporary || isCourseFilePair(final, temporary))) return 'final'
 }
 
+/**
+ * Prove placement before hashing names, then compare the selected recorded bytes against metadata
+ * rather than accepting a new fingerprint as proof of the earlier record.
+ * @param store Retained profile identity used to bind a recorded placement.
+ * @param folder Verified directory from which the names were enumerated.
+ * @param directory Captured directory identity included in each slot.
+ * @param courseId Owner of the directory and metadata address.
+ * @param fileId File identity shared by the managed names.
+ * @param rows The classified scope's raw metadata rows.
+ * @param names Exact group of managed filenames to prove.
+ * @returns Observed slots and a revalidating removal for only this group.
+ */
 function exactSlots(
   store: OwnedDirectory,
   folder: OwnedDirectory,

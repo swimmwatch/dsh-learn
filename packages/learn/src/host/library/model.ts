@@ -143,6 +143,11 @@ export function passThresholdFitsPlan(modules: PlanPoints, passThreshold: number
   return passThreshold <= courseMaxima(modules, () => false).maxScore
 }
 
+/**
+ * Passing selects the library section; only passing with complete progress ends continuation.
+ * @param course Facts from one confirmed snapshot, including unprepared plan members.
+ * @returns Shared summary fields for the library card and the addressed course view.
+ */
 function projectSummary(course: ActiveCourseListFacts) {
   const { courseId, title, shortDescription, modules } = course
   const { score, passThreshold, progressPercent, awaitingDiagnostic } = course

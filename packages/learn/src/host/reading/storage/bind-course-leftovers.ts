@@ -17,6 +17,17 @@ export type ReadingStorage = {
   bindCourseInventory: CourseInventory
 }
 
+/**
+ * Capture only candidates already proved eligible at startup, then recheck them inside the course
+ * queue before removing anything. An unreadable candidate is not an orphan.
+ * @param opening Recovery inputs from the same locked profile.
+ * @param opening.store Confirmed records used to exclude occupied references.
+ * @param opening.scope Holds the directory identity and current mutation queue.
+ * @param opening.scope.directory The only private directory eligible for cleanup.
+ * @param opening.scope.queue Serializes the deferred cleanup with course operations.
+ * @param opening.bindCourseInventory Classifiers for the course's remaining record scope.
+ * @returns A capture step that produces deferred, revalidating cleanup jobs.
+ */
 export const bindCourseLeftovers =
   ({
     store,

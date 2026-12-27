@@ -61,6 +61,15 @@ function courseGate(
   return diagnostic ? ({ kind: 'diagnostic-required', courseId } as const) : state
 }
 
+/**
+ * Keep published evidence separate from preparation records. An unpublished composition can
+ * explain why a known step cannot open, but cannot supply its content or source proof.
+ * @param store Opening that owns the confirmed metadata and change history.
+ * @param report Receives classified failures without their stored contents.
+ * @param readers Owners of plan and composition classification.
+ * @param readPending Separately acknowledged deletion state, before following any pointers.
+ * @returns Synchronous evidence readers bound to one opening, before any text I/O.
+ */
 function takeSnapshot(
   store: Store,
   report: RecordDiagnosticSink,
@@ -73,6 +82,12 @@ function takeSnapshot(
   const readCourse = (courseId: string) => readCourseState(opening, courseId, report, readPending)
   const published = (course: ActiveCourse) => readPublishedModules(opening, course, readers)
 
+  /**
+   * Follow only pointers covered by the course's published change number and plan, not occupied slots.
+   * @param course Active authority supplying the historical read limits.
+   * @yields {NonNullable<ReturnType<typeof compositionRecordContract.parse>> | StepUnavailable}
+   * A usable composition or a classified proof failure.
+   */
   function* historyCompositions(course: ActiveCourse) {
     const { courseId, changeNumber, currentPlanVersion, currentCompositions } = course
     const visited = new Set(
@@ -243,6 +258,14 @@ function usesImage(
   return false
 }
 
+/**
+ * A valid match can stand despite unrelated damaged history; without a match, damage prevents
+ * claiming the source was never published.
+ * @param publication The current and past pointers proved by one course authority.
+ * @param snapshot Exact content reader for those pointers in the same opening.
+ * @param matches Tests the supplied reference against a stored candidate.
+ * @returns Proved source identity, a definitive mismatch, or absence of readable candidates.
+ */
 function proveSource(publication: Publication, snapshot: ContentReader, matches: MatchSource) {
   const { courseId, changeNumber } = publication.course
   const visited = new Set<string>()
@@ -286,6 +309,13 @@ async function capture<T>(
   }
 }
 
+/**
+ * Attribute a broken stored text dependency to the opened step revision, not the private blob.
+ * @param content The classified published presentation whose block order is retained.
+ * @param text The same opening's verified text reader.
+ * @param signal Cancellation checked before beginning each block read.
+ * @returns Renderable blocks with text expanded and image references still unprojected.
+ */
 async function readBlocks(
   content: Content,
   text: ReturnType<typeof createStoredText>['read'],
@@ -342,6 +372,13 @@ export function bindStepSnapshot(
         return { kind: 'structured-image', courseId, fileId }
       return undefined
     },
+    /**
+     * Resolve the precise current or historical pointer before awaiting text. Only a wholly unknown
+     * step can use preparation evidence to explain why it is not published yet.
+     * @param request The validated address and optional historical version selection.
+     * @param signal Lifetime that bounds the evidence capture and the result of text I/O.
+     * @returns Reading facts with the exact opened revision, or the boundary's refusal.
+     */
     readStep: (request: StepRequest, signal?: AbortSignal): Promise<StepRead> => {
       return capture(signal, async () => {
         const { courseId, stepId, stepVersion } = request

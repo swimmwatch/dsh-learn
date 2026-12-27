@@ -114,6 +114,12 @@ export function bindCourseConversationLinks(
         throw error
       }
     },
+    /**
+     * Separate deletion authority takes precedence over a readable course or existing link.
+     * @param courseId Authority addressed inside the active course scope.
+     * @param sessionId Trusted conversation identity for the exact link slot.
+     * @returns Refusal or bounded link facts and effects based on the current rows.
+     */
     inspect(courseId, sessionId) {
       const pending = admission?.readPending(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }

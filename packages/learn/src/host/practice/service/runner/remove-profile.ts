@@ -14,6 +14,14 @@ import type { RunnerProfile } from './status-contract.ts'
 type Removal = RunnerChangeRequest & { kind: 'remove-all' | 'remove-profile' }
 export const isRemoval = (request: RunnerChangeRequest): request is Removal =>
   request.kind === 'remove-all' || request.kind === 'remove-profile'
+/**
+ * Share the ownership scope between live checks, profile removal and interrupted-run recovery.
+ * @param installationId Identity all observed targets must match.
+ * @param command Local command port for exact check discovery and cleanup.
+ * @param launch The attachment for a confirmed created check.
+ * @param recovery Optional journal retaining run-to-profile associations across restart.
+ * @returns Scoped runner effects and reconciliation fenced against check admission.
+ */
 export const ownedCheckScope = (
   installationId: string,
   command: typeof runDockerCheckCommand,
@@ -36,6 +44,13 @@ export const ownedCheckScope = (
     })
     return settled
   }
+  /**
+   * Do not acknowledge profile removal while a create or an owned container remains unresolved.
+   * @param request Scope of the removal, which may select one profile or all profiles.
+   * @param report Persists the retained profiles before publishing completion.
+   * @param profiles Current installation view, replaced only on confirmation.
+   * @returns No refusal on success; uncertain cleanup leaves the profiles in place and throws.
+   */
   const remove = async (
     request: Removal,
     report: ReturnType<typeof reportRemoval>,

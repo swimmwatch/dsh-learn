@@ -18,6 +18,15 @@ const receiptSize = 194n // Three hexadecimal SHA-256 digests and two separators
 const readFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 const rowFingerprint = (row: unknown) => digest(JSON.stringify(row))
 
+/**
+ * A receipt from another course directory or file cannot authorize resuming this cleanup.
+ * @param folder The retained directory identity used to bind the receipt.
+ * @param file Logical course and file owner of the placement.
+ * @param file.courseId Owner of the directory containing the receipt.
+ * @param file.fileId Identity shared by the final name and its cleanup siblings.
+ * @param path The managed receipt name, distinct from either byte placement.
+ * @returns Receipt operations that bind ownership, metadata and byte evidence together.
+ */
 export const courseCleanupReceipt = (
   folder: owned.OwnedDirectory,
   file: { courseId: string; fileId: string },
@@ -28,6 +37,10 @@ export const courseCleanupReceipt = (
     const directory = lstatSync(folder.path, { bigint: true })
     return digest([file.courseId, file.fileId, directory.dev, directory.ino].join('/'))
   }
+  /**
+   * Validate both the opened descriptor and the current name so a replacement receipt is not accepted.
+   * @returns Matched evidence with a recheck for later use, or no receipt proof.
+   */
   const capture = () => {
     const expectedOwner = owner()
     const initial = owned.identityAt(path)

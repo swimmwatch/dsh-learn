@@ -9,6 +9,11 @@ import { publishCourseContent } from '../../../packages/learn/src/host/authoring
 type Ports = Parameters<typeof publishCourseContent<PublicationRequest, CourseAuthority, string>>
 const request = { courseId: 'c', expectedBasis: 0 }
 
+/**
+ * Hold the deciding acknowledgement and scope release independently to detect early events.
+ * @param state Selects the membership transition whose invalidation is observed.
+ * @returns The public operation and independent controls for its two lifetime boundaries.
+ */
 function publication(state: CourseAuthority['state']) {
   const ack = Promise.withResolvers<boolean>()
   const dispatched = Promise.withResolvers<undefined>()

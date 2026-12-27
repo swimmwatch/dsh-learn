@@ -60,6 +60,11 @@ export function bindCourseFileAccess(
     if (raw === undefined) return undefined
     return readCourseFileMetadata(key, raw) ?? null
   }
+  /**
+   * Bind access to the verified placement but read required use again when checking visibility.
+   * @param data Same-opening file metadata, before deciding browser admission.
+   * @returns Deferred byte access with independent checks for live use and copy integrity.
+   */
   const candidate = (data: Metadata) => {
     const { courseId, fileId, role, audience, fileName, mediaType, byteSize } = data
     const requiredUse = audience === 'browser' ? requiredCourseFileUse(role) : undefined

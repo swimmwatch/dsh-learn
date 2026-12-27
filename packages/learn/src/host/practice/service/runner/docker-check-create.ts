@@ -18,6 +18,13 @@ const markedRun = (args: readonly string[], installationId: string) => {
   if (!runId) throw new Error('Missing Docker check run mark')
   return runId
 }
+/**
+ * One unresolved dispatch reserves creation for its own run until exact ownership is observed.
+ * @param installationId Owner mark required in the launch and returned object.
+ * @param command Local create and exact inspection operations.
+ * @param dispatch Optional journal boundary for admitting a new create.
+ * @returns A creator with an uncertainty fence available to cleanup.
+ */
 export const dockerCheckCreate = (
   installationId: string,
   command = runDockerCheckCommand,
@@ -39,6 +46,11 @@ export const dockerCheckCreate = (
     const id = (await command([...LIST, ...filters])).trim()
     return id ? confirm(id, runId) : undefined
   }
+  /**
+   * Recover a possibly applied request by observation, never by submitting the same create again.
+   * @param args Prepared create arguments carrying the stable installation and run marks.
+   * @returns The ID of a confirmed owned container still in the created state.
+   */
   const create = async (args: readonly string[]) => {
     const runId = markedRun(args, installationId)
     if (active || (pending !== undefined && pending !== runId))
