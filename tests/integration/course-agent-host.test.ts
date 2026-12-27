@@ -348,9 +348,9 @@ async function verifyLocaleSorting(
   })
 }
 
-// Failure changes host/library/tools/course-tool-operations.ts.
+// Failure changes the Agent lookup in packages/learn/src/host/index.ts or the list's locale lookup.
 test.each(['source', 'built'] as const)(
-  'native composed %s course list returns the two Python fixtures for the observed request',
+  'native composed %s course list finds both Python fixtures with a sibling Agent registry',
   async (hostKind) => {
     const home = await realpath(await mkdtemp(join(tmpdir(), 'lp4-')))
     const dir = join(home, 'profiles', 'test-profile')
@@ -375,7 +375,6 @@ test.each(['source', 'built'] as const)(
         } as Agent
         const agentScope = scopes.createScope(ctx, agent)
         Object.assign(agent, { ctx: agentScope.ctx })
-        ctx.provide('agents', { list: () => [agent], get: () => agent })
         ctx.provide('systemPrompt', {
           tools: () => () => undefined,
           getSectionOrder: () => 0,
@@ -384,6 +383,8 @@ test.each(['source', 'built'] as const)(
         const locale = await mountNativeCourseLocale(ctx, home, dir)
         if (!locale) ctx.provide('profileContext', { home, name: 'test-profile', dir })
         const infrastructure = ctx.plugin(async (scope) => {
+          // A sibling service requires strict Cordis lookup; a root provision masks missing injects.
+          scope.provide('agents', { list: () => [agent], get: () => agent })
           await scope.plugin(tools.default)
           await scope.plugin(skill.default)
         })

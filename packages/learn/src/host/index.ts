@@ -124,7 +124,9 @@ function composeCourseAgent(
     { ...deciding, read: status.read },
     describeCourseDeletion(native, otherCourseTitles),
   )
-  const isLive = (agent: CourseToolCaller['agent']) => ctx.agents.get(agent.session.id) === agent
+  // Storage outlives tool registration and does not require the Agent registry.
+  const isLive = (agent: CourseToolCaller['agent']) =>
+    ctx.get('agents')?.get(agent.session.id) === agent
   const discard = bindCourseDiscard({
     decide,
     finish: (ack) => finish.live(ack),
