@@ -7,7 +7,7 @@
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
  * from it (scripts/stand/model.ts).
  */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   closeSync,
@@ -52,6 +52,7 @@ import {
   GATEWAY_BUILDS,
   GATEWAY_PACKAGE,
   gatewayArchive,
+  StandOperatorError,
 } from './stand/model.ts'
 import {
   type SampleCourseArguments,
@@ -112,25 +113,35 @@ const real = (path: string): string => (existsSync(path) ? realpathSync(path) : 
 const ownerHomes = [join(homedir(), '.dsh'), process.env.DSH_HOME].filter(
   (path): path is string => path !== undefined && path !== '',
 )
-const forbidden = isMain
-  ? [
-      ...new Set(
-        forbiddenRoots(instance, instances, ownerHomes, repo).flatMap((path) => [path, real(path)]),
-      ),
-    ]
-  : []
+let forbidden: string[] = []
 
-function run(command: string, args: string[], options: { cwd: string; stand: boolean }): string {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd,
-    env: options.stand ? env : process.env,
-    encoding: 'utf8',
-    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
-    shell: isWindows,
-  })
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
+function commandExitFailure(operation: string, status: number | null): StandOperatorError {
+  const outcome = status === null ? 'did not exit normally' : `exit ${String(status)}`
+  return new StandOperatorError(`${operation} failed (${outcome})`)
+}
+
+function run(
+  command: string,
+  args: string[],
+  options: { cwd: string; stand: boolean; operation: string },
+): string {
+  let result: SpawnSyncReturns<string> | undefined
+  try {
+    result = spawnSync(command, args, {
+      cwd: options.cwd,
+      env: options.stand ? env : process.env,
+      encoding: 'utf8',
+      // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
+      shell: isWindows,
+    })
+  } catch {
+    // A thrown spawn error can carry the command and its arguments.
   }
+  // Only the stand's operation label and the structured exit result cross the diagnostic boundary.
+  if (result === undefined || result.error !== undefined) {
+    throw new StandOperatorError(`${options.operation} failed (could not run the command)`)
+  }
+  if (result.status !== 0) throw commandExitFailure(options.operation, result.status)
   return result.stdout
 }
 
@@ -177,20 +188,36 @@ async function portFree(port: number): Promise<boolean> {
 }
 
 function preflight(): void {
-  assertIsolated(layout, env, forbidden)
-  const version = run(dsh, ['--version'], { cwd: layout.workspace, stand: true }).trim()
-  if (!version.includes(DSH_VERSION)) throw new Error(`dsh ${DSH_VERSION} required, got ${version}`)
+  try {
+    assertIsolated(layout, env, forbidden)
+  } catch {
+    throw new StandOperatorError('the stand layout does not meet isolation requirements')
+  }
+  const version = run(dsh, ['--version'], {
+    cwd: layout.workspace,
+    stand: true,
+    operation: 'checking the DSH version',
+  }).trim()
+  if (!version.includes(DSH_VERSION)) throw new StandOperatorError(`dsh ${DSH_VERSION} is required`)
 }
 
-function readCandidate(path: string): Archive {
-  const files = readArchive(readFileSync(path))
-  const problems = packageProblems(files)
-  if (problems.length > 0)
-    throw new Error(`the archive is not installable:\n${problems.join('\n')}`)
-  const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
-    name: string
+/**
+ * @param path - The archive selected by the stand.
+ * @returns The checked archive for installation.
+ */
+export function readCandidate(path: string): Archive {
+  try {
+    const files = readArchive(readFileSync(path))
+    if (packageProblems(files).length === 0) {
+      const { name } = JSON.parse(files.get('package.json')?.toString('utf8') ?? '{}') as {
+        name: string
+      }
+      return { path, name, files }
+    }
+  } catch {
+    // Archive parsing and reads can include external paths or untrusted manifest text.
   }
-  return { path, name, files }
+  throw new StandOperatorError('the archive is not installable')
 }
 
 // Build and pack the checkout, or take a given archive, and keep it under a content name.
@@ -200,13 +227,14 @@ function packCandidate(given?: string): Archive {
   mkdirSync(incoming, { recursive: true, mode: 0o700 })
   let source = given
   if (source === undefined) {
-    run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
+    run('pnpm', ['run', 'build'], { cwd: repo, stand: false, operation: 'building DSH Learn' })
     run('pnpm', ['pack', '--pack-destination', incoming], {
       cwd: join(repo, 'packages', 'learn'),
       stand: false,
+      operation: 'packing the DSH Learn archive',
     })
     const packed = readdirSync(incoming).find((file) => file.endsWith('.tgz'))
-    if (packed === undefined) throw new Error('pnpm pack produced no archive')
+    if (packed === undefined) throw new StandOperatorError('pnpm pack produced no archive')
     source = join(incoming, packed)
   }
   const bytes = readFileSync(source)
@@ -218,6 +246,16 @@ function packCandidate(given?: string): Archive {
   writeFileSync(path, bytes, { mode: 0o600 })
   rmSync(incoming, { recursive: true, force: true })
   return readCandidate(path)
+}
+
+/**
+ * @param dump - The composed stand configuration.
+ * @param roots - Roots the stand must not reach.
+ */
+export function assertComposedConfig(dump: string, roots: readonly string[]): void {
+  const hits = findForbiddenReferences(dump, roots)
+  if (hits.length > 0)
+    throw new StandOperatorError('composed configuration reaches a forbidden root')
 }
 
 function installArchive(archive: Archive, gateway?: string, sample?: SampleCourseArguments): void {
@@ -232,7 +270,7 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
       archive.path,
       ...(sample?.install ?? []),
     ],
-    { cwd: layout.workspace, stand: true },
+    { cwd: layout.workspace, stand: true, operation: 'installing the DSH Learn archive' },
   )
   const installedRoot = join(layout.home, 'profiles', STAND_PROFILE, 'node_modules', archive.name)
   const installed = new Map(
@@ -242,16 +280,15 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
   )
   const stale = installedMismatches(archive.files, installed)
   if (stale.length > 0)
-    throw new Error(`the profile did not install the archive: ${stale.join(', ')}`)
+    throw new StandOperatorError('the profile did not install the complete archive')
   if (gateway !== undefined) installGateway(gateway)
   const dump = run(dsh, [...standProfileArguments(sample), '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'reading the composed stand configuration',
   })
   writeFileSync(join(layout.run, 'dump-config.yml'), dump, { mode: 0o600 })
-  const hits = findForbiddenReferences(dump, forbidden)
-  if (hits.length > 0)
-    throw new Error(`composed configuration reaches a forbidden root:\n${hits.join('\n')}`)
+  assertComposedConfig(dump, forbidden)
   writeFileSync(currentArchivePath, `${archive.path}\n`, { mode: 0o600 })
 }
 
@@ -266,16 +303,18 @@ const systemdEnv = {
   XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? `/run/user/${String(process.getuid?.())}`,
 }
 
-function systemctl(...args: string[]): { status: number | null; stdout: string; stderr: string } {
+function systemctl(...args: string[]): { status: number | null; stdout: string } {
   const result = spawnSync('systemctl', ['--user', ...args], { encoding: 'utf8', env: systemdEnv })
-  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() }
+  return { status: result.status, stdout: result.stdout.trim() }
 }
 
-function systemctlOrThrow(...args: string[]): void {
+/**
+ * @param operation - The stand's fixed operation label.
+ * @param args - The lasting service command arguments.
+ */
+export function systemctlOrThrow(operation: string, ...args: string[]): void {
   const result = systemctl(...args)
-  if (result.status !== 0) {
-    throw new Error(`systemctl --user ${args.join(' ')} failed: ${result.stderr}`)
-  }
+  if (result.status !== 0) throw commandExitFailure(operation, result.status)
 }
 
 // The unit runs copies of serve.ts and layout.ts kept in the stand root, outside any checkout.
@@ -295,8 +334,8 @@ function installService(port: number): void {
   writeFileSync(join(layout.run, 'unit.env'), `PATH=${path.join(delimiter)}\n`, { mode: 0o600 })
   mkdirSync(join(homedir(), '.config', 'systemd', 'user'), { recursive: true })
   writeFileSync(unitPath, lastingUnit(layout.root, port, dsh))
-  systemctlOrThrow('daemon-reload')
-  systemctlOrThrow('enable', unitName)
+  systemctlOrThrow('reloading the lasting stand service', 'daemon-reload')
+  systemctlOrThrow('enabling the lasting stand service', 'enable', unitName)
 }
 
 function restoreServeCopy(): void {
@@ -325,7 +364,7 @@ function runningPid(): number | undefined {
 function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: string): void {
   rmSync(currentLogPath, { force: true })
   if (lasting) {
-    systemctlOrThrow('start', unitName)
+    systemctlOrThrow('starting the lasting stand', 'start', unitName)
     return
   }
   // serve.ts rebuilds the child's environment, so this mark belongs only to the launcher.
@@ -348,7 +387,12 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
     },
   )
   child.unref()
-  if (child.pid === undefined) throw new Error('the stand did not start')
+  if (child.pid === undefined) {
+    child.once('error', () => {
+      // The refusal below owns this failed launch diagnostic, not Node's raw spawn event.
+    })
+    throw new StandOperatorError('the stand did not start')
+  }
   try {
     writeFileSync(
       statePath,
@@ -363,20 +407,27 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
   }
 }
 
-async function waitReady(): Promise<string> {
+/**
+ * @param stand - Readiness polling operations.
+ * @param stand.running - Whether the stand is still running.
+ * @param stand.pause - The pause before another readiness check.
+ */
+export async function waitReady(
+  stand: { running(): boolean; pause(ms: number): Promise<void> } = { running, pause: sleep },
+): Promise<void> {
   for (let waited = 0; waited < 180; waited += 1) {
     const log = existsSync(currentLogPath) ? readFileSync(currentLogPath, 'utf8').trim() : ''
     const text = log === '' ? '' : readFileSync(log, 'utf8')
     if (parseLaunchUrl(text) !== undefined) {
       const problems = startupProblems(text)
       if (problems.length > 0)
-        throw new Error(`unhealthy start: ${problems.join('; ')}; see ${log}`)
-      return log
+        throw new StandOperatorError('unhealthy start: a DSH entry did not activate')
+      return
     }
-    if (!running()) throw new Error(`dsh exited during startup; see ${log || layout.logs}`)
-    await sleep(1000)
+    if (!stand.running()) throw new StandOperatorError('dsh exited during startup')
+    await stand.pause(1000)
   }
-  throw new Error(`dsh did not report readiness; see ${layout.logs}`)
+  throw new StandOperatorError('dsh did not report readiness')
 }
 
 // Healthy: ready, every entry activated, still alive after a settling pause, answering HTTP.
@@ -385,11 +436,11 @@ async function launch(
   sample?: SampleCourseArguments,
   sampleRun?: string,
 ): Promise<void> {
-  if (!(await portFree(port))) throw new Error(`port ${String(port)} is in use`)
+  if (!(await portFree(port))) throw new StandOperatorError(`port ${String(port)} is in use`)
   startProcess(port, sample, sampleRun)
-  const log = await waitReady()
+  await waitReady()
   await sleep(3000)
-  if (!running()) throw new Error(`dsh exited after startup; see ${log}`)
+  if (!running()) throw new StandOperatorError('dsh exited after startup')
   const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
     signal: AbortSignal.timeout(10_000),
   })
@@ -414,7 +465,8 @@ function prepare(): void {
 }
 
 function ensureStopped(): void {
-  if (running()) throw new Error(`stand already running on port ${String(instance.port)}`)
+  if (running())
+    throw new StandOperatorError(`stand already running on port ${String(instance.port)}`)
 }
 
 const ownerProfile = join(homedir(), '.dsh', 'profiles', 'web')
@@ -425,10 +477,23 @@ const installedVersion = (profile: string): string =>
     ) as { version: string }
   ).version
 
-// The owner allowed only this: the Gateway plugin and its key, onto the disposable stand.
-function prepareModel(): string {
-  const archive = gatewayArchive(readFileSync(join(ownerProfile, 'package.json'), 'utf8'))
-  if (!existsSync(archive)) throw new Error(`the Gateway plugin archive ${archive} is missing`)
+/**
+ * Prepare only the Gateway plugin and its key for the disposable stand.
+ * @returns The selected archive path for the installer, not for operator diagnostics.
+ */
+export function prepareModel(): string {
+  let manifest: string
+  try {
+    manifest = readFileSync(join(ownerProfile, 'package.json'), 'utf8')
+  } catch {
+    throw new StandOperatorError('could not read the owner web profile manifest')
+  }
+  const archive = gatewayArchive(manifest)
+  if (!existsSync(archive)) {
+    throw new StandOperatorError(
+      'the Gateway plugin archive is missing; check the owner web profile installation',
+    )
+  }
   copyGatewayKey(
     join(homedir(), '.dsh', '.credentials.yaml'),
     join(layout.home, '.credentials.yaml'),
@@ -436,16 +501,35 @@ function prepareModel(): string {
   return archive
 }
 
-function installGateway(archive: string): void {
+/**
+ * Install the selected Gateway archive without exposing installer diagnostics.
+ * @param archive - The archive selected by the model setup.
+ */
+export function installGateway(archive: string): void {
   const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
   const workspace = join(standProfile, 'pnpm-workspace.yaml')
-  writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  try {
+    writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  } catch {
+    throw new StandOperatorError(
+      'could not prepare Gateway dependency settings in the stand profile',
+    )
+  }
   run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'installing the Gateway plugin',
   })
-  if (installedVersion(standProfile) !== installedVersion(ownerProfile)) {
-    throw new Error(`${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`)
+  let versionsMatch: boolean
+  try {
+    versionsMatch = installedVersion(standProfile) === installedVersion(ownerProfile)
+  } catch {
+    throw new StandOperatorError('could not verify the installed Gateway plugin versions')
+  }
+  if (!versionsMatch) {
+    throw new StandOperatorError(
+      `${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`,
+    )
   }
 }
 
@@ -456,13 +540,16 @@ async function start(
   sample?: SampleCourseArguments,
 ): Promise<void> {
   if (withModel && !instance.resettable) {
-    throw new Error('--with-model is for the disposable stand only; the key never goes elsewhere')
+    throw new StandOperatorError(
+      '--with-model is for the disposable stand only; the key never goes elsewhere',
+    )
   }
   ensureStopped()
   prepare()
   if (instance.resettable) {
     installArchive(packCandidate(), withModel ? prepareModel() : undefined, sample)
-  } else if (!existsSync(currentArchivePath)) throw new Error('nothing installed yet; run update')
+  } else if (!existsSync(currentArchivePath))
+    throw new StandOperatorError('nothing installed yet; run update')
   const sampleRun = sample && process.platform === 'linux' ? randomUUID() : undefined
   if (sampleRun) assertPrivateSampleRun(layout.run)
   await launch(port, sample, sampleRun)
@@ -473,9 +560,45 @@ function previousArchive(): Archive | undefined {
   return readCandidate(readFileSync(currentArchivePath, 'utf8').trim())
 }
 
+const privateSampleDirectoryRefusal = 'The sample fixture needs a private disposable run directory.'
+const sampleOptionRefusals = new Set([
+  '--with-sample-course is only for a disposable start',
+  privateSampleDirectoryRefusal,
+])
+const sampleChangeRefusals = new Set([
+  'change-sample is only for the disposable stand',
+  'change-sample takes no arguments',
+  'The disposable stand is not running.',
+  'The running stand has no sample fixture.',
+  'The sample fixture is not owned.',
+  privateSampleDirectoryRefusal,
+  'The disposable stand state is not owned.',
+  'The disposable stand state is not readable.',
+  'A sample change was already requested on this start.',
+  'The sample fixture refused the change.',
+  'No confirmed sample response. Verify the course before another request.',
+])
+
+/**
+ * @param error - A failure from a stand operation.
+ * @param sample - The sample command boundary, if one was selected.
+ * @returns Operator text that does not expose native or child diagnostics.
+ */
+export function standFailureMessage(error: unknown, sample?: 'option' | 'change'): string {
+  if (error instanceof StandOperatorError) return error.message
+  if (error instanceof Error) {
+    // Sample helpers own these refusals. Exact, scoped matches allow only their fixed messages
+    // through this boundary; native prose or extra details cannot add an allowed message.
+    if (sample === 'option' && sampleOptionRefusals.has(error.message)) return error.message
+    if (sample === 'change' && sampleChangeRefusals.has(error.message)) return error.message
+  }
+  return 'the stand operation failed unexpectedly'
+}
+
 // Build or take an archive, check it, switch, check health; on failure restore the previous one.
 async function update(port: number, given?: string): Promise<void> {
-  if (instance.resettable) throw new Error('update is for the lasting stand; use start')
+  if (instance.resettable)
+    throw new StandOperatorError('update is for the lasting stand; use start')
   prepare()
   const candidate = packCandidate(given)
   const previous = previousArchive()
@@ -486,14 +609,16 @@ async function update(port: number, given?: string): Promise<void> {
     await launch(port)
     console.log(`updated to ${candidate.path}`)
   } catch (error) {
-    console.error(`stand: update failed: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`stand: update failed: ${standFailureMessage(error)}`)
     await stop()
     if (previous === undefined)
-      throw new Error('no previous build to restore; the stand is stopped', { cause: error })
+      throw new StandOperatorError('no previous build to restore; the stand is stopped', {
+        cause: error,
+      })
     restoreServeCopy()
     installArchive(previous)
     await launch(port)
-    throw new Error(`restored the previous build ${previous.path}`, { cause: error })
+    throw new StandOperatorError('restored the previous build', { cause: error })
   }
 }
 
@@ -540,8 +665,8 @@ interface StopEffects {
   reportStopped(): void
 }
 
-function refusal(): Error {
-  return new Error('stand process ownership could not be verified; refusing to stop')
+function refusal(): StandOperatorError {
+  return new StandOperatorError('stand process ownership could not be verified; refusing to stop')
 }
 
 function errorCode(error: unknown): unknown {
@@ -767,7 +892,9 @@ async function stopLastingRecorded(state: State): Promise<void> {
   if (!alive(state.pid)) return
   if (process.platform === 'linux') {
     if (!standPids().includes(state.pid)) {
-      throw new Error(`pid ${String(state.pid)} is not a stand process; refusing to signal it`)
+      throw new StandOperatorError(
+        'the recorded process is not a stand process; refusing to signal it',
+      )
     }
   }
   if (isWindows) spawnSync('taskkill', ['/pid', String(state.pid), '/T', '/F'])
@@ -781,7 +908,7 @@ async function stopLeftovers(): Promise<void> {
     for (const pid of standPids()) process.kill(pid, signal)
     if (await waitGone(standPids, 10)) return
   }
-  throw new Error(`stand processes remain: ${standPids().join(', ')}`)
+  throw new StandOperatorError('stand processes remain; refusing to clear the stand state')
 }
 
 function readStopRecord(read: () => unknown): StopRecord | undefined {
@@ -867,7 +994,9 @@ export async function stopRecordedStand(
 }
 
 async function requirePortFree(port: number, probe = portFree): Promise<void> {
-  if (!(await probe(port))) throw new Error(`port ${String(port)} still in use`)
+  if (await probe(port)) return
+  const label = Number.isSafeInteger(port) ? `port ${String(port)}` : 'the stand port'
+  throw new StandOperatorError(`${label} still in use`)
 }
 
 function clearStopped(sampleRun?: string): void {
@@ -950,7 +1079,7 @@ async function stop(): Promise<void> {
   reportStopped()
 }
 
-class UnknownLaunchPublication extends Error {
+class UnknownLaunchPublication extends StandOperatorError {
   constructor() {
     super('Disposable launch could not be recorded; retaining its lifecycle slot')
   }
@@ -1009,18 +1138,18 @@ async function disposableLifecycle(operation: () => Promise<void>): Promise<void
 
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
-    throw new Error("the lasting stand holds the owner's data; it is never reset")
+    throw new StandOperatorError("the lasting stand holds the owner's data; it is never reset")
   let hasProcesses = running()
   if (!hasProcesses) {
     const processes = standPids()
     hasProcesses = processes.length > 0
   }
-  if (hasProcesses) throw new Error('stop the stand first')
+  if (hasProcesses) throw new StandOperatorError('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
   // a provider key. The file is never read, so only an explicit flag may discard it.
   const credentialsPath = join(layout.home, '.credentials.yaml')
   if (existsSync(credentialsPath) && !discardCredentials) {
-    throw new Error(
+    throw new StandOperatorError(
       'the stand holds a credentials file; if no provider key was saved in it, rerun with --discard-credentials',
     )
   }
@@ -1060,7 +1189,13 @@ if (isMain) {
   // The lasting stand keeps its documented port; only the disposable one may move.
   const port = !lasting && portIndex >= 0 ? Number(options[portIndex + 1]) : instance.port
   try {
-    if (!Number.isInteger(port) || port <= 0) throw new Error('--port needs a port number')
+    forbidden = [
+      ...new Set(
+        forbiddenRoots(instance, instances, ownerHomes, repo).flatMap((path) => [path, real(path)]),
+      ),
+    ]
+    if (!Number.isInteger(port) || port <= 0)
+      throw new StandOperatorError('--port needs a port number')
     const sample = sampleCourseArguments(repo, command, options, instance.resettable)
     if (command === 'start') {
       const withModel = options.includes('--with-model')
@@ -1083,12 +1218,17 @@ if (isMain) {
         }),
       )
     } else
-      throw new Error(
+      throw new StandOperatorError(
         'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {
-    console.error(`stand: ${error instanceof Error ? error.message : String(error)}`)
+    const sample = options.includes('--with-sample-course')
+      ? 'option'
+      : command === 'change-sample'
+        ? 'change'
+        : undefined
+    console.error(`stand: ${standFailureMessage(error, sample)}`)
     process.exitCode = 1
   }
 }

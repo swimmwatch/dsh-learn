@@ -80,12 +80,13 @@ test('the copy writes one owner-only file and refuses to overwrite an existing o
   assert.ok(copied.includes(gatewayKey))
   for (const value of secrets) assert.ok(!copied.includes(value))
   if (process.platform !== 'win32') assert.equal(statSync(target).mode & 0o777, 0o600)
-  assert.match(
+  assert.equal(
     message(() => {
       copyGatewayKey(source, target)
     }),
-    /reset the stand/,
+    'the stand already has a credentials file; reset the stand first',
   )
+  assert.equal(readFileSync(target, 'utf8'), copied)
   assert.equal(readFileSync(source, 'utf8'), owner)
 })
 
