@@ -2,7 +2,7 @@
 
 The owner decided on 2026-12-26 that the roadmap is built in six milestones and that he tries the product after each of them. [WORKFLOW.md](../../WORKFLOW.md#milestones-and-acceptance) holds the rules; this file holds the steps, the stand and the texts.
 
-An acceptance is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 64–69. It is blocked by every Task of its milestone and blocks the first Tasks of the next one, so the queue itself stops Dot.
+An acceptance is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 64–69. It is blocked by every Task of its milestone. The first Tasks of the next milestone, those that come from remarks included, are blocked by both the acceptance and the refactoring (owner, 2026-12-27), so the queue itself stops Dot.
 
 ## Steps
 

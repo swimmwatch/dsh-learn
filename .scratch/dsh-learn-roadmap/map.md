@@ -71,28 +71,28 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 07 | 1 | Navigate a course's program in any order | 05 | NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, C-11 | 4 |
 | 08 | 1 | Read a text step | 07 | TEXT-STEP, C-04, C-07, C-14 | 5–6 |
 | 09 | 1 | See Mermaid diagrams in lessons | 08, 17 | MERMAID | 3 |
-| 11 | 1 | Mark theory as studied and see progress | 08, 64 | STUDIED, REQ-STATUS, C-13 | 4 |
+| 11 | 1 | Mark theory as studied and see progress | 08, 64, 71 | STUDIED, REQ-STATUS, C-13 | 4 |
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
-| 50 | 1 | See slides and interactive illustrations | 10, 17, 67 | C-15 | 6 |
+| 50 | 1 | See slides and interactive illustrations | 10, 17, 67, 74 | C-15 | 6 |
 | 12 | 1 | Continue where the learner left off | 07, 11 | — | 4 |
 | 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05 | — | 4 |
-| 14 | 2 | Onboard a new course in the chat | 13, 64 | — | 5–6 |
+| 14 | 2 | Onboard a new course in the chat | 13, 64, 71 | — | 5–6 |
 | 48 | 2 | Add course materials in the chat and see what was read | 04, 14 | — | 4–5 |
 | 46 | 2 | Install the local material processing environment | 04, 14 | — | 5–6 |
 | 47 | 2 | Build the course knowledge base and search it | 46, 48 | — | 5–6 |
 | 15 | 2 | Run the short diagnostic without scores | 14, 48 | — | 3 |
-| 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65 | — | 4 |
+| 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65, 72 | — | 4 |
 | 17 | 2 | Prepare a module when the learner starts it | 16, 21 | — | 6–7 |
 | 18 | 2 | Follow long preparation and its errors | 17 | C-13 | 3 |
-| 19 | 2 | Change the plan and adapt the course | 17, 18, 66 | — | 5–6 |
+| 19 | 2 | Change the plan and adapt the course | 17, 18, 66, 73 | — | 5–6 |
 | 20 | 2 | Get help from the AI teacher in the chat | 12, 13, 15, 17, 21, 47 | — | 3 |
-| 49 | 2 | Read documents and scans on this computer | 46, 47, 65 | — | 5–6 |
+| 49 | 2 | Read documents and scans on this computer | 46, 47, 65, 72 | — | 5–6 |
 | 21 | 3 | Answer single and multiple choice exercises | 12 | CHOICE, C-03, C-13 | 6–7 |
-| 22 | 3 | Answer numeric and matching exercises | 17, 21, 66 | NUMERIC-MATCHING, C-06, C-13 | 4–5 |
+| 22 | 3 | Answer numeric and matching exercises | 17, 21, 66, 73 | NUMERIC-MATCHING, C-06, C-13 | 4–5 |
 | 23 | 3 | Answer the other Stepik task types | 17, 22, 24 | C-16, C-09, C-12, C-13 | 5–6 |
 | 58 | 3 | Formulas and random values | 23 | C-16, C-13 | 4 |
 | 36 | 3 | Solve data exercises | 17, 23, 24 | C-12 | 3 |
-| 24 | 3 | Limit and count attempts | 16, 21, 66 | C-13 | 4–5 |
+| 24 | 3 | Limit and count attempts | 16, 21, 66, 73 | C-13 | 4–5 |
 | 25 | 3 | Pass a course by its score threshold | 06, 16, 24 | C-13 | 3–4 |
 | 26 | 3 | Count the best or the last result and continue | 22, 25 | CONTINUE, C-13 | 4 |
 | 27 | 3 | Submit open text work checked by the agent | 17, 24 | GRADE-TEXT | 5 |
@@ -101,23 +101,23 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 30 | 3 | Ask for the full solution and correct a wrong check | 19, 20, 26, 27 | — | 4 |
 | 56 | 4 | Check code in a closed container | 03, 61 | — | 5 |
 | 63 | 4 | [Stop testing Docker on the learner's computer](issues/63-no-restriction-check-on-computers.md) | 56 | — | 2 |
-| 31 | 4 | Choose and install the optional execution build | 14, 63, 67 | — | 5 |
+| 31 | 4 | Choose and install the optional execution build | 14, 63, 67, 74 | — | 5 |
 | 32 | 4 | Run and submit code in the panel | 24, 26, 31 | CODE, C-12 | 6 |
 | 57 | 4 | Try code with an own input | 32 | CODE-RUN, C-12 | 3–4 |
 | 33 | 4 | Handle an unavailable runner and resource limits | 57 | CODE-UNAVAILABLE | 4–5 |
-| 34 | 4 | Generate executable exercises with checked tests | 17, 30, 33, 68 | — | 4 |
-| 35 | 4 | Add and remove languages through the agent | 31, 33, 68 | — | 5 |
+| 34 | 4 | Generate executable exercises with checked tests | 17, 30, 33, 68, 75 | — | 4 |
+| 35 | 4 | Add and remove languages through the agent | 31, 33, 68, 75 | — | 5 |
 | 62 | 4 | [Solve Rust programming exercises](issues/62-rust-exercises.md) | 34, 35 | CODE, CODE-UNAVAILABLE, CODE-RUN (conditional), C-12 | 4–5 |
 | 51 | 4 | Solve SQL exercises | 34, 35 | C-12 | 4–5 |
-| 52 | 4 | Solve HTML and CSS exercises | 23, 30, 32, 68 | C-12 | 4–5 |
+| 52 | 4 | Solve HTML and CSS exercises | 23, 30, 32, 68, 75 | C-12 | 4–5 |
 | 37 | 4 | Run the execution build on macOS, Linux and Windows | 33, 35, 51 | — | 5–6 |
-| 38 | 5 | Build a course from books and large files | 16, 49, 67 | — | 3–4 |
-| 53 | 5 | Read audio and video on this computer | 49, 67 | — | 4–5 |
+| 38 | 5 | Build a course from books and large files | 16, 49, 67, 74 | — | 3–4 |
+| 53 | 5 | Read audio and video on this computer | 49, 67, 74 | — | 4–5 |
 | 39 | 5 | See unread parts of materials and choose what to do | 38, 53 | — | 3 |
 | 40 | 5 | Keep prepared modules when a source changes | 19, 38 | — | 3–4 |
 | 55 | 5 | Process materials in a cloud service on request | 27, 38, 53 | — | 4–5 |
-| 41 | 6 | Quote a course step into the current chat | 08, 09, 10, 21, 68 | C-07, C-08 | 3 |
-| 42 | 6 | Export a prepared course | 17, 68 | — | 5–6 |
+| 41 | 6 | Quote a course step into the current chat | 08, 09, 10, 21, 68, 75 | C-07, C-08 | 3 |
+| 42 | 6 | Export a prepared course | 17, 68, 75 | — | 5–6 |
 | 43 | 6 | Import a course | 15, 31, 33, 42 | — | 5 |
 | 59 | 6 | Onboard the recipient of a course | 24, 43 | — | 3–4 |
 | 70 | 6 | [Prepare the plugin's page and its listing in DSH Market](issues/70-plugin-page-and-listing.md) | 43, 51, 52, 62 | — | 3 |

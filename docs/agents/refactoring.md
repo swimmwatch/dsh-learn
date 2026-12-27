@@ -2,7 +2,7 @@
 
 The owner decided on 2026-12-26 that the whole project is checked against one [checklist](refactoring-checklist.md) after every milestone, while he tries the product, so that the code does not degrade as it grows. [WORKFLOW.md](../../WORKFLOW.md#route-refactoring-task) holds the route; this file holds the steps and the limits.
 
-A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 71–76. It is blocked by every Task of its milestone, like the acceptance, and runs beside it. The acceptance closes last, so nothing of the next milestone starts before both are done.
+A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 71–76. It is blocked by every Task of its milestone, like the acceptance, and runs beside it. The acceptance closes last, and the first Tasks of the next milestone are blocked by both, so nothing of it starts before the refactoring is merged.
 
 ## Steps
 

@@ -2,7 +2,7 @@
 
 **Stage:** Stage 4: practice with code execution
 
-**Blocked by:** 14, 63, 67
+**Blocked by:** 14, 63, 67, 74
 
 **Issue:** #51
 
