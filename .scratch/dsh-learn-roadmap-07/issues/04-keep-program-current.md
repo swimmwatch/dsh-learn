@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — mounted program route and window intents](02-open-course-program.md). Implementation can run beside 03: this ticket edits request/event state and its tests, not presentation. Verify the outline's rendered failure/recovery and the ordinary browser scenario after both tickets are integrated.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -57,6 +57,7 @@ Expected files: `packages/learn/src/client/library/window.ts`, `packages/learn/s
 
 Visual gap: the existing ordinary browser seam observes a normal initial read and one ordinary publication. It cannot deterministically hold or refuse a program read for indexed loading, error and recovery geometry without adding a test mechanism or reconstructing the transport. The mounted regressions verify the behavior, not browser geometry. No fixture, endpoint, transport or model was added. The other ready-state browser scenarios remain for product check.
 
-Separate stdout, stderr and actual exit status for the correction runs are retained under `.local/task-runs/dsh-learn-roadmap-07/group-3-corrections/` in the correction worktree.
+Separate stdout, stderr and actual exit status for the correction runs are retained under `.local/task-runs/dsh-learn-roadmap-07/group-3-corrections/` in the Task worktree.
 
 - 2026-12-27 (UTC) — The final focused Client check passed (96 tests). `pnpm run check` passed: 83 suites, 1,449 tests, 3 skipped, 2,824/2,824 branches and 47 offline stand regressions. `pnpm run check:package`, whitespace and Conventional Commit message checks passed. Earlier aggregate attempts recorded Client type-coverage, window lint and two uncovered focus branches before the passing rerun. No running stand, browser or CI was used.
+- 2026-12-27 (UTC) — Resolved after integration of `f124b54623dac79b6c5d1d80c8966c88654266b8` and one targeted review recheck. No critical or major findings remain. The minor visual evidence gap for deterministic loading/error/recovery geometry remains explicit for step 6. See the [Group 3 outcome](../map.md#group-3-outcome).

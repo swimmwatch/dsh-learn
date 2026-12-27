@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — program page and reading selection](02-open-course-program.md), for the real selected lesson, window intents and panel route.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 ## Inputs
 
@@ -72,3 +72,4 @@ Verification: frozen install, focused client rerun (23 passed), full `pnpm run c
 The narrow pin uses the visual reference but is not a focus stop. Actual browser layout, contrast and Tab traversal remain product-check evidence; no stand or browser was run in the correction.
 
 - 2026-12-27 (UTC) — The correction's focused Client check passed (96 tests, including the six lesson-frame cases). The integrated pipeline passed with 1,449 tests, 3 skipped, 100% branch coverage and 47 offline stand regressions; package verification passed. See 04's correction entry for the separate check artifacts.
+- 2026-12-27 (UTC) — Resolved after integration of `f124b54623dac79b6c5d1d80c8966c88654266b8` and one targeted review recheck. The reading frame, responsive outline and local recovery passed the agreed offline seam; browser rendering remains for step 6. See the [Group 3 outcome](../map.md#group-3-outcome).
