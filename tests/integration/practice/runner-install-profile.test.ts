@@ -45,6 +45,7 @@ const disconnected =
 const missingPin = `failed to resolve reference "docker.io/${image}": docker.io/${image}: not found`
 const outOfSpace = `failed to copy: write /private/content/ingest/${'0'.repeat(64)}/data: no space left on device`
 const genericFailure = 'Runner operation failed'
+const CONFLICT = 409
 
 test.each([
   ['Engine disconnected', disconnected, 'docker-unavailable'],
@@ -62,6 +63,8 @@ test.each([
     genericFailure,
   ],
   ['conflicting diagnostics', `${disconnected}\n${outOfSpace}`, genericFailure],
+  ['1,023 stderr bytes', disconnected.padEnd(1022), 'docker-unavailable'],
+  ['1,024 stderr bytes', disconnected.padEnd(1023), genericFailure],
   ['truncated diagnostic', disconnected.padEnd(2048), genericFailure],
   ['unknown diagnostic', 'unreachable /private/file fake-token', genericFailure],
   ['signalled close', disconnected, genericFailure, null],
@@ -96,9 +99,11 @@ test.each([
       status: 202,
       body: running,
     })
-    child.stderr.write(diagnostic.slice(0, 40))
+    child.stdout.end(`${missingPin}\n`)
+    child.stderr.write(Buffer.from(diagnostic.slice(0, 40)))
     if (error) child.emit('error', new Error('Unconfirmed process exit'))
-    child.stderr.end(`${diagnostic.slice(40)}\n`)
+    child.stderr.end(Buffer.from(`${diagnostic.slice(40)}\n`))
+    expect(await client.getChange(...runner.args, id)).toEqual({ status: 200, body: running })
     child.emit('close', code)
     expect(await client.getChange(...runner.args, id, 1000)).toEqual({
       status: 200,
@@ -111,6 +116,7 @@ test.each([
 
 test('pulls only the shipped digest and does not clean up image data when stopped', async () => {
   await using home = await mkdtempDisposable(join(tmpdir(), 'runner-'))
+  const child = childProcess()
   const launched = Promise.withResolvers<{ args: string[]; signal: AbortSignal }>()
   const commands: string[][] = []
   await using runner = await connect(home.path, {
@@ -119,16 +125,6 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
       return Promise.resolve(engine)
     },
     launch: (args, signal) => {
-      const child = childProcess()
-      signal.addEventListener(
-        'abort',
-        () => {
-          child.stderr.end(`${disconnected}\n`)
-          child.emit('error', new Error('Aborted pull'))
-          child.emit('close', 1)
-        },
-        { once: true },
-      )
       launched.resolve({ args, signal })
       return child
     },
@@ -146,11 +142,20 @@ test('pulls only the shipped digest and does not clean up image data when stoppe
   expect(await client.stopChange(...runner.args, id)).toMatchObject({
     body: { changeId: id, state: 'stopped', step: null, reason: null },
   })
+  expect(signal.aborted).toBe(true)
+  child.stderr.end(`${disconnected}\n`)
+  child.emit('error', new Error('Aborted pull'))
+  expect(
+    await client.putChange(...runner.args, '1208e443-f06d-499d-bf26-83f97059aa5d', install),
+  ).toEqual({
+    status: CONFLICT,
+    body: { error: { code: 'change-in-progress', message: 'Runner request rejected' } },
+  })
+  child.emit('close', 1)
   expect(await client.getChange(...runner.args, id)).toMatchObject({
     body: { changeId: id, state: 'stopped', step: null, reason: null },
   })
-  expect(signal.aborted).toBe(true)
-  expect(commands.map(([command]) => command)).toEqual(['info', 'info'])
+  expect(commands.map(([command]) => command)).toEqual(['info', 'info', 'info'])
   expect((await client.getStatus(...runner.args)).profiles).toEqual([])
 })
 
@@ -316,7 +321,11 @@ function controlDocker(observations: Observation[]) {
       const child = childProcess()
       if (args[0] === 'image') {
         steps.push('pull')
-        queueMicrotask(() => child.emit('close', 0))
+        queueMicrotask(() => {
+          child.stdout.end('Pull progress\n')
+          child.stderr.end(`${outOfSpace}\n`)
+          child.emit('close', 0)
+        })
         return child
       }
       expect(args).toEqual(['container', 'start', '--attach', '--interactive', containerId])
