@@ -1,10 +1,9 @@
-import { RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
+import { recordReadReason } from '../../shared/course-read-errors.ts'
 import type { EntityKind } from '../types.ts'
 import { classifyRecord, type RecordContract, type UnreadableRecord } from './record-envelope.ts'
 import { StoreError } from './store-error.ts'
 
-export const recordReadReason = (problem: UnreadableRecord['problem']) =>
-  problem === 'damaged' ? RECORD_READ_REASON.damaged : RECORD_READ_REASON.newer
+export { recordReadReason }
 
 export const newerRecordAdvice = (version?: string) =>
   version
