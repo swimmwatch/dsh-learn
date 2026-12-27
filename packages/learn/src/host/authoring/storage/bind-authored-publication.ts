@@ -4,7 +4,11 @@ import {
   createStoredText,
 } from '../../reading/index.ts'
 import { createGenerationFence } from '../../storage/generation-fence.ts'
+import type { openNativeDomain } from '../../storage/native-domain.ts'
+import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
 import { createRecordWriter } from '../../storage/record-writer.ts'
+import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
+import type { StoreGeneration } from '../../storage/store-state.ts'
 import { createAuthoredCoursePublication } from './authored-course-publication.ts'
 import { checkAuthoredCourse } from './check-authored-course.ts'
 import { createCommitAuthoredCourse } from './commit-authored-course.ts'
@@ -13,6 +17,8 @@ import { inspectPublicationInventory } from './publication-inventory.ts'
 import { bindAuthoredCourseReadback } from './read-authored-course.ts'
 import { recoverCourseChanges } from './recover-course-changes.ts'
 
+type PublicationStore = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
+
 /**
  * @param store The open Learn domain.
  * @param generation The established profile generation.
@@ -20,9 +26,9 @@ import { recoverCourseChanges } from './recover-course-changes.ts'
  * @returns Numbered recovery and the guarded adapters for ready authoring.
  */
 export function bindAuthoredPublication(
-  store: Parameters<typeof recoverCourseChanges>[0],
-  generation: Parameters<typeof createGenerationFence>[0],
-  directory: Parameters<typeof createStoredText>[0],
+  store: PublicationStore,
+  generation: StoreGeneration,
+  directory: OwnedDirectory,
 ) {
   return {
     steps: {
@@ -32,7 +38,7 @@ export function bindAuthoredPublication(
       },
     },
     ready(
-      eligibility: Parameters<typeof createCoursePublication>[1],
+      eligibility: CourseChangeEligibility,
       available: () => boolean,
     ): {
       admission: ReturnType<typeof checkAuthoredCourse>
