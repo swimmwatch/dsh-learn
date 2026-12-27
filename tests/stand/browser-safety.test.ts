@@ -7,11 +7,145 @@ import { test } from 'vitest'
 import {
   assertLocalBrowserEnvironment,
   browserErrorDetail,
+  prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
 } from '../../scripts/stand/browser-safety.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
+const observationRoot = '/example/checkout/.local/stand'
+const observationOrigin = 'http://127.0.0.1:43184'
+
+function procStat(pid: number, parent: number, birth: number) {
+  // Use starttime at its Linux stat field position, including a tricky comm field.
+  const intervening = Array<string>(15).fill('0').join(' ')
+  return `${String(pid)} (example ) task) S ${String(parent)} 120 120 ${intervening} ${String(birth)} 0`
+}
+
+function observationFixture() {
+  return {
+    uid: 1000,
+    readState: () => '{"pid":120,"port":43184,"other":"fixture-only"}',
+    readProcess: (pid: number) => ({
+      stat: pid === 120 ? procStat(120, 1, 200) : procStat(121, 120, 211),
+      status: `Uid:\t1000\t1000\t1000\t1000\nPPid:\t${pid === 120 ? '1' : '120'}\n`,
+      cwd: `${observationRoot}/workspace`,
+    }),
+    readLauncherArgs: () =>
+      [
+        '/example/node',
+        '/example/checkout/scripts/stand/serve.ts',
+        observationRoot,
+        '--',
+        'dsh',
+        '--profile',
+        'web',
+        '--no-open',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        '43184',
+        '',
+      ].join('\0'),
+    readListener: () =>
+      'LISTEN 0 511 127.0.0.1:43184 0.0.0.0:* users:(("node",pid=121,fd=29)) uid:1000 ino:3456 sk:61',
+    readSocket: () => 'socket:[3456]',
+  }
+}
+
+// Failure changes the browser preflight, not the kernel or the stand launcher.
+test('allows only the fixed signed navigation after proving the matching listener', () => {
+  const verifyNavigation = prepareDsl83Observation(observationRoot, observationFixture())
+  assert.doesNotThrow(() => {
+    verifyNavigation(new URL(`${observationOrigin}/?sample=fixture`))
+  })
+  assert.throws(
+    () => {
+      verifyNavigation(new URL('http://127.0.0.1:43180/?sample=fixture'))
+    },
+    { message: 'Launch file origin is not allowed for DSL-83 observation' },
+  )
+})
+
+const bindingError = { message: 'Cannot prove the owned DSL-83 observation listener' }
+
+test.each<[string, Partial<ReturnType<typeof observationFixture>>]>([
+  ['a state for another port', { readState: () => '{"pid":120,"port":43180}' }],
+  ['a nonnumeric state PID', { readState: () => '{"pid":"120","port":43184}' }],
+  [
+    'an unreadable PID',
+    {
+      readProcess: () => {
+        throw new Error('private fixture detail')
+      },
+    },
+  ],
+  ['an unowned UID', { uid: 1001 }],
+  ['no listener', { readListener: () => '' }],
+  [
+    'a wildcard listener',
+    { readListener: () => observationFixture().readListener().replace('127.0.0.1', '0.0.0.0') },
+  ],
+  [
+    'two listeners',
+    {
+      readListener: () =>
+        `${observationFixture().readListener()}\n${observationFixture().readListener()}`,
+    },
+  ],
+  [
+    'an unreadable listener socket',
+    {
+      readSocket: () => {
+        throw new Error('private fixture detail')
+      },
+    },
+  ],
+  ['an unrelated listener socket', { readSocket: () => 'socket:[5678]' }],
+  [
+    'an unrelated launcher script',
+    {
+      readLauncherArgs: () =>
+        observationFixture()
+          .readLauncherArgs()
+          .replace('/example/checkout/scripts', '/other/scripts'),
+    },
+  ],
+  [
+    'an unrelated workspace',
+    {
+      readProcess: (pid) => ({ ...observationFixture().readProcess(pid), cwd: '/other/workspace' }),
+    },
+  ],
+  [
+    'a listener with a different parent',
+    {
+      readProcess: (pid) => {
+        const child = observationFixture().readProcess(pid)
+        return pid === 120
+          ? child
+          : { ...child, status: child.status.replace('PPid:\t120', 'PPid:\t119') }
+      },
+    },
+  ],
+])('refuses %s before the caller can read the launch file', (_case, evidence) => {
+  assert.throws(() => {
+    prepareDsl83Observation(observationRoot, { ...observationFixture(), ...evidence })
+  }, bindingError)
+})
+
+test('refuses a replacement with the same PID and socket after preflight', () => {
+  const evidence = observationFixture()
+  const checkNavigation = prepareDsl83Observation(observationRoot, evidence)
+  const readProcess = evidence.readProcess
+  evidence.readProcess = (pid) => {
+    const snapshot = readProcess(pid)
+    return pid === 120 ? snapshot : { ...snapshot, stat: procStat(121, 120, 212) }
+  }
+  assert.throws(() => {
+    checkNavigation(new URL(observationOrigin))
+  }, bindingError)
+})
 
 test.each(['PW_TEST_CONNECT_WS_ENDPOINT', 'PW_TEST_REPORTER'])(
   '%s is rejected by both entry points before any browser operation',

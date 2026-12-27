@@ -8,6 +8,7 @@ import axe from 'axe-core'
 
 import {
   browserErrorDetail,
+  prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
 } from '../../scripts/stand/browser-safety.ts'
@@ -70,16 +71,24 @@ declare global {
   }
 }
 
-function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
+const DSL83_OBSERVATION = 'dsl83-tab-boundary'
+
+function readStandLaunchUrl(observeDsl83: boolean): URL {
   const path = join(stand, 'run', 'launch-url')
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path)
     throw new Error('Launch file must be a canonical private regular file')
-  const url = new URL(readFileSync(path, 'utf8').trim())
+  const raw = readFileSync(path, 'utf8').trim()
+  if (observeDsl83 && !URL.canParse(raw)) throw new Error('Invalid private launch URL')
+  return new URL(raw)
+}
+
+function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION): URL {
+  const url = readStandLaunchUrl(taskPort === DSL83_OBSERVATION)
   const allowed =
     taskPort === 'product-2'
       ? url.origin === 'http://127.0.0.1:43182'
-      : taskPort
+      : taskPort === true
         ? url.origin === fixtureOrigin
         : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
@@ -89,17 +98,22 @@ function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
 
 async function signIn(
   page: Page,
-  taskPort: boolean | 'product-2',
+  taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION,
   requiredPort?: string,
 ): Promise<void> {
   const diagnostics = observations.get(page)
-  let stage = 'read launch file'
+  const observeDsl83 = taskPort === DSL83_OBSERVATION
+  let stage = 'prove DSL-83 listener'
   let failure: string
   try {
+    const verifyNavigation = observeDsl83 ? prepareDsl83Observation(stand) : undefined
+    stage = 'read launch file'
     const url = standLaunchUrl(taskPort)
     if (requiredPort !== undefined && url.port !== requiredPort)
       throw new Error('The saved profile is not on the continuation port')
     diagnostics?.privateValues.push(...url.searchParams.values(), url.hash.slice(1))
+    stage = 'verify navigation binding'
+    verifyNavigation?.(url)
     stage = 'navigate'
     // The signed URL is a top-level navigation, not a document-initiated cross-site request.
     await page.goto(url.href, { waitUntil: 'load', timeout: 20_000 })
@@ -111,6 +125,7 @@ async function signIn(
         timeout: 20_000,
       },
     )
+    if (observeDsl83) return // Observe only public DOM after sign-in in this mode.
     stage = 'wait for boot graph'
     await page.waitForFunction(() => window.__DSH_BOOT__ !== undefined, undefined, {
       timeout: 12_000,
@@ -1148,9 +1163,52 @@ async function checkReadingJourney(panel: Locator) {
   })
 }
 
+async function observeDsl83TabBoundary(page: Page) {
+  await test.step('Sign in once to the verified DSL-83 stand', () =>
+    signIn(page, DSL83_OBSERVATION))
+  const sidebar = page.locator('[data-sidebar-right-panel]:visible')
+  const entry = sidebar.getByRole('button', { name: /^DSH Learn(?:$|\s)/u })
+  const title = page.locator('[data-dockkit-tab-title]').filter({ hasText: /^DSH Learn$/u })
+  const chip = sidebar.getByRole('tab').filter({ has: title })
+  await test.step('Observe the native Learn launcher before opening its tab', async () => {
+    try {
+      await expect(workspacePicker(page)).toHaveText('workspace')
+    } catch {
+      throw new Error('The approved workspace is not already active; no workspace was changed')
+    }
+    try {
+      const expand = page.getByRole('button', {
+        name: /^(?:Open right sidebar|Открыть правую боковую панель)$/u,
+      })
+      const collapsed = await expand.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+      if (collapsed) await expand.click()
+      await expect(chip).toHaveCount(0)
+      await expect(entry).toBeVisible()
+    } catch {
+      throw new Error('The native Learn launcher could not be observed with its tab closed')
+    }
+  })
+  await test.step('Open Learn from its launcher and observe the native selected tab', async () => {
+    try {
+      await entry.click()
+      await expect(chip).toBeVisible()
+      await expect(chip).toHaveAttribute('aria-selected', 'true')
+    } catch {
+      throw new Error('The native Learn tab could not be observed as selected')
+    }
+  })
+}
+
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  if (phase === DSL83_OBSERVATION) {
+    if (change) throw new Error('Choose DSL-83 observation without sample change')
+    return DSL83_OBSERVATION
+  }
   const readOnly = phase === '1' || phase === 'appearance'
   if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
@@ -1171,8 +1229,18 @@ async function checkInstalledAppearance(
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
 
-test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
+test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
   const mode = ordinaryMode()
+  return mode === DSL83_OBSERVATION
+    ? observeDsl83TabBoundary(page)
+    : checkReadyLibrary(page, info, mode)
+})
+
+async function checkReadyLibrary(
+  page: Page,
+  info: TestInfo,
+  mode: Exclude<ReturnType<typeof ordinaryMode>, typeof DSL83_OBSERVATION>,
+) {
   const readOnly = ['continue', 'appearance'].includes(mode)
   const continuationActivity = readOnly ? observeLearnActivity(page) : undefined
   const otherWorkspace = 'library-second-chat'
@@ -1275,7 +1343,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
     })
   }
   if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
-})
+}
 
 async function loadedFixture(page: Page) {
   const expected = readFileSync(
