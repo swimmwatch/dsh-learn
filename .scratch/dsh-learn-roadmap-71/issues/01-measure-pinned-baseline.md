@@ -4,7 +4,7 @@
 
 **Blocked by:** None (first group; only after approval)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Finding IDs:** none — mandatory baseline.
 
@@ -34,3 +34,9 @@ Paths are relative to the repository, except `checklist.md` which means the Task
 - [ ] On a small owned fixture, verify independent expected source/test file and line counts, median/largest file, folders over 20 files, same-folder single-importer files, one-user exports, `Parameters<`/`ReturnType<`, functions with more than four parameters, empty `catch` blocks and repeated helper names; include role/scope and deterministic output.
 - [ ] Commit the tool and immediately run that exact tool revision against exact source `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, using a Task-local read-only materialization if needed. The measured source must not include the new tool or any refactor. Record the full source/tool SHAs, scope, complete metrics and successful exit in the checklist before closing this ticket or opening group 2.
 - [ ] Leave all measured product, test and archival source from the pin unchanged before the baseline; no stand or runtime product run.
+
+## Comments
+
+- 2026-12-27 — Group 1 only. Measurement command and owned fixtures integrated. [Pinned baseline](../checklist.md#pinned-baseline): source `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, executed tool `b4d57659a8a5d2f0c2e15506b5968591605aeb12`, exit 0 with empty stderr. The exact archived tree was verified byte for byte; the final tool `6654e5c67c89ebea943f50f9bf874091bd2f1e3a` corrects two additional proven binding cases. The original source has neither, and the final follow-up did not rerun or overwrite the baseline. Use the same executed measurement revision for the comparison columns.
+- 2026-12-27 — Standards and Spec reviewed against `37bd19b1cc79d6c6d466ea6579396dda4035b794`. Fixed extension ownership/naming, literal CommonJS/dynamic load and export-use coverage, archived helper scope, and the two binding regressions identified on the targeted pass. The same reviewers closed their respective findings; no confirmed finding remains open on ticket 01. The integrated code at `efbfd19b25053298154cb012f630b8a619a4295f` was a fast-forward of the checked ticket.
+- 2026-12-27 — Frozen install, independent fixture (four tests after corrections), whitespace and full commit-message lint passed. Two initial default full checks failed on the existing 5-second storage-generation shape test timeout, not a digest mismatch. The same test file passed in isolation and in unchanged full checks with `VITEST_MAX_WORKERS=2`; final full exit 0, 2,220 Node/Client tests passed, 3 existing skips, 49 offline stand-helper tests passed. No changes to selection, thresholds or timeout. Safe stdout, stderr, exit, red/green and self-check evidence are retained in `.local/task-runs/dsh-learn-roadmap-71/group-1/`. No stand, other group or pull request was started.
