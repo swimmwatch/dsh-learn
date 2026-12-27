@@ -633,7 +633,8 @@ test('a failed marker selection keeps lesson navigation and recovers the request
   retry.focus()
   fireEvent.click(retry)
   expect(document.activeElement).toBe(heading)
-  expect((await pane.findByRole('status')).textContent).toBe('Loading material…')
+  await pane.findByText('Loading material…')
+  expect(pane.getByRole('status').textContent).toBe('Loading material…')
   expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
 
   const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
