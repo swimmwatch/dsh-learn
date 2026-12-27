@@ -67,7 +67,7 @@ This Task owns no operation.
 
 ## Acceptance Criteria
 
-- [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
+- [x] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
 - [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
 - [ ] Every remark has a decision that he confirmed. Corrections are merged and were shown again; changed and new Tasks are merged with their sources, and the roadmap test passes.
@@ -85,3 +85,4 @@ New features that the owner did not confirm, and work of the next milestone.
 ## Comments
 
 - 2026-12-27 — Claimed on `task-dsh-learn-roadmap-64` from `origin/main` at `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, paired with Task 71. All 17 blockers are resolved.
+- 2026-12-27 — All seven rehearsal observations were verified, including the saved-source PDF, navigation without progress, native search and description, rename, and refusal followed by consent that removed only the separate target. Restored all eight original titles before invitation, including both readable targets and the rich course with its pinned source. The stand on port `43183` is frozen at base `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, archive SHA-256 `4ed6e450ca792b774b2171ee87e305c841c7867c8b0078df8df5e3b936219749`. Verified issue #100 moved from `В работе` to `Приёмка`. Ready for Dot to send the invitation; delivery is not recorded here.
