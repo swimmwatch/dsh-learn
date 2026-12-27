@@ -95,12 +95,14 @@ function pngData(bytes: Buffer, start: number) {
 const JPEG_PREFIX = 0xff
 const JPEG_END = 0xd9
 const JPEG_SCAN = 0xda
+const JPEG_QUANTIZATION = 0xdb
+const JPEG_QUANTIZERS = 64
 const jpegFrameMarkers = new Set([
   0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf,
 ])
 const isRestart = (code: number) => code >= 0xd0 && code <= 0xd7
 
-function jpegFrame(bytes: Buffer, start: number, size: number) {
+function validJpegFrameHeader(bytes: Buffer, start: number, size: number) {
   if (size < 11) return false
   const precision = bytes.readUInt8(start + 2)
   const height = bytes.readUInt16BE(start + 3)
@@ -150,29 +152,96 @@ function jpegSegment(bytes: Buffer, offset: number) {
 
 type JpegSegment = NonNullable<ReturnType<typeof jpegSegment>>
 
-function jpegScan(bytes: Buffer, { start, size, end }: JpegSegment) {
-  const components = bytes[start + 2] ?? 0
-  if (components > 0 && size === 6 + 2 * components) return jpegScanEnd(bytes, end)
+function jpegFrame(bytes: Buffer, { code, start, size, end }: JpegSegment) {
+  if (!validJpegFrameHeader(bytes, start, size)) return
+  // SOF3, SOF7, SOF11 and SOF15 are lossless processes: they do not use DQT.
+  const lossless = (code & 3) === 3
+  const components = new Map<number, number | null>()
+  for (let offset = start + 8; offset < end; offset += 3) {
+    const id = bytes.readUInt8(offset)
+    if (components.has(id)) return
+    components.set(id, lossless ? null : bytes.readUInt8(offset + 2))
+  }
+  return { components, precision: bytes.readUInt8(start + 2) }
+}
+
+type JpegFrame = NonNullable<ReturnType<typeof jpegFrame>>
+type JpegTables = Map<number, number>
+
+function jpegQuantization(bytes: Buffer, { start, end }: JpegSegment, tables: JpegTables) {
+  let offset = start + 2
+  if (offset === end) return false
+  while (offset < end) {
+    const selector = bytes.readUInt8(offset++)
+    const precision = selector >>> 4
+    const id = selector & 0x0f
+    if (precision > 1 || id > 3) return false
+    const width = precision + 1
+    const next = offset + JPEG_QUANTIZERS * width
+    if (next > end) return false
+    for (; offset < next; offset += width) {
+      if (bytes.readUIntBE(offset, width) === 0) return false
+    }
+    tables.set(id, width)
+  }
+  return true
+}
+
+function usableJpegTable(tables: JpegTables, id: number | null, samplePrecision: number) {
+  if (id === null) return true
+  const width = tables.get(id)
+  return width !== undefined && (samplePrecision !== 8 || width === 1)
+}
+
+function jpegScan(
+  bytes: Buffer,
+  { start, size, end }: JpegSegment,
+  frame: JpegFrame,
+  tables: JpegTables,
+) {
+  const count = bytes[start + 2] ?? 0
+  if (count === 0 || size !== 6 + 2 * count) return
+  const seen = new Set<number>()
+  for (let offset = start + 3; offset < start + 3 + 2 * count; offset += 2) {
+    const id = bytes.readUInt8(offset)
+    const table = frame.components.get(id)
+    if (table === undefined || seen.has(id)) return
+    if (!usableJpegTable(tables, table, frame.precision)) return
+    seen.add(id)
+  }
+  return jpegScanEnd(bytes, end)
+}
+
+interface JpegImage {
+  frame?: JpegFrame | undefined
+  tables: JpegTables
+  hasScan: boolean
+}
+
+function nextJpegSegment(bytes: Buffer, segment: JpegSegment, image: JpegImage) {
+  const { code, end } = segment
+  if (jpegFrameMarkers.has(code)) {
+    image.frame = jpegFrame(bytes, segment)
+    return image.frame ? end : undefined
+  }
+  if (code === JPEG_QUANTIZATION)
+    return jpegQuantization(bytes, segment, image.tables) ? end : undefined
+  if (code !== JPEG_SCAN) return end
+  if (!image.frame) return
+  const next = jpegScan(bytes, segment, image.frame, image.tables)
+  if (next !== undefined) image.hasScan = true
+  return next
 }
 
 function isJpeg(bytes: Buffer) {
-  let hasFrame = false
-  let hasScan = false
+  const image: JpegImage = { tables: new Map(), hasScan: false }
   for (let offset = 2; offset < bytes.length;) {
     const segment = jpegSegment(bytes, offset)
     if (!segment) return false
-    const { code, start, size, end } = segment
-    if (code === JPEG_END) return hasScan && end === bytes.length
-    offset = end
-    if (jpegFrameMarkers.has(code)) {
-      if (!jpegFrame(bytes, start, size)) return false
-      hasFrame = true
-    } else if (code === JPEG_SCAN) {
-      const next = hasFrame ? jpegScan(bytes, segment) : undefined
-      if (next === undefined) return false
-      hasScan = true
-      offset = next
-    }
+    if (segment.code === JPEG_END) return image.hasScan && segment.end === bytes.length
+    const next = nextJpegSegment(bytes, segment, image)
+    if (next === undefined) return false
+    offset = next
   }
   return false
 }

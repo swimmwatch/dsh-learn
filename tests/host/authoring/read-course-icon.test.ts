@@ -12,18 +12,44 @@ const png = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c631091d3f80f0001fe015a43b50ea20000000049454e44ae426082',
   'hex',
 )
-// 1×1 baseline grayscale: unit quantization, a zero DC coefficient and end of block.
+const jpegStart = Buffer.from('ffd8', 'hex')
+const jpegEnd = Buffer.from('ffd9', 'hex')
+const baselineFrame = Buffer.from('ffc0000b080001000101011100', 'hex')
+const baselineScan = Buffer.from('ffda0008010100003f003f', 'hex')
 const singleCode = Buffer.from(`01${'00'.repeat(16)}`, 'hex')
-const jpeg = Buffer.concat([
-  Buffer.from('ffd8ffdb004300', 'hex'),
-  Buffer.alloc(64, 1),
-  Buffer.from('ffc0000b080001000101011100', 'hex'),
+const baselineHuffman = Buffer.concat([
   Buffer.from('ffc4002600', 'hex'),
   singleCode,
   Buffer.of(0x10),
   singleCode,
-  Buffer.from('ffda0008010100003f003fffd9', 'hex'),
 ])
+const quantization = Buffer.concat([Buffer.from('ffdb004300', 'hex'), Buffer.alloc(64, 1)])
+const wideQuantization = Buffer.from(`ffdb008310${'0001'.repeat(64)}`, 'hex')
+const twoTables = Buffer.concat([
+  Buffer.from('ffdb008400', 'hex'),
+  Buffer.alloc(64, 1),
+  Buffer.of(1),
+  Buffer.alloc(64, 2),
+])
+// Self-contained 1×1 grayscale: DQT 0, Huffman DC/AC 0, zero DC and end of block.
+const jpeg = Buffer.concat([
+  jpegStart,
+  quantization,
+  baselineFrame,
+  baselineHuffman,
+  baselineScan,
+  jpegEnd,
+])
+// Lossless Huffman frame: predictor 1, difference zero, only a DC Huffman table.
+const losslessJpeg = Buffer.concat([
+  jpegStart,
+  Buffer.from('ffc3000b080001000101011100ffc4001400', 'hex'),
+  singleCode,
+  Buffer.from('ffda00080101000100007f', 'hex'),
+  jpegEnd,
+])
+const dctJpeg = (frame: Buffer, scan: Buffer, ...tables: Buffer[]) =>
+  Buffer.concat([jpegStart, frame, ...tables, baselineHuffman, scan, jpegEnd])
 // 1×1 lossless: no transforms or cache, five single-symbol prefix codes.
 const webp = Buffer.from('5249464614000000574542505650384c080000002f00000010888808', 'hex')
 const vp8 = Buffer.from(
@@ -211,6 +237,20 @@ test.each([
     ]),
   ],
   ['jpeg', jpeg],
+  ['jpeg', losslessJpeg],
+  ['jpeg', dctJpeg(Buffer.from('ffc0000b080001000101011101', 'hex'), baselineScan, twoTables)],
+  [
+    'jpeg',
+    dctJpeg(Buffer.from('ffc1000b0c0001000101011100', 'hex'), baselineScan, wideQuantization),
+  ],
+  [
+    'jpeg',
+    dctJpeg(
+      Buffer.from('ffc2000b080001000101011100', 'hex'),
+      Buffer.from('ffda00080101000000007fffda0008010100013f007f', 'hex'),
+      quantization,
+    ),
+  ],
   ['webp', webp],
   ['webp', vp8],
   ['webp', fixtureWebp(stillHeader, webp.subarray(12))],
@@ -298,6 +338,75 @@ test.each([
   ],
   ['PNG with trailing bytes after IEND', Buffer.concat([png, Buffer.of(0)])],
   ['JPEG with a malformed frame', Buffer.from('ffd8ffc00002ffd9', 'hex')],
+  [
+    'JPEG with a scan component absent from its frame',
+    dctJpeg(baselineFrame, Buffer.from('ffda0008010200003f003f', 'hex'), quantization),
+  ],
+  [
+    'JPEG with a duplicate frame component',
+    dctJpeg(Buffer.from('ffc0000e080001000102011100011100', 'hex'), baselineScan, quantization),
+  ],
+  [
+    'JPEG with a duplicate component in one scan',
+    dctJpeg(
+      Buffer.from('ffc0000e080001000102011100021100', 'hex'),
+      Buffer.from('ffda000a0201000100003f000f', 'hex'),
+      quantization,
+    ),
+  ],
+  ['baseline JPEG with no quantization definition', dctJpeg(baselineFrame, baselineScan)],
+  [
+    'JPEG with only an unrelated quantization table',
+    dctJpeg(
+      baselineFrame,
+      baselineScan,
+      Buffer.concat([Buffer.from('ffdb004301', 'hex'), Buffer.alloc(64, 1)]),
+    ),
+  ],
+  [
+    'JPEG with a quantization table defined too late',
+    Buffer.concat([jpegStart, baselineFrame, baselineHuffman, baselineScan, quantization, jpegEnd]),
+  ],
+  [
+    'JPEG with no entries in a quantization segment',
+    dctJpeg(baselineFrame, baselineScan, Buffer.from('ffdb0002', 'hex')),
+  ],
+  [
+    'JPEG with a reserved quantization precision',
+    dctJpeg(
+      baselineFrame,
+      baselineScan,
+      Buffer.concat([Buffer.from('ffdb004320', 'hex'), Buffer.alloc(64, 1)]),
+    ),
+  ],
+  [
+    'JPEG with an invalid quantization table identifier',
+    dctJpeg(
+      Buffer.from('ffc0000b080001000101011104', 'hex'),
+      baselineScan,
+      Buffer.concat([Buffer.from('ffdb004304', 'hex'), Buffer.alloc(64, 1)]),
+    ),
+  ],
+  [
+    'JPEG with a truncated quantization definition',
+    dctJpeg(
+      baselineFrame,
+      baselineScan,
+      Buffer.concat([Buffer.from('ffdb004310', 'hex'), Buffer.alloc(64, 1)]),
+    ),
+  ],
+  [
+    'JPEG with a zero quantization coefficient',
+    dctJpeg(
+      baselineFrame,
+      baselineScan,
+      Buffer.concat([Buffer.from('ffdb004300', 'hex'), Buffer.alloc(64)]),
+    ),
+  ],
+  [
+    'baseline JPEG referring to a wide quantization table',
+    dctJpeg(baselineFrame, baselineScan, wideQuantization),
+  ],
   ['JPEG with a scan before its frame', Buffer.concat([jpeg.subarray(0, 2), jpeg.subarray(-13)])],
   [
     'JPEG with a scan missing its components',
