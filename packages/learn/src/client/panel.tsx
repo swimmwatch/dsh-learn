@@ -9,6 +9,8 @@ import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
 import { LibraryNavigation, LibraryViewHeader } from './library/views.tsx'
 import type { LibraryWindow } from './library/window.ts'
+import { programNoticeCopy } from './reading/lesson-copy.ts'
+import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
 
 const panelStyle = {
@@ -19,6 +21,7 @@ const panelStyle = {
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
+const readingPanelStyle = { ...panelStyle, padding: 0 }
 
 function headingRoute({
   program,
@@ -53,8 +56,12 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       libraryEmpty,
       recentItems,
       program,
+      programNotice,
       primaryCopy,
+      outline,
     } = state
+    const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
+    const style = program?.target ? readingPanelStyle : panelStyle
     const { view, search } = selection
     const pane = useRef<HTMLElement>(null)
     const focusRoute = useRef<string>(undefined)
@@ -71,36 +78,71 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       if (after !== before) focusRoute.current = after
       return outcome
     }
-    return (
-      <section
-        ref={pane}
-        className="dsh-learn-library"
-        style={panelStyle}
-        aria-label={t('libraryTitle')}
-        tabIndex={0}
-        data-dsh-learn-panel=""
-      >
-        <style>{libraryViewStyles}</style>
-        {program ? (
+    function returnToLearning(): void {
+      navigate(() => {
+        library.returnToLearning()
+      })
+    }
+    function chooseLesson(moduleId: string, lessonId: string) {
+      return navigate(() => library.selectLesson(moduleId, lessonId))
+    }
+    function coursePane() {
+      if (!program) return null
+      const { target, result: read, outlineRead } = program
+      if (target && read.kind === 'ready') {
+        const outlineLoading = primaryCopy && outlineRead === 'loading'
+        return (
+          <LessonFrame
+            t={t}
+            program={read.program}
+            target={target}
+            outline={outline}
+            outlineRead={outlineRead}
+            loading={outlineLoading && <LibraryListSkeleton message={t('outlineLoading')} />}
+            notice={notice}
+            onOutline={(layout, open) => {
+              library.setOutlineOpen(layout, open)
+            }}
+            onLesson={chooseLesson}
+            onStep={(stepId) => {
+              library.selectStep(stepId)
+            }}
+            onReturn={returnToLearning}
+            onRetry={() => {
+              library.retryProgram()
+            }}
+          />
+        )
+      }
+      return (
+        <>
+          {notice}
           <ProgramPage
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
             loading={primaryCopy && <LibraryListSkeleton message={t('programLoading')} />}
-            onReturn={() => {
-              navigate(() => {
-                library.returnToLearning()
-              })
-            }}
-            onLesson={(moduleId, lessonId) =>
-              navigate(() => library.selectLesson(moduleId, lessonId))
-            }
+            onReturn={returnToLearning}
+            onLesson={chooseLesson}
             onRetry={() => {
               pane.current?.querySelector('h2')?.focus()
               library.retryProgram()
             }}
           />
-        ) : (
+        </>
+      )
+    }
+    return (
+      <section
+        ref={pane}
+        className="dsh-learn-library"
+        style={style}
+        aria-label={t('libraryTitle')}
+        tabIndex={0}
+        data-dsh-learn-panel=""
+      >
+        <style>{libraryViewStyles}</style>
+        {coursePane() ?? (
           <div className="dsh-learn-layout">
             <LibraryNavigation
               t={t}
@@ -119,6 +161,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
                   library.setSearch(query)
                 }}
               />
+              {notice}
               <div data-dsh-learn-list={result.kind}>
                 <LibraryListState
                   t={t}

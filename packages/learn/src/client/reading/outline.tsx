@@ -1,0 +1,193 @@
+import {
+  Button,
+  DisclosureRow,
+  IconChevronDownOutlineRegular,
+  IconPinFillMedium,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ModuleView, ProgramView } from 'dsh-learn/types'
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
+
+import type { Translate } from '../host-types.ts'
+import type { OutlineRead, ProgramRoute } from './index.ts'
+
+interface OutlineProps {
+  t: Translate
+  program: ProgramView
+  target: NonNullable<ProgramRoute['target']>
+  outlineRef: RefObject<HTMLElement | null>
+  onUnpin: (() => void) | undefined
+  onLesson: (moduleId: string, lessonId: string) => void
+  read: OutlineRead | undefined
+  loading: ReactNode
+  onRetry: () => void
+}
+
+type OutlineFailure = Exclude<OutlineRead, 'loading'>
+
+function FailedOutline({
+  t,
+  failure,
+  onRetry,
+}: Pick<OutlineProps, 't' | 'onRetry'> & { failure: OutlineFailure }) {
+  const unreadable = failure === 'unreadable'
+  return (
+    <div className="dsh-learn-outline-failure">
+      <div role="alert">
+        <h3>
+          <StateDot state="error" /> {t(unreadable ? 'outlineUnreadable' : 'outlineLoadFailed')}
+        </h3>
+        <p>{t('outlineFailureHint')}</p>
+        {unreadable && <p>{t('outlineUnreadableHint')}</p>}
+      </div>
+      {failure === 'retryable' && (
+        <Button variant="primary" onClick={onRetry}>
+          {t('libraryRetry')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function OutlineModule({
+  t,
+  module,
+  target,
+  onLesson,
+}: Pick<OutlineProps, 't' | 'target' | 'onLesson'> & { module: ModuleView }) {
+  const [expanded, setExpanded] = useState(true)
+  const title = `${module.number}. ${module.title}`
+  const prepared = module.readiness === 'prepared'
+  const expandable = prepared && module.lessons.length > 0
+  const foldedCurrent = !expanded && target.moduleId === module.moduleId
+  return (
+    <li className="dsh-learn-outline-module">
+      <span
+        className="dsh-learn-module-progress"
+        role="meter"
+        aria-label={t('outlineModuleProgress').replace('{module}', () => title)}
+        aria-valuenow={module.progressPercent}
+      >
+        <span aria-hidden="true" style={{ blockSize: `${String(module.progressPercent)}%` }} />
+      </span>
+      <DisclosureRow
+        title={title}
+        icon={expandable ? <IconChevronDownOutlineRegular aria-hidden="true" /> : undefined}
+        open={expanded}
+        expandable={expandable}
+        expandOnRowClick
+        previewChevron={false}
+        rowClassName="dsh-learn-module-toggle"
+        contentLayoutClassName="dsh-learn-module-layout"
+        titleClassName="dsh-learn-module-title"
+        collapsedContent={foldedCurrent ? <span>{t('outlineCurrentModule')}</span> : undefined}
+        onToggle={() => {
+          setExpanded(!expanded)
+        }}
+      >
+        {expandable && (
+          <ol role="list" className="dsh-learn-outline-lessons">
+            {module.lessons.map((lesson) => {
+              const current = lesson.lessonId === target.lesson.lessonId
+              return (
+                <li key={lesson.lessonId}>
+                  <Button
+                    className="dsh-learn-outline-lesson"
+                    variant={current ? 'primary' : 'ghost'}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => {
+                      onLesson(module.moduleId, lesson.lessonId)
+                    }}
+                  >
+                    {lesson.number} {lesson.title}
+                  </Button>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </DisclosureRow>
+      {!prepared && <p className="dsh-learn-outline-caption">{t('outlineNotPrepared')}</p>}
+    </li>
+  )
+}
+
+/**
+ * @param props - The current program, target and surrounding frame's controls.
+ * @returns The same course outline in either layout.
+ */
+export function Outline(props: OutlineProps) {
+  const { t, program, target, outlineRef, onUnpin, onLesson, read, loading, onRetry } = props
+  const { title, modules, metrics } = program
+  const progress = metrics.progressPercent
+  const failure = read === 'loading' ? undefined : read
+  const lastFocus = useRef<EventTarget | null>(null)
+  useLayoutEffect(() => {
+    const former = lastFocus.current
+    if (!(former instanceof HTMLElement) || former.isConnected) return
+    lastFocus.current = null
+    const owner = former.ownerDocument
+    if (owner.activeElement === owner.body) outlineRef.current?.focus()
+  }, [failure, modules, outlineRef])
+  function retry(): void {
+    outlineRef.current?.focus()
+    onRetry()
+  }
+  return (
+    <nav
+      ref={outlineRef}
+      aria-label={t('outlineTitle')}
+      className="dsh-learn-outline"
+      tabIndex={-1}
+      onFocusCapture={(event) => {
+        lastFocus.current = event.target
+      }}
+      onBlurCapture={(event) => {
+        const next = event.relatedTarget
+        if (next && !event.currentTarget.contains(next)) lastFocus.current = null
+      }}
+    >
+      <div className="dsh-learn-outline-heading">
+        <strong>{title}</strong>
+        {onUnpin && (
+          <Button size="sm" aria-label={t('outlineUnpin')} onClick={onUnpin}>
+            <IconPinFillMedium aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+      <p className="dsh-learn-outline-progress-copy">
+        {t('outlineCourseProgress').replace('{progress}', String(progress))}
+      </p>
+      <div
+        className="dsh-learn-outline-progress"
+        role="meter"
+        aria-label={t('outlineProgress')}
+        aria-valuenow={progress}
+      >
+        {modules.map((module) => (
+          <span key={module.moduleId} aria-hidden="true" style={{ flexGrow: module.weightPercent }}>
+            <span style={{ inlineSize: `${String(module.progressPercent)}%` }} />
+          </span>
+        ))}
+      </div>
+      {failure ? (
+        <FailedOutline t={t} failure={failure} onRetry={retry} />
+      ) : (
+        <>
+          {loading}
+          <ol role="list" className="dsh-learn-outline-modules">
+            {modules.map((module) => (
+              <OutlineModule
+                key={module.moduleId}
+                t={t}
+                module={module}
+                target={target}
+                onLesson={onLesson}
+              />
+            ))}
+          </ol>
+        </>
+      )}
+    </nav>
+  )
+}

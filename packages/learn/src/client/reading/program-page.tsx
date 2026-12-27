@@ -177,7 +177,7 @@ function ProgramModules({
  * @returns The course program in the mounted Learn tab.
  */
 export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
-  const { course, result, target } = route
+  const { course, result } = route
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   return (
     <div className="dsh-learn-program">
@@ -211,9 +211,9 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
         </p>
       </header>
       <div className="dsh-learn-program-main">
-        <h2 tabIndex={-1}>{target ? target.lesson.title : t('programTitle')}</h2>
+        <h2 tabIndex={-1}>{t('programTitle')}</h2>
         {result.kind === 'loading' && loading}
-        {!target && result.kind === 'ready' && (
+        {result.kind === 'ready' && (
           <ProgramModules t={t} program={result.program} onLesson={onLesson} />
         )}
         {result.kind !== 'ready' && result.kind !== 'loading' && (
