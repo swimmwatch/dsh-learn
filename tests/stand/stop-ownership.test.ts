@@ -5,7 +5,11 @@ import { join } from 'node:path'
 
 import { test } from 'vitest'
 
-import { stopRecordedStand, withDisposableLifecycle } from '../../scripts/stand.ts'
+import {
+  disposableHomePids,
+  stopRecordedStand,
+  withDisposableLifecycle,
+} from '../../scripts/stand.ts'
 
 const scope = {
   runner: '/fixture/checkout/scripts/stand/serve.ts',
@@ -50,7 +54,12 @@ function standFixture(overrides: Partial<StopEffects> = {}) {
       receipts.push(`port:${String(port)}`)
       return Promise.resolve(true)
     },
-    cleanup: (target) => receipts.push(`delete-state:${target.sampleRun ?? ''}`),
+    cleanup: {
+      verify: () => receipts.push('verify-cleanup'),
+      removeSample: (sampleRun) => receipts.push(`delete-sample:${sampleRun ?? ''}`),
+      removeLaunchUrl: () => receipts.push('delete-launch-url'),
+      removeState: () => receipts.push('delete-state'),
+    },
     reportStopped: () => receipts.push('report-success'),
     ...overrides,
   }
@@ -136,7 +145,10 @@ test('stops only the exact disposable launcher and then clears that run', async 
   assert.deepEqual(receipts, [
     'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
     'port:43210',
-    'delete-state:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+    'verify-cleanup',
+    'delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+    'delete-launch-url',
+    'delete-state',
     'report-success',
   ])
 })
@@ -153,7 +165,10 @@ test('requires exact sample omission for an ordinary launch', async () => {
   assert.deepEqual(receipts, [
     'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
     'port:43210',
-    'delete-state:',
+    'verify-cleanup',
+    'delete-sample:',
+    'delete-launch-url',
+    'delete-state',
     'report-success',
   ])
 })
@@ -174,6 +189,111 @@ test('a stopped or replaced launcher at delivery cannot authorize any stop effec
 })
 
 const sessionMember = { pid: 51238, group: 51238, session: 51234, birth: '544982' }
+
+function deniedObservation(): never {
+  throw Object.assign(new Error('unreadable /private/fixture/environment'), { code: 'EACCES' })
+}
+
+function missingObservation(): never {
+  throw Object.assign(new Error('missing /private/fixture/process'), { code: 'ENOENT' })
+}
+
+const liveStat = '51238 (fixture) S 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
+const zombieStat = '51238 (fixture) Z 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
+const sameUid = 'Uid:\t1201\t1201\t1201\t1201\n'
+
+type ProcReader = NonNullable<Parameters<typeof disposableHomePids>[2]>
+type ProcField = Parameters<NonNullable<ReturnType<ProcReader['open']>>['read']>[0]
+
+function syntheticProc(read: (field: ProcField) => string): ProcReader {
+  return {
+    pids: () => [51238],
+    open: () => ({ read, [Symbol.dispose]() {} }),
+  }
+}
+
+test.each(['before', 'after'])(
+  'unreadable same-UID workload blocks disposable stop %s delivery',
+  async (when) => {
+    const proc = syntheticProc((field) => {
+      if (field === 'stat') return liveStat
+      if (field === 'status') return sameUid
+      return deniedObservation()
+    })
+    let probes = 0
+    const { receipts, effects } = standFixture({
+      homeProcesses: () =>
+        when === 'after' && probes++ === 0 ? [] : disposableHomePids(scope.home, 1201, proc),
+    })
+    await assert.rejects(stop(state, effects), refused)
+    assert.deepEqual(
+      receipts,
+      when === 'after' ? ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'] : [],
+    )
+  },
+)
+
+test.each([
+  {
+    name: 'a demonstrably gone process',
+    read: (field: ProcField) =>
+      field === 'stat' ? missingObservation() : assert.fail('Gone process read'),
+  },
+  {
+    name: 'a zombie',
+    read: (field: ProcField) =>
+      field === 'stat' ? zombieStat : assert.fail('Zombie process read'),
+  },
+  {
+    name: 'a proven foreign UID',
+    read: (field: ProcField) => {
+      if (field === 'stat') return liveStat
+      if (field === 'status') return 'Uid:\t42\t42\t42\t42\n'
+      return assert.fail('Foreign environment read')
+    },
+  },
+  {
+    name: 'a readable neighboring home',
+    read: (field: ProcField) => {
+      if (field === 'stat') return liveStat
+      if (field === 'status') return sameUid
+      return 'DSH_HOME=/fixture/checkout/.local/stand/dsh-home-other\0'
+    },
+  },
+])('excludes $name from the disposable workload', ({ read }) => {
+  assert.deepEqual(disposableHomePids(scope.home, 1201, syntheticProc(read)), [])
+})
+
+test('only an exact home marks a plausible live candidate', () => {
+  const proc = syntheticProc((field) => {
+    if (field === 'stat') return liveStat
+    if (field === 'status') return sameUid
+    const home = ['DSH_HOME', '/fixture/checkout/.local/stand/dsh-home'].join('=')
+    return ['PATH=/fixture', home].join('\0')
+  })
+  assert.deepEqual(disposableHomePids(scope.home, 1201, proc), [51238])
+})
+
+test('a process that disappears during the bound environment read can be excluded', () => {
+  let observed = 0
+  const proc = syntheticProc((field) => {
+    if (field === 'stat') return observed++ === 0 ? liveStat : zombieStat
+    if (field === 'status') return sameUid
+    return missingObservation()
+  })
+  assert.deepEqual(disposableHomePids(scope.home, 1201, proc), [])
+})
+
+test('an unavailable UID or a missing environment on a still-live process is not absence', () => {
+  const noUid = syntheticProc((field) => (field === 'stat' ? liveStat : missingObservation()))
+  const noEnvironment = syntheticProc((field) => {
+    if (field === 'stat') return liveStat
+    if (field === 'status') return sameUid
+    return missingObservation()
+  })
+  assert.throws(() => disposableHomePids(scope.home, 1201, noUid), refused)
+  assert.throws(() => disposableHomePids(scope.home, 1201, noEnvironment), refused)
+})
 
 test.each([{ sessionMembers: () => [sessionMember] }, { homeProcesses: () => [51238] }])(
   'refuses a workload outside the launch group before requesting stop',
@@ -200,6 +320,35 @@ test('retains the recorded run if the port remains occupied', async () => {
   })
   assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'])
 })
+
+test.each([
+  { stage: 'removeSample', before: [] },
+  { stage: 'removeLaunchUrl', before: ['delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b'] },
+  {
+    stage: 'removeState',
+    before: ['delete-sample:f4961b6f-11fd-4f58-bf55-088f7bb8e03b', 'delete-launch-url'],
+  },
+])(
+  'cleanup failure at $stage keeps state and reports only the safe refusal',
+  async ({ stage, before }) => {
+    const { receipts, effects } = standFixture()
+    const cleanup = {
+      ...effects.cleanup,
+      [stage]() {
+        receipts.push(`failure:${stage}`)
+        throw new Error('inaccessible /private/fixture/cleanup-target')
+      },
+    }
+    await assert.rejects(stop(state, { ...effects, cleanup }), refused)
+    assert.deepEqual(receipts, [
+      'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
+      'port:43210',
+      'verify-cleanup',
+      ...before,
+      `failure:${stage}`,
+    ])
+  },
+)
 
 test('an absent record never selects a process or deletes state', async () => {
   const { receipts, effects } = standFixture({

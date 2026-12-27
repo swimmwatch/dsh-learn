@@ -10,10 +10,12 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
+  closeSync,
   cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -529,7 +531,12 @@ interface StopEffects {
   waitGone(pids: () => number[], seconds: number): Promise<boolean>
   hasLaunchUrl(): boolean
   portFree: (port: number) => Promise<boolean>
-  cleanup(state: State): void
+  cleanup: {
+    verify(state: State): void
+    removeSample(sampleRun: string | undefined): void
+    removeLaunchUrl(): void
+    removeState(): void
+  }
   reportStopped(): void
 }
 
@@ -640,9 +647,89 @@ function linuxSession(session: number): LinuxProcess[] {
   }
 }
 
-function disposableHomePids(): number[] {
+interface DisposableProcEntry extends Disposable {
+  read(field: 'stat' | 'status' | 'environ'): string
+}
+
+const disposableProc = {
+  pids: () =>
+    readdirSync('/proc')
+      .filter((entry) => /^\d+$/u.test(entry))
+      .map(Number),
+  open: openDisposableProcEntry,
+}
+
+function disappeared(error: unknown): boolean {
+  const code = errorCode(error)
+  return code === 'ENOENT' || code === 'ESRCH'
+}
+
+function openDisposableProcEntry(pid: number): DisposableProcEntry | undefined {
   try {
-    return standPids()
+    const fd = openSync(`/proc/${String(pid)}`, 'r')
+    // Keep stat, UID and environment on one proc entry even if the numeric PID is reused.
+    const directory = `/proc/self/fd/${String(fd)}`
+    return {
+      read: (field) => readFileSync(join(directory, field), 'utf8'),
+      [Symbol.dispose]: () => {
+        closeSync(fd)
+      },
+    }
+  } catch (error) {
+    if (!disappeared(error)) throw error
+  }
+}
+
+function isLiveDisposableCandidate(pid: number, entry: DisposableProcEntry): boolean {
+  try {
+    return readLinuxStat(pid, entry.read('stat')) !== undefined
+  } catch (error) {
+    if (disappeared(error)) return false
+    throw error
+  }
+}
+
+function carriesHome(
+  pid: number,
+  entry: DisposableProcEntry,
+  uid: string,
+  marker: string,
+): boolean {
+  if (!isLiveDisposableCandidate(pid, entry)) return false
+  try {
+    const ids = /^Uid:[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]+(\d+)[\t ]*$/mu.exec(
+      entry.read('status'),
+    )
+    if (!ids) throw refusal()
+    // proc directory ownership can differ from process UID for non-dumpable processes.
+    if (!ids.slice(1).includes(uid)) return false
+    return `\0${entry.read('environ')}\0`.includes(marker)
+  } catch {
+    if (!isLiveDisposableCandidate(pid, entry)) return false
+    throw refusal()
+  }
+}
+
+/**
+ * @param home Canonical disposable home recorded by the launcher.
+ * @param uid UID of the disposable stand's owner.
+ * @param proc The visible Linux process entries and their bound readers.
+ * @returns Observed stand-home PIDs; unavailable plausible ownership refuses the stop.
+ */
+export function disposableHomePids(
+  home: string,
+  uid: number | undefined,
+  proc = disposableProc,
+): number[] {
+  try {
+    if (uid === undefined) throw refusal()
+    const owner = String(uid)
+    const marker = `\0DSH_HOME=${home}\0`
+    return proc.pids().filter((pid) => {
+      using entry = proc.open(pid)
+      if (!entry) return false
+      return carriesHome(pid, entry, owner, marker)
+    })
   } catch {
     throw refusal()
   }
@@ -768,7 +855,14 @@ export async function stopRecordedStand(
   const target = selectLauncher(state, scope, effects.inspect(state.pid))
   await terminateDisposable(state.stopRun, target, effects)
   await requirePortFree(state.port, effects.portFree)
-  effects.cleanup(state)
+  try {
+    effects.cleanup.verify(state)
+    effects.cleanup.removeSample(state.sampleRun)
+    effects.cleanup.removeLaunchUrl()
+    effects.cleanup.removeState()
+  } catch {
+    throw refusal()
+  }
   effects.reportStopped()
 }
 
@@ -814,25 +908,33 @@ async function stop(): Promise<void> {
     await stopRecordedStand(readDisposableStopState, scope, {
       inspect: inspectDisposable,
       sessionMembers: linuxSession,
-      homeProcesses: disposableHomePids,
+      homeProcesses: () => disposableHomePids(scope.home, process.getuid?.()),
       requestStop: requestLauncherStop,
       waitGone,
       hasLaunchUrl: () => ownPathInfo(launchUrlPath) !== undefined,
       portFree,
-      cleanup(state) {
-        const latest = readStopRecord(readDisposableStopState)
-        if (
-          latest?.stopRun !== state.stopRun ||
-          latest?.pid !== state.pid ||
-          latest.port !== state.port
-        )
-          throw refusal()
-        if (latest.sampleRun !== state.sampleRun) throw refusal()
-        // The lifecycle slot excludes other CLI writers; child close ended launcher publication.
-        hasPrivateStopFile(launchUrlPath)
-        removeSampleSocket(true, layout.run, state.sampleRun)
-        rmSync(launchUrlPath, { force: true })
-        rmSync(statePath, { force: true })
+      cleanup: {
+        verify(state) {
+          const latest = readStopRecord(readDisposableStopState)
+          if (
+            latest?.stopRun !== state.stopRun ||
+            latest?.pid !== state.pid ||
+            latest.port !== state.port
+          )
+            throw refusal()
+          if (latest.sampleRun !== state.sampleRun) throw refusal()
+          // The lifecycle slot excludes other CLI writers; child close ended launcher publication.
+          hasPrivateStopFile(launchUrlPath)
+        },
+        removeSample: (sampleRun) => {
+          removeSampleSocket(true, layout.run, sampleRun)
+        },
+        removeLaunchUrl: () => {
+          rmSync(launchUrlPath, { force: true })
+        },
+        removeState: () => {
+          rmSync(statePath, { force: true })
+        },
       },
       reportStopped,
     })
