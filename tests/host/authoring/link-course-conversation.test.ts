@@ -85,6 +85,10 @@ function nativeMetadata() {
   return { facts, archived, titleReads }
 }
 
+/**
+ * Select failures by table to distinguish a refused link from a failed promotion of an existing link.
+ * @returns The link service, raw witnesses and controls for backend refusals and errors.
+ */
 function fixture() {
   const tables = new Map<string, Map<string, unknown>>()
   const table = (name: string) => {

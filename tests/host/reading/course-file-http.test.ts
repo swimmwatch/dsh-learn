@@ -567,6 +567,14 @@ const fileRecord = {
   createdAt,
 }
 
+/**
+ * Swap the raw file record without reopening the handler to test changes in storage authority.
+ * @param courses - Raw authority row read for the fixture course.
+ * @param files - Initial metadata row, which can later be replaced in the same store view.
+ * @param diagnostics - Rows visible to the binder while proving ownership.
+ * @param readUse - Override the use that makes the file eligible for this read.
+ * @returns The bound handler, read effects and an in-place metadata replacement control.
+ */
 function binding(
   courses: unknown,
   files: unknown,

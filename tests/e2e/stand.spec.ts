@@ -289,6 +289,12 @@ test('product-2 discovery through the native chat', async ({ page }) => {
   })
 })
 
+/**
+ * Keep partial native read results on failure, with run-specific values, IDs and paths masked.
+ * @param page - Chat page whose trajectory contains the native course calls.
+ * @param info - Private destination for the redacted receipt, including partial results.
+ * @returns Sanitized evidence and any capture error without hiding earlier results.
+ */
 async function captureCourseResults(page: Page, info: TestInfo) {
   const capture: { results: string[]; error: string } = { results: [], error: '' }
   try {
@@ -394,6 +400,12 @@ test('product-3 discovery through the native chat', async ({ page }, info) => {
   expect(response).toContain('Python: наблюдаемость backend')
 })
 
+/**
+ * Retain redacted evidence even when a later tool result cannot be opened in the trajectory.
+ * @param page - Chat page where the deletion tool was invoked.
+ * @param info - Private destination for the deletion-specific receipt.
+ * @returns Redacted results in trajectory order and any capture error.
+ */
 async function captureDiscardResult(page: Page, info: TestInfo) {
   const capture: { results: string[]; error: string } = { results: [], error: '' }
   try {
@@ -770,6 +782,11 @@ async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   }
 }
 
+/**
+ * Keep the opaque chat ID inside the page for both comparisons and native row selection.
+ * @param page - Page with the original native chat visible before the scenario switches away.
+ * @returns Chat and pane ownership probes plus a way to reselect the original row without exposing its key.
+ */
 async function trackNativeChat(page: Page) {
   const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
   const sessionRows = '[role="treeitem"][data-row-key^="session:"]'
@@ -1277,6 +1294,11 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
 })
 
+/**
+ * An advertised entry alone proves nothing: map the script that loaded back to installed bytes.
+ * @param page - Browser page with its script-load observer installed before navigation.
+ * @returns Evidence that distinguishes missing metadata, missing loads and mismatched bundle bytes.
+ */
 async function loadedFixture(page: Page) {
   const expected = readFileSync(
     join(stand, 'dsh-home', 'profiles', 'web', 'node_modules', fixture, 'lib', 'client.js'),

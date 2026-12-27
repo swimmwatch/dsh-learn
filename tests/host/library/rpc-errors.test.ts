@@ -665,6 +665,10 @@ type FileResource = (
   },
 ) => Promise<Response>
 
+/**
+ * Drive the real opening handoff with substituted records so tests can cross readiness without a profile backend.
+ * @param use - Exercises the mounted RPC or file resource while the simulated store is ready.
+ */
 async function withSimulatedOpening(
   use: (
     host: Context,

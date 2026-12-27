@@ -188,6 +188,13 @@ async function verifyFile(
   return file
 }
 
+/**
+ * Repeated seeding proves the existing sample without rewriting it or adopting unexpected rows.
+ * @param store - Current-generation native store admitted for this fixture.
+ * @param directory - Verified file placement for the fixture's staged or existing bytes.
+ * @param repeat - Remaining occupied slots to prove, or absent for first seeding.
+ * @returns Row and file operations using the same mode for every fixture dependency.
+ */
 function seedRows(store: Store, directory: OwnedDirectory, repeat: Set<string> | undefined) {
   async function put<T>(table: Table, key: string, parse: Parser<T>, data: NoInfer<T>) {
     directory.verify()
@@ -229,6 +236,12 @@ function seedRows(store: Store, directory: OwnedDirectory, repeat: Set<string> |
   return { put, file }
 }
 
+/**
+ * Pin the saved excerpt to version 1 even though the course plan names a newer original.
+ * @param rows - Seeding or verification operations for this opening.
+ * @param rows.put - Reserve or prove material, version and result rows under fixture-owned keys.
+ * @param rows.file - Stage or verify the saved PDF and processed fragment bytes first.
+ */
 async function seedSources({ put, file }: ReturnType<typeof seedRows>) {
   const pdf = await file(
     'material-original',
@@ -334,6 +347,12 @@ async function seedSources({ put, file }: ReturnType<typeof seedRows>) {
   )
 }
 
+/**
+ * Keep the extended step file-backed so the reading checks exercise complete file delivery.
+ * @param rows - Seeding or verification operations for this opening.
+ * @param rows.put - Commit or verify content rows after file metadata is available.
+ * @param rows.file - Stage or verify the referenced diagram and complete Markdown.
+ */
 async function seedContent({ put, file }: ReturnType<typeof seedRows>) {
   const image = await file('step-media', 'browser', 'route.svg', 'image/svg+xml', illustration)
   const full = await file('record-text', 'server', 'route.md', 'text/markdown', fullMarkdown)

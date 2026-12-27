@@ -34,6 +34,11 @@ const revised = (index: number, original: string) =>
     : original
 const changedNumber = initial.changeNumber + 1
 
+/**
+ * Prove the exact revised sample without treating allocated version numbers as publication evidence.
+ * @param current - Readback of the sample's published authority and its dependents.
+ * @returns Whether the complete expected change is visible, allowing gaps in allocated plan or content versions.
+ */
 function isChanged(current: Readback): boolean {
   if (current.kind !== 'readable' || current.planVersion <= initial.planVersion) return false
   // An interrupted earlier request can occupy hidden version numbers without publishing.

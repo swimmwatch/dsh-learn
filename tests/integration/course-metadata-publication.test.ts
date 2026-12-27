@@ -367,6 +367,11 @@ test('establishes and reuses a guarded authored draft across SQLite reopen', asy
   await expect(authoredPublicationFixture(onTestFinished, 'draft')).resolves.toBeUndefined()
 })
 
+/**
+ * Pair each publication boundary with its own store history; reopen to distinguish durable state from live observations.
+ * @param onTestFinished - Owns deletion of the database after all assertions against reopened state.
+ * @param deciding - Selects preparation/refusals, final publication, a concurrent publication, or draft replay.
+ */
 async function authoredPublicationFixture(
   onTestFinished: (cleanup: () => Promise<void>) => void,
   deciding: boolean | 'concurrent' | 'draft',
@@ -640,6 +645,12 @@ async function authoredPublicationFixture(
           changeNumber: version + 1,
         },
       })
+      /**
+       * Follow the same publication through plan, composition and file text so a mixed revision cannot pass.
+       * @param store - Store from the current or reopened fixture lifetime.
+       * @param directory - Owned directory that must still hold the exact text for the selected revision.
+       * @param version - Logical fixture revision, before accounting for deliberately occupied counters.
+       */
       async function expectView(store: Store, directory: string, version: number) {
         const fixture = version === 1 ? input : later
         const planVersion = version + 7

@@ -229,6 +229,13 @@ function referencedSymbol(checker: ts.TypeChecker, node: ts.Node, source: ts.Sou
   return symbol
 }
 
+/**
+ * Count module edges separately from use: importing or forwarding an export is not a consumer.
+ * @param program - The compiler view restricted to measured files.
+ * @param testPaths - Absolute paths counted separately from production consumers.
+ * @param helpers - Mutable index shared with the non-script declaration scan.
+ * @returns Script-only measurements before the non-script counts are added.
+ */
 function scanScripts(
   program: ts.Program,
   testPaths: ReadonlySet<string>,

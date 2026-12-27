@@ -120,6 +120,10 @@ async function withStepStore(
   })
 }
 
+/**
+ * Keep staged and foreign versions beside the published history so raw row presence cannot select content.
+ * @param store - Native test store that admits all the competing records before the snapshot is read.
+ */
 async function seed(store: Store) {
   const put = async (
     table: keyof typeof nativeDomain.tables,
