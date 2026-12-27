@@ -1164,6 +1164,7 @@ test.each([
     await expect(response.json()).resolves.toMatchObject({
       error: {
         code: 'dsh-learn/invalid-input',
+        message: 'Проверьте адрес файла.',
         details: { issues: paths.map((path) => ({ path, reason, limit: null })) },
       },
     })

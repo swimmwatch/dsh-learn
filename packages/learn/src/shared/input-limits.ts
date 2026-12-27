@@ -1,3 +1,4 @@
+export const LEARN_INVALID_INPUT_CODE = 'dsh-learn/invalid-input'
 export const MAX_RPC_REQUEST_BYTES = 4 * 1024 * 1024
 const utf8 = new TextEncoder()
 

@@ -2,6 +2,7 @@ import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 
 import { COURSE_READ_ERROR, RECORD_READ_REASON } from '../shared/course-read-errors.ts'
+import { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
 import type { AuthoredCoursePort } from './authoring/index.ts'
 import { checkInputLimits } from './input-limits.ts'
 import {
@@ -34,7 +35,7 @@ type UseStore = <T>(use: (store: AuthoredCoursePort) => Promise<T>) => Promise<T
 const unavailable = Object.freeze({ kind: 'unavailable' } as const)
 
 function invalidInput(issues: ValidationIssue[]) {
-  return new RemoteError('dsh-learn/invalid-input', 'Correct the library request.', { issues })
+  return new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the library request.', { issues })
 }
 
 function storageUnavailable(reason: StorageUnavailableReason) {
@@ -78,7 +79,7 @@ type Reading = {
 function readingError(failure: ReadingFailure) {
   switch (failure.kind) {
     case 'invalid-input':
-      return new RemoteError('dsh-learn/invalid-input', 'Проверьте параметры чтения.', {
+      return new RemoteError(LEARN_INVALID_INPUT_CODE, 'Проверьте параметры чтения.', {
         issues: failure.issues,
       })
     case 'storage-unavailable':
@@ -216,7 +217,7 @@ export class DshLearnService extends TypertRemoteService {
       case 'program':
         return outcome.program
       case 'invalid-input':
-        throw new RemoteError('dsh-learn/invalid-input', 'Укажите идентификатор курса.', {
+        throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Укажите идентификатор курса.', {
           issues: outcome.issues,
         })
       case 'course-not-found':

@@ -309,6 +309,10 @@ test('the archive has usable library exports, keeps SQLite private and excludes 
     assert.ok(packed)
     const archive = readArchive(readFileSync(join(directory, packed)))
     assert.deepEqual(packageProblems(archive), [])
+    assert.ok(
+      archive.has('lib/types/shared/input-limits.d.ts'),
+      'Missing shared declaration for the public Learn error map',
+    )
     const patch = archive.get('cordis.patch.yml')?.toString('utf8')
     assert.ok(patch)
     assert.equal(
