@@ -8,10 +8,10 @@ A refactoring is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
 
 1. **Claim** it together with the acceptance Task, by step 1 of the larger route. These two are the only Task runs.
 2. **Survey** with `/improve-codebase-architecture` and the [text](#texts) below. Follow the [survey operating steps](#survey-operating-steps) at every milestone. Keep the [record](#record) at `.scratch/dsh-learn-roadmap-<NN>/checklist.md`. The survey is complete only after independent coverage review closes every gap.
-3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record itself and decides which findings become tickets ([limits](#what-a-finding-is)). The others stay in the record with their reason.
+3. **Choose.** While any coverage gap is open, keep ticket selection pending and return only the affected work to Survey. Once the independent review is complete, Dot reads the record and assigns a correction and observable proof to every confirmed finding, regardless of severity. Group common causes, keep every original ID traceable, and apply the [disposition rules](#what-a-finding-is) before approving the specification.
 4. **`/to-spec`**, then **`/to-tickets`**, with the texts of the larger route. The spec names, for each change, the files today, the shape afterwards, the interface that stays, and the tests that prove it.
 5. **`/implement-spec`** once per ticket group, as in the larger route, with [behaviour kept](#behaviour-stays).
-6. **Second pass.** Other fresh subagents answer the items with findings again, and groups A to C for the changed files, and `pnpm run measure` runs again. Done when no critical or major finding is open and the record has both columns of numbers. A number that got worse has its reason there.
+6. **Second pass.** Other fresh subagents answer the items with findings again and groups A to C for the changed files; run `pnpm run measure` again. Done when no confirmed finding of any severity remains open, corrections and evidence-supported reclassifications are verified, and the record has both columns of numbers. A number that got worse has its reason there. Send newly found issues through the same disposition rules before the product check.
 7. **Product check** of every scenario merged so far, and the whole script of the acceptance of this milestone, on the disposable stand of this Task.
 8. **`/pr`** and merge. Then the acceptance goes on with its [step 6](acceptance.md#steps).
 
@@ -35,11 +35,15 @@ At the same pins, retain supported work and reassign only missing or stale paths
 
 It names the item of the checklist, file and line, and the harm: which future change has to touch several places, what can go wrong, or how many files one has to open to understand one behaviour. Taste is no finding.
 
-| Severity | Meaning | Decision |
+For milestone refactoring Tasks 71–76, including Task 71, the owner's decision of 2026-12-27 16:13 Moscow time requires correcting every confirmed finding, including a minor in a file not otherwise touched. Severity orders corrections; it does not excuse one. This overrides the general [review severity gate](../../WORKFLOW.md#review) only for this route and does not change pinned Survey criteria or reopen verified coverage.
+
+| Severity | Meaning | Treatment |
 | --- | --- | --- |
 | Critical | A rule of the product, data or security is already broken | Corrected first, as a [defect](#behaviour-stays) |
-| Major | The next change will probably break something, or has to be made in more than one place | A ticket |
-| Minor | Reads worse than it could | Done only in a file that a ticket changes anyway |
+| Major | The next change will probably break something, or has to be made in more than one place | Corrected with the other findings of the same cause or seam |
+| Minor | Reads worse than it could | Corrected with the smallest preserving change, even outside the files already touched |
+
+Use the smallest correction that addresses the harm. Close an owned evidence gap with a targeted own-code check or a precise correction of what the documentation claims; record an external certification limit as a limit, not a product defect or a reason to run vendor tests. Authored historical examples can be corrected while retaining dated results and generated captures unchanged and preserving the original observation; cite the original pin. If evidence shows a candidate is not a real finding, the reviewer who last checked it confirms the reclassification and records why. If a necessary correction risks stored data, security or an approved behaviour, or is hard to undo, take that decision to Dot and keep the finding open until resolved.
 
 ## Behaviour stays
 

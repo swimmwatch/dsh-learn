@@ -59,7 +59,7 @@ This Task owns no operation.
 ## Acceptance Criteria
 
 - [ ] The record has an answer for every item in every area, with what was read or searched, and the numbers before and after.
-- [ ] No critical or major finding is open after the second pass by other subagents; each remaining minor finding has its reason.
+- [ ] No confirmed finding of any severity is open after the second pass by other subagents; each correction or evidence-supported reclassification is verified.
 - [ ] Contracts, stored records, texts, error codes and expected values of the tests are unchanged, except in `fix` commits with a failing test of their own.
 - [ ] All scenarios of the merged Tasks and the whole script of the acceptance pass on the disposable stand with the refactored build.
 - [ ] A cause behind three equal findings is changed, and a finding that came back has a guard (item 41).
@@ -79,3 +79,4 @@ New features, dependencies and settings; changes that only follow taste; remarks
 - 2026-12-27 — Pinned the source and checklist and recorded the exact inventory and primary assignments in the [Survey record](../../dsh-learn-roadmap-71/checklist.md). Reading, comparisons and independent verification are still in progress; Choose is pending.
 - 2026-12-27 — All 616 included paths were read and all seven cross-area comparisons were independently rechecked. The [Survey record](../../dsh-learn-roadmap-71/checklist.md#independent-verification) retains seven open item answers: dependency evidence in five areas and platform equivalence in Authoring and Reading. Coverage is not closed; Choose stays pending. No code change, stand run or ticket selection.
 - 2026-12-27 — The same independent reviewer accepted the [seven-cell follow-up](../../dsh-learn-roadmap-71/checklist.md#independent-verification) at unchanged pins: five owned dependency choices and two source-level portability answers, including AU-4 (minor). No own-code evidence gaps remain in those answers. macOS and Windows were not run; upstream maintenance is not certified. Choose awaits Dot's reading of this record; no code or ticket selection.
+- 2026-12-27 — [Choose, owner override](../../dsh-learn-roadmap-71/checklist.md#choose-disposition), 16:13 Moscow time: correct every confirmed milestone refactoring finding, including minor findings outside already touched files. The [specification](../../dsh-learn-roadmap-71/spec.md) accounts for all 35 original IDs and starts with measurement. Survey pins and evidence are unchanged. No tickets, implementation, stand or runtime checks in this step. Dot reads the spec and rules before approval and the ticket step.

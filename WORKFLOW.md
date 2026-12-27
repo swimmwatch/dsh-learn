@@ -120,7 +120,7 @@ At every scheduled check Dot sends the owner one line in Russian for all active 
 
 ## Route: refactoring Task
 
-Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [refactoring checklist](docs/agents/refactoring-checklist.md), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and a choice of findings, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route.
+Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-26). The whole project is checked against the [refactoring checklist](docs/agents/refactoring-checklist.md), item by item, and simplified without a change of behaviour. The [steps](docs/agents/refactoring.md#steps) replace steps 2 to 4 of the larger route with a survey and Choose, keep `/to-spec`, `/to-tickets` and `/implement-spec`, and add a second pass by other subagents before the product check. Sessions, models, checks, review and merge are those of the larger route, except for the [refactoring finding and completion gate](docs/agents/refactoring.md#what-a-finding-is), which overrides the general review severity gate for these Tasks only.
 
 ## Route: small Task
 

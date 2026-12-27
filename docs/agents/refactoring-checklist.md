@@ -6,6 +6,8 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 
 **One pass.** A subagent reads its area once and then answers all items. An answer is `clean` with the place or search that shows it, the numbers of its findings, or `n/a`.
 
+**Disposition for milestone refactoring (Tasks 71–76).** Correct every confirmed finding, including minor findings in otherwise untouched files. Apply the [Choose and second-pass rules](refactoring.md#what-a-finding-is) for grouping, evidence gaps and reclassification. This rule controls execution, not what the pinned Survey items mean, and does not change ordinary Task review.
+
 ## A. Architecture
 
 | # | Requirement | Violation |
