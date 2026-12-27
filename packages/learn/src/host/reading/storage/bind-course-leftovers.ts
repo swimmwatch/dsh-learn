@@ -17,11 +17,6 @@ export type ReadingStorage = {
   bindCourseInventory: CourseInventory
 }
 
-export type ReadingOpening = ReadingStorage & {
-  generation: StoreAssembly['generation']
-  logger: Pick<StoreAssembly['logger'], 'info' | 'warn'>
-}
-
 export const bindCourseLeftovers =
   ({
     store,

@@ -5,10 +5,11 @@ import {
   readAgentCourse,
   type ReadPorts,
 } from './service/read-agent-course.ts'
-import type { ReadingOpening } from './storage/bind-course-leftovers.ts'
+import type { ReadingStorage } from './storage/bind-course-leftovers.ts'
 import { createReadingWriter } from './storage/course-writer.ts'
 import { createLastPlaceRepository } from './storage/last-place-repository.ts'
 import { createLastPlaceTransactions } from './storage/last-place-write.ts'
+import type { ReadingOpeningFields } from './storage/reading-opening.ts'
 
 export { createCourseFileHandler } from './http/course-file.ts'
 export type { CourseFileUse } from './model/file-link.ts'
@@ -58,6 +59,8 @@ export function bindAgentCourseReader(ports: ReadPorts) {
       signal,
     )
 }
+
+type ReadingOpening = ReadingStorage & ReadingOpeningFields
 
 /**
  * @param storage The current opening and the Host-composed course inventory and log sink.
