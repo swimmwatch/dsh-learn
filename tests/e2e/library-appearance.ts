@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Locator, test, type TestInfo } from '@playwright/test'
-import type { Result } from 'axe-core'
+import type { NodeResult, Result } from 'axe-core'
 
 /**
  * @param panel - The installed pane containing the measured controls.
@@ -254,21 +254,9 @@ export async function checkAxe(scope: Locator) {
     })
     try {
       const result = await window.axe.run(element, { elementRef: true })
-      // Emit only rule IDs and fixed region names, never axe's markup or generated selectors.
       const source = '.dsh-learn-source-dialog'
+      const sourceDialog = element.matches(source)
       const regions = [
-        [`${source} h2`, 'source title'],
-        [`${source} button[aria-label]`, 'close source'],
-        [`${source} ol a[download]`, 'saved file download'],
-        [`${source} :is(ol, strong:has(+ ol))`, 'saved copy'],
-        [`${source} a[target="_blank"]`, 'open original'],
-        [`${source} p:has(time)`, 'source read time'],
-        [
-          `${source} :is(.dsh-learn-source-excerpt, strong:has(+ .dsh-learn-source-excerpt))`,
-          'source excerpt',
-        ],
-        [`${source} p`, 'source details'],
-        [source, 'source dialog'],
         ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
         ['.dsh-learn-view-nav', 'view navigation'],
         ['.dsh-learn-search-input', 'search input'],
@@ -278,14 +266,131 @@ export async function checkAxe(scope: Locator) {
         ['.dsh-learn-course-title-action', 'course title action'],
         ['[data-dsh-learn-list]', 'course list'],
       ] as const
+      const sourceRegions = [
+        ['h2', 'native modal title'],
+        ['button[aria-label]', 'native close control'],
+        ['ol a[download]', 'Learn saved file download'],
+        ['strong:has(+ ol)', 'Learn saved copy label'],
+        ['ol', 'Learn saved copy list'],
+        ['a[target="_blank"]', 'Learn original link'],
+        ['p:has(time)', 'Learn source read time'],
+        ['strong:has(+ .dsh-learn-source-excerpt)', 'Learn excerpt label'],
+        ['.dsh-learn-source-excerpt', 'Learn excerpt text'],
+        ['p:first-child', 'Learn source version'],
+        ['ol + p', 'Learn saved source page'],
+        ['p[id]:has(+ a[target="_blank"])', 'Learn original link warning'],
+        ['p', 'Learn source details'],
+      ] as const
+      function auditedElement({ element: ref, target }: Pick<NodeResult, 'element' | 'target'>) {
+        if (ref instanceof Element) return ref
+        const [selector] = target
+        if (target.length !== 1 || typeof selector !== 'string' || selector.length > 512)
+          return null
+        // A same-document target can locate a node when axe does not return a DOM reference.
+        // Never send the selector (or a DOM exception containing it) out of the browser.
+        try {
+          const matches = document.querySelectorAll(selector)
+          return matches.length === 1 ? matches.item(0) : null
+        } catch {
+          return null
+        }
+      }
+      function sourceRegion(node: Element | null) {
+        if (!node) return 'unresolved node'
+        if (node === element) return 'native modal card'
+        if (node === element.parentElement) return 'native modal portal'
+        if (element.contains(node)) {
+          return (
+            sourceRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'native modal chrome'
+          )
+        }
+        if (node.parentElement === element.parentElement && node.matches('[aria-hidden="true"]'))
+          return 'native modal backdrop'
+        if (node.closest('[data-dsh-learn-panel]')) return 'Learn pane outside source dialog'
+        return 'native page outside source dialog'
+      }
+      function paint(value: unknown) {
+        if (typeof value !== 'string' || value.length > 55) return null
+        if (/^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(value)) return value
+        if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/u.test(value)) return value
+        if (/^rgba\(\d{1,3}, \d{1,3}, \d{1,3}, (?:0(?:\.\d{1,8})?|1)\)$/u.test(value)) return value
+        return null
+      }
+      const contrastReasons = [
+        'bgImage',
+        'bgGradient',
+        'imgNode',
+        'bgOverlap',
+        'complexTextShadows',
+        'fgAlpha',
+        'elmPartiallyObscured',
+        'elmPartiallyObscuring',
+        'outsideViewport',
+        'equalRatio',
+        'shortTextContent',
+        'emptyValue',
+        'nonBmp',
+        'pseudoContent',
+        'colorParse',
+        'fgOnShadowColor',
+        'shadowOnBgColor',
+      ] as const
+      function contrastData(data: unknown) {
+        const read = (key: string): unknown =>
+          data !== null && typeof data === 'object' ? Reflect.get(data, key) : undefined
+        const ratio = read('contrastRatio')
+        const key = read('messageKey')
+        return {
+          axeForeground: paint(read('fgColor')),
+          axeBackground: paint(read('bgColor')),
+          ratio: typeof ratio === 'number' && ratio >= 1 && ratio <= 21 ? ratio : null,
+          reason: contrastReasons.find((reason) => reason === key) ?? 'not reported',
+        }
+      }
+      function contrastNode(finding: NodeResult) {
+        const node = auditedElement(finding)
+        const css = node ? getComputedStyle(node) : undefined
+        const check = [...finding.any, ...finding.all, ...finding.none].find(
+          ({ id }) => id === 'color-contrast',
+        )
+        return {
+          region: sourceRegion(node),
+          foreground: paint(css?.color),
+          ownBackground: paint(css?.backgroundColor),
+          ...contrastData(check?.data),
+          related:
+            check?.relatedNodes
+              ?.slice(0, 3)
+              .map((related) => sourceRegion(auditedElement(related))) ?? [],
+        }
+      }
+      // Emit no axe messages, markup, selectors, or other unbounded data. Keep the failing rule
+      // and total node count even when the source contrast details are capped.
       function summarize(findings: readonly Result[]) {
-        return findings.map(({ id, nodes }) => ({
-          id,
-          regions: nodes.map(
-            ({ element: node }) =>
-              regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
-          ),
-        }))
+        return findings.map(({ id, nodes }) => {
+          if (sourceDialog && id === 'color-contrast') {
+            const css = getComputedStyle(element)
+            const scheme = ['light', 'dark', 'light dark', 'dark light', 'normal'].find(
+              (scheme) => scheme === css.colorScheme,
+            )
+            return {
+              id,
+              theme: document.body.hasAttribute('data-dsh-claude-style') ? 'claude' : 'base',
+              scheme: scheme ?? 'other',
+              darkPreference: matchMedia('(prefers-color-scheme: dark)').matches,
+              dialogBackground: paint(css.backgroundColor),
+              nodeCount: nodes.length,
+              nodes: nodes.slice(0, 12).map(contrastNode),
+            }
+          }
+          const names = sourceDialog
+            ? nodes.map((node) => sourceRegion(auditedElement(node)))
+            : nodes.map(
+                ({ element: node }) =>
+                  regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+              )
+          return { id, regions: names }
+        })
       }
       return {
         violations: summarize(result.violations),

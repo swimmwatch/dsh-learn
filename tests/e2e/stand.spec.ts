@@ -22,6 +22,8 @@ const fixtureOrigin = selectFixtureOrigin(process.env.DSH_LEARN_RPC_FIXTURE_PORT
 const fixture = 'dsh-learn-rpc-fixture'
 const panelSelector = '[data-dsh-learn-panel]'
 const HTTP_UNAUTHORIZED = 401
+const updatedSampleText =
+  'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.'
 
 interface Attempt {
   cursor: number
@@ -76,12 +78,14 @@ function standLaunchUrl(taskPort: boolean): URL {
   return url
 }
 
-async function signIn(page: Page, taskPort: boolean): Promise<void> {
+async function signIn(page: Page, taskPort: boolean, requiredPort?: string): Promise<void> {
   const diagnostics = observations.get(page)
   let stage = 'read launch file'
   let failure: string
   try {
     const url = standLaunchUrl(taskPort)
+    if (requiredPort !== undefined && url.port !== requiredPort)
+      throw new Error('The saved profile is not on the continuation port')
     diagnostics?.privateValues.push(...url.searchParams.values(), url.hash.slice(1))
     stage = 'navigate'
     // The signed URL is a top-level navigation, not a document-initiated cross-site request.
@@ -166,6 +170,12 @@ async function clickIfVisible(scope: Page | Locator, name: string): Promise<void
 
 const workspacePicker = (page: Page) =>
   page.getByRole('button', { name: 'Choose workspace', exact: true })
+
+async function selectWorkspace(page: Page, name: string) {
+  await workspacePicker(page).click()
+  await page.getByRole('menuitem', { name, exact: true }).click()
+  await expect(workspacePicker(page)).toHaveText(name)
+}
 
 async function addWorkspace(page: Page, folder: string, title: string) {
   const pick = workspacePicker(page)
@@ -369,8 +379,7 @@ async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   }
 }
 
-async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
-  const panel = page.locator(`${panelSelector}:visible`)
+async function trackNativeChat(page: Page) {
   const chat = page.locator('[data-conversation-variant="main"][data-conversation-session]:visible')
   const sessionRows = '[role="treeitem"][data-row-key^="session:"]'
   const first = await chat.evaluateHandle((node) => {
@@ -399,18 +408,30 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     }
   })
   const currentChat = () => chat.evaluate((node, original) => original.relation(node), first)
-  const originalScope = () => panel.evaluate((node, original) => original.owns(node), first)
+  return {
+    currentChat,
+    originalScope: (panel: Locator) =>
+      panel.evaluate((node, original) => original.owns(node), first),
+    selectOriginalChat: async () => {
+      await expect
+        .poll(() =>
+          first.evaluate((original, selector) => original.selectRow(selector), sessionRows),
+        )
+        .toBe(true)
+      await expect.poll(currentChat).toBe('original')
+    },
+  }
+}
+
+async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
+  const panel = page.locator(`${panelSelector}:visible`)
+  const { currentChat, originalScope, selectOriginalChat } = await trackNativeChat(page)
   const search = panel.getByRole('textbox', { name: 'Search by course title' })
   const course = panel.getByRole('heading', { name: sampleCourseTitle, exact: true })
   const notes = panel.getByRole('heading', { name: 'Ведение полевых заметок', exact: true })
   const list = panel.locator('[data-dsh-learn-list="ready"]')
   const pager = panel.getByRole('navigation', { name: 'Course pages' })
   const select = (name: string) => panel.getByRole('button', { name, exact: true }).click()
-  async function switchWorkspace(name: string) {
-    await workspacePicker(page).click()
-    await page.getByRole('menuitem', { name, exact: true }).click()
-    await expect(workspacePicker(page)).toHaveText(name)
-  }
 
   // Failure changes client/library/course-items.tsx or the opt-in sample fixture.
   await test.step('Browse real courses, submit a title by keyboard and keep the open chat', async () => {
@@ -457,7 +478,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await openLibrary(page)
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(course).toBeVisible()
-    await switchWorkspace('workspace')
+    await selectWorkspace(page, 'workspace')
     await expect.poll(currentChat).toBe('original')
     await openLibrary(page)
     await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
@@ -467,7 +488,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   })
 
   await test.step('Hide and show the actual Learn tab without changing scope, list or filter', async () => {
-    await expect.poll(originalScope).toBe(true)
+    await expect.poll(() => originalScope(panel)).toBe(true)
     await expect(panel).toBeInViewport()
     await page.getByRole('button', { name: 'Collapse right sidebar', exact: true }).click()
     await expect(panel).toBeHidden()
@@ -476,7 +497,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
 
     await page.getByRole('button', { name: 'Open right sidebar', exact: true }).click()
     await expect(panel).toBeInViewport()
-    await expect.poll(originalScope).toBe(true)
+    await expect.poll(() => originalScope(panel)).toBe(true)
     await expect.poll(currentChat).toBe('original')
     await expect(list).toBeVisible()
     await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
@@ -509,12 +530,12 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   await test.step('Keep the open step while switching the native workspace and chat', async () => {
     const heading = panel.getByRole('heading', { name: 'Выбор маршрута', exact: true })
     if (!(await marker.isVisible())) await menu.press('Escape')
-    await switchWorkspace(otherWorkspace)
+    await selectWorkspace(page, otherWorkspace)
     await expect.poll(currentChat).toBe('different')
     await openLibrary(page)
     await expect(heading).toBeVisible()
     await expect(marker).toHaveAttribute('aria-current', 'step')
-    await switchWorkspace('workspace')
+    await selectWorkspace(page, 'workspace')
     await expect.poll(currentChat).toBe('original')
     await openLibrary(page)
     await expect(heading).toBeVisible()
@@ -535,10 +556,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
       'Север на карте помогает сопоставить направление улицы с направлением движения.',
       { exact: true },
     )
-    const updated = panel.getByText(
-      'Сверьте направление по стрелке севера, затем найдите ближайший перекрёсток.',
-      { exact: true },
-    )
+    const updated = panel.getByText(updatedSampleText, { exact: true })
     const replace = panel.getByRole('button', { name: 'Show updated step', exact: true })
     await expect(old).toBeVisible()
     await checkAboutAndOutlineUpdate(page, info)
@@ -567,12 +585,23 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect(notes).toBeVisible()
     await expect(panel.getByText('Courses: 3')).toBeVisible()
   })
-  return async () => {
-    await expect
-      .poll(() => first.evaluate((original, selector) => original.selectRow(selector), sessionRows))
-      .toBe(true)
-    await expect.poll(currentChat).toBe('original')
-  }
+  return selectOriginalChat
+}
+
+async function readPublishedSample(panel: Locator) {
+  // Failure changes this readback path or product persistence, never the existing sample publication.
+  await test.step('Read the already-published authored step without replacing it', async () => {
+    const allCourses = panel.getByRole('button', { name: 'All Courses', exact: true })
+    await allCourses.click()
+    await panel.getByRole('button', { name: sampleCourseTitle, exact: true }).press('Enter')
+    await panel.getByRole('button', { name: 'Content', exact: true }).press('Enter')
+    await panel
+      .getByRole('button', { name: '1.1 Ориентирование карты', exact: true })
+      .press('Enter')
+    await expect(panel.getByText(updatedSampleText, { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
+    await allCourses.click()
+  })
 }
 
 async function checkSourceDialogAxe(dialog: Locator) {
@@ -728,17 +757,38 @@ async function checkReadingJourney(panel: Locator) {
   })
 }
 
+function ordinaryMode() {
+  const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
+  const continuation = process.env.DSH_LEARN_STEP6_CONTINUE_READING === '1'
+  if (change && continuation) throw new Error('Choose either sample change or reading continuation')
+  if (change) return 'change'
+  if (continuation) return 'continue'
+  return 'default'
+}
+
+async function checkInstalledAppearance(
+  panel: Locator,
+  info: TestInfo,
+  theme: 'base' | 'claude',
+  mode: ReturnType<typeof ordinaryMode>,
+) {
+  if (mode !== 'continue') await checkLibraryAppearance(panel, info, theme, mode === 'change')
+  if (mode !== 'default') await checkTextStepAppearance(panel, info, theme)
+}
+
 test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
-  const product = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
+  const mode = ordinaryMode()
+  const continuationActivity = mode === 'continue' ? observeLearnActivity(page) : undefined
   const otherWorkspace = 'library-second-chat'
   const plugins = page.getByRole('button', { name: 'Plugins', exact: true })
   const toggle = page.locator('[data-plugin-package="dsh-claude-style"]').getByRole('switch')
   const skin = page.locator('body[data-dsh-claude-style]')
-  await test.step('Sign in to the disposable stand', () => signIn(page, false))
+  const requiredPort = mode === 'continue' ? '43180' : undefined
+  await test.step('Sign in to the disposable stand', () => signIn(page, false, requiredPort))
   await test.step('Open DSH Learn from the native sidebar', async () => {
     await clickIfVisible(page, 'Continue')
     await clickIfVisible(page, 'Close')
-    if (product) {
+    if (mode === 'change') {
       await test.step('Establish the disabled theme baseline', async () => {
         await plugins.click()
         await expect(toggle).toBeEnabled()
@@ -752,7 +802,10 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
           .click()
       })
     }
-    await addWorkspace(page, join(stand, 'workspace'), 'workspace')
+    if (mode === 'continue') {
+      const current = await workspacePicker(page).textContent()
+      if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+    } else await addWorkspace(page, join(stand, 'workspace'), 'workspace')
     await clickIfVisible(page, 'Close')
     await openLibrary(page)
   })
@@ -761,15 +814,19 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
   await expect(ready).toBeAttached()
 
   let restoreChat: (() => Promise<void>) | undefined
-  if (product) {
+  if (mode === 'change') {
     mkdirSync(join(stand, 'workspace', otherWorkspace), { mode: 0o700 })
     restoreChat = await checkSampleLibrary(page, info, otherWorkspace)
+  } else if (continuationActivity) {
+    const { selectOriginalChat } = await trackNativeChat(page)
+    restoreChat = selectOriginalChat
+    await readPublishedSample(panel)
+    expect(continuationActivity.unexpectedOperations).toBe(0)
   }
   await page.addScriptTag({ content: axe.source })
   await expect(skin).toHaveCount(0)
-  if (product) await checkReadingJourney(panel)
-  await checkLibraryAppearance(panel, info, 'base', product)
-  if (product) await checkTextStepAppearance(panel, info, 'base')
+  if (mode !== 'default') await checkReadingJourney(panel)
+  await checkInstalledAppearance(panel, info, 'base', mode)
   if (restoreChat !== undefined) {
     const selectOriginalChat = restoreChat
     await test.step('Use the preinstalled theme in the same disposable profile, then restore it', async () => {
@@ -802,8 +859,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
           await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible(shortWait)
           await expect(ready).toBeAttached(shortWait)
         })
-        await checkLibraryAppearance(panel, info, 'claude', true)
-        await checkTextStepAppearance(panel, info, 'claude')
+        await checkInstalledAppearance(panel, info, 'claude', mode)
       } catch (error) {
         try {
           await restoreTheme()
@@ -821,6 +877,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
       await restoreTheme()
     })
   }
+  if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
 })
 
 async function loadedFixture(page: Page) {
