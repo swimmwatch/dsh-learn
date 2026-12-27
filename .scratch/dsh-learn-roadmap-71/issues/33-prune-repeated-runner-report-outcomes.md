@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-measure-pinned-baseline.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Scope:** D11, checklist item 43; test-value candidates PRAC-3–6. Original Survey findings remain assigned as in the map.
 
@@ -30,3 +30,7 @@
 - [ ] Before merging repeated Go OOM cases keep exact output/truncation evidence with the same branch and valid saved report; retain time and stopped branches, positive adapter evidence and different absent/invalid-report outcomes.
 - [ ] Remove only the reviewed one Python and one TypeScript duplicate: TS exit is the actual zero-valued archive field, not 137 in opaque text. Preserve independent literals, no vendor run, no historical archive mutations.
 - [ ] Record the exact old and surviving cases and why no independent owned behavior was lost; report scope and comparable case changes. Do not start a stand or weaken checks/gates/timeouts.
+
+## Comments
+
+- 2026-12-27 — Individual implementation verified and integrated at `86dd5d40ce92fa233020c54171575c1b41a93037` (checked ticket `6450e0914ef063a4dd053b9312ddec597bbc6c29` against exact Task parent `e4a37c3f234e5c93dd1255451d79ec3e2c74f917`). `VITEST_MAX_WORKERS=2 pnpm run check` exit 0: 2244 passed + 3 existing skips; 118 offline. PRAC-3–6: eight duplicate archived inputs were removed (focused 109 to 101); kept the independent generic fallback, report/limit branches, precise Go OOM output and truncation, and the actual TypeScript exit literal. No archive or vendor rerun. Combined independent review is pending. No stand.
