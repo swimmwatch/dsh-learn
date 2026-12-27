@@ -6,7 +6,7 @@ import {
   temporaryCourseFileName,
 } from '../../storage/course-file-names.ts'
 import { deletionEvidenceChecksum as checksum } from '../../storage/deletion-scope-evidence.ts'
-import { storeGeneration } from '../../storage/generation-history.ts'
+import { preMaterialGeneration, storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, envelopeSchema, recordOwnerSchema } from '../../storage/record-envelope.ts'
 import {
@@ -26,6 +26,7 @@ import { parseConfirmationRecord, parseConversationLinkRecord } from './course-a
 import { inspectPublicationInventory } from './publication-inventory.ts'
 
 type NativeTable = keyof typeof nativeDomain.tables
+type DeletionGeneration = typeof storeGeneration | typeof preMaterialGeneration.generation
 type Reader = Parameters<typeof inspectPublicationInventory>[0]
 type Inventory = ReturnType<typeof inspectPublicationInventory>
 type Registry = ReturnType<Inventory['course']>['scope']
@@ -38,6 +39,10 @@ type Files = (
   rows: ReadonlyMap<string, unknown>,
 ) => CourseDeletionScope['inventory']['files']
 const tables = Object.keys(nativeDomain.tables) as NativeTable[]
+const belongsToPriorInventory = (table: string) =>
+  Object.hasOwn(preMaterialGeneration.tables, table)
+const priorTables = tables.filter(belongsToPriorInventory)
+const addedTables = tables.filter((table) => !belongsToPriorInventory(table))
 const ownField = (raw: unknown, key: string): unknown =>
   Object.getOwnPropertyDescriptor(Object(raw), key)?.value
 const unavailable = (
@@ -54,11 +59,11 @@ const unavailable = (
   }) as const
 const readFailed = { kind: 'storage-unavailable', reason: 'read-failed' } as const
 
-function validRegistry(registry: Registry) {
+function validRegistry(registry: Registry, expected: readonly NativeTable[]) {
   const names = new Set(registry.map(({ table }) => table))
   return (
     names.size === registry.length &&
-    tables.every((table) => table === 'store_state' || names.has(table))
+    expected.every((table) => table === 'store_state' || names.has(table))
   )
 }
 
@@ -223,9 +228,10 @@ function identifiesDamagedDecision(
   decision: DamagedDecision,
   courseId: string,
   { course, authority }: CourseState,
+  generation: DeletionGeneration,
 ) {
   const { basis } = decision
-  if (basis.courseId !== courseId || basis.generation !== storeGeneration) return false
+  if (basis.courseId !== courseId || basis.generation !== generation) return false
   if (!basis.authorityChecksum || course.kind === 'readable') return false
   if (course.kind === 'missing') return true
   return (
@@ -252,6 +258,7 @@ function takeScope(
   courseId: string,
   registry: Registry,
   authority: unknown,
+  generation: DeletionGeneration,
 ): CourseDeletionScope | DeletionRefusal {
   const observed = collectRows(store, courseId, registry)
   if (!observed) return unavailable(courseId)
@@ -270,7 +277,7 @@ function takeScope(
   if (hasExternalReference(store, owned, files, fileRows.keys())) return unavailable(courseId)
   return Object.freeze({
     courseId,
-    generation: storeGeneration,
+    generation,
     authorityChecksum: authority === undefined ? null : checksum(authority),
     inventory: Object.freeze({
       rows,
@@ -291,6 +298,9 @@ export function isRemainingDeletionScope(
 ) {
   if (expected.courseId !== current.courseId || expected.generation !== current.generation)
     return false
+  if (current.generation === preMaterialGeneration.generation) {
+    if (expected.inventory.rows.some(({ table }) => !belongsToPriorInventory(table))) return false
+  }
   if (
     current.authorityChecksum !== null &&
     current.authorityChecksum !== expected.authorityChecksum
@@ -336,18 +346,55 @@ function previewFromProof(
 }
 
 /**
+ * @param store The open store, still stamped at the material transition's predecessor.
+ * @returns Whether rows exist outside the historical inventory.
+ */
+export const hasNonLegacyDeletionRows = (store: Reader) =>
+  addedTables.some((table) => store.table(table).size !== 0)
+
+export type PriorDeletionAuthority =
+  { basis: 'readable'; courseId: string } | { basis: 'damaged'; courseId: unknown; key: string }
+
+/**
+ * @param store The open store, before material promotion.
+ * @yields {object} Slots that may contain decisions. These hints can veto promotion, never grant cleanup.
+ */
+export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletionAuthority, void> {
+  for (const [key, raw] of store.table('courses').entries()) {
+    const data = ownField(raw, 'data')
+    const deletion = ownField(data, 'deletion')
+    const hasDeletion = deletion !== null && deletion !== undefined
+    if (ownField(data, 'state') === 'deleting' || hasDeletion)
+      yield { basis: 'readable', courseId: key }
+  }
+  for (const [key, raw] of store.table('confirmations').entries()) {
+    const data = ownField(raw, 'data')
+    const subject = ownField(data, 'subject')
+    // The writer only persists this subject after assent. Even unreadable assent must veto promotion.
+    if (ownField(subject, 'kind') === 'delete-damaged-course')
+      yield { basis: 'damaged', courseId: ownField(data, 'courseId'), key }
+  }
+}
+
+/**
  * Bind a read-only inventory. The caller supplies the same profile's managed-file evidence port.
  * @param store The open Learn domain.
  * @param captureFiles The locked profile's read-only physical inventory.
+ * @param generation The exact live or locked pre-material inventory.
  * @returns A preview read and an independent capture for rechecking a known target.
  */
-export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) {
+export function bindCourseDeletionInventory(
+  store: Reader,
+  captureFiles: Files,
+  generation: DeletionGeneration = storeGeneration,
+) {
+  const legacy = generation === preMaterialGeneration.generation
   function readState(courseId: string): CourseState | DeletionRefusal {
     try {
-      const generation = readStoreGeneration(store.table('store_state').get(profileKey))
-      if (generation.kind === 'newer')
-        return unavailable(courseId, 'record-newer', generation.pluginVersion)
-      if (generation.kind !== 'current') return unavailable(courseId)
+      const status = readStoreGeneration(store.table('store_state').get(profileKey), generation)
+      if (status.kind === 'newer')
+        return unavailable(courseId, 'record-newer', status.pluginVersion)
+      if (status.kind !== 'current') return unavailable(courseId)
       if (!recordId.safeParse(courseId).success)
         return { kind: 'course-not-found', courseId } as const
       const authority = store.table('courses').get(courseId)
@@ -361,13 +408,15 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
     }
   }
   function inventory(courseId: string) {
-    return inspectPublicationInventory(store).course(courseId).scope
+    const { scope } = inspectPublicationInventory(store).course(courseId)
+    return legacy ? scope.filter(({ table }) => belongsToPriorInventory(table)) : scope
   }
   function capture(courseId: string, authority: unknown, scope: Registry) {
-    if (!validRegistry(scope)) return unavailable(courseId)
+    if (legacy && hasNonLegacyDeletionRows(store)) return unavailable(courseId)
+    if (!validRegistry(scope, legacy ? priorTables : tables)) return unavailable(courseId)
     const problem = rawScopeProblem(store, courseId)
     if (problem) return unavailable(courseId, problem)
-    return takeScope(store, captureFiles, courseId, scope, authority)
+    return takeScope(store, captureFiles, courseId, scope, authority, generation)
   }
   function preview(courseId: string, state: CourseState) {
     try {
@@ -375,7 +424,7 @@ export function bindCourseDeletionInventory(store: Reader, captureFiles: Files) 
       const scope = inventory(courseId)
       const decision = readDamagedDecision(scope)
       if (decision === 'conflict') return unavailable(courseId)
-      if (decision && !identifiesDamagedDecision(decision, courseId, state))
+      if (decision && !identifiesDamagedDecision(decision, courseId, state, generation))
         return unavailable(courseId)
       const proof = capture(courseId, authority, scope)
       if (!decision)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 
-import type { LocaleService, Translate } from './host-types.ts'
+import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import type { CourseSummary } from './library/about-content.tsx'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
@@ -14,6 +14,7 @@ import type { LibraryWindow } from './library/window.ts'
 import { programNoticeCopy } from './reading/lesson-copy.ts'
 import { LessonFrame } from './reading/lesson-frame.tsx'
 import { ProgramPage } from './reading/program-page.tsx'
+import { StepMaterial } from './reading/step-material.tsx'
 
 const panelStyle = {
   padding: '16px',
@@ -79,9 +80,15 @@ function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: 
  * @param locale - Client locale service.
  * @param t - translator of the DSH Learn namespace.
  * @param library - Shared window controller.
+ * @param getSource - Scoped Remote read for a locally opened step reference.
  * @returns the React component Better Sidebar renders.
  */
-export function createPanel(locale: LocaleService, t: Translate, library: LibraryWindow) {
+export function createPanel(
+  locale: LocaleService,
+  t: Translate,
+  library: LibraryWindow,
+  getSource?: SourceRemote['getSource'],
+) {
   const subscribe = (listener: () => void): (() => void) => locale.subscribe(listener)
   const snapshot = (): unknown => locale.getSnapshot()
   return function Panel({ visible }: { visible: boolean }) {
@@ -103,6 +110,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       programNotice,
       primaryCopy,
       outline,
+      step,
     } = panel
     const { view, search, about } = selection
     const aboutRow = about?.row
@@ -150,6 +158,9 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
       focusRoute.current = undefined
       if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
     }, [route, visible])
+    function focusHeading() {
+      pane.current?.querySelector('h2')?.focus()
+    }
     function returnToLearning(): void {
       focusRoute.current = 'library'
       library.returnToLearning()
@@ -163,18 +174,24 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
         }
       })
     }
+    function materialSkeleton() {
+      return primaryCopy ? <LibrarySkeleton message={t('lessonMaterialLoading')} /> : null
+    }
+    function programLoading(route: NonNullable<PanelState['program']>) {
+      if (!primaryCopy || !route.pending) return null
+      const message = t(route.target ? 'outlineLoading' : 'programLoading')
+      return route.result.kind === 'loading' ? (
+        <LibrarySkeleton message={message} />
+      ) : (
+        <p role="status" style={pendingStyle}>
+          {message}
+        </p>
+      )
+    }
     function coursePane() {
       if (!program) return null
       const { target, result: read, outlineRead, pending } = program
-      const loadingMessage = t(target ? 'outlineLoading' : 'programLoading')
-      const showPending = primaryCopy && pending
-      const loading = !showPending ? null : read.kind === 'loading' ? (
-        <LibrarySkeleton message={loadingMessage} />
-      ) : (
-        <p role="status" style={pendingStyle}>
-          {loadingMessage}
-        </p>
-      )
+      const loading = programLoading(program)
       if (target && read.kind === 'ready') {
         return (
           <LessonFrame
@@ -186,6 +203,45 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             loading={loading}
             pending={pending}
             notice={notice}
+            material={
+              <StepMaterial
+                t={t}
+                step={step}
+                getSource={visible ? getSource : undefined}
+                sourceRecovery={{
+                  returnToLibrary: returnToLearning,
+                  rereadStep: () => {
+                    library.rereadStep(step)
+                  },
+                }}
+                removedFromProgram={
+                  target.removed === true && target.stepId === step?.address.stepId
+                }
+                courseTitle={read.program.title}
+                loading={materialSkeleton()}
+                onFocusHeading={visible ? focusHeading : undefined}
+                onRetry={() => {
+                  focusHeading()
+                  library.retryStep()
+                }}
+                onProgram={() => {
+                  focusRoute.current = `course:${read.program.courseId}`
+                  library.returnToProgram()
+                }}
+                onNext={() => {
+                  library.nextStep((lessonId) => {
+                    const destination =
+                      lessonId === null ? `course:${read.program.courseId}` : `lesson:${lessonId}`
+                    if (headingRoute(library.getSnapshot()) === destination) focusHeading()
+                    else focusRoute.current = destination
+                  })
+                }}
+                onReplace={() => {
+                  focusHeading()
+                  library.replaceStep()
+                }}
+              />
+            }
             onOutline={(layout, open) => {
               library.setOutlineOpen(layout, open)
             }}
@@ -211,7 +267,7 @@ export function createPanel(locale: LocaleService, t: Translate, library: Librar
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {
-              pane.current?.querySelector('h2')?.focus()
+              focusHeading()
               library.retryProgram()
             }}
           />

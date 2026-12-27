@@ -5,12 +5,15 @@ import type {
   LibraryRemote,
   ListReply,
   ProgramReply,
+  SourceRemote,
+  StepRemote,
 } from '../../packages/learn/src/client/host-types.ts'
 import type { apply } from '../../packages/learn/src/client/index.ts'
 import type {
   CourseListPage,
   GetCourseRequest,
   GetProgramRequest,
+  GetStepRequest,
   ListCoursesRequest,
   WatchChangesRequest,
 } from '../../packages/learn/src/host/types.ts'
@@ -26,6 +29,8 @@ type MountOptions = {
   list?: ListResponse | ((request: ListCoursesRequest) => ListResponse)
   readCourse?: ReadCourse
   program?: ProgramRead | null
+  step?: StepRemote['getStep']
+  source?: SourceRemote['getSource']
 }
 
 export type ProgramRead = (
@@ -37,18 +42,22 @@ function standInRemote(
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
   readCourse: ReadCourse,
   program: ProgramRead | null,
+  step: StepRemote['getStep'] | undefined,
+  source: MountOptions['source'],
 ) {
   const calls: string[] = []
+  const descriptors: string[] = []
   const requests: ListCoursesRequest[] = []
   const courseRequests: GetCourseRequest[] = []
   const programRequests: GetProgramRequest[] = []
+  const stepRequests: GetStepRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
   let pendingFrame = firstFrame
   const end = Promise.withResolvers<undefined>()
   const remote: Remote = {
     $mount: (contribution) => {
-      calls.push(...contribution.descriptors.map(({ method }) => method))
+      descriptors.push(...contribution.descriptors.map(({ method }) => method))
       return Promise.resolve(() => {
         calls.push('unmount')
       })
@@ -94,6 +103,16 @@ function standInRemote(
       courseRequests.push(request)
       return readCourse(request, signal)
     },
+    ...(step === undefined
+      ? {}
+      : {
+          getStep(request: GetStepRequest, signal: AbortSignal) {
+            calls.push('step')
+            stepRequests.push(request)
+            return step(request, signal)
+          },
+        }),
+    ...(source === undefined ? {} : { getSource: source }),
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
       let next = firstFrame.promise
@@ -110,7 +129,18 @@ function standInRemote(
     pendingFrame.resolve({ value, next: next.promise })
     pendingFrame = next
   }
-  return { remote, calls, requests, courseRequests, programRequests, rawRequests, methods, open }
+  return {
+    remote,
+    calls,
+    descriptors,
+    requests,
+    courseRequests,
+    programRequests,
+    stepRequests,
+    rawRequests,
+    methods,
+    open,
+  }
 }
 
 export const normalPage: CourseListPage = {
@@ -157,6 +187,8 @@ export const noRecentItems: ListReply = {
  * @param options.list - Typed response or request-dependent reply from the fake Remote.
  * @param options.readCourse - Optional substitute for the addressed course read.
  * @param options.program - Program reply at the same Remote seam, or null when the destination is absent.
+ * @param options.step - Optional published step read at the same Remote seam.
+ * @param options.source - Optional pinned source read at the same Remote seam.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
@@ -169,9 +201,11 @@ export async function mountPlugin(
     program = () => {
       throw new Error('Unexpected program read')
     },
+    step,
+    source,
   }: MountOptions,
 ) {
-  const standIn = standInRemote(list, readCourse, program)
+  const standIn = standInRemote(list, readCourse, program, step, source)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -204,7 +238,14 @@ export async function mountPlugin(
     },
     betterSidebar: {
       registerTab: (tab) => {
-        expect(standIn.calls).toEqual(['getCourse', 'getProgram', 'listCourses', 'watchChanges'])
+        expect(standIn.descriptors).toEqual([
+          'getCourse',
+          'getProgram',
+          'getSource',
+          'getStep',
+          'listCourses',
+          'watchChanges',
+        ])
         tabs.push(tab)
         return () => {
           tabs.pop()

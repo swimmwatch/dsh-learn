@@ -38,6 +38,7 @@ export function bindAuthoredPublication(
       admission: ReturnType<typeof checkAuthoredCourse>
       commit: ReturnType<typeof createCommitAuthoredCourse>
       readAuthoredCourse: ReturnType<typeof bindAuthoredCourseReadback>
+      readStoredText: ReturnType<typeof createStoredText>['read']
     } {
       const writer = createRecordWriter(
         store,
@@ -53,6 +54,7 @@ export function bindAuthoredPublication(
       return {
         admission,
         commit: createCommitAuthoredCourse(writer),
+        readStoredText: (...args) => files.read(...args),
         readAuthoredCourse: bindAuthoredCourseReadback(
           (id) => admission.read(id),
           writer.read,

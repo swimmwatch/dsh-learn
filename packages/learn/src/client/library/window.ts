@@ -2,12 +2,16 @@ import type { CourseListPage, CourseView, ListCoursesRequest, ProgramView } from
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
-import type { CourseHeader, LibraryRemote, ProgramRemote } from '../host-types.ts'
+import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
 import {
   type CourseSummary,
   loadProgram,
   type ProgramNotice,
   type ProgramRoute,
+  retainedStep,
+  settleStep,
+  StepRead,
+  type StepReadState,
 } from '../reading/index.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
 import {
@@ -55,6 +59,7 @@ type ProgramIntent = (route: ReadyProgramRoute) => void
 type Snapshot = {
   readonly selection: Selection
   readonly program: ProgramRoute | null
+  readonly step: StepReadState | null
   readonly programNotice?: ProgramNotice | undefined
   readonly outline: { readonly beside: boolean; readonly overlay: boolean }
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
@@ -153,6 +158,19 @@ function locateLessonStart(
   return lesson && first ? { moduleId, lesson, stepId: first.stepId } : null
 }
 
+function publishedSuccessor(program: ProgramView, stepId: string) {
+  // The program already supplies publication order. Only resolve adjacency and the target's lesson.
+  const targets = program.modules
+    .filter(({ readiness }) => readiness === 'prepared')
+    .flatMap(({ moduleId, lessons }) =>
+      lessons.flatMap((lesson) =>
+        lesson.steps.map((step) => ({ moduleId, lesson, stepId: step.stepId })),
+      ),
+    )
+  const index = targets.findIndex((target) => target.stepId === stepId)
+  return index < 0 ? undefined : (targets[index + 1] ?? null)
+}
+
 /** Window-local selection and read lifetime, shared by every mounted copy. */
 export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
@@ -160,6 +178,7 @@ export class LibraryWindow {
   #snapshot: Snapshot = {
     selection: { view: learningView, search: '', offset: 0, about: null, courseId: null },
     program: null,
+    step: null,
     outline: { beside: true, overlay: false },
     result: { kind: 'loading' },
     effectiveQuery: '',
@@ -188,18 +207,22 @@ export class LibraryWindow {
   #programRead: CarrierRead | undefined
   #programRecovery: CarrierRecovery
   #programIntent: ProgramIntent | undefined
+  #stepDirty = false
+  #previousStepTarget: ProgramRoute['target'] = null
 
   constructor(
     {
       listCourses,
       getCourse,
       getProgram,
-    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & Partial<ProgramRemote>,
+      getStep,
+    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & Partial<ProgramRemote & StepRemote>,
     page: Document,
   ) {
     this.#read = listCourses
     this.#readCourse = getCourse
     this.#getProgram = getProgram
+    this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
@@ -208,6 +231,7 @@ export class LibraryWindow {
   readonly #read: LibraryRemote['listCourses']
   readonly #readCourse: LibraryRemote['getCourse']
   readonly #getProgram: ProgramRemote['getProgram'] | undefined
+  readonly #stepRead: StepRead | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
@@ -280,6 +304,7 @@ export class LibraryWindow {
     this.#publish({
       selection: { ...selection, about, courseId: null },
       program: null,
+      step: null,
       programNotice: undefined,
       outline: { ...this.#snapshot.outline, overlay: false },
       returnedAbout: null,
@@ -379,6 +404,7 @@ export class LibraryWindow {
     this.#cancelProgramRead()
     this.#publish({
       program: null,
+      step: null,
       programNotice: undefined,
       outline: { ...this.#snapshot.outline, overlay: false },
       selection: { ...this.#snapshot.selection, courseId },
@@ -403,6 +429,7 @@ export class LibraryWindow {
         pending: true,
       },
       programNotice: undefined,
+      step: null,
     })
   }
 
@@ -448,7 +475,7 @@ export class LibraryWindow {
         return
       }
       onOutcome?.('selected')
-      this.#publish({
+      this.#showStep(target.stepId, current.target, {
         program: { ...current, target },
         outline: { ...this.#snapshot.outline, overlay: false },
         programNotice: undefined,
@@ -467,8 +494,171 @@ export class LibraryWindow {
         this.#reportUnavailableTarget(!verify)
         return
       }
-      this.#publish({ program: { ...current, target }, programNotice: undefined })
+      this.#showStep(stepId, current.target, {
+        program: { ...current, target },
+        programNotice: undefined,
+      })
     })
+  }
+
+  #showStep(stepId: string, priorTarget: ProgramRoute['target'], patch: Partial<Snapshot>): void {
+    const { selection, step } = this.#snapshot
+    const { courseId } = selection
+    if (this.#stepRead === undefined || courseId === null || step?.address.stepId === stepId) {
+      this.#publish(patch)
+      return
+    }
+    this.#stepDirty = false
+    const previous = retainedStep(step)
+    if (previous && previous.address.stepId === step?.address.stepId) {
+      this.#previousStepTarget = priorTarget
+    }
+    const loading = { kind: 'loading', address: { courseId, stepId }, previous } as const
+    this.#publish({ ...patch, step: loading })
+    this.#loadStep(loading)
+  }
+
+  replaceStep(): void {
+    const { step } = this.#snapshot
+    if (step?.kind !== 'ready' || step.notice === undefined || step.notice === 'removed') return
+    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
+  }
+
+  /** @param onAccepted - The initiating copy's destination lesson, or null for the program. */
+  nextStep(onAccepted?: (lessonId: string | null) => void): void {
+    const { step, program } = this.#snapshot
+    if (step?.kind !== 'ready' || step.notice === 'removed' || !isReadyProgram(program)) return
+    this.#navigateProgram(program, true, (current) => {
+      const active = this.#snapshot.step
+      if (
+        active?.kind !== 'ready' ||
+        active.address !== step.address ||
+        active.notice === 'removed'
+      )
+        return
+      this.#followNext(current, active, (target) => {
+        onAccepted?.(target?.lesson.lessonId ?? null)
+      })
+    })
+  }
+
+  #followNext(
+    route: ReadyProgramRoute,
+    step: Extract<StepReadState, { kind: 'ready' }>,
+    onAccepted: (target: ProgramRoute['target']) => void,
+  ): void {
+    const { program } = route.result
+    const { stepId } = step.address
+    const { next } = step.publishedNavigation ?? step.view
+    const expected = next.kind === 'step' ? next.stepId : null
+    const target = program.awaitingDiagnostic ? undefined : publishedSuccessor(program, stepId)
+    // undefined means there is no accessible current step; null means the end of the order.
+    if (target === undefined || (target?.stepId ?? null) !== expected) {
+      this.#reportUnavailableTarget(false)
+      return
+    }
+    onAccepted(target)
+    if (target === null) {
+      this.returnToProgram()
+      return
+    }
+    this.#showStep(target.stepId, route.target, {
+      program: { ...route, target },
+      programNotice: undefined,
+    })
+  }
+
+  retryStep(): void {
+    const { step, program } = this.#snapshot
+    if (step?.kind !== 'failed' || !isReadyProgram(program)) return
+    this.#navigateProgram(program, true, ({ result }) => {
+      if (this.#snapshot.step !== step) return
+      const target = locateStep(result.program, step.address.stepId)
+      if (!target || result.program.awaitingDiagnostic) {
+        this.#reportUnavailableTarget(false)
+        return
+      }
+      this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
+    })
+  }
+
+  /** @param shown - Material whose source asked for a fresh read, not a replacement. */
+  rereadStep(shown: StepReadState | null): void {
+    if (shown?.kind !== 'ready' || this.#snapshot.step !== shown) return
+    this.#stepDirty = false
+    this.#loadStep(shown)
+  }
+
+  returnToProgram(): void {
+    const { program, outline } = this.#snapshot
+    if (!program?.target) return
+    this.#cancelStepRead()
+    this.#programIntent = undefined
+    this.#publish({
+      program: { ...program, target: null },
+      step: null,
+      programNotice: undefined,
+      outline: { ...outline, overlay: false },
+    })
+  }
+
+  #restartStep(loading: Extract<StepReadState, { kind: 'loading' }>): void {
+    this.#stepDirty = false
+    this.#publish({ step: loading })
+    this.#loadStep(loading)
+  }
+
+  #loadStep(shown: StepReadState): void {
+    const { address } = shown
+    void this.#stepRead?.load(address, (result) => {
+      if (result.kind === 'gone') {
+        this.#forgetRemovedCourse(address.courseId, result.reason)
+        this.#invalidateContents()
+        return
+      }
+      const step = settleStep(shown, result)
+      if (result.kind === 'failed' && result.reason === 'removed') {
+        this.#acceptMissingStep(shown, step)
+        return
+      }
+      if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
+      this.#publish({ step })
+    })
+  }
+
+  #acceptMissingStep(shown: StepReadState, step: StepReadState): void {
+    const route = this.#snapshot.program
+    const previous = this.#previousStepTarget
+    const confirm =
+      isReadyProgram(route) &&
+      !route.pending &&
+      locateStep(route.result.program, shown.address.stepId) !== null
+    if (step.address !== shown.address && previous && isReadyProgram(route)) {
+      const { program } = route.result
+      const target = locateStep(program, previous.stepId) ?? { ...previous, removed: true }
+      this.#previousStepTarget = null
+      this.#reportUnavailableTarget(confirm, { step, program: { ...route, target } })
+    } else this.#reportUnavailableTarget(confirm, { step })
+  }
+
+  #invalidateStep(): void {
+    if (this.#snapshot.step === null) return
+    this.#stepRead?.cancel()
+    this.#stepDirty = true
+    this.#readStepIfVisible()
+  }
+
+  #readStepIfVisible(): void {
+    const { step, loadingCopy } = this.#snapshot
+    if (!this.#stepDirty || step === null || loadingCopy === undefined) return
+    this.#stepDirty = false
+    this.#loadStep(step)
+  }
+
+  #cancelStepRead(): void {
+    this.#stepRead?.cancel()
+    this.#stepDirty = false
+    this.#previousStepTarget = null
   }
 
   /**
@@ -536,7 +726,10 @@ export class LibraryWindow {
       }
     }
     if (resumed) this.#recoverProgram()
-    else this.#refreshProgram(this.#snapshot.selection.courseId)
+    else {
+      this.#refreshProgram(this.#snapshot.selection.courseId)
+      this.#invalidateStep()
+    }
   }
 
   dispose(): void {
@@ -632,8 +825,13 @@ export class LibraryWindow {
   }
 
   #onInvalidated(notice: Extract<ChangeNotice, { kind: 'invalidated' }>): void {
-    if (notice.removed !== undefined) this.#forgetRemovedCourse(notice.removed)
-    if (notice.courseId !== undefined) this.#refreshSelectedCourse(notice.courseId)
+    const { removed, courseId, step: affected } = notice
+    if (removed !== undefined) this.#forgetRemovedCourse(removed)
+    if (courseId !== undefined) this.#refreshSelectedCourse(courseId)
+    const selected = this.#snapshot.step?.address
+    if (selected && affected && selected.courseId === courseId) {
+      if (affected === 'selected' || affected.stepId === selected.stepId) this.#invalidateStep()
+    }
     if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
   }
 
@@ -665,6 +863,7 @@ export class LibraryWindow {
         ...entries,
         selection: { ...selection, courseId: null },
         program: null,
+        step: null,
         outline: { ...outline, overlay: false },
         programNotice:
           program === null
@@ -687,6 +886,7 @@ export class LibraryWindow {
   }
 
   #cancelProgramRead(): void {
+    this.#cancelStepRead()
     this.#programRead?.abort.abort()
     this.#programRead = undefined
     this.#programRecovery = undefined
@@ -704,8 +904,8 @@ export class LibraryWindow {
     if (!reading) this.#refreshProgram(this.#snapshot.selection.courseId)
   }
 
-  #reportUnavailableTarget(refresh: boolean): void {
-    this.#publish({ programNotice: 'target-unavailable' })
+  #reportUnavailableTarget(refresh: boolean, patch?: Partial<Snapshot>): void {
+    this.#publish({ ...patch, programNotice: 'target-unavailable' })
     if (refresh) this.#refreshProgram(this.#snapshot.selection.courseId)
   }
 
@@ -726,6 +926,7 @@ export class LibraryWindow {
     if (!getProgram) return
     if (patch.selection) {
       this.#cancelAbout()
+      this.#cancelStepRead()
       this.#programIntent = undefined
     }
     this.#programRead?.abort.abort()
@@ -778,14 +979,15 @@ export class LibraryWindow {
     }
     const { title, metrics } = program
     const current = target === null ? null : locateStep(program, target.stepId)
+    const removed = current === null && target !== null
     const accepted: ReadyProgramRoute = {
       course: { title, metrics },
       result: { kind: 'ready', program },
       pending: false,
       acceptedChangeNumber: program.changeNumber,
-      target: current ?? target,
+      target: removed ? { ...target, removed: true } : current,
     }
-    if (current === null && target !== null) {
+    if (removed) {
       this.#publish({ program: accepted, programNotice: 'target-unavailable' })
     } else this.#publish({ program: accepted })
     // Consume before running: an unavailable click can trigger one confirming read, not a loop.
@@ -794,6 +996,7 @@ export class LibraryWindow {
 
   #readIfVisible(): void {
     this.#readAboutIfVisible()
+    this.#readStepIfVisible()
     if (
       this.#watchState !== 'opened' ||
       this.#snapshot.loadingCopy === undefined ||

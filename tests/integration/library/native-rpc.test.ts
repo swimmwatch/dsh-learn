@@ -20,8 +20,12 @@ import type {
   CourseView,
   GetCourseRequest,
   GetProgramRequest,
+  GetSourceRequest,
+  GetStepRequest,
   ListCoursesRequest,
   ProgramView,
+  SourceView,
+  StepView,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
 import {
@@ -93,8 +97,125 @@ const entries = nativeEntries()
 const load = async <T>(path: string) => (await import(pathToFileURL(path).href)) as T
 const product = new URL('../../../packages/learn/', import.meta.url)
 
+const stepId = '0eb337a4-d7da-4576-afc7-e090e6e5c7bf'
+const materialId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+const at = '2026-01-02T03:04:05.000Z'
+const ref = {
+  materialId,
+  materialVersion: 1,
+  resultNumber: null,
+  locator: { kind: 'whole', label: 'Whole source', start: null, end: null },
+  fragmentKind: 'verbatim',
+} as const
+
+async function seedPublishedSource(facility: Context['storageDomain']) {
+  const store = facility.get('dsh_learn')
+  assert.ok(store)
+  const materialKey = `${courseId}/${materialId}`
+  await store.table('materials').put(materialKey, {
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      materialId,
+      title: 'Geometry notes',
+      kind: 'link',
+      addedBy: 'learner',
+      purpose: 'basis',
+      storedState: 'recorded',
+      packageTransfer: 'forbidden',
+      packagedState: null,
+      firstReadVersion: 1,
+      acceptedVersions: [],
+      sourceLocation: null,
+      transcriptOf: null,
+      addedAt: at,
+    },
+  })
+  await store.table('material_versions').put(`${materialKey}/1`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      materialId,
+      materialVersion: 1,
+      origin: { address: 'https://example.test/geometry', readAt: at },
+      checksum: `sha256:${'42'.repeat(32)}`,
+      copyState: 'none',
+      copyFileIds: [],
+      noCopyReason: 'No local copy',
+      volume: { pages: null, durationSeconds: null, byteSize: null },
+      storedState: 'received',
+      erasedResultNumber: null,
+      createdAt: at,
+    },
+  })
+  // The sample writer does not accept refs. Add one to the test-owned published step.
+  const owner = `${courseId}/${stepId}`
+  const key = `${owner}/1/0`
+  const table = store.table('step_contents')
+  const record = table.get(key) as { v: number; owner: string; data: { blocks: object[] } }
+  const blocks = record.data.blocks.map((block) => ({ ...block, sources: [ref] }))
+  await table.put(key, { ...record, data: { ...record.data, blocks } })
+}
+
+type StepAndSource = {
+  getStep(request: GetStepRequest): Promise<RemoteResult<StepView>>
+  getSource(request: GetSourceRequest): Promise<RemoteResult<SourceView>>
+}
+
+async function expectReading(rpc: StepAndSource) {
+  await expect(rpc.getStep({ courseId, stepId })).resolves.toStrictEqual({
+    ok: true,
+    value: {
+      courseId,
+      courseTitle: 'Native geometry',
+      stepId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      isCurrentVersion: true,
+      lesson: {
+        moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+        lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+        title: 'Native geometry',
+        number: '1.1',
+      },
+      position: 1,
+      next: { kind: 'program' },
+      kind: 'text',
+      completed: false,
+      studied: null,
+      video: null,
+      exercise: null,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'body',
+          markdown: 'Triangle',
+          modelSupplement: false,
+          sources: [{ ref, title: 'Geometry notes', olderVersion: false, available: true }],
+        },
+      ],
+    },
+  })
+  await expect(rpc.getSource({ courseId, stepId, ref })).resolves.toStrictEqual({
+    ok: true,
+    value: {
+      ref,
+      title: 'Geometry notes',
+      olderVersion: false,
+      availability: 'original-only',
+      files: [],
+      originalUrl: 'https://example.test/geometry',
+      excerpt: null,
+      noCopyReason: 'No local copy',
+      readAt: at,
+    },
+  })
+}
+
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
-test(`the generated Client receives the profile page, course, program and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
+test(`the generated Client receives the profile page, course, program, step, source and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
 }) => {
   if (!entries) return skip()
@@ -127,7 +248,7 @@ test(`the generated Client receives the profile page, course, program and stream
   const dir = join(home, 'profiles', 'test-profile')
   try {
     await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const owner = ctx.plugin(async (hostCtx) => {
         await hostCtx.plugin(registry.default)
@@ -168,7 +289,7 @@ test(`the generated Client receives the profile page, course, program and stream
         })
         try {
           await clientMount
-          const rpc = client.get('remote.dsh-learn') as {
+          const rpc = client.get('remote.dsh-learn') as StepAndSource & {
             getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
             listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
             getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
@@ -199,6 +320,7 @@ test(`the generated Client receives the profile page, course, program and stream
                 }),
               ),
             ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+            await seedPublishedSource(facility)
             await expect(events.next()).resolves.toEqual({
               done: false,
               value: {
@@ -332,6 +454,7 @@ test(`the generated Client receives the profile page, course, program and stream
                 ],
               },
             })
+            await expectReading(rpc)
           } finally {
             stream.dispose()
           }

@@ -55,6 +55,75 @@ export const lessonStyles = `
   color: var(--dsw-alias-label-secondary);
 }
 .dsh-learn-lesson-summary h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dsh-learn-lesson-pane { min-inline-size: 0; }
+.dsh-learn-step-material {
+  padding: clamp(16px, 3cqi, 40px) clamp(16px, 5cqi, 80px) 32px;
+}
+.dsh-learn-step-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.dsh-learn-step-failure p { margin: 20px 0; line-height: 1.6; max-inline-size: 70ch; }
+.dsh-learn-step-recovery { display: flex; flex-wrap: wrap; gap: 8px; }
+.dsh-learn-step-freshness { margin-block-end: 20px; }
+.dsh-learn-step-freshness p { margin: 0 0 8px; }
+.dsh-learn-step-blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-block-end: 20px;
+}
+.dsh-learn-step-blocks .dsh-learn-safe-markdown :where(p, h1, h2, h3, h4, h5, h6, :is(ul, ol, blockquote):not(:has(pre, table))) {
+  max-inline-size: 70ch;
+}
+.dsh-learn-step-blocks .dsh-learn-safe-markdown pre {
+  /* Keep the native code scrollport, but preserve columns instead of wrapping. */
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.dsh-learn-step-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.dsh-learn-step-sources li { min-inline-size: 0; }
+.dsh-learn-step-image {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--dsw-radius-sm);
+  max-inline-size: 70ch;
+  overflow-wrap: anywhere;
+}
+.dsh-learn-step-image img:not([hidden]) {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.dsh-learn-step-image figcaption { color: var(--dsw-alias-label-secondary); font-size: 14px; }
+.dsh-learn-step-image p { margin: 8px 0 0; }
+.dsh-learn-step-image:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dsh-learn-source-dialog[role="dialog"] { max-block-size: 100%; }
+.dsh-learn-source-content { overflow: auto; overflow-wrap: anywhere; }
+.dsh-learn-source-content a {
+  color: var(--dsw-alias-label-primary);
+  text-decoration-line: underline;
+}
+.dsh-learn-source-content a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dsh-learn-source-excerpt { white-space: pre-wrap; }
+.dsh-learn-step-credit, .dsh-learn-step-theory, .dsh-learn-step-skip {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
+.dsh-learn-step-next { margin-block-start: 32px; }
+.dsh-learn-step-skip { margin-block-start: 8px; }
+.dsh-learn-step-next button {
+  --dsw-alias-button-primary-fill: var(--dsw-alias-label-primary);
+  --dsw-alias-button-primary-hover: color-mix(in srgb, var(--dsw-alias-label-primary) 88%, var(--dsw-alias-bg-base));
+  --dsw-alias-label-primary-foreground: var(--dsw-alias-bg-base);
+}
 .dsh-learn-outline-pane { flex: 1; background: var(--dsh-learn-outline-surface); }
 .dsh-learn-outline { padding: 16px 12px 16px 14px; font-size: 14px; }
 .dsh-learn-outline-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

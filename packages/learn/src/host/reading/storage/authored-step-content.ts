@@ -7,7 +7,7 @@ import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredStepRecord, type AuthoredText } from './authored-step-record.ts'
 import { courseContract } from './course-inventory.ts'
-import { nextStepVersion } from './step-content-record.ts'
+import { nextStepVersion, stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 
 const table = 'step_contents'
@@ -25,7 +25,7 @@ export function createAuthoredStepContent(
 ) {
   return {
     assertIdentity(courseId: string, stepId: string) {
-      if (!contract.ownerFromKey(`${courseId}/${stepId}/1/0`))
+      if (!contract.ownerFromKey(stepContentKey(courseId, stepId, 1, 0)))
         throw new TypeError('Invalid authored step identity')
     },
     async stage(input: AuthoredText, signal: AbortSignal) {
@@ -33,7 +33,7 @@ export function createAuthoredStepContent(
       const { courseId, stepId, text, createdAt } = verifiedInput
       const owner = `${courseId}/${stepId}`
       if (signal.aborted) return
-      const keyOwner = contract.ownerFromKey(`${owner}/1/0`)
+      const keyOwner = contract.ownerFromKey(stepContentKey(courseId, stepId, 1, 0))
       const validIdentityAndTime = keyOwner ? recordTimestamp.safeParse(createdAt).success : false
       if (!validIdentityAndTime) throw new TypeError('Invalid authored step identity or time')
       const scope = writer.requireCourseMutation(courseId)
@@ -47,7 +47,7 @@ export function createAuthoredStepContent(
 
       const full = await files.read(courseId, text)
       const data = authoredStepRecord(verifiedInput, stepVersion, full)
-      const key = `${owner}/${String(stepVersion)}/0`
+      const key = stepContentKey(courseId, stepId, stepVersion, 0)
       const value = { v: contract.version, owner, data }
       async function verify() {
         const row = classifyRecord(key, writer.read(table, key), contract)

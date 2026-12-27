@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { courseFileError, fileAccessError } from './course-file-errors.ts'
 import type { FinalPlacement } from './course-file-placement.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
-import { formatChecksum } from './record-formats.ts'
+import { matchesChecksum } from './record-formats.ts'
 import { ownedCourseFile } from './verified-course-file.ts'
 
 const readBytes = promisify(read)
@@ -16,10 +16,9 @@ type ByteRange = { offset: number; length: number }
 const isByteIndex = (value: number) => Number.isSafeInteger(value) && value >= 0
 const inBounds = (range: ByteRange | undefined, size: number) =>
   !range || ([range.offset, range.length].every(isByteIndex) && range.length <= size - range.offset)
-const matchesChecksum = (hash: Hash | undefined, checksum: string) => {
+const matchesReadChecksum = (hash: Hash | undefined, checksum: string) => {
   if (!hash) return true
-  const actual = formatChecksum(hash.digest('hex'))
-  return actual === checksum.toLowerCase()
+  return matchesChecksum(hash.digest('hex'), checksum)
 }
 
 async function readExact(fd: number, { offset, length }: ByteRange, hash?: Hash) {
@@ -63,7 +62,7 @@ export async function readCourseFile(
       if (!bytes) throw courseFileError(fileId, 'altered')
       const verified = placement.verify(opened)
       if (verified.size !== size) throw courseFileError(fileId, 'altered')
-      if (!matchesChecksum(hash, checksum)) throw courseFileError(fileId, 'altered')
+      if (!matchesReadChecksum(hash, checksum)) throw courseFileError(fileId, 'altered')
       return bytes
     } finally {
       await closeFile(descriptor)

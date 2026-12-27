@@ -41,6 +41,11 @@ export interface DeletionCleanupRepository extends CourseScope {
   prove(courseId: string, signal: AbortSignal): VerifiedCleanup | { kind: 'unverified' } | undefined
 }
 
+export interface PreMaterialDeletionRepository extends DeletionCleanupRepository {
+  requireEligible(): void
+  requireRetired(): void
+}
+
 interface Effects {
   /** Must stop and fence late results for this course only. */
   stopCourseWork(courseId: string, signal: AbortSignal): Promise<void>
@@ -221,4 +226,20 @@ export function finishCourseDeletion(repository: DeletionCleanupRepository, effe
       }
     },
   }
+}
+
+/**
+ * @param legacy The locked old inventory and promotion guards.
+ * @param effects The existing startup effects for acknowledged deletes.
+ */
+export async function finishPreMaterialDeletions(
+  legacy: PreMaterialDeletionRepository,
+  effects: Effects,
+) {
+  const { signal } = legacy
+  signal.throwIfAborted()
+  legacy.requireEligible()
+  await finishCourseDeletion(legacy, effects).recover(signal)
+  signal.throwIfAborted()
+  legacy.requireRetired()
 }

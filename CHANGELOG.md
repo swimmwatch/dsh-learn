@@ -13,6 +13,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Open any prepared lesson from the course program and use the outline to navigate without changing progress (#128).
 - Open a course's About page to read its description, prepared content, and results, then return to the same library view (#129).
 - Find, read, and edit courses in the native chat, and delete a course only after explicit confirmation (#134).
+- Read prepared text lessons, inspect pinned sources, download saved PDFs, and continue without marking progress (#135).
 
 ### Changed
 

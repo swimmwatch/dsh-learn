@@ -3,6 +3,8 @@ export const COURSE_READ_ERROR = {
   deleting: 'dsh-learn/course-deleting',
   unreadable: 'dsh-learn/content-unavailable',
   storageUnavailable: 'dsh-learn/storage-unavailable',
+  diagnosticRequired: 'dsh-learn/diagnostic-required',
+  entityNotFound: 'dsh-learn/entity-not-found',
 } as const
 
 export const RECORD_READ_REASON = {

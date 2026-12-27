@@ -36,7 +36,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
         title: () => t('panelTitle'),
         description: () => t('panelDescription'),
         single: true,
-        component: createPanel(scope.locale, t, library),
+        component: createPanel(scope.locale, t, library, remote.getSource),
       }),
     )
   })

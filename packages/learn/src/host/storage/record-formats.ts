@@ -12,6 +12,8 @@ export const recordCounter = z.int().nonnegative()
 export const recordSessionId = z.string().min(1)
 const checksumPrefix = 'sha256:'
 export const formatChecksum = (hex: string) => `${checksumPrefix}${hex}`
+export const matchesChecksum = (hex: string, stored: string) =>
+  formatChecksum(hex) === stored.toLowerCase()
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
 
@@ -30,6 +32,9 @@ const compositeKeyFormats = new Map<string, readonly (typeof recordId | typeof r
   ['step_contents', [recordId, recordId, recordVersion, recordCounter]],
   ['course_files', [recordId, recordId]],
   ['course_changes', [recordId, recordVersion]],
+  ['materials', [recordId, recordId]],
+  ['material_versions', [recordId, recordId, recordVersion]],
+  ['processing_results', [recordId, recordId, recordVersion, recordVersion]],
 ])
 const courseIdKeyTables = new Set(['courses', 'last_places', 'learner_profiles'])
 const opaqueIdKeyTables = new Set(['diagnostics', 'set_aside_records', 'confirmations'])

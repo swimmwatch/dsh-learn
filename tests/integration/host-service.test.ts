@@ -858,6 +858,9 @@ test.each<{
             'conversation_links',
             'learner_profiles',
             'confirmations',
+            'materials',
+            'material_versions',
+            'processing_results',
             'set_aside_records',
             'store_state',
           ])

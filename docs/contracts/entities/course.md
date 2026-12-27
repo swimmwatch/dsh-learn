@@ -906,13 +906,16 @@ interface TextBlockView {
 interface ImageBlockView {
   kind: 'image' // Вид блока
   blockId: BlockId // Имя блока
-  file: FileLink | null // Файл. null — «Материал не передан вместе с курсом», [правило](sharing.md#файлы-шагов-в-пакете)
+  file: FileLink | null // Без fileUnavailable значение null означает «Материал не передан вместе с курсом»
+  fileUnavailable?: true // При file: null право выдать ссылку не подтверждено
   altText: string // Альтернативный текст
   caption: string | null // Подпись
   modelSupplement: boolean // Дополнение модели
   sources: SourceChip[] // Источники
 }
 ```
+
+См. [файлы шагов в пакете](sharing.md#файлы-шагов-в-пакете) и [отказы чтения шага](../reading.md#getstep).
 
 ### SlidesBlockView
 

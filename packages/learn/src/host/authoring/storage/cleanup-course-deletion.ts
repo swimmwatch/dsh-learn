@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
+import { storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey, profileKey } from '../../storage/record-formats.ts'
@@ -28,6 +29,7 @@ type Inventory = ReturnType<typeof bindCourseDeletionInventory>
 type PendingReader = ReturnType<typeof bindPendingCourseDeletion>
 type Pending = NonNullable<ReturnType<PendingReader['readPending']>>
 type CaptureFiles = Parameters<typeof bindCourseDeletionInventory>[1]
+type DeletionGeneration = NonNullable<Parameters<typeof bindCourseDeletionInventory>[2]>
 type RemoveFiles = (
   courseId: string,
   rows: ReadonlyMap<string, unknown>,
@@ -112,6 +114,7 @@ function boundCleanup(
   removeFiles: RemoveFiles,
   signal: AbortSignal,
   remember: (reason: Failure | undefined) => void,
+  selectedGeneration: DeletionGeneration,
 ): Cleanup | typeof unverified {
   const { courseId } = candidate
   const authority = exactAuthority(store, candidate)
@@ -177,7 +180,8 @@ function boundCleanup(
           const records = store.table(table)
           const raw = records.get(key)
           assert(raw !== undefined, 'Verified row disappeared during cleanup')
-          const generation = readStoreGeneration(store.table('store_state').get(profileKey))
+          const stamp = store.table('store_state').get(profileKey)
+          const generation = readStoreGeneration(stamp, selectedGeneration)
           assert(generation.kind === 'current', 'Store generation changed during cleanup')
           assert(deletionEvidenceChecksum(raw) === checksum, 'Verified row changed during cleanup')
           await writeConfirmed(() => records.delete(key))
@@ -232,6 +236,7 @@ const isTable = (table: string): table is keyof typeof nativeDomain.tables =>
  * @param queue The existing per-course queue of this store lifetime.
  * @param captureFiles Exact Reading-owned managed file evidence.
  * @param removeFiles The matching Reading-owned placement remover, never a path from the caller.
+ * @param generation The live inventory, or the predecessor bound only for locked recovery.
  * @returns Cleanup ports and pending reads with safe failure diagnostics.
  */
 export function bindCourseDeletionCleanup(
@@ -239,12 +244,13 @@ export function bindCourseDeletionCleanup(
   queue: Pick<DeletionCleanupRepository, 'within' | 'signal'>,
   captureFiles: CaptureFiles,
   removeFiles: RemoveFiles,
+  generation: DeletionGeneration = storeGeneration,
 ): DeletionCleanupRepository & {
   read: Inventory['previewEvidence']
   readPending: PendingReader['readPending']
   uncertainCourseIds(): Iterable<string>
 } {
-  const inventory = bindCourseDeletionInventory(store, captureFiles)
+  const inventory = bindCourseDeletionInventory(store, captureFiles, generation)
   const pending = bindPendingCourseDeletion(store, inventory)
   const fallback = new Map<string, { confirmedAt: string; reason: Failure }>()
   const needsReopen = (courseId: string) => fallback.get(courseId)?.reason === unknownOutcome
@@ -290,7 +296,15 @@ export function bindCourseDeletionCleanup(
           if (reason) fallback.set(courseId, { confirmedAt: candidate.confirmedAt, reason })
           else fallback.delete(courseId)
         }
-        const proof = boundCleanup(store, inventory, candidate, removeFiles, signal, remember)
+        const proof = boundCleanup(
+          store,
+          inventory,
+          candidate,
+          removeFiles,
+          signal,
+          remember,
+          generation,
+        )
         if (proof.kind === 'unverified') remember(scopeFailure)
         return proof
       } catch {

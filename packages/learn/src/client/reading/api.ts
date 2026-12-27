@@ -1,11 +1,25 @@
-import type { GetProgramRequest, ProgramView } from 'dsh-learn/types'
+import type {
+  GetProgramRequest,
+  GetSourceRequest,
+  GetStepRequest,
+  ProgramView,
+  SourceView,
+  StepView,
+} from 'dsh-learn/types'
 
 import {
   COURSE_READ_ERROR,
   readRecordReason,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
-import { GATEWAY_INTERNAL, type PossibleCarrierFailure, type ProgramRemote } from '../host-types.ts'
+import { sameSource } from '../../shared/source-reference.ts'
+import {
+  GATEWAY_INTERNAL,
+  type PossibleCarrierFailure,
+  type ProgramRemote,
+  type SourceRemote,
+  type StepRemote,
+} from '../host-types.ts'
 
 export type ProgramLoadResult =
   | { readonly kind: 'ready'; readonly program: ProgramView }
@@ -43,4 +57,98 @@ export async function loadProgram(
   } catch {
     return { kind: 'failed' }
   }
+}
+
+export type SourceLoadResult =
+  | { kind: 'ready'; source: SourceView }
+  | { kind: 'retryable' | 'missing' | 'deleting' | 'diagnostic-required' | 'entity-not-found' }
+
+const sourceRetry = { kind: 'retryable' } as const
+
+function sourceRefusal(code: string): SourceLoadResult {
+  switch (code) {
+    case COURSE_READ_ERROR.missing:
+      return { kind: 'missing' }
+    case COURSE_READ_ERROR.deleting:
+      return { kind: 'deleting' }
+    case COURSE_READ_ERROR.diagnosticRequired:
+      return { kind: 'diagnostic-required' }
+    case COURSE_READ_ERROR.entityNotFound:
+      return { kind: 'entity-not-found' }
+    default:
+      return sourceRetry
+  }
+}
+
+/**
+ * @param remote - Scoped generated source call.
+ * @param request - Shown step address and selected complete pin.
+ * @param signal - Selection lifetime.
+ * @returns An exact source response or a typed recovery outcome, never Remote diagnostics.
+ */
+export async function loadSource(
+  remote: SourceRemote['getSource'],
+  request: GetSourceRequest,
+  signal: AbortSignal,
+): Promise<SourceLoadResult> {
+  try {
+    const reply = await remote(request, signal)
+    if (!reply.ok) return sourceRefusal(reply.error.code)
+    const source = reply.value
+    return sameSource(source.ref, request.ref) ? { kind: 'ready', source } : sourceRetry
+  } catch {
+    return sourceRetry
+  }
+}
+
+export type StepAddress = Readonly<Pick<GetStepRequest, 'courseId' | 'stepId'>>
+export type StepFailure =
+  'unavailable' | 'content-unavailable' | 'diagnostic-required' | 'not-prepared' | 'removed'
+export type StepResult =
+  | { readonly kind: 'ready'; readonly view: StepView }
+  | { readonly kind: 'failed'; readonly reason: StepFailure }
+  | { readonly kind: 'gone'; readonly reason: 'not-found' | 'deleting' }
+
+const stepUnavailable = { kind: 'failed', reason: 'unavailable' } as const
+
+function stepRefusal(code: string): StepResult {
+  switch (code) {
+    case COURSE_READ_ERROR.missing:
+      return { kind: 'gone', reason: 'not-found' }
+    case COURSE_READ_ERROR.deleting:
+      return { kind: 'gone', reason: 'deleting' }
+    case COURSE_READ_ERROR.unreadable:
+      return { kind: 'failed', reason: 'content-unavailable' }
+    case COURSE_READ_ERROR.diagnosticRequired:
+      return { kind: 'failed', reason: 'diagnostic-required' }
+    case 'dsh-learn/module-not-prepared':
+      return { kind: 'failed', reason: 'not-prepared' }
+    case COURSE_READ_ERROR.entityNotFound:
+      return { kind: 'failed', reason: 'removed' }
+    default:
+      return stepUnavailable
+  }
+}
+
+/**
+ * @param remote - Scoped step read.
+ * @param address - The selected course and step.
+ * @param signal - Request lifetime.
+ * @returns Addressed material or a typed refusal, without Remote diagnostics.
+ */
+export async function loadStep(
+  remote: StepRemote['getStep'],
+  address: StepAddress,
+  signal: AbortSignal,
+): Promise<StepResult> {
+  try {
+    const reply = await remote(address, signal)
+    if (!reply.ok) return stepRefusal(reply.error.code)
+    const view = reply.value
+    if (view.courseId === address.courseId && view.stepId === address.stepId)
+      return { kind: 'ready', view }
+  } catch {
+    // Rejected calls do not expose Remote diagnostics to the panel.
+  }
+  return stepUnavailable
 }

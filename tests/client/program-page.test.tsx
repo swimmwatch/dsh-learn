@@ -218,7 +218,7 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   const lesson = screen.getByRole('heading', { name: 'Несколько задач' })
   expect(document.activeElement).toBe(lesson)
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program'])
+  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program'])
 })
 
 // Failure changes reading/program-page.tsx or program-copy.ts: planned modules remain visible in an empty program.
@@ -258,7 +258,7 @@ test('a waiting course keeps lesson names and supplies guidance only when a less
   expect(panel.queryByText(/Чтобы открыть уроки/u)).toBeNull()
   expect(other.getByRole('heading', { name: 'Программа курса' })).toBeDefined()
   expect(other.getAllByRole('button')).toHaveLength(3)
-  expect(mounted.calls.slice(5)).toEqual(['list', 'list', 'program'])
+  expect(mounted.calls).toEqual(['accept', 'list', 'list', 'program'])
 })
 
 // Failure changes reading/api.ts or library/window.ts: retry reads exactly the selected course again.

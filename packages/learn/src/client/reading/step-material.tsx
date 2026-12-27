@@ -1,0 +1,279 @@
+import {
+  Button,
+  IconChevronRightOutlineMedium,
+  StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { NextTarget, StepView } from 'dsh-learn/types'
+import {
+  type ReactNode,
+  type RefCallback,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
+
+import type { SourceRemote, Translate } from '../host-types.ts'
+import { courseDiagnosticInstruction } from '../library/index.ts'
+import { SafeMarkdown } from './safe-markdown.tsx'
+import { StepImage } from './step-image.tsx'
+import type { StepReadState } from './step-read.ts'
+import { type SourceRecovery, StepSourceDetail, StepSources } from './step-source.tsx'
+import { useStepSource } from './use-step-source.ts'
+
+type Props = {
+  t: Translate
+  step: StepReadState | null
+  getSource: SourceRemote['getSource'] | undefined
+  sourceRecovery: SourceRecovery
+  removedFromProgram: boolean
+  courseTitle: string
+  loading: ReactNode
+  onRetry: () => void
+  onProgram: () => void
+  onNext: () => void
+  onReplace: () => void
+  onFocusHeading: (() => void) | undefined
+}
+
+function FailedStep({
+  t,
+  courseTitle,
+  reason,
+  onRetry,
+  onProgram,
+}: Pick<Props, 't' | 'courseTitle' | 'onRetry' | 'onProgram'> & {
+  reason: Extract<StepReadState, { kind: 'failed' }>['reason']
+}) {
+  let title = t('lessonStepLoadFailed')
+  let hint = t('lessonStepLoadFailedHint')
+  const retryable = reason !== 'diagnostic-required' && reason !== 'not-prepared'
+  if (reason === 'diagnostic-required') {
+    title = t('libraryCourseDiagnosticWait')
+    hint = courseDiagnosticInstruction(t, courseTitle)
+  } else if (reason === 'not-prepared') {
+    title = t('outlineNotPrepared')
+    hint = t('programPreparationHint')
+  }
+  return (
+    <div className="dsh-learn-step-failure">
+      <div role="alert">
+        <h3>
+          <StateDot state="error" /> {title}
+        </h3>
+        <p>{hint}</p>
+      </div>
+      <div className="dsh-learn-step-recovery">
+        {retryable && (
+          <Button type="button" variant="outline" onClick={onRetry}>
+            {t('libraryRetry')}
+          </Button>
+        )}
+        <Button type="button" variant="ghost" onClick={onProgram}>
+          {t('lessonBackToProgram')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function NextStep({
+  t,
+  next,
+  onNext,
+  actionRef,
+}: Pick<Props, 't' | 'onNext'> & { next: NextTarget; actionRef: RefCallback<HTMLButtonElement> }) {
+  const descriptionId = useId()
+  const skipped = next.kind === 'step' ? next.skippedModuleTitles.join(', ') : ''
+  return (
+    <div className="dsh-learn-step-next">
+      <Button
+        ref={actionRef}
+        type="button"
+        variant="primary"
+        aria-describedby={skipped ? descriptionId : undefined}
+        onClick={onNext}
+      >
+        {t('lessonNextStep')} <IconChevronRightOutlineMedium aria-hidden="true" />
+      </Button>
+      {skipped ? (
+        <p id={descriptionId} className="dsh-learn-step-skip">
+          {t('lessonSkippedModules').replace('{titles}', () => skipped)}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+type Ready = Extract<StepReadState, { kind: 'ready' }>
+
+function StepBody({
+  t,
+  view,
+  address,
+  getSource,
+  sourceRecovery,
+}: Pick<Props, 't' | 'getSource' | 'sourceRecovery'> & {
+  view: StepView
+  address: Ready['address']
+}) {
+  const source = useStepSource(getSource, address)
+  const copyLabel = t('lessonCopyCode')
+  const copiedLabel = t('lessonCopiedCode')
+  const footnotes = t('lessonFootnotes')
+  const labels = useMemo(
+    () => ({ code: { copyLabel, copiedLabel }, footnotes }),
+    [copyLabel, copiedLabel, footnotes],
+  )
+  return (
+    <div className="dsh-learn-step-blocks">
+      {view.blocks.map((block) => (
+        <div key={block.blockId}>
+          {block.kind === 'text' ? (
+            <SafeMarkdown text={block.markdown} labels={labels} />
+          ) : (
+            <StepImage t={t} block={block} courseId={address.courseId} />
+          )}
+          {block.modelSupplement && (
+            <p className="dsh-learn-step-credit">{t('lessonModelSupplement')}</p>
+          )}
+          <StepSources t={t} chips={block.sources} open={source.open} />
+        </div>
+      ))}
+      <StepSourceDetail
+        t={t}
+        detail={source.detail}
+        courseId={address.courseId}
+        courseTitle={view.courseTitle}
+        recovery={sourceRecovery}
+      />
+    </div>
+  )
+}
+
+function ReadyStep({
+  t,
+  step,
+  getSource,
+  sourceRecovery,
+  removedFromProgram,
+  onNext,
+  onReplace,
+  onFocusHeading,
+}: Pick<
+  Props,
+  | 't'
+  | 'getSource'
+  | 'sourceRecovery'
+  | 'removedFromProgram'
+  | 'onNext'
+  | 'onReplace'
+  | 'onFocusHeading'
+> & {
+  step: Ready
+}) {
+  const { address, view, publishedNavigation, notice } = step
+  const edition = JSON.stringify([
+    address.courseId,
+    address.stepId,
+    view.stepVersion,
+    view.presentationRevision,
+  ])
+  const { next } = publishedNavigation ?? view
+  const removed = removedFromProgram || notice === 'removed'
+  const current = !removed && view.isCurrentVersion
+  const canReplace = !removed && (notice === 'version' || notice === 'presentation')
+  const material = useRef<HTMLDivElement>(null)
+  const lastFocusedAction = useRef<HTMLButtonElement>(null)
+  const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
+    (button) => () => {
+      // Capture focus before the disappearing control is detached from this copy.
+      if (material.current?.ownerDocument.activeElement === button) {
+        lastFocusedAction.current = button
+      }
+    },
+    [],
+  )
+  useLayoutEffect(() => {
+    const former = lastFocusedAction.current
+    lastFocusedAction.current = null
+    const owner = former?.ownerDocument
+    if (removed && owner && owner.activeElement === owner.body) onFocusHeading?.()
+  })
+  return (
+    <div ref={material} className="dsh-learn-step-material">
+      {canReplace && (
+        <div className="dsh-learn-step-freshness">
+          <p role="status">
+            {t(notice === 'version' ? 'lessonNewVersion' : 'lessonNewPresentation')}
+          </p>
+          <Button ref={actionRef} type="button" variant="outline" onClick={onReplace}>
+            {t('lessonReplaceStep')}
+          </Button>
+        </div>
+      )}
+      <StepBody
+        key={edition}
+        t={t}
+        view={view}
+        address={address}
+        getSource={getSource}
+        sourceRecovery={sourceRecovery}
+      />
+      <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
+      {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
+    </div>
+  )
+}
+
+/**
+ * @param props - Shared step read and the invoking panel's read-only controls.
+ * @returns The current lesson's material area, independent of outline loading.
+ */
+export function StepMaterial(props: Props) {
+  const {
+    t,
+    step,
+    getSource,
+    sourceRecovery,
+    courseTitle,
+    loading,
+    onRetry,
+    onProgram,
+    onNext,
+    onReplace,
+    removedFromProgram,
+    onFocusHeading,
+  } = props
+  if (step === null) return null
+  if (step.kind === 'ready') {
+    return (
+      <ReadyStep
+        t={t}
+        step={step}
+        getSource={getSource}
+        sourceRecovery={sourceRecovery}
+        removedFromProgram={removedFromProgram}
+        onNext={onNext}
+        onReplace={onReplace}
+        onFocusHeading={onFocusHeading}
+      />
+    )
+  }
+  return (
+    <div className="dsh-learn-step-material">
+      {step.kind === 'loading' ? (
+        loading
+      ) : (
+        <FailedStep
+          t={t}
+          courseTitle={courseTitle}
+          reason={step.reason}
+          onRetry={onRetry}
+          onProgram={onProgram}
+        />
+      )}
+    </div>
+  )
+}

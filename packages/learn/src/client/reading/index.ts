@@ -4,6 +4,7 @@ import type { ProgramLoadResult } from './api.ts'
 
 export { loadProgram } from './api.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
+export { retainedStep, settleStep, StepRead, type StepReadState } from './step-read.ts'
 
 export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined
@@ -22,5 +23,7 @@ export interface ProgramRoute {
     readonly moduleId: string
     readonly lesson: ModuleView['lessons'][number]
     readonly stepId: string
+    /** Retained for the reading frame, but absent from the accepted program. */
+    readonly removed?: true
   } | null
 }

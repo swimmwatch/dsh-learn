@@ -15,14 +15,23 @@ import {
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
   | { kind: 'opened'; resumed: boolean }
-  | { kind: 'invalidated'; removed?: string; courseId?: string }
+  | {
+      kind: 'invalidated'
+      removed?: string
+      courseId?: string
+      step?: 'selected' | { readonly stepId: string }
+    }
   | { kind: 'preparation'; courseId: string }
 
-const COURSE_AND_LIST_TOPICS = new Set<string>([
-  'course',
-  'lessons-opened',
-  'progress',
-] satisfies ChangeEvent['topic'][])
+const topics = {
+  opened: 'opened',
+  library: 'library',
+  preparation: 'preparation',
+  courseRemoved: 'course-removed',
+  course: 'course',
+  lessonsOpened: 'lessons-opened',
+  progress: 'progress',
+} as const satisfies Record<string, ChangeEvent['topic']>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -69,12 +78,13 @@ function readFrame(value: unknown) {
     cursor: value.cursor,
     resumed: value.resumed,
     courseId: value.courseId,
+    stepId: value.stepId,
   }
 }
 
 function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | null): boolean {
   if (
-    frame.topic !== 'opened' ||
+    frame.topic !== topics.opened ||
     typeof frame.resumed !== 'boolean' ||
     (frame.resumed && !sameCursor(frame.cursor, requested))
   ) {
@@ -83,19 +93,35 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
   return frame.resumed
 }
 
-function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
-  if (topic === 'library') return { kind: 'invalidated' }
-  if (topic === 'preparation' && typeof courseId === 'string') {
-    return { kind: 'preparation', courseId }
+function noticeFor({
+  topic,
+  courseId,
+  stepId,
+}: ReturnType<typeof readFrame>): ChangeNotice | undefined {
+  switch (topic) {
+    case topics.library:
+      return { kind: 'invalidated' }
+    case topics.preparation:
+      if (typeof courseId === 'string') return { kind: 'preparation', courseId }
+      break
+    case topics.courseRemoved:
+      return typeof courseId === 'string'
+        ? { kind: 'invalidated', removed: courseId }
+        : { kind: 'invalidated' }
+    case topics.course:
+    case topics.lessonsOpened:
+      return typeof courseId === 'string'
+        ? { kind: 'invalidated', courseId, step: 'selected' }
+        : { kind: 'invalidated' }
+    case topics.progress:
+      return progressNotice(courseId, stepId)
   }
-  if (topic === 'course-removed') {
-    if (typeof courseId === 'string') return { kind: 'invalidated', removed: courseId }
-    return { kind: 'invalidated' }
-  }
-  if (COURSE_AND_LIST_TOPICS.has(topic)) {
-    if (typeof courseId === 'string') return { kind: 'invalidated', courseId }
-    return { kind: 'invalidated' }
-  }
+}
+
+function progressNotice(courseId: unknown, stepId: unknown): ChangeNotice {
+  if (typeof courseId !== 'string') return { kind: 'invalidated' }
+  if (typeof stepId !== 'string') return { kind: 'invalidated', courseId }
+  return { kind: 'invalidated', courseId, step: { stepId } }
 }
 
 /**
@@ -164,13 +190,13 @@ export function startWatchChanges(
         continue
       }
       if (
-        frame.topic === 'opened' ||
+        frame.topic === topics.opened ||
         frame.cursor.epoch !== cursor.epoch ||
         frame.cursor.sequence !== cursor.sequence + 1
       )
         throw new Error('Unexpected library change cursor')
       cursor = frame.cursor
-      const notice = noticeFor(frame.topic, frame.courseId)
+      const notice = noticeFor(frame)
       if (notice) notify(notice)
     }
   }

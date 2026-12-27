@@ -3,7 +3,7 @@ import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 const id = (number: string) => `f5b0d12e-bc67-4a81-b800-0000000000${number}`
 const title = 'Чтение карты'
 const notesTitle = 'Ведение полевых заметок'
-const plannedModule = (moduleId: string, title: string, weightPercent: number) => ({
+export const plannedModule = (moduleId: string, title: string, weightPercent: number) => ({
   moduleId,
   title,
   learnerActions: [],
@@ -19,7 +19,7 @@ const plannedModule = (moduleId: string, title: string, weightPercent: number) =
 })
 
 const shortText = 'Север на карте помогает сопоставить направление улицы с направлением движения.'
-const longText = `🧭 Представьте прогулку от библиотеки до парка в незнакомом районе. Прежде чем выбирать дорогу, посмотрите на карту целиком. Отметьте начало и конец пути, а затем найдите между ними две или три точки, которые легко узнать на месте.
+export const longText = `🧭 Представьте прогулку от библиотеки до парка в незнакомом районе. Прежде чем выбирать дорогу, посмотрите на карту целиком. Отметьте начало и конец пути, а затем найдите между ними две или три точки, которые легко узнать на месте.
 
 Начните с направления на север. На бумажной карте оно указано стрелкой в легенде; на телефоне карта может быть повёрнута. Поверните карту так, чтобы линия улицы совпала с улицей перед вами. Теперь поворот направо на карте будет поворотом направо на местности.
 

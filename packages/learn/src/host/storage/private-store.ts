@@ -13,22 +13,26 @@ import { initializeStoreState } from './store-state.ts'
 
 type Context = Parameters<typeof applyDomain>[0]
 type Gate = { directory: OwnedDirectory; takeFreshness(): boolean; fail(): void }
+type OpenStore = Awaited<ReturnType<typeof openNativeDomain>>
+type Scope = { directory: OwnedDirectory; queue: CourseWriteQueue }
 export type Assemble = (
-  store: Awaited<ReturnType<typeof openNativeDomain>>,
+  store: OpenStore,
   generation: Awaited<ReturnType<typeof initializeStoreState>>,
   logger: ReturnType<Context['logger']>,
-  scope: { directory: OwnedDirectory; queue: CourseWriteQueue },
+  scope: Scope,
 ) => StartupRecoveryPlan
 
 /**
  * @param ctx The isolated Host that owns the lock and native route.
  * @param readiness The private readiness observer for this Host mount.
  * @param assemble Composes the startup slots and the ready service.
+ * @param finishPriorDeletions Continues acknowledged deletions under the locked old inventory.
  */
 export function activatePrivateStore(
   ctx: Context,
   readiness: StoreReadiness,
   assemble: Assemble,
+  finishPriorDeletions: (store: OpenStore, scope: Scope) => Promise<void>,
 ): void {
   ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
   ctx.inject([PROFILE_GATE, 'storage.backend.sqlite', 'storageDomain'], (child) => {
@@ -36,20 +40,24 @@ export function activatePrivateStore(
     const logger = child.logger('dsh-learn')
     const fresh = gate.takeFreshness()
     const queue = new CourseWriteQueue()
+    const scope = { directory: gate.directory, queue }
     const report = logger.warn.bind(logger, 'Private store %o')
     let store: Parameters<Assemble>[0] | undefined
     const startup = (async () => {
-      store = await openNativeDomain(child.storageDomain, report)
+      const opened = await openNativeDomain(child.storageDomain, report)
+      store = opened
       queue.signal.throwIfAborted()
-      preservation.inspect(store.table('set_aside_records'), report)
+      preservation.inspect(opened.table('set_aside_records'), report)
       const generation = await initializeStoreState(
-        store.table('store_state'),
+        opened.table('store_state'),
         { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },
         fresh,
+        undefined,
+        { signal: queue.signal, recover: () => finishPriorDeletions(opened, scope) },
       )
       if (generation.kind === 'missing' || generation.kind === 'unreadable')
         report({ table: 'store_state', key: profileKey, problem: generation.kind })
-      const plan = assemble(store, generation, logger, { directory: gate.directory, queue })
+      const plan = assemble(opened, generation, logger, scope)
       const recovered = await prepareStartupRecovery(plan.steps, generation.kind, queue.signal)
       queue.signal.throwIfAborted()
       child.provide(STORE_OPEN, plan.service(recovered.eligibility))

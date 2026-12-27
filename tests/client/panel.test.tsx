@@ -46,15 +46,7 @@ test('the built Client mounts one generated contribution and reads the visible t
     mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
     return Promise.resolve()
   })
-  expect(mounted.calls).toEqual([
-    'getCourse',
-    'getProgram',
-    'listCourses',
-    'watchChanges',
-    'accept',
-    'list',
-    'list',
-  ])
+  expect(mounted.calls).toEqual(['accept', 'list', 'list'])
   expect(mounted.requests).toEqual([
     { section: 'in-progress', offset: 0 },
     { section: 'in-progress', hasActivity: true, sort: '-lastActivityAt', limit: 2 },
