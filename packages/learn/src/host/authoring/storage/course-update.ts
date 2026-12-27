@@ -13,7 +13,7 @@ import { StoreError } from '../../storage/store-error.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseScope } from '../service/course-publication-port.ts'
 import type { CourseUpdateRepository } from '../service/update-course.ts'
-import { learnerProfileContract } from './course-agent-records.ts'
+import { emptyLearnerProfile, learnerProfileContract } from './course-agent-records.ts'
 import {
   createCoursePublication,
   readPublicationCourse,
@@ -29,13 +29,6 @@ type Publication = Parameters<Ready['prepare']>[0]
 
 const unavailable = () =>
   new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
-const noOverrides = {
-  language: null,
-  detail: null,
-  readingLanguages: null,
-  exampleContext: null,
-  formatLimits: null,
-}
 
 function bindDraftPreferences(
   writer: Writer,
@@ -46,17 +39,7 @@ function bindDraftPreferences(
   const raw = writer.read(table, courseId)
   const row = raw === undefined ? undefined : classifyRecord(courseId, raw, contract)
   if (row?.kind === 'unreadable') throw dependentRecordError('course', courseId, row)
-  const previous = row?.data ?? {
-    courseId,
-    goal: null,
-    scope: null,
-    motivation: null,
-    subjectExperience: null,
-    difficulties: null,
-    time: null,
-    ownPreferences: noOverrides,
-    excludedFacts: [],
-  }
+  const previous = row?.data ?? emptyLearnerProfile(courseId)
   const { language, detail } = previous.ownPreferences
   return {
     current: { language, detail },
