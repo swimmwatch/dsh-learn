@@ -1,6 +1,6 @@
 # Task 78: Ticket map
 
-[Task](../dsh-learn-roadmap/issues/78-refactoring-survey-and-patterns.md) · [Approved specification](spec.md). Dot read and approved the published specification at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7` on 2026-12-27. D1–D7 and T1–T5 are unchanged. On the same UTC date, Dot read and approved this map and all four tickets at `e06374da7a519505bbd871d77fd4b2e0a35f57ae`. Only group 1 was authorized for this implementation step.
+[Task](../dsh-learn-roadmap/issues/78-refactoring-survey-and-patterns.md) · [Approved specification](spec.md). Dot read and approved the published specification at `267e8f4a377f7773cb4a2c3a55611e3e3861f6a7` on 2026-12-27. D1–D7 and T1–T5 are unchanged. On the same UTC date, Dot read and approved this map and all four tickets at `e06374da7a519505bbd871d77fd4b2e0a35f57ae`, and authorized group 1. Dot later read the published group 1 result at `8db77c647d4a67afb6272c422673e9c515a407d8` and authorized group 2 only.
 
 ## Groups and coverage
 
@@ -13,7 +13,9 @@
 
 Group 1 tickets have disjoint write sets and neither requires the other's output. Group 2 needs the new rule and actual catalog to integrate them into the route. Group 3 exercises the documented procedure rather than inventing a second one. Run only the authorized group with native DSH subagents as in the [implementation route](../../docs/agents/larger-task-texts.md#implement-spec-step-5); the parent waits in-turn with `wait_agent` (`timeout_ms: 3600000`). Integrate and verify the current group before starting the next. The survey subagents described by ticket 03 are for a later milestone, not a live Task 78 survey.
 
-2026-12-27 — Group 1 resolved: [01](issues/01-pattern-decision.md#comments) and [02](issues/02-pattern-catalog.md#comments). Initial review fixed point `1c2feac62801e87599a405285e4d2ae487004c41`, reviewed commit `388d7f01c94b1def7958d605e2cc5338bc70f534`. Standards found one major and three minor issues; Spec found one major and one minor, both overlapping Standards findings. The same reviewers closed all findings on the targeted recheck at `2784f7a8496aa2fcadd718f967b882d293b62230`. Local aggregate and correction checks passed. Group 2 has not started.
+2026-12-27 — Group 1 resolved: [01](issues/01-pattern-decision.md#comments) and [02](issues/02-pattern-catalog.md#comments). Initial review fixed point `1c2feac62801e87599a405285e4d2ae487004c41`, reviewed commit `388d7f01c94b1def7958d605e2cc5338bc70f534`. Standards found one major and three minor issues; Spec found one major and one minor, both overlapping Standards findings. The same reviewers closed all findings on the targeted recheck at `2784f7a8496aa2fcadd718f967b882d293b62230`. Local aggregate and correction checks passed.
+
+2026-12-27 — Group 2 resolved: [03](issues/03-pinned-survey.md#comments). Fixed point `8db77c647d4a67afb6272c422673e9c515a407d8`, reviewed commit `1e972df3ee90cb35f70c27c3fa2b238997f0098e`. Standards found one major and three minor issues; Spec found one minor that overlapped Standards. The same reviewers closed all four distinct findings at `843701c6e5f3386a866e103e30259b4b64af59de`. Final local checks passed on an unchanged rerun after an initial branch-coverage failure; both results are recorded in ticket 03. No live survey was run; group 3 has not started.
 
 ## Verification and handoff
 

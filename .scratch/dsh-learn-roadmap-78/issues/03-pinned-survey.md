@@ -4,7 +4,7 @@
 
 **Blocked by:** 01, 02 — the route uses the new pattern decision item and links to the finished catalog.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs and snapshots:** None; developer procedure only.
 
@@ -55,3 +55,5 @@
 Verification logs are in `.local/task-runs/dsh-learn-roadmap-78/03/`, with separate `.stdout`, `.stderr` and `.exit` for each check.
 
 - 2026-12-27 — Group 2 review correction: read back the [baseline timing and record](../../../docs/agents/refactoring.md#L28) against Task 71 and the unchanged [second pass](../../../docs/agents/refactoring.md#L14), and checked the Survey-only [evidence precedence](../../../docs/agents/refactoring.md#L25) against the general checklist. Reproduced the directory leak (exit 1) and verified the corrected allowlist matrix (exit 0) without creating paths. Correction evidence, including the repository check, is under `.local/task-runs/dsh-learn-roadmap-78/g2-correction/` with separate `.stdout`, `.stderr` and `.exit` files.
+- 2026-12-27 — Reviewed `1e972df3ee90cb35f70c27c3fa2b238997f0098e` from `8db77c647d4a67afb6272c422673e9c515a407d8`. Standards reported one major (when to measure the baseline) and three minor findings (directory leakage, Survey evidence precedence and comment format); Spec also found the directory leakage. One correction, `843701c6e5f3386a866e103e30259b4b64af59de`, closed them all on the same reviewers' targeted check. `pnpm run check` passed on the initial and corrected ticket trees: 1,515 passed, 3 skipped, plus 47 offline tests passed. The Task-side allowlist and unchanged second-pass checks passed; its first second-pass comparison used an unsupported Git option (exit 129), corrected and rerun successfully. The bounded exercise remains in ticket 04.
+- 2026-12-27 — Final Task-worktree `pnpm run check` first exited 1: the tests passed, but branch coverage was 99.96% against the 100% threshold, so the offline test stage did not run. The same command without changes passed (exit 0): 100% branch coverage, 1,515 passed, 3 skipped and 47 offline tests passed. The first run and rerun retain separate stdout, stderr and exit status under `.local/task-runs/dsh-learn-roadmap-78/` as `group-2-final-check.*` and `group-2-final-check-rerun.*`. No threshold or product change.
