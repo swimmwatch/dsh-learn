@@ -584,7 +584,8 @@ test('a streamed outline failure retries the same course and recovers the curren
   const markerName = 'Step 2 of 2, text, current, not completed'
   const marker = pane.getByRole('button', { name: markerName })
   const frameHeading = pane.getByRole('heading', { name: 'Later lesson' })
-  const outline = within(pane.getByRole('navigation', { name: 'Course outline' }))
+  const outlineNavigation = pane.getByRole('navigation', { name: 'Course outline' })
+  const outline = within(outlineNavigation)
   const currentLesson = () => outline.getByRole('button', { name: '3.1 Later lesson' })
   expect(currentLesson().getAttribute('aria-current')).toBe('page')
 
@@ -603,7 +604,10 @@ test('a streamed outline failure retries the same course and recovers the curren
 
   const retry = outline.getByRole('button', { name: 'Retry loading' })
   expect(retry).toHaveProperty('disabled', false)
+  retry.focus()
+  expect(document.activeElement).toBe(retry)
   fireEvent.click(retry)
+  expect(document.activeElement).toBe(outlineNavigation)
   marker.focus()
   expect(outline.getByRole('button', { name: 'Retry loading' })).toBe(retry)
   expect(retry).toHaveProperty('disabled', true)
