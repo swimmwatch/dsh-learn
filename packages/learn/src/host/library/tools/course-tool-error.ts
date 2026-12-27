@@ -3,6 +3,7 @@ import {
   type CourseCleanupFailure,
   type RecordReadReason,
 } from '../../../shared/course-read-errors.ts'
+import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
 import { safeCourseFieldPath } from './course-requests.ts'
 
@@ -221,7 +222,10 @@ export class CourseToolError extends Error {
 
   constructor(failure: Failure) {
     const { kind } = failure
-    const code = kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN' ? kind : `dsh-learn/${kind}`
+    let code: string
+    if (kind === 'invalid-input') code = LEARN_INVALID_INPUT_CODE
+    else if (kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN') code = kind
+    else code = `dsh-learn/${kind}`
     const { prefix, details } = describe(code, failure)
     super(`${prefix}${JSON.stringify(details)}`)
     this.name = 'CourseToolError'
