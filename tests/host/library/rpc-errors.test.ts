@@ -175,6 +175,7 @@ test('maps source validation and missing published proof from the feature', asyn
       })
       await expect(rpc.getSource({ ...sourceRequest, stepId: 'invalid' })).rejects.toMatchObject({
         code: 'dsh-learn/invalid-input',
+        message: 'Проверьте параметры чтения.',
         details: { issues: [{ path: 'stepId', reason: 'format', limit: null }] },
       })
       await expect(rpc.getSource(sourceRequest)).rejects.toMatchObject({
@@ -459,6 +460,7 @@ test.each([
     { kind: 'invalid-input', issues: [{ path: 'courseId', reason: 'format', limit: null }] },
     'dsh-learn/invalid-input',
     { issues: [{ path: 'courseId', reason: 'format', limit: null }] },
+    'Укажите идентификатор курса.',
   ],
   [
     { kind: 'course-not-found', courseId: programCourseId },
@@ -500,17 +502,18 @@ test.each([
     'dsh-learn/storage-unavailable',
     { reason: 'read-failed' },
   ],
-] satisfies [ProgramOutcome, string, object][])(
+] satisfies [ProgramOutcome, string, object, string?][])(
   'maps the program outcome %j to %s',
-  async (outcome, code, details) => {
+  async (outcome, code, details, message) => {
     const getProgram = vi.fn<GetProgram>().mockResolvedValue(outcome)
     const request = { courseId: programCourseId }
     const { signal } = new AbortController()
+    const error = message === undefined ? { code, details } : { code, details, message }
     await withAdapter(
       vi.fn(),
       vi.fn(),
       async (rpc) => {
-        await expect(rpc.getProgram(request, signal)).rejects.toMatchObject({ code, details })
+        await expect(rpc.getProgram(request, signal)).rejects.toMatchObject(error)
       },
       undefined,
       getProgram,
