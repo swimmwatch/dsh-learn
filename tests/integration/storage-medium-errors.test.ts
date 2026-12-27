@@ -8,7 +8,7 @@ import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts
 
 async function diagnosticsAfterFailedOpen(error: Error) {
   const open = vi.fn<() => Promise<never>>().mockRejectedValue(error)
-  const report = vi.fn<Parameters<typeof openNativeDomain>[1]>()
+  const report = vi.fn<(diagnostic: unknown) => void>()
   const opening = openNativeDomain({ open }, report)
   await expect(opening).rejects.toBeInstanceOf(StoreError)
   await expect(opening).rejects.toHaveProperty('outcome', {
