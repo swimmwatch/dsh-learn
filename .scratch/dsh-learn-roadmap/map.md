@@ -4,26 +4,28 @@ The roadmap delivers everything the [PRD](../dsh-learn/prd.md) and the [technica
 
 Each Task has one file under `issues/`, written with the [task description template](../../docs/agents/task-description-template.md). How the product behaves is set by the [business logic](../../docs/business-logic/README.md), and how the panel and the agent call it by the [contracts](../../docs/contracts/README.md); a Task names its rules and operations and does not contradict them. The tracker header names exact sources, [screen groups](screens.md) and coverage ownership.
 
-[The roadmap test](../../tests/tooling/roadmap.test.ts) checks that every PRD section, technical design section, PRD §11 scenario, design component, design state, group of business rules and operation has exactly one owning Task, that blockers exist and form no cycle, that no Task has more than five criteria, that every Task belongs to one milestone, and that a milestone waits for the acceptance of the one before. For every rewritten Task it also checks the required sections, the description of its own operations, and that every rule and name it cites exists. The owner of a rule group implements the group's main part and names the Task that implements any other rule of it.
+[The roadmap test](../../tests/tooling/roadmap.test.ts) checks that every PRD section, technical design section, PRD §11 scenario, design component, design state, group of business rules and operation has exactly one owning Task, that blockers exist and form no cycle, that no Task has more than five criteria, that every Task belongs to one milestone, and that a milestone waits for both the acceptance and the refactoring of the one before. For every rewritten Task it also checks the required sections, the description of its own operations, and that every rule and name it cites exists. The owner of a rule group implements the group's main part and names the Task that implements any other rule of it.
 
 Stages: 0 design decisions; 1 reading a course with saved progress; 2 course creation by the agent; 3 exercises, scores and attempts; 4 practice with code execution; 5 books and large materials; 6 export, import, quoting and the rest.
 
 ## Order of work
 
-Numbers are names, not an order: Tasks 45–78 were added later, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
+Numbers are names, not an order: added Tasks take the next free number, and existing numbers stay. Blockers decide what may start. This list is the approved order. The [board](https://github.com/users/swimmwatch/projects/13/views/2) started with it; the owner may move cards there, and then the board counts.
 
-The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a milestone starts before the acceptance of the one before.
+The roadmap has six milestones. After each one Dot stops, and the owner tries the product and decides ([how](../../docs/agents/acceptance.md)). While he does, the code is refactored against a checklist ([how](../../docs/agents/refactoring.md)); the acceptance closes after it. No Task of a later milestone starts before both the acceptance and the refactoring of the preceding milestone.
 
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
 | 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
-| 2 | Mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 11, 14, 12, 48, 46, 21, 47, 15 | 72 | 65 |
+| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
 | 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 75 | 68 |
 | 6 | Use the remaining languages, pass a course on and install one; read the final account and decide about the release | 35, 34, 42, 52, 41, 51, 62, 43, 59, 70, 37, 44 | 76 | 69 |
 
 - The sample course of milestones 1 and 2 is written by a small plugin of the disposable stand from Task 60, inside the running DSH. It is not shipped, so the library of the owner's lasting stand stays empty until milestone 3. For an acceptance Dot starts the [acceptance stand](../../docs/agents/acceptance.md#acceptance-stand). At any other time the owner starts a disposable stand himself in the main copy with `pnpm run stand start --port 43183` and opens the address in `.local/stand/run/launch-url`. The stand listens on 127.0.0.1 only; from another computer he opens an SSH tunnel for this port, the way the [README](../../README.md#lasting-stand) describes for the lasting stand. Task 60 writes this into the README, and the report of every Task of milestones 1 and 2 repeats it.
+- [The confirmed milestone 1 corrections](issues/64-accept-reading.md#owner-answers) start milestone 2. Tasks 11, 14, 79 and 83 explicitly wait for both acceptance 64 and refactoring 71. Tasks 80–82 use the frame and common fixture of Task 79 before Task 11 extends those surfaces. Tasks 12 and 21 inherit that order. The icon in Task 83 and the chat/materials Tasks 14, 48, 46, 47 and 15 do not wait for the other panel corrections.
+- The separately confirmed motion Tasks [84](issues/84-native-panel-motion.md) and [85](issues/85-panel-transitions.md) follow the three corrected surfaces without blocking Task 11. [Task 86](issues/86-panel-theme-acceptance.md) accepts all stage-2 panel surfaces in the agreed themes after Tasks 79–85, 11, 12 and 21. Acceptance and refactoring for milestone 2 wait for all three additions.
 - Task 54 creates only the tables that reading a course needs. Every other table is added by the Task that first writes or reads it, together with its line of the recovery from Task 60 and, for data of a course, its line in the inventory of the deletion from Task 13. While Task 13 is not merged, that line is added by Task 13 for everything on `main`. A Task that adds a table, a kind of record or a place for files, or that keeps something an earlier version would clean away, also raises the [generation of the store](../../docs/contracts/entities/persistence.md#storestaterecord) and names it in its Data, even if its text does not repeat this. Otherwise an older plugin would delete the learner's files; a test of Task 54 fails without the new number.
 - Up to five independent Tasks run at once, as set by [the workflow](../../WORKFLOW.md#tasks-and-the-tracker) (owner, 2026-12-27). After Task 05 the agent tools of Task 13 start beside the panel Tasks 07, 08, 11, 12 and 21, so the creation of a course does not wait for them.
 - Tasks 03 and 04 are document Tasks without blockers. They ran beside the first Tasks.
@@ -44,7 +46,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | Copies | On the right each conversation has its own copy of the tab, and a visited copy stays mounted while it is hidden; it may be mounted again at any change of the chat, so nothing that must last is kept in it. At the bottom one component may serve several conversations, so `scope` is read at the moment of the action. Two copies can be visible at once: a quote goes to the conversation of the copy in which it was selected, and only the copy the learner used last plays a video (proposal). LIB-05 and NAV-37 want the course and step to stay when the chat changes, so they live in the [state of the window](../../docs/contracts/conventions.md#панель-копии-вкладки-и-окно), with one change stream for all copies. "Two panels" in the rules are two browser windows (proposal) | Read |
 | What the tab receives | Only `scope` and `visible` are used. `scope.sessionId` is the conversation of the sidebar: it serves quoting (41) and never chooses a course (COURSE-07). `visible: false` means hidden: nothing plays (10), an unsaved draft is saved (12) | Read; Task 05 looks at both on the stand |
 | DSH components | `@deepseek-ai/dsh-client-ui-primitives/client`, which the shell shares with plugins: `Button`, `Input`, `Checkbox`, `Menu`, `SegmentedTabs`, `Pill`, `Tag`, `StateDot`, `Modal`, `Tooltip`, `Toast`, `MarkdownText`, `CodeBlock`, `ReferenceChip`, `ImageLightbox` and icons. They take their texts as properties. The shell answers the import, so the bundle does not contain the package. The build and the lint rules of this repository still refuse it; Task 05 opens this one path | Read; Better Sidebar uses it the same way |
-| Own components | The package has no radio button, select, multi-line answer field, table, progress bar, loading skeleton or player. DSH Learn builds them by the sheets C-01…C-16. CodeMirror 6 (32) and Mermaid (09) are dependencies of the plugin and part of its client bundle | Read |
+| Own components | The package has no radio button, select, multi-line answer field, table, progress bar, loading skeleton or player. DSH Learn builds them by the sheets C-01…C-16 and the design system of DSH, once for all screens ([rule](../../docs/agents/design-acceptance.md#what-has-to-match)). CodeMirror 6 (32) and Mermaid (09) are dependencies of the plugin and part of its client bundle | Read |
 | Not used on purpose | File viewers, file icons, file, tab and tree actions, tree docks, `clues`, `windows`, `badge`, `rightActions`, `urlTarget` and `settings` of the SDK: they serve files, other tabs or settings, not a course. Internal components of Better Sidebar are not public. Nothing reads or changes the DOM of DSH | — |
 | Settings | The last course and the visible outline lie in `panel_preferences` in the store of the plugin, for the DSH profile, behind `getPanelPreferences` and `savePanelPreferences` (12). The SDK could keep them under `pluginSettings`, but the server must clear the last course together with a deleted course, and data of the learner must not depend on another plugin | Contract |
 | Width | DSH gives the right column at least 300 px, 45 % of the window at first and at most 70 %; a window under 768 px shows it full-screen. The boards of 300, 480, 640 and 1440 px are samples, not thresholds (NAV-27); the layout measures the tab, not the window. A split or floating pane can be narrower, down to 220 px: the content stays reachable there by scrolling, no board exists | Read |
@@ -71,28 +73,36 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 07 | 1 | Navigate a course's program in any order | 05 | NAV-PROGRAM, NAV-LOAD, NAV-ERROR, NAV-RESTORE, C-11 | 4 |
 | 08 | 1 | Read a text step | 07 | TEXT-STEP, C-04, C-07, C-14 | 5–6 |
 | 09 | 1 | See Mermaid diagrams in lessons | 08, 17 | MERMAID | 3 |
-| 11 | 1 | Mark theory as studied and see progress | 08, 64 | STUDIED, REQ-STATUS, C-13 | 4 |
+| 79 | 1 | [Stabilize the panel frame and loading](issues/79-stabilize-panel-loading.md) | 64, 71 | LIB-LOAD, LIB-ABOUT, NAV-LOAD, TEXT-STEP (shared) | 4–5 |
+| 80 | 1 | [Stabilize library search, pages and cards](issues/80-polish-course-library.md) | 79 | LIB-LIST, LIB-LOAD, LIB-ERROR (shared) | 4–5 |
+| 81 | 1 | [Restore About and program composition](issues/81-polish-about-program.md) | 79 | LIB-ABOUT, NAV-PROGRAM (shared) | 3–4 |
+| 82 | 1 | [Restore the text lesson and outline composition](issues/82-polish-text-lesson-outline.md) | 79 | TEXT-STEP, NAV-PROGRAM, C-04, C-11 (shared) | 4–5 |
+| 83 | 1 | [Give DSH Learn a sidebar tab icon](issues/83-better-sidebar-tab-icon.md) | 64, 71 | Better Sidebar launcher and tab | 3 |
+| 84 | 1 | [Use native DSH motion in lists, tabs and menus](issues/84-native-panel-motion.md) | 80, 81, 82 | LIB-LIST, LIB-ABOUT, NAV-PROGRAM, TEXT-STEP (shared) | 4 |
+| 85 | 1 | [Smooth transitions between panel pages and content](issues/85-panel-transitions.md) | 80, 81, 82 | LIB-LOAD, LIB-ABOUT, NAV-LOAD, TEXT-STEP (shared) | 4 |
+| 86 | 1 | [Accept the panel in DSH Claude Style and other themes](issues/86-panel-theme-acceptance.md) | 11, 12, 21, 79, 80, 81, 82, 83, 84, 85 | All milestone 2 panel screens (shared) | 4–5 |
+| 11 | 1 | Mark theory as studied and see progress | 08, 64, 71, 80, 81, 82 | STUDIED, REQ-STATUS, C-13 | 4 |
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
-| 50 | 1 | See slides and interactive illustrations | 10, 17, 67 | C-15 | 6 |
+| 50 | 1 | See slides and interactive illustrations | 10, 17, 67, 74 | C-15 | 6 |
 | 12 | 1 | Continue where the learner left off | 07, 11 | — | 4 |
 | 13 | 2 | Give the agent tools to read and change courses | 01, 02, 05 | — | 4 |
-| 14 | 2 | Onboard a new course in the chat | 13, 64 | — | 5–6 |
+| 14 | 2 | Onboard a new course in the chat | 13, 64, 71 | — | 5–6 |
 | 48 | 2 | Add course materials in the chat and see what was read | 04, 14 | — | 4–5 |
 | 46 | 2 | Install the local material processing environment | 04, 14 | — | 5–6 |
 | 47 | 2 | Build the course knowledge base and search it | 46, 48 | — | 5–6 |
 | 15 | 2 | Run the short diagnostic without scores | 14, 48 | — | 3 |
-| 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65 | — | 4 |
+| 16 | 2 | Build a personal plan from the learner's sources | 15, 47, 65, 72 | — | 4 |
 | 17 | 2 | Prepare a module when the learner starts it | 16, 21 | — | 6–7 |
 | 18 | 2 | Follow long preparation and its errors | 17 | C-13 | 3 |
-| 19 | 2 | Change the plan and adapt the course | 17, 18, 66 | — | 5–6 |
+| 19 | 2 | Change the plan and adapt the course | 17, 18, 66, 73 | — | 5–6 |
 | 20 | 2 | Get help from the AI teacher in the chat | 12, 13, 15, 17, 21, 47 | — | 3 |
-| 49 | 2 | Read documents and scans on this computer | 46, 47, 65 | — | 5–6 |
+| 49 | 2 | Read documents and scans on this computer | 46, 47, 65, 72 | — | 5–6 |
 | 21 | 3 | Answer single and multiple choice exercises | 12 | CHOICE, C-03, C-13 | 6–7 |
-| 22 | 3 | Answer numeric and matching exercises | 17, 21, 66 | NUMERIC-MATCHING, C-06, C-13 | 4–5 |
+| 22 | 3 | Answer numeric and matching exercises | 17, 21, 66, 73 | NUMERIC-MATCHING, C-06, C-13 | 4–5 |
 | 23 | 3 | Answer the other Stepik task types | 17, 22, 24 | C-16, C-09, C-12, C-13 | 5–6 |
 | 58 | 3 | Formulas and random values | 23 | C-16, C-13 | 4 |
 | 36 | 3 | Solve data exercises | 17, 23, 24 | C-12 | 3 |
-| 24 | 3 | Limit and count attempts | 16, 21, 66 | C-13 | 4–5 |
+| 24 | 3 | Limit and count attempts | 16, 21, 66, 73 | C-13 | 4–5 |
 | 25 | 3 | Pass a course by its score threshold | 06, 16, 24 | C-13 | 3–4 |
 | 26 | 3 | Count the best or the last result and continue | 22, 25 | CONTINUE, C-13 | 4 |
 | 27 | 3 | Submit open text work checked by the agent | 17, 24 | GRADE-TEXT | 5 |
@@ -101,23 +111,23 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 30 | 3 | Ask for the full solution and correct a wrong check | 19, 20, 26, 27 | — | 4 |
 | 56 | 4 | Check code in a closed container | 03, 61 | — | 5 |
 | 63 | 4 | [Stop testing Docker on the learner's computer](issues/63-no-restriction-check-on-computers.md) | 56 | — | 2 |
-| 31 | 4 | Choose and install the optional execution build | 14, 63, 67 | — | 5 |
+| 31 | 4 | Choose and install the optional execution build | 14, 63, 67, 74 | — | 5 |
 | 32 | 4 | Run and submit code in the panel | 24, 26, 31 | CODE, C-12 | 6 |
 | 57 | 4 | Try code with an own input | 32 | CODE-RUN, C-12 | 3–4 |
 | 33 | 4 | Handle an unavailable runner and resource limits | 57 | CODE-UNAVAILABLE | 4–5 |
-| 34 | 4 | Generate executable exercises with checked tests | 17, 30, 33, 68 | — | 4 |
-| 35 | 4 | Add and remove languages through the agent | 31, 33, 68 | — | 5 |
+| 34 | 4 | Generate executable exercises with checked tests | 17, 30, 33, 68, 75 | — | 4 |
+| 35 | 4 | Add and remove languages through the agent | 31, 33, 68, 75 | — | 5 |
 | 62 | 4 | [Solve Rust programming exercises](issues/62-rust-exercises.md) | 34, 35 | CODE, CODE-UNAVAILABLE, CODE-RUN (conditional), C-12 | 4–5 |
 | 51 | 4 | Solve SQL exercises | 34, 35 | C-12 | 4–5 |
-| 52 | 4 | Solve HTML and CSS exercises | 23, 30, 32, 68 | C-12 | 4–5 |
+| 52 | 4 | Solve HTML and CSS exercises | 23, 30, 32, 68, 75 | C-12 | 4–5 |
 | 37 | 4 | Run the execution build on macOS, Linux and Windows | 33, 35, 51 | — | 5–6 |
-| 38 | 5 | Build a course from books and large files | 16, 49, 67 | — | 3–4 |
-| 53 | 5 | Read audio and video on this computer | 49, 67 | — | 4–5 |
+| 38 | 5 | Build a course from books and large files | 16, 49, 67, 74 | — | 3–4 |
+| 53 | 5 | Read audio and video on this computer | 49, 67, 74 | — | 4–5 |
 | 39 | 5 | See unread parts of materials and choose what to do | 38, 53 | — | 3 |
 | 40 | 5 | Keep prepared modules when a source changes | 19, 38 | — | 3–4 |
 | 55 | 5 | Process materials in a cloud service on request | 27, 38, 53 | — | 4–5 |
-| 41 | 6 | Quote a course step into the current chat | 08, 09, 10, 21, 68 | C-07, C-08 | 3 |
-| 42 | 6 | Export a prepared course | 17, 68 | — | 5–6 |
+| 41 | 6 | Quote a course step into the current chat | 08, 09, 10, 21, 68, 75 | C-07, C-08 | 3 |
+| 42 | 6 | Export a prepared course | 17, 68, 75 | — | 5–6 |
 | 43 | 6 | Import a course | 15, 31, 33, 42 | — | 5 |
 | 59 | 6 | Onboard the recipient of a course | 24, 43 | — | 3–4 |
 | 70 | 6 | [Prepare the plugin's page and its listing in DSH Market](issues/70-plugin-page-and-listing.md) | 43, 51, 52, 62 | — | 3 |

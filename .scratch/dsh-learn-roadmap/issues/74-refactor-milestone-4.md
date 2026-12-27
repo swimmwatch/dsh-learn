@@ -16,7 +16,7 @@
 
 **Owns:**
 
-**Tickets:** decided by the survey.
+**Tickets:** decided by the survey and divided among up to three parallel Tasks.
 
 ## Context
 
@@ -30,7 +30,7 @@ The code after milestone 4 is simpler than before it, every item of the checklis
 
 - **New here:** many variants of one thing: exercise types, results, consequences of a change.
 - **Look first at** what is the same in every exercise type, its form, answer, check, points and view, and whether a new type needs one place or many (items 5, 11); points and passing, decided once (item 6); the consequences of a change of the plan (item 6); fixtures of exercises (item 38).
-- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings, tickets, second pass, product check.
+- Everything else as the [steps](../../../docs/agents/refactoring.md#steps) say: survey, choice of findings and division here, corrections in parallel Tasks, then second pass and product check here.
 
 ## Business logic
 

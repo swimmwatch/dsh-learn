@@ -2,7 +2,7 @@
 
 **Stage:** Stage 1: reading a course with saved progress
 
-**Blocked by:** 10, 17, 67
+**Blocked by:** 10, 17, 67, 74
 
 **Issue:** #65
 
