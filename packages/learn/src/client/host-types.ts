@@ -5,6 +5,8 @@
  */
 import type {
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
   GetProgramRequest,
   ListCoursesRequest,
   ProgramView,
@@ -43,13 +45,14 @@ interface PanelContext {
   betterSidebar: BetterSidebarService
 }
 
-export type ListReply =
-  | { readonly ok: true; readonly value: CourseListPage }
-  | { readonly ok: false; readonly error: { readonly code: string } }
-
-export type ProgramReply =
-  | { readonly ok: true; readonly value: ProgramView }
+type ReadReply<T> =
+  | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: { readonly code: string; readonly details?: unknown } }
+
+export type ListReply = ReadReply<CourseListPage>
+export type CourseReply = ReadReply<CourseView>
+export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
+export type ProgramReply = ReadReply<ProgramView>
 
 export interface ProgramRemote {
   getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
@@ -57,6 +60,7 @@ export interface ProgramRemote {
 
 export interface LibraryRemote {
   listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
+  getCourse: (request: GetCourseRequest, signal: AbortSignal) => Promise<CourseReply>
   watchChanges: (request: WatchChangesRequest, signal: AbortSignal) => AsyncIterable<unknown>
 }
 
@@ -88,7 +92,7 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote & ProgramRemote
+  get(key: 'remote.dsh-learn'): LibraryRemote & Partial<ProgramRemote>
 }
 
 export interface ClientContext extends PanelContext {

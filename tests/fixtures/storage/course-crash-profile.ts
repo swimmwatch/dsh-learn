@@ -20,16 +20,21 @@ const name = 'test-profile'
 const database = (home: string) => join(home, 'profiles', name, 'dsh-learn', 'courses.sqlite')
 export const files = (home: string) => join(dirname(database(home)), 'course-files', courseId)
 
-export const publication = (title: string, text: string, expectedBasis: number) =>
+export const publication = (
+  title: string,
+  text: string,
+  expectedBasis: number,
+  location = { moduleId: stepId, lessonId: stepId, stepId },
+) =>
   ({
     courseId,
     createdAt,
     expectedBasis,
-    preparedModules: [{ moduleId: stepId, lessonId: stepId, stepId, text }],
+    preparedModules: [{ ...location, text }],
     plan: {
       modules: [
         {
-          moduleId: stepId,
+          moduleId: location.moduleId,
           title,
           learnerActions: [],
           topics: [],

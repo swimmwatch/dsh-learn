@@ -2,9 +2,14 @@ import { expect, test } from 'vitest'
 
 import {
   type CourseListFacts,
-  createLibraryService,
+  createLibraryService as createLibrary,
 } from '../../../packages/learn/src/host/library/index.ts'
 import type { ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
+
+const createLibraryService = (readList: Parameters<typeof createLibrary>[0]) =>
+  createLibrary(readList, () => {
+    throw new Error('The list must not request an addressed read')
+  })
 
 // Failure here changes the unavailable-snapshot handling in library/service.ts.
 test.each(['not-open', 'read-failed'] as const)(

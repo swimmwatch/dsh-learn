@@ -2,12 +2,14 @@ import { expect } from 'vitest'
 
 import type {
   ClientContext,
+  LibraryRemote,
   ListReply,
   ProgramReply,
 } from '../../packages/learn/src/client/host-types.ts'
 import type { apply } from '../../packages/learn/src/client/index.ts'
 import type {
   CourseListPage,
+  GetCourseRequest,
   GetProgramRequest,
   ListCoursesRequest,
   WatchChangesRequest,
@@ -17,7 +19,14 @@ type Dicts = Record<string, Record<string, string>>
 type Remote = ClientContext['remote']
 
 type ListResponse = ListReply | Promise<ListReply>
+type ReadCourse = LibraryRemote['getCourse']
 type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
+type MountOptions = {
+  language: string
+  list?: ListResponse | ((request: ListCoursesRequest) => ListResponse)
+  readCourse?: ReadCourse
+  program?: ProgramRead | null
+}
 
 export type ProgramRead = (
   request: GetProgramRequest,
@@ -26,10 +35,12 @@ export type ProgramRead = (
 
 function standInRemote(
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
-  program: ProgramRead,
+  readCourse: ReadCourse,
+  program: ProgramRead | null,
 ) {
   const calls: string[] = []
   const requests: ListCoursesRequest[] = []
+  const courseRequests: GetCourseRequest[] = []
   const programRequests: GetProgramRequest[] = []
   const rawRequests: WatchChangesRequest[] = []
   const firstFrame = Promise.withResolvers<ChangeFrame>()
@@ -65,15 +76,23 @@ function standInRemote(
     }),
   }
   const methods = {
-    getProgram: (request: GetProgramRequest, signal: AbortSignal) => {
-      calls.push('program')
-      programRequests.push(request)
-      return Promise.resolve(program(request, signal))
-    },
+    ...(program === null
+      ? {}
+      : {
+          getProgram: (request: GetProgramRequest, signal: AbortSignal) => {
+            calls.push('program')
+            programRequests.push(request)
+            return Promise.resolve(program(request, signal))
+          },
+        }),
     listCourses: (request: ListCoursesRequest) => {
       calls.push('list')
       requests.push(request)
       return Promise.resolve(typeof reply === 'function' ? reply(request) : reply)
+    },
+    getCourse: (request: GetCourseRequest, signal: AbortSignal) => {
+      courseRequests.push(request)
+      return readCourse(request, signal)
     },
     async *watchChanges(request: WatchChangesRequest) {
       rawRequests.push(request)
@@ -91,7 +110,7 @@ function standInRemote(
     pendingFrame.resolve({ value, next: next.promise })
     pendingFrame = next
   }
-  return { remote, calls, requests, programRequests, rawRequests, methods, open }
+  return { remote, calls, requests, courseRequests, programRequests, rawRequests, methods, open }
 }
 
 export const normalPage: CourseListPage = {
@@ -133,21 +152,26 @@ export const noRecentItems: ListReply = {
 
 /**
  * @param applyClient - Source or installed-format Client entry.
- * @param language - Locale selected by the fake service.
- * @param reply - Typed response or request-dependent reply from the fake Remote.
- * @param program - Program reply at the same Remote seam.
+ * @param options - Fake locale and remote replies.
+ * @param options.language - Locale selected by the fake service.
+ * @param options.list - Typed response or request-dependent reply from the fake Remote.
+ * @param options.readCourse - Optional substitute for the addressed course read.
+ * @param options.program - Program reply at the same Remote seam, or null when the destination is absent.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
   applyClient: typeof apply,
-  language: string,
-  reply: ListResponse | ((request: ListCoursesRequest) => ListResponse) = (request) =>
-    request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
-  program: ProgramRead = () => {
-    throw new Error('Unexpected program read')
-  },
+  {
+    language,
+    list = (request) => (request.hasActivity ? noRecentItems : { ok: true, value: normalPage }),
+    readCourse = () =>
+      Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
+    program = () => {
+      throw new Error('Unexpected program read')
+    },
+  }: MountOptions,
 ) {
-  const standIn = standInRemote(reply, program)
+  const standIn = standInRemote(list, readCourse, program)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []
@@ -180,7 +204,7 @@ export async function mountPlugin(
     },
     betterSidebar: {
       registerTab: (tab) => {
-        expect(standIn.calls).toEqual(['getProgram', 'listCourses', 'watchChanges'])
+        expect(standIn.calls).toEqual(['getCourse', 'getProgram', 'listCourses', 'watchChanges'])
         tabs.push(tab)
         return () => {
           tabs.pop()
