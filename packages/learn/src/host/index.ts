@@ -136,8 +136,9 @@ function bindFileOpener(
 }
 
 /**
- * Resolve file use against the same published view that issued the link; a closing opening cannot
- * return a successful step or source read to its caller.
+ * Link issuance and download share file access rules, but download rechecks current confirmed use
+ * in the store opening that serves it. A closing opening cannot return a successful step or source
+ * read to its caller.
  * @param store Opening that owns the confirmed content records.
  * @param report Metadata-only diagnostics for broken dependent records.
  * @param readers Owners of the plan and composition record formats.

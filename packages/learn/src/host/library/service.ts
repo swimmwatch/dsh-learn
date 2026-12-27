@@ -70,7 +70,8 @@ function selectCourses(
 }
 
 /**
- * Only the default unfiltered view groups by completion; explicit activity order ignores creation.
+ * Default ordering groups by completion when no section was selected, even after filtering by
+ * title or activity. Explicit activity ordering ignores creation.
  * @param courses Active courses already selected for the requested view.
  * @param request Effective ordering and section constraints.
  * @param request.section An explicit section needs no cross-section grouping.

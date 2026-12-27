@@ -229,7 +229,8 @@ export class DshLearnService extends TypertRemoteService {
    * Report a broken dependent program record at the addressed course, not as a missing course.
    * @param request The course address submitted at the remote boundary.
    * @param signal The caller's lifetime for the read.
-   * @returns The confirmed program or view permitted by the diagnostic gate.
+   * @returns The confirmed program with `awaitingDiagnostic`; the diagnostic gate for step bodies
+   * does not withhold the program.
    */
   @Remote
   async getProgram(request: GetProgramRequest, signal?: AbortSignal): Promise<ProgramView> {

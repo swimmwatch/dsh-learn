@@ -194,3 +194,15 @@ All 98 `jsdoc-length/require-jsdoc` reports in 62 paths from [the baseline map](
 | Spec traceability 63–68: no screens or boards; preserve product behavior and browser-safe dependency direction. | No Client, shared, common storage, mount logic, product assets or imports changed. | Comment-only diff; no design or browser acceptance applies. |
 
 Changed paths are the E paths above (including the single comment in the publication regression). No edits to either wholly held path (`update-course.ts` as qualified at 04-A, and `register-course-tools.ts`), any H callable, the publication implementation, the finding-free cursor regression, or browser-safe shared source. No source was reassigned across other tickets.
+
+### Group 2 review corrections
+
+| Rule | Corrected explanation | Existing evidence |
+| --- | --- | --- |
+| D3 and criterion 2: preserve file admission within the current opening. | `host/index.ts` (`bindPublishedReads`): issuance and download use the same access rules, not a frozen publication snapshot. Download rechecks current confirmed use in its opening. | `bindCourseFileAccess` reads required use for link projection and again for visibility; `links a structured image only with scoped evidence and does not open its bytes` exercises issuance. |
+| D3 and criterion 2: keep section and continuation independent. | `host/library/model.ts` (`projectSummary`): waiting for a required diagnostic disables continuation independently of passing and full progress. | `does not use a passing score as a substitute for the diagnostic`. |
+| D3 and criterion 2: preserve stable ordering after selection. | `host/library/service.ts` (`orderCourses`): default ordering groups without an explicit section, including after title or activity filtering. | `selectCourses` precedes `orderCourses`, whose grouping checks only sort and section; `orders the library by section, then latest of creation and activity, then courseId` checks the default order. |
+| D3 and criterion 2: distinguish the outline from the body gate. | `host/rpc.ts` (`getProgram`): the confirmed program carries `awaitingDiagnostic`, while the gate is for step bodies. | `keeps installed course names while waiting and makes an unreadable diagnostic explicit`. |
+| D3 and criterion 2: document only the observed file checks. | `host/authoring/tools/read-course-icon.ts` (`scopedRead`): compare workspace identity, target key and file version before and after reading, without claiming continuous observation. | `checks target identity as well as native versions`; `refuses bytes if workspace scope changes before confirmation`. |
+
+Only those five JSDoc blocks and the review record changed. The original diagnostic classifications and behaviour remain intact; no tests were added and no baseline was rescanned.

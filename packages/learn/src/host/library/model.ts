@@ -144,7 +144,8 @@ export function passThresholdFitsPlan(modules: PlanPoints, passThreshold: number
 }
 
 /**
- * Passing selects the library section; only passing with complete progress ends continuation.
+ * Passing selects the library section. Continuation waits for the required diagnostic independently
+ * of passing, and stops when both passing and full progress are reached.
  * @param course Facts from one confirmed snapshot, including unprepared plan members.
  * @returns Shared summary fields for the library card and the addressed course view.
  */
