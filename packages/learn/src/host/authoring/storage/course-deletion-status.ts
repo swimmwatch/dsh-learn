@@ -1,13 +1,16 @@
+import type { createReading } from '../../reading/index.ts'
 import type { CourseChangeEligibility } from '../../storage/startup-recovery.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import type { bindCourseDeletionCleanup } from './cleanup-course-deletion.ts'
+import type { bindAuthoredCourseReadback } from './read-authored-course.ts'
 
 const reread = { kind: 'storage-unavailable', reason: 'read-failed' } as const
 type Cleanup = ReturnType<typeof bindCourseDeletionCleanup>
+type ReplaceLastPlace = ReturnType<typeof createReading>['replace']
 
 /**
  * @param cleanup Authoritative markers and cleanup uncertainty from the same store opening.
- * @returns Addressed and list status, fenced until this opening ends.
+ * @returns Deletion status and guards fenced until this opening ends.
  */
 export function bindCourseDeletionStatus(cleanup: Cleanup) {
   const uncertain = new Set<string>()
@@ -38,5 +41,29 @@ export function bindCourseDeletionStatus(cleanup: Cleanup) {
     allowChanges: (eligibility: CourseChangeEligibility): CourseChangeEligibility => ({
       canChangeCourse: (id) => !readPending(id) && eligibility.canChangeCourse(id),
     }),
+    bindRecoveryCourses: (courses: () => Iterable<string>) => () =>
+      [...courses()].filter((id) => !readPending(id)),
+    bindAuthoredReadback(readAuthoredCourse: ReturnType<typeof bindAuthoredCourseReadback>) {
+      // Keep the lock through complete-text reads, including during shutdown.
+      return (id: string) =>
+        cleanup.within(id, () => {
+          if (readPending(id)?.basis === 'damaged') return Promise.resolve(undefined)
+          return readAuthoredCourse(id)
+        })
+    },
+    bindLastPlaceReplacement(replace: ReplaceLastPlace): ReplaceLastPlace {
+      return async (value, preserveAt, signal) => {
+        const cancelled = { kind: 'cancelled' } as const
+        const result = await cleanup.within(
+          value.courseId,
+          (active) => {
+            if (readPending(value.courseId)) return Promise.resolve(cancelled)
+            return replace(value, preserveAt, active)
+          },
+          signal,
+        )
+        return result ?? cancelled
+      }
+    },
   }
 }

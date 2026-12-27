@@ -317,7 +317,7 @@ const assembleStore =
         1: recover,
         2: {
           ...publication,
-          courses: () => [...publication.courses()].filter((id) => !readPending(id)),
+          courses: status.bindRecoveryCourses(publication.courses),
         },
         6: (eligibility, signal) => leftover(allowChanges(eligibility), signal),
       },
@@ -355,32 +355,10 @@ const assembleStore =
             )
           },
         )
-        const replace = reading.replace
         return Object.assign(reading, guarded, {
           publishCourseContent: publish,
-          // Keep the lock through complete-text reads, including during shutdown.
-          readAuthoredCourse: (id) =>
-            queue.within(id, () =>
-              readPending(id)?.basis === 'damaged'
-                ? Promise.resolve(undefined)
-                : readAuthoredCourse(id),
-            ),
-          async replace(
-            value: Parameters<typeof replace>[0],
-            preserveAt?: string,
-            signal?: AbortSignal,
-          ) {
-            const cancelled = { kind: 'cancelled' } as const
-            const result = await queue.within(
-              value.courseId,
-              (active) =>
-                readPending(value.courseId)
-                  ? Promise.resolve(cancelled)
-                  : replace(value, preserveAt, active),
-              signal,
-            )
-            return result ?? cancelled
-          },
+          readAuthoredCourse: status.bindAuthoredReadback(readAuthoredCourse),
+          replace: status.bindLastPlaceReplacement(reading.replace),
           ...courses,
           ...published,
           readProgramSnapshot,
