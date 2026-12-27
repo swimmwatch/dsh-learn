@@ -11,3 +11,15 @@ export const RECORD_READ_REASON = {
 } as const
 
 export type RecordReadReason = (typeof RECORD_READ_REASON)[keyof typeof RECORD_READ_REASON]
+
+/**
+ * @param details - Untrusted details of a content-unavailable reply.
+ * @returns The recognized record reason, or null for any other details.
+ */
+export function readRecordReason(details: unknown): RecordReadReason | null {
+  if (typeof details !== 'object' || details === null || !('reason' in details)) return null
+  const { reason } = details
+  return reason === RECORD_READ_REASON.damaged || reason === RECORD_READ_REASON.newer
+    ? reason
+    : null
+}

@@ -109,10 +109,13 @@ const program: ProgramView = {
 }
 
 async function openLesson() {
-  const mounted = await mountPlugin(apply, 'en', undefined, undefined, () => ({
-    ok: true,
-    value: program,
-  }))
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    program: () => ({
+      ok: true,
+      value: program,
+    }),
+  })
   dispose = mounted.dispose
   const Copy = mounted.tab.component
   const view = render(<Copy visible />)

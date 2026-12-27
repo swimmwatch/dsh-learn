@@ -117,7 +117,7 @@ const publishedProgram: ProgramView = {
 }
 
 async function openLibrary(program: ProgramRead) {
-  const mounted = await mountPlugin(apply, 'ru', undefined, undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'ru', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const view = render(<Copy visible />)

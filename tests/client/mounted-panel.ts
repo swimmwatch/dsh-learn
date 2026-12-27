@@ -21,6 +21,12 @@ type Remote = ClientContext['remote']
 type ListResponse = ListReply | Promise<ListReply>
 type ReadCourse = LibraryRemote['getCourse']
 type ChangeFrame = { value: unknown; next: Promise<ChangeFrame> }
+type MountOptions = {
+  language: string
+  list?: ListResponse | ((request: ListCoursesRequest) => ListResponse)
+  readCourse?: ReadCourse
+  program?: ProgramRead | null
+}
 
 export type ProgramRead = (
   request: GetProgramRequest,
@@ -146,24 +152,26 @@ export const noRecentItems: ListReply = {
 
 /**
  * @param applyClient - Source or installed-format Client entry.
- * @param language - Locale selected by the fake service.
- * @param reply - Typed response or request-dependent reply from the fake Remote.
- * @param readCourse - Optional substitute for the addressed course read.
- * @param program - Program reply at the same Remote seam, or null when the destination is absent.
+ * @param options - Fake locale and remote replies.
+ * @param options.language - Locale selected by the fake service.
+ * @param options.list - Typed response or request-dependent reply from the fake Remote.
+ * @param options.readCourse - Optional substitute for the addressed course read.
+ * @param options.program - Program reply at the same Remote seam, or null when the destination is absent.
  * @returns The registered tab, observed requests and disposal controls.
  */
 export async function mountPlugin(
   applyClient: typeof apply,
-  language: string,
-  reply: ListResponse | ((request: ListCoursesRequest) => ListResponse) = (request) =>
-    request.hasActivity ? noRecentItems : { ok: true, value: normalPage },
-  readCourse: ReadCourse = () =>
-    Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
-  program: ProgramRead | null = () => {
-    throw new Error('Unexpected program read')
-  },
+  {
+    language,
+    list = (request) => (request.hasActivity ? noRecentItems : { ok: true, value: normalPage }),
+    readCourse = () =>
+      Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
+    program = () => {
+      throw new Error('Unexpected program read')
+    },
+  }: MountOptions,
 ) {
-  const standIn = standInRemote(reply, readCourse, program)
+  const standIn = standInRemote(list, readCourse, program)
   const dictionaries = new Map<string, Dicts>()
   const listeners = new Set<() => void>()
   const tabs: Parameters<ClientContext['betterSidebar']['registerTab']>[0][] = []

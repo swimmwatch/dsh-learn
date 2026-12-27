@@ -38,6 +38,13 @@ function storageUnavailable(reason: StorageUnavailableReason) {
   })
 }
 
+function courseDeleting(courseId: string, cleanupFailed: boolean, message: string) {
+  return new RemoteError(COURSE_READ_ERROR.deleting, message, {
+    courseId,
+    lastFailure: cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
+  })
+}
+
 export class DshLearnService extends TypertRemoteService {
   // Host injection only: these three methods are not registered as Remote.
   readonly publishCourseContent
@@ -99,10 +106,7 @@ export class DshLearnService extends TypertRemoteService {
       case 'course-not-found':
         throw new RemoteError(COURSE_READ_ERROR.missing, 'Course not found.', { courseId })
       case 'course-deleting':
-        throw new RemoteError(COURSE_READ_ERROR.deleting, 'Course is being removed.', {
-          courseId,
-          lastFailure: outcome.lastFailure,
-        })
+        throw courseDeleting(courseId, outcome.cleanupFailed, 'Course is being removed.')
       case 'unreadable':
         throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Course content is unavailable.', {
           entity: 'course',
@@ -129,10 +133,7 @@ export class DshLearnService extends TypertRemoteService {
           courseId: outcome.courseId,
         })
       case 'course-deleting':
-        throw new RemoteError(COURSE_READ_ERROR.deleting, 'Курс удаляется.', {
-          courseId: outcome.courseId,
-          lastFailure: outcome.cleanupFailed ? 'При очистке курса произошёл сбой.' : null,
-        })
+        throw courseDeleting(outcome.courseId, outcome.cleanupFailed, 'Курс удаляется.')
       case 'content-unavailable':
         throw new RemoteError(COURSE_READ_ERROR.unreadable, 'Программа курса недоступна.', {
           entity: 'course',

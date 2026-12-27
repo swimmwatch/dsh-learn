@@ -64,3 +64,9 @@ Read the four named Light 2295 snapshots at 300, 480, 640 and 1440 px, and the C
 
 - 2026-12-27 UTC — Resolved with implementation `87d00dcfc5157619870e992e999265fbf5b969cc` and owner-documentation correction `cbc23adb64b6365ed8d2301f8b706e7baffaff0d`. The Group 3 full review compared `19058f54ab5d9f05536659a1a74a04754b518a6a` with `c19af25aa9cb2c51492c6b662cdb1ec350e464e3`; the same reviewers checked only their findings on `6c3a1a608b01af9430140f7a79c4a3ae26b98885`. Standards verified the shared Markdown owner. Spec retains the literal `![` copy minor above: visible and inert, but copying code can retain the word joiner. Do not trade away the block on passive media; leave it for the controlled rendering work in 08 rather than add a second parser. No critical or major finding remains.
 - The exact combined corrected code passed `pnpm run check` (1,436 passed, three skipped; 2,724/2,724 branches; 47/47 offline), `pnpm run check:package`, message lint and whitespace checks. Scoped correction cases 10/10. Initial and correction evidence is retained in `.local/task-runs/dsh-learn-roadmap-06/03/` and the merged and final runs in `03-04/combined/` and `04/correction/` under the same evidence root. No mount, dependency or Host entry change; no stand or browser run.
+
+### Final-group correction self-check
+
+| Rule | Code | Test or direct evidence |
+| --- | --- | --- |
+| AC7, LIB-56 and the single-owner rule: use the same localized instruction and literal course-title substitution without starting diagnosis or mutating chat. | `AboutDiagnostic` calls `courseDiagnosticInstruction` from `course-items-copy.ts`; it stays read-only and no locale string changes. | Existing `diagnostic wait preserves About and explains what to write without starting any action`; the course-row and program tests continue exercising the same copy. No renderer change; Task 08's documented literal-copy limitation remains. |

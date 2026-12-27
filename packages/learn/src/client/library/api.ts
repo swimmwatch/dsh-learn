@@ -5,7 +5,11 @@ import type {
   ListCoursesRequest,
 } from 'dsh-learn/types'
 
-import { COURSE_READ_ERROR, RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
+import {
+  COURSE_READ_ERROR,
+  readRecordReason,
+  type RecordReadReason,
+} from '../../shared/course-read-errors.ts'
 import {
   type CourseReply,
   GATEWAY_INTERNAL,
@@ -21,7 +25,7 @@ export type LoadResult =
 
 export type ReadOutcome = LoadResult | PossibleCarrierFailure
 
-export type AboutError = 'retryable' | 'unavailable' | 'record-damaged' | 'record-newer'
+export type AboutError = 'retryable' | 'unavailable' | RecordReadReason
 export type CourseGoneReason = 'not-found' | 'deleting'
 
 type CourseOutcome =
@@ -29,14 +33,6 @@ type CourseOutcome =
   | { readonly kind: 'failed'; readonly reason: AboutError }
   | { readonly kind: 'gone'; readonly reason: CourseGoneReason }
   | PossibleCarrierFailure
-
-function unreadableRecord(details: unknown): AboutError {
-  if (typeof details !== 'object' || details === null || !('reason' in details))
-    return 'unavailable'
-  if (details.reason === RECORD_READ_REASON.newer || details.reason === RECORD_READ_REASON.damaged)
-    return details.reason
-  return 'unavailable'
-}
 
 function courseReadFailure(error: Extract<CourseReply, { ok: false }>['error']): CourseOutcome {
   switch (error.code) {
@@ -50,7 +46,7 @@ function courseReadFailure(error: Extract<CourseReply, { ok: false }>['error']):
     case GATEWAY_INTERNAL:
       return { kind: 'carrier-possible' }
     case COURSE_READ_ERROR.unreadable:
-      return { kind: 'failed', reason: unreadableRecord(error.details) }
+      return { kind: 'failed', reason: readRecordReason(error.details) ?? 'unavailable' }
     default:
       return { kind: 'failed', reason: 'unavailable' }
   }

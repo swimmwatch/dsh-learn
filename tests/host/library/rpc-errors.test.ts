@@ -6,7 +6,9 @@ import { expect, test, vi } from 'vitest'
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
 import {
+  bindCourseSnapshots,
   createLibraryService,
+  type parseCourseRecord,
   type ReadCourseListSnapshot,
   type ReadCourseSnapshot,
 } from '../../../packages/learn/src/host/library/index.ts'
@@ -24,6 +26,7 @@ import type {
   CourseListPage,
   CourseView,
 } from '../../../packages/learn/src/host/types.ts'
+import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 type Context = ConstructorParameters<typeof DshLearnService>[0]
 type Ports = ConstructorParameters<typeof DshLearnService>[1]
@@ -148,9 +151,9 @@ test.each([
   [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }],
   [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }],
   [
-    { kind: 'course-deleting', lastFailure: 'Cleanup incomplete' },
+    { kind: 'course-deleting', cleanupFailed: true },
     'dsh-learn/course-deleting',
-    { courseId, lastFailure: 'Cleanup incomplete' },
+    { courseId, lastFailure: 'При очистке курса произошёл сбой.' },
   ],
   [
     { kind: 'unreadable', problem: 'damaged' },
@@ -189,6 +192,57 @@ test.each([
   expect(read).toHaveBeenCalledExactlyOnceWith(courseId, signal)
   expect(list).not.toHaveBeenCalled()
 })
+
+// Failure changes course-list.ts or rpc.ts: stored cleanup diagnostics must not reach the caller.
+test.each([
+  [
+    'failed cleanup',
+    'Could not remove /example/private-course/draft.md',
+    'При очистке курса произошёл сбой.',
+  ],
+  ['no cleanup failure', null, null],
+] as const)(
+  'getCourse exposes only a bounded deletion diagnostic for %s',
+  async (_case, failure, summary) => {
+    const { createdAt, plan, preferences } = publication('Fixture', 'Unused text', 0)
+    const data = {
+      courseId,
+      title: 'Geometry',
+      shortDescription: null,
+      description: null,
+      iconFileId: null,
+      origin: { kind: 'created' },
+      state: 'deleting',
+      currentPlanVersion: 1,
+      currentCompositions: [],
+      preferences,
+      mainSessionId: null,
+      lastPackageVersion: 0,
+      rules: plan.rules,
+      changeNumber: 1,
+      createdAt,
+      creationKey: 'fixture-course',
+      deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: failure },
+    } satisfies NonNullable<ReturnType<typeof parseCourseRecord>>
+    const { readCourseListSnapshot, readCourseSnapshot } = bindCourseSnapshots(
+      { table: () => ({ get: () => ({ v: 1, owner: courseId, data }), entries: () => [] }) },
+      vi.fn(),
+      { plan: vi.fn(), composition: vi.fn() },
+    )
+    const library = createLibraryService(readCourseListSnapshot, readCourseSnapshot)
+    await withAdapter(
+      library.listCourses.bind(library),
+      vi.fn(),
+      async (rpc) => {
+        await expect(rpc.getCourse({ courseId })).rejects.toHaveProperty('details', {
+          courseId,
+          lastFailure: summary,
+        })
+      },
+      library.getCourse.bind(library),
+    )
+  },
+)
 
 // Failure changes host/rpc.ts: map our cursor error, not arbitrary errors from the stream.
 test('the watch adapter maps semantic cursor issues but leaves unknown failures to Gateway', async () => {

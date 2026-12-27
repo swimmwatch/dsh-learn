@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { CourseReply } from '../../../packages/learn/src/client/host-types.ts'
+import type { CourseReply, LibraryRemote } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import type { ChangeEvent, CourseView } from '../../../packages/learn/src/host/types.ts'
 import { mountPlugin, noRecentItems, normalPage } from '../mounted-panel.ts'
@@ -33,7 +33,7 @@ const confirmed: CourseView = {
   changeNumber: 8,
 }
 
-const listReply: Parameters<typeof mountPlugin>[2] = (request) =>
+const listReply: NonNullable<Parameters<typeof mountPlugin>[1]['list']> = (request) =>
   request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } }
 
 async function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
@@ -46,7 +46,11 @@ async function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
 // Failure changes about-page.tsx, panel.tsx or the copy visibility owner in library/window.ts.
 test('shares one initial skeleton while retaining the course header in every visible copy', async () => {
   const read = Promise.withResolvers<CourseReply>()
-  const mounted = await mountPlugin(apply, 'en', listReply, () => read.promise)
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: listReply,
+    readCourse: () => read.promise,
+  })
   const Copy = mounted.tab.component
   const first = render(<Copy visible />)
   const peer = render(<Copy visible />)
@@ -78,10 +82,10 @@ test('shares one initial skeleton while retaining the course header in every vis
 // and about-state-copy.ts (fallback and retry affordance).
 test('retains the matching row only after unavailable storage and retries the same course', async () => {
   const retried = Promise.withResolvers<CourseReply>()
-  const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+  const read = vi.fn<LibraryRemote['getCourse']>()
   read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
   read.mockReturnValueOnce(retried.promise)
-  const mounted = await mountPlugin(apply, 'ru', listReply, read)
+  const mounted = await mountPlugin(apply, { language: 'ru', list: listReply, readCourse: read })
   const Copy = mounted.tab.component
   render(<Copy visible />)
   try {
@@ -115,9 +119,11 @@ test('retains the matching row only after unavailable storage and retries the sa
 
 // Failure changes library/api.ts or window.ts: an internal reply alone is not an outage.
 test('does not offer Retry or dispatch another read for an internal error while the stream is healthy', async () => {
-  const mounted = await mountPlugin(apply, 'en', listReply, () =>
-    Promise.resolve({ ok: false, error: { code: 'gateway/internal' } }),
-  )
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: listReply,
+    readCourse: () => Promise.resolve({ ok: false, error: { code: 'gateway/internal' } }),
+  })
   const Copy = mounted.tab.component
   render(<Copy visible />)
   try {
@@ -143,7 +149,7 @@ const cursor = (sequence: number) => ({ epoch: 'one', sequence })
 test('preserves confirmed facts across failures, ignores older responses, and follows a mid-read invalidation', async () => {
   const firstRefresh = Promise.withResolvers<CourseReply>()
   const finalRefresh = Promise.withResolvers<CourseReply>()
-  const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+  const read = vi.fn<LibraryRemote['getCourse']>()
   read.mockResolvedValueOnce({ ok: true, value: confirmed })
   read.mockResolvedValueOnce({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
   read.mockResolvedValueOnce({
@@ -152,7 +158,7 @@ test('preserves confirmed facts across failures, ignores older responses, and fo
   })
   read.mockReturnValueOnce(firstRefresh.promise)
   read.mockReturnValueOnce(finalRefresh.promise)
-  const mounted = await mountPlugin(apply, 'en', listReply, read)
+  const mounted = await mountPlugin(apply, { language: 'en', list: listReply, readCourse: read })
   const Copy = mounted.tab.component
   render(<Copy visible />)
   const send = async (frame: ChangeEvent) => {
@@ -232,18 +238,17 @@ test.each([
     const held = Promise.withResolvers<CourseReply>()
     const survivor = { ...row, courseId: 'survivor', title: 'Concurrency essentials' }
     let removed = false
-    const mounted = await mountPlugin(
-      apply,
-      'ru',
-      (request) => {
+    const mounted = await mountPlugin(apply, {
+      language: 'ru',
+      list: (request) => {
         if (request.hasActivity) return noRecentItems
         const value = removed
           ? { ...normalPage, items: [survivor] }
           : { ...normalPage, items: [row], total: 6, offset: request.offset ?? 0 }
         return { ok: true, value }
       },
-      () => held.promise,
-    )
+      readCourse: () => held.promise,
+    })
     const Copy = mounted.tab.component
     render(<Copy visible />)
     try {
@@ -308,10 +313,10 @@ test.each([
       code: 'dsh-learn/content-unavailable',
       details: { entity: 'course', id: 'course-a', reason },
     }
-    const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+    const read = vi.fn<LibraryRemote['getCourse']>()
     read.mockResolvedValueOnce({ ok: true, value: confirmed })
     read.mockResolvedValueOnce({ ok: false, error })
-    const mounted = await mountPlugin(apply, 'ru', listReply, read)
+    const mounted = await mountPlugin(apply, { language: 'ru', list: listReply, readCourse: read })
     const Copy = mounted.tab.component
     render(<Copy visible />)
     try {
@@ -360,7 +365,7 @@ test.each([
 ] satisfies { name: string; reply: CourseReply | Error }[])(
   'keeps the previous page after $name until a matching read replaces it',
   async ({ reply }) => {
-    const read = vi.fn<NonNullable<Parameters<typeof mountPlugin>[3]>>()
+    const read = vi.fn<LibraryRemote['getCourse']>()
     read.mockResolvedValueOnce({
       ok: true,
       value: {
@@ -380,7 +385,7 @@ test.each([
       ok: true,
       value: { ...confirmed, title: 'Updated course', changeNumber: 9 },
     })
-    const mounted = await mountPlugin(apply, 'en', listReply, read)
+    const mounted = await mountPlugin(apply, { language: 'en', list: listReply, readCourse: read })
     const Copy = mounted.tab.component
     render(<Copy visible />)
     const change = async (sequence: number) => {
@@ -421,9 +426,11 @@ test.each([
 // Failure changes library/window.ts (visibility/shared reads) or watch-changes.ts (cursor/topics).
 test('one visible copy keeps About current, and a hidden window collapses only relevant stale reads', async () => {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
-  const mounted = await mountPlugin(apply, 'en', listReply, () =>
-    Promise.resolve({ ok: true, value: confirmed }),
-  )
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: listReply,
+    readCourse: () => Promise.resolve({ ok: true, value: confirmed }),
+  })
   const Copy = mounted.tab.component
   const first = render(<Copy visible />)
   const peer = render(<Copy visible />)

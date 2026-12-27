@@ -8,6 +8,7 @@ import {
   aboutDescriptionSections,
   aboutTopicCaptions,
 } from './about-content-copy.ts'
+import { courseDiagnosticInstruction } from './course-items-copy.ts'
 
 type KnownSummary = Pick<CourseView, 'counts' | 'metrics'>
 export type CourseSummary = (KnownSummary & { description?: never }) | CourseView
@@ -39,9 +40,7 @@ function AboutDiagnostic({ title, t }: { title: string; t: Translate }) {
   return (
     <div style={summaryStyles.facts}>
       <Tag tone="warning">{t('libraryCourseDiagnosticWait')}</Tag>
-      <p style={summaryStyles.threshold}>
-        {t('libraryCourseDiagnosticInstruction').replace('{title}', () => title)}
-      </p>
+      <p style={summaryStyles.threshold}>{courseDiagnosticInstruction(t, title)}</p>
     </div>
   )
 }

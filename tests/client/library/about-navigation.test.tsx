@@ -84,13 +84,12 @@ const confirmed: CourseView = {
 // Failure changes library/window.ts (read identity) or about-page.tsx (summary binding).
 test('one addressed read replaces the row facts in every copy without changing return focus', async () => {
   const held = Promise.withResolvers<{ ok: true; value: CourseView }>()
-  const mounted = await mountPlugin(
-    apply,
-    'ru',
-    (request) =>
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) =>
       request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [row] } },
-    () => held.promise,
-  )
+    readCourse: () => held.promise,
+  })
   const Copy = mounted.tab.component
   const main = render(<Copy visible />)
   try {
@@ -141,15 +140,14 @@ test.each([
         ? held.promise
         : Promise.resolve({ ok: true as const, value: second }),
     )
-    const mounted = await mountPlugin(
-      apply,
-      'en',
-      (request) =>
+    const mounted = await mountPlugin(apply, {
+      language: 'en',
+      list: (request) =>
         request.hasActivity
           ? noRecentItems
           : { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } },
-      read,
-    )
+      readCourse: read,
+    })
     const Copy = mounted.tab.component
     render(<Copy visible />)
     try {
@@ -259,12 +257,15 @@ test.each([
   { list: 'Недавние курсы', name: 'Геометрия', item: recent },
   { list: 'Недавние курсы', name: 'О курсе: Геометрия', item: recent },
 ])('opens $name from «$list» and returns without another read', async ({ list, name, item }) => {
-  const mounted = await mountPlugin(apply, 'ru', (request) => ({
-    ok: true,
-    value: request.hasActivity
-      ? { ...normalPage, items: [recent], limit: 2 }
-      : { ...normalPage, items: [row] },
-  }))
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => ({
+      ok: true,
+      value: request.hasActivity
+        ? { ...normalPage, items: [recent], limit: 2 }
+        : { ...normalPage, items: [row] },
+    }),
+  })
   const Copy = mounted.tab.component
   const { container, unmount } = render(<Copy visible />)
   try {
@@ -324,17 +325,21 @@ test.each([
 // Failures change window.ts (selection shared within, not across windows) or panel.tsx (copy focus).
 test('preserves the filtered page and restores focus only in the initiating copy', async () => {
   let firstItem = row
-  const first = await mountPlugin(apply, 'en', (request) =>
-    request.hasActivity
-      ? noRecentItems
-      : {
-          ok: true,
-          value: { ...normalPage, items: [firstItem], total: 7, offset: request.offset ?? 0 },
-        },
-  )
-  const second = await mountPlugin(apply, 'en', (request) =>
-    request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [recent] } },
-  )
+  const first = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) =>
+      request.hasActivity
+        ? noRecentItems
+        : {
+            ok: true,
+            value: { ...normalPage, items: [firstItem], total: 7, offset: request.offset ?? 0 },
+          },
+  })
+  const second = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) =>
+      request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [recent] } },
+  })
   const Copy = first.tab.component
   const OtherWindow = second.tab.component
   const main = render(
@@ -424,10 +429,9 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
   const removedCourse = Promise.withResolvers<CourseReply>()
   let refreshing = false
   let clickStaleEntry: (() => void) | undefined
-  const mounted = await mountPlugin(
-    apply,
-    'en',
-    (request) => {
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
       if (request.hasActivity) return noRecentItems
       if (refreshing) {
         clickStaleEntry?.()
@@ -435,11 +439,11 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
       }
       return { ok: true, value: { ...normalPage, items: [row, recent], total: 2 } }
     },
-    (request) =>
+    readCourse: (request) =>
       request.courseId === row.courseId
         ? removedCourse.promise
         : Promise.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } }),
-  )
+  })
   const Copy = mounted.tab.component
   const { unmount } = render(
     <>
@@ -505,10 +509,13 @@ test('confirmed removal cannot restore focus or reopen a stale row during refres
 // Failure changes the shared icon stylesheet mounted by panel.tsx, not the browser layout engine.
 test('keeps the About icon layout when a background list read fails', async () => {
   let refreshing = false
-  const mounted = await mountPlugin(apply, 'en', (request) => {
-    if (refreshing) return { ok: false, error: { code: 'dsh-learn/storage-unavailable' } }
-    if (request.hasActivity) return noRecentItems
-    return { ok: true, value: { ...normalPage, items: [recent] } }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (refreshing) return { ok: false, error: { code: 'dsh-learn/storage-unavailable' } }
+      if (request.hasActivity) return noRecentItems
+      return { ok: true, value: { ...normalPage, items: [recent] } }
+    },
   })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)

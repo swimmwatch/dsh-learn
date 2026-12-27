@@ -228,7 +228,7 @@ function captureCourse(source: SnapshotSource, courseId: string): CourseRead {
   }
   if (row.data.state === 'draft') return { kind: 'draft' }
   if (row.data.state === 'deleting') {
-    return { kind: 'course-deleting', lastFailure: row.data.deletion.lastFailure }
+    return { kind: 'course-deleting', cleanupFailed: row.data.deletion.lastFailure !== null }
   }
   const course = readActive(source, row.data, () =>
     readRecipientDiagnostics(store, report).get(courseId),

@@ -60,7 +60,10 @@ async function openAbout(
   reply: CourseReply,
   verify: (about: ReturnType<typeof within<typeof queries>>) => void | Promise<void>,
 ) {
-  const mounted = await mountPlugin(apply, 'ru', undefined, () => Promise.resolve(reply))
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    readCourse: () => Promise.resolve(reply),
+  })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   try {

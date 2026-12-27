@@ -60,7 +60,7 @@ export type CourseRead =
   | { kind: 'active'; course: ActiveCourseFacts }
   | { kind: 'missing' }
   | { kind: 'draft' }
-  | { kind: 'course-deleting'; lastFailure: string | null }
+  | { kind: 'course-deleting'; cleanupFailed: boolean }
   | { kind: 'unreadable'; problem: UnreadableCourse['problem'] }
   | Extract<CourseListRead, { kind: 'storage-unavailable' }>
 

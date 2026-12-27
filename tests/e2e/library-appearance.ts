@@ -384,6 +384,24 @@ async function checkAboutAppearance(panel: Locator, info: TestInfo, width: numbe
   await checkContrast(panel, 'about')
   await checkAxe(panel)
   await panel.screenshot({ path: info.outputPath(`about-${mode}.png`) })
+  if (width === 1440) {
+    // Failure changes About layout or panel composition: resize while the sample is open.
+    const page = panel.page()
+    const viewport = page.viewportSize()
+    if (!viewport) throw new Error('Cannot resize About without a fixed viewport')
+    await page.setViewportSize({ width: 1100, height: viewport.height })
+    try {
+      await expect.poll(() => measurePane(panel)).toBeLessThan(width)
+      await expect(
+        about.getByRole('heading', { name: sampleCourseTitle, exact: true }),
+      ).toBeVisible()
+      await expect(about.getByRole('heading', { name: 'Course Topics' })).toBeVisible()
+      await expect(action).toBeFocused()
+    } finally {
+      await page.setViewportSize(viewport)
+    }
+    await expect.poll(() => measurePane(panel)).toBe(width)
+  }
   await tabTo(about, about.getByRole('button', { name: 'Detailed Program' }))
   await expect(about.getByRole('button', { name: 'Detailed Program' })).toBeInViewport()
   await back.focus()

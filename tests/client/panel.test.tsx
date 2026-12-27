@@ -23,7 +23,7 @@ test('the built Client mounts one generated contribution and reads the visible t
   expect(requested).toEqual(
     new Set(['react', 'react/jsx-runtime', 'zod', '@deepseek-ai/dsh-client-ui-primitives/client']),
   )
-  const mounted = await mountPlugin(plugin.apply, 'en')
+  const mounted = await mountPlugin(plugin.apply, { language: 'en' })
   const Copy = mounted.tab.component
   expect(mounted.tabs).toHaveLength(1)
   expect(mounted.rawRequests).toEqual([{ after: null }])
@@ -83,9 +83,10 @@ test('the built Client mounts one generated contribution and reads the visible t
 // Failure changes panel.tsx, use-course-list.ts or window.ts: only the visible owner shows loading.
 test('one visible copy shows loading and another takes over without duplicating a read', async () => {
   const pending = Promise.withResolvers<ListReply>()
-  const mounted = await mountPlugin(apply, 'en', (request) =>
-    request.hasActivity ? noRecentItems : pending.promise,
-  )
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => (request.hasActivity ? noRecentItems : pending.promise),
+  })
   const Copy = mounted.tab.component
   const pageHidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   const first = render(<Copy visible />)
@@ -136,11 +137,14 @@ test('Retry of a failed list reads the same request and never shows the Remote d
     { ok: false, error },
     { ok: true, value: normalPage },
   ]
-  const mounted = await mountPlugin(apply, 'ru', (request) => {
-    if (request.hasActivity) return noRecentItems
-    const reply = replies.shift()
-    if (!reply) throw new Error('Unexpected list read')
-    return reply
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      const reply = replies.shift()
+      if (!reply) throw new Error('Unexpected list read')
+      return reply
+    },
   })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
@@ -167,7 +171,7 @@ test('Retry of a failed list reads the same request and never shows the Remote d
 
 // Failure changes library/window.ts or list-state.tsx: a terminal watch cannot retry a list.
 test('a terminal watch failure reports unavailability without a Retry control', async () => {
-  const mounted = await mountPlugin(apply, 'ru')
+  const mounted = await mountPlugin(apply, { language: 'ru' })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   await act(() => {
@@ -195,11 +199,14 @@ test('an empty section shows the unreadable summary found by the unfiltered prob
       },
     },
   ]
-  const mounted = await mountPlugin(apply, 'ru', (request) => {
-    if (request.hasActivity) return noRecentItems
-    const reply = replies.shift()
-    if (!reply) throw new Error('Unexpected list read')
-    return reply
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      const reply = replies.shift()
+      if (!reply) throw new Error('Unexpected list read')
+      return reply
+    },
   })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
@@ -222,7 +229,7 @@ test('an empty section shows the unreadable summary found by the unfiltered prob
 
 test('a rejected list call renders a distinct localized fatal message without diagnostics', async () => {
   const pending = Promise.withResolvers<ListReply>()
-  const mounted = await mountPlugin(apply, 'ru', pending.promise)
+  const mounted = await mountPlugin(apply, { language: 'ru', list: pending.promise })
   const Copy = mounted.tab.component
   const { unmount } = render(<Copy visible />)
   await act(() => {

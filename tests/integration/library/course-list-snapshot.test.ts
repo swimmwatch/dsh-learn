@@ -416,7 +416,7 @@ test('reads profile authority and preserves unreadable rows without loading step
       }
       await expect(library.getCourse({ courseId: deleting })).resolves.toStrictEqual({
         kind: 'course-deleting',
-        lastFailure: null,
+        cleanupFailed: false,
       })
     } finally {
       await store.close()

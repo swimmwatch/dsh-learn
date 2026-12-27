@@ -481,7 +481,7 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
     .fn<ProgramRead>()
     .mockReturnValueOnce(ready(initial))
     .mockReturnValueOnce(ready(updated))
-  const mounted = await mountPlugin(apply, 'en', undefined, undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'en', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const first = within(render(<Copy visible />).container)
@@ -520,9 +520,9 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
 
 // Failure changes index.ts or library/window.ts: opening a marker affects only that window's copies.
 test('open steps are shared by copies of one window but independent between windows', async () => {
-  const left = await mountPlugin(apply, 'en', undefined, undefined, () => ready())
+  const left = await mountPlugin(apply, { language: 'en', program: () => ready() })
   disposals.push(left.dispose)
-  const right = await mountPlugin(apply, 'en', undefined, undefined, () => ready())
+  const right = await mountPlugin(apply, { language: 'en', program: () => ready() })
   disposals.push(right.dispose)
   const Left = left.tab.component
   const Right = right.tab.component
@@ -566,7 +566,7 @@ test('a streamed outline failure retries the same course and recovers the curren
     .mockReturnValueOnce(ready())
     .mockReturnValueOnce(refusal('dsh-learn/storage-unavailable'))
     .mockReturnValueOnce(retryReply.promise)
-  const mounted = await mountPlugin(apply, 'en', undefined, undefined, program)
+  const mounted = await mountPlugin(apply, { language: 'en', program })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const pane = within(render(<Copy visible />).container)
@@ -639,7 +639,7 @@ test('real refreshes retain the program and announce once even with the primary 
     .mockReturnValueOnce(ready())
     .mockReturnValueOnce(programReply.promise)
     .mockReturnValueOnce(outlineReply.promise)
-  const mounted = await mountPlugin(apply, 'en', undefined, undefined, getProgram)
+  const mounted = await mountPlugin(apply, { language: 'en', program: getProgram })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const primary = render(

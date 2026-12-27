@@ -40,13 +40,11 @@ async function openAbout(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
 test.each(['Содержание', 'Содержание курса', 'Подробная программа'])(
   '%s takes the About reader to the real program of the same course',
   async (label) => {
-    const mounted = await mountPlugin(
-      apply,
-      'ru',
-      undefined,
-      () => Promise.resolve({ ok: true, value: view }),
-      readProgram,
-    )
+    const mounted = await mountPlugin(apply, {
+      language: 'ru',
+      readCourse: () => Promise.resolve({ ok: true, value: view }),
+      program: readProgram,
+    })
     try {
       const about = await openAbout(mounted)
       await about.findByText('Описание пока не добавлено')
@@ -74,7 +72,7 @@ test.each([
 ])(
   'uses only available destinations on a retryable error ($actions)',
   async ({ program, actions }) => {
-    const mounted = await mountPlugin(apply, 'ru', undefined, undefined, program)
+    const mounted = await mountPlugin(apply, { language: 'ru', program })
     try {
       const about = await openAbout(mounted)
       const alert = await about.findByRole('alert')
@@ -92,13 +90,11 @@ test.each([
 )
 
 test('a confirmed course offers neither Program nor Continue when the destinations do not exist', async () => {
-  const mounted = await mountPlugin(
-    apply,
-    'ru',
-    undefined,
-    () => Promise.resolve({ ok: true, value: view }),
-    null,
-  )
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    readCourse: () => Promise.resolve({ ok: true, value: view }),
+    program: null,
+  })
   try {
     const about = await openAbout(mounted)
     await about.findByRole('heading', { name: 'Темы курса' })
@@ -111,13 +107,11 @@ test('a confirmed course offers neither Program nor Continue when the destinatio
 
 // Failure changes panel.tsx: responsive layout cannot replace the mounted route or reset its scroll.
 test('resizing keeps the mounted course, focus, scroll and existing read', async () => {
-  const mounted = await mountPlugin(
-    apply,
-    'ru',
-    undefined,
-    () => Promise.resolve({ ok: true, value: view }),
-    readProgram,
-  )
+  const mounted = await mountPlugin(apply, {
+    language: 'ru',
+    readCourse: () => Promise.resolve({ ok: true, value: view }),
+    program: readProgram,
+  })
   try {
     const about = await openAbout(mounted)
     const action = await about.findByRole('button', { name: 'Подробная программа' })
