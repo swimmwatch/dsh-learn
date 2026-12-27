@@ -1,4 +1,5 @@
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
+import { z } from 'zod'
 
 import {
   type AuthoredCoursePort,
@@ -76,6 +77,7 @@ type Cleanup = () => Promise<unknown>
 type ReadyStore = AuthoredCoursePort & {
   readCourseListSnapshot: ReturnType<typeof bindCourseListSnapshot>
   readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
+  replace: ReturnType<typeof createReading>['replace']
   agent: CourseOperations
 }
 export const name = 'dsh-learn'
@@ -152,13 +154,13 @@ function nativeIcon(agent: Agent, address: string, signal: AbortSignal) {
   return readCourseIcon({ fs, workingDirectory }, agent, address, signal)
 }
 
+const localePreference = z.object({ preference: z.string() })
+
 function listLocale(ctx: Context) {
   type Settings = { describe(options: { redactSecrets: true }): { ns: string; value: unknown }[] }
   const settings = ctx.get('settings') as Settings | undefined
   const locale = settings?.describe({ redactSecrets: true }).find(({ ns }) => ns === 'locale')
-  const value = locale?.value
-  if (typeof value !== 'object' || value === null || !('preference' in value)) return 'en'
-  return typeof value.preference === 'string' ? value.preference : 'en'
+  return localePreference.safeParse(locale?.value).data?.preference ?? 'en'
 }
 
 function composeCourseAgent(
@@ -182,24 +184,21 @@ function composeCourseAgent(
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
     return pending
   }
-  const inventory = inspectPublicationInventory(store)
   const writer = createRecordWriter(
     store,
     createGenerationFence(generation),
-    (courseId) => inventory.course(courseId).scope,
+    (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
-  const { conversationLinks } = bindCourseAgentRecords(store, report)
-  const otherTitles = (courseId: string, sessionId: string) => {
-    const titles: string[] = []
-    for (const [, record] of conversationLinks.entries()) {
+  const readLinks = () => bindCourseAgentRecords(store, report).conversationLinks.entries()
+  function* linkedCourses(sessionId: string) {
+    const courses = bindCourseRecords(store, report)
+    for (const [, record] of readLinks()) {
       if (record.kind !== 'readable' || record.data.sessionId !== sessionId) continue
-      const otherId = record.data.courseId
-      if (otherId === courseId || readPending(otherId)) continue
-      const other = inventory.courses.read(otherId)
-      if (other.kind === 'readable' && other.data.state !== 'deleting')
-        titles.push(other.data.title)
+      const { courseId } = record.data
+      const course = courses.read(courseId)
+      if (course.kind !== 'readable' || course.data.state === 'deleting') continue
+      if (!readPending(courseId)) yield course.data
     }
-    return titles
   }
   const archiveAvailable = () => typeof workspace()?.archiveSession === 'function'
   const finish = finishCourseDeletion(cleanup, {
@@ -236,7 +235,9 @@ function composeCourseAgent(
             sessionId,
             title: fact?.title ?? null,
             canArchive: fact?.available === true,
-            otherCourseTitles: otherTitles(courseId, sessionId),
+            otherCourseTitles: [...linkedCourses(sessionId)]
+              .filter((course) => course.courseId !== courseId)
+              .map((course) => course.title),
           }
         }),
         operations: [],
@@ -254,14 +255,13 @@ function composeCourseAgent(
   const checkLive = (agent: Agent) => {
     if (!live(agent)) unavailable('no-live-agent')
   }
-  const discard: CourseOperations['discard'] = async ({ courseId }, caller) => {
+  const decideOnce = async (courseId: string, caller: CourseToolCaller) => {
     const { agent, callId, signal } = caller
     if (!ordinary(agent)) unavailable('subagent')
-    if (asking.has(courseId)) return { result: 'no-answer', failedSessions: [] }
+    if (asking.has(courseId)) return { kind: 'no-answer' } as const
     asking.add(courseId)
-    const reply = register(caller)
     try {
-      const decision = await decide(courseId, {
+      return await decide(courseId, {
         caller: () => (live(agent) ? { sessionId: agent.session.id, callId } : undefined),
         prepare: (preview) =>
           prepareCourseDeletionQuestion({
@@ -274,6 +274,14 @@ function composeCourseAgent(
           }),
         signal,
       })
+    } finally {
+      asking.delete(courseId)
+    }
+  }
+  const discard: CourseOperations['discard'] = async ({ courseId }, caller) => {
+    const reply = register(caller)
+    try {
+      const decision = await decideOnce(courseId, caller)
       switch (decision.kind) {
         case 'decided': {
           changes.publish({ topic: 'course-removed', courseId })
@@ -294,7 +302,6 @@ function composeCourseAgent(
           throw new CourseToolError(decision)
       }
     } finally {
-      asking.delete(courseId)
       reply.release()
     }
   }
@@ -309,11 +316,7 @@ function composeCourseAgent(
         agentRecords: bindCourseAgentRecords,
         pendingDeletionCourseIds: () => new Set(cleanup.pendingCourseIds()),
       })
-      const readSnapshot = bindAgentCourseSnapshot(
-        store,
-        () => conversationLinks.entries(),
-        readPending,
-      )
+      const readSnapshot = bindAgentCourseSnapshot(store, readLinks, readPending)
       const detail = (
         request: Parameters<typeof readAgentCourse>[0],
         agent: Agent,
@@ -331,6 +334,7 @@ function composeCourseAgent(
       const update = updateCourse(
         bindCourseUpdate(writer, directory, eligibility, queue, readPending),
         queue,
+        // The shared profile preferences are introduced by onboarding (Task 14).
         () => null,
       )
       const links = bindCourseConversationLinks(store, writer, queue)
@@ -387,14 +391,7 @@ function composeCourseAgent(
         discard,
         hasCourseLink(id, signal) {
           signal.throwIfAborted()
-          for (const [, record] of conversationLinks.entries()) {
-            if (record.kind !== 'readable' || record.data.sessionId !== id) continue
-            const { courseId } = record.data
-            const course = inventory.courses.read(courseId)
-            if (course.kind !== 'readable' || course.data.state === 'deleting') continue
-            if (!readPending(courseId)) return true
-          }
-          return false
+          return linkedCourses(id).next().done !== true
         },
       }
     },
@@ -459,13 +456,32 @@ const assembleStore =
             )
           },
         )
-        return Object.assign(reading, eligibility, {
+        const replace = reading.replace
+        return Object.assign(reading, guarded, {
           publishCourseContent: publish,
           // Keep the lock through complete-text reads, including during shutdown.
           readAuthoredCourse: (id) =>
             queue.within(id, () =>
-              readPending(id) ? Promise.resolve(undefined) : readAuthoredCourse(id),
+              readPending(id)?.basis === 'damaged'
+                ? Promise.resolve(undefined)
+                : readAuthoredCourse(id),
             ),
+          async replace(
+            value: Parameters<typeof replace>[0],
+            preserveAt?: string,
+            signal?: AbortSignal,
+          ) {
+            const cancelled = { kind: 'cancelled' } as const
+            const result = await queue.within(
+              value.courseId,
+              (active) =>
+                readPending(value.courseId)
+                  ? Promise.resolve(cancelled)
+                  : replace(value, preserveAt, active),
+              signal,
+            )
+            return result ?? cancelled
+          },
           async readCourseListSnapshot() {
             const snapshot = await readCourseListSnapshot()
             if (snapshot.kind !== 'snapshot') return snapshot

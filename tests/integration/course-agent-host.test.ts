@@ -95,6 +95,10 @@ async function deletion(
       sessionId: archiveId,
     }),
   ).toMatchObject({ isError: false })
+  expect(await call(ctx, agent, 'learn_course_read', { view: 'course', courseId })).toMatchObject({
+    isError: false,
+    value: { answer: { conversations: [{ sessionId: archiveId }] } },
+  })
 
   let approve = false
   const prompt = Promise.withResolvers<undefined>()
