@@ -17,7 +17,15 @@ import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import type {
   ChangeEvent,
   CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  GetProgramRequest,
+  GetSourceRequest,
+  GetStepRequest,
   ListCoursesRequest,
+  ProgramView,
+  SourceView,
+  StepView,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
 import {
@@ -78,12 +86,9 @@ function nativeEntries() {
       client: resolve('@deepseek-ai/dsh-client-connection/client'),
     }
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      ['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))
-    )
-      return
+    if (error instanceof Error && 'code' in error) {
+      if (['ENOENT', 'MODULE_NOT_FOUND'].includes(String(error.code))) return
+    }
     throw error
   }
 }
@@ -92,8 +97,125 @@ const entries = nativeEntries()
 const load = async <T>(path: string) => (await import(pathToFileURL(path).href)) as T
 const product = new URL('../../../packages/learn/', import.meta.url)
 
+const stepId = '0eb337a4-d7da-4576-afc7-e090e6e5c7bf'
+const materialId = '93e371c6-5518-4d58-bf62-3b3667e2a41e'
+const at = '2026-01-02T03:04:05.000Z'
+const ref = {
+  materialId,
+  materialVersion: 1,
+  resultNumber: null,
+  locator: { kind: 'whole', label: 'Whole source', start: null, end: null },
+  fragmentKind: 'verbatim',
+} as const
+
+async function seedPublishedSource(facility: Context['storageDomain']) {
+  const store = facility.get('dsh_learn')
+  assert.ok(store)
+  const materialKey = `${courseId}/${materialId}`
+  await store.table('materials').put(materialKey, {
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      materialId,
+      title: 'Geometry notes',
+      kind: 'link',
+      addedBy: 'learner',
+      purpose: 'basis',
+      storedState: 'recorded',
+      packageTransfer: 'forbidden',
+      packagedState: null,
+      firstReadVersion: 1,
+      acceptedVersions: [],
+      sourceLocation: null,
+      transcriptOf: null,
+      addedAt: at,
+    },
+  })
+  await store.table('material_versions').put(`${materialKey}/1`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      courseId,
+      materialId,
+      materialVersion: 1,
+      origin: { address: 'https://example.test/geometry', readAt: at },
+      checksum: `sha256:${'42'.repeat(32)}`,
+      copyState: 'none',
+      copyFileIds: [],
+      noCopyReason: 'No local copy',
+      volume: { pages: null, durationSeconds: null, byteSize: null },
+      storedState: 'received',
+      erasedResultNumber: null,
+      createdAt: at,
+    },
+  })
+  // The sample writer does not accept refs. Add one to the test-owned published step.
+  const owner = `${courseId}/${stepId}`
+  const key = `${owner}/1/0`
+  const table = store.table('step_contents')
+  const record = table.get(key) as { v: number; owner: string; data: { blocks: object[] } }
+  const blocks = record.data.blocks.map((block) => ({ ...block, sources: [ref] }))
+  await table.put(key, { ...record, data: { ...record.data, blocks } })
+}
+
+type StepAndSource = {
+  getStep(request: GetStepRequest): Promise<RemoteResult<StepView>>
+  getSource(request: GetSourceRequest): Promise<RemoteResult<SourceView>>
+}
+
+async function expectReading(rpc: StepAndSource) {
+  await expect(rpc.getStep({ courseId, stepId })).resolves.toStrictEqual({
+    ok: true,
+    value: {
+      courseId,
+      courseTitle: 'Native geometry',
+      stepId,
+      stepVersion: 1,
+      presentationRevision: 0,
+      isCurrentVersion: true,
+      lesson: {
+        moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+        lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+        title: 'Native geometry',
+        number: '1.1',
+      },
+      position: 1,
+      next: { kind: 'program' },
+      kind: 'text',
+      completed: false,
+      studied: null,
+      video: null,
+      exercise: null,
+      blocks: [
+        {
+          kind: 'text',
+          blockId: 'body',
+          markdown: 'Triangle',
+          modelSupplement: false,
+          sources: [{ ref, title: 'Geometry notes', olderVersion: false, available: true }],
+        },
+      ],
+    },
+  })
+  await expect(rpc.getSource({ courseId, stepId, ref })).resolves.toStrictEqual({
+    ok: true,
+    value: {
+      ref,
+      title: 'Geometry notes',
+      olderVersion: false,
+      availability: 'original-only',
+      files: [],
+      originalUrl: 'https://example.test/geometry',
+      excerpt: null,
+      noCopyReason: 'No local copy',
+      readAt: at,
+    },
+  })
+}
+
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
-test(`the generated Client receives the real profile page and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
+test(`the generated Client receives the profile page, course, program, step, source and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
 }) => {
   if (!entries) return skip()
@@ -126,7 +248,7 @@ test(`the generated Client receives the real profile page and stream opening${en
   const dir = join(home, 'profiles', 'test-profile')
   try {
     await initializeProfile(home)
-    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (_facility, ctx) => {
+    await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       const owner = ctx.plugin(async (hostCtx) => {
         await hostCtx.plugin(registry.default)
@@ -167,8 +289,10 @@ test(`the generated Client receives the real profile page and stream opening${en
         })
         try {
           await clientMount
-          const rpc = client.get('remote.dsh-learn') as {
+          const rpc = client.get('remote.dsh-learn') as StepAndSource & {
+            getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
             listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
+            getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
             watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
           }
           assert.ok(rpc)
@@ -188,8 +312,15 @@ test(`the generated Client receives the real profile page and stream opening${en
             const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
             await expect(readiness.wait()).resolves.toBe('ready')
             await expect(
-              learner.publishCourseContent(publication('Native geometry', 'Triangle', 0)),
+              learner.publishCourseContent(
+                publication('Native geometry', 'Triangle', 0, {
+                  moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                  lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+                  stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
+                }),
+              ),
             ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
+            await seedPublishedSource(facility)
             await expect(events.next()).resolves.toEqual({
               done: false,
               value: {
@@ -236,6 +367,94 @@ test(`the generated Client receives the real profile page and stream opening${en
                 unreadable: [],
               },
             })
+            await expect(rpc.getCourse({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                courseId,
+                title: 'Native geometry',
+                shortDescription: null,
+                description: null,
+                icon: null,
+                section: 'in-progress',
+                metrics: {
+                  score: 0,
+                  maxScore: 1,
+                  preparedMaxScore: 1,
+                  passThreshold: 1,
+                  progressPercent: 0,
+                  passed: false,
+                  thresholdReachable: true,
+                },
+                counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 1 },
+                rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
+                topics: [
+                  {
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                    title: 'Native geometry',
+                    readiness: 'prepared',
+                    caption: 'none',
+                  },
+                ],
+                canContinue: true,
+                awaitingDiagnostic: false,
+                changeNumber: 1,
+              },
+            })
+            // Failure changes Host/RPC composition or the native Reading snapshot.
+            await expect(rpc.getProgram({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                courseId,
+                title: 'Native geometry',
+                changeNumber: 1,
+                awaitingDiagnostic: false,
+                metrics: {
+                  progressPercent: 0,
+                  score: 0,
+                  maxScore: 1,
+                  preparedMaxScore: 1,
+                  passThreshold: 1,
+                  passed: false,
+                  thresholdReachable: true,
+                },
+                modules: [
+                  {
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                    number: '1',
+                    title: 'Native geometry',
+                    readiness: 'prepared',
+                    caption: 'none',
+                    weightPercent: 100,
+                    maxPoints: 1,
+                    progressPercent: 0,
+                    score: 0,
+                    completed: false,
+                    lessons: [
+                      {
+                        lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+                        number: '1.1',
+                        title: 'Native geometry',
+                        completedSteps: 0,
+                        totalSteps: 1,
+                        score: 0,
+                        maxPoints: 0,
+                        completed: false,
+                        steps: [
+                          {
+                            stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
+                            position: 1,
+                            kind: 'text',
+                            exerciseType: null,
+                            completed: false,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            })
+            await expectReading(rpc)
           } finally {
             stream.dispose()
           }

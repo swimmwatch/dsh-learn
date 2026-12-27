@@ -1,0 +1,112 @@
+import type { StepView } from 'dsh-learn/types'
+
+import type { StepRemote } from '../host-types.ts'
+import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'
+
+type ReadyStep = {
+  readonly kind: 'ready'
+  readonly address: StepAddress
+  readonly view: StepView
+} & (
+  | { readonly notice?: 'presentation' | 'removed'; readonly publishedNavigation?: undefined }
+  | {
+      readonly notice: 'version'
+      readonly publishedNavigation: Pick<StepView, 'stepVersion' | 'presentationRevision' | 'next'>
+    }
+)
+type Foreground = { readonly previous?: ReadyStep | undefined }
+export type StepReadState =
+  | ReadyStep
+  | ({ readonly address: StepAddress } & Foreground &
+      ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
+
+// Preserve the material edition in view while accepting compatible navigation facts.
+function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
+  const previous = shown.view
+  const { stepVersion, presentationRevision, next } = view
+  const published = shown.publishedNavigation ?? previous
+  if (stepVersion < published.stepVersion) return shown
+  if (
+    stepVersion === published.stepVersion &&
+    presentationRevision < published.presentationRevision
+  )
+    return shown
+  if (stepVersion > previous.stepVersion) {
+    return {
+      ...shown,
+      notice: 'version',
+      publishedNavigation: { stepVersion, presentationRevision, next },
+    }
+  }
+  if (presentationRevision === previous.presentationRevision) {
+    return { kind: 'ready', address: shown.address, view }
+  }
+  const { courseTitle, lesson, position, completed } = view
+  return {
+    kind: 'ready',
+    address: shown.address,
+    view: { ...previous, courseTitle, lesson, position, next, completed },
+    notice: 'presentation',
+  }
+}
+
+/**
+ * @param state - Material on screen or a foreground attempt to replace it.
+ * @returns The last readable material, if any, for recovery when the target disappears.
+ */
+export function retainedStep(state: StepReadState | null): ReadyStep | undefined {
+  return state?.kind === 'ready' ? state : state?.previous
+}
+
+/**
+ * @param shown - State at dispatch, including any readable edition to preserve on removal.
+ * @param result - The current request's reply for the addressed step.
+ * @returns The next material state, retaining the shown edition on a background read.
+ */
+export function settleStep(
+  shown: StepReadState,
+  result: Exclude<StepResult, { kind: 'gone' }>,
+): StepReadState {
+  const { address } = shown
+  if (result.kind === 'ready') {
+    return shown.kind === 'ready' ? reconcileStep(shown, result.view) : { address, ...result }
+  }
+  const previous = retainedStep(shown)
+  if (previous && result.reason === 'removed') {
+    return previous.address.stepId === address.stepId
+      ? { kind: 'ready', view: previous.view, address, notice: 'removed' }
+      : previous
+  }
+  if (shown.kind === 'ready' && result.reason !== 'diagnostic-required') return shown
+  return {
+    address,
+    ...result,
+    previous: result.reason === 'diagnostic-required' ? undefined : previous,
+  }
+}
+
+/** Owns the sole in-flight material request, not the LibraryWindow route. */
+export class StepRead {
+  #active: AbortController | undefined
+  readonly #getStep: StepRemote['getStep']
+
+  constructor(getStep: StepRemote['getStep']) {
+    this.#getStep = getStep
+  }
+
+  cancel(): void {
+    const active = this.#active
+    this.#active = undefined
+    active?.abort()
+  }
+
+  async load(address: StepAddress, accept: (result: StepResult) => void): Promise<void> {
+    this.cancel()
+    const active = new AbortController()
+    this.#active = active
+    const result = await loadStep(this.#getStep, address, active.signal)
+    if (this.#active !== active) return
+    this.#active = undefined
+    accept(result)
+  }
+}

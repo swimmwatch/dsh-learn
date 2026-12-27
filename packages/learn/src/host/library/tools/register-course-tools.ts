@@ -1,0 +1,306 @@
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import {
+  defineTool,
+  ToolContextUnavailableError,
+  type ToolExecutionSuccess,
+  type ToolRunContext,
+  type ToolsService,
+} from '@deepseek-ai/dsh-tools'
+import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+
+import {
+  type CourseDiscardAnswer,
+  CourseOperationFailure,
+  type CourseToolInvocation,
+  type PrepareCourseReplyStep,
+} from '../../authoring/index.ts'
+import type { readAgentCourse } from '../../reading/index.ts'
+import { registerCourseManagement } from '../agent/course-management.ts'
+import type { listAgentCourses } from '../service/list-agent-courses.ts'
+import { type CourseRequest, courseRequests } from './course-requests.ts'
+import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
+import { CourseToolError } from './course-tool-error.ts'
+
+type Context = ConstructorParameters<typeof ToolsService>[0]
+type Agent = NonNullable<ToolRunContext['agent']>
+export type CourseToolCaller = CourseToolInvocation
+type Answer = { answer: object; text: string; nextCursor: string | null }
+type JsonValue = ToolExecutionSuccess['value']
+type Operation<Request, Result> = (
+  request: Request,
+  caller: CourseToolCaller,
+) => Result | Promise<Result>
+type Read<View> = Extract<CourseRequest<'read'>, { view: View }>
+type Write<Kind> = Extract<CourseRequest<'write'>, { kind: Kind }>
+type CourseView = Extract<Awaited<ReturnType<typeof readAgentCourse>>, { kind: 'course' }>['view']
+type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'page' }>['page']
+
+export interface CourseOperations {
+  list: Operation<Read<'list'>, ListPage>
+  course: Operation<Read<'course'>, CourseView>
+  update: Operation<Write<'update'>, CourseView>
+  link: Operation<
+    Write<'link-conversation'>,
+    {
+      sessionId: string
+      title: string | null
+      available: boolean
+      role: 'main' | 'additional'
+      linkedAt: string
+      otherCourseTitles: readonly string[]
+    }
+  >
+  discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
+  hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
+  onStoreReady?: (restore: () => void) => () => void
+  prepareReplyStep?: PrepareCourseReplyStep
+}
+
+const READ = 'learn_course_read'
+const WRITE = 'learn_course_write'
+const DISCARD = 'learn_discard'
+const courseAware = [WRITE, DISCARD]
+
+type RequestBoundary<T> = {
+  parameters: Record<string, unknown>
+  execute<R>(input: unknown, dispatch: (request: T) => R): R
+}
+
+type ToolPhase = 'request' | 'dispatch'
+type ToolLogger = ReturnType<Context['logger']>
+
+function errorType(error: unknown) {
+  if (error instanceof RangeError) return 'RangeError'
+  if (error instanceof TypeError) return 'TypeError'
+  if (error instanceof Error) return 'Error'
+  return 'non-error'
+}
+
+function courseFailure(error: unknown): CourseToolError | undefined {
+  if (error instanceof CourseToolError) return error
+  if (error instanceof CourseOperationFailure) return new CourseToolError(error.outcome)
+  const validation = remoteErrorOf(error)
+  return validation?.code === 'dsh-learn/invalid-input'
+    ? new CourseToolError({ kind: 'invalid-input', issues: validation.details.issues })
+    : undefined
+}
+
+function nativeFailure(
+  error: unknown,
+  logger: ToolLogger,
+  operation: typeof READ | typeof WRITE | typeof DISCARD,
+  phase: ToolPhase,
+): HarnessError {
+  if (error instanceof ToolContextUnavailableError) return error
+  const known = courseFailure(error)
+  const failure = known ?? new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  if (!known) {
+    try {
+      logger.warn('Unexpected course tool failure', {
+        operation,
+        phase,
+        type: errorType(error),
+        code: failure.code,
+      })
+    } catch {
+      // An exporter failure must not replace the masked tool outcome.
+    }
+  }
+  return new HarnessError(failure.message, failure.code)
+}
+
+function tool<T>(
+  logger: ToolLogger,
+  name: typeof READ | typeof WRITE | typeof DISCARD,
+  description: string,
+  boundary: RequestBoundary<T>,
+  mount: AbortSignal,
+  run: Operation<T, Answer>,
+) {
+  const execute = async (input: unknown, exec: ToolRunContext) => {
+    let phase: ToolPhase = 'request'
+    try {
+      const { answer, text, nextCursor } = await boundary.execute(input, (request) => {
+        if (!exec.agent)
+          throw new ToolContextUnavailableError(`${name} requires a DSH conversation`)
+        const signal = AbortSignal.any([mount, exec.signal])
+        signal.throwIfAborted()
+        const { agent, callId, rootCallId, token, parent, toolStep } = exec
+        phase = 'dispatch'
+        return run(request, { agent, callId, rootCallId, token, signal, parent, toolStep })
+      })
+      // The native pipeline checks that this canonical value is lossless JSON.
+      return { answer: answer as JsonValue, text, nextCursor }
+    } catch (error) {
+      if (exec.signal.aborted && error === exec.signal.reason) throw error
+      throw nativeFailure(error, logger, name, phase)
+    }
+  }
+  const definition = defineTool({
+    name,
+    description,
+    parameters: {},
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          answer: { type: 'json', required: true },
+          text: { type: 'string', required: true },
+          nextCursor: { oneOf: [{ type: 'string' }, { type: 'null' }], required: true },
+        },
+      },
+      render: (_args, result) => [{ type: 'text', text: renderCourseToolAnswer(result) }],
+    },
+    execute,
+  })
+  // Use one closed request boundary for the model schema and field-level errors. The
+  // SDK's implicit parameter validator would replace those errors with generic prose.
+  return {
+    ...definition,
+    parameters: boundary.parameters,
+    execute(input: unknown, exec: ToolRunContext) {
+      mount.throwIfAborted()
+      return execute(input, exec)
+    },
+  }
+}
+
+function wasCourseAware(agent: Agent) {
+  const tools: unknown = agent.session.requestHeader()?.tools
+  return (
+    Array.isArray(tools) &&
+    tools.some(
+      (entry: unknown) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'name' in entry &&
+        (entry.name === WRITE || entry.name === DISCARD),
+    )
+  )
+}
+
+/**
+ * @param ctx The Learn Host activation scope, inheriting the native tool services.
+ * @param operations Course workflows and authoritative conversation-link lookup.
+ */
+export async function registerCourseTools(
+  ctx: Context,
+  operations: CourseOperations,
+): Promise<void> {
+  const mount = new AbortController()
+  const answers = new CourseToolAnswers()
+  ctx.effect(() => () => {
+    mount.abort(new ToolContextUnavailableError('DSH Learn is no longer active'))
+    answers.dispose()
+  })
+  const { signal } = mount
+  const logger = ctx.logger('dsh-learn')
+  const read = tool(
+    logger,
+    READ,
+    'Find saved courses, read their program and points, or continue an answer. Call this first; it changes nothing.',
+    courseRequests.read,
+    signal,
+    async (request, caller) => {
+      const id = caller.agent.session.id
+      switch (request.view) {
+        case 'list': {
+          const page = await operations.list(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.list(id, page)
+        }
+        case 'course': {
+          const course = await operations.course(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.course(id, course)
+        }
+        case 'more':
+          return answers.more(id, request.cursor)
+      }
+    },
+  )
+  ctx.tools.register(read)
+
+  const additional = new AgentToolRegistry()
+  const activate = (agent: Agent) => {
+    if (signal.aborted || additional.get(WRITE, agent)) return
+    additional.set(agent, courseAware)
+  }
+  additional.register(
+    tool(
+      logger,
+      WRITE,
+      'Save exact course details or link a conversation to a course.',
+      courseRequests.write,
+      signal,
+      async (request, caller) => {
+        if (request.kind === 'update')
+          return answers.write(request.kind, await operations.update(request, caller))
+        const linked = await operations.link(request, caller)
+        // The workflow returns the acknowledged target, never the unverified input.
+        const target = ctx.agents.list().find(({ session }) => session.id === linked.sessionId)
+        if (target) activate(target)
+        return answers.write(request.kind, linked)
+      },
+    ),
+  )
+  additional.register(
+    tool(
+      logger,
+      DISCARD,
+      'Irreversibly remove a course. DSH Learn shows the consequences and asks the learner.',
+      courseRequests.discard,
+      signal,
+      async (request, caller) => {
+        const result = await operations.discard(request, caller)
+        signal.throwIfAborted()
+        return answers.discard(caller.agent.session.id, result)
+      },
+    ),
+  )
+  ctx.tools.include(additional)
+
+  registerCourseManagement(ctx, activate, operations.prepareReplyStep)
+  // Only a final native success may advance this exact Agent; raw tool calls cannot.
+  ctx.on('tools/result', ({ agent, definition }, result) => {
+    if (agent && definition === read && !result.isError) activate(agent)
+    return undefined
+  })
+  const hasSavedLink = async (agent: Agent, caller: AbortSignal) => {
+    try {
+      const active = AbortSignal.any([signal, caller])
+      active.throwIfAborted()
+      const linked = await operations.hasCourseLink(agent.session.id, active)
+      return linked && !active.aborted
+    } catch {
+      // Link lookup is optional evidence; its failure must not stop the chat.
+      return false
+    }
+  }
+  const restore = async (agent: Agent, current: () => boolean, caller = signal) => {
+    // PTC headers contain run_code rather than these names; only a saved link can restore there.
+    const aware = wasCourseAware(agent) || (await hasSavedLink(agent, caller))
+    if (aware && current()) activate(agent)
+  }
+  ctx.on('agent/created', async ({ agent, signal: caller }) => {
+    await restore(agent, () => true, caller)
+    return undefined
+  })
+  const restoreCurrent = async () =>
+    Promise.all(
+      ctx.agents
+        .list()
+        .map((agent) => restore(agent, () => ctx.agents.get(agent.session.id) === agent)),
+    )
+  const subscribe = operations.onStoreReady
+  if (subscribe)
+    ctx.effect(() =>
+      subscribe(() => {
+        // A withdrawing native scope must not interfere with the store's readiness transition.
+        void restoreCurrent().catch(() => undefined)
+      }),
+    )
+  await restoreCurrent()
+}

@@ -180,7 +180,9 @@ export function standEnv(
 ): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(inherited)) {
-    if (value !== undefined && INHERITED.has(key.toUpperCase())) env[key] = value
+    if (value === undefined) continue
+    const name = key.toUpperCase()
+    if (INHERITED.has(name)) env[key] = value
   }
   return {
     ...env,

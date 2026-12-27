@@ -5,12 +5,18 @@ import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../../packages/learn/src/host/authoring/index.ts'
+import { bindCourseAgentRecords } from '../../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import {
+  bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
+  bindCourseSnapshots,
+  createLibraryService,
+  listAgentCourses,
   projectCourseListItem,
 } from '../../../packages/learn/src/host/library/index.ts'
 import { readModuleComposition } from '../../../packages/learn/src/host/reading/index.ts'
 import { nativeDomain } from '../../../packages/learn/src/host/storage/native-domain.ts'
+import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../fixtures/native-store.ts'
 
@@ -25,7 +31,13 @@ const courseData = {
   courseId,
   title: 'Geometry',
   shortDescription: 'Shapes and proofs',
-  description: null,
+  description: {
+    about: '# Shapes',
+    outcomes: '',
+    audience: 'Beginners',
+    prerequisites: '',
+    learningFlow: '',
+  },
   iconFileId: null,
   origin: { kind: 'created' },
   state: 'active',
@@ -47,8 +59,20 @@ const planData = {
   createdAt,
   rules,
   modules: [
-    { ...fixture.plan.modules[0], moduleId: preparedId, weightPercent: 40, maxPoints: 6 },
-    { ...fixture.plan.modules[0], moduleId: plannedId, weightPercent: 60, maxPoints: 12 },
+    {
+      ...fixture.plan.modules[0],
+      moduleId: preparedId,
+      title: 'Angles',
+      weightPercent: 40,
+      maxPoints: 6,
+    },
+    {
+      ...fixture.plan.modules[0],
+      moduleId: plannedId,
+      title: 'Triangles',
+      weightPercent: 60,
+      maxPoints: 12,
+    },
   ],
 }
 const compositionData = {
@@ -88,6 +112,11 @@ const compositionData = {
 }
 const row = (owner: string, data: unknown, v = 1) => ({ v, owner, data })
 const authority = { plan: readPlanVersion, composition: readModuleComposition }
+const agentReaders = {
+  ...authority,
+  agentRecords: bindCourseAgentRecords,
+  pendingDeletionCourseIds: () => new Set<string>(),
+}
 
 test('reads profile authority and preserves unreadable rows without loading step texts', async ({
   onTestFinished,
@@ -111,10 +140,21 @@ test('reads profile authority and preserves unreadable rows without loading step
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
     try {
-      await store
-        .table('courses')
-        .put(courseId, row(courseId, { ...courseData, currentPlanVersion: 2 }))
-      await store.table('plan_versions').put(`${courseId}/1`, row(courseId, planData))
+      await store.table('courses').put(
+        courseId,
+        row(courseId, {
+          ...courseData,
+          currentPlanVersion: 2,
+          rules: { ...rules, passThreshold: 18 },
+        }),
+      )
+      await store.table('plan_versions').put(
+        `${courseId}/1`,
+        row(courseId, {
+          ...planData,
+          modules: planData.modules.map((module) => ({ ...module, title: 'Historical title' })),
+        }),
+      )
       await store
         .table('plan_versions')
         .put(
@@ -130,11 +170,19 @@ test('reads profile authority and preserves unreadable rows without loading step
 
       const diagnostics: unknown[] = []
       const accessedTables: string[] = []
-      const readSnapshot = bindCourseListSnapshot(
+      const readKeys: string[] = []
+      const { readCourseListSnapshot: readSnapshot, readCourseSnapshot } = bindCourseSnapshots(
         {
           table(name) {
             accessedTables.push(name)
-            return store.table(name)
+            const table = store.table(name)
+            return {
+              get(key) {
+                readKeys.push(key)
+                return table.get(key)
+              },
+              entries: () => table.entries(),
+            }
           },
         },
         (detail) => diagnostics.push(detail),
@@ -158,7 +206,7 @@ test('reads profile authority and preserves unreadable rows without loading step
           progressPercent: 0,
           maxScore: 18,
           preparedMaxScore: 6,
-          passThreshold: 7,
+          passThreshold: 18,
           passed: false,
           thresholdReachable: false,
         },
@@ -172,6 +220,87 @@ test('reads profile authority and preserves unreadable rows without loading step
       expect(accessedTables).not.toContain('step_contents')
       expect(accessedTables).not.toContain('course_files')
       expect(accessedTables).not.toContain('diagnostics')
+
+      const readAgent = bindAgentCourseListSnapshot(store, () => {}, agentReaders)
+      await expect(listAgentCourses(readAgent, {}, 'en')).resolves.toStrictEqual({
+        kind: 'page',
+        page: {
+          items: [
+            {
+              courseId,
+              title: 'Geometry',
+              state: 'active',
+              metrics: {
+                score: 0,
+                progressPercent: 0,
+                maxScore: 18,
+                preparedMaxScore: 6,
+                passThreshold: 18,
+                passed: false,
+                thresholdReachable: false,
+              },
+              preparedModules: 1,
+              totalModules: 2,
+              activeOperation: null,
+              lastActivityAt: null,
+              createdAt: '2026-01-02T03:04:05.000Z',
+            },
+          ],
+          total: 1,
+          offset: 0,
+          limit: 20,
+          hasMore: false,
+          unreadable: [],
+          unreadableProfileRecords: [],
+        },
+      })
+
+      // The addressed adapter must not look up any other course, file or plan.
+      accessedTables.length = 0
+      readKeys.length = 0
+      const library = createLibraryService(readSnapshot, readCourseSnapshot)
+      await expect(library.getCourse({ courseId })).resolves.toStrictEqual({
+        kind: 'view',
+        view: {
+          courseId,
+          title: 'Geometry',
+          shortDescription: 'Shapes and proofs',
+          description: {
+            about: '# Shapes',
+            outcomes: '',
+            audience: 'Beginners',
+            prerequisites: '',
+            learningFlow: '',
+          },
+          icon: null,
+          section: 'in-progress',
+          metrics: {
+            score: 0,
+            progressPercent: 0,
+            maxScore: 18,
+            preparedMaxScore: 6,
+            passThreshold: 18,
+            passed: false,
+            thresholdReachable: false,
+          },
+          counts: { modules: 2, preparedModules: 1, preparedLessons: 2, preparedSteps: 3 },
+          rules: { passThreshold: 18, attemptLimit: null, countingRule: 'best' },
+          topics: [
+            { moduleId: preparedId, title: 'Angles', readiness: 'prepared', caption: 'none' },
+            {
+              moduleId: plannedId,
+              title: 'Triangles',
+              readiness: 'not-prepared',
+              caption: 'not-prepared',
+            },
+          ],
+          awaitingDiagnostic: false,
+          canContinue: true,
+          changeNumber: 1,
+        },
+      })
+      expect(accessedTables).toStrictEqual(['courses', 'plan_versions', 'compositions'])
+      expect(readKeys).toStrictEqual([courseId, `${courseId}/2`, `${courseId}/${preparedId}/1`])
 
       const damaged = id(9)
       const newer = id(10)
@@ -248,6 +377,24 @@ test('reads profile authority and preserves unreadable rows without loading step
         }),
       )
 
+      const excessThreshold = id(22)
+      const excessRow = row(excessThreshold, {
+        ...replacement(excessThreshold, 'Threshold above the plan'),
+        rules: { ...rules, passThreshold: 19 },
+        currentCompositions: [],
+      })
+      await store.table('courses').put(excessThreshold, excessRow)
+      await store
+        .table('plan_versions')
+        .put(
+          `${excessThreshold}/1`,
+          row(excessThreshold, { ...planData, courseId: excessThreshold }),
+        )
+      await expect(library.getCourse({ courseId: excessThreshold })).resolves.toStrictEqual({
+        kind: 'unreadable',
+        problem: 'damaged',
+      })
+
       const mixed = await readSnapshot()
       expect(mixed.kind).toBe('snapshot')
       if (mixed.kind !== 'snapshot')
@@ -271,14 +418,49 @@ test('reads profile authority and preserves unreadable rows without loading step
         { courseId: stagedPointer, title: 'Known staged pointer', problem: 'damaged' },
         { courseId: newerComposition, title: 'Known newer composition', problem: 'newer-version' },
         { courseId: unplannedPointer, title: 'Known unplanned pointer', problem: 'damaged' },
+        { courseId: excessThreshold, title: 'Threshold above the plan', problem: 'damaged' },
       ])
       for (const [id, value] of rows) expect(store.table('courses').get(id)).toStrictEqual(value)
+      expect(store.table('courses').get(excessThreshold)).toStrictEqual(excessRow)
       expect(store.table('compositions').get(stagedKey)).toStrictEqual(staged)
       expect(store.table('compositions').get(futureKey)).toStrictEqual(future)
       expect(diagnostics).toContainEqual({
         table: 'compositions',
         key: futureKey,
         problem: 'newer-version',
+      })
+      expect(diagnostics).toContainEqual({
+        table: 'courses',
+        key: excessThreshold,
+        problem: 'damaged',
+      })
+      const failures = [
+        [damaged, 'damaged'],
+        [foreignOwner, 'damaged'],
+        [missingPlan, 'damaged'],
+        [stagedPointer, 'damaged'],
+        [unplannedPointer, 'damaged'],
+        [newer, 'newer-version'],
+        [newerPlan, 'newer-version'],
+        [newerComposition, 'newer-version'],
+      ] as const
+      for (const [id, problem] of failures) {
+        await expect(library.getCourse({ courseId: id })).resolves.toStrictEqual({
+          kind: 'unreadable',
+          problem,
+        })
+      }
+      accessedTables.length = 0
+      await expect(readCourseSnapshot(draft)).resolves.toStrictEqual({ kind: 'draft' })
+      expect(accessedTables).toStrictEqual(['courses'])
+      for (const id of [draft, '4f249567-524d-465c-811e-86a12ee512be']) {
+        await expect(library.getCourse({ courseId: id })).resolves.toStrictEqual({
+          kind: 'course-not-found',
+        })
+      }
+      await expect(library.getCourse({ courseId: deleting })).resolves.toStrictEqual({
+        kind: 'course-deleting',
+        cleanupFailed: false,
       })
     } finally {
       await store.close()
@@ -332,7 +514,7 @@ test.each(['lessonId', 'stepId'] as const)(
       ]),
     }
     const tablesByName = new Map(Object.entries(tables))
-    type Store = NonNullable<Parameters<typeof bindCourseListSnapshot>[0]>
+    type Store = NonNullable<Parameters<typeof bindCourseSnapshots>[0]>
     const store: Store = {
       table(name) {
         const rows = tablesByName.get(name)
@@ -340,7 +522,7 @@ test.each(['lessonId', 'stepId'] as const)(
         return { get: (key) => rows.get(key), entries: () => rows.entries() }
       },
     }
-    const snapshot = await bindCourseListSnapshot(store, () => {}, authority)()
+    const snapshot = await bindCourseSnapshots(store, () => {}, authority).readCourseListSnapshot()
     expect(snapshot.kind).toBe('snapshot')
     if (snapshot.kind !== 'snapshot') throw new Error('Expected the current profile snapshot')
     expect(snapshot.unreadable).toStrictEqual([
@@ -352,7 +534,9 @@ test.each(['lessonId', 'stepId'] as const)(
 
 test('reports an unavailable snapshot instead of an empty or partial library', async () => {
   const ignore = () => {}
-  await expect(bindCourseListSnapshot(undefined, ignore, authority)()).resolves.toStrictEqual({
+  await expect(
+    bindCourseSnapshots(undefined, ignore, authority).readCourseListSnapshot(),
+  ).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'not-open',
   })
@@ -361,8 +545,125 @@ test('reports an unavailable snapshot instead of an empty or partial library', a
       throw new Error('Backend read interrupted')
     },
   }
-  await expect(bindCourseListSnapshot(failed, ignore, authority)()).resolves.toStrictEqual({
+  await expect(
+    bindCourseSnapshots(failed, ignore, authority).readCourseSnapshot(courseId),
+  ).resolves.toStrictEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
+  })
+  await expect(bindAgentCourseListSnapshot(failed, ignore, agentReaders)()).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})
+
+test('captures only classified course and profile metadata with a substitute domain', async () => {
+  const future = id(22)
+  const damaged = id(23)
+  const draft = id(24)
+  const profileConfirmation = id(25)
+  const unownedDiagnostic = id(26)
+  const preserved = id(27)
+  const secretText = 'Untrusted fixture payload'
+  const draftRecord = {
+    ...courseData,
+    courseId: draft,
+    title: 'Draft geometry',
+    state: 'draft',
+    changeNumber: 0,
+    currentPlanVersion: null,
+    currentCompositions: [],
+    preferences: null,
+    rules: null,
+  }
+  const tables = new Map<string, Map<string, unknown>>([
+    [
+      'courses',
+      new Map([
+        [future, row(future, secretText, 2)],
+        [damaged, row(damaged, secretText)],
+        ['invalid course key', row('', secretText)],
+        [draft, row(draft, draftRecord)],
+      ]),
+    ],
+    [
+      'confirmations',
+      new Map([
+        [profileConfirmation, row('', secretText, 2)],
+        [id(28), row(draft, secretText, 2)],
+      ]),
+    ],
+    ['conversation_links', new Map([[conversationLinkKey(draft, 'fixture'), row(future, {})]])],
+    ['learner_profiles', new Map([['invalid profile key', row('', secretText)]])],
+    ['diagnostics', new Map([[unownedDiagnostic, row('', secretText, 2)]])],
+    ['set_aside_records', new Map([[preserved, row('', secretText)]])],
+  ])
+  const store = {
+    table(name: string) {
+      const values = tables.get(name)
+      if (!values) throw new Error(`Unexpected table read: ${name}`)
+      return values
+    },
+  }
+  const pending = new Set([damaged])
+  const reports: unknown[] = []
+  const read = bindAgentCourseListSnapshot(store, (detail) => reports.push(detail), {
+    ...agentReaders,
+    pendingDeletionCourseIds: () => pending,
+  })
+  const { readCourseSnapshot } = bindCourseSnapshots(
+    store,
+    () => {},
+    authority,
+    () => pending,
+    (id) => {
+      if (id === courseId) throw new Error('Fixture unknown decision')
+      if (pending.has(id)) return { lastFailure: 'scope-unverified' }
+    },
+  )
+  const panel = bindCourseListSnapshot(
+    store,
+    () => {},
+    authority,
+    () => pending,
+  )
+  await expect(panel()).resolves.toStrictEqual({
+    kind: 'snapshot',
+    courses: [{ courseId: draft, state: 'draft' }],
+    unreadable: [{ courseId: future, title: null, problem: 'newer-version' }],
+  })
+  await expect(readCourseSnapshot(damaged)).resolves.toStrictEqual({
+    kind: 'course-deleting',
+    cleanupFailed: true,
+  })
+  await expect(readCourseSnapshot(courseId)).resolves.toStrictEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+
+  const current = read()
+  pending.clear()
+  await expect(current).resolves.toStrictEqual({
+    kind: 'snapshot',
+    courses: [{ courseId: draft, state: 'draft', title: 'Draft geometry', createdAt }],
+    unreadable: [
+      { courseId: future, title: null, problem: 'newer-version' },
+      { courseId: damaged, title: null, problem: 'damaged' },
+    ],
+    unreadableProfileRecords: [
+      { table: 'courses', key: '[invalid-key]', problem: 'damaged' },
+      { table: 'conversation_links', key: '[redacted-key]', problem: 'damaged' },
+      { table: 'learner_profiles', key: '[invalid-key]', problem: 'damaged' },
+      { table: 'confirmations', key: profileConfirmation, problem: 'newer-version' },
+      { table: 'diagnostics', key: unownedDiagnostic, problem: 'newer-version' },
+      { table: 'set_aside_records', key: preserved, problem: 'damaged' },
+    ],
+    pendingDeletionCourseIds: new Set([damaged]),
+  })
+  expect(reports).toContainEqual({ table: 'courses', key: '[invalid-key]', problem: 'damaged' })
+  expect(reports).toContainEqual({
+    table: 'conversation_links',
+    key: '[redacted-key]',
+    problem: 'damaged',
   })
 })

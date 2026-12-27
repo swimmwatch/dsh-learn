@@ -1,0 +1,1058 @@
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+
+import { expect, test, vi } from 'vitest'
+
+import * as deciding from '../../../packages/learn/src/host/authoring/service/decide-course-deletion.ts'
+import * as finishing from '../../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
+import * as cleanupStore from '../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
+import * as decisionStore from '../../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
+import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
+import { apply } from '../../../packages/learn/src/host/index.ts'
+import * as registration from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
+import type { createReading } from '../../../packages/learn/src/host/reading/index.ts'
+import * as leftovers from '../../../packages/learn/src/host/reading/storage/course-leftover-inventory.ts'
+import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
+import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
+import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
+import * as startup from '../../../packages/learn/src/host/storage/profile-store-startup.ts'
+import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
+import { storageUnavailable } from '../../../packages/learn/src/host/storage/store-error.ts'
+
+type Context = Parameters<typeof apply>[0]
+type Caller = registration.CourseToolCaller
+type Agent = Caller['agent']
+type Event = NonNullable<ReturnType<Agent['session']['eventAt']>>
+type Reply = Extract<Event, { type: 'tool/result' }>
+type Call = Extract<Event, { type: 'tool/call' }>
+type ModelReply = Extract<Event, { type: 'assistant/message' }>
+type UserMessage = Extract<Event, { type: 'user/message' }>
+type RootExecution = Omit<Caller, 'parent' | 'toolStep'> & {
+  name: string
+  arguments: unknown
+  toolStep: NonNullable<Caller['toolStep']>
+}
+type Outcome = Awaited<ReturnType<ReturnType<typeof deciding.decideCourseDeletion>>>
+type Cleanup = ReturnType<typeof cleanupStore.bindCourseDeletionCleanup>
+type Pending = NonNullable<ReturnType<Cleanup['readPending']>>
+type Scope = Parameters<privateStore.Assemble>[3]
+type Store = Parameters<privateStore.Assemble>[0]
+type TableName = Parameters<Store['table']>[0]
+type Questions = NonNullable<
+  Parameters<typeof prepareCourseDeletionQuestion<Agent>>[0]['userQuestions']
+>
+
+const cordis = createRequire(import.meta.resolve('@deepseek-ai/dsh-storage-domain')).resolve(
+  '@deepseek-ai/cordis',
+)
+const learnRequire = createRequire(new URL('../../../packages/learn/package.json', import.meta.url))
+const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
+const otherId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+const absentId = 'c0d0e35d-6390-4617-9620-48b328448a38'
+const linkedId = 'linked-conversation'
+const at = '2026-01-02T03:04:05.000Z'
+const signal = new AbortController().signal
+const code = (code: string) => ({ code })
+
+function course(id: string) {
+  return {
+    v: 1,
+    owner: id,
+    data: {
+      courseId: id,
+      title: 'Geometry',
+      shortDescription: null,
+      description: null,
+      iconFileId: null,
+      origin: { kind: 'created' },
+      state: 'draft',
+      currentPlanVersion: null,
+      currentCompositions: [],
+      preferences: null,
+      mainSessionId: null,
+      lastPackageVersion: 0,
+      rules: null,
+      changeNumber: 0,
+      createdAt: at,
+      creationKey: 'fixture-course',
+      deletion: null,
+    },
+  }
+}
+
+function replyFor(
+  rootCallId: Caller['rootCallId'],
+  source: Event['seq'],
+  turn: number,
+  seq: number,
+): Reply {
+  return {
+    type: 'tool/result',
+    time: 0,
+    seq: seq as Reply['seq'],
+    surfaceOp: 'append',
+    sourceEventSeqs: [source],
+    data: {
+      turn,
+      step: 1,
+      message: {
+        role: 'tool',
+        id: 'tool-reply' as Reply['data']['message']['id'],
+        toolCallId: rootCallId,
+        source: { kind: 'tool', callId: rootCallId },
+        content: [],
+      },
+    },
+  }
+}
+
+async function fixture(
+  exercise: (fixture: Awaited<ReturnType<typeof mountFixture>>) => Promise<void>,
+) {
+  const mounted = await mountFixture()
+  try {
+    await exercise(mounted)
+  } finally {
+    await mounted.dispose()
+  }
+}
+
+async function mountFixture() {
+  const { Context: NativeContext } = (await import(pathToFileURL(cordis).href)) as {
+    Context: new () => Context
+  }
+  const { ToolStep } = (await import(
+    pathToFileURL(learnRequire.resolve('@deepseek-ai/dsh-tools/pipeline')).href
+  )) as {
+    ToolStep: {
+      capture(tools: Pick<Context['tools'], 'getAll'>, agent: Agent): RootExecution['toolStep']
+    }
+  }
+  const ctx = new NativeContext()
+  let publication: Event | undefined
+  let nextSeq = 0
+  const agent = {
+    ctx,
+    session: {
+      id: 'fixture-caller',
+      header: {},
+      get currentBatchPublication() {
+        return publication
+      },
+      get seq() {
+        return nextSeq
+      },
+    },
+    model: {
+      current: () => ({ provider: 'fixture-provider', model: 'fixture-model' }),
+    },
+  } as Agent
+  const modelStep = () => ToolStep.capture({ getAll: () => [] }, agent)
+  const child = {
+    ...agent,
+    session: { ...agent.session, header: { ...agent.session.header, origin: 'subagent' } },
+  } satisfies Agent
+  const caller: Caller = {
+    agent,
+    callId: 'invocation' as Caller['callId'],
+    rootCallId: 'program-call' as Caller['rootCallId'],
+    token: Symbol() as Caller['token'],
+    parent: { token: Symbol() as Caller['token'], host: undefined },
+    toolStep: undefined,
+    signal,
+  }
+  let operations: registration.CourseOperations | undefined
+  const publish = (event: Event) => {
+    nextSeq = event.seq + 1
+    publication = event
+    try {
+      ctx.emit('session/event', agent.session, event)
+    } finally {
+      publication = undefined
+    }
+  }
+  type Scenario =
+    | 'delayed-approval'
+    | 'different-tool'
+    | 'invalid-arguments'
+    | 'missing-model-step'
+    | 'ambiguous-model-call'
+    | 'substituted-model-reply'
+  function prepareModel(turn: number, root: RootExecution, raw: string, scenario?: Scenario) {
+    assert(operations?.prepareReplyStep)
+    if (scenario !== 'missing-model-step') {
+      operations.prepareReplyStep(agent.session, root.toolStep)
+      operations.prepareReplyStep(agent.session, root.toolStep)
+    }
+    publish({ type: 'step/start', seq: nextSeq as Event['seq'], time: 0, data: { turn, step: 1 } })
+    const block = { type: 'tool-call' as const, id: root.callId, name: root.name, arguments: raw }
+    const modelMessage: ModelReply = {
+      type: 'assistant/message',
+      seq: nextSeq as Event['seq'],
+      time: 0,
+      surfaceOp:
+        scenario === 'substituted-model-reply'
+          ? {
+              op: 'replace',
+              startSeq: (nextSeq - 1) as Event['seq'],
+              endSeq: (nextSeq - 1) as Event['seq'],
+            }
+          : 'append',
+      data: {
+        turn,
+        step: 1,
+        stream: [],
+        message: {
+          role: 'assistant',
+          id: 'fixture-step' as ModelReply['data']['message']['id'],
+          source: { kind: 'model', provider: 'fixture', model: 'fixture' },
+          content: [
+            { type: 'text', text: 'Substitute model response' },
+            block,
+            ...(scenario === 'ambiguous-model-call' ? [block] : []),
+          ],
+        },
+      },
+    }
+    publish(modelMessage)
+    return modelMessage
+  }
+  const start = async (ptc = true, turn = 1, scenario?: Scenario) => {
+    const toolStep = modelStep()
+    const root: RootExecution = {
+      agent,
+      toolStep,
+      signal,
+      name: ptc ? 'run_code' : 'learn_discard',
+      arguments: {},
+      callId: caller.rootCallId,
+      rootCallId: caller.rootCallId,
+      token: Symbol() as Caller['token'],
+    }
+    const raw = scenario === 'invalid-arguments' ? '{' : '{}'
+    const modelMessage = prepareModel(turn, root, raw, scenario)
+    const call: Call = {
+      type: 'tool/call',
+      seq: nextSeq as Event['seq'],
+      time: 0,
+      data: {
+        turn,
+        step: 1,
+        callId: root.callId,
+        name: scenario === 'different-tool' ? 'another_tool' : root.name,
+        arguments: raw,
+      },
+    }
+    publish(call)
+    if (scenario === 'delayed-approval') {
+      // Prior middleware owns approval and need never call the rest of the pre-execute waterfall.
+      await Promise.resolve()
+      publish({
+        type: 'user/message',
+        seq: nextSeq as Event['seq'],
+        time: 0,
+        surfaceOp: 'append',
+        data: {
+          role: 'user',
+          id: 'fixture-context' as UserMessage['data']['id'],
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'Substitute earlier middleware append' }],
+        },
+      })
+    } else await ctx.waterfall('tools/pre-execute', root, () => Promise.resolve({ kind: 'allow' }))
+    const execution: Caller = ptc
+      ? { ...caller, toolStep, parent: { token: root.token, host: undefined } }
+      : {
+          agent,
+          signal,
+          callId: root.callId,
+          rootCallId: root.callId,
+          token: root.token,
+          parent: undefined,
+          toolStep,
+        }
+    return {
+      execution,
+      call,
+      modelMessage,
+      reply: replyFor(root.callId, call.seq, turn, nextSeq),
+      settle: (override?: Partial<RootExecution>) => {
+        const result = { isError: false as const, value: null, content: [] }
+        if (ptc) {
+          const parent = { token: root.token, host: undefined }
+          ctx.emit(
+            'tools/result',
+            {
+              ...root,
+              name: 'learn_discard',
+              callId: execution.callId,
+              token: execution.token,
+              parent,
+            },
+            result,
+          )
+        }
+        ctx.emit('tools/result', { ...root, ...override }, result)
+      },
+    }
+  }
+  let live: Agent | undefined = agent
+  ctx.provide('agents', { get: () => live } satisfies Pick<Context['agents'], 'get'>)
+  for (const service of ['tools', 'skills', 'systemPrompt']) ctx.provide(service, {})
+  const queue = new CourseWriteQueue()
+  const scope: Scope = { queue, directory: { path: 'unused', verify: () => {} } }
+  const rows = new Map<TableName, Map<string, unknown>>()
+  const records = (table: TableName) => {
+    const existing = rows.get(table) ?? new Map<string, unknown>()
+    rows.set(table, existing)
+    return existing
+  }
+  records('courses').set(courseId, course(courseId))
+  const refusals = new Set<TableName>()
+  const table = (name: TableName): ReturnType<Store['table']> => {
+    const current = records(name)
+    if (refusals.has(name)) throw new Error('Unconfirmed fixture table access')
+    return {
+      get: current.get.bind(current),
+      entries: current.entries.bind(current),
+      keys: current.keys.bind(current),
+      size: current.size,
+      put: () => Promise.reject(new Error('Unexpected native write')),
+      delete: () => Promise.reject(new Error('Unexpected native delete')),
+      deleteMany: () => Promise.reject(new Error('Unexpected native delete')),
+      update: () => Promise.reject(new Error('Unexpected native write')),
+    }
+  }
+  const store = {
+    name: 'dsh_learn',
+    table: table as Store['table'],
+    get global(): never {
+      throw new Error('No profile-global fixture storage')
+    },
+    close: () => Promise.resolve(),
+  } satisfies Store
+  const pending = new Map<string, Pending>()
+  const cleanupUnknown = new Set<string>()
+  const state = {
+    ready: true,
+    eligible: true,
+    throwPending: false,
+    outcome: undefined as Outcome | undefined,
+    loseDecision: false,
+    failCleanup: false,
+    deferCleanup: false,
+    confirm: false,
+    duringFinish: undefined as (() => void) | undefined,
+  }
+  const readPending: Cleanup['readPending'] = (id) => {
+    if (state.throwPending || (cleanupUnknown.has(id) && !pending.has(id)))
+      throw storageUnavailable('read-failed', 'Fixture read failed')
+    return pending.get(id)
+  }
+  const cleanup = vi.fn<() => Promise<{ kind: 'finished' }>>(() =>
+    state.failCleanup
+      ? Promise.reject(new Error('Fixture cleanup failure'))
+      : Promise.resolve({ kind: 'finished' }),
+  )
+  const recover = vi
+    .fn<ReturnType<typeof finishing.finishCourseDeletion>['recover']>()
+    .mockResolvedValue(undefined)
+  const knowledge = vi.spyOn(cleanupStore, 'bindCourseDeletionCleanup').mockReturnValue({
+    signal: queue.signal,
+    within: queue.within.bind(queue),
+    readPending,
+    read: (id) =>
+      state.confirm
+        ? {
+            kind: 'readable',
+            title: 'Geometry',
+            changeNumber: 0,
+            links: [
+              { sessionId: linkedId, linkedAt: at },
+              { sessionId: 'unknown-chat', linkedAt: at },
+            ],
+            scope: {
+              courseId: id,
+              generation: 7,
+              authorityChecksum: null,
+              inventory: { rows: [], files: [] },
+            },
+          }
+        : { kind: 'course-not-found', courseId: id },
+    pendingCourseIds() {
+      if (state.throwPending) throw new Error('Fixture unavailable pending list')
+      return pending.keys()
+    },
+    uncertainCourseIds: () => cleanupUnknown.keys(),
+    prove: () => undefined,
+  })
+  const decisions = vi
+    .spyOn(decisionStore, 'bindCourseDeletionDecision')
+    .mockImplementation((_store, _files, _queue, _writer, noteUncertainty) => ({
+      signal: queue.signal,
+      within: queue.within.bind(queue),
+      readPending,
+      read: () => {
+        throw new Error('Decision preview must use the cleanup reader')
+      },
+      pendingCourseIds: () => new Set(pending.keys()),
+      writeDecision(intent) {
+        if (state.loseDecision) {
+          noteUncertainty?.(intent.preview.courseId)
+          throw storageUnavailable('read-failed', 'Fixture unknown decision')
+        }
+        return Promise.resolve({
+          kind: 'decided',
+          confirmationId: intent.questionId,
+          archiveSessionIds: [],
+        })
+      },
+    }))
+  const decide = deciding.decideCourseDeletion
+  const decisionsOut = vi
+    .spyOn(deciding, 'decideCourseDeletion')
+    .mockImplementation((repo, describe) => {
+      const actual = decide(repo, describe)
+      return (id, invocation) =>
+        state.outcome ? Promise.resolve(state.outcome) : actual(id, invocation)
+    })
+  let archive:
+    Parameters<typeof finishing.finishCourseDeletion>[1]['archiveConversation'] | undefined
+  const finish = vi
+    .spyOn(finishing, 'finishCourseDeletion')
+    .mockImplementation((_repo, effects) => {
+      archive = effects.archiveConversation
+      return {
+        recover,
+        live: () => {
+          state.duringFinish?.()
+          if (state.deferCleanup)
+            return Promise.resolve({
+              kind: 'pending',
+              lastFailure: 'scope-unverified',
+              failedSessions: [],
+            })
+          return Promise.resolve({ kind: 'ready', failedSessions: [], cleanup })
+        },
+      }
+    })
+  let plan: ReturnType<privateStore.Assemble> | undefined
+  const activate = vi
+    .spyOn(privateStore, 'activatePrivateStore')
+    .mockImplementation((scopeCtx, ready, assemble) => {
+      plan = assemble(store, { kind: 'current' }, scopeCtx.logger('dsh-learn'), scope)
+      scopeCtx.provide(STORE_OPEN, plan.service({ canChangeCourse: () => state.eligible }))
+      ready.gateActive = () => state.ready
+      ready.opened()
+    })
+  const tryOpen = vi.spyOn(startup, 'attemptProfileStore').mockResolvedValue(undefined)
+  const register = vi
+    .spyOn(registration, 'registerCourseTools')
+    .mockImplementation((_ctx, provided) => {
+      operations = provided
+      return Promise.resolve()
+    })
+  const mount = ctx.plugin({ apply })
+  await mount
+  assert(operations && plan && archive)
+  const learn = ctx.get('dshLearn') as DshLearnService
+  const reading = ctx.get(STORE_OPEN) as ReturnType<typeof createReading>
+  return {
+    ctx,
+    operations,
+    caller,
+    child,
+    state,
+    pending,
+    plan,
+    recover,
+    learn,
+    reading,
+    records,
+    refusals,
+    cleanup,
+    cleanupUnknown,
+    queue,
+    publish,
+    start,
+    modelStep,
+    setLive: (value: Agent | undefined) => {
+      live = value
+    },
+    archive,
+    async dispose() {
+      await mount.dispose()
+      await queue.dispose()
+      for (const mock of [knowledge, decisions, decisionsOut, finish, activate, tryOpen, register])
+        mock.mockRestore()
+    },
+  }
+}
+
+function pendingCourse(id: string, lastFailure: string | null = null): Pending {
+  return {
+    basis: 'readable',
+    courseId: id,
+    proof: undefined,
+    confirmedAt: at,
+    lastFailure,
+    archiveSessionIds: [],
+  }
+}
+
+// Failure changes host/index.ts: no operation without ready storage, exact current caller or allowed authority.
+test('composed display and write adapters preserve readiness, typed failures and scoped files', () =>
+  fixture(async (f) => {
+    const { operations: ops, caller, state, ctx, child } = f
+    const list = { view: 'list' } as const
+    state.ready = false
+    await expect(ops.list(list, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    state.ready = true
+    await expect(ops.list(list, { ...caller, signal: AbortSignal.abort() })).rejects.toMatchObject(
+      code('ABORTED'),
+    )
+    f.setLive(undefined)
+    await expect(ops.list(list, caller)).rejects.toMatchObject(
+      code('dsh-learn/confirmation-unavailable'),
+    )
+    await expect(ops.discard({ kind: 'course', courseId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/confirmation-unavailable'),
+    )
+    f.setLive(child)
+    const delegated = { ...caller, agent: child }
+    const link = {
+      kind: 'link-conversation',
+      role: 'additional',
+      courseId,
+      sessionId: linkedId,
+    } as const
+    await expect(
+      ops.link({ kind: 'link-conversation', role: 'additional', courseId }, delegated),
+    ).rejects.toMatchObject(code('dsh-learn/entity-not-found'))
+    await expect(ops.discard({ kind: 'course', courseId }, delegated)).rejects.toMatchObject(
+      code('dsh-learn/confirmation-unavailable'),
+    )
+    f.setLive(caller.agent)
+    await expect(ops.course({ view: 'course', courseId: absentId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    await expect(ops.course({ view: 'course', courseId }, caller)).resolves.toMatchObject({
+      chatModelProvider: 'fixture-provider',
+    })
+
+    const describeSettings = vi.fn(() => {
+      throw new Error('Unrelated settings failure')
+    })
+    ctx.provide('settings', { describe: describeSettings })
+    const titleList = { ...list, sort: 'title' } as const
+    await expect(ops.list(titleList, caller)).resolves.toMatchObject({ total: 1 })
+    const get = vi.fn(() => {
+      throw new Error('This is not a native volatile preference')
+    })
+    const effectiveConfig = { preference: { get } }
+    const locale = { fiber: { uid: 1, effectiveConfig } }
+    ctx.provide('loader', { store: { include: { subtree: { store: { locale } } } } })
+    await expect(ops.list(titleList, caller)).resolves.toMatchObject({ total: 1 })
+    expect(describeSettings).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+    await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/entity-not-found'))
+
+    const agentContext = ctx.isolate('fs').isolate('workingDirectory')
+    const resolve = vi.fn((name: string) => Promise.resolve({ targetKey: name }))
+    const contains = vi.fn(() => false)
+    agentContext.provide('fs', { resolve, contains })
+    agentContext.provide('workingDirectory', {
+      host: () => undefined,
+      ensure: () => Promise.resolve('fixture-workspace'),
+    })
+    const scopedAgent = { ...caller.agent, ctx: agentContext }
+    f.setLive(scopedAgent)
+    await expect(
+      ops.update(
+        { kind: 'update', courseId, iconPath: 'not-owned.png' },
+        { ...caller, agent: scopedAgent },
+      ),
+    ).rejects.toMatchObject(code('dsh-learn/material-unavailable'))
+    expect(contains).toHaveBeenCalledExactlyOnceWith(
+      { targetKey: 'fixture-workspace' },
+      { targetKey: 'not-owned.png' },
+    )
+    f.setLive(caller.agent)
+
+    // A metadata-only registry projection, including the case where the Workspace service is still absent.
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: linkedId } }]),
+    })
+    await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/entity-not-found'))
+    ctx.provide('workspaceRegistry', {
+      archivedSessionIds: [],
+      archiveSession: () => Promise.resolve(),
+    })
+    ctx.provide('sessionProjections', {
+      getProjectionsFromCache: () => ({ values: { title: 'Synthetic linked chat' } }),
+    })
+    state.eligible = false
+    await expect(ops.link(link, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(ops.link({ ...link, courseId: absentId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    await expect(ops.link({ ...link, courseId: otherId }, caller)).rejects.toMatchObject(
+      code('dsh-learn/content-unavailable'),
+    )
+    const linkKey = conversationLinkKey(courseId, linkedId)
+    const futureLink = { v: 50, owner: courseId, data: null }
+    f.records('conversation_links').set(linkKey, futureLink)
+    const refusal = await Promise.resolve(ops.link(link, caller)).catch((error: unknown) => error)
+    expect(refusal).toMatchObject(code('dsh-learn/content-unavailable'))
+    assert(refusal instanceof Error)
+    expect(refusal.message).toContain('"reason":"record-newer"')
+    expect(f.records('conversation_links').get(linkKey)).toEqual(futureLink)
+    f.records('conversation_links').delete(linkKey)
+    state.eligible = true
+    await expect(
+      f.reading.replace({ courseId, stepId: otherId, openedAt: at }),
+    ).rejects.toBeDefined()
+    f.pending.set(courseId, {
+      basis: 'damaged',
+      courseId,
+      confirmedAt: at,
+      lastFailure: 'record-damaged',
+      archiveSessionIds: [],
+      confirmationId: otherId,
+      callingSessionId: caller.agent.session.id,
+      scope: {
+        courseId,
+        generation: 7,
+        authorityChecksum: 'fixture',
+        inventory: { rows: [], files: [] },
+      },
+    })
+    await expect(ops.link(link, caller)).rejects.toMatchObject(code('dsh-learn/course-deleting'))
+    await expect(f.learn.readAuthoredCourse(courseId)).resolves.toMatchObject({
+      kind: 'unavailable',
+    })
+    await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject({
+      details: { lastFailure: 'При очистке курса произошёл сбой.' },
+    })
+    await expect(f.reading.replace({ courseId, stepId: otherId, openedAt: at })).resolves.toEqual({
+      kind: 'cancelled',
+    })
+    const aborted = AbortSignal.abort()
+    await expect(
+      f.reading.replace({ courseId, stepId: otherId, openedAt: at }, undefined, aborted),
+    ).resolves.toEqual({ kind: 'cancelled' })
+    state.throwPending = true
+    await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(ops.list(list, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    state.throwPending = false
+    f.refusals.add('courses')
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+  }))
+
+// Failure changes host/index.ts: archive outcomes and native replies are separate from post-commit cleanup.
+test('the composed discard returns the canonical answer and binds cleanup to a proved PTC append', () =>
+  fixture(async (f) => {
+    const { operations: ops, caller, state, ctx } = f
+    const discard = { kind: 'course', courseId } as const
+    state.outcome = { kind: 'course-changed' }
+    await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'course-changed' })
+    state.outcome = { kind: 'consequences-changed' }
+    await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'course-changed' })
+    state.outcome = { kind: 'no-answer', learnerText: 'Не сейчас' }
+    await expect(ops.discard(discard, caller)).resolves.toEqual({
+      result: 'no-answer',
+      confirmationId: null,
+      changeNumber: null,
+      approvedParts: [],
+      proposal: null,
+      operation: null,
+      queue: null,
+      practice: null,
+      processingEnvironment: null,
+      gapChoice: null,
+      learnerText: 'Не сейчас',
+      failedSessions: [],
+    })
+    state.outcome = { kind: 'already-applied' }
+    await expect(ops.discard(discard, caller)).rejects.toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    state.outcome = undefined
+    expect(await f.archive(linkedId, signal)).toEqual({
+      kind: 'failed',
+      title: null,
+      reason: 'conversation-unavailable',
+    })
+    const stream = f.learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await stream.next()).toMatchObject({ value: { cursor: { sequence: 0 } } })
+    } finally {
+      await stream.return?.()
+    }
+    state.confirm = true
+    state.failCleanup = true
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    f.records('conversation_links').set(conversationLinkKey(otherId, linkedId), {
+      v: 1,
+      owner: otherId,
+      data: { courseId: otherId, sessionId: linkedId, linkedAt: at },
+    })
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: linkedId } }]),
+    })
+    const archived: string[] = []
+    ctx.provide('workspaceRegistry', {
+      archivedSessionIds: archived,
+      archiveSession: () => Promise.resolve(),
+    })
+    const shown: string[] = []
+    const details: string[] = []
+    let questionId: string | undefined
+    ctx.provide('userQuestions', {
+      ask: ({ questions }) => {
+        const [first, archives] = questions
+        assert(first)
+        questionId = first.id
+        details.push(first.detail)
+        shown.push(...(archives?.options.map(({ label }) => label) ?? []))
+        return Promise.resolve({ answers: [{ id: first.id, selected: ['Удалить курс'] }] })
+      },
+    } satisfies Questions)
+    const { execution, reply, settle } = await f.start()
+    const decided = await ops.discard(discard, execution)
+    assert(questionId)
+    expect(decided).toMatchObject({
+      result: 'applied',
+      confirmationId: questionId,
+      changeNumber: null,
+      approvedParts: ['main'],
+    })
+    expect(shown).toEqual(['1. «Без названия» — архивировать (общая беседа)'])
+    f.publish(reply) // The root has not emitted its final result.
+    expect(f.cleanup).not.toHaveBeenCalled()
+    settle()
+    ctx.emit('session/event', caller.agent.session, reply) // Not a real append publication.
+    f.publish({ ...reply, data: { ...reply.data, turn: 2 } })
+    f.publish({ ...reply, data: { ...reply.data, step: 2 } })
+    f.publish({ ...reply, sourceEventSeqs: [] })
+    const noSource = { ...reply }
+    delete noSource.sourceEventSeqs
+    f.publish(noSource)
+    f.publish({ ...reply, sourceEventSeqs: [reply.seq] })
+    f.publish({ ...reply, seq: (reply.seq - 1) as Reply['seq'] })
+    f.publish({
+      ...reply,
+      data: { ...reply.data, message: { ...reply.data.message, toolCallId: caller.callId } },
+    })
+    f.publish({
+      ...reply,
+      data: { ...reply.data, message: { ...reply.data.message, isError: true } },
+    })
+    f.publish({
+      ...reply,
+      data: {
+        ...reply.data,
+        message: {
+          ...reply.data.message,
+          source: { kind: 'tool' as const, callId: caller.callId },
+        },
+      },
+    })
+    f.publish({ ...reply, surfaceOp: { op: 'replace', startSeq: reply.seq, endSeq: reply.seq } })
+    expect(f.cleanup).not.toHaveBeenCalled()
+    f.publish(reply)
+    expect(f.cleanup).toHaveBeenCalledTimes(1)
+    f.publish(reply)
+    expect(f.cleanup).toHaveBeenCalledTimes(1)
+    state.deferCleanup = true
+    archived.push(linkedId)
+    await expect(ops.discard({ ...discard, courseId: otherId }, caller)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    await expect(ops.discard(discard, caller)).resolves.toMatchObject({ result: 'applied' })
+    expect(details.at(-1)).toContain('«Без названия» (общая беседа)')
+    expect(f.cleanup).toHaveBeenCalledTimes(1)
+    state.loseDecision = true
+    const unknown = { ...discard, courseId: absentId }
+    await expect(ops.discard(unknown, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(ops.list({ view: 'list' }, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(ops.discard(unknown, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(
+      ops.update({ kind: 'update', courseId: absentId, title: 'Do not replay' }, caller),
+    ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+  }))
+
+test('both lists distinguish a lost final authority from durable deletion and addressed siblings', () =>
+  fixture(async (f) => {
+    f.cleanupUnknown.add(courseId)
+    f.pending.set(courseId, pendingCourse(courseId))
+    await expect(f.learn.listCourses({})).resolves.toMatchObject({ total: 0 })
+    await expect(f.operations.list({ view: 'list' }, f.caller)).resolves.toMatchObject({ total: 0 })
+    f.pending.delete(courseId)
+    f.records('courses').delete(courseId)
+    f.records('courses').set(otherId, { ...course(otherId), v: 50 })
+    await expect(f.learn.listCourses({})).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.operations.list({ view: 'list' }, f.caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.getProgram({ courseId })).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(f.learn.getProgram({ courseId: absentId })).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    await expect(f.learn.getProgram({ courseId: otherId })).rejects.toMatchObject(
+      code('dsh-learn/content-unavailable'),
+    )
+  }))
+
+function approveFirst({ questions }: Parameters<Questions['ask']>[0]) {
+  const first = questions[0]
+  assert(first)
+  return { answers: [{ id: first.id, selected: ['Удалить курс'] }] }
+}
+
+test('a late native reply cannot release a newer use of the same model call ID', () =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const request = { kind: 'course', courseId } as const
+    const old = await f.start(false)
+    await expect(f.operations.discard(request, old.execution)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    old.settle()
+    f.publish({ type: 'step/end', seq: old.reply.seq, time: 0, data: { turn: 1, step: 1 } })
+    f.publish(old.reply)
+    f.publish({
+      type: 'turn/end',
+      seq: old.reply.seq,
+      time: 0,
+      data: { turn: 1, reason: { kind: 'interrupted' } },
+    })
+    f.publish(old.reply)
+    assert(old.execution.toolStep)
+    f.operations.prepareReplyStep?.(old.execution.agent.session, old.execution.toolStep)
+    const next = await f.start(false, 2)
+    f.state.duringFinish = () => {
+      next.settle()
+      f.publish(old.reply)
+      expect(f.cleanup).not.toHaveBeenCalled()
+      f.publish(next.reply)
+      expect(f.cleanup).not.toHaveBeenCalled()
+    }
+    await expect(f.operations.discard(request, next.execution)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    expect(f.cleanup).toHaveBeenCalledOnce()
+  }))
+
+test.each([false, true])(
+  'cleanup waits for a proved reply after earlier middleware granted approval (PTC: %s)',
+  (ptc) =>
+    fixture(async (f) => {
+      f.state.confirm = true
+      f.ctx.provide('userQuestions', {
+        ask: (request) => Promise.resolve(approveFirst(request)),
+      } satisfies Questions)
+      const approved = await f.start(ptc, 1, 'delayed-approval')
+      await expect(
+        f.operations.discard({ kind: 'course', courseId }, approved.execution),
+      ).resolves.toMatchObject({ result: 'applied' })
+      expect(f.cleanup).not.toHaveBeenCalled()
+      approved.settle()
+      f.publish(approved.reply)
+      expect(f.cleanup).toHaveBeenCalledOnce()
+    }),
+)
+
+test.each([
+  'different-tool',
+  'invalid-arguments',
+  'missing-model-step',
+  'ambiguous-model-call',
+  'substituted-model-reply',
+] as const)('leaves cleanup to startup when the logged source is unproved (%s)', (mismatch) =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const unmatched = await f.start(false, 1, mismatch)
+    const { callId, rootCallId, token, signal } = unmatched.execution
+    f.ctx.emit(
+      'tools/result',
+      { name: 'learn_discard', arguments: {}, callId, rootCallId, token, signal },
+      { isError: false, value: null, content: [] },
+    )
+    await expect(
+      f.operations.discard({ kind: 'course', courseId }, unmatched.execution),
+    ).resolves.toMatchObject({ result: 'applied' })
+    unmatched.settle()
+    f.publish(unmatched.reply)
+    expect(f.cleanup).not.toHaveBeenCalled()
+  }),
+)
+
+test.each([
+  'duplicate call',
+  'duplicate declaration',
+  'different final token',
+  'different step',
+  'competing step',
+  'competing execution',
+] as const)('ambiguous or foreign native evidence leaves cleanup pending (%s)', (mismatch) =>
+  fixture(async (f) => {
+    f.state.confirm = true
+    f.ctx.provide('userQuestions', {
+      ask: (request) => Promise.resolve(approveFirst(request)),
+    } satisfies Questions)
+    const request = { kind: 'course', courseId } as const
+    const foreignStep = f.modelStep()
+    const independentToken = Symbol() as Caller['token']
+    if (mismatch === 'competing step')
+      f.operations.prepareReplyStep?.(f.caller.agent.session, foreignStep)
+    const native = await f.start(false)
+    if (mismatch === 'duplicate call') f.publish({ ...native.call, seq: native.reply.seq })
+    if (mismatch === 'duplicate declaration')
+      f.publish({ ...native.modelMessage, seq: native.reply.seq })
+    const invocation =
+      mismatch === 'different step'
+        ? { ...native.execution, toolStep: foreignStep }
+        : native.execution
+    await expect(f.operations.discard(request, invocation)).resolves.toMatchObject({
+      result: 'applied',
+    })
+    if (mismatch === 'competing execution')
+      await expect(
+        f.operations.discard(request, { ...invocation, token: independentToken }),
+      ).resolves.toMatchObject({ result: 'applied' })
+    if (mismatch === 'different final token') native.settle({ token: independentToken })
+    else if (mismatch === 'different step') native.settle({ toolStep: foreignStep })
+    else native.settle()
+    f.publish(native.reply)
+    expect(f.cleanup).not.toHaveBeenCalled()
+  }),
+)
+
+test.each(['metadata', 'question'] as const)(
+  'withdrawal during %s cannot become a native decision',
+  (stage) =>
+    fixture(async (f) => {
+      f.state.confirm = true
+      const enter = Promise.withResolvers<AbortSignal>()
+      const proceed = Promise.withResolvers<undefined>()
+      const ask = vi.fn<Questions['ask']>(async (request) => {
+        enter.resolve(request.signal)
+        await proceed.promise
+        return approveFirst(request)
+      })
+      f.ctx.provide('userQuestions', { ask } satisfies Questions)
+      if (stage === 'metadata') {
+        f.ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+        f.ctx.provide('sessionQuery', {
+          listSessions: async (signal: AbortSignal) => {
+            enter.resolve(signal)
+            await proceed.promise
+            return []
+          },
+        })
+      }
+      const storeDrained = f.queue.signal
+      const result = f.operations.discard({ kind: 'course', courseId }, f.caller)
+      const active = await enter.promise
+      try {
+        await f.queue.dispose()
+        expect(storeDrained.aborted).toBe(true)
+        expect(active.aborted).toBe(true)
+      } finally {
+        proceed.resolve(undefined)
+        await expect(result).rejects.toMatchObject(code('ABORTED'))
+      }
+      expect(ask).toHaveBeenCalledTimes(stage === 'question' ? 1 : 0)
+      expect(f.cleanup).not.toHaveBeenCalled()
+    }),
+)
+
+// Failure changes host/index.ts or the Reading step-6 binding, not any storage or runtime primitive.
+test('pending courses are hidden from link restoration and both unrelated startup recovery effects', () =>
+  fixture(async (f) => {
+    const { records, operations: ops, pending, plan } = f
+    const link = (id: string, sessionId: string) => {
+      records('conversation_links').set(conversationLinkKey(id, sessionId), {
+        v: 1,
+        owner: id,
+        data: { courseId: id, sessionId, linkedAt: at },
+      })
+    }
+    link(courseId, 'other-chat')
+    link(absentId, linkedId)
+    records('conversation_links').set(conversationLinkKey(otherId, linkedId), { bad: 'fixture' })
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    link(courseId, linkedId)
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(true)
+    pending.set(courseId, pendingCourse(courseId))
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    link(otherId, linkedId)
+    const sibling = course(otherId)
+    records('courses').set(otherId, { ...sibling, v: 50 })
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    records('courses').set(otherId, {
+      ...sibling,
+      data: {
+        ...sibling.data,
+        state: 'deleting',
+        deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+      },
+    })
+    expect(await ops.hasCourseLink(linkedId as Agent['session']['id'], signal)).toBe(false)
+    records('courses').set(otherId, course(otherId))
+    const { steps } = plan
+    assert(steps[1] && steps[2] && steps[6])
+    await steps[1](signal)
+    expect(f.recover).toHaveBeenCalledExactlyOnceWith(signal)
+    expect([...steps[2].courses()]).not.toContain(courseId)
+    expect([...steps[2].courses()]).toContain(otherId)
+    const remove = vi.fn(() => true)
+    using capture = vi
+      .spyOn(leftovers, 'captureCourseLeftoverFiles')
+      .mockImplementation(function* () {
+        yield {
+          file: { courseId, fileId: otherId },
+          provenance: () => 'temporary',
+          authorize: () => undefined,
+          remove,
+        }
+      })
+    const step6 = await steps[6]({ canChangeCourse: () => true }, signal)
+    await step6(signal)
+    expect(capture).toHaveBeenCalledOnce()
+    expect(remove).not.toHaveBeenCalled()
+  }))

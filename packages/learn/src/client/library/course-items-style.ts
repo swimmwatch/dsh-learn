@@ -58,9 +58,26 @@ export const courseItemStyles = `
 }
 .dsh-learn-course-title {
   margin: 0;
+  min-inline-size: 0;
   font-size: 16px;
   line-height: 1.4;
   font-weight: 600;
+}
+.dsh-learn-course-title > .dsh-learn-course-title-action {
+  height: auto;
+  min-height: 28px;
+  max-inline-size: 100%;
+  padding-inline: 0;
+  font: inherit;
+  color: var(--dsw-alias-label-primary);
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dsh-learn-course-about-action {
+  justify-self: start;
 }
 .dsh-learn-course-card .dsh-learn-course-title,
 .dsh-learn-course-list-heading {
@@ -69,15 +86,6 @@ export const courseItemStyles = `
 .dsh-learn-course-list-heading {
   margin: 0 0 12px;
   font-weight: 600;
-}
-.dsh-learn-course-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 48px;
-  background: var(--dsw-alias-bg-module-platform);
-  color: var(--dsw-alias-label-primary);
 }
 .dsh-learn-course-card .dsh-learn-course-icon {
   background: var(--dsw-alias-bg-layer-1);
@@ -90,11 +98,6 @@ export const courseItemStyles = `
 .dsh-learn-course-card .dsh-learn-course-icon,
 .dsh-learn-course-row--compact .dsh-learn-course-icon {
   color: var(--dsw-alias-link);
-}
-.dsh-learn-course-icon :is(svg, img) {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
 }
 .dsh-learn-course-facts {
   display: flex;

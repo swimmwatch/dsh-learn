@@ -1,62 +1,351 @@
+import assert from 'node:assert/strict'
+
 import type { apply as applySqlite } from '@deepseek-ai/dsh-storage-sqlite'
+import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 
 import {
   type AuthoredCoursePort,
-  bindCourseChanges,
-  bindPlanVersions,
+  CourseOperationFailure,
   readPlanVersion,
 } from './authoring/index.ts'
+import { decideCourseDeletion } from './authoring/service/decide-course-deletion.ts'
+import {
+  type ArchiveCourseConversation,
+  finishCourseDeletion,
+  finishPreMaterialDeletions,
+} from './authoring/service/finish-course-deletion.ts'
+import { linkCourseConversation } from './authoring/service/link-course-conversation.ts'
 import { publishCourseContent } from './authoring/service/publish-course-content.ts'
+import { updateCourse } from './authoring/service/update-course.ts'
 import { bindAuthoredPublication } from './authoring/storage/bind-authored-publication.ts'
+import { bindCourseDeletionCleanup } from './authoring/storage/cleanup-course-deletion.ts'
+import { bindCourseAgentRecords } from './authoring/storage/course-agent-records.ts'
+import {
+  bindCourseConversationLinks,
+  bindCourseLinkFacts,
+} from './authoring/storage/course-conversation-links.ts'
+import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
+import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
+import { bindCourseUpdate } from './authoring/storage/course-update.ts'
+import { bindPreMaterialDeletions } from './authoring/storage/pre-material-deletions.ts'
+import {
+  bindPublicationCourseRecords,
+  inspectPublicationInventory,
+} from './authoring/storage/publication-inventory.ts'
+import {
+  bindNativeCourseConversations,
+  describeCourseDeletion,
+} from './authoring/tools/course-conversation-facts.ts'
+import {
+  type CourseDeletionReplies,
+  registerCourseDeletionReplies,
+} from './authoring/tools/course-deletion-reply.ts'
+import { bindCourseDiscard } from './authoring/tools/course-deletion-tool.ts'
+import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/course-write-tools.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
-  bindCourseListSnapshot,
-  bindCourseRecords,
-  bindDiagnosticRecords,
+  bindAgentCourseListSnapshot,
+  bindCourseSnapshots,
   createLibraryService,
 } from './library/index.ts'
-import { bindReadingCourseRecords, createReading, readModuleComposition } from './reading/index.ts'
+import { CourseToolError } from './library/tools/course-tool-error.ts'
+import { bindCourseToolOperations } from './library/tools/course-tool-operations.ts'
+import {
+  type CourseOperations,
+  type CourseToolCaller,
+  registerCourseTools,
+} from './library/tools/register-course-tools.ts'
+import { bindSourceSnapshot, createSourceService } from './materials/index.ts'
+import {
+  bindAgentCourseReader,
+  bindAgentCourseSnapshot,
+  bindCourseFileAccess,
+  bindProgramSnapshot,
+  bindStepSnapshot,
+  COURSE_FILE_PREFIX,
+  createCourseFileHandler,
+  createProgramService,
+  createReading,
+  createStepService,
+  type createStoredText,
+  fileAccessFailure,
+  publishedStepAddressIssues,
+  readModuleComposition,
+  stepRequestIssues,
+} from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
+import {
+  bindCourseDeletionFileRemoval,
+  bindCourseDeletionFiles,
+} from './reading/storage/course-deletion-files.ts'
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
+import { createGenerationFence } from './storage/generation-fence.ts'
 import { activatePrivateStore, type Assemble } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
+import { createRecordWriter } from './storage/record-writer.ts'
+import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
+import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
+import { openCourseFile } from './storage/stream-course-file.ts'
+import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
-type ReadyStore = AuthoredCoursePort & {
-  readCourseListSnapshot: ReturnType<typeof bindCourseListSnapshot>
+// The optional public rc.4 WebServer registration port; no runtime WebServer dependency.
+type WebServer = {
+  register(route: {
+    kind: 'prefix'
+    path: string
+    auth: 'required'
+    resource(request: Request, peer?: PeerScope): Promise<Response>
+  }): () => void
 }
+type ReadyStore = AuthoredCoursePort &
+  ReturnType<typeof bindPublishedReads> &
+  ReturnType<typeof bindCourseSnapshots> & {
+    readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
+    replace: ReturnType<typeof createReading>['replace']
+    agent: CourseOperations
+  }
 export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
 const coursePublicationConfirmed = Symbol.for('dsh-learn/course-publication-confirmed')
 
+function bindFileOpener(
+  directory: Parameters<Assemble>[3]['directory'],
+  queue: Parameters<Assemble>[3]['queue'],
+) {
+  return (file: Parameters<typeof openCourseFile>[2], signal: AbortSignal) => {
+    const active = AbortSignal.any([queue.signal, signal])
+    const open = async () => {
+      const body = await openCourseFile(directory, file.courseId, file, active)
+      if (active.aborted) {
+        await body.dispose()
+        active.throwIfAborted()
+      }
+      void queue.trackRead(body.closed)
+      return body
+    }
+    return queue.trackRead(open())
+  }
+}
+
+function bindPublishedReads(
+  store: Parameters<Assemble>[0],
+  report: Parameters<typeof bindStepSnapshot>[1],
+  readers: Parameters<typeof bindStepSnapshot>[2],
+  readText: ReturnType<typeof createStoredText>['read'],
+  { directory, queue }: Parameters<Assemble>[3],
+  readPending: NonNullable<Parameters<typeof bindStepSnapshot>[4]>,
+) {
+  const steps = bindStepSnapshot(store, report, readers, readText, readPending)
+  const materials = bindSourceSnapshot(store, report, directory)
+  const files = bindCourseFileAccess(
+    store,
+    report,
+    directory,
+    bindFileOpener(directory, queue),
+    (file) =>
+      file.role === 'step-media'
+        ? steps.readStructuredImageUse(file.courseId, file.fileId)
+        : materials.readMaterialFileUse(file),
+    readPending,
+  )
+  const sources = createSourceService({
+    ...materials,
+    findPublishedSource: steps.findPublishedSource,
+    readCopyFile: (basis, fileId, signal) => files.readCopy(basis.courseId, fileId, signal),
+  })
+  const reading = createStepService<SourceChip, FileLink>({
+    read: steps.readStep,
+    projectFile: (courseId, fileId) => files.projectImage(courseId, fileId),
+    projectSource: (...args) => sources.projectSourceChip(...args),
+  })
+  async function within<T>(
+    courseId: string,
+    operation: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ) {
+    try {
+      const value = await queue.within(courseId, operation, signal)
+      signal?.throwIfAborted()
+      queue.signal.throwIfAborted()
+      assert(value !== undefined, 'Active course read did not return an outcome')
+      return value
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (queue.signal.aborted) return { kind: 'storage-unavailable', reason: 'not-open' } as const
+      return fileAccessFailure(error)
+    }
+  }
+  return {
+    courseFiles: {
+      kind: 'ready' as const,
+      opening: queue.signal,
+      readCourse(courseId: string) {
+        if (queue.signal.aborted) throw storageUnavailable('not-open', 'Course opening closed')
+        return files.readCourse(courseId)
+      },
+    },
+    getStep: (request: GetStepRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => reading.getStep(request, active), signal),
+    getSource: (request: GetSourceRequest, signal?: AbortSignal) =>
+      within(request.courseId, (active) => sources.getSource(request, active), signal),
+  }
+}
+
+const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) => ({
+  // There are no background course workers or persisted panel selection at this milestone.
+  stopCourseWork: () => Promise.resolve(),
+  clearLastSelectionIf: () => Promise.resolve(),
+  archiveConversation,
+})
+
+function composeCourseAgent(
+  ctx: Context,
+  changes: LibraryChanges,
+  afterReply: CourseDeletionReplies,
+  store: Parameters<Assemble>[0],
+  generation: Parameters<Assemble>[1],
+  report: Parameters<typeof bindCourseSnapshots>[1],
+  { directory, queue }: Parameters<Assemble>[3],
+) {
+  const native = bindNativeCourseConversations(ctx)
+  const capture = bindCourseDeletionFiles(directory)
+  const remove = bindCourseDeletionFileRemoval(directory)
+  const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
+  const status = bindCourseDeletionStatus(cleanup)
+  const writer = createRecordWriter(
+    store,
+    createGenerationFence(generation),
+    (courseId) => inspectPublicationInventory(store).course(courseId).scope,
+  )
+  const { readLinks, hasCourseLink, otherCourseTitles } = bindCourseLinkFacts(
+    store,
+    report,
+    status.readPending,
+  )
+  const finish = finishCourseDeletion(cleanup, courseDeletionEffects(native.archive))
+  const deciding = bindCourseDeletionDecision(
+    store,
+    capture,
+    queue,
+    writer,
+    status.noteUnknownDecision,
+  )
+  const decide = decideCourseDeletion(
+    { ...deciding, read: status.read },
+    describeCourseDeletion(native, otherCourseTitles),
+  )
+  // Storage outlives tool registration and does not require the Agent registry.
+  const isLive = (agent: CourseToolCaller['agent']) =>
+    ctx.get('agents')?.get(agent.session.id) === agent
+  const discard = bindCourseDiscard({
+    decide,
+    finish: (ack) => finish.live(ack),
+    afterReply,
+    checkLive: isLive,
+    confirmed: changes.courseRemoved,
+    signal: queue.signal,
+  })
+  const list = bindAgentCourseListSnapshot(store, report, {
+    plan: readPlanVersion,
+    composition: readModuleComposition,
+    agentRecords: bindCourseAgentRecords,
+    pendingDeletionCourseIds: status.capturePendingIds,
+  })
+  const detail = bindAgentCourseReader({
+    readSnapshot: bindAgentCourseSnapshot(store, readLinks, status.readPending),
+    readConversations: native.read,
+  })
+  return {
+    status,
+    recover: finish.recover,
+    operations: (eligibility: CourseChangeEligibility) => {
+      const update = updateCourse(
+        bindCourseUpdate(writer, directory, eligibility, queue, status.readPending),
+        queue,
+        // Shared profile preferences are introduced by onboarding (Task 14).
+        () => null,
+      )
+      const links = bindCourseConversationLinks(store, writer, queue, {
+        readPending: status.readPending,
+        canChangeCourse: (id) => eligibility.canChangeCourse(id),
+      })
+      const link = linkCourseConversation(links, native.read)
+      return bindCourseToolOperations({
+        list,
+        detail,
+        update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
+        link: bindCourseLinkTool(link),
+        discard,
+        hasCourseLink,
+        isLive,
+        lifetime: queue.signal,
+      })
+    },
+  }
+}
+
 const assembleStore =
-  (ctx: Context, changes: LibraryChanges): Assemble =>
-  (store, generation, logger, { directory, queue }) => {
+  (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
+  (store, generation, logger, scope) => {
+    const { directory, queue } = scope
     const snapshots: Parameters<typeof createReading>[3] = (diagnose) => [
-      bindCourseRecords(store, diagnose),
-      bindDiagnosticRecords(store, diagnose),
-      bindPlanVersions(store, diagnose),
-      ...bindReadingCourseRecords(store, diagnose),
-      bindCourseChanges(store, diagnose),
+      ...bindPublicationCourseRecords(store, diagnose),
     ]
     const authored = bindAuthoredPublication(store, generation, directory)
+    const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
+      logger.warn('Private store %o', { table, problem })
+    }
+    const { status, recover, operations } = composeCourseAgent(
+      ctx,
+      changes,
+      afterReply,
+      store,
+      generation,
+      report,
+      scope,
+    )
+    const { readPending, allowChanges } = status
+    const publication = authored.steps[2]
+    const leftover = bindCourseLeftovers(store, scope, snapshots)
     return {
-      steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
+      steps: {
+        1: recover,
+        2: {
+          ...publication,
+          courses: () => [...publication.courses()].filter((id) => !readPending(id)),
+        },
+        6: (eligibility, signal) => leftover(allowChanges(eligibility), signal),
+      },
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
-        const readCourseListSnapshot = bindCourseListSnapshot(
+        const readers = { plan: readPlanVersion, composition: readModuleComposition }
+        const courses = bindCourseSnapshots(
           store,
-          ({ table, problem }) => {
-            logger.warn('Private store %o', { table, problem })
-          },
-          { plan: readPlanVersion, composition: readModuleComposition },
+          report,
+          readers,
+          status.capturePendingIds,
+          readPending,
         )
+        const readProgramSnapshot = bindProgramSnapshot(store, report, readers, readPending)
         const available = () => !queue.signal.aborted
-        const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
+        const guarded = allowChanges(eligibility)
+        const { admission, commit, readAuthoredCourse, readStoredText } = authored.ready(
+          guarded,
+          available,
+        )
+        const published = bindPublishedReads(
+          store,
+          report,
+          readers,
+          readStoredText,
+          scope,
+          readPending,
+        )
         const publish = publishCourseContent(
           admission,
           queue,
@@ -69,11 +358,36 @@ const assembleStore =
             )
           },
         )
-        return Object.assign(reading, eligibility, {
+        const replace = reading.replace
+        return Object.assign(reading, guarded, {
           publishCourseContent: publish,
           // Keep the lock through complete-text reads, including during shutdown.
-          readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
-          readCourseListSnapshot,
+          readAuthoredCourse: (id) =>
+            queue.within(id, () =>
+              readPending(id)?.basis === 'damaged'
+                ? Promise.resolve(undefined)
+                : readAuthoredCourse(id),
+            ),
+          async replace(
+            value: Parameters<typeof replace>[0],
+            preserveAt?: string,
+            signal?: AbortSignal,
+          ) {
+            const cancelled = { kind: 'cancelled' } as const
+            const result = await queue.within(
+              value.courseId,
+              (active) =>
+                readPending(value.courseId)
+                  ? Promise.resolve(cancelled)
+                  : replace(value, preserveAt, active),
+              signal,
+            )
+            return result ?? cancelled
+          },
+          ...courses,
+          ...published,
+          readProgramSnapshot,
+          agent: operations(eligibility),
         } satisfies ReadyStore)
       },
     }
@@ -85,16 +399,65 @@ export async function apply(ctx: Context): Promise<void> {
   const changes = new LibraryChanges()
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
-  const library = createLibraryService(async (signal) => {
+  const replies = registerCourseDeletionReplies(ctx)
+  const readReady = async <T>(
+    signal: AbortSignal | undefined,
+    read: (store: ReadyStore) => Promise<T>,
+  ) => {
     const snapshot = await useStore((store) => {
       signal?.throwIfAborted()
-      return store.readCourseListSnapshot()
+      return read(store)
     })
     return snapshot.kind === 'ready' ? snapshot.value : snapshot
+  }
+  const library = createLibraryService(
+    (signal) => readReady(signal, (store) => store.readCourseListSnapshot()),
+    (courseId, signal) => readReady(signal, (store) => store.readCourseSnapshot(courseId)),
+  )
+  const program = createProgramService((courseId, signal) =>
+    readReady(signal, (store) => store.readProgramSnapshot(courseId)),
+  )
+  const courseFile = createCourseFileHandler(
+    (signal) => readReady(signal, (store) => Promise.resolve(store.courseFiles)),
+    fileAccessFailure,
+  )
+  ctx.inject(['webServer'], (scope) => {
+    const web = scope.get('webServer') as WebServer
+    const lifetime = new AbortController()
+    const unregister = web.register({
+      kind: 'prefix',
+      path: COURSE_FILE_PREFIX,
+      auth: 'required',
+      resource(request, peer) {
+        const signals = peer
+          ? [request.signal, lifetime.signal, peer.signal]
+          : [request.signal, lifetime.signal]
+        return courseFile(new Request(request, { signal: AbortSignal.any(signals) }), peer)
+      },
+    })
+    return () => {
+      unregister()
+      lifetime.abort()
+    }
   })
   ctx.plugin(DshLearnService, {
     changes,
     library,
+    program,
+    reading: {
+      async getStep(request, signal) {
+        signal?.throwIfAborted()
+        const issues = stepRequestIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.getStep(request, signal))
+      },
+      async getSource(request, signal) {
+        signal?.throwIfAborted()
+        const issues = publishedStepAddressIssues(request)
+        if (issues.length) return { kind: 'invalid-input', issues }
+        return readReady(signal, (store) => store.getSource(request, signal))
+      },
+    },
     readSidebarAvailability: () =>
       readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
     useStore: async (use) => {
@@ -104,7 +467,44 @@ export async function apply(ctx: Context): Promise<void> {
   })
   ctx.provide(LIBRARY_CHANGES, changes)
   ctx.provide(STORE_READINESS, readiness)
-  activatePrivateStore(ctx, readiness, assembleStore(ctx, changes))
+  activatePrivateStore(
+    ctx,
+    readiness,
+    assembleStore(ctx, changes, replies.reserve),
+    (store, { directory, queue }) =>
+      finishPreMaterialDeletions(
+        bindPreMaterialDeletions(
+          store,
+          queue,
+          bindCourseDeletionFiles(directory),
+          bindCourseDeletionFileRemoval(directory),
+        ),
+        courseDeletionEffects(bindNativeCourseConversations(ctx).archive),
+      ),
+  )
+  async function agentCall<T>(use: (agent: CourseOperations) => T | Promise<T>): Promise<T> {
+    try {
+      const result = await useStore(async (store) => use(store.agent))
+      if (result.kind === 'ready') return result.value
+      throw new CourseToolError(result)
+    } catch (error) {
+      if (error instanceof StoreError || error instanceof CourseOperationFailure)
+        throw new CourseToolError(error.outcome)
+      throw error
+    }
+  }
+  ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) =>
+    registerCourseTools(scope, {
+      list: (...args) => agentCall((agent) => agent.list(...args)),
+      course: (...args) => agentCall((agent) => agent.course(...args)),
+      update: (...args) => agentCall((agent) => agent.update(...args)),
+      link: (...args) => agentCall((agent) => agent.link(...args)),
+      discard: (...args) => agentCall((agent) => agent.discard(...args)),
+      hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
+      onStoreReady: readiness.onReady,
+      prepareReplyStep: replies.prepareStep,
+    }),
+  )
   let startup: Promise<void> | undefined
   ctx.effect(() => async () => {
     changes.dispose()

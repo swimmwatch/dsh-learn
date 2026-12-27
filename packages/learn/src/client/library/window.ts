@@ -1,12 +1,31 @@
-import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
+import type { CourseListPage, CourseView, ListCoursesRequest, ProgramView } from 'dsh-learn/types'
 
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
-import type { LibraryRemote } from '../host-types.ts'
+import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
+import {
+  type CourseSummary,
+  loadProgram,
+  type ProgramNotice,
+  type ProgramRoute,
+  retainedStep,
+  settleStep,
+  StepRead,
+  type StepReadState,
+} from '../reading/index.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
-import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
+import {
+  type AboutError,
+  type CourseGoneReason,
+  loadCourse,
+  loadCourseList,
+  type LoadResult,
+  type ReadOutcome,
+} from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
 import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
+
+export type { AboutError } from './api.ts'
 
 const RECENT_REQUEST = {
   section: viewDefinitions[learningView].section,
@@ -15,24 +34,46 @@ const RECENT_REQUEST = {
   limit: 2,
 } as const satisfies ListCoursesRequest
 
+type CourseItem = CourseListPage['items'][number]
+
+interface AboutEntry {
+  readonly header: CourseHeader
+  readonly row: CourseItem | null
+}
+
 interface Selection {
   readonly view: LibraryView
   readonly search: string
   readonly offset: number
+  readonly about: AboutEntry | null
   readonly courseId: string | null
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
 type ListResult = LoadResult | { readonly kind: 'loading' }
+type ReadyProgramRoute = ProgramRoute & {
+  readonly result: Extract<ProgramRoute['result'], { kind: 'ready' }>
+}
+type ProgramIntent = (route: ReadyProgramRoute) => void
 
 type Snapshot = {
   readonly selection: Selection
+  readonly program: ProgramRoute | null
+  readonly step: StepReadState | null
+  readonly programNotice?: ProgramNotice | undefined
+  readonly outline: { readonly beside: boolean; readonly overlay: boolean }
   readonly result: ListResult | { readonly kind: 'watch-failed'; readonly previous: ListResult }
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
   readonly libraryEmpty: boolean
+  readonly rowItems: readonly CourseListPage['items'][number][]
   readonly recentItems: readonly CourseListPage['items'][number][] | undefined
+  readonly returnedAbout: CourseItem | null
+  readonly courseView: CourseView | null
+  readonly aboutPending: boolean
+  readonly aboutError: AboutError | null
+  readonly goneNotice: CourseGoneReason | null
 }
 
 function listRequest({ view, search, offset }: Selection): ListCoursesRequest {
@@ -66,11 +107,21 @@ function equalRequests(left: ListCoursesRequest, right: ListCoursesRequest): boo
   )
 }
 
-interface PendingRead {
+interface CarrierRead {
   abort: AbortController
-  revision: number
   interrupted: boolean
+}
+
+interface PendingRead extends CarrierRead {
+  revision: number
   emptySection?: CourseListPage
+}
+
+type CarrierRecovery = 'possible' | 'retry' | undefined
+
+function correlateCarrierFailure(kind: string, read: CarrierRead): CarrierRecovery {
+  // The unary reply and the native waiting notice can arrive in either order.
+  if (kind === 'carrier-possible') return read.interrupted ? 'retry' : 'possible'
 }
 
 function isEmpty(page: CourseListPage): boolean {
@@ -81,20 +132,68 @@ function listResult(result: Snapshot['result']): ListResult {
   return result.kind === 'watch-failed' ? result.previous : result
 }
 
+function isReadyProgram(route: ProgramRoute | null): route is ReadyProgramRoute {
+  return route?.result.kind === 'ready'
+}
+
+function locateStep(program: ProgramView, stepId: string): ProgramRoute['target'] {
+  for (const module of program.modules) {
+    const lesson = module.lessons.find((entry) =>
+      entry.steps.some((step) => step.stepId === stepId),
+    )
+    if (lesson) return { moduleId: module.moduleId, lesson, stepId }
+  }
+  return null
+}
+
+function locateLessonStart(
+  program: ProgramView,
+  moduleId: string,
+  lessonId: string,
+): ProgramRoute['target'] {
+  const module = program.modules.find((entry) => entry.moduleId === moduleId)
+  if (module?.readiness !== 'prepared') return null
+  const lesson = module.lessons.find((entry) => entry.lessonId === lessonId)
+  const first = lesson?.steps[0]
+  return lesson && first ? { moduleId, lesson, stepId: first.stepId } : null
+}
+
+function publishedSuccessor(program: ProgramView, stepId: string) {
+  // The program already supplies publication order. Only resolve adjacency and the target's lesson.
+  const targets = program.modules
+    .filter(({ readiness }) => readiness === 'prepared')
+    .flatMap(({ moduleId, lessons }) =>
+      lessons.flatMap((lesson) =>
+        lesson.steps.map((step) => ({ moduleId, lesson, stepId: step.stepId })),
+      ),
+    )
+  const index = targets.findIndex((target) => target.stepId === stepId)
+  return index < 0 ? undefined : (targets[index + 1] ?? null)
+}
+
 /** Window-local selection and read lifetime, shared by every mounted copy. */
 export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
   readonly #visibleCopies = new Set<object>()
   #snapshot: Snapshot = {
-    selection: { view: learningView, search: '', offset: 0, courseId: null },
+    selection: { view: learningView, search: '', offset: 0, about: null, courseId: null },
+    program: null,
+    step: null,
+    outline: { beside: true, overlay: false },
     result: { kind: 'loading' },
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
     libraryEmpty: false,
+    rowItems: [],
     recentItems: undefined,
+    returnedAbout: null,
+    courseView: null,
+    aboutPending: false,
+    aboutError: null,
+    goneNotice: null,
   }
-  #opened = false
+  #watchState: 'closed' | 'waiting' | 'opened' = 'closed'
   #pageVisible: boolean
   #dirty = true
   #revision = 0
@@ -102,18 +201,44 @@ export class LibraryWindow {
   #possibleCarrierFailure = false
   #recentDirty = true
   #recentRead: AbortController | undefined
+  #aboutDirty = false
+  #aboutRead: CarrierRead | undefined
+  #aboutCarrier: 'possible' | 'interrupted' | null = null
+  #programRead: CarrierRead | undefined
+  #programRecovery: CarrierRecovery
+  #programIntent: ProgramIntent | undefined
+  #stepDirty = false
+  #previousStepTarget: ProgramRoute['target'] = null
 
-  constructor(listCourses: LibraryRemote['listCourses'], page: Document) {
+  constructor(
+    {
+      listCourses,
+      getCourse,
+      getProgram,
+      getStep,
+    }: Pick<LibraryRemote, 'listCourses' | 'getCourse'> & Partial<ProgramRemote & StepRemote>,
+    page: Document,
+  ) {
     this.#read = listCourses
+    this.#readCourse = getCourse
+    this.#getProgram = getProgram
+    this.#stepRead = getStep === undefined ? undefined : new StepRead(getStep)
     this.#document = page
     this.#pageVisible = !page.hidden
     page.addEventListener('visibilitychange', this.#updatePageVisibility)
   }
 
   readonly #read: LibraryRemote['listCourses']
+  readonly #readCourse: LibraryRemote['getCourse']
+  readonly #getProgram: ProgramRemote['getProgram'] | undefined
+  readonly #stepRead: StepRead | undefined
   readonly #document: Document
 
   readonly getSnapshot = (): Snapshot => this.#snapshot
+
+  get hasProgram(): boolean {
+    return this.#getProgram !== undefined
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener)
@@ -151,61 +276,491 @@ export class LibraryWindow {
     this.#select({ offset }, 'page')
   }
 
+  /**
+   * @param item - The course represented by the entry control.
+   * @returns Whether the entry still belongs to the available rows or cards.
+   */
+  openAbout(item: CourseItem): boolean {
+    const { rowItems, recentItems } = this.#snapshot
+    if (!rowItems.includes(item) && !recentItems?.includes(item)) return false
+    this.#selectAbout({ header: item, row: item })
+    return true
+  }
+
+  /** @param header - A known course header when there is no originating row or card. */
+  openCourseAbout(header: CourseHeader): void {
+    this.#selectAbout({ header, row: null })
+  }
+
+  #selectAbout(about: AboutEntry): void {
+    const { selection } = this.#snapshot
+    const { courseId } = about.header
+    if (selection.about?.header.courseId === courseId) {
+      this.#publish({ selection: { ...selection, about }, returnedAbout: null })
+      return
+    }
+    this.#cancelAbout()
+    this.#cancelProgramRead()
+    this.#publish({
+      selection: { ...selection, about, courseId: null },
+      program: null,
+      step: null,
+      programNotice: undefined,
+      outline: { ...this.#snapshot.outline, overlay: false },
+      returnedAbout: null,
+      courseView: null,
+      aboutPending: true,
+      aboutError: null,
+      goneNotice: null,
+    })
+    this.#invalidateAbout()
+  }
+
+  #invalidateAbout(): void {
+    this.#aboutDirty = true
+    this.#readAboutIfVisible()
+  }
+
+  #readAboutIfVisible(): void {
+    const { loadingCopy, selection, aboutPending } = this.#snapshot
+    if (!selection.about || loadingCopy === undefined || !this.#aboutDirty || this.#aboutRead)
+      return
+    if (this.#aboutCarrier === 'interrupted' && this.#watchState !== 'opened') return
+    const { courseId } = selection.about.header
+    const pending = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
+    this.#aboutRead = pending
+    this.#aboutDirty = false
+    this.#aboutCarrier = null
+    if (!aboutPending) this.#publish({ aboutPending: true })
+    void this.#loadAbout(courseId, pending)
+  }
+
+  async #loadAbout(courseId: string, pending: CarrierRead): Promise<void> {
+    const result = await loadCourse(this.#readCourse, { courseId }, pending.abort.signal)
+    if (this.#aboutRead !== pending) return
+    this.#aboutRead = undefined
+    // Withdrawal of the still-selected course is authoritative even after an invalidation.
+    if (result.kind === 'gone') {
+      this.#forgetRemovedCourse(courseId, result.reason)
+      this.#invalidateContents()
+      return
+    }
+    if (result.kind === 'carrier-possible' && pending.interrupted) {
+      this.#interruptAbout()
+      this.#readAboutIfVisible()
+      return
+    }
+    // A confirmed change arrived after dispatch and may not be in this response.
+    if (this.#aboutDirty) {
+      this.#readAboutIfVisible()
+      return
+    }
+    if (result.kind === 'carrier-possible') {
+      this.#aboutCarrier = 'possible'
+      this.#publish({ aboutPending: false, aboutError: 'unavailable' })
+    } else if (result.kind === 'ready') {
+      this.#acceptAboutView(courseId, result.course)
+    } else this.#publish({ aboutPending: false, aboutError: result.reason })
+  }
+
+  #acceptAboutView(courseId: string, course: CourseView): void {
+    const { courseView } = this.#snapshot
+    if (course.courseId !== courseId) {
+      this.#publish({ aboutPending: false, aboutError: 'unavailable' })
+    } else if (courseView && course.changeNumber < courseView.changeNumber) {
+      this.#publish({ aboutPending: false })
+    } else this.#publish({ aboutPending: false, aboutError: null, courseView: course })
+  }
+
+  #cancelAbout(): void {
+    this.#aboutRead?.abort.abort()
+    this.#aboutRead = undefined
+    this.#aboutDirty = false
+    this.#aboutCarrier = null
+  }
+
+  returnToLibrary(): void {
+    const { selection } = this.#snapshot
+    if (!selection.about) return
+    this.#cancelAbout()
+    this.#publish({
+      selection: { ...selection, about: null },
+      returnedAbout: selection.about.row,
+      courseView: null,
+      aboutPending: false,
+      aboutError: null,
+    })
+  }
+
+  retryAbout(): void {
+    const { selection, aboutError } = this.#snapshot
+    if (!selection.about || aboutError !== 'retryable' || this.#aboutRead) return
+    this.#invalidateAbout()
+  }
+
   /** @param courseId - Selected course, independently of the active conversation. */
   setCourse(courseId: string | null): void {
-    this.#publish({ selection: { ...this.#snapshot.selection, courseId } })
+    if (this.#snapshot.selection.courseId === courseId) return
+    this.#cancelProgramRead()
+    this.#publish({
+      program: null,
+      step: null,
+      programNotice: undefined,
+      outline: { ...this.#snapshot.outline, overlay: false },
+      selection: { ...this.#snapshot.selection, courseId },
+    })
+  }
+
+  /** @param course - Known title and any summary facts of the selected course. */
+  openProgram(course: CourseSummary): void {
+    const { courseId, title, metrics } = course
+    this.#startProgram(courseId, {
+      selection: { ...this.#snapshot.selection, about: null, courseId },
+      returnedAbout: null,
+      courseView: null,
+      aboutPending: false,
+      aboutError: null,
+      goneNotice: null,
+      outline: { ...this.#snapshot.outline, overlay: false },
+      program: {
+        course: { title, metrics },
+        result: { kind: 'loading' },
+        target: null,
+        pending: true,
+      },
+      programNotice: undefined,
+      step: null,
+    })
+  }
+
+  returnToLearning(): void {
+    this.setCourse(null)
+    this.setView(learningView)
+  }
+
+  retryProgram(): void {
+    const { program, selection } = this.#snapshot
+    if (!program || program.pending) return
+    if (program.result.kind === 'retryable' || program.outlineRead === 'retryable') {
+      this.#refreshProgram(selection.courseId)
+    }
+  }
+
+  /**
+   * @param moduleId - Stable module identity.
+   * @param lessonId - Stable lesson identity; never a displayed ordinal.
+   * @param onOutcome - Only the initiating copy handles focus or a diagnostic refusal.
+   */
+  selectLesson(
+    moduleId: string,
+    lessonId: string,
+    onOutcome?: (outcome: 'selected' | 'diagnostic-required') => void,
+  ): void {
+    const route = this.#snapshot.program
+    if (!isReadyProgram(route)) return
+    let verify = false
+    if (route.outlineRead !== undefined) {
+      const desired = locateLessonStart(route.result.program, moduleId, lessonId)
+      verify = desired?.stepId !== route.target?.stepId
+    }
+    this.#navigateProgram(route, verify, (current) => {
+      const { program } = current.result
+      const target = locateLessonStart(program, moduleId, lessonId)
+      if (!target) {
+        this.#reportUnavailableTarget(!verify)
+        return
+      }
+      if (program.awaitingDiagnostic) {
+        onOutcome?.('diagnostic-required')
+        return
+      }
+      onOutcome?.('selected')
+      this.#showStep(target.stepId, current.target, {
+        program: { ...current, target },
+        outline: { ...this.#snapshot.outline, overlay: false },
+        programNotice: undefined,
+      })
+    })
+  }
+
+  /** @param stepId - A marker of the lesson held in the current reading frame. */
+  selectStep(stepId: string): void {
+    const route = this.#snapshot.program
+    if (!isReadyProgram(route) || route.target === null) return
+    const verify = route.outlineRead !== undefined && stepId !== route.target.stepId
+    this.#navigateProgram(route, verify, (current) => {
+      const target = locateStep(current.result.program, stepId)
+      if (target?.lesson.lessonId !== current.target?.lesson.lessonId) {
+        this.#reportUnavailableTarget(!verify)
+        return
+      }
+      this.#showStep(stepId, current.target, {
+        program: { ...current, target },
+        programNotice: undefined,
+      })
+    })
+  }
+
+  #showStep(stepId: string, priorTarget: ProgramRoute['target'], patch: Partial<Snapshot>): void {
+    const { selection, step } = this.#snapshot
+    const { courseId } = selection
+    if (this.#stepRead === undefined || courseId === null || step?.address.stepId === stepId) {
+      this.#publish(patch)
+      return
+    }
+    this.#stepDirty = false
+    const previous = retainedStep(step)
+    if (previous && previous.address.stepId === step?.address.stepId) {
+      this.#previousStepTarget = priorTarget
+    }
+    const loading = { kind: 'loading', address: { courseId, stepId }, previous } as const
+    this.#publish({ ...patch, step: loading })
+    this.#loadStep(loading)
+  }
+
+  replaceStep(): void {
+    const { step } = this.#snapshot
+    if (step?.kind !== 'ready' || step.notice === undefined || step.notice === 'removed') return
+    this.#restartStep({ kind: 'loading', address: { ...step.address }, previous: step })
+  }
+
+  /** @param onAccepted - The initiating copy's destination lesson, or null for the program. */
+  nextStep(onAccepted?: (lessonId: string | null) => void): void {
+    const { step, program } = this.#snapshot
+    if (step?.kind !== 'ready' || step.notice === 'removed' || !isReadyProgram(program)) return
+    this.#navigateProgram(program, true, (current) => {
+      const active = this.#snapshot.step
+      if (
+        active?.kind !== 'ready' ||
+        active.address !== step.address ||
+        active.notice === 'removed'
+      )
+        return
+      this.#followNext(current, active, (target) => {
+        onAccepted?.(target?.lesson.lessonId ?? null)
+      })
+    })
+  }
+
+  #followNext(
+    route: ReadyProgramRoute,
+    step: Extract<StepReadState, { kind: 'ready' }>,
+    onAccepted: (target: ProgramRoute['target']) => void,
+  ): void {
+    const { program } = route.result
+    const { stepId } = step.address
+    const { next } = step.publishedNavigation ?? step.view
+    const expected = next.kind === 'step' ? next.stepId : null
+    const target = program.awaitingDiagnostic ? undefined : publishedSuccessor(program, stepId)
+    // undefined means there is no accessible current step; null means the end of the order.
+    if (target === undefined || (target?.stepId ?? null) !== expected) {
+      this.#reportUnavailableTarget(false)
+      return
+    }
+    onAccepted(target)
+    if (target === null) {
+      this.returnToProgram()
+      return
+    }
+    this.#showStep(target.stepId, route.target, {
+      program: { ...route, target },
+      programNotice: undefined,
+    })
+  }
+
+  retryStep(): void {
+    const { step, program } = this.#snapshot
+    if (step?.kind !== 'failed' || !isReadyProgram(program)) return
+    this.#navigateProgram(program, true, ({ result }) => {
+      if (this.#snapshot.step !== step) return
+      const target = locateStep(result.program, step.address.stepId)
+      if (!target || result.program.awaitingDiagnostic) {
+        this.#reportUnavailableTarget(false)
+        return
+      }
+      this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
+    })
+  }
+
+  /** @param shown - Material whose source asked for a fresh read, not a replacement. */
+  rereadStep(shown: StepReadState | null): void {
+    if (shown?.kind !== 'ready' || this.#snapshot.step !== shown) return
+    this.#stepDirty = false
+    this.#loadStep(shown)
+  }
+
+  returnToProgram(): void {
+    const { program, outline } = this.#snapshot
+    if (!program?.target) return
+    this.#cancelStepRead()
+    this.#programIntent = undefined
+    this.#publish({
+      program: { ...program, target: null },
+      step: null,
+      programNotice: undefined,
+      outline: { ...outline, overlay: false },
+    })
+  }
+
+  #restartStep(loading: Extract<StepReadState, { kind: 'loading' }>): void {
+    this.#stepDirty = false
+    this.#publish({ step: loading })
+    this.#loadStep(loading)
+  }
+
+  #loadStep(shown: StepReadState): void {
+    const { address } = shown
+    void this.#stepRead?.load(address, (result) => {
+      if (result.kind === 'gone') {
+        this.#forgetRemovedCourse(address.courseId, result.reason)
+        this.#invalidateContents()
+        return
+      }
+      const step = settleStep(shown, result)
+      if (result.kind === 'failed' && result.reason === 'removed') {
+        this.#acceptMissingStep(shown, step)
+        return
+      }
+      if (step.kind === 'ready' || step.previous === undefined) this.#previousStepTarget = null
+      this.#publish({ step })
+    })
+  }
+
+  #acceptMissingStep(shown: StepReadState, step: StepReadState): void {
+    const route = this.#snapshot.program
+    const previous = this.#previousStepTarget
+    const confirm =
+      isReadyProgram(route) &&
+      !route.pending &&
+      locateStep(route.result.program, shown.address.stepId) !== null
+    if (step.address !== shown.address && previous && isReadyProgram(route)) {
+      const { program } = route.result
+      const target = locateStep(program, previous.stepId) ?? { ...previous, removed: true }
+      this.#previousStepTarget = null
+      this.#reportUnavailableTarget(confirm, { step, program: { ...route, target } })
+    } else this.#reportUnavailableTarget(confirm, { step })
+  }
+
+  #invalidateStep(): void {
+    if (this.#snapshot.step === null) return
+    this.#stepRead?.cancel()
+    this.#stepDirty = true
+    this.#readStepIfVisible()
+  }
+
+  #readStepIfVisible(): void {
+    const { step, loadingCopy } = this.#snapshot
+    if (!this.#stepDirty || step === null || loadingCopy === undefined) return
+    this.#stepDirty = false
+    this.#loadStep(step)
+  }
+
+  #cancelStepRead(): void {
+    this.#stepRead?.cancel()
+    this.#stepDirty = false
+    this.#previousStepTarget = null
+  }
+
+  /**
+   * @param layout - Beside-step preference or transient overlay, never persisted.
+   * @param open - Whether to show this form of the outline.
+   */
+  setOutlineOpen(layout: 'beside' | 'overlay', open: boolean): void {
+    this.#publish({ outline: { ...this.#snapshot.outline, [layout]: open } })
   }
 
   retry(): void {
     if (this.#snapshot.result.kind === 'failed') this.#invalidate()
   }
 
+  #refreshSelectedCourse(courseId: string): void {
+    if (this.#snapshot.selection.about?.header.courseId === courseId) this.#invalidateAbout()
+    this.#refreshProgram(courseId)
+  }
+
   /** @param notice - Result of handling a change frame or a stream lifecycle transition. */
   readonly onChange = (notice: ChangeNotice): void => {
-    const { result } = this.#snapshot
-    if (result.kind === 'fatal') return
     switch (notice.kind) {
-      case 'waiting':
-        this.#waitForOpening()
-        break
-      case 'failed':
-        this.#opened = false
-        if (this.#pending) this.#dirty = true
-        this.#cancelRead()
-        this.#cancelRecent()
-        this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
-        break
-      case 'opened':
-        this.#opened = true
-        if (result.kind === 'watch-failed') this.#publish({ result: result.previous })
-        if (notice.resumed) this.#readIfVisible()
-        else {
-          this.#cancelRead()
-          this.#invalidateContents()
-        }
-        break
       case 'invalidated':
-        if (notice.removed !== undefined) this.#forgetRemovedCourse(notice.removed)
+        this.#onInvalidated(notice)
+        break
+      case 'preparation':
+        this.#refreshSelectedCourse(notice.courseId)
+        break
+      default:
+        this.#onWatchLifecycle(notice)
+    }
+  }
+
+  #onWatchLifecycle(
+    notice: Extract<ChangeNotice, { kind: 'waiting' | 'failed' | 'opened' }>,
+  ): void {
+    const { result } = this.#snapshot
+    if (notice.kind === 'opened') {
+      this.#acceptOpening(notice.resumed)
+      return
+    }
+    if (notice.kind === 'waiting') {
+      this.#waitForOpening()
+      return
+    }
+    this.#watchState = 'closed'
+    if (result.kind === 'fatal') return
+    if (this.#pending) this.#dirty = true
+    this.#cancelRead()
+    this.#cancelRecent()
+    this.#publish({ result: { kind: 'watch-failed', previous: listResult(result) } })
+  }
+
+  #acceptOpening(resumed: boolean): void {
+    this.#watchState = 'opened'
+    if (resumed) this.#readAboutIfVisible()
+    else if (this.#snapshot.selection.about) this.#invalidateAbout()
+    const { result } = this.#snapshot
+    if (result.kind !== 'fatal') {
+      if (result.kind === 'watch-failed') this.#publish({ result: result.previous })
+      if (resumed) this.#readIfVisible()
+      else {
+        this.#cancelRead()
         this.#invalidateContents()
+      }
+    }
+    if (resumed) this.#recoverProgram()
+    else {
+      this.#refreshProgram(this.#snapshot.selection.courseId)
+      this.#invalidateStep()
     }
   }
 
   dispose(): void {
-    this.#opened = false
+    this.#watchState = 'closed'
     this.#cancelRead()
     this.#cancelRecent()
+    this.#cancelAbout()
+    this.#cancelProgramRead()
     this.#document.removeEventListener('visibilitychange', this.#updatePageVisibility)
     this.#listeners.clear()
     this.#visibleCopies.clear()
   }
 
   #waitForOpening(): void {
-    this.#opened = false
+    this.#watchState = 'waiting'
     if (this.#pending) this.#pending.interrupted = true
+    if (this.#programRead) this.#programRead.interrupted = true
+    if (this.#programRecovery === 'possible') this.#programRecovery = 'retry'
     if (this.#possibleCarrierFailure) {
       this.#dirty = true
       this.#possibleCarrierFailure = false
     }
+    // The unary reply and waiting notice can arrive in either order.
+    if (this.#aboutRead) this.#aboutRead.interrupted = true
+    if (this.#aboutCarrier === 'possible') this.#interruptAbout()
+  }
+
+  #interruptAbout(): void {
+    this.#aboutCarrier = 'interrupted'
+    this.#aboutDirty = true
+    this.#publish({ aboutPending: false, aboutError: 'retryable' })
   }
 
   readonly #updatePageVisibility = (): void => {
@@ -228,10 +783,15 @@ export class LibraryWindow {
     const result = listResult(displayed)
     const { kind } = result
     if (selection.view !== learningView) this.#cancelRecent()
-    if (kind === 'fatal' || equalRequests(listRequest(current), request)) {
+    let keepRead = kind === 'fatal'
+    if (!keepRead) {
+      const previousRequest = listRequest(current)
+      keepRead = equalRequests(previousRequest, request)
+    }
+    if (keepRead) {
       const readIntent =
         intent === 'view' ? ({ kind: 'initial' } as const) : this.#snapshot.readIntent
-      this.#publish({ selection, effectiveQuery, readIntent })
+      this.#publish({ selection, effectiveQuery, readIntent, goneNotice: null })
       this.#readIfVisible()
       return
     }
@@ -240,12 +800,14 @@ export class LibraryWindow {
     this.#publish({
       selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
       effectiveQuery,
+      goneNotice: null,
       readIntent: describeRead(
         intent === 'page' ? 'page' : 'initial',
         selection.offset,
         kind === 'ready' ? result.page.limit : undefined,
       ),
       result: displayed.kind === 'watch-failed' ? { ...displayed, previous: loading } : loading,
+      rowItems: [],
     })
     this.#invalidate()
   }
@@ -262,14 +824,55 @@ export class LibraryWindow {
     this.#invalidate()
   }
 
-  #forgetRemovedCourse(courseId: string): void {
-    const { selection, recentItems } = this.#snapshot
-    const remaining = recentItems?.filter((item) => item.courseId !== courseId)
-    if (selection.courseId !== courseId && remaining?.length === recentItems?.length) return
-    this.#publish({
-      selection: selection.courseId === courseId ? { ...selection, courseId: null } : selection,
-      recentItems: remaining,
-    })
+  #onInvalidated(notice: Extract<ChangeNotice, { kind: 'invalidated' }>): void {
+    const { removed, courseId, step: affected } = notice
+    if (removed !== undefined) this.#forgetRemovedCourse(removed)
+    if (courseId !== undefined) this.#refreshSelectedCourse(courseId)
+    const selected = this.#snapshot.step?.address
+    if (selected && affected && selected.courseId === courseId) {
+      if (affected === 'selected' || affected.stepId === selected.stepId) this.#invalidateStep()
+    }
+    if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
+  }
+
+  #forgetRemovedCourse(courseId: string, reason: CourseGoneReason = 'not-found'): void {
+    const { selection, rowItems, recentItems, returnedAbout, program, outline } = this.#snapshot
+    const keep = (item: CourseItem) => item.courseId !== courseId
+    const rows = rowItems.filter(keep)
+    const cards = recentItems?.filter(keep)
+    const entries = {
+      returnedAbout: returnedAbout?.courseId === courseId ? null : returnedAbout,
+      rowItems: rows,
+      recentItems: cards,
+    }
+    // Hide confirmed removals from the cached entries, leaving the server page and pager intact.
+    if (selection.about?.header.courseId === courseId) {
+      this.#cancelAbout()
+      this.#publish({
+        selection: { ...selection, about: null },
+        courseView: null,
+        aboutPending: false,
+        aboutError: null,
+        goneNotice: reason,
+        ...entries,
+        returnedAbout: null,
+      })
+    } else if (selection.courseId === courseId) {
+      this.#cancelProgramRead()
+      this.#publish({
+        ...entries,
+        selection: { ...selection, courseId: null },
+        program: null,
+        step: null,
+        outline: { ...outline, overlay: false },
+        programNotice:
+          program === null
+            ? this.#snapshot.programNotice
+            : reason === 'deleting'
+              ? 'deleting'
+              : 'missing',
+      })
+    } else this.#publish(entries)
   }
 
   #cancelRead(): void {
@@ -282,9 +885,120 @@ export class LibraryWindow {
     this.#recentRead = undefined
   }
 
+  #cancelProgramRead(): void {
+    this.#cancelStepRead()
+    this.#programRead?.abort.abort()
+    this.#programRead = undefined
+    this.#programRecovery = undefined
+    this.#programIntent = undefined
+  }
+
+  #navigateProgram(route: ReadyProgramRoute, verify: boolean, run: ProgramIntent): void {
+    const reading = this.#programRead !== undefined
+    if (!reading && !verify) {
+      run(route)
+      return
+    }
+    // Validate the latest click against the next accepted tree, not the one still on screen.
+    this.#programIntent = run
+    if (!reading) this.#refreshProgram(this.#snapshot.selection.courseId)
+  }
+
+  #reportUnavailableTarget(refresh: boolean, patch?: Partial<Snapshot>): void {
+    this.#publish({ ...patch, programNotice: 'target-unavailable' })
+    if (refresh) this.#refreshProgram(this.#snapshot.selection.courseId)
+  }
+
+  #refreshProgram(courseId: string | null): void {
+    const { program, selection } = this.#snapshot
+    if (program === null || courseId === null || selection.courseId !== courseId) return
+    this.#startProgram(courseId, { program: { ...program, pending: true } })
+  }
+
+  #recoverProgram(): void {
+    if (this.#watchState === 'opened' && this.#programRecovery === 'retry') {
+      this.#refreshProgram(this.#snapshot.selection.courseId)
+    }
+  }
+
+  #startProgram(courseId: string, patch: Partial<Snapshot>): void {
+    const getProgram = this.#getProgram
+    if (!getProgram) return
+    if (patch.selection) {
+      this.#cancelAbout()
+      this.#cancelStepRead()
+      this.#programIntent = undefined
+    }
+    this.#programRead?.abort.abort()
+    const read = { abort: new AbortController(), interrupted: this.#watchState === 'waiting' }
+    this.#programRead = read
+    this.#programRecovery = undefined
+    this.#publish(patch)
+    void this.#loadProgram(getProgram, courseId, read)
+  }
+
+  async #loadProgram(
+    getProgram: ProgramRemote['getProgram'],
+    courseId: string,
+    read: CarrierRead,
+  ): Promise<void> {
+    const outcome = await loadProgram(getProgram, { courseId }, read.abort.signal)
+    const { program } = this.#snapshot
+    if (this.#programRead !== read || program === null) return
+    this.#programRead = undefined
+    const intent = this.#programIntent
+    this.#programIntent = undefined
+    this.#programRecovery = correlateCarrierFailure(outcome.kind, read)
+    const result = outcome.kind === 'carrier-possible' ? ({ kind: 'failed' } as const) : outcome
+    if (result.kind === 'ready') {
+      this.#acceptProgram(program, result.program, intent)
+      return
+    }
+    const { result: previous, target } = program
+    const { kind } = result
+    if (kind === 'missing' || kind === 'deleting') {
+      this.#forgetRemovedCourse(courseId, kind === 'missing' ? 'not-found' : kind)
+      this.#invalidateContents()
+      return
+    }
+    if (previous.kind === 'ready' && target !== null) {
+      this.#publish({ program: { ...program, pending: false, outlineRead: kind } })
+    } else this.#publish({ program: { ...program, pending: false, result } })
+    this.#recoverProgram()
+  }
+
+  #acceptProgram(
+    route: ProgramRoute,
+    program: ProgramView,
+    intent: ProgramIntent | undefined,
+  ): void {
+    const { acceptedChangeNumber, target } = route
+    if (acceptedChangeNumber !== undefined && program.changeNumber < acceptedChangeNumber) {
+      this.#publish({ program: { ...route, pending: false } })
+      return
+    }
+    const { title, metrics } = program
+    const current = target === null ? null : locateStep(program, target.stepId)
+    const removed = current === null && target !== null
+    const accepted: ReadyProgramRoute = {
+      course: { title, metrics },
+      result: { kind: 'ready', program },
+      pending: false,
+      acceptedChangeNumber: program.changeNumber,
+      target: removed ? { ...target, removed: true } : current,
+    }
+    if (removed) {
+      this.#publish({ program: accepted, programNotice: 'target-unavailable' })
+    } else this.#publish({ program: accepted })
+    // Consume before running: an unavailable click can trigger one confirming read, not a loop.
+    intent?.(accepted)
+  }
+
   #readIfVisible(): void {
+    this.#readAboutIfVisible()
+    this.#readStepIfVisible()
     if (
-      !this.#opened ||
+      this.#watchState !== 'opened' ||
       this.#snapshot.loadingCopy === undefined ||
       this.#snapshot.result.kind === 'fatal'
     )
@@ -369,24 +1083,24 @@ export class LibraryWindow {
     if (this.#pending !== pending) return
     this.#pending = undefined
     if (pending.revision === this.#revision) {
-      const carrierPossible = outcome.kind === 'carrier-possible'
-      // The unary reply and the native waiting notice can arrive in either order.
-      if (carrierPossible && pending.interrupted) this.#dirty = true
-      this.#possibleCarrierFailure = carrierPossible && !pending.interrupted
-      const result = carrierPossible
-        ? ({ kind: 'failed', reason: 'unavailable' } as const)
-        : outcome
-      const { selection, readIntent } = this.#snapshot
-      const offset = result.kind === 'ready' ? result.page.offset : selection.offset
-      this.#publish({
-        selection: { ...selection, offset },
-        readIntent:
-          result.kind === 'ready'
-            ? describeRead(readIntent.kind, offset, result.page.limit)
-            : readIntent,
-        result,
-        libraryEmpty,
-      })
+      const recovery = correlateCarrierFailure(outcome.kind, pending)
+      if (recovery === 'retry') this.#dirty = true
+      this.#possibleCarrierFailure = recovery === 'possible'
+      const result =
+        outcome.kind === 'carrier-possible'
+          ? ({ kind: 'failed', reason: 'unavailable' } as const)
+          : outcome
+      if (result.kind === 'ready') {
+        const { selection, readIntent } = this.#snapshot
+        const { offset, limit, items } = result.page
+        this.#publish({
+          selection: { ...selection, offset },
+          readIntent: describeRead(readIntent.kind, offset, limit),
+          result,
+          libraryEmpty,
+          rowItems: items,
+        })
+      } else this.#publish({ result, libraryEmpty, rowItems: [] })
     }
     this.#readIfVisible()
   }

@@ -128,12 +128,9 @@ export function ownsSampleProcess(
   commandLine = ownedCommandLine,
 ): boolean {
   const args = commandLine(pid)?.split('\0')
-  return (
-    args !== undefined &&
-    [runner, root, ...sampleRunArguments(run), '--'].every(
-      (value, index) => args[index + 1] === value,
-    )
-  )
+  if (args === undefined) return false
+  const expected = [runner, root, ...sampleRunArguments(run), '--']
+  return expected.every((value, index) => args[index + 1] === value)
 }
 
 function ownedCommandLine(pid: number): string | undefined {

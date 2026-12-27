@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -6,7 +6,7 @@ import { expect, test, vi } from 'vitest'
 
 import { sampleCourseArguments, standWebArguments } from '../../scripts/stand/sample-course.ts'
 import { apply } from '../fixtures/sample-course/index.ts'
-import { createSampleChange } from '../fixtures/sample-course/publication.ts'
+import { createSampleChange, initializeSample } from '../fixtures/sample-course/publication.ts'
 import { sampleCourse } from '../fixtures/sample-course/sample.ts'
 
 type Learn = Parameters<typeof apply>[0]['dshLearn']
@@ -224,6 +224,24 @@ test('only an opted-in disposable start installs the fixture and sets a launcher
   }
 })
 
+test('a similarly shaped home cannot opt into the disposable sample', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-other-sample-')))
+  const service = substituteLearn()
+  try {
+    await mkdir(join(root, 'run'), { mode: 0o700 })
+    vi.stubEnv('DSH_HOME', join(root, 'dsh-home'))
+    vi.stubEnv('DSH_LEARN_SAMPLE_RUN', 'f5b0d12e-bc67-4a81-b800-000000000033')
+    await expect(apply({ dshLearn: service, effect: vi.fn(), get: vi.fn() })).rejects.toThrow(
+      'Invalid disposable sample home',
+    )
+    expect(service.readAuthoredCourse).not.toHaveBeenCalled()
+    expect(service.publishCourseContent).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 const initialReadback = {
   kind: 'readable',
   courseId,
@@ -350,4 +368,51 @@ test('a change request cannot seed a missing sample or write after disposal', as
 
   await expect(result).rejects.toBe(disposed)
   expect(service.publishCourseContent).not.toHaveBeenCalled()
+})
+
+test('the disposable product fixture publishes two distinct Python courses with exact readback', async () => {
+  const service = substituteLearn()
+  const stored = new Map<string, Readback>()
+  service.readAuthoredCourse.mockImplementation((id) =>
+    Promise.resolve(stored.get(id) ?? { kind: 'missing' }),
+  )
+  service.publishCourseContent.mockImplementation((input) => {
+    if (!input.draft) throw new Error('Expected initial fixture publication')
+    stored.set(input.courseId, {
+      kind: 'readable',
+      courseId: input.courseId,
+      creationKey: input.draft.creationKey,
+      changeNumber: 1,
+      planVersion: 1,
+      moduleIds: input.plan.modules.map(({ moduleId }) => moduleId),
+      preparedModules: input.preparedModules.map((module) => ({
+        ...module,
+        compositionNumber: 1,
+        stepVersion: 1,
+        presentationRevision: 0,
+      })),
+    })
+    return Promise.resolve({ kind: 'confirmed', changeNumber: 1 })
+  })
+  await expect(initializeSample(service, new AbortController().signal, true)).resolves.toBe(
+    'initial',
+  )
+  const inputs = service.publishCourseContent.mock.calls.map(([input]) => input)
+  expect(inputs.map((input) => input.draft?.title)).toEqual([
+    'Чтение карты',
+    'Ведение полевых заметок',
+    'Python: потоки, процессы и асинхронность',
+    'Python: наблюдаемость backend',
+  ])
+  expect(new Set(inputs.map((input) => input.courseId)).size).toBe(4)
+  expect(inputs[2]?.plan.modules.map(({ title }) => title)).toEqual([
+    'Потоки',
+    'Процессы',
+    'Asyncio',
+  ])
+  expect(inputs[2]?.plan.modules.reduce((sum, module) => sum + module.weightPercent, 0)).toBe(100)
+  await expect(initializeSample(service, new AbortController().signal, true)).resolves.toBe(
+    'initial',
+  )
+  expect(service.publishCourseContent).toHaveBeenCalledTimes(4)
 })

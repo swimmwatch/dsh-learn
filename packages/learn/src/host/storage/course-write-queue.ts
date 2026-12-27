@@ -1,9 +1,24 @@
 export class CourseWriteQueue {
   readonly #tails = new Map<string, Promise<void>>()
+  readonly #readers = new Set<Promise<void>>()
   readonly #lifetime = new AbortController()
 
   get signal(): AbortSignal {
     return this.#lifetime.signal
+  }
+
+  /**
+   * @param work An already active profile read or descriptor close to drain on unload.
+   * @returns The original result, with its operation errors intact.
+   */
+  trackRead<T>(work: Promise<T>): Promise<T> {
+    const finished = work.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.#readers.add(finished)
+    void finished.then(() => this.#readers.delete(finished))
+    return work
   }
 
   /**
@@ -37,6 +52,6 @@ export class CourseWriteQueue {
   /** Stop new dispatch and drain already dispatched work before closing the store. */
   async dispose(): Promise<void> {
     this.#lifetime.abort()
-    await Promise.all(this.#tails.values())
+    await Promise.all([...this.#tails.values(), ...this.#readers])
   }
 }

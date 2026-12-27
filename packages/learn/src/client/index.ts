@@ -24,7 +24,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(contribution)
   const tab = ctx.inject([...inject, REMOTE_NAMESPACE], function registerLibrary(scope) {
     const remote = scope.get(REMOTE_NAMESPACE)
-    const library = new LibraryWindow(remote.listCourses, document)
+    const library = new LibraryWindow(remote, document)
     const stop = startWatchChanges(scope.remote, remote, library.onChange)
     scope.effect(() => async () => {
       library.dispose()
@@ -36,7 +36,7 @@ export async function apply(ctx: ClientContext): Promise<() => Promise<void>> {
         title: () => t('panelTitle'),
         description: () => t('panelDescription'),
         single: true,
-        component: createPanel(scope.locale, t, library),
+        component: createPanel(scope.locale, t, library, remote.getSource),
       }),
     )
   })

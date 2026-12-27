@@ -1,0 +1,231 @@
+import {
+  COURSE_CLEANUP_FAILURE,
+  type CourseCleanupFailure,
+  type RecordReadReason,
+} from '../../../shared/course-read-errors.ts'
+import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import { safeCourseFieldPath } from './course-requests.ts'
+
+const MAX_ERROR = 4_000
+const NATIVE_ERROR_PREFIX = 'Error: '
+const REDACTED = '[redacted]'
+const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
+const READ_FIRST = 'read authoritative state before retrying'
+const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
+const CLEANUP_FAILURES = new Map(
+  Object.entries({
+    'disk-full': 'Storage is full',
+    'read-failed': 'Storage could not be read',
+    'record-damaged': 'Owned records could not be verified',
+    'record-newer': 'A compatible DSH Learn version is required',
+    [COURSE_CLEANUP_FAILURE.scope]: 'The approved cleanup scope could not be verified',
+    [COURSE_CLEANUP_FAILURE.storage]: 'The last storage change could not be confirmed',
+    [COURSE_CLEANUP_FAILURE.stop]: 'Course activity could not be stopped',
+    [COURSE_CLEANUP_FAILURE.selection]: 'The last panel selection could not be cleared',
+    [COURSE_CLEANUP_FAILURE.file]: 'An owned file could not be removed',
+    [COURSE_CLEANUP_FAILURE.record]: 'An owned record could not be removed',
+    [COURSE_CLEANUP_FAILURE.authority]: 'The deletion decision could not be retired',
+  } satisfies Record<
+    CourseCleanupFailure | RecordReadReason | 'disk-full' | 'read-failed',
+    string
+  >),
+)
+
+type MaterialUnavailableReason =
+  | 'not-found'
+  | 'not-a-file'
+  | 'access-denied'
+  | 'scheme-not-allowed'
+  | 'address-not-allowed'
+  | 'too-large'
+  | 'changed-while-reading'
+  | 'unreachable'
+type ContentFailure = {
+  kind: 'content-unavailable'
+  entity: EntityKind
+  id: string
+  reason: 'missing' | 'altered' | 'unreadable' | 'erased' | 'record-damaged' | 'record-newer'
+  requiredVersion?: string
+}
+type CourseFailure =
+  | ContentFailure
+  | { kind: 'course-not-found'; courseId: string }
+  | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
+  | { kind: 'entity-not-found'; entity: EntityKind; id: string }
+  | { kind: 'material-unavailable'; address: string; reason: MaterialUnavailableReason }
+  | { kind: 'precondition-failed'; failedChecks: readonly { code: 'main-conversation-taken' }[] }
+  | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
+
+type DurabilityFailure =
+  | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
+  | { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
+type Failure =
+  DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+
+const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
+
+function safeIssues(issues: readonly ValidationIssue[]) {
+  const distinct = new Map<string, ValidationIssue>()
+  for (const { path, reason, limit } of issues) {
+    const item = { path: safeCourseFieldPath(path), reason, limit }
+    distinct.set(JSON.stringify(item), item)
+  }
+  return [...distinct.values()]
+}
+
+function boundedIssues(issues: readonly ValidationIssue[], budget: number) {
+  const visible: ValidationIssue[] = []
+  for (const item of issues) {
+    const pending = {
+      issues: [...visible, item],
+      issuesOmitted: issues.length - visible.length - 1,
+    }
+    if (JSON.stringify(pending).length > budget) break
+    visible.push(item)
+  }
+  const issuesOmitted = issues.length - visible.length
+  return issuesOmitted ? { issues: visible, issuesOmitted } : { issues: visible }
+}
+
+const errorLine = (code: string, problem: string, next: string) =>
+  `${code}: ${problem}. Next: ${next}. Details: `
+
+function durability(code: string, failure: DurabilityFailure) {
+  switch (failure.kind) {
+    case 'storage-unavailable':
+      return {
+        prefix: errorLine(code, 'Storage is unavailable', READ_FIRST),
+        details: { reason: failure.reason },
+      }
+    case 'write-failed':
+      return {
+        prefix: errorLine(
+          code,
+          'The deciding write was rejected; earlier acknowledged changes remain',
+          'read if an earlier part may have applied, then retry only the unapplied change',
+        ),
+        details: { reason: failure.reason },
+      }
+    default:
+      return {
+        prefix: errorLine(code, 'The outcome could not be confirmed', READ_FIRST),
+        details: {},
+      }
+  }
+}
+
+function contentNext({ reason, requiredVersion }: ContentFailure): string {
+  if (reason !== 'record-newer') return 'report the unavailable content without guessing'
+  if (requiredVersion && SAFE_VERSION.test(requiredVersion)) {
+    return `update DSH Learn to ${requiredVersion} or newer without changing the course`
+  }
+  return 'update DSH Learn without changing the course'
+}
+
+function cleanupMessage(reason: string | null): string | null {
+  return reason === null ? null : (CLEANUP_FAILURES.get(reason) ?? 'Cleanup could not complete')
+}
+
+const iconNext = (reason: MaterialUnavailableReason) =>
+  reason === 'changed-while-reading'
+    ? 'retry with a stable icon file'
+    : 'choose another accessible icon file'
+
+function courseError(code: string, failure: CourseFailure) {
+  switch (failure.kind) {
+    case 'entity-not-found': {
+      const { entity, id } = failure
+      const next =
+        entity === 'answer-page'
+          ? 'repeat the original read, not a write'
+          : 'find the item with learn_course_read:course'
+      return {
+        prefix: errorLine(code, 'The requested item is unavailable', next),
+        details: { entity, id: safeId(id) },
+      }
+    }
+    case 'course-not-found':
+      return {
+        prefix: errorLine(code, 'The course was not found', 'search with learn_course_read:list'),
+        details: { courseId: safeId(failure.courseId) },
+      }
+    case 'course-deleting': {
+      const lastFailure = cleanupMessage(failure.lastFailure)
+      return {
+        prefix: errorLine(
+          code,
+          'Course deletion is pending',
+          'report the pending cleanup without repeating the deletion',
+        ),
+        details: { courseId: safeId(failure.courseId), lastFailure },
+      }
+    }
+    case 'content-unavailable':
+      return {
+        prefix: errorLine(code, 'The content is unreadable', contentNext(failure)),
+        details: { entity: failure.entity, id: safeId(failure.id), reason: failure.reason },
+      }
+    case 'material-unavailable': {
+      const next = iconNext(failure.reason)
+      return {
+        prefix: errorLine(code, 'The icon file could not be read', next),
+        details: { address: REDACTED, reason: failure.reason },
+      }
+    }
+    case 'precondition-failed': {
+      const detail = 'offer a new chat or use the additional role'
+      return {
+        prefix: errorLine(code, 'This conversation is already main for another course', detail),
+        details: {
+          failedChecks: [{ code: 'main-conversation-taken', detail, moduleIds: [], stepIds: [] }],
+        },
+      }
+    }
+    case 'confirmation-unavailable': {
+      const next =
+        failure.reason === 'subagent'
+          ? 'return the decision to the parent agent'
+          : 'ask the learner to use a live chat with an available answerer'
+      return {
+        prefix: errorLine(code, 'The confirmation question is unavailable', next),
+        details: { reason: failure.reason },
+      }
+    }
+  }
+}
+
+function describe(code: string, failure: Failure) {
+  switch (failure.kind) {
+    case 'invalid-input': {
+      const issues = safeIssues(failure.issues)
+      const count = issues.length
+      const problem = count === 1 ? '1 field is wrong' : `${count.toString()} fields are wrong`
+      const prefix = errorLine(code, problem, 'fix the named fields and call again')
+      const remaining = MAX_ERROR - NATIVE_ERROR_PREFIX.length - prefix.length
+      return { prefix, details: boundedIssues(issues, remaining) }
+    }
+    case 'storage-unavailable':
+    case 'write-failed':
+    case 'ABORTED':
+    case 'TOOL_OUTCOME_UNKNOWN':
+      return durability(code, failure)
+    default:
+      return courseError(code, failure)
+  }
+}
+
+export class CourseToolError extends Error {
+  readonly code: string
+  readonly details: object
+
+  constructor(failure: Failure) {
+    const { kind } = failure
+    const code = kind === 'ABORTED' || kind === 'TOOL_OUTCOME_UNKNOWN' ? kind : `dsh-learn/${kind}`
+    const { prefix, details } = describe(code, failure)
+    super(`${prefix}${JSON.stringify(details)}`)
+    this.name = 'CourseToolError'
+    this.code = code
+    this.details = details
+  }
+}

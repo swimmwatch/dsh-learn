@@ -3,11 +3,14 @@ import { z } from 'zod'
 import { recordId, recordVersion } from './record-formats.ts'
 
 const ownerParts = z.array(recordId).min(1).max(2)
+export const recordOwnerSchema = z.string().refine((owner) => {
+  if (owner === '') return true
+  const parsed = ownerParts.safeParse(owner.split('/'))
+  return parsed.success
+})
 export const envelopeSchema = z.strictObject({
   v: recordVersion,
-  owner: z
-    .string()
-    .refine((owner) => owner === '' || ownerParts.safeParse(owner.split('/')).success),
+  owner: recordOwnerSchema,
   data: z.unknown().refine((value) => value !== undefined),
 })
 
@@ -16,6 +19,13 @@ export interface RecordContract<T> {
   parse: (key: string, data: unknown) => T | undefined
   ownerOf: (data: T) => string
   ownerFromKey?: (key: string) => string | undefined
+  /** Opaque keys may carry a profile owner only where the table's contract permits it. */
+  allowsProfileOwner?: true
+  verifyOwner?: (
+    key: string,
+    raw: unknown,
+    envelope: z.output<typeof envelopeSchema> | undefined,
+  ) => boolean
   translations?: ReadonlyMap<number, (data: unknown) => unknown>
 }
 
@@ -40,6 +50,25 @@ function translate<T>(envelope: { v: number; data: unknown }, contract: RecordCo
   return data
 }
 
+function classifyEnvelope<T>(
+  key: string,
+  envelope: z.output<typeof envelopeSchema>,
+  contract: RecordContract<T>,
+  keyOwner: string | undefined,
+): OccupiedRecord<T> {
+  const { v } = envelope
+  const owner =
+    envelope.owner === '' && keyOwner !== '' && !contract.allowsProfileOwner ? null : envelope.owner
+  if (v > contract.version)
+    return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
+  const data = contract.parse(key, translate(envelope, contract))
+  if (data === undefined) return { kind: 'unreadable', owner, problem: 'damaged' }
+  if (contract.ownerOf(data) !== owner) {
+    return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
+  }
+  return { kind: 'readable', owner, data }
+}
+
 /**
  * Classify one occupied key without rewriting the native row.
  * @param key The occupied key.
@@ -53,17 +82,12 @@ export function classifyRecord<T>(
   contract: RecordContract<T>,
 ): OccupiedRecord<T> {
   const parsed = envelopeSchema.safeParse(raw)
+  if (contract.verifyOwner?.(key, raw, parsed.data) === false) {
+    return { kind: 'unreadable', owner: null, problem: 'damaged' }
+  }
   const keyOwner = contract.ownerFromKey?.(key)
   if (!parsed.success || (contract.ownerFromKey && keyOwner !== parsed.data.owner)) {
     return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
   }
-  const { owner, v } = parsed.data
-  if (v > contract.version)
-    return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
-  const data = contract.parse(key, translate(parsed.data, contract))
-  if (data === undefined) return { kind: 'unreadable', owner, problem: 'damaged' }
-  if (contract.ownerOf(data) !== owner) {
-    return { kind: 'unreadable', owner: keyOwner ?? null, problem: 'damaged' }
-  }
-  return { kind: 'readable', owner, data }
+  return classifyEnvelope(key, parsed.data, contract, keyOwner)
 }

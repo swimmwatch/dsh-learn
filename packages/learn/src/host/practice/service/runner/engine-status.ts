@@ -13,7 +13,11 @@ interface EngineStatusOptions {
 const supportsProfiles = (
   engine: Awaited<ReturnType<typeof readDockerEngine>>,
   host: EngineStatusOptions['host'],
-) => !!engine?.version && shippedRunnerProfiles(engine.os, engine.architecture, host).length > 0
+) => {
+  if (!engine?.version) return false
+  const supported = shippedRunnerProfiles(engine.os, engine.architecture, host)
+  return supported.length > 0
+}
 
 export const readEngineStatus = async (options: EngineStatusOptions): Promise<RunnerStatus> => {
   const { serverVersion, callDocker, host, readProfiles, readActiveChangeId } = options

@@ -25,9 +25,10 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 8 | + [Shared mechanisms](../ARCHITECTURE.md#shared-mechanisms) are used by all, and new ones are in that table | A write past the course queue; an own lock, retry, temporary file, error mapping or change event |
 | 9 | + A small helper exists once | The same guard, decoder, promisified call or fixed result in two files |
 | 10 | Existing code, the standard library, the DSH SDK and installed dependencies come before own code. Ours does only what they do not | Own lifecycle, dispatch, settings, transport or parsing that the SDK or a library offers |
-| 11 | An abstraction exists for shown variation, lifecycle or responsibility. A shape repeated three times gets the fitting pattern | An interface, factory, option, generic or base class with one use; inheritance for later |
+| 11 | An abstraction exists for demonstrated variation, lifecycle or responsibility | An interface, factory, option, generic or base class without a demonstrated need; inheritance for later |
 | 12 | A dependency is used, maintained, licensed and worth its size; versions come from manifest and lockfile, contracts from public packages | Two libraries for one purpose; an import from an installed Harness or an internal path; a second lockfile |
 | 13 | Nothing is dead | Branches, options, fields, fixtures and texts of behaviour that was removed or never used |
+| 42 | [Pattern decisions](../../AGENTS.md#pattern-decisions): record exact file and line, applicable simpler options (unchanged or direct code, native DSH, shared mechanisms), net gain and costs. If proposing a pattern, name it and show how it addresses concrete harm from demonstrated variation, responsibility, coupling or a specific future change. Accept no pattern when evidence shows a simpler option suffices. For a proposed refactor, name existing or proposed tests at observable interfaces that prove preservation of affected contracts, stored records, messages, errors and write order | Repetition or an imagined future use offered as harm; a pattern chosen without comparing simpler options; a promise to test later; accepting an unsupported or rejecting a supported no-pattern choice |
 
 ## C. Objects, functions and names
 
@@ -36,7 +37,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 14 | A cohesive object owns a workflow, its state, policy or lifecycle, and gets narrow typed collaborators | State shared by closures or passed around; a concrete class where a narrow interface would do; an object changed from outside |
 | 15 | Mapping, filtering and transformation are small pure functions with immutable results. I/O and changing state stay outside | A calculation that reads a file, the clock or a store; a class without state |
 | 16 | + Our interfaces have names, values that travel together are one value, and exports have users | `Parameters<…>[3]`, `ReturnType<…>['steps'][6]`, numbered steps; more than four parameters; an export with one user |
-| 17 | Complex or reused expressions and long callbacks have names; short ones stay inline. Reuse alone makes no singleton | Code squeezed to fit a limit; nested callbacks; a global instance |
+| 17 | [Expression readability](../../AGENTS.md#expression-readability): name meaningful intermediate results and multi-stage callbacks where names clarify their role; keep clear short work inline and preserve the selected value and evaluation boundaries | Retrieval and validation hidden in a decision; blanket extraction of clear guards or builders; coercion, repeated reads or work moved past a guard, cancellation check or callback; a new layer just to name a value |
 | 18 | Comments say why, and are true | A comment that repeats the code, tells history or names a Task |
 | 19 | One word per concept, the one of the [glossary](../../GLOSSARY.md), and the [naming forms](../ARCHITECTURE.md#code-rules-and-enforcement) | Two names for one thing; one name for two |
 

@@ -81,13 +81,16 @@ function createProbe(scope: Context, remote: FixtureRemote) {
         const failure = await remote.fail(request)
         // @ts-expect-error Deliberately send malformed input through the native Client.
         const invalid = await remote.echo({ text: 42 })
+        const echoed = echo.ok && echo.value.text === 'sample'
+        const echoMatches = echoed ? Object.keys(echo.value).length === 1 : echoed
+        const rejected =
+          !failure.ok &&
+          failure.error.code === 'rpc-fixture/rejected' &&
+          failure.error.details.text === 'sample'
+        const failureMatches = rejected ? Object.keys(failure.error.details).length === 1 : rejected
         return {
-          echo: echo.ok && echo.value.text === 'sample' && Object.keys(echo.value).length === 1,
-          failure:
-            !failure.ok &&
-            failure.error.code === 'rpc-fixture/rejected' &&
-            failure.error.details.text === 'sample' &&
-            Object.keys(failure.error.details).length === 1,
+          echo: echoMatches,
+          failure: failureMatches,
           malformed:
             !invalid.ok &&
             invalid.error.code === 'gateway/input-invalid' &&

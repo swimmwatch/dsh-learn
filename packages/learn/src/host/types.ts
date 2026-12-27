@@ -3,6 +3,10 @@ export type ModuleId = string
 
 export type LibrarySection = 'in-progress' | 'completed'
 
+export interface GetCourseRequest {
+  courseId: CourseId
+}
+
 export interface ListCoursesRequest {
   section?: LibrarySection
   hasActivity?: boolean
@@ -12,28 +16,185 @@ export interface ListCoursesRequest {
   limit?: number
 }
 
-interface CourseListItem {
+export interface GetProgramRequest {
+  courseId: CourseId
+}
+
+export interface GetStepRequest {
+  courseId: CourseId
+  stepId: string
+  stepVersion?: number
+  presentationRevision?: number
+}
+
+export type SourceLocator = { label: string } & (
+  | { kind: 'page' | 'section' | 'step'; start: number; end: number }
+  | { kind: 'time'; start: number; end: number }
+  | { kind: 'whole' | 'unknown'; start: null; end: null }
+)
+
+export interface SourceRef {
+  materialId: string
+  materialVersion: number
+  resultNumber: number | null
+  locator: SourceLocator
+  fragmentKind: 'verbatim' | 'derived'
+}
+
+export interface GetSourceRequest {
+  courseId: CourseId
+  stepId: string
+  ref: SourceRef
+}
+
+export interface FileLink {
+  fileId: string
+  url: string
+  fileName: string
+  mediaType: string
+  byteSize: number
+  downloadable: boolean
+}
+
+export interface SourceChip {
+  ref: SourceRef
+  title: string
+  olderVersion: boolean
+  available: boolean
+}
+
+export interface SourceView {
+  ref: SourceRef
+  title: string
+  olderVersion: boolean
+  availability: 'copy' | 'original-only' | 'unavailable'
+  files: FileLink[]
+  excerpt: string | null
+  originalUrl: string | null
+  readAt: string
+  noCopyReason: string | null
+}
+
+export type NextTarget =
+  { kind: 'step'; stepId: string; skippedModuleTitles: string[] } | { kind: 'program' }
+
+interface TextBlockView {
+  kind: 'text'
+  blockId: string
+  markdown: string
+  modelSupplement: boolean
+  sources: SourceChip[]
+}
+
+interface ImageBlockView {
+  kind: 'image'
+  blockId: string
+  file: FileLink | null
+  fileUnavailable?: true
+  altText: string
+  caption: string | null
+  modelSupplement: boolean
+  sources: SourceChip[]
+}
+
+export type ContentBlock = TextBlockView | ImageBlockView
+
+export interface StepView {
+  courseId: CourseId
+  courseTitle: string
+  stepId: string
+  lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string } | null
+  position: number | null
+  kind: 'text'
+  stepVersion: number
+  presentationRevision: number
+  isCurrentVersion: boolean
+  blocks: ContentBlock[]
+  completed: boolean
+  video: null
+  studied: null
+  exercise: null
+  next: NextTarget
+}
+
+export interface CourseMetrics {
+  score: number
+  maxScore: number
+  preparedMaxScore: number
+  passThreshold: number
+  progressPercent: number
+  passed: boolean
+  thresholdReachable: boolean
+}
+
+export type StepKind = 'text' | 'video' | 'exercise'
+export type ExerciseType =
+  | 'single-choice'
+  | 'multiple-choice'
+  | 'numeric'
+  | 'matching'
+  | 'sorting'
+  | 'table'
+  | 'gaps'
+  | 'formula'
+  | 'text'
+  | 'parsons'
+  | 'open-work'
+  | 'code'
+  | 'sql'
+  | 'data'
+  | 'web'
+
+interface StepMarker {
+  stepId: string
+  position: number
+  kind: StepKind
+  exerciseType: ExerciseType | null
+  completed: boolean
+}
+
+interface LessonView {
+  lessonId: string
+  number: string
+  title: string
+  completedSteps: number
+  totalSteps: number
+  score: number
+  maxPoints: number
+  completed: boolean
+  steps: StepMarker[]
+}
+
+export interface ModuleView {
+  moduleId: ModuleId
+  number: string
+  title: string
+  readiness: 'prepared' | 'not-prepared'
+  caption: ModuleCaption
+  weightPercent: number
+  maxPoints: number
+  progressPercent: number
+  score: number
+  completed: boolean
+  lessons: LessonView[]
+}
+
+export interface ProgramView {
+  courseId: CourseId
+  title: string
+  metrics: CourseMetrics
+  modules: ModuleView[]
+  awaitingDiagnostic: boolean
+  changeNumber: number
+}
+
+interface CourseSummary {
   courseId: CourseId
   title: string
   shortDescription: string | null
-  icon: {
-    fileId: string
-    url: string
-    fileName: string
-    mediaType: string
-    byteSize: number
-    downloadable: boolean
-  } | null
+  icon: FileLink | null
   section: LibrarySection
-  metrics: {
-    score: number
-    maxScore: number
-    preparedMaxScore: number
-    passThreshold: number
-    progressPercent: number
-    passed: boolean
-    thresholdReachable: boolean
-  }
+  metrics: CourseMetrics
   counts: {
     modules: number
     preparedModules: number
@@ -42,6 +203,9 @@ interface CourseListItem {
   }
   canContinue: boolean
   awaitingDiagnostic: boolean
+}
+
+interface CourseListItem extends CourseSummary {
   currentLesson: {
     lesson: { moduleId: ModuleId; lessonId: string; number: string; title: string }
     completedSteps: number
@@ -59,6 +223,24 @@ export interface CourseListPage {
   limit: number
   hasMore: boolean
   unreadable: { courseId: CourseId; title: string | null; problem: 'damaged' | 'newer-version' }[]
+}
+
+export interface CourseView extends CourseSummary {
+  description: {
+    about: string
+    outcomes: string
+    audience: string
+    prerequisites: string
+    learningFlow: string
+  } | null
+  rules: { passThreshold: number; attemptLimit: number | null; countingRule: 'best' | 'last' }
+  topics: {
+    moduleId: ModuleId
+    title: string
+    readiness: 'prepared' | 'not-prepared'
+    caption: ModuleCaption
+  }[]
+  changeNumber: number
 }
 
 export interface ChangeCursor {

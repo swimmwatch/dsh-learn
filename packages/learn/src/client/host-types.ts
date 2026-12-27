@@ -3,8 +3,24 @@
  * contracts of DSH 0.3.0-rc.4 (`dsh-client-locale`) and dsh-better-sidebar 0.36.0
  * (`TabDescriptor`); only the members this plugin uses are declared.
  */
-import type { CourseListPage, ListCoursesRequest, WatchChangesRequest } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  GetProgramRequest,
+  GetSourceRequest,
+  GetStepRequest,
+  ListCoursesRequest,
+  ProgramView,
+  SourceView,
+  StepView,
+  WatchChangesRequest,
+} from 'dsh-learn/types'
 import type { ReactNode } from 'react'
+
+// The Gateway uses this for both remote carrier loss and genuine Host faults.
+export const GATEWAY_INTERNAL = 'gateway/internal'
+export type PossibleCarrierFailure = { readonly kind: 'carrier-possible' }
 
 export type Translate = (key: string) => string
 
@@ -33,12 +49,31 @@ interface PanelContext {
   betterSidebar: BetterSidebarService
 }
 
-export type ListReply =
-  | { readonly ok: true; readonly value: CourseListPage }
-  | { readonly ok: false; readonly error: { readonly code: string } }
+type ReadReply<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly details?: unknown } }
+
+export type ListReply = ReadReply<CourseListPage>
+export type CourseReply = ReadReply<CourseView>
+export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
+export type ProgramReply = ReadReply<ProgramView>
+export type StepReply = ReadReply<StepView>
+
+export interface ProgramRemote {
+  getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
+}
+
+export interface StepRemote {
+  getStep: (request: GetStepRequest, signal: AbortSignal) => Promise<StepReply>
+}
+
+export interface SourceRemote {
+  getSource: (request: GetSourceRequest, signal: AbortSignal) => Promise<ReadReply<SourceView>>
+}
 
 export interface LibraryRemote {
   listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
+  getCourse: (request: GetCourseRequest, signal: AbortSignal) => Promise<CourseReply>
   watchChanges: (request: WatchChangesRequest, signal: AbortSignal) => AsyncIterable<unknown>
 }
 
@@ -70,7 +105,7 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote
+  get(key: 'remote.dsh-learn'): LibraryRemote & Partial<ProgramRemote & StepRemote & SourceRemote>
 }
 
 export interface ClientContext extends PanelContext {

@@ -34,7 +34,11 @@ export async function recoverCourseChanges(
     const records = numbered.records.map(([key, record]) => ({ key, record, raw: rows.get(key) }))
     const unsafe = records.some(({ raw }) => {
       const { owner, v } = header.safeParse(raw).data ?? {}
-      const newer = typeof v === 'number' && v > nativeDomain.tables[table].recordVersion
+      let newer = false
+      if (typeof v === 'number') {
+        const currentVersion = nativeDomain.tables[table].recordVersion
+        newer = v > currentVersion
+      }
       return raw === undefined || newer || (owner !== undefined && owner !== courseId)
     })
     if (!unsafe)

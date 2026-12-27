@@ -1,3 +1,5 @@
+import type { Translate } from '../host-types.ts'
+
 const en = {
   libraryCourseRows: 'Courses',
   libraryCourseLearningNow: 'Learning now',
@@ -38,3 +40,12 @@ const ru: Record<keyof typeof en, string> = {
 
 /** Course row and card copy merged into the shared Client locale namespace. */
 export const courseItemsDictionaries = { en, ru }
+
+/**
+ * @param t - Translate the LIB-56 copy.
+ * @param title - Course title, inserted literally.
+ * @returns The learner instruction for this course.
+ */
+export function courseDiagnosticInstruction(t: Translate, title: string): string {
+  return t('libraryCourseDiagnosticInstruction').replace('{title}', () => title)
+}

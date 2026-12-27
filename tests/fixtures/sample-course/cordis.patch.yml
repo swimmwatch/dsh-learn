@@ -1,6 +1,15 @@
-- insert:
+- id: dsh-learn-private
+  insert:
     - id: dsh-learn-sample-course-fixture
       name: dsh-learn-sample-course-fixture
-      inject: [dshLearn]
+      inject:
+        [
+          dshLearn,
+          dshLearnStoreReadiness,
+          dshLearnProfileStoreLock,
+          dshLearnPrivateStore,
+          profileContext,
+          storageDomain,
+        ]
       # Installation persists; activation is opt-in on each launch.
       disabled: true

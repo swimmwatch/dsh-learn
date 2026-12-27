@@ -10,6 +10,7 @@ const unavailable = (reason: Unavailable['reason']): Unavailable => ({
 export class StoreReadiness {
   #state: Result | 'opening' = 'not-open'
   #waiters = new Set<(result: Result) => void>()
+  #readyListeners = new Set<() => void>()
   #retryAt = Infinity
   attempt: (() => void) | undefined
   gateActive: (() => boolean) | undefined
@@ -28,13 +29,23 @@ export class StoreReadiness {
 
   close = (): void => {
     this.attempt = undefined
+    this.#readyListeners.clear()
     this.report('not-open')
   }
 
+  onReady = (listener: () => void): (() => void) => {
+    this.#readyListeners.add(listener)
+    return () => {
+      this.#readyListeners.delete(listener)
+    }
+  }
+
   report(state: Result | 'opening'): void {
+    const enteredReady = state === 'ready' && this.#state !== 'ready'
     this.#state = state
     if (state === 'opening') return
     for (const resolve of this.#waiters) resolve(state)
+    if (enteredReady) for (const listener of this.#readyListeners) listener()
   }
 
   async wait(): Promise<Result> {

@@ -1,7 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type { Translate } from '../../../packages/learn/src/client/host-types.ts'
+import { aboutDictionaries } from '../../../packages/learn/src/client/library/about-content-copy.ts'
 import { CourseItems } from '../../../packages/learn/src/client/library/course-items.tsx'
 import { courseItemsDictionaries } from '../../../packages/learn/src/client/library/course-items-copy.ts'
 import type { CourseListPage } from '../../../packages/learn/src/host/types.ts'
@@ -15,11 +16,15 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => 
 afterEach(cleanup)
 
 const t = (language: 'en' | 'ru'): Translate => {
-  const dictionary: Readonly<Record<string, string>> = courseItemsDictionaries[language]
+  const dictionary: Readonly<Record<string, string>> = {
+    ...courseItemsDictionaries[language],
+    ...aboutDictionaries[language],
+  }
   return (key) => dictionary[key] ?? key
 }
 
 type Item = CourseListPage['items'][number]
+const onOpenAbout = vi.fn()
 
 const course: Item = {
   courseId: 'syntax',
@@ -51,7 +56,9 @@ test('formal passing follows the supplied result independently of materials and 
     section: 'completed',
     metrics: { ...course.metrics, progressPercent: 40, passThreshold: 18, passed: true },
   }
-  const { rerender } = render(<CourseItems items={[passed]} unreadable={[]} t={t('ru')} />)
+  const { rerender } = render(
+    <CourseItems items={[passed]} unreadable={[]} t={t('ru')} onOpenAbout={onOpenAbout} />,
+  )
   const row = () => within(screen.getByRole('listitem'))
   expect(row().getByText('Синтаксис')).toBeDefined()
   const materials = row().getByText('Материалы: 40%')
@@ -63,9 +70,12 @@ test('formal passing follows the supplied result independently of materials and 
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()
-  expect(row().queryByRole('button')).toBeNull()
+  expect(row().getAllByRole('button')).toEqual([
+    row().getByRole('button', { name: 'Синтаксис' }),
+    row().getByRole('button', { name: 'О курсе: Синтаксис' }),
+  ])
 
-  rerender(<CourseItems items={[course]} unreadable={[]} t={t('ru')} />)
+  rerender(<CourseItems items={[course]} unreadable={[]} t={t('ru')} onOpenAbout={onOpenAbout} />)
   expect(row().getByText('Материалы: 100%')).toBeDefined()
   expect(row().getByText('Порог пока не достигнут')).toBeDefined()
   expect(row().getByText('Порог в баллах: 24')).toBeDefined()
@@ -73,7 +83,7 @@ test('formal passing follows the supplied result independently of materials and 
 })
 
 // course-items.tsx and course-items-copy.ts own the read-only diagnostic guidance.
-test('a course waiting for diagnosis names the exact chat instruction without controls', () => {
+test('a course waiting for diagnosis names the exact chat instruction without a diagnostic action', () => {
   const waiting: Item = {
     ...course,
     title: 'Вычисления $&',
@@ -81,7 +91,9 @@ test('a course waiting for diagnosis names the exact chat instruction without co
     awaitingDiagnostic: true,
     canContinue: false,
   }
-  const { rerender } = render(<CourseItems items={[waiting]} unreadable={[]} t={t('ru')} />)
+  const { rerender } = render(
+    <CourseItems items={[waiting]} unreadable={[]} t={t('ru')} onOpenAbout={onOpenAbout} />,
+  )
   expect(screen.getByText('Ждёт диагностики')).toBeDefined()
   expect(screen.getByText('Материалы: 0%')).toBeDefined()
   expect(screen.getByText('Баллы: 0 из 30')).toBeDefined()
@@ -90,11 +102,14 @@ test('a course waiting for diagnosis names the exact chat instruction without co
       'Чтобы открыть уроки, ответьте на короткие вопросы в чате DSH. „Не знаю“ — тоже ответ. Напишите агенту: „Продолжи диагностику курса Вычисления $&“',
     ),
   ).toBeDefined()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Вычисления $&' }),
+    screen.getByRole('button', { name: 'О курсе: Вычисления $&' }),
+  ])
   expect(screen.queryByRole('link')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
 
-  rerender(<CourseItems items={[waiting]} unreadable={[]} t={t('en')} />)
+  rerender(<CourseItems items={[waiting]} unreadable={[]} t={t('en')} onOpenAbout={onOpenAbout} />)
   expect(screen.getByText('Waiting for diagnosis')).toBeDefined()
   expect(screen.getByText('Materials: 0%')).toBeDefined()
   expect(screen.queryByText('Threshold not yet reached')).toBeNull()
@@ -106,7 +121,9 @@ test('damaged and newer courses remain separately readable without matching heal
     { courseId: 'damaged-record', problem: 'damaged', title: 'Известное название' },
     { courseId: 'newer-record', problem: 'newer-version', title: null },
   ]
-  const { rerender } = render(<CourseItems items={[course]} unreadable={unreadable} t={t('ru')} />)
+  const { rerender } = render(
+    <CourseItems items={[course]} unreadable={unreadable} t={t('ru')} onOpenAbout={onOpenAbout} />,
+  )
   const unavailable = () => within(screen.getByRole('list', { name: 'Недоступные курсы' }))
   expect(screen.getAllByRole('list').map((list) => list.getAttribute('aria-label'))).toEqual([
     'Курсы',
@@ -125,7 +142,7 @@ test('damaged and newer courses remain separately readable without matching heal
   expect(unavailable().queryByRole('link')).toBeNull()
   expect(screen.queryByText('newer-record')).toBeNull()
 
-  rerender(<CourseItems items={[]} unreadable={unreadable} t={t('ru')} />)
+  rerender(<CourseItems items={[]} unreadable={unreadable} t={t('ru')} onOpenAbout={onOpenAbout} />)
   expect(screen.queryByRole('list', { name: 'Курсы' })).toBeNull()
   expect(unavailable().getAllByRole('listitem')).toHaveLength(2)
 })
@@ -165,6 +182,7 @@ test('supplied recent courses keep their ordered rows and show only supplied les
       unreadable={[]}
       recentItems={[recent, recentWithoutLesson]}
       t={t('ru')}
+      onOpenAbout={onOpenAbout}
     />,
   )
   const cards = () => within(screen.getByRole('list', { name: 'Недавние курсы' }))
@@ -192,7 +210,11 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   ).toEqual(['/dsh-learn/files/syntax-recent/cover', undefined])
   expect(rows().queryByText('1.2 Скобки')).toBeNull()
   expect(cards().queryByText(/2026-0[23]-01/)).toBeNull()
-  expect(screen.queryByRole('button')).toBeNull()
+  expect(cards().getAllByRole('button')).toHaveLength(4)
+  expect(rows().getAllByRole('button')).toHaveLength(6)
+  const recentTitle = cards().getByRole('button', { name: 'Порядок вычислений' })
+  fireEvent.click(recentTitle)
+  expect(onOpenAbout).toHaveBeenLastCalledWith(recent, recentTitle)
   expect(screen.queryByRole('link')).toBeNull()
   expect(await accessibilityViolations(container)).toEqual([])
 
@@ -205,12 +227,28 @@ test('supplied recent courses keep their ordered rows and show only supplied les
       nextLessonTitle: 'Сложение $&',
     },
   }
-  rerender(<CourseItems items={items} unreadable={[]} recentItems={[next]} t={t('ru')} />)
+  rerender(
+    <CourseItems
+      items={items}
+      unreadable={[]}
+      recentItems={[next]}
+      t={t('ru')}
+      onOpenAbout={onOpenAbout}
+    />,
+  )
   expect(cards().getAllByRole('listitem')).toHaveLength(1)
   expect(cards().getByText('Следующий урок: Сложение $&')).toBeDefined()
   expect(cards().queryByText('Пройдено 6 из 6 шагов урока')).toBeNull()
 
-  rerender(<CourseItems items={items} unreadable={[]} recentItems={[]} t={t('ru')} />)
+  rerender(
+    <CourseItems
+      items={items}
+      unreadable={[]}
+      recentItems={[]}
+      t={t('ru')}
+      onOpenAbout={onOpenAbout}
+    />,
+  )
   expect(screen.queryByRole('list', { name: 'Недавние курсы' })).toBeNull()
   expect(rows().getAllByRole('listitem')).toHaveLength(3)
 })

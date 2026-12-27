@@ -274,9 +274,10 @@ function installService(port: number): void {
     cpSync(fileURLToPath(new URL(`stand/${file}`, import.meta.url)), join(bin, file))
   }
   // Without the checkout's own node_modules/.bin, which disappears with a worktree.
-  const path = (process.env.PATH ?? '')
-    .split(delimiter)
-    .filter((entry) => entry !== '' && !resolve(entry).startsWith(resolve(repo)))
+  const path = (process.env.PATH ?? '').split(delimiter).filter((entry) => {
+    if (entry === '') return false
+    return !resolve(entry).startsWith(resolve(repo))
+  })
   writeFileSync(join(layout.run, 'unit.env'), `PATH=${path.join(delimiter)}\n`, { mode: 0o600 })
   mkdirSync(join(homedir(), '.config', 'systemd', 'user'), { recursive: true })
   writeFileSync(unitPath, lastingUnit(layout.root, port, dsh))
@@ -298,8 +299,10 @@ function running(): boolean {
 }
 
 function runningPid(): number | undefined {
-  if (lasting)
-    return Number(systemctl('show', '-p', 'MainPID', '--value', unitName).stdout) || undefined
+  if (lasting) {
+    const pid = Number(systemctl('show', '-p', 'MainPID', '--value', unitName).stdout)
+    return pid || undefined
+  }
   const state = readState()
   return state !== undefined && alive(state.pid) ? state.pid : undefined
 }
@@ -479,8 +482,11 @@ async function waitGone(pids: () => number[], seconds: number): Promise<boolean>
 
 async function stopRecorded(state: State): Promise<void> {
   if (!alive(state.pid)) return
-  if (process.platform === 'linux' && !standPids().includes(state.pid)) {
-    throw new Error(`pid ${String(state.pid)} is not a stand process; refusing to signal it`)
+  if (process.platform === 'linux') {
+    const ownedPids = standPids()
+    if (!ownedPids.includes(state.pid)) {
+      throw new Error(`pid ${String(state.pid)} is not a stand process; refusing to signal it`)
+    }
   }
   if (isWindows) spawnSync('taskkill', ['/pid', String(state.pid), '/T', '/F'])
   else process.kill(-state.pid, 'SIGTERM')
@@ -513,10 +519,16 @@ async function stop(): Promise<void> {
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
     throw new Error("the lasting stand holds the owner's data; it is never reset")
-  if (running() || standPids().length > 0) throw new Error('stop the stand first')
+  let hasProcesses = running()
+  if (!hasProcesses) {
+    const processes = standPids()
+    hasProcesses = processes.length > 0
+  }
+  if (hasProcesses) throw new Error('stop the stand first')
   // The first boot writes a browser-session signing secret here; a person may also have saved
   // a provider key. The file is never read, so only an explicit flag may discard it.
-  if (existsSync(join(layout.home, '.credentials.yaml')) && !discardCredentials) {
+  const credentialsPath = join(layout.home, '.credentials.yaml')
+  if (existsSync(credentialsPath) && !discardCredentials) {
     throw new Error(
       'the stand holds a credentials file; if no provider key was saved in it, rerun with --discard-credentials',
     )
@@ -536,9 +548,13 @@ function status(): void {
     pid === undefined ? 'stopped' : `running on port ${String(instance.port)} (pid ${String(pid)})`,
   )
   if (lasting) {
-    console.log(`unit ${unitName}: ${systemctl('is-enabled', unitName).stdout || 'not installed'}`)
+    const logUnit = console.log.bind(console)
+    const enabled = systemctl('is-enabled', unitName)
+    logUnit(`unit ${unitName}: ${enabled.stdout || 'not installed'}`)
   }
-  console.log(`stand processes: ${standPids().join(', ') || 'none'}`)
+  const logProcesses = console.log.bind(console)
+  const processes = standPids().join(', ')
+  logProcesses(`stand processes: ${processes || 'none'}`)
   if (existsSync(currentArchivePath)) {
     console.log(`installed archive: ${readFileSync(currentArchivePath, 'utf8').trim()}`)
   }

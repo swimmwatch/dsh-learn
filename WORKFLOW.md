@@ -5,7 +5,7 @@ approvals:
   specification: automatic
   merge: automatic
   deployment: owner
-max_active_tasks: 3
+max_active_tasks: 5
 # models and reasoning share their keys: steps of the Task Session (ordinary, complex) and its subagents by role.
 models:
   ordinary: openai-codex/gpt-6.2-sol
@@ -48,7 +48,7 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 - Local Markdown ([issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md)). A Task is `.scratch/<feature>/issues/<NN>-<slug>.md`, identifier `<feature>-<NN>`. Dot lists `.scratch` with `browse_workspace` and reads exact paths with `read_file_lines`.
 - **Roadmap Tasks** are the larger Tasks of `.scratch/dsh-learn-roadmap/issues/` ([map](.scratch/dsh-learn-roadmap/map.md)), grouped in stages 0–6: design decisions, reading with progress, course creation, exercises and scores, code execution, books, export and import. Each is one capability the learner sees, 3–6 tickets and one pull request. Each has a GitHub issue, named in its header, and a card on the [board](docs/agents/issue-tracker.md#board-of-the-roadmap). Each is raw, `Status: needs-triage` on `origin/main`; it is ready when every Task in `Blocked by:` is `resolved`, its `Starts when:` holds and no `task-<id>` branch exists. Its spec and tickets go to `.scratch/<feature>-<NN>/`.
 - **Small Tasks** are other Tasks with `Status: ready-for-agent`, resolved blockers, acceptance criteria and test seams. Any other Task, a raw one outside the roadmap included, goes to the owner.
-- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Tasks without a blocker between them may run side by side, three at most (owner, 2026-12-26). Inside one Task the tickets of a group run in parallel.
+- With no Task named, Dot takes the first ready card in the column `Очередь`: a Session without a skill reads the [queue](docs/agents/task-runs.md#board) and reports it. The owner orders the cards; Dot never does. If GitHub does not answer, Dot starts nothing new and says so. Up to five independent Tasks may run side by side (`max_active_tasks`, owner, 2026-12-27). Inside one Task the tickets of a group run in parallel.
 
 ### One source of truth
 
@@ -178,6 +178,8 @@ The Session tests the running product; Dot compares the evidence with the Task a
 10. The stand runs on Linux only; CI covers Linux, macOS and Windows.
 
 ## Pull request and merge
+
+Dot serializes merges and their lasting-stand updates: the next merge waits until the previous merge is verified and any required lasting-stand update is finished.
 
 **CI is off until the owner turns it on again** (owner, 2026-12-26: the free GitHub minutes are used up). The GitHub workflow `check` is disabled, and nothing waits for it. Wherever this file or a Task names CI, its jobs run in the Task worktree instead, on the last commit with `origin/main` merged: [these commands](docs/agents/task-runs.md#checks-while-ci-is-off). All must pass before the merge. The outcome entry and the pull request say `macOS and Windows: not run`; the rules for the three systems stay. The last `main` checked on all three is `9ba4066`. When the workflow is enabled again, the next pull request runs it, its findings are corrected first, and this paragraph and its commands go.
 

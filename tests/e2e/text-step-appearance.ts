@@ -1,0 +1,140 @@
+import { expect, type Locator, test, type TestInfo } from '@playwright/test'
+
+import { checkAxe, checkContrast, resizePane } from './library-appearance.ts'
+
+/** @param panel - The installed Learn pane on the unfiltered All Courses list. */
+export async function openReadingSample(panel: Locator) {
+  await panel.getByRole('button', { name: 'Маршрут по кварталу', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: 'Content', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: '1.1 Чтение схемы', exact: true }).press('Enter')
+  await expect(
+    panel.getByRole('heading', { name: 'Start here: Север и масштаб', exact: true }),
+  ).toBeVisible()
+}
+
+async function checkReadingLayout(panel: Locator, width: number) {
+  const prose = panel.getByText(/^Найдите стрелку севера\./u)
+  const code = panel.locator('pre').filter({ hasText: 'const distance = 3 * scale' })
+  await expect(panel.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(2)
+  await expect(code).toHaveText('const scale = 100\nconst distance = 3 * scale')
+  await expect(panel.locator('pre').filter({ hasText: 'Library → bridge → park' })).toBeVisible()
+  await expect(panel.getByText('Theory · 0 points', { exact: true })).toBeVisible()
+
+  const image = panel.getByRole('img', { name: 'Схема пути с двумя поворотами', exact: true })
+  await expect(image).toBeVisible()
+  await expect(image).toHaveAttribute(
+    'src',
+    /^\/dsh-learn\/files\/f5b0d12e-bc67-4a81-b800-000000000100\/[\da-f-]+$/u,
+  )
+  expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(120)
+  const omitted = panel.getByRole('figure').filter({ hasText: 'Эта схема не включена.' })
+  await expect(omitted.getByRole('img')).toHaveCount(0)
+  await expect(omitted.getByText('Недоступная схема квартала', { exact: true })).toBeVisible()
+  await expect(
+    omitted.getByText('Material was not passed on with the course.', { exact: true }),
+  ).toBeVisible()
+  for (const caption of ['От библиотеки к парку', 'Эта схема не включена.']) {
+    const figure = panel.getByRole('figure').filter({ hasText: caption })
+    await expect(figure.getByText(caption, { exact: true })).toBeVisible()
+    expect(await figure.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  }
+
+  const staysWithinPanel = () => panel.evaluate((node) => node.scrollWidth <= node.clientWidth)
+  expect(await staysWithinPanel()).toBe(true)
+  if (width === 1440) {
+    expect(
+      await prose.evaluate((node) => node.clientWidth < (node.parentElement?.clientWidth ?? 0)),
+    ).toBe(true)
+  }
+  if (width === 300) {
+    // The sample's short fence fits at its default size. Increase only text size to exercise reading reflow.
+    const { scrollLeft, fits } = await code.evaluate((pre) => {
+      const example = pre.querySelector('code')
+      const pane = pre.closest('[data-dsh-learn-panel]')
+      if (!example || !pane) throw new Error('Missing the reading code or pane')
+      const prior = example.getAttribute('style')
+      const offset = pre.scrollLeft
+      try {
+        example.style.setProperty('font-size', '32px', 'important')
+        pre.scrollLeft = pre.scrollWidth
+        return { scrollLeft: pre.scrollLeft, fits: pane.scrollWidth <= pane.clientWidth }
+      } finally {
+        if (prior === null) example.removeAttribute('style')
+        else example.setAttribute('style', prior)
+        pre.scrollLeft = offset
+      }
+    })
+    expect(scrollLeft).toBeGreaterThan(0)
+    expect(fits).toBe(true)
+  }
+}
+
+/**
+ * @param panel - Actual installed DSH Learn pane.
+ * @param info - Private per-run artifact destination.
+ * @param theme - The native theme setting already applied by the caller.
+ * @param collectMatrix - Record paint and axe failures without stopping at the first combination.
+ */
+export async function checkTextStepAppearance(
+  panel: Locator,
+  info: TestInfo,
+  theme: 'base' | 'claude',
+  collectMatrix: boolean,
+) {
+  const assert = collectMatrix ? expect.configure({ soft: true }) : expect
+  const page = panel.page()
+  const viewport = page.viewportSize()
+  const original = await panel.boundingBox()
+  if (!viewport || !original) throw new Error('Cannot size the installed reading pane')
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  await expect(splitter).toHaveCount(1)
+  async function setPaneWidth(width: number) {
+    expect(await resizePane(panel, splitter, width)).toBe(width)
+  }
+  const menu = panel.getByRole('button', { name: 'Course outline', exact: true })
+  const next = panel.getByRole('button', { name: 'Next step', exact: true })
+  await openReadingSample(panel)
+  await page.setViewportSize({ width: 2300, height: viewport.height })
+  try {
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme })
+      for (const width of [300, 480, 640, 1440]) {
+        const suffix = `${theme}-${scheme}-${String(width)}px`
+        // Failure changes client/reading/lesson-styles.ts, lesson-frame.tsx or step-image.tsx.
+        await test.step(`Check installed text step: ${suffix}`, async () => {
+          await setPaneWidth(width)
+          if ((await menu.getAttribute('aria-expanded')) === 'true') await menu.press('Enter')
+          await checkReadingLayout(panel, width)
+          await panel.evaluate((node) => {
+            node.scrollTop = 0
+          })
+          await panel.screenshot({ path: info.outputPath(`text-step-${suffix}.png`) })
+          if (width === 1440) {
+            await menu.press('Enter')
+            await expect(panel.getByRole('navigation', { name: 'Course outline' })).toBeVisible()
+            await expect(
+              panel.getByRole('heading', { name: 'Чтение схемы', exact: true }),
+            ).toBeVisible()
+            await panel.screenshot({ path: info.outputPath(`text-step-outline-${suffix}.png`) })
+          }
+          const lastSource = panel
+            .getByRole('button', { name: 'Каталог ориентиров · Version 1', exact: true })
+            .last()
+          await lastSource.press('Tab')
+          await expect(next).toBeFocused()
+          await checkContrast(panel, 'reading', assert)
+          await checkAxe(panel, { reading: true, assert })
+        })
+      }
+    }
+  } finally {
+    // Restore the physical pane width before shrinking the viewport back to its original bounds.
+    try {
+      await setPaneWidth(original.width)
+    } finally {
+      await page.setViewportSize(viewport)
+    }
+  }
+  await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
+  await panel.getByRole('button', { name: 'All Courses', exact: true }).click()
+}

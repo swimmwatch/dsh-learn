@@ -13,13 +13,19 @@ export function verifyAuthoredAuthority(current: Omit<VerifiedPublication, 'prep
     const { courseId, preferences } = current.input
     const basis: unknown = current.input.basis
     const { change, course } = authoredAuthority({ ...current, prepared })
+    const validPreferences = () => {
+      const parsed = coursePreferences.safeParse(preferences)
+      return parsed.success
+    }
+    const parsePreparedChange = () =>
+      courseChangeContract.parse(courseChangeKey.make(courseId, change.changeNumber), change)
     if (
       typeof basis !== 'object' ||
       basis === null ||
       !('kind' in basis) ||
       basis.kind !== 'confirmation' ||
-      !coursePreferences.safeParse(preferences).success ||
-      !courseChangeContract.parse(courseChangeKey.make(courseId, change.changeNumber), change) ||
+      !validPreferences() ||
+      !parsePreparedChange() ||
       !courseRecordContract.parse(courseId, course)
     )
       throw new TypeError('Invalid authored course authority')

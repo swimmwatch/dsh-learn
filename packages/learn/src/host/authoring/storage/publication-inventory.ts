@@ -1,24 +1,41 @@
 import { bindCourseRecords, bindDiagnosticRecords } from '../../library/index.ts'
+import { inspectSourceInventory } from '../../materials/index.ts'
 import { bindLastPlaces, bindReadingCourseRecords } from '../../reading/index.ts'
+import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
+import { bindCourseAgentRecords } from './course-agent-records.ts'
 import { bindCourseChanges, bindPlanVersions } from './course-inventory.ts'
 
 const ignoreDiagnostic = () => {}
 
 /**
  * @param store The open Learn domain.
+ * @param report Metadata-only diagnostics for these records.
+ * @returns Classified course records shared by publication, Reading writes and leftover recovery.
+ */
+export function bindPublicationCourseRecords(
+  store: Parameters<typeof createRecordWriter>[0],
+  report: RecordDiagnosticSink,
+) {
+  return [
+    bindCourseRecords(store, report),
+    bindCourseChanges(store, report),
+    bindPlanVersions(store, report),
+    ...bindReadingCourseRecords(store, report),
+    bindDiagnosticRecords(store, report),
+    ...Object.values(bindCourseAgentRecords(store, report)),
+    ...inspectSourceInventory(store, report).readers,
+  ] as const
+}
+
+/**
+ * @param store The open Learn domain.
  * @returns One classified inventory for numbered recovery and guarded authoring.
  */
 export function inspectPublicationInventory(store: Parameters<typeof createRecordWriter>[0]) {
-  const courses = bindCourseRecords(store, ignoreDiagnostic)
-  const changes = bindCourseChanges(store, ignoreDiagnostic)
+  const [courses, changes, ...content] = bindPublicationCourseRecords(store, ignoreDiagnostic)
   const saved = preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic)
-  const content = [
-    bindPlanVersions(store, ignoreDiagnostic),
-    ...bindReadingCourseRecords(store, ignoreDiagnostic),
-    bindDiagnosticRecords(store, ignoreDiagnostic),
-  ]
   const places = bindLastPlaces(store, ignoreDiagnostic)
   return {
     courses,

@@ -217,9 +217,13 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     import remote from 'dsh-learn/remote'
     import { apply } from 'dsh-learn'
     import 'dsh-learn/types'
-    const endpoints = ['dsh-learn/listCourses', 'dsh-learn/watchChanges']
+    const endpoints = ['dsh-learn/getCourse', 'dsh-learn/getProgram', 'dsh-learn/getSource', 'dsh-learn/getStep', 'dsh-learn/listCourses', 'dsh-learn/watchChanges']
     assert.deepEqual(Object.keys(remote.methods).sort(), endpoints)
     assert.deepEqual(TYPERT.invocations.map(({ namespace, method, mode }) => [namespace, method, mode]), [
+      ['dsh-learn', 'getCourse', undefined],
+      ['dsh-learn', 'getProgram', undefined],
+      ['dsh-learn', 'getSource', undefined],
+      ['dsh-learn', 'getStep', undefined],
       ['dsh-learn', 'listCourses', undefined],
       ['dsh-learn', 'watchChanges', 'stream'],
     ])
@@ -235,16 +239,37 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     `
     import 'dsh-learn/remote'
     import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-    import type { ChangeEvent, CourseListPage } from 'dsh-learn/types'
+    import type { ChangeEvent, CourseListPage, CourseView, GetSourceRequest, GetStepRequest, SourceView, StepView } from 'dsh-learn/types'
     declare const remote: TypertClientRemote
-    async function read() {
+    async function read(stepRequest: GetStepRequest, sourceRequest: GetSourceRequest) {
       const library = remote['dsh-learn']
       const page = await library.listCourses({ section: 'completed', limit: 1 })
       if (page.ok) page.value satisfies CourseListPage
       else if (page.error.code === 'dsh-learn/storage-unavailable') {
         page.error.details.reason satisfies 'route-missing' | 'not-open' | 'read-failed'
       }
+      const course = await library.getCourse({ courseId: '51673b19-052a-4b6a-9c25-000000000001' })
+      if (course.ok) course.value satisfies CourseView
+      else if (course.error.code === 'dsh-learn/course-deleting') {
+        course.error.details.lastFailure satisfies string | null
+      }
       for await (const event of library.watchChanges({ after: null })) event satisfies ChangeEvent
+      const step = await library.getStep(stepRequest)
+      if (step.ok) {
+        step.value satisfies StepView
+        // @ts-expect-error The public step does not expose a stored checksum.
+        step.value.checksum
+      } else if (step.error.code === 'dsh-learn/invalid-input') {
+        step.error.details.issues[0]?.path satisfies string | undefined
+      }
+      const source = await library.getSource(sourceRequest)
+      if (source.ok) {
+        source.value satisfies SourceView
+        // @ts-expect-error Public file links never expose a server path.
+        source.value.files[0]?.relativePath
+      }
+      // @ts-expect-error A source must identify the published step.
+      await library.getSource({ courseId: sourceRequest.courseId, ref: sourceRequest.ref })
       // @ts-expect-error List uses a numeric limit.
       await library.listCourses({ limit: '1' })
       // @ts-expect-error A first stream must say after: null explicitly.

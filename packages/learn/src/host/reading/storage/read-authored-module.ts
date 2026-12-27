@@ -6,6 +6,7 @@ import {
 import type { createRecordWriter } from '../../storage/record-writer.ts'
 import { authoredTextChecksum } from './authored-step-record.ts'
 import { courseContract, readModuleComposition } from './course-inventory.ts'
+import { stepContentKey } from './step-content-record.ts'
 import type { createStoredText } from './stored-text.ts'
 
 const contents = courseContract('step_contents')
@@ -36,7 +37,7 @@ export function bindAuthoredModuleReadback(
       throw mismatchedRecord('composition', key)
 
     const { stepId, stepVersion, presentationRevision } = step
-    const contentKey = `${courseId}/${stepId}/${String(stepVersion)}/${String(presentationRevision)}`
+    const contentKey = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
     const content = requireDependentRecord(
       'step-version',
       contentKey,

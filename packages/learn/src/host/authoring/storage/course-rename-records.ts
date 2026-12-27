@@ -11,12 +11,17 @@ export const courseChangeContract = {
 }
 
 /**
- * @param input The metadata-only rename and its direct-request basis.
+ * @param input The course and the conversation's direct-request basis.
  * @param number The next available change number, distinct from the basis.
+ * @param infoChanges Only the fields that effectively changed.
  * @returns The change intent to persist before updating the deciding course.
  */
-export function renameChange(input: RenameCourse, number: number) {
-  const { courseId, title, sessionId, createdAt } = input
+export function directCourseChange(
+  input: Omit<RenameCourse, 'title' | 'expectedBasis'>,
+  number: number,
+  infoChanges: NonNullable<ReturnType<typeof parseCourseChangeRecord>>['infoChanges'],
+) {
+  const { courseId, sessionId, createdAt } = input
   const contract = courseChangeContract
   return {
     table: courseChangesTable,
@@ -36,7 +41,7 @@ export function renameChange(input: RenameCourse, number: number) {
         rulesAfter: null,
         regradedSubmissionIds: [],
         acceptedMaterials: [],
-        infoChanges: [{ field: 'title', value: title }],
+        infoChanges,
         basis: { kind: 'direct-request', sessionId },
         createdAt,
       },

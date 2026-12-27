@@ -1,8 +1,21 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import type {
+  CourseReply,
+  LibraryRemote,
+  ListReply,
+} from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
+import { normalPage } from '../mounted-panel.ts'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('../native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
+const chosen = normalPage.items[0]
+if (!chosen) throw new Error('Missing course fixture')
 
 const empty: CourseListPage = {
   items: [],
@@ -13,7 +26,41 @@ const empty: CourseListPage = {
   unreadable: [],
 }
 
-function fixture() {
+function coursePage(title: string): CourseListPage {
+  return {
+    ...empty,
+    total: 1,
+    items: [
+      {
+        courseId: 'selected-course',
+        title,
+        shortDescription: null,
+        icon: null,
+        section: 'in-progress',
+        metrics: {
+          score: 0,
+          maxScore: 1,
+          preparedMaxScore: 1,
+          passThreshold: 1,
+          progressPercent: 0,
+          passed: false,
+          thresholdReachable: true,
+        },
+        counts: { modules: 1, preparedModules: 1, preparedLessons: 1, preparedSteps: 1 },
+        canContinue: true,
+        awaitingDiagnostic: false,
+        currentLesson: null,
+        lastActivityAt: null,
+        createdAt: '2026-01-02T03:04:05.000Z',
+      },
+    ],
+  }
+}
+
+function fixture(
+  getCourse: LibraryRemote['getCourse'] = () =>
+    Promise.resolve({ ok: false, error: { code: 'not-used' } }),
+) {
   const requests: {
     request: ListCoursesRequest
     signal: AbortSignal
@@ -23,11 +70,20 @@ function fixture() {
   const page = document.implementation.createHTMLDocument()
   let hidden = false
   Object.defineProperty(page, 'hidden', { get: () => hidden })
-  const library = new LibraryWindow((request, signal) => {
-    const pending = Promise.withResolvers<ListReply>()
-    requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
-    return pending.promise
-  }, page)
+  const library = new LibraryWindow(
+    {
+      getCourse,
+      getProgram() {
+        throw new Error('Unexpected program read')
+      },
+      listCourses(request, signal) {
+        const pending = Promise.withResolvers<ListReply>()
+        requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })
+        return pending.promise
+      },
+    },
+    page,
+  )
   disposals.push(() => {
     library.dispose()
   })
@@ -56,6 +112,74 @@ afterEach(() => {
     dispose()
   })
 })
+
+// Failure changes library/window.ts: saved metadata, a dropped notice and the exact removed selection.
+test('the existing window rereads acknowledged edits and keeps a removed selection closed', async () => {
+  const { library, opened, reply, showCopy } = fixture()
+  showCopy()
+  library.setView('all')
+  opened()
+  reply(0, coursePage('Old title'))
+  const expectTitle = (title: string) =>
+    vi.waitFor(() => {
+      expect(library.getSnapshot().result).toMatchObject({
+        kind: 'ready',
+        page: { items: [{ title }] },
+      })
+    })
+  await expectTitle('Old title')
+  library.onChange({ kind: 'invalidated', courseId: 'selected-course' })
+  reply(1, coursePage('Saved title'))
+  await expectTitle('Saved title')
+  opened(false) // The next edit was durable, but its notice was never delivered to this window.
+  reply(2, coursePage('Saved without notice'))
+  await expectTitle('Saved without notice')
+  library.setCourse('selected-course')
+  library.onChange({ kind: 'invalidated', removed: 'selected-course' })
+  reply(3)
+  opened(false)
+  reply(4)
+  await vi.waitFor(() => {
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { courseId: null },
+      program: null,
+      result: { kind: 'ready', page: { items: [] } },
+    })
+  })
+})
+
+// Failure changes library/api.ts or window.ts: leave a known header in place on read failure.
+test.each(['rejection', 'error reply'])(
+  'keeps a known header without a row and coalesces an equivalent selection (%s)',
+  async (failure) => {
+    const read = vi.fn<LibraryRemote['getCourse']>()
+    if (failure === 'rejection') read.mockRejectedValue(new Error('Offline'))
+    else read.mockResolvedValue({ ok: false, error: { code: 'dsh-learn/content-unavailable' } })
+    const { library, requests, showCopy } = fixture(read)
+    showCopy()
+    const known = {
+      courseId: 'known-course',
+      title: 'Known course',
+      icon: null,
+      shortDescription: null,
+    }
+    library.openCourseAbout(known)
+    library.openCourseAbout({ ...known })
+    // Let the reply and adapter settle before checking that only the entry remains.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'known-course' },
+      expect.any(AbortSignal),
+    )
+    expect(requests).toStrictEqual([])
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { about: { header: known, row: null } },
+      courseView: null,
+    })
+    library.returnToLibrary()
+    expect(library.getSnapshot()).toMatchObject({ selection: { about: null }, returnedAbout: null })
+  },
+)
 
 // Failure changes library/window.ts: distinguish an empty section from an empty library.
 test.each([
@@ -132,7 +256,6 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   library.setView('completed')
   library.setSearch('algebra')
   library.setOffset(10)
-  library.setCourse('chosen')
   opened()
   closeFirst()
   closeSecond()
@@ -140,20 +263,33 @@ test('copies share a view, query, selected course, canonical offset and one in-f
   expect(requests.map(({ request }) => request)).toEqual([
     { section: 'completed', search: 'algebra', offset: 10 },
   ])
-  const page = { ...empty, total: 7, offset: 5 }
+  const completed = {
+    ...chosen,
+    section: 'completed' as const,
+    metrics: { ...chosen.metrics, score: 20, maxScore: 20, passThreshold: 10, passed: true },
+  }
+  const page = { ...empty, items: [completed], total: 7, offset: 5 }
   reply(0, page)
   await vi.waitFor(() => {
     expect(library.getSnapshot()).toMatchObject({
-      selection: { view: 'completed', search: 'algebra', offset: 5, courseId: 'chosen' },
+      selection: { view: 'completed', search: 'algebra', offset: 5 },
       result: { kind: 'ready', page },
     })
   })
+  expect(library.openAbout(completed)).toBe(true)
+  expect(library.getSnapshot().selection.about?.row).toBe(completed)
   library.setOffset(5)
   library.setView('completed')
   library.setSearch('algebra')
   expect(requests).toHaveLength(1)
   library.setView('all')
   expect(requests[1]?.request).toEqual({ search: 'algebra', offset: 0 })
+  library.returnToLibrary()
+  library.returnToLibrary()
+  expect(library.getSnapshot().returnedAbout).toBe(completed)
+  // The pending return focus must also be dropped if the course disappears on the list.
+  library.onChange({ kind: 'invalidated', removed: completed.courseId })
+  expect(library.getSnapshot().returnedAbout).toBeNull()
 })
 
 // Failure changes library/window.ts and the shared title-query rule, not the Remote.
@@ -252,7 +388,7 @@ test('one visible copy reads; hiding everything retains the subscription and col
   const closeSecond = showCopy()
   library.setView('in-progress')
   opened()
-  const initial = { ...empty, total: 7 }
+  const initial = { ...empty, items: [chosen], total: 7 }
   reply(0, initial)
   await vi.waitFor(() => {
     expect(library.getSnapshot().result.kind).toBe('ready')
@@ -261,11 +397,11 @@ test('one visible copy reads; hiding everything retains the subscription and col
   library.onChange({ kind: 'invalidated' })
   expect(requests).toHaveLength(2)
   setPageHidden(true)
-  library.setCourse('chosen')
+  library.openAbout(chosen)
   library.onChange({ kind: 'invalidated', removed: 'other' })
-  expect(library.getSnapshot().selection.courseId).toBe('chosen')
-  library.onChange({ kind: 'invalidated', removed: 'chosen' })
-  expect(library.getSnapshot().selection.courseId).toBeNull()
+  expect(library.getSnapshot().selection.about?.row).toBe(chosen)
+  library.onChange({ kind: 'invalidated', removed: chosen.courseId })
+  expect(library.getSnapshot().selection.about).toBeNull()
   reply(1, { ...empty, total: 8 })
   closeSecond()
   await Promise.resolve()
@@ -311,6 +447,88 @@ test('windows keep independent selection and only a non-resumed opening refreshe
   expect(left.requests).toHaveLength(2)
   expect(right.requests).toHaveLength(1)
 })
+
+// Failure changes library/window.ts: opening only invalidates About when the stream is fresh.
+test('a known header without a row follows accepted replay and refreshes on a fresh opening', async () => {
+  const read = vi.fn<LibraryRemote['getCourse']>().mockResolvedValue({
+    ok: false,
+    error: { code: 'dsh-learn/storage-unavailable' },
+  })
+  const { library, opened, showCopy } = fixture(read)
+  showCopy()
+  opened()
+  library.openCourseAbout({
+    courseId: 'without-row',
+    title: 'Known course',
+    icon: null,
+    shortDescription: null,
+  })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().aboutError).toBe('retryable')
+  })
+  expect(library.getSnapshot().selection.about?.row).toBeNull()
+  library.onChange({ kind: 'waiting' })
+  opened(true)
+  expect(read).toHaveBeenCalledTimes(1)
+  library.onChange({ kind: 'invalidated', courseId: 'without-row' })
+  await vi.waitFor(() => {
+    expect(library.getSnapshot().aboutPending).toBe(false)
+  })
+  library.onChange({ kind: 'waiting' })
+  opened()
+  expect(read.mock.calls.map(([request]) => request)).toEqual([
+    { courseId: 'without-row' },
+    { courseId: 'without-row' },
+    { courseId: 'without-row' },
+  ])
+})
+
+// Failure changes library/window.ts: resumed readiness must finish an interrupted About read.
+test.each(['reply-first', 'waiting-first', 'reopened-before-reply'] as const)(
+  'correlates an About internal reply with the stream interruption (%s)',
+  async (order) => {
+    const first = Promise.withResolvers<CourseReply>()
+    const second = Promise.withResolvers<CourseReply>()
+    const read = vi.fn<LibraryRemote['getCourse']>()
+    read.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { library, opened, showCopy } = fixture(read)
+    showCopy()
+    opened()
+    library.openCourseAbout(chosen)
+    const fail = () => {
+      first.resolve({ ok: false, error: { code: 'gateway/internal' } })
+    }
+    if (order === 'reply-first') {
+      fail()
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().aboutError).toBe('unavailable')
+      })
+    }
+    library.onChange({ kind: 'waiting' })
+    if (order === 'waiting-first') fail()
+    if (order !== 'reopened-before-reply') {
+      await vi.waitFor(() => {
+        expect(library.getSnapshot().aboutError).toBe('retryable')
+      })
+    }
+    expect(read).toHaveBeenCalledTimes(1)
+    opened(true)
+    if (order === 'reopened-before-reply') fail()
+    await vi.waitFor(() => {
+      expect(read.mock.calls.map(([request]) => request)).toEqual([
+        { courseId: 'course-a' },
+        { courseId: 'course-a' },
+      ])
+    })
+    second.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+    await vi.waitFor(() => {
+      expect(library.getSnapshot()).toMatchObject({ aboutError: 'retryable', aboutPending: false })
+    })
+    library.onChange({ kind: 'waiting' })
+    opened(true)
+    expect(read).toHaveBeenCalledTimes(2)
+  },
+)
 
 // Failure changes library/window.ts: resumed readiness must finish an interrupted visible read.
 test.each([

@@ -48,7 +48,8 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
 const future = { ...newer, data: { ...newer.data, generation: current.generation + 1 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
-const compatible = { v: 1, owner: '', data: 'compatible fixture' }
+const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
+const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
 const futureDomain = {
   ...nativeDomain,
   tables: { ...nativeDomain.tables, future_data: nativeDomain.tables.courses },
@@ -63,7 +64,7 @@ test.each([
   return withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const seed = await facility.open(futureDomain)
     if (raw !== undefined) await seed.table('store_state').put('profile', raw)
-    await seed.table('courses').put('known', compatible)
+    await seed.table('courses').put(knownCourseId, compatible)
     await seed.table('future_data').put('future', { preserved: true })
     await seed.close()
 
@@ -80,16 +81,16 @@ test.each([
       {
         version: 1,
         parse: (_key, data) => (typeof data === 'string' ? data : undefined),
-        ownerOf: () => '',
+        ownerOf: () => knownCourseId,
       },
       () => {},
     )
-    expect(reader.read('known')).toMatchObject({ kind: 'readable', data: compatible.data })
+    expect(reader.read(knownCourseId)).toMatchObject({ kind: 'readable', data: compatible.data })
     await older.close()
 
     const reopened = await facility.open(futureDomain)
     expect(reopened.table('store_state').get('profile')).toStrictEqual(raw)
-    expect(reopened.table('courses').get('known')).toStrictEqual(compatible)
+    expect(reopened.table('courses').get(knownCourseId)).toStrictEqual(compatible)
     expect(reopened.table('future_data').get('future')).toStrictEqual({ preserved: true })
     await reopened.close()
   }).finally(() => rm(root, { recursive: true, force: true }))

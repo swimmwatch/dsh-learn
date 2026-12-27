@@ -1,4 +1,9 @@
-import type { LibrarySection, StorageUnavailableReason } from '../types.ts'
+import type {
+  CourseMetrics,
+  CourseView,
+  LibrarySection,
+  StorageUnavailableReason,
+} from '../types.ts'
 
 export interface CourseModuleFacts {
   maxPoints: number
@@ -18,6 +23,13 @@ export interface ActiveCourseListFacts {
   progressPercent: number
   lastActivityAt: string | null
   awaitingDiagnostic: boolean
+}
+
+export interface ActiveCourseFacts extends ActiveCourseListFacts {
+  description: CourseView['description']
+  rules: CourseView['rules']
+  changeNumber: number
+  modules: readonly (CourseModuleFacts & Pick<CourseView['topics'][number], 'moduleId' | 'title'>)[]
 }
 
 export type CourseListFacts =
@@ -44,15 +56,25 @@ export type CourseListRead =
     }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
 
+export type CourseRead =
+  | { kind: 'active'; course: ActiveCourseFacts }
+  | { kind: 'missing' }
+  | { kind: 'draft' }
+  | { kind: 'course-deleting'; cleanupFailed: boolean }
+  | { kind: 'unreadable'; problem: UnreadableCourse['problem'] }
+  | Extract<CourseListRead, { kind: 'storage-unavailable' }>
+
 /**
  * @param course Readable course facts before evaluating the recipient diagnostic wait.
  * @param diagnostics Classified facts with proven ownership by this course.
  * @returns The course with its wait state, or an unreadable summary if completion cannot be decided.
  */
-export function applyRecipientDiagnostic(
-  course: Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+export function applyRecipientDiagnostic<
+  T extends Pick<ActiveCourseListFacts, 'origin' | 'courseId' | 'title'>,
+>(
+  course: T,
   diagnostics: readonly RecipientDiagnosticFact[] = [],
-): ActiveCourseListFacts | UnreadableCourse {
+): (T & { awaitingDiagnostic: boolean }) | UnreadableCourse {
   if (course.origin === 'created') return { ...course, awaitingDiagnostic: false }
   let problem: UnreadableCourse['problem'] | undefined
   for (const diagnostic of diagnostics) {
@@ -71,18 +93,58 @@ export function applyRecipientDiagnostic(
  * @param facts The current score and configured pass threshold, independent of progress.
  * @returns The course's computed library section.
  */
-export function sectionFor(
-  facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>,
-): LibrarySection {
-  return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
+export function sectionFor(facts: Pick<CourseMetrics, 'score' | 'passThreshold'>): LibrarySection {
+  return hasPassed(facts) ? 'completed' : 'in-progress'
+}
+
+const hasPassed = ({ score, passThreshold }: Pick<CourseMetrics, 'score' | 'passThreshold'>) =>
+  score >= passThreshold
+
+/**
+ * @param facts Course totals and threshold, calculated from the selected snapshot.
+ * @returns Canonical course metrics shared by the library and program.
+ */
+export function courseMetrics(
+  facts: Omit<CourseMetrics, 'passed' | 'thresholdReachable'>,
+): CourseMetrics {
+  return {
+    ...facts,
+    passed: hasPassed(facts),
+    thresholdReachable: facts.passThreshold <= facts.preparedMaxScore,
+  }
 }
 
 /**
- * @param course Facts for one selected active course.
- * @returns The library item without reading text or any files.
+ * @param modules The modules in the current plan and their planned maxima.
+ * @param isPrepared Whether each module has a published composition.
+ * @returns The maxima for the full plan and its prepared modules.
  */
-export function projectCourseListItem(course: ActiveCourseListFacts) {
-  const { courseId, title, shortDescription, createdAt, lastActivityAt, modules } = course
+export function courseMaxima<T extends { maxPoints: number }>(
+  modules: readonly T[],
+  isPrepared: (module: T) => boolean,
+) {
+  let maxScore = 0
+  let preparedMaxScore = 0
+  for (const module of modules) {
+    maxScore += module.maxPoints
+    if (isPrepared(module)) preparedMaxScore += module.maxPoints
+  }
+  return { maxScore, preparedMaxScore }
+}
+
+type PlanPoints = readonly Pick<CourseModuleFacts, 'maxPoints'>[]
+
+/**
+ * @param modules All modules in the plan, prepared or not.
+ * @param passThreshold The already validated positive integer from course rules.
+ * @returns Whether the threshold is within the full plan's maximum.
+ */
+export function passThresholdFitsPlan(modules: PlanPoints, passThreshold: number): boolean {
+  return passThreshold <= courseMaxima(modules, () => false).maxScore
+}
+
+function projectSummary(course: ActiveCourseListFacts) {
+  const { courseId, title, shortDescription, modules } = course
   const { score, passThreshold, progressPercent, awaitingDiagnostic } = course
   const counts = {
     modules: modules.length,
@@ -90,39 +152,56 @@ export function projectCourseListItem(course: ActiveCourseListFacts) {
     preparedLessons: 0,
     preparedSteps: 0,
   }
-  let maxScore = 0
-  let preparedMaxScore = 0
-  for (const { maxPoints, prepared } of modules) {
-    maxScore += maxPoints
+  for (const { prepared } of modules) {
     if (!prepared) continue
-    preparedMaxScore += maxPoints
     counts.preparedModules += 1
     counts.preparedLessons += prepared.lessons
     counts.preparedSteps += prepared.steps
   }
-  const section = sectionFor(course)
-  const passed = section === 'completed'
+  const metrics = courseMetrics({
+    score,
+    ...courseMaxima(modules, ({ prepared }) => prepared !== null),
+    passThreshold,
+    progressPercent,
+  })
   return {
     courseId,
     title,
     shortDescription,
-    createdAt,
-    lastActivityAt,
     // The authenticated file route is not yet available to the library.
     icon: null,
-    currentLesson: null,
-    section,
+    section: sectionFor(course),
     counts,
-    metrics: {
-      score,
-      maxScore,
-      preparedMaxScore,
-      passThreshold,
-      progressPercent,
-      passed,
-      thresholdReachable: passThreshold <= preparedMaxScore,
-    },
+    metrics,
     awaitingDiagnostic,
-    canContinue: !awaitingDiagnostic && !(passed && progressPercent === 100),
+    canContinue: !awaitingDiagnostic && !(metrics.passed && progressPercent === 100),
+  }
+}
+
+/**
+ * @param course Facts for one selected active course.
+ * @returns The library item without reading text or any files.
+ */
+export function projectCourseListItem(course: ActiveCourseListFacts) {
+  const { createdAt, lastActivityAt } = course
+  return { ...projectSummary(course), createdAt, lastActivityAt, currentLesson: null }
+}
+
+/**
+ * @param course Confirmed facts for the addressed active course.
+ * @returns The panel view, excluding private course and plan fields.
+ */
+export function projectCourseView(course: ActiveCourseFacts): CourseView {
+  const { description, rules, changeNumber, modules } = course
+  return {
+    ...projectSummary(course),
+    description,
+    rules,
+    changeNumber,
+    topics: modules.map(({ moduleId, title, prepared }) =>
+      prepared
+        ? { moduleId, title, readiness: 'prepared', caption: 'none' }
+        : { moduleId, title, readiness: 'not-prepared', caption: 'not-prepared' },
+    ),
   }
 }

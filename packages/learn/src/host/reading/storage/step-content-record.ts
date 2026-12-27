@@ -35,6 +35,13 @@ const stepContentRecord = z.strictObject({
   createdAt: formats.recordTimestamp,
 })
 
+export const stepContentKey = (
+  courseId: string,
+  stepId: string,
+  version: number,
+  revision: number,
+) => `${courseId}/${stepId}/${String(version)}/${String(revision)}`
+
 /**
  * Validate one keyed content revision without looking up sources or files.
  * @param key The record key in courseId/stepId/stepVersion/presentationRevision form.
@@ -45,7 +52,7 @@ export function parseStepContentRecord(key: string, value: unknown) {
   const parsed = stepContentRecord.safeParse(value)
   if (!parsed.success) return undefined
   const { courseId, stepId, stepVersion, presentationRevision } = parsed.data
-  const expectedKey = `${courseId}/${stepId}/${String(stepVersion)}/${String(presentationRevision)}`
+  const expectedKey = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
   return key === expectedKey ? parsed.data : undefined
 }
 
