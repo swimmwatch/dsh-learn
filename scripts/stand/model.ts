@@ -20,11 +20,18 @@ const GATEWAY_KEY_RECORD = 'dt-gateway/gateway-key'
  * @throws {Error} when the plugin is absent or was not installed from an archive.
  */
 export function gatewayArchive(profileManifest: string): string {
-  const { dependencies } = JSON.parse(profileManifest) as { dependencies?: Record<string, string> }
-  const spec = dependencies?.[GATEWAY_PACKAGE]
+  let spec: unknown
+  try {
+    const manifest = JSON.parse(profileManifest) as {
+      dependencies?: Record<string, unknown>
+    } | null
+    spec = manifest?.dependencies?.[GATEWAY_PACKAGE]
+  } catch {
+    throw new Error('the owner web profile manifest is not valid JSON')
+  }
   if (spec === undefined)
     throw new Error(`${GATEWAY_PACKAGE} is not installed in the owner's web profile`)
-  const path = /^file:(.+\.tgz)$/.exec(spec)?.[1]
+  const path = typeof spec === 'string' ? /^file:(.+\.tgz)$/.exec(spec)?.[1] : undefined
   if (path === undefined) {
     throw new Error(
       `${GATEWAY_PACKAGE} in the owner's web profile is not installed from an archive`,
@@ -63,17 +70,26 @@ export function gatewayKeyDocument(ownerCredentials: string): string {
  * Copy the Gateway key record into a stand that has no credentials file yet.
  * @param ownerPath - the owner's `.credentials.yaml`, only read.
  * @param standPath - the stand's `.credentials.yaml`, created owner-only.
- * @throws {Error} when the stand already has a credentials file.
+ * @throws {Error} with safe guidance when the credentials file cannot be created.
  */
 export function copyGatewayKey(ownerPath: string, standPath: string): void {
-  const document = gatewayKeyDocument(readFileSync(ownerPath, 'utf8'))
+  let source: string
+  try {
+    source = readFileSync(ownerPath, 'utf8')
+  } catch {
+    throw new Error('could not read the owner credentials file')
+  }
+  const document = gatewayKeyDocument(source)
   try {
     // 'wx' refuses an existing file, so other records of a used stand are never mixed in.
     writeFileSync(standPath, document, { mode: 0o600, flag: 'wx' })
   } catch (error) {
-    throw new Error('the stand already has a credentials file; reset the stand first', {
-      cause: error,
-    })
+    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+      throw new Error('the stand already has a credentials file; reset the stand first')
+    }
+    throw new Error(
+      'could not create the stand credentials file; check that the stand can write to its home',
+    )
   }
 }
 

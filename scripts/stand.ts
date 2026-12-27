@@ -7,7 +7,7 @@
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
  * from it (scripts/stand/model.ts).
  */
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import {
   closeSync,
@@ -120,16 +120,32 @@ const forbidden = isMain
     ]
   : []
 
-function run(command: string, args: string[], options: { cwd: string; stand: boolean }): string {
-  const result = spawnSync(command, args, {
-    cwd: options.cwd,
-    env: options.stand ? env : process.env,
-    encoding: 'utf8',
-    // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
-    shell: isWindows,
-  })
+function run(
+  command: string,
+  args: string[],
+  options: { cwd: string; stand: boolean; operation: string },
+): string {
+  const failure = `${options.operation} failed`
+  let result: SpawnSyncReturns<string> | undefined
+  try {
+    result = spawnSync(command, args, {
+      cwd: options.cwd,
+      env: options.stand ? env : process.env,
+      encoding: 'utf8',
+      // eslint-disable-next-line no-restricted-syntax -- Windows starts the pnpm and dsh .cmd shims only through a shell; the arguments are fixed.
+      shell: isWindows,
+    })
+  } catch {
+    // A thrown spawn error can carry the command and its arguments.
+  }
+  // Only the stand's operation label and the structured exit result cross the diagnostic boundary.
+  if (result === undefined || result.error !== undefined) {
+    throw new Error(`${failure} (could not run the command)`)
+  }
   if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`)
+    const outcome =
+      result.status === null ? 'did not exit normally' : `exit ${String(result.status)}`
+    throw new Error(`${failure} (${outcome})`)
   }
   return result.stdout
 }
@@ -178,8 +194,12 @@ async function portFree(port: number): Promise<boolean> {
 
 function preflight(): void {
   assertIsolated(layout, env, forbidden)
-  const version = run(dsh, ['--version'], { cwd: layout.workspace, stand: true }).trim()
-  if (!version.includes(DSH_VERSION)) throw new Error(`dsh ${DSH_VERSION} required, got ${version}`)
+  const version = run(dsh, ['--version'], {
+    cwd: layout.workspace,
+    stand: true,
+    operation: 'checking the DSH version',
+  }).trim()
+  if (!version.includes(DSH_VERSION)) throw new Error(`dsh ${DSH_VERSION} is required`)
 }
 
 function readCandidate(path: string): Archive {
@@ -200,10 +220,11 @@ function packCandidate(given?: string): Archive {
   mkdirSync(incoming, { recursive: true, mode: 0o700 })
   let source = given
   if (source === undefined) {
-    run('pnpm', ['run', 'build'], { cwd: repo, stand: false })
+    run('pnpm', ['run', 'build'], { cwd: repo, stand: false, operation: 'building DSH Learn' })
     run('pnpm', ['pack', '--pack-destination', incoming], {
       cwd: join(repo, 'packages', 'learn'),
       stand: false,
+      operation: 'packing the DSH Learn archive',
     })
     const packed = readdirSync(incoming).find((file) => file.endsWith('.tgz'))
     if (packed === undefined) throw new Error('pnpm pack produced no archive')
@@ -232,7 +253,7 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
       archive.path,
       ...(sample?.install ?? []),
     ],
-    { cwd: layout.workspace, stand: true },
+    { cwd: layout.workspace, stand: true, operation: 'installing the DSH Learn archive' },
   )
   const installedRoot = join(layout.home, 'profiles', STAND_PROFILE, 'node_modules', archive.name)
   const installed = new Map(
@@ -247,6 +268,7 @@ function installArchive(archive: Archive, gateway?: string, sample?: SampleCours
   const dump = run(dsh, [...standProfileArguments(sample), '--dump-config'], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'reading the composed stand configuration',
   })
   writeFileSync(join(layout.run, 'dump-config.yml'), dump, { mode: 0o600 })
   const hits = findForbiddenReferences(dump, forbidden)
@@ -426,9 +448,19 @@ const installedVersion = (profile: string): string =>
   ).version
 
 // The owner allowed only this: the Gateway plugin and its key, onto the disposable stand.
-function prepareModel(): string {
-  const archive = gatewayArchive(readFileSync(join(ownerProfile, 'package.json'), 'utf8'))
-  if (!existsSync(archive)) throw new Error(`the Gateway plugin archive ${archive} is missing`)
+export function prepareModel(): string {
+  let manifest: string
+  try {
+    manifest = readFileSync(join(ownerProfile, 'package.json'), 'utf8')
+  } catch {
+    throw new Error('could not read the owner web profile manifest')
+  }
+  const archive = gatewayArchive(manifest)
+  if (!existsSync(archive)) {
+    throw new Error(
+      'the Gateway plugin archive is missing; check the owner web profile installation',
+    )
+  }
   copyGatewayKey(
     join(homedir(), '.dsh', '.credentials.yaml'),
     join(layout.home, '.credentials.yaml'),
@@ -436,15 +468,26 @@ function prepareModel(): string {
   return archive
 }
 
-function installGateway(archive: string): void {
+export function installGateway(archive: string): void {
   const standProfile = join(layout.home, 'profiles', STAND_PROFILE)
   const workspace = join(standProfile, 'pnpm-workspace.yaml')
-  writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  try {
+    writeFileSync(workspace, denyBuilds(readFileSync(workspace, 'utf8'), GATEWAY_BUILDS))
+  } catch {
+    throw new Error('could not prepare Gateway dependency settings in the stand profile')
+  }
   run(dsh, ['plugin', '--profile', STAND_PROFILE, 'add', archive], {
     cwd: layout.workspace,
     stand: true,
+    operation: 'installing the Gateway plugin',
   })
-  if (installedVersion(standProfile) !== installedVersion(ownerProfile)) {
+  let versionsMatch: boolean
+  try {
+    versionsMatch = installedVersion(standProfile) === installedVersion(ownerProfile)
+  } catch {
+    throw new Error('could not verify the installed Gateway plugin versions')
+  }
+  if (!versionsMatch) {
     throw new Error(`${GATEWAY_PACKAGE} on the stand differs from the owner's web profile`)
   }
 }
