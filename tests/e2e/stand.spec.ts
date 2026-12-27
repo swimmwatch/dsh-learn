@@ -703,7 +703,7 @@ async function checkReadingJourney(panel: Locator) {
     ).toBeVisible()
     await next.press('Enter')
     await expect(panel.getByRole('heading', { name: 'Course program', exact: true })).toBeFocused()
-    await expect(panel.getByText('Materials 0% · Points 0 / 0', { exact: true })).toBeVisible()
+    await expect(panel.getByText('Materials 0% · Points 0 / 3', { exact: true })).toBeVisible()
     await expect(panel.getByText('Not prepared', { exact: true })).toBeVisible()
     expect(activity.unexpectedOperations).toBe(0)
     await panel.getByRole('button', { name: 'My Learning', exact: true }).press('Enter')
