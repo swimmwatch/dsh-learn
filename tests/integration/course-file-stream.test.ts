@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, truncate, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -90,15 +90,24 @@ test('rejects invalid bounds without substituting a complete body', async (conte
 })
 
 test('refuses misplaced, lost or wrong-size course files before exposing a body', async (context) => {
-  const { store, file, path } = await ownedFixture(context, 'recorded bytes')
+  const { store, file } = await ownedFixture(context, 'recorded bytes')
   const differentOpening = captureDirectory(store.path)
   await expect(openCourseFile(differentOpening, courseId, file)).rejects.toMatchObject(
     fileFailure('unreadable'),
   )
-  await truncate(path, 8)
-  await expect(openCourseFile(store, courseId, file)).rejects.toMatchObject(fileFailure('altered'))
-  await unlink(path)
-  await expect(openCourseFile(store, courseId, file)).rejects.toMatchObject(fileFailure('missing'))
+  const wrongSize = bindCourseFilePlacement(store, { ...file, byteSize: 8 })
+  await expect(openCourseFile(store, courseId, wrongSize)).rejects.toMatchObject(
+    fileFailure('altered'),
+  )
+  const absentId = '00000000-0000-4000-8000-000000000003'
+  const absent = bindCourseFilePlacement(store, {
+    ...file,
+    fileId: absentId,
+    relativePath: `${absentId}.blob`,
+  })
+  await expect(openCourseFile(store, courseId, absent)).rejects.toMatchObject({
+    outcome: { kind: 'content-unavailable', entity: 'file', id: absentId, reason: 'missing' },
+  })
 })
 
 test('premature EOF fails the body rather than returning a partial selection', async (context) => {
