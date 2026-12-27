@@ -3594,3 +3594,16 @@ On source `54ad413a75d02d0094bb758aba5b258ae59f2f84` (record-only successor to t
 - **Prepared, not installed:** the Task-local `ticket-44/fixture/recipe.md` and `supplement.ts` specify the five existing records plus three benign publications with exact 5+3 paging, plant search/topic and a separate deletion target; the rich fixture supplies the pinned excerpt/PDF and the final-to-first navigation. Syntax and the local references of the data-only module were checked without executing it. No fixture has been installed or seeded. The current checked startup has no opt-in for extra data; retain its existing gated publication and exact readback, its separate reading fixture, and the old Playwright port guards. The remaining setup needs approval of the fixture-only wiring and the exact 43180 Playwright case; no product mechanism is required.
 
 Outcome unchanged: disposable cleanup and the seven-step product run are pending. No new full/project, browser, model, stop or reset command was run in diagnosis. No runtime source, credential, state, owner, acceptance or lasting stand was changed. Next decision: approve a phase-only read-only diagnostic, or supply an equivalent sanitized receipt to narrow the failure before choosing a supported cleanup. Do not weaken the fail-closed guard or retry the same live stop as a probe.
+
+### Ticket 44 authorized phase observation
+
+On source `5621205fae1311e0988a762e3ce8a1f068ad72c0`, the final read-only observation used the original `stopRecordedStand` admission and existing Linux process readers with a blocked delivery/cleanup boundary. It did not take the lifecycle lock or connect to a socket. The first harness run had a relocated launcher-path mismatch before inventory; it is retained as a harness error, not counted as a stand refusal. The corrected harness uses the exact original path and reproduced the current gate once.
+
+| Phase | Current result |
+| --- | --- |
+| Private layout, recorded run and initial launcher admission | Passed. The original code reached the launcher-session inventory. |
+| Launcher-session inventory | Passed. The existing proof went on to inspect possible workloads carrying the disposable home. |
+| Disposable-home inventory | Refused on read permission: `environ` → `EACCES`, then the original live-candidate guard refused rather than treating unreadable evidence as absence (`scripts/stand.ts:800–843`). |
+| Final identity and delivery | Not reached; no connection, request, signal, acknowledgement, cleanup or state/key change. The earlier product refusal is still not attributed retroactively. |
+
+Actual sanitized receipt: `.local/task-runs/dsh-learn-roadmap-71/ticket-44/observe-final.stdout` (exit 1 for the refused observation). This is a demonstrated current read-permission blocker, not evidence that the refusal logic is defective. Do not bypass it. A supported next action requires a context that can conclusively inventory the workloads of this exact isolated stand, then Dot's separate approval for one ordinary phase-tagged stop and, only after confirmation, reset. The fixture and ordinary Playwright inputs remain local and unexecuted; no product check step resumed.
