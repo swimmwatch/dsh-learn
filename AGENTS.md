@@ -110,8 +110,8 @@ The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code
 
 ### Pattern decisions
 
-- Record the exact file and line and the concrete harm from demonstrated variation, responsibility, coupling or a specific future change. Name the candidate pattern and why it fits. Compare the simpler options that apply: leave the code unchanged, change it directly, reuse native DSH or use an [existing shared mechanism](docs/ARCHITECTURE.md#shared-mechanisms).
-- Record the expected net gain and costs. Accept an evidence-backed choice of no pattern; reject candidates without demonstrated harm. Name existing or proposed tests at observable interfaces that would prove the refactor preserves affected contracts, stored records, messages, errors and write order.
+- Record the exact file and line. If you propose a pattern, name it and show how it addresses concrete harm from demonstrated variation, responsibility, coupling or a specific future change. Compare the simpler options that apply: leave the code unchanged, change it directly, reuse native DSH or use an [existing shared mechanism](docs/ARCHITECTURE.md#shared-mechanisms).
+- Record the expected net gain and costs. Accept no pattern when the evidence shows a simpler option suffices; reject candidates without demonstrated harm. For a proposed refactor, name existing or proposed tests at observable interfaces that would prove it preserves affected contracts, stored records, messages, errors and write order.
 
 ### Expression readability
 
