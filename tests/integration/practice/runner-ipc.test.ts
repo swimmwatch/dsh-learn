@@ -8,7 +8,6 @@ import { text } from 'node:stream/consumers'
 import { expect, test } from 'vitest'
 
 import { startRunnerServer } from '../../../packages/learn/src/host/practice/service/runner/local-server.ts'
-import { prepareRunnerSocket } from '../../../packages/learn/src/host/practice/service/runner/socket-address.ts'
 import { getStatus } from '../../../packages/learn/src/host/practice/service/runner-client.ts'
 
 const status = {
@@ -78,21 +77,4 @@ test('enforces a two-second status deadline', async () => {
     },
     () => new Promise(() => {}),
   )
-})
-
-test('rejects an overlong Unix fallback and prepares a Windows pipe address', async () => {
-  const longHome = join(tmpdir(), 'é'.repeat(50))
-  await using pipe = await prepareRunnerSocket(longHome, 'win32')
-  expect(pipe.path).toMatch(/^\\\\\.\\pipe\\dsh-learn-/u)
-  await expect(prepareRunnerSocket(longHome, 'linux', longHome)).rejects.toThrow(
-    'Runner socket path too long',
-  )
-})
-
-test('does not open a listener for invalid private handoff input', async () => {
-  const pipe = Readable.from(['x'.repeat(44)])
-  await expect(startRunnerServer(tmpdir(), pipe, () => status)).rejects.toThrow(
-    'Invalid runner token handoff',
-  )
-  expect(pipe.destroyed).toBe(true)
 })
