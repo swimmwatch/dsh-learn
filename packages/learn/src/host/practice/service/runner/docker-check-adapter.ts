@@ -7,6 +7,7 @@ import type { DockerCheckDriver } from './docker-engine.ts'
 import { dockerCall, localDockerArgs } from './local-docker.ts'
 import { matchesOwnership, OWNERSHIP_LABELS } from './owned-objects.ts'
 import { pinnedDownloadError } from './pinned-download-error.ts'
+import type { Pull } from './profile-state.ts'
 type CheckContainer = Parameters<DockerCheckDriver['start']>[0]
 const inspectFormat =
   `{"id":{{json .Id}},"installationId":{{json (index .Config.Labels "${OWNERSHIP_LABELS.installation}")}},` +
@@ -27,8 +28,8 @@ const disconnected =
 const storageFull =
   /^failed to copy: write \/[^:\r\n]+\/ingest\/[a-f0-9]{64}\/data: no space left on device$/u
 export const pullPinnedImage =
-  (launch: PullLaunch) =>
-  async ({ architecture, image }: { architecture: string; image: string }, signal: AbortSignal) => {
+  (launch: PullLaunch): Pull =>
+  async ({ architecture, image }, signal) => {
     signal.throwIfAborted()
     const child = launch(['image', 'pull', `--platform=linux/${architecture}`, image], signal)
     const diagnostic: { stderr: string | null } = { stderr: '' }
