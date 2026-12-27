@@ -385,8 +385,11 @@ function isWebp(bytes: Buffer) {
   const first = webpChunk(bytes, 12, bytes.length)
   if (!first) return false
   if (first.type !== 'VP8X') return isWebpImage(first.type) && webpStill(bytes, 12, bytes.length)
-  if (first.size !== WEBP_VP8X_HEADER_BYTES) return false
-  if ((bytes.readUInt32BE(first.start) & WEBP_VP8X_RESERVED_BITS_MASK) !== 0) return false
+  if (
+    first.size !== WEBP_VP8X_HEADER_BYTES ||
+    (bytes.readUInt32BE(first.start) & WEBP_VP8X_RESERVED_BITS_MASK) !== 0
+  )
+    return false
   return (bytes.readUInt8(first.start) & WEBP_VP8X_ANIMATION_FLAG) !== 0
     ? webpAnimation(bytes, first.next)
     : webpStill(bytes, first.next, bytes.length)
