@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { courseSearch } from '../../../shared/course-search.ts'
 import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
+import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
 
 const FIRST_OFFSET = 0
@@ -25,8 +26,8 @@ function integer(minimum: number, maximum = Infinity) {
 const nonblank = z.string().superRefine((value, ctx) => {
   if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
 })
-const id = z.uuid().superRefine((value, ctx) => {
-  if (value !== value.toLowerCase()) ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
+const id = z.string().superRefine((value, ctx) => {
+  if (!recordId.safeParse(value).success) ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
