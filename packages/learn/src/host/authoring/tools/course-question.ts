@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
+import type {
+  CourseDeletionAnswer,
+  PreparedDeletionQuestion,
+} from '../service/decide-course-deletion.ts'
+
 const consent = 'Удалить курс'
 const refusal = 'Оставить курс'
 
@@ -43,18 +48,7 @@ interface CourseDeletionQuestion<Agent> {
   signal: AbortSignal
 }
 
-interface QuestionBinding {
-  readonly questionId: string
-  readonly sessionId: string
-  readonly courseId: string
-}
-
-type CourseDeletionAnswer =
-  | { kind: 'approved'; binding: QuestionBinding; archiveSessionIds: readonly string[] }
-  | { kind: 'declined'; binding: QuestionBinding }
-  | { kind: 'no-answer'; learnerText?: string }
-  | { kind: 'aborted' }
-  | { kind: 'confirmation-unavailable'; reason: 'no-answerer' | 'no-live-agent' | 'subagent' }
+type QuestionBinding = Extract<PreparedDeletionQuestion, { kind: 'prepared' }>['binding']
 
 const answerItem = z.strictObject({
   id: z.string(),
@@ -167,31 +161,65 @@ function nativeFailure(error: unknown, signal: AbortSignal): CourseDeletionAnswe
   }
 }
 
+function shownText(questions: readonly NativeQuestion[]) {
+  return questions
+    .map(({ question, detail, options }) => {
+      const labels = options.map(({ label, description }) =>
+        description === undefined ? label : `${label} (${description})`,
+      )
+      return [question, detail, ...labels].join('\n')
+    })
+    .join('\n\n')
+}
+
 /**
  * @param input The native question service, actual caller and signal, and verified server preview.
- * @returns A validated native answer, not authority to delete.
+ * @returns The bound invocation and all its shown text, before handing anything to the provider.
  */
-export async function askCourseDeletion<Agent extends CallingAgent>(
+export function prepareCourseDeletionQuestion<Agent extends CallingAgent>(
   input: CourseDeletionQuestion<Agent>,
-): Promise<CourseDeletionAnswer> {
+): PreparedDeletionQuestion {
   const { userQuestions, agent, preview, signal } = input
   if (signal.aborted) return { kind: 'aborted' }
   if (!agent) return { kind: 'confirmation-unavailable', reason: 'no-live-agent' }
   if (!userQuestions) return { kind: 'confirmation-unavailable', reason: 'no-answerer' }
   const questionId = randomUUID()
-  const binding = { courseId: preview.courseId, sessionId: agent.session.id, questionId }
-  const shown = makeQuestions(preview, binding.sessionId, questionId)
-  const { questions } = shown
+  const binding = Object.freeze({
+    courseId: preview.courseId,
+    sessionId: agent.session.id,
+    questionId,
+  })
+  const native = makeQuestions(preview, binding.sessionId, questionId)
+  const { questions } = native
   // Keep the accepted labels independent of the objects handed to the native provider.
   const offered = new Map(
     questions.map(({ id, options }) => [id, new Set(options.map(({ label }) => label))]),
   )
-  let value: unknown
-  try {
-    value = await userQuestions.ask({ agent, questions, signal })
-    signal.throwIfAborted()
-  } catch (error) {
-    return nativeFailure(error, signal)
+  return {
+    kind: 'prepared',
+    binding,
+    shown: shownText(questions),
+    async ask() {
+      let value: unknown
+      try {
+        signal.throwIfAborted()
+        value = await userQuestions.ask({ agent, questions, signal })
+        signal.throwIfAborted()
+      } catch (error) {
+        return nativeFailure(error, signal)
+      }
+      return interpretAnswer(value, binding, native, offered)
+    },
   }
-  return interpretAnswer(value, binding, shown, offered)
+}
+
+/**
+ * @param input The calling context and verified server preview.
+ * @returns A validated native answer, not authority to delete.
+ */
+export async function askCourseDeletion<Agent extends CallingAgent>(
+  input: CourseDeletionQuestion<Agent>,
+): Promise<CourseDeletionAnswer> {
+  const prepared = prepareCourseDeletionQuestion(input)
+  return prepared.kind === 'prepared' ? prepared.ask() : prepared
 }

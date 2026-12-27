@@ -1,0 +1,262 @@
+import { isDeepStrictEqual } from 'node:util'
+
+import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
+import type { openNativeDomain } from '../../storage/native-domain.ts'
+import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
+import type { createRecordWriter } from '../../storage/record-writer.ts'
+import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
+import { putConfirmed, readConfirmed } from '../../storage/store-write-errors.ts'
+import { CourseOperationFailure } from '../model/course-operation-failure.ts'
+import type { CourseDeletionRepository, DeletionIntent } from '../service/decide-course-deletion.ts'
+import { bindCourseAgentRecords, confirmationContract } from './course-agent-records.ts'
+import { bindCourseDeletionInventory } from './course-deletion-inventory.ts'
+
+type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
+type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
+type Inventory = ReturnType<typeof bindCourseDeletionInventory>
+type DecisionWrite = Awaited<ReturnType<CourseDeletionRepository['writeDecision']>>
+type Confirmation = NonNullable<ReturnType<typeof confirmationContract.parse>>
+type AnswerRecord = { v: number; owner: string; data: Confirmation }
+type DamagedSubject = Extract<Confirmation['subject'], { kind: 'delete-damaged-course' }>
+
+type PendingCourseDeletion = {
+  courseId: string
+  confirmedAt: string
+  archiveSessionIds: readonly string[]
+  lastFailure: string | null
+} & (
+  | { basis: 'readable' }
+  | { basis: 'damaged'; confirmationId: string; scope: DamagedSubject['basis'] }
+)
+
+const aborted = { kind: 'ABORTED' } as const
+const changed = { kind: 'consequences-changed' } as const
+const ignoreDiagnostic = () => {}
+const confirmationRecords = (store: Store) =>
+  bindCourseAgentRecords(store, ignoreDiagnostic).confirmations
+
+function decisionRefusal(
+  preview: DeletionIntent['preview'],
+  current: ReturnType<Inventory['previewEvidence']>,
+) {
+  if (current.kind !== 'readable' && current.kind !== 'damaged') return current
+  if (current.kind === 'readable' && preview.basis === 'readable') {
+    if (current.changeNumber !== preview.changeNumber) return { kind: 'course-changed' } as const
+  }
+  if (current.kind !== preview.basis || !isDeepStrictEqual(current.scope, preview.scope))
+    return changed
+}
+
+const rawCourse = (store: Store, id: string) => readConfirmed(() => store.table('courses').get(id))
+
+function makeConfirmation(intent: DeletionIntent): Confirmation {
+  const { preview, questionId, shown, callId, answeredAt, approved, archiveSessionIds } = intent
+  const sessionIds =
+    preview.conversationRemoval === 'archive'
+      ? preview.conversations.map((entry) => entry.sessionId)
+      : []
+  const subject: Confirmation['subject'] =
+    preview.basis === 'readable'
+      ? { kind: 'delete-course', changeNumber: preview.changeNumber, sessionIds }
+      : {
+          kind: 'delete-damaged-course',
+          basis: {
+            ...preview.scope,
+            inventory: {
+              rows: [...preview.scope.inventory.rows],
+              files: [...preview.scope.inventory.files],
+            },
+          },
+          sessionIds,
+        }
+  const answers: Confirmation['answers'] = [{ kind: 'decision', part: 'main', approved }]
+  if (archiveSessionIds.length)
+    answers.push({ kind: 'sessions', sessionIds: [...archiveSessionIds] })
+  return {
+    confirmationId: questionId,
+    courseId: preview.courseId,
+    subject,
+    shown,
+    answers,
+    sessionId: preview.callingSessionId,
+    callId,
+    answeredAt,
+  }
+}
+
+function usedAnswer(store: Store, { confirmationId, courseId, callId, sessionId }: Confirmation) {
+  const records = readConfirmed(() => confirmationRecords(store))
+  if (records.read(confirmationId).kind !== 'missing') return true
+  return records
+    .course(courseId)
+    .records.some(
+      ([, row]) =>
+        row.kind === 'readable' && row.data.callId === callId && row.data.sessionId === sessionId,
+    )
+}
+
+function* damagedAnswers(records: Iterable<[string, OccupiedRecord<Confirmation>]>) {
+  for (const [, row] of records) {
+    if (row.kind === 'readable' && row.data.subject.kind === 'delete-damaged-course')
+      yield { ...row.data, subject: row.data.subject }
+  }
+}
+
+function pendingCandidate(store: Store, courseId: string): PendingCourseDeletion | undefined {
+  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
+  if (course.kind === 'readable') {
+    if (course.data.state !== 'deleting') return
+    const { confirmedAt, sessionIds, lastFailure } = course.data.deletion
+    return { basis: 'readable', courseId, confirmedAt, archiveSessionIds: sessionIds, lastFailure }
+  }
+  const records = readConfirmed(() => confirmationRecords(store))
+  const candidates = [...damagedAnswers(records.course(courseId).records)]
+  const [authority] = candidates
+  if (!authority || candidates.length !== 1) return
+  const selection = authority.answers.find((answer) => answer.kind === 'sessions')
+  return {
+    basis: 'damaged',
+    courseId,
+    confirmationId: authority.confirmationId,
+    scope: authority.subject.basis,
+    confirmedAt: authority.answeredAt,
+    archiveSessionIds: selection?.sessionIds ?? [],
+    lastFailure: null,
+  }
+}
+
+async function publishReadable(
+  store: Store,
+  inventory: Inventory,
+  writer: Writer,
+  intent: DeletionIntent,
+  answer: AnswerRecord,
+  signal: AbortSignal,
+): Promise<DecisionWrite> {
+  if (signal.aborted) return aborted
+  const { preview, questionId, answeredAt, archiveSessionIds } = intent
+  const { courseId } = preview
+  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
+  const current = inventory.capture(courseId)
+  if ('kind' in current) return current
+  // Only the exact acknowledged answer is exempt from the original proof.
+  const observedAnswer = readConfirmed(() => store.table('confirmations').get(questionId))
+  if (!isDeepStrictEqual(answer, observedAnswer)) return changed
+  const rows = current.inventory.rows.filter(
+    ({ table, key }) => table !== 'confirmations' || key !== questionId,
+  )
+  if (course.kind !== 'readable') return changed
+  const scope = { ...current, inventory: { ...current.inventory, rows } }
+  if (!isDeepStrictEqual(scope, preview.scope)) return changed
+  const next = {
+    ...course.data,
+    state: 'deleting',
+    deletion: { confirmedAt: answeredAt, sessionIds: [...archiveSessionIds], lastFailure: null },
+  }
+  const confirmed = await writer.write({
+    table: 'courses',
+    key: courseId,
+    courseId,
+    signal,
+    contract: courseRecordContract,
+    value: { v: courseRecordContract.version, owner: courseId, data: next },
+  })
+  return confirmed ? { kind: 'decided', confirmationId: questionId, archiveSessionIds } : aborted
+}
+
+/**
+ * @param store The same locked native domain used by the inventory and writer.
+ * @param captureFiles The read-only exact managed file proof from ticket 09.
+ * @param queue The shared course ordering of this store lifetime.
+ * @param writer The open store's guarded writer for ordinary course mutations.
+ * @returns One deciding write per proven answer, plus durable pending facts for readers and recovery.
+ */
+export function bindCourseDeletionDecision(
+  store: Store,
+  captureFiles: Parameters<typeof bindCourseDeletionInventory>[1],
+  queue: Pick<CourseDeletionRepository, 'within'>,
+  writer: Writer,
+) {
+  const inventory = bindCourseDeletionInventory(store, captureFiles)
+  function readPending(courseId: string): PendingCourseDeletion | undefined {
+    const candidate = pendingCandidate(store, courseId)
+    if (!candidate) return
+    const pending = inventory.previewEvidence(courseId)
+    if (pending.kind === 'storage-unavailable')
+      throw storageUnavailable(pending.reason, 'Хранилище недоступно.')
+    // A classified marker is not authority: the inventory rechecks its generation and scope.
+    if (pending.kind === 'course-deleting') return candidate
+  }
+
+  async function writeDecision(
+    intent: DeletionIntent,
+    signal: AbortSignal,
+  ): Promise<DecisionWrite> {
+    const { preview, approved, questionId, archiveSessionIds } = intent
+    const { courseId } = preview
+    const current = inventory.previewEvidence(courseId)
+    const blocked = decisionRefusal(preview, current)
+    if (blocked) return blocked
+    if (signal.aborted) return aborted
+    const data = makeConfirmation(intent)
+    if (usedAnswer(store, data)) return { kind: 'already-applied' }
+    if (preview.basis !== 'damaged') return recordOrdinary(intent, data, signal)
+    if (!approved) return { kind: 'declined', confirmationId: null }
+    const contract = confirmationContract
+    const value = { v: contract.version, owner: courseId, data }
+    // A damaged course stays untouched. This one vacant, precisely proved confirmation slot
+    // is the only exception; the shared writer's generation/ownership fence remains unchanged.
+    if (classifyRecord(questionId, value, contract).kind !== 'readable') return changed
+    await putConfirmed(() => store.table('confirmations').put(questionId, value))
+    return { kind: 'decided', confirmationId: questionId, archiveSessionIds }
+  }
+
+  async function recordOrdinary(
+    intent: DeletionIntent,
+    data: Confirmation,
+    signal: AbortSignal,
+  ): Promise<DecisionWrite> {
+    const { courseId, confirmationId: key } = data
+    const contract = confirmationContract
+    const value = { v: contract.version, owner: courseId, data }
+    const recorded = await writer.write({
+      table: 'confirmations',
+      key,
+      courseId,
+      value,
+      contract,
+      signal,
+    })
+    if (!recorded) return aborted
+    if (!intent.approved) return { kind: 'declined', confirmationId: key }
+    return publishReadable(store, inventory, writer, intent, value, signal)
+  }
+
+  return {
+    within: queue.within.bind(queue),
+    read: (courseId) => inventory.previewEvidence(courseId),
+    async writeDecision(intent, signal) {
+      try {
+        return await writeDecision(intent, signal)
+      } catch (error) {
+        if (error instanceof StoreError) throw new CourseOperationFailure(error.outcome)
+        throw error
+      }
+    },
+    readPending,
+    pendingCourseIds() {
+      return readConfirmed(() => {
+        const candidates = new Set<string>()
+        for (const [id, course] of bindCourseRecords(store, ignoreDiagnostic).entries()) {
+          if (course.kind === 'readable' && course.data.state === 'deleting') candidates.add(id)
+        }
+        for (const answer of damagedAnswers(confirmationRecords(store).entries()))
+          candidates.add(answer.courseId)
+        return new Set([...candidates].filter((id) => readPending(id) !== undefined))
+      })
+    },
+  } satisfies CourseDeletionRepository & {
+    readPending(courseId: string): PendingCourseDeletion | undefined
+    pendingCourseIds(): ReadonlySet<string>
+  }
+}
