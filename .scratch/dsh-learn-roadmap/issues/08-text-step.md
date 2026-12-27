@@ -179,7 +179,7 @@ Diagrams belong to [See Mermaid diagrams in lessons](09-lesson-diagrams.md), vid
 
 ### Owner answers
 
-- 2026-12-27 — For this step: keep the file protections, prefer a safe native viewer or Download, and never remove a protecting header without a separate owner decision based on evidence. Reuse 07 and the renderer owned by 06 rather than creating duplicate storage, subscription or Markdown paths. No unresolved owner decision blocks preparation; reconsider only if a later result makes the safe route insufficient.
+- 2026-12-27 — No new direct owner answer was needed. Safe PDF viewing or Download and reuse of the Markdown renderer owned by 06 are the Dot decisions above, not new owner approvals. No owner consent to weaken file protections was given.
 
 ## Comments
 
