@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 
 import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
-import { bindCourseListSnapshot } from '../../packages/learn/src/host/library/index.ts'
+import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import { bindAgentCourseListSnapshot } from '../../packages/learn/src/host/library/index.ts'
 import {
   bindAgentCourseSnapshot,
   readAgentCourse,
@@ -246,9 +247,11 @@ test.each([undefined, row(plan)])(
       plan_versions: new Map([[planKey, rawPlan]]),
       compositions: new Map([[`${courseId}/${unpreparedId}/1`, row({}, 99)]]),
     })
-    const list = bindCourseListSnapshot(store, () => {}, {
+    const list = bindAgentCourseListSnapshot(store, () => {}, {
       plan: readPlanVersion,
       composition: readModuleComposition,
+      agentRecords: bindCourseAgentRecords,
+      pendingDeletionCourseIds: () => new Set<string>(),
     })
     const detail = bindAgentCourseSnapshot(store, () => [])
     await expect(list()).resolves.toMatchObject({
