@@ -71,7 +71,12 @@ export const programStyles = `
 .dsh-learn-program-number + span { min-inline-size: 0; padding-block: 2px; }
 @container (min-width: 65rem) {
   .dsh-learn-program { grid-template-columns: minmax(12rem, 22%) minmax(0, 1fr); gap: clamp(48px, 7cqi, 96px); }
-  .dsh-learn-program-summary { background: var(--dsw-alias-bg-layer-1); padding: 16px; min-block-size: min(80vh, 52rem); }
+  .dsh-learn-program-summary {
+    align-content: start;
+    background: var(--dsw-alias-bg-layer-1);
+    padding: 16px;
+    min-block-size: min(80vh, 52rem);
+  }
   .dsh-learn-program-summary .dsh-learn-program-back { order: 1; justify-self: start; }
   .dsh-learn-program-main { padding-inline-end: 6cqi; }
   .dsh-learn-program-main > h2 { padding-block-end: 16px; border-block-end: 1px solid var(--dsw-alias-border-l3); }

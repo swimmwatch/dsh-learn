@@ -356,6 +356,10 @@ async function checkSampleProgramAppearance(
   await expect(panel.getByRole('heading', { name: 'Course program' })).toBeFocused()
   await expect(panel.getByText('Not prepared', { exact: true })).toBeVisible()
   await expect(panel.getByRole('button', { name: /Обозначения на карте/u })).toHaveCount(0)
+  if (width === 1440) {
+    // The wide rail keeps its summary at the top even when the surface is tall.
+    await expect(panel.locator('.dsh-learn-program-summary')).toHaveCSS('align-content', 'start')
+  }
   await tabTo(panel, lesson)
   await expect(lesson).toHaveCSS('white-space', 'normal')
   await checkContrast(panel, 'program')
