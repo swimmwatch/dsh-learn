@@ -2718,5 +2718,80 @@ Footprint is a read-only estimate from the existing frozen Linux installation: f
 
 | Check | Before | After |
 | --- | --- | --- |
-| `pnpm run measure` | Pending first implementation ticket; measure the pinned source above before changing measured code | Pending implementation |
+| `pnpm run measure` | [Pinned baseline](#pinned-baseline), exit 0 | Pending implementation |
 | Second pass | Not part of Survey | Pending implementation |
+
+### Pinned baseline
+
+- Measured source: `29105af4e7c268448ce39c1e206c4249fdfd4e6d`, tree `281e8fc8c241821085b5f47206e041c91463614e` (1,640 tracked entries). The input was a read-only archive materialization of this tree with no new measurement tool, installed dependencies or refactors in it.
+- Tool: `581753fb035fadeba8903782754a6e83f5bde0ec`, `scripts/measure.ts` blob `3202cafad898d2e17dce5ce21e055e88458da8f4`. The committed tool was invoked from the snapshot with the ticket workspace's frozen dependencies and Node 24.22.3. The measurement exited `0` with empty stderr. The ticket workspace's ignored `.local/task-runs/dsh-learn-roadmap-71/` holds `baseline.stdout.json`, `baseline.stderr`, `baseline.exit` and `baseline.pins`.
+
+Replay from a clean checkout of the tool revision, after installing its frozen dependencies:
+
+```bash
+set -euo pipefail
+tool_root=$(pwd -P)
+source=29105af4e7c268448ce39c1e206c4249fdfd4e6d
+tool=581753fb035fadeba8903782754a6e83f5bde0ec
+test "$(git rev-parse HEAD)" = "$tool"
+test "$(git hash-object --no-filters scripts/measure.ts)" = "$(git rev-parse "$tool:scripts/measure.ts")"
+evidence="$tool_root/.local/task-runs/dsh-learn-roadmap-71"
+mkdir -p "$evidence"
+snapshot=$(mktemp -d "$evidence/pinned-source.XXXXXX")
+git archive --format=tar "$source" | tar -xf - -C "$snapshot"
+chmod -R a-w "$snapshot"
+(cd "$snapshot" && node "$tool_root/scripts/measure.ts") \
+  >"$evidence/baseline.stdout.json" 2>"$evidence/baseline.stderr" && result=0 || result=$?
+printf '%s\n' "$result" >"$evidence/baseline.exit"
+test "$result" = 0
+```
+
+**Scope and method.** Counts cover first-party code under the roles in `scripts/measure.ts`: Learn source and its authored declaration shim, root and script tooling, authored archival probes and prototype code, and test code and code fixtures (including archival tests). Source is product + tooling + archive; tests are disjoint. The tool selects files by role paths and code extensions in its working directory. Documentation, data/configuration/lockfiles other than executable configuration code and the archival Dockerfile, upstream exercises, generated artifacts and captures are not counted. This is a diagnostic subset of the full Survey inventory, not a way to classify that inventory. Compare using the same scope; the later tool and its test contribute to tooling and test totals. The dated figures on `65d166e` are not this baseline.
+
+Physical lines include blank and comment lines, accept LF/CRLF/CR, count an unterminated last line and do not count a trailing newline as an extra blank line. The median is over all included files; the largest tie is broken by first path in lexical order. Folder counts are direct child files, not subtrees. Syntax and relationship counters apply only to included JS/TS: they use the TypeScript parser and checker without installed dependencies, ambient libraries or project aliases. Importers are distinct other files with a resolved syntactic import or re-export (including literal dynamic and type imports), not import statements; the metric requires exactly one importer in total and in the same folder. Export counts are deduplicated declaration symbols, including types and values. Users are distinct other files with actual resolved identifier references, not bare imports, forwarding export clauses or textual name hits. “Outside tests” means that sole user is not in the tests role. Computed or unresolved references, ordinary `require` calls, runtime use and external consumers are not accounted for.
+
+`Parameters`/`ReturnType` count unqualified type references with type arguments, not comments, strings or name matches alone elsewhere. Wide functions require a body and count declared parameters, not call arguments or signatures. Empty catch blocks have no statements; a comment does not make one nonempty. Repeated helper names count files with a named function declaration with a body or a function/arrow assigned at a variable declaration; they are signals, not proof of duplicate behavior. The diagnostic applies no threshold or check gate.
+
+| Role | Files | Lines |
+| --- | ---: | ---: |
+| Source total | 420 | 32,237 |
+| Product | 259 | 25,464 |
+| Tooling | 25 | 3,124 |
+| Archive | 136 | 3,649 |
+| Tests | 153 | 47,265 |
+
+| Metric | Baseline |
+| --- | --- |
+| Median | 66 lines |
+| Largest | `tests/integration/host-service.test.ts`, 1,820 lines |
+| Files with one importer total, in the same folder | 42 |
+| Distinct exported symbols | 854 |
+| Exported symbols with one user | 301; 258 with their sole user outside tests |
+| Utility type references | `Parameters`: 210; `ReturnType`: 323 |
+| Functions with more than four parameters | 51 |
+| Empty catches | 15 |
+| Repeated helper names | 144 (listed below) |
+
+| Folder over 20 files | Direct files |
+| --- | ---: |
+| `packages/learn/src/client/library` | 21 |
+| `packages/learn/src/host/authoring/storage` | 26 |
+| `packages/learn/src/host/practice/service/runner` | 51 |
+| `packages/learn/src/host/reading/storage` | 30 |
+| `packages/learn/src/host/storage` | 33 |
+| `tests/integration` | 26 |
+
+| Files per name | Repeated names |
+| ---: | --- |
+| 2 | `abort`, `acknowledge`, `activate`, `active`, `admit`, `archivedRun`, `array`, `candidate`, `cards`, `code`, `confirm`, `consume`, `courseContract`, `courseMetrics`, `create`, `createCourseFileHandler`, `createLibraryService`, `createPanel`, `database`, `depict`, `dispose`, `draft`, `expectView`, `failRead`, `failed`, `fields`, `filePath`, `finish`, `finishReport`, `frame`, `getStatus`, `handle`, `history`, `ignore`, `invalidInput`, `isTable`, `launch`, `lesson`, `list`, `locateStep`, `log`, `lookup`, `namesFile`, `nativeEntries`, `openAbout`, `openLibrary`, `opening`, `outcome`, `parse`, `plannedModule`, `prepareModel`, `provenance`, `readExact`, `readFrame`, `readState`, `records`, `recover`, `refusal`, `reopen`, `retry`, `select`, `serve`, `settle`, `sh`, `stage`, `step`, `storageUnavailable`, `subscribe`, `success`, `t`, `tar`, `unchanged`, `update`, `uuid`, `view`, `wait`, `withFakePeer`, `withRunner` |
+| 3 | `bind`, `cancelled`, `chooseLesson`, `clean`, `close`, `connect`, `course`, `envelope`, `fail`, `failure`, `file`, `invocation`, `link`, `nativeFailure`, `observation`, `openLesson`, `profile`, `pts`, `publication`, `publish`, `put`, `reject`, `reply`, `rows`, `send`, `snapshot`, `snapshots`, `unreadable`, `verify`, `write` |
+| 4 | `call`, `execute`, `id`, `ignoreDiagnostic`, `inspect`, `invalid`, `isRecord`, `readPending`, `record`, `remove`, `start`, `status`, `stop` |
+| 5 | `answer`, `check`, `error`, `load`, `notify`, `prepare`, `substitute`, `table`, `text` |
+| 6 | `matches`, `open`, `report`, `seed` |
+| 7 | `apply`, `change`, `ready`, `run` |
+| 8 | `capture` |
+| 9 | `row` |
+| 10 | `unavailable` |
+| 17 | `read` |
+| 18 | `fixture` |
+| 26 | `describe` |
