@@ -517,6 +517,53 @@ for (const [name, filePath, code, rule] of bans) {
   })
 }
 
+test('rejects a second production declaration of the Learn validation identity', async () => {
+  const rules = await rulesFor(
+    'packages/learn/src/host/validation-copy.ts',
+    `export const LEARN_INVALID_INPUT_CODE = 'dsh-learn/invalid-input'\n`,
+  )
+  assert.deepEqual(rules, ['learn/canonical-validation-code'])
+})
+
+test('rejects Learn validation literals in Client types and outside the owning declaration', async () => {
+  const copies = [
+    [
+      'packages/learn/src/client/validation-copy.ts',
+      `export type Code = 'dsh-learn/invalid-input'`,
+    ],
+    ['packages/learn/src/shared/input-limits.ts', 'export const copy = `dsh-learn/invalid-input`'],
+  ] as const
+  for (const [file, code] of copies) {
+    assert.deepEqual(await rulesFor(file, code), ['learn/canonical-validation-code'], file)
+  }
+})
+
+test('allows the Learn owner, named use, native Gateway code and independent test assertion', async () => {
+  const allowed = [
+    [
+      'packages/learn/src/shared/input-limits.ts',
+      `export const LEARN_INVALID_INPUT_CODE = 'dsh-learn/invalid-input'`,
+    ],
+    [
+      'packages/learn/src/host/validation-copy.ts',
+      `import { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
+export const validationCode = LEARN_INVALID_INPUT_CODE`,
+    ],
+    [
+      'packages/learn/src/host/validation-copy.ts',
+      `export const gatewayCode = 'gateway/input-invalid'`,
+    ],
+    [
+      'tests/tooling/validation-code.test.ts',
+      `import assert from 'node:assert/strict'
+export const check = (code: string) => assert.equal(code, 'dsh-learn/invalid-input')`,
+    ],
+  ] as const
+  for (const [file, code] of allowed) {
+    assert.deepEqual(await rulesFor(file, code), [], file)
+  }
+})
+
 test('a Host feature can import another feature only through its public index', async () => {
   const file = 'packages/learn/src/host/reading/storage/lessons.ts'
   assert.ok(
