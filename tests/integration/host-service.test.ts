@@ -161,7 +161,7 @@ async function seedExistingPreservation(path: string) {
     await store.table('store_state').put('profile', {
       v: 1,
       owner: '',
-      data: { generation: 1, pluginVersion: '0.1.0', updatedAt: value.openedAt },
+      data: { generation: publishedGeneration, pluginVersion: '0.1.0', updatedAt: value.openedAt },
     })
     for (const [key, record] of preservationRows) {
       await store.table('set_aside_records').put(key, record)

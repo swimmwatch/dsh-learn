@@ -27,7 +27,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseUpdate } from './authoring/storage/course-update.ts'
-import { bindPreMaterialDeletions } from './authoring/storage/pre-material-deletions.ts'
+import { bindPriorDeletions } from './authoring/storage/pre-material-deletions.ts'
 import {
   bindPublicationCourseRecords,
   inspectPublicationInventory,
@@ -451,13 +451,14 @@ export async function apply(ctx: Context): Promise<void> {
     ctx,
     readiness,
     assembleStore(ctx, changes, replies.reserve),
-    (store, { directory, queue }) =>
+    (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
-        bindPreMaterialDeletions(
+        bindPriorDeletions(
           store,
           queue,
           bindCourseDeletionFiles(directory),
           bindCourseDeletionFileRemoval(directory),
+          prior,
         ),
         courseDeletionEffects(bindNativeCourseConversations(ctx).archive),
       ),

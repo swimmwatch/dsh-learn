@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import { deletionEvidenceChecksum } from '../../storage/deletion-scope-evidence.ts'
-import { storeGeneration } from '../../storage/generation-history.ts'
+import { preMaterialGeneration, storeGeneration } from '../../storage/generation-history.ts'
 import { nativeDomain, type openNativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey, profileKey } from '../../storage/record-formats.ts'
@@ -117,9 +117,13 @@ function boundCleanup(
   selectedGeneration: DeletionGeneration,
 ): Cleanup | typeof unverified {
   const { courseId } = candidate
+  // Ordinary deciding rows did not retain an authorization proof before generation 7.
+  if (candidate.basis === 'readable' && selectedGeneration < preMaterialGeneration.generation)
+    return unverified
   const authority = exactAuthority(store, candidate)
   if (!authority) return unverified
   const { slot, raw, expected, confirmationId, callingSessionId, withFailure } = authority
+  if (expected.generation !== selectedGeneration) return unverified
   const table = store.table(slot.table)
   function verify() {
     try {
