@@ -601,10 +601,10 @@ test('composed display and write adapters preserve readiness, typed failures and
     const linkKey = conversationLinkKey(courseId, linkedId)
     const futureLink = { v: 50, owner: courseId, data: null }
     f.records('conversation_links').set(linkKey, futureLink)
-    await expect(ops.link(link, caller)).rejects.toMatchObject({
-      code: 'dsh-learn/content-unavailable',
-      message: expect.stringContaining('"reason":"record-newer"'),
-    })
+    const refusal = await Promise.resolve(ops.link(link, caller)).catch((error: unknown) => error)
+    expect(refusal).toMatchObject(code('dsh-learn/content-unavailable'))
+    assert(refusal instanceof Error)
+    expect(refusal.message).toContain('"reason":"record-newer"')
     expect(f.records('conversation_links').get(linkKey)).toEqual(futureLink)
     f.records('conversation_links').delete(linkKey)
     state.eligible = true

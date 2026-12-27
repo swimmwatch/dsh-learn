@@ -626,13 +626,32 @@ async function prepareTemporaryLeftover(databasePath: string, id: string) {
   return temporary
 }
 
+type LeftoverFixture = {
+  seed(store: OpenStore): Promise<void>
+  waitForCleanup(): Promise<void>
+  verifyRetained(): Promise<void>
+}
+
 async function prepareLeftoverFixture(
   databasePath: string,
-  blocked?: keyof typeof courseAgentSlots,
-) {
+  kind?: true | keyof typeof courseAgentSlots,
+): Promise<LeftoverFixture> {
+  if (!kind) {
+    const skip = () => Promise.resolve()
+    return { seed: skip, waitForCleanup: skip, verifyRetained: skip }
+  }
+  const blocked = typeof kind === 'string' ? kind : undefined
   const retained = blocked ? await prepareTemporaryLeftover(databasePath, courseId) : undefined
   const removable = await prepareTemporaryLeftover(databasePath, blocked ? otherCourse : courseId)
   return {
+    async seed(store) {
+      if (blocked)
+        await store.table(blocked).put(courseAgentSlots[blocked], {
+          v: 1,
+          owner: courseId,
+          data: { courseId, confirmationId: stepId },
+        })
+    },
     waitForCleanup: () =>
       vi.waitFor(() => expect(readdir(dirname(removable))).resolves.toEqual([])),
     verifyRetained: async () => {
@@ -681,8 +700,7 @@ test.each<{
     const path = await profile(ctx, home, 'reading')
     const interruptedKey = `${courseId}/1`
     const otherKey = `${otherCourse}/1`
-    const damagedTable = typeof leftovers === 'string' ? leftovers : undefined
-    const leftoverFixture = leftovers ? await prepareLeftoverFixture(path, damagedTable) : undefined
+    const leftoverFixture = await prepareLeftoverFixture(path, leftovers)
     if (numbered) {
       await withNativeStore(path, async (facility) => {
         const store = await facility.open(nativeDomain)
@@ -696,12 +714,7 @@ test.each<{
           await changes.put(`${id}/1`, { v: 1, owner: id, data: null })
         }
         await store.table('last_places').put(courseId, lastPlace)
-        if (damagedTable)
-          await store.table(damagedTable).put(courseAgentSlots[damagedTable], {
-            v: 1,
-            owner: courseId,
-            data: { courseId, confirmationId: stepId },
-          })
+        await leftoverFixture.seed(store)
         await store.close()
       })
     } else await seedExistingStore(path, !stop, incompatible, stamp)
@@ -813,12 +826,12 @@ test.each<{
           expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
           expect(reading.canChangeCourse(courseId)).toBe(numbered === 'confirmed')
           expect(reading.canChangeCourse(otherCourse)).toBe(true)
-          await leftoverFixture?.waitForCleanup()
+          await leftoverFixture.waitForCleanup()
         } else await exerciseReading(ctx, openedTables, built, stamp)
       }
       await exerciseNativePublication(ctx, path, () => plugin.dispose(), publication, changes)
       await plugin.dispose()
-      await leftoverFixture?.verifyRetained()
+      await leftoverFixture.verifyRetained()
       expect(ctx.get('dshLearnPrivateStore')).toBeUndefined()
       expect(ctx.get('dshLearn')).toBeUndefined()
       expect(await releaseProbe(path)).toBe('acquired')
