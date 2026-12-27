@@ -76,6 +76,7 @@ afterEach(async () => {
   cleanup()
   for (const window of windows.splice(0)) window.dispose()
   for (const dispose of disposals.splice(0)) await dispose()
+  vi.restoreAllMocks()
 })
 
 function fixture(failList = false) {
@@ -374,4 +375,70 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
   expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
+})
+
+// Failure changes watch-changes.ts, library/window.ts or reading/outline.tsx: the mounted retry recovers read-only.
+test('a streamed outline failure retries the same course and recovers the current lesson and marker', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+  const retryReply = Promise.withResolvers<ProgramReply>()
+  const program = vi
+    .fn<ProgramRead>()
+    .mockReturnValueOnce(ready())
+    .mockReturnValueOnce(refusal('dsh-learn/storage-unavailable'))
+    .mockReturnValueOnce(retryReply.promise)
+  const mounted = await mountPlugin(apply, 'en', undefined, program)
+  disposals.push(mounted.dispose)
+  const Copy = mounted.tab.component
+  const pane = within(render(<Copy visible />).container)
+  await act(() => {
+    mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    fireEvent.click(pane.getByRole('button', { name: 'Concurrency in Python' }))
+    return Promise.resolve()
+  })
+  fireEvent.click(pane.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  const markerName = 'Step 2 of 2, text, current, not completed'
+  const marker = pane.getByRole('button', { name: markerName })
+  const frameHeading = pane.getByRole('heading', { name: 'Later lesson' })
+  const outline = within(pane.getByRole('navigation', { name: 'Course outline' }))
+  const currentLesson = () => outline.getByRole('button', { name: '3.1 Later lesson' })
+  expect(currentLesson().getAttribute('aria-current')).toBe('page')
+
+  await act(() => {
+    mounted.open({
+      topic: 'preparation',
+      cursor: { epoch: 'one', sequence: 1 },
+      courseId: 'course-a',
+    })
+    return Promise.resolve()
+  })
+  expect(outline.getByRole('heading', { name: 'Could not load lessons' })).toBeDefined()
+  expect(outline.queryByRole('button', { name: '3.1 Later lesson' })).toBeNull()
+  expect(pane.getByRole('heading', { name: 'Later lesson' })).toBe(frameHeading)
+  expect(pane.getByRole('button', { name: markerName })).toBe(marker)
+
+  fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
+  expect(outline.getByRole('status').textContent).toBe('Loading lessons…')
+  expect(pane.getByRole('button', { name: markerName })).toBe(marker)
+  await act(() => {
+    retryReply.resolve(ready({ ...view, title: 'Concurrency recovered', changeNumber: 9 }))
+    return retryReply.promise
+  })
+  expect(outline.getByText('Concurrency recovered')).toBeDefined()
+  expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  expect(outline.queryByRole('status')).toBeNull()
+  expect(currentLesson().getAttribute('aria-current')).toBe('page')
+  expect(pane.getByRole('heading', { name: 'Later lesson' })).toBe(frameHeading)
+  expect(pane.getByRole('button', { name: markerName })).toBe(marker)
+  expect(marker.getAttribute('aria-current')).toBe('step')
+  expect(mounted.rawRequests).toEqual([{ after: null }])
+  expect(mounted.programRequests).toEqual([
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+    { courseId: 'course-a' },
+  ])
+  expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'program'])
 })
