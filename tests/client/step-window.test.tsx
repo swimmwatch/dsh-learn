@@ -416,6 +416,22 @@ test('Next crosses a lesson and an unprepared module using the published destina
   ])
 })
 
+// Failure changes library/window.ts: refreshing the program can close admission before Next.
+test('a current diagnostic gate prevents Next even when the advertised target is still published', async () => {
+  const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
+  await answer(ready(firstView))
+  getProgram.mockResolvedValueOnce(ready({ ...program, awaitingDiagnostic: true }))
+  window.nextStep()
+  await vi.waitFor(() => {
+    expect(snapshot().program?.pending).toBe(false)
+  })
+  expect(snapshot()).toMatchObject({
+    step: { kind: 'ready', view: firstView },
+    programNotice: 'target-unavailable',
+  })
+  expect(getStep).toHaveBeenCalledTimes(1)
+})
+
 // Failure changes library/window.ts: retry and Next do not use a vanished or superseded selection.
 test('a removed current step blocks Next and a removed failed step blocks retry', async () => {
   const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
