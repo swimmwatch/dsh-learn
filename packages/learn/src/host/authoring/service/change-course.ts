@@ -9,7 +9,19 @@ type Announcement = (courseId: string, changeNumber: number) => void | Promise<v
 export class ChangeCourse {
   readonly rename: (input: RenameCourse, signal?: AbortSignal) => Promise<Result>
 
+  /**
+   * Bind the write queue and observer together so the observer runs outside the course scope.
+   * @param repository Authority for allocating and publishing a course revision.
+   * @param queue Serializes competing writes to the same course.
+   * @param announce Invalidation sink; its failure cannot revoke a confirmed revision.
+   */
   constructor(repository: CoursePublication, queue: CourseScope, announce: Announcement) {
+    /**
+     * A cancellation before the queue admits the write has no revision to announce.
+     * @param input Exact requested title and the caller's optional observed revision.
+     * @param signal Bounds admission and dispatch, not delivery of a confirmed invalidation.
+     * @returns The write outcome, unaffected by observer failure after scope release.
+     */
     this.rename = async (input, signal) => {
       const { courseId, title, createdAt, sessionId, expectedBasis } = input
       if (!title.trim()) return { kind: 'invalid-title' }

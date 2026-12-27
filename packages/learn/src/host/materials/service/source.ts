@@ -152,6 +152,15 @@ export function createSourceService(facts: SourceFacts) {
     return copies
   }
 
+  /**
+   * A published reference proves what to look up, not that retained content is still available.
+   * @param basis The course revision from the proved publication.
+   * @param ref Exact published reference, including its result pin.
+   * @param material Facts used to compare against the effective newer version.
+   * @param pinned Initially selected version and copy associations, rechecked before projection.
+   * @param signal Bounds all asynchronous evidence reads.
+   * @returns Source details that honor erasure during verification, or a classified read failure.
+   */
   async function projectProvenSource(
     basis: CourseBasis,
     ref: SourceReference,

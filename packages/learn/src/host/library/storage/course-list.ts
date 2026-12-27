@@ -288,6 +288,13 @@ function bindSnapshot<Args extends unknown[], T>(
   }
 }
 
+/**
+ * Check pending deletion first, including decisions for a damaged row that cannot report its state.
+ * @param source Same-opening record access and readers of active dependencies.
+ * @param courseId Exact address; this read does not enumerate the library.
+ * @param readPending The independent acknowledgement of deletion.
+ * @returns Classified authority or an active projection of its confirmed dependencies.
+ */
 function captureCourse(
   source: SnapshotSource,
   courseId: string,

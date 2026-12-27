@@ -43,6 +43,12 @@ const scopeFailure = COURSE_CLEANUP_FAILURE.scope
 const unknownOutcome = COURSE_CLEANUP_FAILURE.storage
 const rereadRequired = { kind: 'storage-unavailable', reason: 'read-failed' } as const
 
+/**
+ * A readable course decides in its own row; a damaged course cannot and needs a separate answer.
+ * @param store The same opening that classified the deletion candidate.
+ * @param pending Candidate proof, not permission to act without a fresh read.
+ * @returns The exact authority row and a failure update that preserves its proof.
+ */
 function exactAuthority(store: Store, pending: Pending) {
   const { courseId } = pending
   if (pending.basis === 'damaged') {
@@ -107,6 +113,17 @@ function remainingScope(inventory: Inventory, slot: Slot, expected: CourseDeleti
   if (isRemainingDeletionScope(expected, remaining)) return remaining
 }
 
+/**
+ * An earlier proof is not a lease on the remaining data: recheck it before subsequent effects.
+ * @param store Opening that holds the deciding row and owned records.
+ * @param inventory Independent evidence of remaining rows and bytes.
+ * @param candidate Pending facts locating the authority to recheck.
+ * @param removeFiles Removes only placements backed by the current proof.
+ * @param signal Bounds further effects after an acknowledged step.
+ * @param remember Retains a failure even if its durable report cannot be written.
+ * @param selectedGeneration The inventory generation required at each record removal.
+ * @returns Revalidating effects, or a refusal before any cleanup starts.
+ */
 function boundCleanup(
   store: Store,
   inventory: Inventory,
@@ -187,6 +204,10 @@ function boundCleanup(
           await writeConfirmed(() => records.delete(key))
         }
       }),
+    /**
+     * Retire the deciding row last so interruption leaves a proof for the next recovery.
+     * @returns A failure or interruption if the remaining scope cannot safely be retired.
+     */
     removeAuthority: () =>
       observeDurability(async () => {
         const current = verify()

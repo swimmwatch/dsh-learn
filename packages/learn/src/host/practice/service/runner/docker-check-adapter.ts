@@ -28,6 +28,12 @@ const disconnected =
   /^failed to connect to the docker API at [^;\r\n]+; check if the path is correct and if the daemon is running: [^\r\n]+$/u
 const storageFull =
   /^failed to copy: write \/[^:\r\n]+\/ingest\/[a-f0-9]{64}\/data: no space left on device$/u
+/**
+ * Classify only complete diagnostics from a confirmed close. A truncated prefix or a process
+ * error provides no reliable reason for the failed pull.
+ * @param launch Starts the local pull with the selected pin and cancellation signal.
+ * @returns A pull operation reporting only known sanitized failure reasons.
+ */
 export const pullPinnedImage =
   (launch: PullLaunch): Pull =>
   async ({ architecture, image }, signal) => {

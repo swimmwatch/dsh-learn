@@ -52,6 +52,12 @@ type ProgramOutcome =
 
 type ReadProgram = (courseId: string, signal?: AbortSignal) => Promise<ProgramRead>
 
+/**
+ * Reading steps can finish a lesson without contributing any score or attainable points.
+ * @param lesson Ordered markers from the selected composition.
+ * @param number Display position within the current program, not a stored identity.
+ * @returns Progress and scoring derived independently from the same markers.
+ */
 function projectLesson(lesson: LessonFact, number: string) {
   const { lessonId, title } = lesson
   let completedSteps = 0
@@ -112,6 +118,14 @@ export function projectModule(module: ModuleFact, index: number): ModuleView {
   }
 }
 
+/**
+ * Unprepared modules count toward the plan maximum, not prepared score or progress. Round progress
+ * only after combining the weighted fractions so module display rounding cannot change the total.
+ * @param snapshot Facts from the single confirmed program snapshot.
+ * @param snapshot.modules All plan modules with readiness distinguished from an empty lesson list.
+ * @param snapshot.passThreshold The authority's threshold, not derived from current readiness.
+ * @returns Ordered module views and aggregate course metrics.
+ */
 function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact): ProgramView {
   const modules = facts.map(projectModule)
   let score = 0

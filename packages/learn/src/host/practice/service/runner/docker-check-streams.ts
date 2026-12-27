@@ -11,6 +11,12 @@ type Attached = EventEmitter & { stdin: Writable; stdout: Readable; stderr: Read
 type Launch = (args: string[], signal: AbortSignal) => Attached
 // Docker CLI v29.1.3 RunStart opens Engine attachment and next-exit wait before start.
 // Local stream completion cannot detect a truncated Engine frame silently dropped by StdCopy.
+/**
+ * Require agreement between attachment close and Engine state before releasing report evidence.
+ * @param command Reads exact owned-container state independently of the attachment.
+ * @param launch Starts the attached CLI only after verifying the created container.
+ * @returns A start operation that bounds setup and post-exit draining separately from runtime.
+ */
 export const dockerCheckStart =
   (
     command = docker.runDockerCheckCommand,

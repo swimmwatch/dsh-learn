@@ -39,6 +39,13 @@ export function createLastPlaceTransactions(
   logger?: WriteLogger,
 ): TransactionManager {
   return {
+    /**
+     * A late abort does not revoke a write acknowledgement, and diagnostic failures cannot turn
+     * an unknown or refused outcome into success.
+     * @param prepare Resolves the exact replacement only while the caller remains active.
+     * @param signal Checked before preparation and dispatch, not after acknowledgement.
+     * @returns Confirmed or cancelled; thrown storage outcomes retain their original meaning.
+     */
     async within(prepare, signal) {
       let correlation: string | undefined
       const log = (state: WriteState) => {

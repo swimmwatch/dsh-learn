@@ -135,6 +135,19 @@ function bindFileOpener(
   }
 }
 
+/**
+ * Resolve file use against the same published view that issued the link; a closing opening cannot
+ * return a successful step or source read to its caller.
+ * @param store Opening that owns the confirmed content records.
+ * @param report Metadata-only diagnostics for broken dependent records.
+ * @param readers Owners of the plan and composition record formats.
+ * @param readText Reads stored text within that opening.
+ * @param scope The directory and read queue of the same opening.
+ * @param scope.directory Proof of the private directory's identity.
+ * @param scope.queue Bounds reads and file reopening to the current lifetime.
+ * @param readPending Acknowledged deletion state that can override readable content.
+ * @returns Step, source and file reads bound to one store lifetime.
+ */
 function bindPublishedReads(
   store: StoreAssembly['store'],
   report: Parameters<typeof bindStepSnapshot>[1],
@@ -326,6 +339,11 @@ const assembleStore =
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
+      /**
+       * Bind the write services only after recovery supplies eligibility for this opening.
+       * @param eligibility Recovered per-course readiness, further fenced by deletion state.
+       * @returns The ready facade, with publication observers outside the deciding write.
+       */
       service(eligibility) {
         const reading = createReading({ ...readingStorage, generation, logger })
         const readers = { plan: readPlanVersion, composition: readModuleComposition }

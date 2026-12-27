@@ -82,6 +82,16 @@ export function readCurrentCourseProgram(
   return { plan: plan.data, compositions: result.compositions }
 }
 
+/**
+ * Keep scanning proved addresses after damage so newer-version evidence can take precedence.
+ * @param read Synchronous reads from the opening that supplied the course.
+ * @param course Course authority naming the only composition addresses to inspect.
+ * @param course.courseId Owner of the confirmed pointers.
+ * @param course.currentCompositions Exact published composition versions.
+ * @param readComposition The feature's classifier for a named composition slot.
+ * @param checks Omitted when the plan cannot prove membership or uniqueness.
+ * @returns The strongest diagnostic found, or the applicable compositions.
+ */
 function scanCompositions(
   read: Read,
   { courseId, currentCompositions }: ActiveCourse,

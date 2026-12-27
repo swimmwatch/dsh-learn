@@ -97,6 +97,15 @@ export function projectModuleView(
   return projectModule({ ...planned, lessons: published }, index)
 }
 
+/**
+ * Rank and slice from stored link facts before asking for native metadata, so unavailable chats
+ * keep their slots and only the requested page triggers native reads.
+ * @param snapshot Links and main role from one course read.
+ * @param offset Start position in the ranked links, not in the live conversations.
+ * @param read Native lookup for the selected conversation IDs only.
+ * @param signal Calling tool lifetime for the lookup.
+ * @returns The stored page with current metadata where available.
+ */
 async function conversationPage(
   snapshot: AgentCourseSnapshot,
   offset: number,

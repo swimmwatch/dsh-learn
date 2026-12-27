@@ -96,6 +96,13 @@ export class LibraryChanges {
     this.#replay.clear()
   }
 
+  /**
+   * Establish the reader's baseline before delivering events. An already-open reader that loses
+   * replay history must reconnect; silently jumping to the head would lose invalidations.
+   * @param after Captured cursor, usable only within this mount's retained replay window.
+   * @param active Combined mount, request and iterator lifetime.
+   * @yields {ChangeEvent} The opening event, then invalidations in sequence order.
+   */
   async *#stream(
     after: ChangeCursor | null,
     active: AbortSignal,

@@ -17,6 +17,13 @@ type Options = Pick<
   admitted: () => boolean
   recovery: RunnerRecovery
 }
+/**
+ * Keep admission tied to the freshly observed engine and expose confirmed profiles when journaled.
+ * @param options Admission, engine observation and optional restart state for this installation.
+ * @param runner Scoped check operations used for qualification and removal.
+ * @param pull Acquires only the pin selected during admission.
+ * @returns Change admission and status backed by the same installation state.
+ */
 export const profileInstallation = (options: Options, runner: Runner, pull: Pull) => {
   const { recovery, callDocker } = options
   const readEngine = () => readDockerEngine(callDocker)
@@ -34,6 +41,13 @@ export const profileInstallation = (options: Options, runner: Runner, pull: Pull
     if (!pin) return 'profile-not-found'
     selected = { pin, arch }
   }
+  /**
+   * Do not stage a qualification against a different engine platform than the one that admitted it.
+   * @param request Newly admitted change; removals do not need a selected pin.
+   * @param signal Bounds download, engine rechecks and qualification.
+   * @param report Observer for this admitted change only.
+   * @returns The qualification refusal, if any, or the removal result.
+   */
   const apply: Parameters<typeof coordinateChanges>[2] = async (request, signal, report) => {
     if (isRemoval(request)) return runner.remove(request, report, profiles)
     const { pin, arch } = selected
