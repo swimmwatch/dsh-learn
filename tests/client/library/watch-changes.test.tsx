@@ -121,9 +121,10 @@ test('each validated opening is accepted and an unknown topic advances replay wi
     { topic: 'course-removed', notice: { kind: 'invalidated', removed: 'course-a' } },
   ]
   for (const [index, { topic, notice }] of replay.entries()) {
+    const previousCount = stream.notices.length
     stream.deliver({ ...change(topic, index + 7), courseId: 'course-a' })
     await vi.waitFor(() => {
-      expect(stream.notices.at(-1)).toEqual(notice)
+      expect(stream.notices.slice(previousCount)).toEqual([notice])
     })
   }
   await stream.open(opened('two', 0, false))

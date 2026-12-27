@@ -2,6 +2,8 @@ import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import {
   applyRecipientDiagnostic,
   courseRecordContract,
+  type PublishedCourseStore,
+  type PublishedModuleReaders,
   readPublishedModules,
   readRecipientDiagnostics,
 } from '../../library/index.ts'
@@ -10,9 +12,6 @@ import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import type { ProgramRead, StepFact } from '../service/program.ts'
-
-type Store = Parameters<typeof readPublishedModules>[0]
-type AuthorityReaders = Parameters<typeof readPublishedModules>[2]
 
 function unreadable(courseId: string, problem: UnreadableRecord['problem']): ProgramRead {
   return {
@@ -29,10 +28,10 @@ function stepFact({ stepId }: { stepId: string }): StepFact {
 }
 
 function capture(
-  store: Store,
+  store: PublishedCourseStore,
   courseId: string,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ): ProgramRead {
   const table = 'courses'
   const row = store.table(table).get(courseId)
@@ -63,10 +62,9 @@ function capture(
     rules: { passThreshold },
     origin: { kind: origin },
   } = data
-  const diagnosed = applyRecipientDiagnostic(
-    { courseId, title, origin },
-    origin === 'package' ? readRecipientDiagnostics(store, report).get(courseId) : undefined,
-  )
+  const diagnostics = origin === 'package' ? readRecipientDiagnostics(store, report) : undefined
+  const recipientDiagnostics = diagnostics?.get(courseId)
+  const diagnosed = applyRecipientDiagnostic({ courseId, title, origin }, recipientDiagnostics)
   if ('problem' in diagnosed) return unreadable(courseId, diagnosed.problem)
   return {
     kind: 'snapshot',
@@ -96,11 +94,11 @@ function capture(
  * @returns A read that captures one course and its published metadata synchronously.
  */
 export function bindProgramSnapshot(
-  store: Store,
+  store: PublishedCourseStore,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ) {
-  const confirmed: Store = {
+  const confirmed: PublishedCourseStore = {
     table: (name) => ({
       get: (key) => readConfirmed(() => store.table(name).get(key)),
       entries: () => readConfirmed(() => Array.from(store.table(name).entries())),

@@ -12,6 +12,10 @@ import type {
 } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
 
+// The Gateway uses this for both remote carrier loss and genuine Host faults.
+export const GATEWAY_INTERNAL = 'gateway/internal'
+export type PossibleCarrierFailure = { readonly kind: 'carrier-possible' }
+
 export type Translate = (key: string) => string
 
 export interface LocaleService {

@@ -14,13 +14,16 @@ import { bindCourseRecords, type courseRecordContract } from './course-record.ts
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type TableName = keyof typeof nativeDomain.tables
-type Store = {
+export type PublishedCourseStore = {
   table(name: TableName): {
     entries(): Iterable<[string, unknown]>
     get(key: string): unknown
   }
 }
-type AuthorityReaders = { plan: typeof readPlanVersion; composition: typeof readModuleComposition }
+export type PublishedModuleReaders = {
+  plan: typeof readPlanVersion
+  composition: typeof readModuleComposition
+}
 type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   {
@@ -65,9 +68,9 @@ function uniqueMembers(
  * @returns Ordered published metadata or the first broken authority.
  */
 export function readPublishedModules(
-  store: Store,
+  store: PublishedCourseStore,
   course: ActiveCourse,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ): PublishedModules {
   const { courseId, currentPlanVersion, currentCompositions } = course
   const read = (table: TableName, key: string) => store.table(table).get(key)
@@ -118,7 +121,10 @@ function listModuleFacts({ maxPoints, lessons }: PublishedModule): CourseModuleF
  * @param report The metadata-only diagnostic sink.
  * @returns Classified recipient diagnostic facts grouped by owning course.
  */
-export function readRecipientDiagnostics(store: Store, report: RecordDiagnosticSink) {
+export function readRecipientDiagnostics(
+  store: PublishedCourseStore,
+  report: RecordDiagnosticSink,
+) {
   const diagnostics = new Map<string, RecipientDiagnosticFact[]>()
   for (const [, record] of bindDiagnosticRecords(store, report).entries()) {
     if (!record.owner) continue
@@ -134,9 +140,9 @@ export function readRecipientDiagnostics(store: Store, report: RecordDiagnosticS
 }
 
 function capture(
-  store: Store,
+  store: PublishedCourseStore,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ): CourseListRead {
   const records = bindCourseRecords(store, report)
   const courses: CourseListFacts[] = []
@@ -191,9 +197,9 @@ function capture(
  * @returns A reader capturing all requested metadata synchronously from one profile opening.
  */
 export function bindCourseListSnapshot(
-  store: Store | undefined,
+  store: PublishedCourseStore | undefined,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ) {
   return function readCourseListSnapshot(): Promise<CourseListRead> {
     if (!store) return Promise.resolve({ kind: 'storage-unavailable', reason: 'not-open' })

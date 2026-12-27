@@ -5,7 +5,7 @@ import {
   RECORD_READ_REASON,
   type RecordReadReason,
 } from '../../shared/course-read-errors.ts'
-import type { ProgramRemote } from '../host-types.ts'
+import { GATEWAY_INTERNAL, type PossibleCarrierFailure, type ProgramRemote } from '../host-types.ts'
 
 export type ProgramLoadResult =
   | { readonly kind: 'ready'; readonly program: ProgramView }
@@ -24,17 +24,19 @@ function unreadableReason(details: unknown): RecordReadReason | null {
  * @param remote - Scoped program read.
  * @param request - The selected course.
  * @param signal - Request lifetime.
- * @returns Program data or an unavailable structure, without Remote diagnostics.
+ * @returns Program data, an unavailable structure or an ambiguous carrier outcome, without Remote diagnostics.
  */
 export async function loadProgram(
   remote: ProgramRemote['getProgram'],
   request: GetProgramRequest,
   signal: AbortSignal,
-): Promise<ProgramLoadResult> {
+): Promise<ProgramLoadResult | PossibleCarrierFailure> {
   try {
     const reply = await remote(request, signal)
     if (reply.ok) return { kind: 'ready', program: reply.value }
     switch (reply.error.code) {
+      case GATEWAY_INTERNAL:
+        return { kind: 'carrier-possible' }
       case COURSE_READ_ERROR.storageUnavailable:
         return { kind: 'retryable' }
       case COURSE_READ_ERROR.unreadable:

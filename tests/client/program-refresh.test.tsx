@@ -142,6 +142,42 @@ test('only the current request refreshes the open tree and keeps the selected st
   ])
 })
 
+// Failure changes reading/api.ts or library/window.ts: an accepted notice survives unary carrier loss.
+test.each(['reply before waiting', 'waiting before reply', 'opening before reply'] as const)(
+  'resumed watch recovers an interrupted selected-program read once (%s)',
+  async (order) => {
+    const { window, snapshot, answer, getProgram, listCourses } = fixture()
+    window.onChange({ kind: 'opened', resumed: false })
+    window.openProgram(course)
+    await answer(0, ready())
+    window.selectLesson('later-module', 'later-lesson')
+    window.selectStep('second')
+
+    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    const failRead = () => answer(1, refusal('gateway/internal'))
+    if (order === 'reply before waiting') await failRead()
+    window.onChange({ kind: 'waiting' })
+    if (order === 'waiting before reply') await failRead()
+    expect(snapshot().program?.target?.stepId).toBe('second')
+    expect(getProgram).toHaveBeenCalledTimes(2)
+    window.onChange({ kind: 'opened', resumed: true })
+    if (order === 'opening before reply') await failRead()
+    expect(snapshot().program).toMatchObject({ pending: true, target: { stepId: 'second' } })
+    expect(getProgram.mock.calls[2]?.[0]).toEqual({ courseId: 'course-a' })
+    await answer(2, ready({ ...view, title: 'Recovered program', changeNumber: 9 }))
+    expect(snapshot().program).toMatchObject({
+      course: { title: 'Recovered program' },
+      pending: false,
+      target: { stepId: 'second' },
+    })
+    expect(snapshot().program?.outlineRead).toBeUndefined()
+    window.onChange({ kind: 'waiting' })
+    window.onChange({ kind: 'opened', resumed: true })
+    expect(getProgram).toHaveBeenCalledTimes(3)
+    expect(listCourses).not.toHaveBeenCalled()
+  },
+)
+
 // Failure changes library/window.ts: publication changes lesson availability without reopening the frame.
 test('preparation adds an available lesson while the current step is retained', async () => {
   const { window, snapshot, answer, getProgram } = fixture()
@@ -251,6 +287,7 @@ test('a program retry rejects an older response after failure and accepts the cu
 test.each([
   ['dsh-learn/content-unavailable', 'unreadable'],
   ['gateway/internal', 'failed'],
+  ['dsh-learn/invalid-input', 'failed'],
 ])('an outline failure %s is local and is refreshed by a later event', async (code, state) => {
   const { window, snapshot, answer, getProgram } = fixture()
   window.openProgram(course)
@@ -260,6 +297,7 @@ test.each([
   await answer(1, refusal(code))
   expect(snapshot().program).toMatchObject({ outlineRead: state, target: { stepId: 'first' } })
   window.retryProgram()
+  window.onChange({ kind: 'opened', resumed: true })
   expect(getProgram).toHaveBeenCalledTimes(2)
   window.onChange({ kind: 'opened', resumed: false })
   await answer(2, ready())
@@ -340,6 +378,37 @@ test.each(['lesson', 'marker'] as const)(
     expect(getProgram).toHaveBeenCalledTimes(3)
     await answer(2, ready(after))
     expect(snapshot().program?.target?.stepId).toBe('first')
+    expect(getProgram).toHaveBeenCalledTimes(3)
+  },
+)
+
+// Failure changes library/window.ts: a failed invalidation leaves visible targets unverified.
+test.each([
+  { kind: 'marker', survives: false, code: 'dsh-learn/storage-unavailable' },
+  { kind: 'lesson', survives: true, code: 'gateway/internal' },
+])(
+  'a different $kind waits for verification after a failed invalidation',
+  async ({ kind, survives, code }) => {
+    const { window, snapshot, answer, getProgram } = fixture()
+    const otherLesson = { ...lesson, lessonId: 'other', steps: [{ ...firstStep, stepId: 'other' }] }
+    const before = { ...view, modules: [{ ...laterModule, lessons: [lesson, otherLesson] }] }
+    window.openProgram(course)
+    await answer(0, ready(before))
+    window.selectLesson('later-module', 'later-lesson')
+    window.onChange({ kind: 'program-invalidated', courseId: 'course-a' })
+    await answer(1, refusal(code))
+
+    window.selectStep('first')
+    expect(getProgram).toHaveBeenCalledTimes(2)
+    if (kind === 'lesson') window.selectLesson('later-module', 'other')
+    else window.selectStep('second')
+    expect(snapshot().program).toMatchObject({ pending: true, target: { stepId: 'first' } })
+    expect(getProgram.mock.calls[2]?.[0]).toEqual({ courseId: 'course-a' })
+    const surviving = { ...lesson, steps: [firstStep], totalSteps: 1 }
+    const after = { ...view, changeNumber: 9, modules: [{ ...laterModule, lessons: [surviving] }] }
+    await answer(2, ready(survives ? before : after))
+    expect(snapshot().program?.target?.stepId).toBe(survives ? 'other' : 'first')
+    expect(snapshot().programNotice).toBe(survives ? undefined : 'target-unavailable')
     expect(getProgram).toHaveBeenCalledTimes(3)
   },
 )
@@ -446,6 +515,43 @@ test('one mounted stream delivers selected-course preparation and diagnostic cha
   expect(mounted.rawRequests).toEqual([{ after: null }])
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
   expect(mounted.calls.slice(4)).toEqual(['list', 'list', 'program', 'program', 'list', 'list'])
+})
+
+// Failure changes index.ts or library/window.ts: opening a marker affects only that window's copies.
+test('open steps are shared by copies of one window but independent between windows', async () => {
+  const left = await mountPlugin(apply, 'en', undefined, () => ready())
+  disposals.push(left.dispose)
+  const right = await mountPlugin(apply, 'en', undefined, () => ready())
+  disposals.push(right.dispose)
+  const Left = left.tab.component
+  const Right = right.tab.component
+  const first = within(render(<Left visible />).container)
+  const copy = within(render(<Left visible />).container)
+  const other = within(render(<Right visible />).container)
+  await act(() => {
+    left.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    right.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
+    return Promise.resolve()
+  })
+  await act(() => {
+    fireEvent.click(first.getByRole('button', { name: 'Concurrency in Python' }))
+    fireEvent.click(other.getByRole('button', { name: 'Concurrency in Python' }))
+    return Promise.resolve()
+  })
+  fireEvent.click(first.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(other.getByRole('button', { name: '3.1 Later lesson' }))
+  fireEvent.click(copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  const second = 'Step 2 of 2, text, current, not completed'
+  expect(first.getByRole('button', { name: second }).getAttribute('aria-current')).toBe('step')
+  expect(copy.getByRole('button', { name: second }).getAttribute('aria-current')).toBe('step')
+  const otherMarker = other.getByRole('button', {
+    name: 'Step 1 of 2, text, current, not completed',
+  })
+  expect(otherMarker.getAttribute('aria-current')).toBe('step')
+  for (const window of [left, right]) {
+    expect(window.rawRequests).toEqual([{ after: null }])
+    expect(window.programRequests).toEqual([{ courseId: 'course-a' }])
+  }
 })
 
 // Failure changes watch-changes.ts, library/window.ts or reading/outline.tsx: the mounted retry recovers read-only.

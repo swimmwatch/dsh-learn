@@ -65,3 +65,11 @@ The focused regressions failed before the respective fixes on the unexpected fau
 Correction verification: 53 focused tests passed. The first aggregate run stopped at the snapshot's `return-await` lint error. After correction, `VITEST_MAX_WORKERS=2 pnpm run check` passed: 1,370 tests passed, including the native RPC integration, three opt-in tests outside this ticket skipped, and all 47 offline stand regressions passed. `check:package`, whitespace and commit-message checks passed. Separate stdout, stderr and exit codes were preserved in the Task worktree under `.local/task-runs/dsh-learn-roadmap-07/group-1-corrections/`.
 
 - 2026-12-26 — Resolved on the Task branch after fast-forwarding `530802d403685f446f7b996f090c16a0f9cff3ff`. Standards and Spec each found one major and three minors against the approved group base `938a82b445f5ee1f02657e13d62c4402dfbf000c`. The same reviewers closed all findings on one targeted recheck of `1768b1844f1c116b92b59815613bdfe407521b7c..530802d403685f446f7b996f090c16a0f9cff3ff`; no second full review. See the [Group 1 outcome](../map.md#group-1-outcome) for activation and local gate evidence.
+
+### Final review correction self-check
+
+| Rule | Code | Evidence |
+| --- | --- | --- |
+| D6, AC4, Standards B7: one owner for unreadable-record reasons, no change to refusal details | `host/storage/record-read-errors.ts` uses `RECORD_READ_REASON` from `shared/course-read-errors.ts`. | Snapshot and RPC refusal tests retain independent `record-damaged` and `record-newer` values. |
+| D2, AC1/2, Standards C16: use named ports owned by the shared authority reader | `host/library/storage/course-list.ts` defines `PublishedCourseStore` and `PublishedModuleReaders`; `program-snapshot.ts` imports them from the Library public entry. | `reads only exact publication pointers without looking up bodies or writing`. |
+| D3, AC3/4, Standards C17: name retrieval and selection without making diagnostics eager | `program-snapshot.ts` reads diagnostic facts only for package origin and selects the requested course before applying its diagnostic rule. | The exact-publication test checks that a created course never touches the diagnostics table; `keeps installed course names while waiting and makes an unreadable diagnostic explicit` exercises the package path. |

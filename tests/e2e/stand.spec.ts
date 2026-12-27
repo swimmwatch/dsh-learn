@@ -2,7 +2,7 @@
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { expect, type Page, type Response, test, type TestInfo } from '@playwright/test'
+import { expect, type Page, test, type TestInfo } from '@playwright/test'
 import axe from 'axe-core'
 
 import { browserErrorDetail, redactBrowserDetail } from '../../scripts/stand/browser-safety.ts'
@@ -192,10 +192,10 @@ function isLibraryRead(url: string, method: string) {
   return address.pathname === '/api/dsh-learn/listCourses'
 }
 
-function isProgramRead(response: Response) {
-  if (response.request().method() !== 'POST') return false
-  const url = new URL(response.url())
-  return url.pathname === '/api/dsh-learn/getProgram'
+function isProgramRead(url: string, method: string) {
+  if (method !== 'POST') return false
+  const address = new URL(url)
+  return address.pathname === '/api/dsh-learn/getProgram'
 }
 
 function responseField(value: unknown, key: string): unknown {
@@ -211,10 +211,14 @@ function isFilteredPage(body: unknown) {
 
 async function observeProgram(page: Page, action: () => Promise<void>) {
   const observation = new AbortController()
-  const pending = page.waitForResponse(isProgramRead, { signal: observation.signal }).then(
-    (response) => ({ response }),
-    (error: unknown) => ({ error }),
-  )
+  const pending = page
+    .waitForResponse((response) => isProgramRead(response.url(), response.request().method()), {
+      signal: observation.signal,
+    })
+    .then(
+      (response) => ({ response }),
+      (error: unknown) => ({ error }),
+    )
   try {
     await action()
     const observed = await pending
@@ -275,6 +279,11 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   const list = panel.locator('[data-dsh-learn-list="ready"]')
   const pager = panel.getByRole('navigation', { name: 'Course pages' })
   const select = (name: string) => panel.getByRole('button', { name, exact: true }).click()
+  async function switchWorkspace(name: string) {
+    await workspacePicker(page).click()
+    await page.getByRole('menuitem', { name, exact: true }).click()
+    await expect(workspacePicker(page)).toHaveText(name)
+  }
 
   await test.step('Browse real courses, submit a title by keyboard and keep the open chat', async () => {
     await expect(panel.getByRole('heading', { name: 'My Learning' })).toBeVisible()
@@ -317,9 +326,7 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await openLibrary(page)
     await expect(search).toHaveValue('ЧТЕНИЕ')
     await expect(course).toBeVisible()
-    await workspacePicker(page).click()
-    await page.getByRole('menuitem', { name: 'workspace', exact: true }).click()
-    await expect(workspacePicker(page)).toHaveText('workspace')
+    await switchWorkspace('workspace')
     await expect.poll(currentChat).toBe('original')
     await openLibrary(page)
     await expect(panel.getByRole('heading', { name: 'All Courses' })).toBeVisible()
@@ -349,10 +356,12 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
   })
 
   const { lesson, marker, menu, outline, currentLesson } = sampleReading(panel)
+  let programReads = 0
   let unexpectedOperations = 0
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
     if (request.method() !== 'POST' || !pathname.startsWith('/api/dsh-learn/')) return
+    if (isProgramRead(request.url(), request.method())) programReads++
     if (!['listCourses', 'getProgram', 'watchChanges'].includes(pathname.split('/').at(-1) ?? '')) {
       unexpectedOperations++
     }
@@ -370,6 +379,25 @@ async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: st
     await expect.poll(currentChat).toBe('original')
     expect(listReads).toBe(0)
     expect(unexpectedOperations).toBe(0)
+  })
+
+  // Failure changes client/index.ts or client/library/window.ts: context switches cannot replace a step.
+  await test.step('Keep the open step while switching the native workspace and chat', async () => {
+    const heading = panel.getByRole('heading', { name: 'Выбор маршрута', exact: true })
+    if (!(await marker.isVisible())) await menu.press('Escape')
+    await switchWorkspace(otherWorkspace)
+    await expect.poll(currentChat).toBe('different')
+    await openLibrary(page)
+    await expect(heading).toBeVisible()
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    await switchWorkspace('workspace')
+    await expect.poll(currentChat).toBe('original')
+    await openLibrary(page)
+    await expect(heading).toBeVisible()
+    await expect(marker).toHaveAttribute('aria-current', 'step')
+    expect(programReads).toBe(1)
+    expect(listReads).toBe(0)
+    if (!(await outline.isVisible())) await menu.press('Enter')
   })
 
   await test.step('Publish the existing edit with the outline open and preserve the current step', async () => {

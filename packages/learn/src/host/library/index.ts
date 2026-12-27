@@ -18,6 +18,8 @@ export {
 export { hasStoredCourse } from './storage/course-ids.ts'
 export {
   bindCourseListSnapshot,
+  type PublishedCourseStore,
+  type PublishedModuleReaders,
   readPublishedModules,
   readRecipientDiagnostics,
 } from './storage/course-list.ts'

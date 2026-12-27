@@ -1,14 +1,19 @@
 import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
 
 import { COURSE_READ_ERROR } from '../../shared/course-read-errors.ts'
-import type { LibraryRemote, ListReply } from '../host-types.ts'
+import {
+  GATEWAY_INTERNAL,
+  type LibraryRemote,
+  type ListReply,
+  type PossibleCarrierFailure,
+} from '../host-types.ts'
 
 export type LoadResult =
   | { readonly kind: 'ready'; readonly page: CourseListPage }
   | { readonly kind: 'failed'; readonly reason: 'storage-unavailable' | 'unavailable' }
   | { readonly kind: 'fatal' }
 
-export type ReadOutcome = LoadResult | { readonly kind: 'carrier-possible' }
+export type ReadOutcome = LoadResult | PossibleCarrierFailure
 
 /**
  * Read the native page; neither diagnostic text nor transport envelopes reach the view.
@@ -30,8 +35,7 @@ export async function loadCourseList(
     return { kind: 'fatal' }
   }
   if (reply.ok) return { kind: 'ready', page: reply.value }
-  // Gateway folds unary carrier failures and Host internal faults into the same code.
-  if (reply.error.code === 'gateway/internal') return { kind: 'carrier-possible' }
+  if (reply.error.code === GATEWAY_INTERNAL) return { kind: 'carrier-possible' }
   return {
     kind: 'failed',
     reason:

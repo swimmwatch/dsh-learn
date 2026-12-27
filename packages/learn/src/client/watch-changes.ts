@@ -5,7 +5,12 @@ import {
   changeSequenceProblem,
   validChangeEpoch,
 } from '../shared/change-cursor.ts'
-import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts'
+import {
+  type ClientContext,
+  GATEWAY_INTERNAL,
+  type LibraryRemote,
+  type RemoteStream,
+} from './host-types.ts'
 
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
@@ -185,7 +190,7 @@ export function startWatchChanges(
           cursor === null ||
           sameCursor(cursor, lastRecovery) ||
           !isRecord(error) ||
-          error.code !== 'gateway/internal'
+          error.code !== GATEWAY_INTERNAL
         )
           return
         lastRecovery = cursor
