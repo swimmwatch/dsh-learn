@@ -64,7 +64,26 @@ export const lessonStyles = `
 .dsh-learn-step-recovery { display: flex; flex-wrap: wrap; gap: 8px; }
 .dsh-learn-step-freshness { margin-block-end: 20px; }
 .dsh-learn-step-freshness p { margin: 0 0 8px; }
-.dsh-learn-step-theory, .dsh-learn-step-skip { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 14px; }
+.dsh-learn-step-blocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-block-end: 20px;
+}
+.dsh-learn-step-blocks .dsh-learn-safe-markdown :where(p, h1, h2, h3, h4, h5, h6, :is(ul, ol, blockquote):not(:has(pre, table))) {
+  max-inline-size: 70ch;
+}
+.dsh-learn-step-blocks .dsh-learn-safe-markdown pre {
+  /* Keep the native code scrollport, but preserve columns instead of wrapping. */
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.dsh-learn-step-credit, .dsh-learn-step-theory, .dsh-learn-step-skip {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
 .dsh-learn-step-next { margin-block-start: 32px; }
 .dsh-learn-step-skip { margin-block-start: 8px; }
 .dsh-learn-step-next button {

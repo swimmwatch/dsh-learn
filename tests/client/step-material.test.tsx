@@ -84,6 +84,7 @@ const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
   cleanup()
+  vi.restoreAllMocks()
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
@@ -127,6 +128,97 @@ async function openLesson(readProgram: ProgramRead = () => success(program)) {
   fireEvent.click(await panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
   return { mounted, Copy, container, panel, notify, answer }
 }
+
+// Failure changes the step area's use of our shared safe Markdown and its block attribution.
+test('shows native lesson Markdown and code with block-level attribution and safe links', async () => {
+  const { mounted, container, panel, answer } = await openLesson()
+  const markdown = [
+    '## Reading material',
+    'A **primary idea** with an *example* and `sleep(1)`.',
+    '- First item\n- Second item',
+    '1. Read\n2. Compare',
+    '> A small observation.',
+    '| Term | Definition | Context | Notes |\n| --- | --- | --- | --- |\n| Task | Unit | Python | Example |',
+    '```typescript\nconst name = "example"\n```',
+    '```\n  A plain line\n```',
+    '```examplelang\nA second plain line\n```',
+    '[Handbook](https://example.invalid/guide) and [Mail](mailto:learner@example.invalid).',
+    'A [local note](./intro.md) and literal <kbd>Enter</kbd>.',
+    '![Illustration](https://example.invalid/illustration.png) and ![Diagram][image].',
+    '[image]: https://example.invalid/diagram.png',
+  ].join('\n\n')
+  await answer(
+    success({
+      ...firstView,
+      blocks: [
+        { kind: 'text', blockId: 'explanation', markdown, modelSupplement: false, sources: [] },
+        {
+          kind: 'image',
+          blockId: 'diagram',
+          file: null,
+          altText: 'Later image',
+          caption: 'Later caption',
+          modelSupplement: false,
+          sources: [],
+        },
+        {
+          kind: 'text',
+          blockId: 'supplement',
+          markdown: 'A separate model explanation.',
+          modelSupplement: true,
+          sources: [],
+        },
+      ],
+    }),
+  )
+  expect(panel.getByRole('heading', { name: 'Reading material' })).toBeDefined()
+  expect(panel.getByText('primary idea').tagName).toBe('STRONG')
+  expect(panel.getByText('example', { exact: true }).tagName).toBe('EM')
+  expect(panel.getByText('sleep(1)').tagName).toBe('CODE')
+  expect(panel.getAllByRole('listitem').map((item) => item.textContent.trim())).toEqual([
+    'First item',
+    'Second item',
+    'Read',
+    'Compare',
+  ])
+  const prose = panel.getByText('A small observation.')
+  expect(prose.closest('blockquote')).not.toBeNull()
+  expect(Number.parseFloat(getComputedStyle(prose).maxInlineSize)).toBeLessThan(800)
+  expect(within(panel.getByRole('table')).getByRole('cell', { name: 'Python' })).toBeDefined()
+  expect([...container.querySelectorAll('pre code')].map((code) => code.textContent)).toEqual([
+    'const name = "example"',
+    '  A plain line',
+    'A second plain line',
+  ])
+  const codeViewport = container.querySelector('pre')
+  if (!codeViewport) throw new Error('Missing lesson code viewport')
+  expect(getComputedStyle(codeViewport).whiteSpace).toBe('pre')
+  expect(getComputedStyle(codeViewport).wordBreak).toBe('normal')
+  expect(panel.queryByRole('textbox')).toBeNull()
+  expect(panel.queryByRole('button', { name: /Run/ })).toBeNull()
+  expect(panel.getAllByRole('button', { name: 'Copy' })).toHaveLength(3)
+  const link = panel.getByRole('link', { name: 'Handbook' })
+  expect(link.getAttribute('href')).toBe('https://example.invalid/guide')
+  expect(link.getAttribute('target')).toBe('_blank')
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  link.focus()
+  expect(document.activeElement).toBe(link)
+  for (const name of ['Mail', 'local note']) {
+    expect(container.textContent).toContain(name)
+    expect(panel.queryByRole('link', { name })).toBeNull()
+  }
+  expect(container.textContent).toContain('<kbd>Enter</kbd>')
+  expect(container.querySelector('kbd, img')).toBeNull()
+  act(() => {
+    mounted.switchTo('ru')
+  })
+  const credit = panel.getByText('Из знаний модели')
+  expect(credit.previousElementSibling?.textContent).toContain('A separate model explanation.')
+  expect(panel.getByText('Теория · 0 баллов')).toBeDefined()
+  expect(panel.getAllByRole('button', { name: 'Копировать' })).toHaveLength(3)
+  expect(await accessibilityViolations(container)).toEqual([])
+  expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
+})
 
 // Failure changes panel.tsx or the step area, not the SDK or LibraryWindow's request lifecycle.
 test('one material skeleton preserves lesson controls; retry reads the same target', async () => {
@@ -220,24 +312,41 @@ test.each([
 ])('offers explicit replacement: $notice', async ({ edition, notice }) => {
   const { mounted, panel, notify, answer } = await openLesson()
   await answer(success(firstView))
+  const shown = panel.getByText('Foundations.')
   const next = panel.getByRole('button', { name: 'Next step' })
   next.focus()
   await notify('course', 1)
-  const replacement = { ...firstView, ...edition }
+  const replacement: StepView = {
+    ...firstView,
+    ...edition,
+    blocks: [
+      {
+        kind: 'text',
+        blockId: 'intro',
+        markdown: 'Updated material.',
+        modelSupplement: false,
+        sources: [],
+      },
+    ],
+  }
   await answer(success(replacement))
   expect(panel.getByRole('status').textContent).toBe(notice)
+  expect(panel.getByText('Foundations.')).toBe(shown)
+  expect(panel.queryByText('Updated material.')).toBeNull()
   expect(document.activeElement).toBe(next)
   expect(mounted.stepRequests).toHaveLength(2)
 
   fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
   expect(panel.getByRole('status').textContent).toBe('Loading material…')
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
+  expect(panel.queryByText('Foundations.')).toBeNull()
   expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'first' })
   expect(mounted.stepRequests).toHaveLength(3)
   await answer(success(replacement))
   expect(panel.queryByRole('status')).toBeNull()
   expect(panel.queryByRole('button', { name: 'Show updated step' })).toBeNull()
   expect(panel.getByRole('button', { name: 'Next step' })).toBeDefined()
+  expect(panel.getByText('Updated material.')).toBeDefined()
 })
 
 // Failure changes the rendered step controls, not the Host's diagnosis gate or history reads.
@@ -260,13 +369,15 @@ test('shows only the shared removal notice and no replacement or Next on a remov
   await notify('course', 1)
   await answer({ ok: false, error: { code: 'dsh-learn/entity-not-found' } })
   expect(panel.getByRole('alert').textContent).toBe('That lesson or step is no longer available.')
+  expect(panel.getByText('Foundations.')).toBeDefined()
   expect(panel.getByText('Theory · 0 points')).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Show updated step' })).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
 })
 
 // Failure changes the separation of outline and step controls in panel.tsx.
-test('outline retry keeps the independent step controls', async () => {
+test('outline retry keeps the independent step body and controls', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
   let canReadOutline = true
   const { mounted, panel, notify, answer } = await openLesson(() =>
     canReadOutline
@@ -274,19 +385,20 @@ test('outline retry keeps the independent step controls', async () => {
       : { ok: false, error: { code: 'dsh-learn/storage-unavailable' } },
   )
   await answer(success(firstView))
+  const shown = panel.getByText('Foundations.')
   canReadOutline = false
   await notify('course', 1)
   await answer(success(firstView))
-  fireEvent.click(panel.getByRole('button', { name: 'Course outline' }))
   const outline = within(panel.getByRole('navigation', { name: 'Course outline' }))
   expect(outline.getByRole('heading', { name: 'Could not load lessons' })).toBeDefined()
+  expect(panel.getByText('Foundations.')).toBe(shown)
   const retry = outline.getByRole('button', { name: 'Retry loading' })
   canReadOutline = true
   await act(() => {
     fireEvent.click(retry)
     return Promise.resolve()
   })
-  fireEvent.click(panel.getByRole('button', { name: 'Course outline' }))
+  expect(panel.getByText('Foundations.')).toBe(shown)
   expect(panel.getByRole('button', { name: 'Next step' })).toBeDefined()
   expect(mounted.stepRequests).toHaveLength(2)
 })
@@ -295,6 +407,7 @@ test('outline retry keeps the independent step controls', async () => {
 test('does not offer Next for a non-current edition', async () => {
   const { panel, answer } = await openLesson()
   await answer(success({ ...firstView, isCurrentVersion: false }))
+  expect(panel.getByText('Foundations.')).toBeDefined()
   expect(panel.getByText('Theory · 0 points')).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
 })
