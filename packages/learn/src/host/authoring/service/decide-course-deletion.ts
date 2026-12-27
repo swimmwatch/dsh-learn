@@ -92,7 +92,7 @@ class LiveDeletionAcknowledgement {
     })
   }
 
-  static take(this: void, ack: LiveDeletionAcknowledgement, store: AbortSignal) {
+  static take(ack: LiveDeletionAcknowledgement, store: AbortSignal) {
     if (!(#approval in ack) || ack.#store !== store) return
     const approval = ack.#approval
     ack.#approval = undefined
@@ -101,7 +101,8 @@ class LiveDeletionAcknowledgement {
 }
 
 export type { LiveDeletionAcknowledgement }
-export const takeDeletionAcknowledgement = LiveDeletionAcknowledgement.take
+export const takeDeletionAcknowledgement = (ack: LiveDeletionAcknowledgement, store: AbortSignal) =>
+  LiveDeletionAcknowledgement.take(ack, store)
 
 type FinalDecisionGuard = (
   beforeAcknowledgement: ProvenCourse,
