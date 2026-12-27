@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 — Read course program and points (canonical saved readback, with 03's stored overrides).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. An existing panel row may reread the saved title; no editor or design is added. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) lines 13, 129.
 
@@ -27,6 +27,8 @@
 - [ ] Serialize changes using the course queue. Write owned file and change records before the deciding course record as applicable; preserve draft `ownPreferences` and `changeNumber` semantics, active `detail: null`, and mixed-update acknowledgement without a fake rollback. Return canonical saved detail after acknowledgement. No blind retry on an unknown durable outcome.
 
 ## Comments
+
+- 2026-12-27 — Group 3 accepted `6243825dd71c117cc1c051c40883e3ed0abef0eb` with the reviewed corrections ending at `8e25db2500094291d30a43d6a93e4ae54799e200`. Group review closed the icon structure and native write outcome findings. Format failure occurs before any mixed write; the check is bounded structural validation, not pixel decoding. A durable active-change fact remains distinct from readback success and is consumed by 13 only after queue release. See [group checks](../map.md#group-3-outcome).
 
 - 2026-12-27 — Implemented on the ticket worktree. Task 13 still owns composition and invalidation. Ticket 06 returns the canonical 05 readback and a separate active-course ACK fact, including when a later readback fails. No event is published here. Draft overrides remain in `learner_profiles` while the canonical `AgentCourseView.preferences` stays `null`; Task 14 owns shared preference storage and the effective draft learner view. Task 16 owns closure of an outdated proposal; Task 13 has no proposal record to close.
 - 2026-12-27 — DSH 0.3.0-rc.4 evidence: public `dsh-working-directory` source (`ensure`, `get`, `host`), `dsh-fs` source (`resolve`, `contains`, `stat`, bounded `readBytes`), `dsh-fs-sandbox` source (mutations only), and native `dsh-tool-document` source (type and version checks). This adapter uses the caller's local native canonical workspace, not a successful `resolve` as proof of permission. A remote or unproved scope is refused. Image type is identified from the bytes, not the name. The native version check is not an atomic file lock or evidence of attachment entitlement. One ordinary combined test uses the installed native filesystem and working-directory providers, a synthetic conversation and a temporary SQLite store; the other file outcomes use typed substitutes. Context7 returned a quota error; the pinned installed sources were read instead.

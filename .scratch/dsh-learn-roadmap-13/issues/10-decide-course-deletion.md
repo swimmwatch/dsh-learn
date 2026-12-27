@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 — Interpret the native question answer; 09 — Prove deletion scope before asking.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Native pending-answer and durable `deleting` outcomes only; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -28,6 +28,8 @@
 - [ ] A proved failed write and an unknown outcome stay distinct. For `ABORTED` or `storage-unavailable`, direct the caller to reread; do not replay, roll back a separately acknowledged row, run effects, or report success on doubt. Persist no decision on stale or unknown proof.
 
 ## Comments
+
+- 2026-12-27 — Group 3 accepted `c0e9c119a055b7f3c9074633abd06dd7b8c21d6b` with the reviewed decision correction ending at `38f4cdd8ed81f9a87363c130c0d5c6af34d7e877`. The final guard rechecks caller and shown consequences after ordinary confirmation acknowledgement but before the course deciding write, then rechecks the exact local scope. The small comparison overlap remains: the checks deliberately use different snapshots across asynchronous boundaries. A damaged-case refusal is not an authoritative stored marker. No cleanup or archive effect was implemented. See [group checks](../map.md#group-3-outcome).
 
 - 2026-12-27 — Implemented the deciding write and pending query; leave `ready-for-agent` for independent review. Bound the exact native invocation and its complete shown text, including list-only conversations. Cleanup, archive calls, event publication, native Host composition and real consent remain outside this ticket. T4 tests use typed substitutes, and T5 tests use authored temporary-domain fixtures. No dependency or gate change.
 - 2026-12-27 — `service-red` and `storage-red` recorded the expected missing-module failure before implementation. Later runs retain initial lint, test transform and branch-coverage failures separately from their reruns. Check output, error output, exit status and exact checked HEAD are under the ticket worktree's `.local/task-runs/dsh-learn-roadmap-13/10/`.
