@@ -30,7 +30,7 @@
 
 ## Comments
 
-2026-12-27 — Ticket self-check at the agreed operator/record seam. The implemented artifact is the [worked example](../../../docs/agents/refactoring-survey-example.md). A failure in a fixture, its pins, recorded result or instructions changes that Markdown. No procedure defect or structural gap required changing the existing survey, tooling fixtures or product code.
+- 2026-12-27 — Ticket self-check at the agreed operator/record seam. The implemented artifact is the [worked example](../../../docs/agents/refactoring-survey-example.md). A failure in a fixture, its pins, recorded result or instructions changes that Markdown. No procedure defect or structural gap required changing the existing survey, tooling fixtures or product code.
 
 | Rule | Record or operator step | Check |
 | --- | --- | --- |
@@ -50,3 +50,11 @@
 | D7, AC 5, T5 and Task testing: start with documented Git/set and manual checks; helper only for a demonstrated structural gap | [Operator steps](../../../docs/agents/refactoring-survey-example.md#operator-steps), [Replay results](../../../docs/agents/refactoring-survey-example.md#replay-results-and-limits) | Observed tree and ownership mismatches, missing cells/reasons and evidence failures were localized with the existing route; false evidence and stale dependencies required reading, not more structure |
 | D7 and T5: if a helper were needed, diagnostics only at the existing tooling seam, no semantic judgments, edit, dependency, coordinator or lint gate | Files owned by this ticket: the example and these Comments | No concrete gap; no helper or tooling test was added, so the existing tooling fixtures are not cited as evidence |
 | Task testing, T5 and What to test: bounded, no vendor tests, real survey, product, browser, model or running stand; run required checks | [Reproduce the inputs](../../../docs/agents/refactoring-survey-example.md#reproduce-the-inputs), [Replay results](../../../docs/agents/refactoring-survey-example.md#replay-results-and-limits) | Disposable Git inventory and record checks only; command stdout, stderr and exit files under `.local/task-runs/dsh-learn-roadmap-78/04/` for fixture, structural replay, frozen install, repository check and diff check; normal offline test stage only |
+
+- 2026-12-27 — Review corrections at the same operator/record seam. Correction evidence is separate under `.local/task-runs/dsh-learn-roadmap-78/g3-correction/` (`targeted`, `check` and `diff-check`: separate stdout, stderr and exit files). The targeted check uses the existing synthetic fixture, not a new independent replay. The no-helper result is unchanged.
+
+| Rule | Corrected location | Targeted check |
+| --- | --- | --- |
+| D6 and T4: retain only evidence supported by the new pin | [Host/10](../../../docs/agents/refactoring-survey-example.md#item-answers), [Resume](../../../docs/agents/refactoring-survey-example.md#resume) | Read Q/R/B at `S1` and `S2`: B:2 changes only equality, Q calls the pure policy and R still uses a language comparison, so Host/10 and cross-area 10 do not depend on equality. |
+| D4, AC 4 and T4: merge by common root cause | [Synthetic eligibility contract](../../../docs/agents/refactoring-survey-example.md#synthetic-eligibility-contract), [F-1](../../../docs/agents/refactoring-survey-example.md#findings) | Compare the explicit single-verdict contract with Q's delegation and the matching inline predicates at `S1`; check that both original IDs and their locations and item references remain. |
+| WORKFLOW: dated entries are list items | Comments above | Both dated entries start with `- 2026-12-27 —`. |
