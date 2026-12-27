@@ -130,9 +130,14 @@ test('reads profile authority and preserves unreadable rows without loading step
   await withNativeStore(path, async (facility) => {
     const store = await facility.open(nativeDomain)
     try {
-      await store
-        .table('courses')
-        .put(courseId, row(courseId, { ...courseData, currentPlanVersion: 2 }))
+      await store.table('courses').put(
+        courseId,
+        row(courseId, {
+          ...courseData,
+          currentPlanVersion: 2,
+          rules: { ...rules, passThreshold: 18 },
+        }),
+      )
       await store.table('plan_versions').put(
         `${courseId}/1`,
         row(courseId, {
@@ -191,7 +196,7 @@ test('reads profile authority and preserves unreadable rows without loading step
           progressPercent: 0,
           maxScore: 18,
           preparedMaxScore: 6,
-          passThreshold: 7,
+          passThreshold: 18,
           passed: false,
           thresholdReachable: false,
         },
@@ -230,12 +235,12 @@ test('reads profile authority and preserves unreadable rows without loading step
             progressPercent: 0,
             maxScore: 18,
             preparedMaxScore: 6,
-            passThreshold: 7,
+            passThreshold: 18,
             passed: false,
             thresholdReachable: false,
           },
           counts: { modules: 2, preparedModules: 1, preparedLessons: 2, preparedSteps: 3 },
-          rules: { passThreshold: 7, attemptLimit: null, countingRule: 'best' },
+          rules: { passThreshold: 18, attemptLimit: null, countingRule: 'best' },
           topics: [
             { moduleId: preparedId, title: 'Angles', readiness: 'prepared', caption: 'none' },
             {
@@ -328,6 +333,24 @@ test('reads profile authority and preserves unreadable rows without loading step
         }),
       )
 
+      const excessThreshold = id(22)
+      const excessRow = row(excessThreshold, {
+        ...replacement(excessThreshold, 'Threshold above the plan'),
+        rules: { ...rules, passThreshold: 19 },
+        currentCompositions: [],
+      })
+      await store.table('courses').put(excessThreshold, excessRow)
+      await store
+        .table('plan_versions')
+        .put(
+          `${excessThreshold}/1`,
+          row(excessThreshold, { ...planData, courseId: excessThreshold }),
+        )
+      await expect(library.getCourse({ courseId: excessThreshold })).resolves.toStrictEqual({
+        kind: 'unreadable',
+        problem: 'damaged',
+      })
+
       const mixed = await readSnapshot()
       expect(mixed.kind).toBe('snapshot')
       if (mixed.kind !== 'snapshot')
@@ -351,14 +374,21 @@ test('reads profile authority and preserves unreadable rows without loading step
         { courseId: stagedPointer, title: 'Known staged pointer', problem: 'damaged' },
         { courseId: newerComposition, title: 'Known newer composition', problem: 'newer-version' },
         { courseId: unplannedPointer, title: 'Known unplanned pointer', problem: 'damaged' },
+        { courseId: excessThreshold, title: 'Threshold above the plan', problem: 'damaged' },
       ])
       for (const [id, value] of rows) expect(store.table('courses').get(id)).toStrictEqual(value)
+      expect(store.table('courses').get(excessThreshold)).toStrictEqual(excessRow)
       expect(store.table('compositions').get(stagedKey)).toStrictEqual(staged)
       expect(store.table('compositions').get(futureKey)).toStrictEqual(future)
       expect(diagnostics).toContainEqual({
         table: 'compositions',
         key: futureKey,
         problem: 'newer-version',
+      })
+      expect(diagnostics).toContainEqual({
+        table: 'courses',
+        key: excessThreshold,
+        problem: 'damaged',
       })
       const failures = [
         [damaged, 'damaged'],
@@ -376,6 +406,9 @@ test('reads profile authority and preserves unreadable rows without loading step
           problem,
         })
       }
+      accessedTables.length = 0
+      await expect(readCourseSnapshot(draft)).resolves.toStrictEqual({ kind: 'draft' })
+      expect(accessedTables).toStrictEqual(['courses'])
       for (const id of [draft, '4f249567-524d-465c-811e-86a12ee512be']) {
         await expect(library.getCourse({ courseId: id })).resolves.toStrictEqual({
           kind: 'course-not-found',

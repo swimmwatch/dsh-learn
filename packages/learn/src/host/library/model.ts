@@ -53,7 +53,8 @@ export type CourseListRead =
 
 export type CourseRead =
   | { kind: 'active'; course: ActiveCourseFacts }
-  | { kind: 'course-not-found' }
+  | { kind: 'missing' }
+  | { kind: 'draft' }
   | { kind: 'course-deleting'; lastFailure: string | null }
   | { kind: 'unreadable'; problem: UnreadableCourse['problem'] }
   | Extract<CourseListRead, { kind: 'storage-unavailable' }>
@@ -93,6 +94,21 @@ export function sectionFor(
   return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
 }
 
+type PlanPoints = readonly Pick<CourseModuleFacts, 'maxPoints'>[]
+
+function planMaximum(modules: PlanPoints): number {
+  return modules.reduce((sum, { maxPoints }) => sum + maxPoints, 0)
+}
+
+/**
+ * @param modules All modules in the plan, prepared or not.
+ * @param passThreshold The already validated positive integer from course rules.
+ * @returns Whether the threshold is within the full plan's maximum.
+ */
+export function passThresholdFitsPlan(modules: PlanPoints, passThreshold: number): boolean {
+  return passThreshold <= planMaximum(modules)
+}
+
 function projectSummary(course: ActiveCourseListFacts) {
   const { courseId, title, shortDescription, modules } = course
   const { score, passThreshold, progressPercent, awaitingDiagnostic } = course
@@ -102,10 +118,8 @@ function projectSummary(course: ActiveCourseListFacts) {
     preparedLessons: 0,
     preparedSteps: 0,
   }
-  let maxScore = 0
   let preparedMaxScore = 0
   for (const { maxPoints, prepared } of modules) {
-    maxScore += maxPoints
     if (!prepared) continue
     preparedMaxScore += maxPoints
     counts.preparedModules += 1
@@ -124,7 +138,7 @@ function projectSummary(course: ActiveCourseListFacts) {
     counts,
     metrics: {
       score,
-      maxScore,
+      maxScore: planMaximum(modules),
       preparedMaxScore,
       passThreshold,
       progressPercent,

@@ -2,7 +2,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
 import type { CourseHeader, Translate } from '../host-types.ts'
-import { AboutSummary } from './about-content.tsx'
+import { AboutSummary, type CourseSummary } from './about-content.tsx'
 import { CourseIcon } from './course-items.tsx'
 
 const aboutStyles = {
@@ -13,7 +13,7 @@ const aboutStyles = {
 
 interface AboutPageProps {
   header: CourseHeader
-  summary: Parameters<typeof AboutSummary>[0]['item'] | null
+  summary: CourseSummary | null
   t: Translate
   back: Ref<HTMLButtonElement>
   onBack: () => void

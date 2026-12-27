@@ -26,7 +26,6 @@ import {
   courseId,
   initializeProfile,
   publication,
-  stepId,
 } from '../../fixtures/storage/course-crash-profile.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
@@ -189,7 +188,13 @@ test(`the generated Client receives the real profile page and stream opening${en
             const readiness = ctx.get('dshLearnStoreReadiness') as { wait(): Promise<unknown> }
             await expect(readiness.wait()).resolves.toBe('ready')
             await expect(
-              learner.publishCourseContent(publication('Native geometry', 'Triangle', 0)),
+              learner.publishCourseContent(
+                publication('Native geometry', 'Triangle', 0, {
+                  moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                  lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+                  stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
+                }),
+              ),
             ).resolves.toEqual({ kind: 'confirmed', changeNumber: 1 })
             await expect(events.next()).resolves.toEqual({
               done: false,
@@ -259,7 +264,7 @@ test(`the generated Client receives the real profile page and stream opening${en
                 rules: { passThreshold: 1, attemptLimit: null, countingRule: 'best' },
                 topics: [
                   {
-                    moduleId: stepId,
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
                     title: 'Native geometry',
                     readiness: 'prepared',
                     caption: 'none',

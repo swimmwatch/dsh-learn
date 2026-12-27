@@ -10,6 +10,7 @@ import {
   type CourseListRead,
   type CourseModuleFacts,
   type CourseRead,
+  passThresholdFitsPlan,
   type RecipientDiagnosticFact,
   type UnreadableCourse,
 } from '../model.ts'
@@ -66,6 +67,8 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
   if (plan.kind === 'unreadable') return { table: planTable, key: planKey, problem: plan.problem }
 
   const damagedCourse = { table: 'courses', key: courseId, problem: 'damaged' } as const
+  if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold)) return damagedCourse
+
   const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
   const prepared = new Map<string, NonNullable<CourseModuleFacts['prepared']>>()
   const lessonIds = new Set<string>()
@@ -168,13 +171,13 @@ function captureList(source: SnapshotSource): CourseListRead {
 function captureCourse(source: SnapshotSource, courseId: string): CourseRead {
   const { store, report } = source
   const raw = store.table('courses').get(courseId)
-  if (raw === undefined) return { kind: 'course-not-found' }
+  if (raw === undefined) return { kind: 'missing' }
   const row = classifyRecord(courseId, raw, courseRecordContract)
   if (row.kind === 'unreadable') {
     report({ table: 'courses', key: courseId, problem: row.problem })
     return { kind: 'unreadable', problem: row.problem }
   }
-  if (row.data.state === 'draft') return { kind: 'course-not-found' }
+  if (row.data.state === 'draft') return { kind: 'draft' }
   if (row.data.state === 'deleting') {
     return { kind: 'course-deleting', lastFailure: row.data.deletion.lastFailure }
   }

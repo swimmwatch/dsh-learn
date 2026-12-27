@@ -30,7 +30,11 @@ type ListCoursesOutcome =
 type GetCourseOutcome =
   | { kind: 'view'; view: CourseView }
   | { kind: 'invalid-input'; issues: ValidationIssue[] }
-  | Exclude<CourseRead, { kind: 'active' }>
+  | { kind: 'course-not-found' }
+  | Exclude<CourseRead, { kind: 'active' | 'missing' | 'draft' }>
+
+export type ReadCourseListSnapshot = (signal?: AbortSignal) => Promise<CourseListRead>
+export type ReadCourseSnapshot = (courseId: string, signal?: AbortSignal) => Promise<CourseRead>
 
 function pagingIssue(
   path: 'offset' | 'limit',
@@ -102,8 +106,8 @@ function pageOffset(requested: number, total: number, limit: number) {
  * @returns The library's read workflow.
  */
 export function createLibraryService(
-  readSnapshot: (signal?: AbortSignal) => Promise<CourseListRead>,
-  readCourse: (courseId: string, signal?: AbortSignal) => Promise<CourseRead>,
+  readSnapshot: ReadCourseListSnapshot,
+  readCourse: ReadCourseSnapshot,
 ) {
   return {
     async getCourse(
@@ -117,6 +121,7 @@ export function createLibraryService(
         }
       }
       const read = await readCourse(courseId, signal)
+      if (read.kind === 'missing' || read.kind === 'draft') return { kind: 'course-not-found' }
       if (read.kind !== 'active') return read
       return { kind: 'view', view: projectCourseView(read.course) }
     },

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import type { LibraryRemote, ListReply } from '../../../packages/learn/src/client/host-types.ts'
 import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
 import { normalPage } from '../mounted-panel.ts'
@@ -18,7 +18,7 @@ const empty: CourseListPage = {
 }
 
 function fixture(
-  getCourse: ConstructorParameters<typeof LibraryWindow>[0]['getCourse'] = () =>
+  getCourse: LibraryRemote['getCourse'] = () =>
     Promise.resolve({ ok: false, error: { code: 'not-used' } }),
 ) {
   const requests: {
@@ -70,33 +70,37 @@ afterEach(() => {
   })
 })
 
-// Failure changes library/window.ts: accept a known header independently of library rows.
-test('keeps a known course header without a row, coalescing an equivalent selection', async () => {
-  const read = vi
-    .fn<ConstructorParameters<typeof LibraryWindow>[0]['getCourse']>()
-    .mockRejectedValue(new Error('Offline'))
-  const { library, requests } = fixture(read)
-  const known = {
-    courseId: 'known-course',
-    title: 'Known course',
-    icon: null,
-    shortDescription: null,
-  }
-  library.openCourseAbout(known)
-  library.openCourseAbout({ ...known })
-  await Promise.resolve()
-  expect(read).toHaveBeenCalledExactlyOnceWith(
-    { courseId: 'known-course' },
-    expect.any(AbortSignal),
-  )
-  expect(requests).toStrictEqual([])
-  expect(library.getSnapshot()).toMatchObject({
-    selection: { about: { header: known, row: null } },
-    courseView: null,
-  })
-  library.returnToLibrary()
-  expect(library.getSnapshot()).toMatchObject({ selection: { about: null }, returnedAbout: null })
-})
+// Failure changes library/api.ts or window.ts: leave a known header in place on read failure.
+test.each(['rejection', 'error reply'])(
+  'keeps a known header without a row and coalesces an equivalent selection (%s)',
+  async (failure) => {
+    const read = vi.fn<LibraryRemote['getCourse']>()
+    if (failure === 'rejection') read.mockRejectedValue(new Error('Offline'))
+    else read.mockResolvedValue({ ok: false, error: { code: 'dsh-learn/content-unavailable' } })
+    const { library, requests } = fixture(read)
+    const known = {
+      courseId: 'known-course',
+      title: 'Known course',
+      icon: null,
+      shortDescription: null,
+    }
+    library.openCourseAbout(known)
+    library.openCourseAbout({ ...known })
+    // Let the reply and adapter settle before checking that only the entry remains.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      { courseId: 'known-course' },
+      expect.any(AbortSignal),
+    )
+    expect(requests).toStrictEqual([])
+    expect(library.getSnapshot()).toMatchObject({
+      selection: { about: { header: known, row: null } },
+      courseView: null,
+    })
+    library.returnToLibrary()
+    expect(library.getSnapshot()).toMatchObject({ selection: { about: null }, returnedAbout: null })
+  },
+)
 
 // Failure changes library/window.ts: distinguish an empty section from an empty library.
 test.each([

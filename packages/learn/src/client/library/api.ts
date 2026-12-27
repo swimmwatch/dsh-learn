@@ -1,4 +1,9 @@
-import type { CourseListPage, ListCoursesRequest } from 'dsh-learn/types'
+import type {
+  CourseListPage,
+  CourseView,
+  GetCourseRequest,
+  ListCoursesRequest,
+} from 'dsh-learn/types'
 
 import type { LibraryRemote, ListReply } from '../host-types.ts'
 
@@ -8,6 +13,29 @@ export type LoadResult =
   | { readonly kind: 'fatal' }
 
 export type ReadOutcome = LoadResult | { readonly kind: 'carrier-possible' }
+
+type CourseOutcome =
+  { readonly kind: 'ready'; readonly course: CourseView } | { readonly kind: 'failed' }
+
+/**
+ * @param remote - Scoped native About method.
+ * @param request - The selected course.
+ * @param signal - Request lifetime.
+ * @returns The confirmed view, or a failure that leaves the entry data intact.
+ */
+export async function loadCourse(
+  remote: LibraryRemote['getCourse'],
+  request: GetCourseRequest,
+  signal: AbortSignal,
+): Promise<CourseOutcome> {
+  try {
+    const reply = await remote(request, signal)
+    if (reply.ok) return { kind: 'ready', course: reply.value }
+  } catch {
+    return { kind: 'failed' }
+  }
+  return { kind: 'failed' }
+}
 
 /**
  * Read the native page; neither diagnostic text nor transport envelopes reach the view.

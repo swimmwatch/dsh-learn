@@ -1,9 +1,9 @@
-import type { CourseListPage } from 'dsh-learn/types'
+import type { CourseView } from 'dsh-learn/types'
 
 import type { Translate } from '../host-types.ts'
 import { aboutCountMessages } from './about-content-copy.ts'
 
-type Item = CourseListPage['items'][number]
+export type CourseSummary = Pick<CourseView, 'counts' | 'metrics'>
 
 const summaryStyles = {
   panel: { background: 'var(--dsw-alias-bg-layer-1)', padding: 16, fontSize: 16, lineHeight: 1.6 },
@@ -18,13 +18,7 @@ const summaryStyles = {
  * @param props.t - Library translator.
  * @returns The known course summary without a locally derived result.
  */
-export function AboutSummary({
-  item,
-  t,
-}: {
-  item: Pick<Item, 'counts' | 'metrics'>
-  t: Translate
-}) {
+export function AboutSummary({ item, t }: { item: CourseSummary; t: Translate }) {
   const { modules, preparedModules, preparedLessons, preparedSteps } = item.counts
   const { passThreshold, maxScore } = item.metrics
   const plurals = new Intl.PluralRules(t('libraryAboutLocale'))

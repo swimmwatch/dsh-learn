@@ -4,7 +4,7 @@ import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { CourseHeader, LibraryRemote } from '../host-types.ts'
 import type { ChangeNotice } from '../watch-changes.ts'
-import { loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
+import { loadCourse, loadCourseList, type LoadResult, type ReadOutcome } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
 import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
@@ -201,10 +201,9 @@ export class LibraryWindow {
   }
 
   async #loadAbout(courseId: string, abort: AbortController): Promise<void> {
-    // Error presentation is separate; an unsuccessful read does not replace the entry data.
-    const reply = await this.#readCourse({ courseId }, abort.signal).catch(() => undefined)
-    if (abort.signal.aborted || !reply?.ok) return
-    this.#publish({ courseView: reply.value })
+    const result = await loadCourse(this.#readCourse, { courseId }, abort.signal)
+    if (abort.signal.aborted || result.kind !== 'ready') return
+    this.#publish({ courseView: result.course })
   }
 
   #cancelAbout(): void {

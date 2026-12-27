@@ -5,7 +5,11 @@ import { expect, test, vi } from 'vitest'
 
 import * as composition from '../../../packages/learn/src/host/index.ts'
 import { InvalidChangeCursor } from '../../../packages/learn/src/host/library/events/index.ts'
-import { createLibraryService } from '../../../packages/learn/src/host/library/index.ts'
+import {
+  createLibraryService,
+  type ReadCourseListSnapshot,
+  type ReadCourseSnapshot,
+} from '../../../packages/learn/src/host/library/index.ts'
 import { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 import * as privateStore from '../../../packages/learn/src/host/storage/private-store.ts'
@@ -116,8 +120,8 @@ test('the addressed adapter returns the workflow view without repacking it', asy
 
 // Failure changes library/service.ts (semantic validation) or rpc.ts (wire details).
 test('rejects invalid course UUIDs before either repository read', async () => {
-  const list = vi.fn<Parameters<typeof createLibraryService>[0]>()
-  const addressed = vi.fn<Parameters<typeof createLibraryService>[1]>()
+  const list = vi.fn<ReadCourseListSnapshot>()
+  const addressed = vi.fn<ReadCourseSnapshot>()
   const library = createLibraryService(list, addressed)
   await withAdapter(
     library.listCourses.bind(library),
@@ -138,7 +142,8 @@ test('rejects invalid course UUIDs before either repository read', async () => {
 
 // Failure changes rpc.ts; the typed repository is not a Gateway or decoder test.
 test.each([
-  [{ kind: 'course-not-found' }, 'dsh-learn/course-not-found', { courseId }],
+  [{ kind: 'missing' }, 'dsh-learn/course-not-found', { courseId }],
+  [{ kind: 'draft' }, 'dsh-learn/course-not-found', { courseId }],
   [
     { kind: 'course-deleting', lastFailure: 'Cleanup incomplete' },
     'dsh-learn/course-deleting',
@@ -160,8 +165,8 @@ test.each([
     { reason: 'read-failed' },
   ],
 ] as const)('maps the addressed outcome %j to exact details', async (outcome, code, details) => {
-  const read = vi.fn<Parameters<typeof createLibraryService>[1]>().mockResolvedValue(outcome)
-  const list = vi.fn<Parameters<typeof createLibraryService>[0]>()
+  const read = vi.fn<ReadCourseSnapshot>().mockResolvedValue(outcome)
+  const list = vi.fn<ReadCourseListSnapshot>()
   const library = createLibraryService(list, read)
   const { signal } = new AbortController()
   await withAdapter(
