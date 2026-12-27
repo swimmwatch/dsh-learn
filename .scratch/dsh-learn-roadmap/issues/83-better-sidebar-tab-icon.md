@@ -6,7 +6,7 @@
 
 **Issue:** #141
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа), [panel platform](../map.md#panel-platform), [DESIGN.md](../../../DESIGN.md), [design acceptance](../../../docs/agents/design-acceptance.md); Better Sidebar `0.36.0` [launcher registration](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.36.0/src/client/native/index.ts#L646-L671) and [open-tab chip](https://github.com/omdsh-dev/DSH-better-sidebar/blob/v0.36.0/src/client/native/tab-adapter.tsx#L711-L756)
 
@@ -64,3 +64,7 @@ Check Learn's descriptor with a component or registration test and verify both h
 ## Out of Scope
 
 Course-card cover art, default course icon, package or market icon, any edit to learning screens or Penpot, and changes to Better Sidebar or the owner's installed profile.
+
+## Comments
+
+- 2026-12-27 — Claimed DSL-83 on `task-dsh-learn-roadmap-83` from `bb0b42191fd10191d8ac6c5db49563fc12194e18`. Reserved disposable stand port `43184`; no stand started. Ordinary model `openai-codex/gpt-6.2-sol`, effort `high` (confirmed).
