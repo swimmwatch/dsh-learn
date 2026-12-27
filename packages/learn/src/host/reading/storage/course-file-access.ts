@@ -12,9 +12,9 @@ import {
   type CourseFileCandidate,
   type CourseFileFacts,
   type CourseFileUse,
-  courseFileUseKind,
   type FileAccessFailure,
   type OpenedCourseFile,
+  requiredCourseFileUse,
 } from '../model/file-link.ts'
 import { courseFileKey } from './course-file-record.ts'
 import { readCourseFileMetadata } from './course-file-repository.ts'
@@ -46,7 +46,7 @@ export function bindCourseFileAccess(
     const data = readCourseFileMetadata(key, raw)
     if (!data) throw courseFileError(fileId, 'unreadable')
     const { role, audience, fileName, mediaType, byteSize } = data
-    const requiredUse = audience === 'browser' ? courseFileUseKind(role) : undefined
+    const requiredUse = audience === 'browser' ? requiredCourseFileUse(role) : undefined
     return {
       courseId,
       fileId,

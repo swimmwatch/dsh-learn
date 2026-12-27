@@ -10,7 +10,7 @@ export type CourseFileUse = { courseId: string; fileId: string } & (
   { kind: 'structured-image' } | { kind: 'material-original' | 'material-result'; erased: boolean }
 )
 
-export const courseFileUseKind = (role: string): CourseFileUse['kind'] | undefined => {
+export const requiredCourseFileUse = (role: string): CourseFileUse['kind'] | undefined => {
   if (role === 'step-media') return 'structured-image'
   if (role === 'material-original' || role === 'material-result') return role
   return undefined
@@ -23,11 +23,11 @@ export const courseFileUseKind = (role: string): CourseFileUse['kind'] | undefin
 export function isBrowserCourseFile(file: LinkFacts) {
   const { audience, role, courseId, fileId, use } = file
   if (audience !== 'browser') return false
-  const required = courseFileUseKind(role)
+  const required = requiredCourseFileUse(role)
   if (!required) return role === 'icon' || role === 'dataset' || role === 'answer'
   if (!use || use.kind !== required || use.courseId !== courseId || use.fileId !== fileId)
     return false
-  return use.kind === 'structured-image' || use.erased === false
+  return use.kind === 'structured-image' || !use.erased
 }
 
 /**
