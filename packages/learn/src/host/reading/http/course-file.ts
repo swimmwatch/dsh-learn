@@ -76,14 +76,19 @@ function accessProblem(request: Request, failure: Failure, courseId: string, fil
     case 'course-unreadable':
       return unavailable({ entity: 'course', id: courseId, reason: failure.reason })
     case 'file-not-found':
-      return reply(NOT_FOUND, 'dsh-learn/entity-not-found', 'Файл не найден.', {
+      return reply(NOT_FOUND, COURSE_READ_ERROR.entityNotFound, 'Файл не найден.', {
         entity: 'file',
         id: fileId,
       })
     case 'diagnostic-required':
-      return reply(FORBIDDEN, 'dsh-learn/diagnostic-required', 'Сначала пройдите диагностику.', {
-        courseId,
-      })
+      return reply(
+        FORBIDDEN,
+        COURSE_READ_ERROR.diagnosticRequired,
+        'Сначала пройдите диагностику.',
+        {
+          courseId,
+        },
+      )
     case 'content-unavailable':
       return unavailable({ entity: failure.entity, id: failure.id, reason: failure.reason })
     case 'storage-unavailable':

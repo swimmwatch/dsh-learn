@@ -1,11 +1,8 @@
-import type { GetStepRequest, StepView } from 'dsh-learn/types'
+import type { StepView } from 'dsh-learn/types'
 
-import { COURSE_READ_ERROR } from '../../shared/course-read-errors.ts'
 import type { StepRemote } from '../host-types.ts'
+import { loadStep, type StepAddress, type StepFailure, type StepResult } from './api.ts'
 
-type StepAddress = Readonly<Pick<GetStepRequest, 'courseId' | 'stepId'>>
-type StepFailure =
-  'unavailable' | 'content-unavailable' | 'diagnostic-required' | 'not-prepared' | 'removed'
 type ReadyStep = {
   readonly kind: 'ready'
   readonly address: StepAddress
@@ -22,31 +19,6 @@ export type StepReadState =
   | ReadyStep
   | ({ readonly address: StepAddress } & Foreground &
       ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
-type StepResult =
-  | { readonly kind: 'ready'; readonly view: StepView }
-  | { readonly kind: 'failed'; readonly reason: StepFailure }
-  | { readonly kind: 'gone'; readonly reason: 'not-found' | 'deleting' }
-
-const unavailable = { kind: 'failed', reason: 'unavailable' } as const
-
-function refusal(code: string): StepResult {
-  switch (code) {
-    case COURSE_READ_ERROR.missing:
-      return { kind: 'gone', reason: 'not-found' }
-    case COURSE_READ_ERROR.deleting:
-      return { kind: 'gone', reason: 'deleting' }
-    case COURSE_READ_ERROR.unreadable:
-      return { kind: 'failed', reason: 'content-unavailable' }
-    case 'dsh-learn/diagnostic-required':
-      return { kind: 'failed', reason: 'diagnostic-required' }
-    case 'dsh-learn/module-not-prepared':
-      return { kind: 'failed', reason: 'not-prepared' }
-    case 'dsh-learn/entity-not-found':
-      return { kind: 'failed', reason: 'removed' }
-    default:
-      return unavailable
-  }
-}
 
 // Preserve the material edition in view while accepting compatible navigation facts.
 function reconcileStep(shown: ReadyStep, view: StepView): ReadyStep {
@@ -132,23 +104,9 @@ export class StepRead {
     this.cancel()
     const active = new AbortController()
     this.#active = active
-    const result = await this.#read(address, active.signal)
+    const result = await loadStep(this.#getStep, address, active.signal)
     if (this.#active !== active) return
     this.#active = undefined
     accept(result)
-  }
-
-  async #read(address: StepAddress, signal: AbortSignal): Promise<StepResult> {
-    try {
-      const reply = await this.#getStep(address, signal)
-      if (!reply.ok) return refusal(reply.error.code)
-      const view = reply.value
-      if (view.courseId === address.courseId && view.stepId === address.stepId) {
-        return { kind: 'ready', view }
-      }
-    } catch {
-      // Rejected calls do not expose Remote diagnostics to the panel.
-    }
-    return unavailable
   }
 }

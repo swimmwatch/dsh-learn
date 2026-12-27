@@ -90,9 +90,13 @@ function readingError(failure: ReadingFailure) {
     case 'course-deleting':
       return courseDeleting(failure.courseId, failure.cleanupFailed, 'Курс удаляется.')
     case 'diagnostic-required':
-      return new RemoteError('dsh-learn/diagnostic-required', 'Сначала пройдите диагностику.', {
-        courseId: failure.courseId,
-      })
+      return new RemoteError(
+        COURSE_READ_ERROR.diagnosticRequired,
+        'Сначала пройдите диагностику.',
+        {
+          courseId: failure.courseId,
+        },
+      )
     case 'module-not-prepared':
       return new RemoteError('dsh-learn/module-not-prepared', 'Модуль не подготовлен.', {
         courseId: failure.courseId,
@@ -105,7 +109,7 @@ function readingError(failure: ReadingFailure) {
         reason: failure.reason,
       })
     case 'entity-not-found':
-      return new RemoteError('dsh-learn/entity-not-found', 'Материал не найден.', {
+      return new RemoteError(COURSE_READ_ERROR.entityNotFound, 'Материал не найден.', {
         entity: failure.entity,
         id: failure.id,
       })
