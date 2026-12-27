@@ -23,6 +23,7 @@ type PullLaunch = (
   signal: AbortSignal,
 ) => EventEmitter & { stdout: Readable; stderr: Readable }
 const PULL_DIAGNOSTIC_LIMIT = 1024
+const PULL_FAILURE_EXIT_CODE = 1
 const disconnected =
   /^failed to connect to the docker API at [^;\r\n]+; check if the path is correct and if the daemon is running: [^\r\n]+$/u
 const storageFull =
@@ -33,7 +34,7 @@ export const pullPinnedImage =
     signal.throwIfAborted()
     const child = launch(['image', 'pull', `--platform=linux/${architecture}`, image], signal)
     const diagnostic: { stderr: string | null } = { stderr: '' }
-    // Error or truncation invalidates the diagnostic, but the operation still waits for close.
+    // A process error invalidates the outcome, but the operation still waits for close.
     child.on('error', () => (diagnostic.stderr = null))
     const closed = new Promise<unknown>((resolve) => child.once('close', resolve))
     child.stdout.resume()
@@ -46,10 +47,12 @@ export const pullPinnedImage =
     const code = await closed
     const { stderr } = diagnostic
     diagnostic.stderr = null
-    if (code === 0) return
-    const exited = !signal.aborted && typeof code === 'number' && code > 0
+    const confirmedClose = !signal.aborted && stderr !== null
+    if (confirmedClose && code === 0) return
     const line =
-      exited && stderr !== null && stderr.length < PULL_DIAGNOSTIC_LIMIT ? stderr.trimEnd() : ''
+      confirmedClose && code === PULL_FAILURE_EXIT_CODE && stderr.length < PULL_DIAGNOSTIC_LIMIT
+        ? stderr.trimEnd()
+        : ''
     if (disconnected.test(line)) throw pinnedDownloadError('docker-unavailable')
     const daemon = line.replace(/^Error response from daemon: /u, '')
     const ref = `docker.io/${image}`
