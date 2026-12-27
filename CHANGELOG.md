@@ -12,6 +12,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Browse and search the profile's course library in the sidebar, with saved progress and automatic refresh (#125).
 - Open any prepared lesson from the course program and use the outline to navigate without changing progress (#128).
 - Open a course's About page to read its description, prepared content, and results, then return to the same library view (#129).
+- Find, read, and edit courses in the native chat, and delete a course only after explicit confirmation (#134).
 
 ### Changed
 
