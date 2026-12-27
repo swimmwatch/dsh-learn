@@ -12,6 +12,8 @@ import {
 } from './owned-directory-chain.ts'
 import { recordId } from './record-formats.ts'
 
+export class HardLinkUnsupported extends Error {}
+
 /**
  * @param store The retained directory proof from the held profile gate.
  * @param courseId The owning course UUID, never a path.
@@ -45,7 +47,13 @@ export function ownedCoursePath(store: OwnedDirectory, courseId: string) {
     publish(expected: BigIntStats) {
       assertWritable(expected)
       // Link publishes the complete inode without overwriting even a colliding destination.
-      linkSync(temporary, final)
+      try {
+        linkSync(temporary, final)
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOTSUP')
+          throw new HardLinkUnsupported()
+        throw error
+      }
       return () => {
         retireCourseFilePair(course, temporary, final, expected)
       }

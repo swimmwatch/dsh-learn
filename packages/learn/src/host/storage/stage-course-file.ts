@@ -2,7 +2,7 @@ import { type BigIntStats, close, fstatSync } from 'node:fs'
 import { promisify } from 'node:util'
 
 import { bindCourseFilePlacement } from './course-file-placement.ts'
-import { ownedCoursePath } from './owned-course-path.ts'
+import { HardLinkUnsupported, ownedCoursePath } from './owned-course-path.ts'
 import type { OwnedDirectory } from './owned-directory-chain.ts'
 import { writeVerifiedCourseBytes } from './staged-course-bytes.ts'
 import { StoreError } from './store-error.ts'
@@ -60,9 +60,12 @@ export async function stageCourseFile<Role extends string>(
     }
   } catch (error) {
     const full = error instanceof Error && 'code' in error && error.code === 'ENOSPC'
-    throw new StoreError(
+    const failure = new StoreError(
       { kind: 'write-failed', reason: full ? 'disk-full' : 'backend-error' },
       'Запись не сохранена.',
     )
+    if (error instanceof HardLinkUnsupported)
+      Object.defineProperty(failure, 'cause', { value: 'hard-link-unsupported' })
+    throw failure
   }
 }

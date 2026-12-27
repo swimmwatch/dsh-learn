@@ -4,6 +4,7 @@ import {
   appendFileSync,
   fstatSync,
   fsync,
+  linkSync,
   lstatSync,
   openSync,
   read,
@@ -38,6 +39,8 @@ import {
   bindCourseChanges,
   bindPlanVersions,
 } from '../../packages/learn/src/host/authoring/index.ts'
+import { publishCourseContent } from '../../packages/learn/src/host/authoring/service/publish-course-content.ts'
+import { bindAuthoredPublication } from '../../packages/learn/src/host/authoring/storage/bind-authored-publication.ts'
 import type { createCommitAuthoredCourse } from '../../packages/learn/src/host/authoring/storage/commit-authored-course.ts'
 import * as sourceHost from '../../packages/learn/src/host/index.ts'
 import {
@@ -66,6 +69,7 @@ import { removeCourseFile } from '../../packages/learn/src/host/storage/remove-c
 import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
 import type { CourseChangeEligibility } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
 import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
@@ -1074,6 +1078,86 @@ async function withLockedCourseFiles(
   }
 }
 
+test.each([
+  {
+    code: 'ENOTSUP',
+    fileId: '00000000-0000-4000-8000-000000000003',
+    cause: 'hard-link-unsupported',
+  },
+  { code: 'EEXIST', fileId: otherCourse, cause: undefined },
+] as const)(
+  'does not confirm or replace course text after hard-link refusal $code',
+  ({ code, fileId, cause }) =>
+    withLockedCourseFiles((directory, _home, databasePath) =>
+      withNativeStore(databasePath, async (facility) => {
+        const store = await facility.open(nativeDomain)
+        const queue = new CourseWriteQueue()
+        try {
+          await seedCourse(store, courseId)
+          const { admission, commit } = bindAuthoredPublication(
+            store,
+            { kind: 'current' },
+            directory,
+          ).ready({ canChangeCourse: () => true }, () => true)
+          const decide = vi.fn(commit)
+          const announce = vi.fn<() => void>()
+          const publish = publishCourseContent(admission, queue, decide, announce)
+          await expect(publish(authoredRequest)).resolves.toEqual({
+            kind: 'confirmed',
+            changeNumber: 1,
+          })
+          decide.mockClear()
+          announce.mockClear()
+
+          const folder = join(directory.path, 'course-files', courseId)
+          const [prior] = await readdir(folder)
+          assert(prior?.endsWith('.blob'))
+          const foreign = join(folder, `${otherCourse}.blob`)
+          await writeFile(foreign, 'foreign placement')
+          const source = join(folder, `${fileId}.tmp`)
+          const destination = join(folder, `${fileId}.blob`)
+          const fault = Object.assign(new Error(`Fixture-only native text: ${source}`), {
+            code,
+            path: source,
+            dest: destination,
+          })
+          const request = {
+            ...authoredRequest,
+            expectedBasis: 1,
+            preparedModules: [
+              { moduleId: stepId, lessonId: stepId, stepId, text: 'x'.repeat(2001) },
+            ],
+          }
+          let refused: unknown
+          const refuseLink = vi.fn<typeof linkSync>(() => {
+            throw fault
+          })
+          vi.mocked(randomUUID).mockReturnValueOnce(fileId)
+          await vi.mocked(linkSync).withImplementation(refuseLink, async () => {
+            refused = await publish(request).catch((error: unknown) => error)
+          })
+
+          expect(refuseLink).toHaveBeenCalledExactlyOnceWith(source, destination)
+          expect(decide).not.toHaveBeenCalled()
+          expect(announce).not.toHaveBeenCalled()
+          expect(store.table('courses').get(courseId)).toMatchObject({ data: { changeNumber: 1 } })
+          expect(store.table('course_changes').get(`${courseId}/2`)).toBeUndefined()
+          expect((await readdir(folder)).sort()).toEqual([`${otherCourse}.blob`, prior].sort())
+          await expect(readFile(join(folder, prior), 'utf8')).resolves.toBe(authoredText)
+          await expect(readFile(foreign, 'utf8')).resolves.toBe('foreign placement')
+          assert(refused instanceof StoreError)
+          expect(Object.keys(refused).sort()).toEqual(['name', 'outcome'])
+          expect(refused.outcome).toStrictEqual({ kind: 'write-failed', reason: 'backend-error' })
+          expect(refused.message).toBe('Запись не сохранена.')
+          expect(refused.cause).toBe(cause)
+        } finally {
+          await queue.dispose()
+          await store.close()
+        }
+      }),
+    ),
+)
+
 test('startup checks captured temporary files against live native references and placement', () =>
   withLockedCourseFiles((directory, _home, databasePath) =>
     withNativeStore(databasePath, async (facility) => {
@@ -1448,6 +1532,7 @@ test('retires only the paired staging name and keeps a failed retirement readabl
 const stagingFaults = [
   'stream',
   'disk-full',
+  'unsupported flush',
   'unproven',
   'directory-changed',
   'replaced',
@@ -1463,10 +1548,11 @@ test.each(stagingFaults)(
       await mkdir(directory, { recursive: true })
       const sentinel = `${otherCourse}.tmp`
       await writeFile(join(directory, sentinel), 'keep')
-      if (fault === 'disk-full') {
-        const full = Object.assign(new Error('Disk full fixture'), { code: 'ENOSPC' })
+      if (fault === 'disk-full' || fault === 'unsupported flush') {
+        const code = fault === 'disk-full' ? 'ENOSPC' : 'ENOTSUP'
+        const flushFailure = Object.assign(new Error('Flush failure fixture'), { code })
         vi.mocked(fsync).mockImplementationOnce((_, callback) => {
-          callback(full)
+          callback(flushFailure)
         })
       }
       if (fault === 'unproven')
@@ -1490,11 +1576,9 @@ test.each(stagingFaults)(
         if (fault === 'stream') throw new Error('Broken stream fixture')
       }
       const reason = fault === 'disk-full' ? 'disk-full' : 'backend-error'
-      await expect(
-        stageCourseFile(storeDirectory, courseId, failure(), fileDisplay),
-      ).rejects.toMatchObject({
-        outcome: { kind: 'write-failed', reason },
-      })
+      const staging = stageCourseFile(storeDirectory, courseId, failure(), fileDisplay)
+      await expect(staging).rejects.toMatchObject({ outcome: { kind: 'write-failed', reason } })
+      await expect(staging).rejects.not.toHaveProperty('cause')
       const names = await readdir(directory)
       expect(Boolean(stagedName)).toBe(fault !== 'unproven')
       expect(names).toHaveLength(fault === 'replaced' || fault === 'unproven' ? 2 : 1)
