@@ -7,10 +7,16 @@ import type {
   CourseListPage,
   CourseView,
   GetCourseRequest,
+  GetProgramRequest,
   ListCoursesRequest,
+  ProgramView,
   WatchChangesRequest,
 } from 'dsh-learn/types'
 import type { ReactNode } from 'react'
+
+// The Gateway uses this for both remote carrier loss and genuine Host faults.
+export const GATEWAY_INTERNAL = 'gateway/internal'
+export type PossibleCarrierFailure = { readonly kind: 'carrier-possible' }
 
 export type Translate = (key: string) => string
 
@@ -41,11 +47,16 @@ interface PanelContext {
 
 type ReadReply<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: { readonly code: string } }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly details?: unknown } }
 
 export type ListReply = ReadReply<CourseListPage>
 export type CourseReply = ReadReply<CourseView>
 export type CourseHeader = Pick<CourseView, 'courseId' | 'title' | 'shortDescription' | 'icon'>
+export type ProgramReply = ReadReply<ProgramView>
+
+export interface ProgramRemote {
+  getProgram: (request: GetProgramRequest, signal: AbortSignal) => Promise<ProgramReply>
+}
 
 export interface LibraryRemote {
   listCourses: (request: ListCoursesRequest, signal: AbortSignal) => Promise<ListReply>
@@ -81,7 +92,7 @@ interface RemoteService {
 
 interface ScopedPanelContext extends PanelContext {
   remote: RemoteService
-  get(key: 'remote.dsh-learn'): LibraryRemote
+  get(key: 'remote.dsh-learn'): LibraryRemote & ProgramRemote
 }
 
 export interface ClientContext extends PanelContext {

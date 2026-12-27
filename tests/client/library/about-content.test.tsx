@@ -96,7 +96,10 @@ test('a confirmed missing description keeps zero prepared counts and ordered top
       'Потоки — Не подготовлен',
       'Очереди — Подготовка',
     ])
-    expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual(['К курсам'])
+    expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'К курсам',
+      'Содержание',
+    ])
   })
 })
 
@@ -298,7 +301,10 @@ test('diagnostic wait preserves About and explains what to write without startin
       ),
     ).toBeDefined()
     expect(about.getByRole('heading', { name: 'Темы курса' })).toBeDefined()
-    expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual(['К курсам'])
+    expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'К курсам',
+      'Содержание',
+    ])
     expect(about.queryByRole('link')).toBeNull()
   })
 })

@@ -18,7 +18,8 @@ export const libraryViewStyles = `
   object-fit: contain;
 }
 .dsh-learn-library:focus-visible,
-.dsh-learn-library :is(button:focus-visible, .dsh-learn-search-input:has(input:focus-visible)) {
+.dsh-learn-library :is(button, h2, .dsh-learn-program-note):focus-visible,
+.dsh-learn-library .dsh-learn-search-input:has(input:focus-visible) {
   /* The primary label role contrasts with the pane and navigation surfaces in both themes. */
   outline: 2px solid var(--dsw-alias-label-primary);
   outline-offset: 2px;

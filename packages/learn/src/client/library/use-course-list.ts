@@ -12,12 +12,19 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
   const [copy] = useState<object>(() => ({}))
   useEffect(() => (visible ? library.attachCopy(copy) : undefined), [copy, library, visible])
   const { loadingCopy, ...snapshot } = useSyncExternalStore(library.subscribe, library.getSnapshot)
-  const ownsIndicator = visible && loadingCopy === copy
+  const primaryCopy = visible && loadingCopy === copy
+  const aboutVisible = snapshot.selection.about !== null
   return {
     ...snapshot,
-    showLoading: ownsIndicator && snapshot.selection.about === null,
+    primaryCopy,
+    showLoading:
+      primaryCopy &&
+      !aboutVisible &&
+      snapshot.program === null &&
+      snapshot.result.kind === 'loading',
     showAboutLoading:
-      ownsIndicator &&
+      primaryCopy &&
+      aboutVisible &&
       snapshot.aboutPending &&
       snapshot.courseView === null &&
       snapshot.aboutError === null,

@@ -1,4 +1,9 @@
-import type { CourseView, LibrarySection, StorageUnavailableReason } from '../types.ts'
+import type {
+  CourseMetrics,
+  CourseView,
+  LibrarySection,
+  StorageUnavailableReason,
+} from '../types.ts'
 
 export interface CourseModuleFacts {
   maxPoints: number
@@ -65,7 +70,7 @@ export type CourseRead =
  * @returns The course with its wait state, or an unreadable summary if completion cannot be decided.
  */
 export function applyRecipientDiagnostic<
-  T extends Omit<ActiveCourseListFacts, 'awaitingDiagnostic'>,
+  T extends Pick<ActiveCourseListFacts, 'origin' | 'courseId' | 'title'>,
 >(
   course: T,
   diagnostics: readonly RecipientDiagnosticFact[] = [],
@@ -88,17 +93,46 @@ export function applyRecipientDiagnostic<
  * @param facts The current score and configured pass threshold, independent of progress.
  * @returns The course's computed library section.
  */
-export function sectionFor(
-  facts: Pick<ActiveCourseListFacts, 'score' | 'passThreshold'>,
-): LibrarySection {
-  return facts.score >= facts.passThreshold ? 'completed' : 'in-progress'
+export function sectionFor(facts: Pick<CourseMetrics, 'score' | 'passThreshold'>): LibrarySection {
+  return hasPassed(facts) ? 'completed' : 'in-progress'
+}
+
+const hasPassed = ({ score, passThreshold }: Pick<CourseMetrics, 'score' | 'passThreshold'>) =>
+  score >= passThreshold
+
+/**
+ * @param facts Course totals and threshold, calculated from the selected snapshot.
+ * @returns Canonical course metrics shared by the library and program.
+ */
+export function courseMetrics(
+  facts: Omit<CourseMetrics, 'passed' | 'thresholdReachable'>,
+): CourseMetrics {
+  return {
+    ...facts,
+    passed: hasPassed(facts),
+    thresholdReachable: facts.passThreshold <= facts.preparedMaxScore,
+  }
+}
+
+/**
+ * @param modules The modules in the current plan and their planned maxima.
+ * @param isPrepared Whether each module has a published composition.
+ * @returns The maxima for the full plan and its prepared modules.
+ */
+export function courseMaxima<T extends { maxPoints: number }>(
+  modules: readonly T[],
+  isPrepared: (module: T) => boolean,
+) {
+  let maxScore = 0
+  let preparedMaxScore = 0
+  for (const module of modules) {
+    maxScore += module.maxPoints
+    if (isPrepared(module)) preparedMaxScore += module.maxPoints
+  }
+  return { maxScore, preparedMaxScore }
 }
 
 type PlanPoints = readonly Pick<CourseModuleFacts, 'maxPoints'>[]
-
-function planMaximum(modules: PlanPoints): number {
-  return modules.reduce((sum, { maxPoints }) => sum + maxPoints, 0)
-}
 
 /**
  * @param modules All modules in the plan, prepared or not.
@@ -106,7 +140,7 @@ function planMaximum(modules: PlanPoints): number {
  * @returns Whether the threshold is within the full plan's maximum.
  */
 export function passThresholdFitsPlan(modules: PlanPoints, passThreshold: number): boolean {
-  return passThreshold <= planMaximum(modules)
+  return passThreshold <= courseMaxima(modules, () => false).maxScore
 }
 
 function projectSummary(course: ActiveCourseListFacts) {
@@ -118,35 +152,29 @@ function projectSummary(course: ActiveCourseListFacts) {
     preparedLessons: 0,
     preparedSteps: 0,
   }
-  let preparedMaxScore = 0
-  for (const { maxPoints, prepared } of modules) {
+  for (const { prepared } of modules) {
     if (!prepared) continue
-    preparedMaxScore += maxPoints
     counts.preparedModules += 1
     counts.preparedLessons += prepared.lessons
     counts.preparedSteps += prepared.steps
   }
-  const section = sectionFor(course)
-  const passed = section === 'completed'
+  const metrics = courseMetrics({
+    score,
+    ...courseMaxima(modules, ({ prepared }) => prepared !== null),
+    passThreshold,
+    progressPercent,
+  })
   return {
     courseId,
     title,
     shortDescription,
     // The authenticated file route is not yet available to the library.
     icon: null,
-    section,
+    section: sectionFor(course),
     counts,
-    metrics: {
-      score,
-      maxScore: planMaximum(modules),
-      preparedMaxScore,
-      passThreshold,
-      progressPercent,
-      passed,
-      thresholdReachable: passThreshold <= preparedMaxScore,
-    },
+    metrics,
     awaitingDiagnostic,
-    canContinue: !awaitingDiagnostic && !(passed && progressPercent === 100),
+    canContinue: !awaitingDiagnostic && !(metrics.passed && progressPercent === 100),
   }
 }
 

@@ -72,6 +72,9 @@ export const courseItemStyles = `
   color: var(--dsw-alias-link);
   white-space: normal;
   text-align: start;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .dsh-learn-course-about-action {
   justify-self: start;

@@ -5,7 +5,12 @@ import {
   changeSequenceProblem,
   validChangeEpoch,
 } from '../shared/change-cursor.ts'
-import type { ClientContext, LibraryRemote, RemoteStream } from './host-types.ts'
+import {
+  type ClientContext,
+  GATEWAY_INTERNAL,
+  type LibraryRemote,
+  type RemoteStream,
+} from './host-types.ts'
 
 export type ChangeNotice =
   | { kind: 'waiting' | 'failed' }
@@ -13,10 +18,8 @@ export type ChangeNotice =
   | { kind: 'invalidated'; removed?: string; courseId?: string }
   | { kind: 'preparation'; courseId: string }
 
-const LIST_TOPICS = new Set<string>([
-  'library',
+const COURSE_AND_LIST_TOPICS = new Set<string>([
   'course',
-  'course-removed',
   'lessons-opened',
   'progress',
 ] satisfies ChangeEvent['topic'][])
@@ -81,15 +84,18 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
 }
 
 function noticeFor(topic: string, courseId: unknown): ChangeNotice | undefined {
-  if (topic === 'preparation') {
-    if (typeof courseId === 'string') return { kind: 'preparation', courseId }
-    return
+  if (topic === 'library') return { kind: 'invalidated' }
+  if (topic === 'preparation' && typeof courseId === 'string') {
+    return { kind: 'preparation', courseId }
   }
-  if (!LIST_TOPICS.has(topic)) return
-  if (typeof courseId !== 'string' || topic === 'library') return { kind: 'invalidated' }
-  return topic === 'course-removed'
-    ? { kind: 'invalidated', removed: courseId }
-    : { kind: 'invalidated', courseId }
+  if (topic === 'course-removed') {
+    if (typeof courseId === 'string') return { kind: 'invalidated', removed: courseId }
+    return { kind: 'invalidated' }
+  }
+  if (COURSE_AND_LIST_TOPICS.has(topic)) {
+    if (typeof courseId === 'string') return { kind: 'invalidated', courseId }
+    return { kind: 'invalidated' }
+  }
 }
 
 /**
@@ -184,7 +190,7 @@ export function startWatchChanges(
           cursor === null ||
           sameCursor(cursor, lastRecovery) ||
           !isRecord(error) ||
-          error.code !== 'gateway/internal'
+          error.code !== GATEWAY_INTERNAL
         )
           return
         lastRecovery = cursor

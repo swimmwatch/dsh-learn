@@ -16,6 +16,81 @@ export interface ListCoursesRequest {
   limit?: number
 }
 
+export interface GetProgramRequest {
+  courseId: CourseId
+}
+
+export interface CourseMetrics {
+  score: number
+  maxScore: number
+  preparedMaxScore: number
+  passThreshold: number
+  progressPercent: number
+  passed: boolean
+  thresholdReachable: boolean
+}
+
+export type StepKind = 'text' | 'video' | 'exercise'
+export type ExerciseType =
+  | 'single-choice'
+  | 'multiple-choice'
+  | 'numeric'
+  | 'matching'
+  | 'sorting'
+  | 'table'
+  | 'gaps'
+  | 'formula'
+  | 'text'
+  | 'parsons'
+  | 'open-work'
+  | 'code'
+  | 'sql'
+  | 'data'
+  | 'web'
+
+interface StepMarker {
+  stepId: string
+  position: number
+  kind: StepKind
+  exerciseType: ExerciseType | null
+  completed: boolean
+}
+
+interface LessonView {
+  lessonId: string
+  number: string
+  title: string
+  completedSteps: number
+  totalSteps: number
+  score: number
+  maxPoints: number
+  completed: boolean
+  steps: StepMarker[]
+}
+
+export interface ModuleView {
+  moduleId: ModuleId
+  number: string
+  title: string
+  readiness: 'prepared' | 'not-prepared'
+  caption: ModuleCaption
+  weightPercent: number
+  maxPoints: number
+  progressPercent: number
+  score: number
+  completed: boolean
+  lessons: LessonView[]
+}
+
+export interface ProgramView {
+  courseId: CourseId
+  title: string
+  metrics: CourseMetrics
+  modules: ModuleView[]
+  awaitingDiagnostic: boolean
+  changeNumber: number
+}
+
 interface CourseSummary {
   courseId: CourseId
   title: string
@@ -29,15 +104,7 @@ interface CourseSummary {
     downloadable: boolean
   } | null
   section: LibrarySection
-  metrics: {
-    score: number
-    maxScore: number
-    preparedMaxScore: number
-    passThreshold: number
-    progressPercent: number
-    passed: boolean
-    thresholdReachable: boolean
-  }
+  metrics: CourseMetrics
   counts: {
     modules: number
     preparedModules: number

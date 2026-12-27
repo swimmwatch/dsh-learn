@@ -9,6 +9,11 @@ import { LibraryWindow } from '../../../packages/learn/src/client/library/window
 import type { CourseListPage, ListCoursesRequest } from '../../../packages/learn/src/host/types.ts'
 import { normalPage } from '../mounted-panel.ts'
 
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
+  const { loadNativePrimitives } = await import('../native-primitives.ts')
+  return loadNativePrimitives(importActual)
+})
+
 const chosen = normalPage.items[0]
 if (!chosen) throw new Error('Missing course fixture')
 
@@ -37,6 +42,9 @@ function fixture(
   const library = new LibraryWindow(
     {
       getCourse,
+      getProgram() {
+        throw new Error('Unexpected program read')
+      },
       listCourses(request, signal) {
         const pending = Promise.withResolvers<ListReply>()
         requests.push({ request, signal, reply: pending.resolve, reject: pending.reject })

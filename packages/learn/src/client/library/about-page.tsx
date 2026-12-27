@@ -33,6 +33,7 @@ interface AboutPageProps {
   back: Ref<HTMLButtonElement>
   onBack: () => void
   onRetry?: () => void
+  onProgram?: () => void
 }
 
 function AboutReadError({
@@ -41,11 +42,12 @@ function AboutReadError({
   onRetry,
   retrying,
 }: {
-  error: AboutError
+  error: AboutError | null | undefined
   t: Translate
-  onRetry: () => void
+  onRetry: (() => void) | undefined
   retrying: boolean
 }) {
+  if (!error || !onRetry) return null
   const retryable = error === 'retryable'
   const heading =
     retryable || error === 'unavailable' ? 'libraryAboutLoadFailed' : 'libraryAboutUnavailable'
@@ -79,6 +81,7 @@ function AboutReadError({
  * @param props.back - Focus target in the copy that opened About.
  * @param props.onBack - Return to the library without starting a new read.
  * @param props.onRetry - Retry only the selected course.
+ * @param props.onProgram - Open the selected course's program when available.
  * @returns The course page with its available header and summary.
  */
 export function AboutPage({
@@ -91,10 +94,9 @@ export function AboutPage({
   back,
   onBack,
   onRetry,
+  onProgram,
 }: AboutPageProps) {
-  const errorArea = error && onRetry && (
-    <AboutReadError error={error} t={t} onRetry={onRetry} retrying={retrying} />
-  )
+  const errorArea = <AboutReadError error={error} t={t} onRetry={onRetry} retrying={retrying} />
   // A refresh warning belongs above the retained content, not beneath a long description.
   const confirmed = summary !== null && 'description' in summary
   return (
@@ -112,6 +114,11 @@ export function AboutPage({
       <span aria-current="page" style={aboutStyles.description}>
         {t('libraryAboutDescription')}
       </span>
+      {onProgram && (
+        <Button type="button" variant="ghost" onClick={onProgram}>
+          {t('libraryAboutContent')}
+        </Button>
+      )}
       {showLoading && <LibrarySkeleton message={t('libraryAboutLoading')} />}
       {confirmed && errorArea}
       {summary && <AboutSummary item={summary} t={t} />}

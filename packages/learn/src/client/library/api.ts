@@ -5,14 +5,21 @@ import type {
   ListCoursesRequest,
 } from 'dsh-learn/types'
 
-import type { CourseReply, LibraryRemote, ListReply } from '../host-types.ts'
+import { COURSE_READ_ERROR, RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
+import {
+  type CourseReply,
+  GATEWAY_INTERNAL,
+  type LibraryRemote,
+  type ListReply,
+  type PossibleCarrierFailure,
+} from '../host-types.ts'
 
 export type LoadResult =
   | { readonly kind: 'ready'; readonly page: CourseListPage }
   | { readonly kind: 'failed'; readonly reason: 'storage-unavailable' | 'unavailable' }
   | { readonly kind: 'fatal' }
 
-export type ReadOutcome = LoadResult | { readonly kind: 'carrier-possible' }
+export type ReadOutcome = LoadResult | PossibleCarrierFailure
 
 export type AboutError = 'retryable' | 'unavailable' | 'record-damaged' | 'record-newer'
 export type CourseGoneReason = 'not-found' | 'deleting'
@@ -21,29 +28,29 @@ type CourseOutcome =
   | { readonly kind: 'ready'; readonly course: CourseView }
   | { readonly kind: 'failed'; readonly reason: AboutError }
   | { readonly kind: 'gone'; readonly reason: CourseGoneReason }
-  | { readonly kind: 'carrier-possible' }
+  | PossibleCarrierFailure
 
 function unreadableRecord(details: unknown): AboutError {
   if (typeof details !== 'object' || details === null || !('reason' in details))
     return 'unavailable'
-  if (details.reason === 'record-newer' || details.reason === 'record-damaged')
+  if (details.reason === RECORD_READ_REASON.newer || details.reason === RECORD_READ_REASON.damaged)
     return details.reason
   return 'unavailable'
 }
 
 function courseReadFailure(error: Extract<CourseReply, { ok: false }>['error']): CourseOutcome {
   switch (error.code) {
-    case 'dsh-learn/course-not-found':
+    case COURSE_READ_ERROR.missing:
       return { kind: 'gone', reason: 'not-found' }
-    case 'dsh-learn/course-deleting':
+    case COURSE_READ_ERROR.deleting:
       return { kind: 'gone', reason: 'deleting' }
-    case 'dsh-learn/storage-unavailable':
+    case COURSE_READ_ERROR.storageUnavailable:
       return { kind: 'failed', reason: 'retryable' }
     // The pinned Gateway folds unary carrier failures and Host faults into the same code.
-    case 'gateway/internal':
+    case GATEWAY_INTERNAL:
       return { kind: 'carrier-possible' }
-    case 'dsh-learn/content-unavailable':
-      return { kind: 'failed', reason: unreadableRecord('details' in error ? error.details : null) }
+    case COURSE_READ_ERROR.unreadable:
+      return { kind: 'failed', reason: unreadableRecord(error.details) }
     default:
       return { kind: 'failed', reason: 'unavailable' }
   }
@@ -90,11 +97,12 @@ export async function loadCourseList(
     return { kind: 'fatal' }
   }
   if (reply.ok) return { kind: 'ready', page: reply.value }
-  // Gateway folds unary carrier failures and Host internal faults into the same code.
-  if (reply.error.code === 'gateway/internal') return { kind: 'carrier-possible' }
+  if (reply.error.code === GATEWAY_INTERNAL) return { kind: 'carrier-possible' }
   return {
     kind: 'failed',
     reason:
-      reply.error.code === 'dsh-learn/storage-unavailable' ? 'storage-unavailable' : 'unavailable',
+      reply.error.code === COURSE_READ_ERROR.storageUnavailable
+        ? 'storage-unavailable'
+        : 'unavailable',
   }
 }

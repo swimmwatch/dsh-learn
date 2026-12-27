@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import type { Translate } from '../../../packages/learn/src/client/host-types.ts'
@@ -70,7 +70,10 @@ test('formal passing follows the supplied result independently of materials and 
   expect(screen.getByRole('listitem').querySelector('svg[aria-hidden=true]')).not.toBeNull()
   expect(row().queryByText('Не показывается в библиотеке')).toBeNull()
   expect(row().queryByRole('link')).toBeNull()
-  expect(row().getAllByRole('button')).toHaveLength(2)
+  expect(row().getAllByRole('button')).toEqual([
+    row().getByRole('button', { name: 'Синтаксис' }),
+    row().getByRole('button', { name: 'О курсе: Синтаксис' }),
+  ])
 
   rerender(<CourseItems items={[course]} unreadable={[]} t={t('ru')} onOpenAbout={onOpenAbout} />)
   expect(row().getByText('Материалы: 100%')).toBeDefined()
@@ -99,9 +102,9 @@ test('a course waiting for diagnosis names the exact chat instruction without a 
       'Чтобы открыть уроки, ответьте на короткие вопросы в чате DSH. „Не знаю“ — тоже ответ. Напишите агенту: „Продолжи диагностику курса Вычисления $&“',
     ),
   ).toBeDefined()
-  expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-    'Вычисления $&',
-    'О курсе',
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Вычисления $&' }),
+    screen.getByRole('button', { name: 'О курсе: Вычисления $&' }),
   ])
   expect(screen.queryByRole('link')).toBeNull()
   expect(screen.queryByRole('textbox')).toBeNull()
@@ -207,6 +210,11 @@ test('supplied recent courses keep their ordered rows and show only supplied les
   ).toEqual(['/dsh-learn/files/syntax-recent/cover', undefined])
   expect(rows().queryByText('1.2 Скобки')).toBeNull()
   expect(cards().queryByText(/2026-0[23]-01/)).toBeNull()
+  expect(cards().getAllByRole('button')).toHaveLength(4)
+  expect(rows().getAllByRole('button')).toHaveLength(6)
+  const recentTitle = cards().getByRole('button', { name: 'Порядок вычислений' })
+  fireEvent.click(recentTitle)
+  expect(onOpenAbout).toHaveBeenLastCalledWith(recent, recentTitle)
   expect(screen.queryByRole('link')).toBeNull()
   expect(await accessibilityViolations(container)).toEqual([])
 

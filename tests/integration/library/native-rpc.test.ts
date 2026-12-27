@@ -19,7 +19,9 @@ import type {
   CourseListPage,
   CourseView,
   GetCourseRequest,
+  GetProgramRequest,
   ListCoursesRequest,
+  ProgramView,
   WatchChangesRequest,
 } from '../../../packages/learn/src/host/types.ts'
 import {
@@ -92,7 +94,7 @@ const load = async <T>(path: string) => (await import(pathToFileURL(path).href))
 const product = new URL('../../../packages/learn/', import.meta.url)
 
 // Failure changes host/index.ts, host/rpc.ts, host/types.ts or the package's generated exports.
-test(`the generated Client receives the real profile page and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
+test(`the generated Client receives the profile page, course, program and stream opening${entries ? '' : ' (requires the native DSH 0.3.0-rc.4 installation)'}`, async ({
   skip,
 }) => {
   if (!entries) return skip()
@@ -167,6 +169,7 @@ test(`the generated Client receives the real profile page and stream opening${en
         try {
           await clientMount
           const rpc = client.get('remote.dsh-learn') as {
+            getProgram(request: GetProgramRequest): Promise<RemoteResult<ProgramView>>
             listCourses(request: ListCoursesRequest): Promise<RemoteResult<CourseListPage>>
             getCourse(request: GetCourseRequest): Promise<RemoteResult<CourseView>>
             watchChanges(request: WatchChangesRequest): RemoteStreamHandle<ChangeEvent, never>
@@ -273,6 +276,60 @@ test(`the generated Client receives the real profile page and stream opening${en
                 canContinue: true,
                 awaitingDiagnostic: false,
                 changeNumber: 1,
+              },
+            })
+            // Failure changes Host/RPC composition or the native Reading snapshot.
+            await expect(rpc.getProgram({ courseId })).resolves.toStrictEqual({
+              ok: true,
+              value: {
+                courseId,
+                title: 'Native geometry',
+                changeNumber: 1,
+                awaitingDiagnostic: false,
+                metrics: {
+                  progressPercent: 0,
+                  score: 0,
+                  maxScore: 1,
+                  preparedMaxScore: 1,
+                  passThreshold: 1,
+                  passed: false,
+                  thresholdReachable: true,
+                },
+                modules: [
+                  {
+                    moduleId: '799f85d4-daec-4d51-8487-0c99a72672cb',
+                    number: '1',
+                    title: 'Native geometry',
+                    readiness: 'prepared',
+                    caption: 'none',
+                    weightPercent: 100,
+                    maxPoints: 1,
+                    progressPercent: 0,
+                    score: 0,
+                    completed: false,
+                    lessons: [
+                      {
+                        lessonId: 'b98e60f6-c9ba-45cb-9f2d-2ae78cb48334',
+                        number: '1.1',
+                        title: 'Native geometry',
+                        completedSteps: 0,
+                        totalSteps: 1,
+                        score: 0,
+                        maxPoints: 0,
+                        completed: false,
+                        steps: [
+                          {
+                            stepId: '0eb337a4-d7da-4576-afc7-e090e6e5c7bf',
+                            position: 1,
+                            kind: 'text',
+                            exerciseType: null,
+                            completed: false,
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
               },
             })
           } finally {

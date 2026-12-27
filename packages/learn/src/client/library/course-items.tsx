@@ -2,6 +2,7 @@ import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { CourseListPage } from 'dsh-learn/types'
 
 import type { Translate } from '../host-types.ts'
+import { courseDiagnosticInstruction } from './course-items-copy.ts'
 import { courseItemStyles } from './course-items-style.ts'
 
 type Item = CourseListPage['items'][number]
@@ -49,9 +50,7 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
     </>
   )
   const diagnosticInstruction = () => (
-    <p className="dsh-learn-course-note">
-      {t('libraryCourseDiagnosticInstruction').replace('{title}', () => item.title)}
-    </p>
+    <p className="dsh-learn-course-note">{courseDiagnosticInstruction(t, item.title)}</p>
   )
   return (
     <>

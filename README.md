@@ -1,6 +1,6 @@
 # DSH Learn
 
-DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab reads the profile's course library and keeps the open list current as courses change. The first list shows course titles; the full course-card, navigation and reading interfaces are not part of this slice.
+DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab keeps the profile's course library current as courses change. A course title opens About, where Content opens the published program. Choosing a prepared lesson selects its first step without recording progress.
 
 ## Requirements
 
@@ -46,6 +46,7 @@ To include the native Plugin Manager integration, set `DSH_LEARN_PLUGIN_MANAGER_
 | `packages/learn/src/host/types.ts` | Public Host contract types and typed error details, exported as `dsh-learn/types` |
 | `packages/learn/src/client/index.ts` | Web composition: generated Remote mount, locale and Better Sidebar tab registration |
 | `packages/learn/src/client/watch-changes.ts`, `packages/learn/src/client/library/` | Change cursor, shared library selection, visible requests and React subscription |
+| `packages/learn/src/client/reading/` | Typed program read and program page |
 | `packages/learn/src/client/host-types.ts` | Narrow types of the Client services the plugin injects |
 | `scripts/build.ts` | Native Host generation, declaration emit and bundling; wraps the Web client for the DSH loader |
 | `scripts/stand.ts`, `scripts/stand/layout.ts` | Test stand lifecycle and isolation rules |
@@ -62,7 +63,7 @@ See the [native RPC build recipe](docs/RPC-BUILD.md) for generation order, fixtu
 
 The [Host integration test](tests/integration/host-service.test.ts) loads the built entry in Cordis and verifies that `dshLearn` registers without storage under the `dsh-learn` namespace and is removed on disposal. This is separate from the live Web stand evidence below.
 
-The generated [native library interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses`, `getCourse` and `watchChanges` operations. The two reads use the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar to see the library, then select a course title or **About the Course** for its confirmed header and summary. Tab copies in one Web window share the change cursor, library selection and About read; returning to the library preserves the original selection. List reads require a visible copy and a ready stream. This state is not saved across a page reload.
+The generated [native RPC interface](docs/RPC-BUILD.md) exposes the owner-only `listCourses`, `getCourse`, `getProgram` and `watchChanges` operations. The three reads use the recovered private profile store; the change stream needs no store. Open **DSH Learn** in Better Sidebar, then select a course title or **About the Course** to read its confirmed description and summary. **Back to Courses** preserves the original library selection. **Content** opens the program and its lesson navigation; **My Learning** returns from the program or lesson. Tab copies in one Web window share the change cursor, library selection and course reads. The list reads only while a copy is visible and the stream is ready. Navigation is not saved across a page reload and does not open lesson content.
 
 The Web interfaces below were checked against the installed DSH 0.3.0-rc.4 sources and `dsh-better-sidebar` 0.36.0 package types. The existing sidebar registration was also verified on the stand; the library composition has offline evidence and awaits the Task 05 product check.
 

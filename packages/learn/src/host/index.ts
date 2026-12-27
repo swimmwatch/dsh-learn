@@ -15,7 +15,13 @@ import {
   bindDiagnosticRecords,
   createLibraryService,
 } from './library/index.ts'
-import { bindReadingCourseRecords, createReading, readModuleComposition } from './reading/index.ts'
+import {
+  bindProgramSnapshot,
+  bindReadingCourseRecords,
+  createProgramService,
+  createReading,
+  readModuleComposition,
+} from './reading/index.ts'
 import { bindCourseLeftovers } from './reading/storage/bind-course-leftovers.ts'
 import { DshLearnService } from './rpc.ts'
 import { type BundleInventory, readSidebarAvailability } from './sidebar-availability.ts'
@@ -25,7 +31,10 @@ import { attemptProfileStore } from './storage/profile-store-startup.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
 
 type Context = Parameters<typeof applySqlite>[0]
-type ReadyStore = AuthoredCoursePort & ReturnType<typeof bindCourseSnapshots>
+type ReadyStore = AuthoredCoursePort &
+  ReturnType<typeof bindCourseSnapshots> & {
+    readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
+  }
 export const name = 'dsh-learn'
 
 // In-process Cordis observers only; this is not a Remote stream or a journal.
@@ -46,13 +55,12 @@ const assembleStore =
       steps: { ...authored.steps, 6: bindCourseLeftovers(store, { directory, queue }, snapshots) },
       service(eligibility) {
         const reading = createReading(store, generation, logger, snapshots)
-        const courses = bindCourseSnapshots(
-          store,
-          ({ table, problem }) => {
-            logger.warn('Private store %o', { table, problem })
-          },
-          { plan: readPlanVersion, composition: readModuleComposition },
-        )
+        const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
+          logger.warn('Private store %o', { table, problem })
+        }
+        const readers = { plan: readPlanVersion, composition: readModuleComposition }
+        const courses = bindCourseSnapshots(store, report, readers)
+        const readProgramSnapshot = bindProgramSnapshot(store, report, readers)
         const available = () => !queue.signal.aborted
         const { admission, commit, readAuthoredCourse } = authored.ready(eligibility, available)
         const publish = publishCourseContent(
@@ -72,6 +80,7 @@ const assembleStore =
           // Keep the lock through complete-text reads, including during shutdown.
           readAuthoredCourse: (id) => queue.within(id, () => readAuthoredCourse(id)),
           ...courses,
+          readProgramSnapshot,
         } satisfies ReadyStore)
       },
     }
@@ -97,9 +106,13 @@ export async function apply(ctx: Context): Promise<void> {
     (signal) => readReady(signal, (store) => store.readCourseListSnapshot()),
     (courseId, signal) => readReady(signal, (store) => store.readCourseSnapshot(courseId)),
   )
+  const program = createProgramService((courseId, signal) =>
+    readReady(signal, (store) => store.readProgramSnapshot(courseId)),
+  )
   ctx.plugin(DshLearnService, {
     changes,
     library,
+    program,
     readSidebarAvailability: () =>
       readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
     useStore: async (use) => {

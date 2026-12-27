@@ -48,6 +48,7 @@ test('the built Client mounts one generated contribution and reads the visible t
   })
   expect(mounted.calls).toEqual([
     'getCourse',
+    'getProgram',
     'listCourses',
     'watchChanges',
     'accept',

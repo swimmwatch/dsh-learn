@@ -8,7 +8,9 @@ import type {
 } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import { AboutPage } from '../../../packages/learn/src/client/library/about-page.tsx'
+import { LibraryWindow } from '../../../packages/learn/src/client/library/window.ts'
 import { dictionaries } from '../../../packages/learn/src/client/locale.ts'
+import { createPanel } from '../../../packages/learn/src/client/panel.tsx'
 import type { CourseView } from '../../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from '../axe.ts'
 import { mountPlugin, noRecentItems, normalPage } from '../mounted-panel.ts'
@@ -194,6 +196,43 @@ test('renders a known header without inventing counts or a threshold', () => {
   expect(screen.getAllByRole('heading')).toHaveLength(1)
 })
 
+// Failure changes panel.tsx: the handoff must use this course, not an unrelated row.
+test('a header-only entry offers Content only after its own confirmed summary arrives', async () => {
+  const pending = Promise.withResolvers<CourseReply>()
+  const library = new LibraryWindow(
+    { listCourses: vi.fn(), getCourse: () => pending.promise, getProgram: vi.fn() },
+    document,
+  )
+  const english: Record<string, string> = dictionaries.en
+  const t = (key: string) => english[key] ?? key
+  const locale = {
+    register: () => () => undefined,
+    bind: () => t,
+    getSnapshot: () => 'en',
+    subscribe: () => () => undefined,
+  }
+  const Panel = createPanel(locale, t, library)
+  library.openCourseAbout({
+    courseId: row.courseId,
+    title: 'Known course',
+    shortDescription: null,
+    icon: null,
+  })
+  const view = render(<Panel visible />)
+  try {
+    expect(screen.getByRole('heading', { name: 'Known course' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Content' })).toBeNull()
+    await act(() => {
+      pending.resolve({ ok: true, value: confirmed })
+      return Promise.resolve()
+    })
+    expect(screen.getByRole('button', { name: 'Content' })).toBeDefined()
+  } finally {
+    view.unmount()
+    library.dispose()
+  }
+})
+
 // Failures change course-items.tsx (entry), about-content.tsx (facts), or panel.tsx (focus).
 test.each([
   { list: 'Прохожу сейчас', name: 'Параллельные вычисления', item: row },
@@ -247,6 +286,7 @@ test.each([
     const back = about.getByRole('button', { name: 'К курсам' })
     expect(about.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'К курсам',
+      'Содержание',
       'Повторить загрузку',
     ])
     expect(document.activeElement).toBe(back)

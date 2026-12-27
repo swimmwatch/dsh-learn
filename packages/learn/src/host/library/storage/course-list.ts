@@ -18,45 +18,69 @@ import { bindCourseRecords, courseRecordContract } from './course-record.ts'
 import { bindDiagnosticRecords } from './diagnostic-record.ts'
 
 type TableName = keyof typeof nativeDomain.tables
-type Store = {
+export type PublishedCourseStore = {
   table(name: TableName): {
     entries(): Iterable<[string, unknown]>
     get(key: string): unknown
   }
 }
-type AuthorityReaders = { plan: typeof readPlanVersion; composition: typeof readModuleComposition }
-type SnapshotSource = { store: Store; report: RecordDiagnosticSink; readers: AuthorityReaders }
+export type PublishedModuleReaders = {
+  plan: typeof readPlanVersion
+  composition: typeof readModuleComposition
+}
+type SnapshotSource = {
+  store: PublishedCourseStore
+  report: RecordDiagnosticSink
+  readers: PublishedModuleReaders
+}
 type ActiveCourse = Extract<
   NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   {
     state: 'active'
   }
 >
-type PlanRead = { modules: ActiveCourseFacts['modules'] } | RecordDiagnostic
 type Composition = Extract<
   ReturnType<typeof readModuleComposition>['record'],
   { kind: 'readable' }
 >['data']
 
-function prepareCounts(
+type PublishedModule = Pick<
+  Extract<
+    ReturnType<typeof readPlanVersion>['record'],
+    { kind: 'readable' }
+  >['data']['modules'][number],
+  'moduleId' | 'title' | 'weightPercent' | 'maxPoints'
+> & { lessons: Composition['lessons'] | null }
+
+type PublishedModules = { modules: PublishedModule[] } | RecordDiagnostic
+
+function uniqueMembers(
   lessons: Composition['lessons'],
   lessonIds: Set<string>,
   stepIds: Set<string>,
 ) {
-  let steps = 0
-  for (const { lessonId, steps: lessonSteps } of lessons) {
-    if (lessonIds.has(lessonId)) return undefined
+  for (const { lessonId, steps } of lessons) {
+    if (lessonIds.has(lessonId)) return false
     lessonIds.add(lessonId)
-    for (const { stepId } of lessonSteps) {
-      if (stepIds.has(stepId)) return undefined
+    for (const { stepId } of steps) {
+      if (stepIds.has(stepId)) return false
       stepIds.add(stepId)
-      steps++
     }
   }
-  return { lessons: lessons.length, steps }
+  return true
 }
 
-function readModules(store: Store, course: ActiveCourse, readers: AuthorityReaders): PlanRead {
+/**
+ * @param store The current open store, with no asynchronous gap between reads.
+ * @param course The active authority naming the exact plan and compositions.
+ * @param readers The plan and composition record readers owned by their features.
+ * @returns Ordered published metadata or the first broken authority.
+ */
+export function readPublishedModules(
+  store: PublishedCourseStore,
+  course: ActiveCourse,
+  readers: PublishedModuleReaders,
+): PublishedModules {
   const { courseId, currentPlanVersion, currentCompositions } = course
   const read = (table: TableName, key: string) => store.table(table).get(key)
   const {
@@ -70,7 +94,7 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
   if (!passThresholdFitsPlan(plan.data.modules, course.rules.passThreshold)) return damagedCourse
 
   const planned = new Set(plan.data.modules.map(({ moduleId }) => moduleId))
-  const prepared = new Map<string, NonNullable<CourseModuleFacts['prepared']>>()
+  const prepared = new Map<string, Composition['lessons']>()
   const lessonIds = new Set<string>()
   const stepIds = new Set<string>()
   for (const pointer of currentCompositions) {
@@ -79,21 +103,46 @@ function readModules(store: Store, course: ActiveCourse, readers: AuthorityReade
     if (composition.kind === 'unreadable') return { table, key, problem: composition.problem }
     // A published composition can predate the current plan, but cannot come from an unconfirmed one.
     if (composition.data.planVersion > currentPlanVersion) return { table, key, problem: 'damaged' }
-    const counts = prepareCounts(composition.data.lessons, lessonIds, stepIds)
-    if (!counts) return damagedCourse
-    prepared.set(pointer.moduleId, counts)
+    if (!uniqueMembers(composition.data.lessons, lessonIds, stepIds)) return damagedCourse
+    prepared.set(pointer.moduleId, composition.data.lessons)
   }
   return {
-    modules: plan.data.modules.map(({ maxPoints, moduleId, title }) => ({
+    modules: plan.data.modules.map(({ maxPoints, moduleId, title, weightPercent }) => ({
+      maxPoints,
       moduleId,
       title,
-      maxPoints,
-      prepared: prepared.get(moduleId) ?? null,
+      weightPercent,
+      lessons: prepared.get(moduleId) ?? null,
     })),
   }
 }
 
-function readRecipientDiagnostics(store: Store, report: RecordDiagnosticSink) {
+function listModuleFacts({
+  moduleId,
+  title,
+  maxPoints,
+  lessons,
+}: PublishedModule): CourseModuleFacts & Pick<PublishedModule, 'moduleId' | 'title'> {
+  return {
+    moduleId,
+    title,
+    maxPoints,
+    prepared: lessons && {
+      lessons: lessons.length,
+      steps: lessons.reduce((count, lesson) => count + lesson.steps.length, 0),
+    },
+  }
+}
+
+/**
+ * @param store The current open store.
+ * @param report The metadata-only diagnostic sink.
+ * @returns Classified recipient diagnostic facts grouped by owning course.
+ */
+export function readRecipientDiagnostics(
+  store: PublishedCourseStore,
+  report: RecordDiagnosticSink,
+) {
   const diagnostics = new Map<string, RecipientDiagnosticFact[]>()
   for (const [, record] of bindDiagnosticRecords(store, report).entries()) {
     if (!record.owner) continue
@@ -114,7 +163,7 @@ function readActive(
   diagnostics: () => readonly RecipientDiagnosticFact[] | undefined,
 ): ActiveCourseFacts | UnreadableCourse {
   const { courseId, title, shortDescription, description, rules, changeNumber } = course
-  const authority = readModules(store, course, readers)
+  const authority = readPublishedModules(store, course, readers)
   if (!('modules' in authority)) {
     report(authority)
     return { courseId, title, problem: authority.problem }
@@ -130,7 +179,7 @@ function readActive(
       rules,
       createdAt: course.createdAt,
       origin: course.origin.kind,
-      modules: authority.modules,
+      modules: authority.modules.map(listModuleFacts),
       passThreshold: rules.passThreshold,
       // Scores and study activity have no persisted writer at this boundary yet.
       score: 0,
@@ -195,9 +244,9 @@ function captureCourse(source: SnapshotSource, courseId: string): CourseRead {
  * @returns List and addressed reads, each capturing metadata synchronously from one profile opening.
  */
 export function bindCourseSnapshots(
-  store: Store | undefined,
+  store: PublishedCourseStore | undefined,
   report: RecordDiagnosticSink,
-  readers: AuthorityReaders,
+  readers: PublishedModuleReaders,
 ) {
   function readSnapshot<T>(
     capture: (source: SnapshotSource) => T,
