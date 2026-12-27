@@ -646,7 +646,8 @@ test('preserves readable step material when an image has no verifiable link', as
     data: { ...fileRecord, role: 'step-media', fileName: 'lesson.png', mediaType: 'image/png' },
   }
   const readUse = vi.fn<NonNullable<Parameters<typeof bindCourseFileAccess>[4]>>()
-  const { ready, open, send, table, replaceFileRecord } = binding(row, undefined, [], readUse)
+  const files = binding(row, undefined, [], readUse)
+  const { open, send, table } = files
   const image = {
     kind: 'image',
     blockId: 'diagram',
@@ -686,11 +687,11 @@ test('preserves readable step material when an image has no verifiable link', as
         ],
       }),
     projectSource: () => 'Route notes',
-    projectFile: ready.projectImage,
+    projectFile: (courseId, fileId) => files.ready.projectImage(courseId, fileId),
   })
   const read = () => service.getStep({ courseId, stepId: fileId })
   for (const record of [undefined, { ...imageFile, data: {} }, imageFile]) {
-    replaceFileRecord(record)
+    files.replaceFileRecord(record)
     const outcome = await read()
     expect(outcome).toMatchObject({
       kind: 'step',
