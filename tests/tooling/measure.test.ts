@@ -9,6 +9,18 @@ import { test } from 'vitest'
 
 const command = fileURLToPath(new URL('../../scripts/measure.ts', import.meta.url))
 
+function runMeasure(root: string) {
+  return execFileSync(process.execPath, [command], { cwd: root, encoding: 'utf8' })
+}
+
+async function writeFixture(root: string, files: Iterable<readonly [string, string]>) {
+  for (const [file, text] of files) {
+    const path = join(root, file)
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, text)
+  }
+}
+
 async function contents(root: string) {
   const entries = await readdir(root, { recursive: true, withFileTypes: true })
   const snapshots = await Promise.all(
@@ -72,16 +84,10 @@ void testOnly
     ...pads(folder, 17, '// pad\n'),
     ...pads(`${folder}/nested`, 20, ''),
   ]
-  for (const [file, text] of files) {
-    const path = join(fixture.path, file)
-    await mkdir(dirname(path), { recursive: true })
-    await writeFile(path, text)
-  }
+  await writeFixture(fixture.path, files)
 
   const before = await contents(fixture.path)
-  const run = () =>
-    execFileSync(process.execPath, [command], { cwd: fixture.path, encoding: 'utf8' })
-  const output = run()
+  const output = runMeasure(fixture.path)
   const report: unknown = JSON.parse(output)
   assert.ok(report !== null && typeof report === 'object' && 'scope' in report)
   const { scope, ...metrics } = report
@@ -106,6 +112,118 @@ void testOnly
     emptyCatches: 1,
     repeatedHelperNames: [{ name: 'helper', files: 2 }],
   })
-  assert.equal(run(), output)
+  assert.equal(runMeasure(fixture.path), output)
   assert.deepEqual(await contents(fixture.path), before)
+})
+
+function reportAt(root: string) {
+  const report: unknown = JSON.parse(runMeasure(root))
+  assert.ok(report !== null && typeof report === 'object')
+  return report
+}
+
+test('measure counts a literal CommonJS require and only its used exports', async () => {
+  await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-measure-'))
+  await writeFixture(fixture.path, [
+    [
+      '.scratch/dsh-learn/review-dispatch.cjs',
+      `function choose() {}
+function unused() {}
+module.exports = { choose, unused }
+`,
+    ],
+    [
+      '.scratch/dsh-learn/review-dispatch.test.cjs',
+      `const { choose: run, unused } = require('./review-dispatch.cjs')
+run()
+void 'unused'
+module.exports = { unused }
+`,
+    ],
+    [
+      'scripts/start.cjs',
+      `require('./effects.cjs')
+function shadowed(require) { require('./unused.cjs') }
+`,
+    ],
+    ['scripts/effects.cjs', `void 'side effect'`],
+    ['scripts/unused.cjs', `void 'not imported'`],
+  ])
+
+  const report = reportAt(fixture.path)
+  assert.ok('sameFolderSingleImporterFiles' in report && 'exports' in report)
+  assert.equal(report.sameFolderSingleImporterFiles, 2)
+  assert.deepEqual(report.exports, { total: 2, oneUser: 1, oneUserOutsideTests: 0 })
+})
+
+test('measure counts uses of destructured dynamic imports, not unused or forwarded bindings', async () => {
+  await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-measure-'))
+  await writeFixture(fixture.path, [
+    [
+      'tests/client/support.ts',
+      `export const actual = 1
+export const unused = 2
+export const forwarded = 3
+export const shadowed = 4
+`,
+    ],
+    [
+      'tests/client/window.test.tsx',
+      `async function setup() {
+  const { actual: run, unused, forwarded, shadowed } = await import('./support.ts')
+  function local(shadowed = 5) { return shadowed }
+  void 'unused'
+  return { run, local, forwarded: 0 }
+}
+const { forwarded: alias } = await (import('./support.ts'))
+export { alias as onward }
+export default alias
+`,
+    ],
+  ])
+
+  const report = reportAt(fixture.path)
+  assert.ok('sameFolderSingleImporterFiles' in report && 'exports' in report)
+  assert.equal(report.sameFolderSingleImporterFiles, 1)
+  assert.ok(report.exports !== null && typeof report.exports === 'object')
+  assert.ok('oneUser' in report.exports && 'oneUserOutsideTests' in report.exports)
+  assert.equal(report.exports.oneUser, 1)
+  assert.equal(report.exports.oneUserOutsideTests, 0)
+})
+
+test('measure counts authored Python and Go helpers by file, not embedded or upstream text', async () => {
+  await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-measure-'))
+  await writeFixture(fixture.path, [
+    ['.scratch/experiments/exercism/trial.py', 'def run(first, second, third, *args, **kw): pass'],
+    [
+      '.scratch/experiments/exercism/probe.py',
+      `async def run(): pass
+fixture = '''
+def ghost(): pass
+'''
+`,
+    ],
+    [
+      '.scratch/experiments/exercism/go/a/probe.go',
+      `package probe
+func describe(n int) int { return n }
+`,
+    ],
+    [
+      '.scratch/experiments/exercism/go/b/probe.go',
+      `package probe
+func describe(n int) int { return n + 1 }
+`,
+    ],
+    ['scripts/local.py', 'def ghost(): pass'],
+    ['.scratch/exercise-mvp/exercises/upstream/solution.py', 'def run(): pass'],
+  ])
+
+  const report = reportAt(fixture.path)
+  assert.ok('repeatedHelperNames' in report && 'functionsOverFourParameters' in report)
+  assert.deepEqual(report.repeatedHelperNames, [
+    { name: 'describe', files: 2 },
+    { name: 'run', files: 2 },
+  ])
+  assert.equal(report.functionsOverFourParameters, 1)
 })
