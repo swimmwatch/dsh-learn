@@ -941,7 +941,7 @@ test('links a structured image only with scoped evidence and does not open its b
   const noProof = binding(row, file)
   const absent = binding(row, undefined)
   for (const candidate of [wrongRole, noProof, absent]) {
-    expect(() => candidate.ready.projectImage(courseId, fileId)).toThrow('Course file unavailable')
+    expect(candidate.ready.projectImage(courseId, fileId)).toBeNull()
     expect(candidate.open).not.toHaveBeenCalled()
   }
   expect(scoped.open).not.toHaveBeenCalled()
