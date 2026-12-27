@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -221,6 +221,24 @@ test('only an opted-in disposable start installs the fixture and sets a launcher
     expect(() => sampleCourseArguments(workspace, 'stop', option, true)).toThrow('disposable start')
   } finally {
     await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('a similarly shaped home cannot opt into the disposable sample', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-other-sample-')))
+  const service = substituteLearn()
+  try {
+    await mkdir(join(root, 'run'), { mode: 0o700 })
+    vi.stubEnv('DSH_HOME', join(root, 'dsh-home'))
+    vi.stubEnv('DSH_LEARN_SAMPLE_RUN', 'f5b0d12e-bc67-4a81-b800-000000000033')
+    await expect(apply({ dshLearn: service, effect: vi.fn(), get: vi.fn() })).rejects.toThrow(
+      'Invalid disposable sample home',
+    )
+    expect(service.readAuthoredCourse).not.toHaveBeenCalled()
+    expect(service.publishCourseContent).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
   }
 })
 
