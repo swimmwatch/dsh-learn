@@ -10,7 +10,10 @@ import { createGenerationFence } from '../../packages/learn/src/host/storage/gen
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { acquireProfileStore } from '../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { createRecordReader } from '../../packages/learn/src/host/storage/record-reader.ts'
-import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
+import {
+  initializeStoreState,
+  readStoreGeneration,
+} from '../../packages/learn/src/host/storage/store-state.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const stampMetadata = {
@@ -20,6 +23,21 @@ const stampMetadata = {
 // Pin the persisted generation independently of the writer's default.
 const current = { ...stampMetadata, generation: 8 }
 const currentRow = { v: 1, owner: '', data: current }
+
+test('classifies persisted generation stamps without initialization', () => {
+  const stamp = (generation: number, pluginVersion = '1.0.0') => ({
+    v: 1,
+    owner: '',
+    data: { generation, pluginVersion, updatedAt: stampMetadata.updatedAt },
+  })
+  expect(readStoreGeneration(stamp(6))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(7))).toStrictEqual({ kind: 'unreadable' })
+  expect(readStoreGeneration(stamp(8))).toStrictEqual({ kind: 'current' })
+  expect(readStoreGeneration(stamp(9, '2.0.0'))).toStrictEqual({
+    kind: 'newer',
+    pluginVersion: '2.0.0',
+  })
+})
 
 test('stamps confirmed locked creation before any product write', async ({ onTestFinished }) => {
   const home = await mkdtemp(join(tmpdir(), 'dsh-learn-generation-'))
@@ -45,7 +63,7 @@ test('stamps confirmed locked creation before any product write', async ({ onTes
 })
 
 const newer = { v: 1, owner: '', data: { ...current, generation: 2, pluginVersion: '2.0.0' } }
-const future = { ...newer, data: { ...newer.data, generation: current.generation + 1 } }
+const future = { ...newer, data: { ...newer.data, generation: 9 } }
 const damaged = { ...newer, data: { ...newer.data, generation: '2' } }
 const knownCourseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
 const compatible = { v: 1, owner: knownCourseId, data: 'compatible fixture' }
@@ -72,7 +90,7 @@ test.each([
     const state = await initializeStoreState(stamp, current, false)
     expect(state).toStrictEqual(expected)
     const fence = createGenerationFence(state)
-    expect(fence.canMutate(true, '', [])).toBe(false)
+    expect(fence.canMutate(true, knownCourseId, [])).toBe(false)
     expect(fence.cleanupBlock([])).toBe('unknown-generation')
     const reader = createRecordReader(
       'courses',
