@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Store course links, overrides and answers (classified links and status records).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. `draft`, `active` and `deleting` are record states; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [ ] Readable, damaged, newer, missing and pending-deletion states remain distinct, including mixed unreadable data. Return `course-deleting` for an acknowledged pending deletion, not a view or an invented missing course. No write or event on read.
 
 ## Comments
+
+- 2026-12-27 — Group 2 accepted `fee1f2261c2c12230706eba82676bdfb9544e48a`, corrected in `c986bde745ab9646f60610798752f18ed4835998`. Targeted review verified mixed-record classification, redacted link slots and safe unreadable history metadata. Recheck `ModuleView` ownership against the then-current main before merge; the second Task to merge reuses the first projection. See [group checks](../map.md#group-2-outcome).
 
 Plan only; no implementation started.
 

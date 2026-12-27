@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 — Reject invalid tool requests; 02 — Frame and continue tool answers.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Initial, course-aware, hidden and disabled are chat capability conditions, not panel designs. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [x] The native provider serves the full bundled skill and one short instruction section. The skill finds a named course without guessing, uses pagination and names unavailable content, asks before changing unclear values and never claims chat text is consent. Disable removes registrations, prompt, skill and private cursors, not course data or chat history.
 
 ## Comments
+
+- 2026-12-27 — Group 2 accepted `2e91a8789d24bb541afe3476631caa313d226fe2` with the native typed error correction ending at `441ec65bb8d83705d6b2d014fe2fe7201a351921`. The scope is a registered adapter with supplied callbacks, not Host composition. The remaining typed result and linked-other-live-chat staging minors stay at the 13 boundary: use the actual projections and acknowledged target there rather than activate tools from arbitrary request data. The ordinary package activation smoke exposed no entry failure. See [group checks](../map.md#group-2-outcome).
 
 - 2026-12-26 — Implementer self-check at the native registration seam with typed operation and lifecycle substitutes. The status stays `ready-for-agent`; independent review is next.
 

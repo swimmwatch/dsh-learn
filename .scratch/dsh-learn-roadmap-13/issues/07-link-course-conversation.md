@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Store course links, overrides and answers (native link records).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. `main`, `additional` and unavailable are conversation facts; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [ ] Store the link before `mainSessionId` for a main assignment. Repetition preserves role and link time, and `additional` requesting the current main reports `main` without demotion. No `changeNumber` bump or panel event. Reading facts alone does not link.
 
 ## Comments
+
+- 2026-12-27 — Group 2 accepted `0a4d7d9ee1b9cf1c90e9d6d7e88201fbe6f925bd` with the typed refusal correction ending at `441ec65bb8d83705d6b2d014fe2fe7201a351921`. Confirmed known failures keep their code. Minor: an unknown-state write currently becomes `TOOL_OUTCOME_UNKNOWN` rather than typed `storage-unavailable` with `read-failed`; it still requires a reread and cannot be reported as a successful write or automatically replayed. See [group checks](../map.md#group-2-outcome).
 
 Plan only; no implementation started.
 

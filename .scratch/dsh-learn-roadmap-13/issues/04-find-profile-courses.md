@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Store course links, overrides and answers (classified profile records).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. This is the agent's list, not the panel library; [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [x] Damaged and newer rows, including a mixed fixture, appear outside items/total with safe reasons; report unreadable profile entries separately. Store failure stays an error, not an empty result. Reads never mutate records or publish an event.
 
 ## Comments
+
+- 2026-12-27 — Group 2 accepted `b427348b304ad0d0e70fa31774732d08b4a93fd6`, with the shared current-program correction in `c986bde745ab9646f60610798752f18ed4835998`. The same reviewers confirmed that the list and detail now agree on mixed damaged/newer current compositions. Panel list behavior remains separate. See [group checks](../map.md#group-2-outcome).
 
 Plan only; no implementation started.
 

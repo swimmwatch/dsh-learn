@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — Store course links, overrides and answers (classified inventory including the new tables).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. Readable, damaged-known, newer/unknown and pending are storage or native question conditions. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -27,6 +27,8 @@
 - [ ] Derive title, removed/kept effects, relevant active work, nonrecoverable transfers/spend and available archive candidates from server state. Keep a comparable normal basis with actual `changeNumber` and a separate damaged basis with identity, generation and ownership evidence; never invent a damaged-course number. Both are rechecked by 10.
 
 ## Comments
+
+- 2026-12-27 — Group 2 accepted `65888cd310f13ec021047cbf44526a32c9c9c4bf` with proof corrections in `c986bde745ab9646f60610798752f18ed4835998`. Both reviewers closed the major findings: conflicting preserved addresses fail closed, damaged pending requires the exact verified remaining inventory, and reporting an acknowledged ordinary pending deletion is separate from cleanup eligibility. Minor: a future row with an unrecognized slot can be reported as damaged rather than newer; it still cannot produce a question or cleanup proof. No effects were implemented. See [group checks](../map.md#group-2-outcome).
 
 - 2026-12-26 — Implemented read-only proof and preview for review. The ticket stays `ready-for-agent`; question dispatch, writes, archive, removal and recovery are not part of this slice.
 
