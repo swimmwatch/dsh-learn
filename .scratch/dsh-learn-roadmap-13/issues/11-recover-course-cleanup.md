@@ -4,7 +4,7 @@
 
 **Blocked by:** 10 — Decide a course deletion once (durable authority, and proven scope from 09).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, snapshots:** None. `deleting`, interrupted and absent are authority states; archive results are native action outcomes. [Task](../../dsh-learn-roadmap/issues/13-agent-course-tools.md) line 13.
 
@@ -28,6 +28,8 @@
 - [ ] Restart effects resume from the correct deciding record, including damaged authority, never a forged or undecided record. While cleanup is pending report `course-deleting` with the known safe failure reason; afterwards report `course-not-found`.
 
 ## Comments
+
+- 2026-12-27 — Group 4 accepted `7792231ea979f3b44fd2f45bc4328beef7fa4213` with reviewed corrections through `a102721b168a47b2d189f4ec312384edd0934f2a`. The reviewers verified fail-closed remaining proof, pending status independent from cleanup eligibility, exact owned placement removal, and an at-most-once archive stage followed by lazy cleanup through the existing queue. Unknown authority or diagnostic acknowledgement cannot permit a retry in the same store lifetime. No native archive or owner data was used. See [group checks and limitations](../map.md#group-4-outcome).
 
 - 2026-12-27 — Implemented the Authoring cleanup and startup step 1 adapter, with Reading-owned file removal. The normal decision now retains exact rows and bytes in `courses.deletion.proof`; the damaged decision retains its proved scope in the distinct confirmation. Generation 7 was appended without changing earlier history or digests. A legacy normal marker stays pending but grants no cleanup. No Host wiring, stand, live question, archive or model ran. The same-profile native archive signature and installed error classes were read locally after Context7 reported its quota limit.
 - 2026-12-27 — Ticket self-check (D6 and T4–T6; Task Data, Testing, Acceptance; contract IDs below). The real recovery fixture uses only authored temporary storage; failure and archive cases use typed substitutes. Task 13's composition and the separate disposable product gate remain deferred; no live archive success is claimed.
