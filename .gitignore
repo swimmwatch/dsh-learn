@@ -17,6 +17,7 @@
 !/.scratch/*/issues/*.md
 !/.scratch/dsh-learn-roadmap/screens.md
 !/.scratch/dsh-learn-roadmap-7[1-6]/checklist.md
+/.scratch/dsh-learn-roadmap-7[1-6]/checklist.md/
 
 # Task 03 reproducible harness and numeric summary; raw synthetic captures stay local.
 !/.scratch/dsh-learn-roadmap-03/evidence.mjs
