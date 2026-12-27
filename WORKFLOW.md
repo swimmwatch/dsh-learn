@@ -6,9 +6,21 @@ approvals:
   merge: automatic
   deployment: owner
 max_active_tasks: 5
+# models and reasoning share their keys: steps of the Task Session (ordinary, complex) and its subagents by role.
 models:
   ordinary: openai-codex/gpt-6.2-sol
   complex: openai-codex/gpt-6.2-sol
+  implementer: openai-codex/gpt-6.2-sol
+  researcher: openai-codex/gpt-6.1-terra
+  reviewer: openai-codex/gpt-6.2-sol
+  simple: openai-codex/gpt-6-luna
+reasoning:
+  ordinary: high
+  complex: xhigh
+  implementer: high
+  researcher: medium
+  reviewer: xhigh
+  simple: low
 check_interval_minutes: 30
 reminder_hours: 24
 stuck:
@@ -29,7 +41,7 @@ prohibited:
 
 # DSH Learn Project workflow
 
-The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models.ordinary` and `models.complex` are written `<modelProvider>/<model>` for `select_session_model`. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
+The owner approved this workflow on 2026-12-23, the 60-task roadmap and its board on 2026-12-24; Task 61 was added at his request on 2026-12-25. Settings follow the DotBridge skill `conduct-task-run`. `models` are written `<modelProvider>/<model>`; `reasoning` holds the effort for the same key, one that the model catalogue of homelab-worker offers. Model calls have no budget (`paid_checks: automatic`); `stuck` stops a run that loops. The goal is a working plugin with which the owner creates courses and learns, practice included, as the [product requirements](.scratch/dsh-learn/prd.md) and the [technical design](.scratch/dsh-learn/technical-design.md) describe. Rules: [AGENTS.md](AGENTS.md), [Linting](docs/LINTING.md), [Test stand](docs/TEST-STAND.md), as items to check in the [refactoring checklist](docs/agents/refactoring-checklist.md); commands of every step: [Task run commands](docs/agents/task-runs.md).
 
 ## Tasks and the tracker
 
@@ -48,14 +60,20 @@ The owner approved this workflow on 2026-12-23, the 60-task roadmap and its boar
 
 ## Sessions and models
 
-Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass `provider: openai-codex` and the named model to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
+Task Sessions and subagents use `openai-codex`. Dot selects the provider and model for each Session; Sessions pass the provider, model and effort of the role to subagents. If that route is unavailable, report it and stop the step instead of switching providers.
 
-| Work | Who | Model |
+Model and reasoning effort of every kind of work stand in the settings block and only there. Neither is left to a default of the Host or of a model.
+
+| Key | Work | Who sets it |
 | --- | --- | --- |
-| Every step of a Task, from the claim to the lasting stand | Session `<id>` | `gpt-6.2-sol` |
-| Implementer and review work inside a step | Subagents of that Session | `gpt-6.2-sol` |
-| Exploration, product check, test runs and audits | Subagents of that Session | `gpt-6.1-terra` |
-| Browser scenarios, screenshots, simple test runs | Subagents of that Session | `gpt-6-luna` |
+| `ordinary` | Steps of the Session `<id>` without a mark, from the claim to the lasting stand | Dot, when it selects the model of the Session |
+| `complex` | Steps of the same Session marked **complex** | Dot, before the step, while the Session is idle |
+| `implementer` | Subagents that write or correct code | The Session, in every `subagent` call |
+| `researcher` | Subagents for exploration, product check, test runs and audits | The Session |
+| `reviewer` | Subagents that review | The Session |
+| `simple` | Subagents for browser scenarios, screenshots and simple test runs | The Session |
+
+A `subagent` call names `provider`, `model` and `reasoning_effort` together: with a model and no effort the inherited one is lost ([text](docs/agents/larger-task-texts.md#roles)). The Task file records per kind of work the effort that Dot read back (`confirmed`), did not find (`not reported`) or that the Session requested for subagents (`requested`).
 
 Each step is one message. A step with a skill starts with exactly that skill command and names other skills without a slash. One Task has one Session, named `<id>`, for all its steps and ticket groups (owner, 2026-12-25); DSH compacts a long history itself. Dot opens another one, `<id> 2`, only when the Session cannot go on: it is lost, or stuck as `stuck` defines ([context rules](docs/agents/task-size.md#context-of-coordinating-sessions)).
 
@@ -105,9 +123,9 @@ After every step of this route and after every ticket group of step 5, Dot sends
 At every scheduled check Dot sends the owner one line in Russian for all active Task runs together, also when nothing changed: which step each Task is at and what remains, in tickets, checks or steps (owner, 2026-12-26). It names a standstill as one and gives a time only when it follows from finished work. The line is left out when Dot reported progress less than `check_interval_minutes` ago, and during an acceptance.
 
 1. **Claim** (no skill), with [these commands](docs/agents/task-runs.md#claim): fetch; stop if `WORKFLOW.md` or the Task file differs from `origin/main`, if the Task is not ready, if `task-<id>` exists on `origin` or if `max_active_tasks` runs are active. Enter a new worktree `task-<id>` from `origin/main` with DSH `enter_worktree`, `pnpm install --frozen-lockfile`, set `Status: claimed` with the claim entry, commit `chore: claim <id>` and push with `--porcelain`, then move the card to `В работе`. Done when the push shows `[new branch]` and the recount stays within `max_active_tasks`; otherwise withdraw and stop.
-2. **`/grill-with-docs`** with the Task file, followed verbatim by its [text](docs/agents/larger-task-texts.md#grill-with-docs-step-2): the Task's sources, the design package and its screens first. Dot answers what that evidence, this file or the Task states, quoting it, and accepts what carries a recommendation as [Decisions](#decisions) allows; the rest goes to the owner in one message, each question with its context, the options, how they differ and a recommendation. Done when every question has an answer, the Task file lists under `## Preparation` the `Facts from the project` (path and line), `Decided by Dot` (reason) and `Owner answers` (UTC date), Glossary and ADR edits are committed and pushed, and the Session reports a shared understanding.
-3. **`/to-spec`** with its [text](docs/agents/larger-task-texts.md#to-spec-step-3): Dot agrees seams that reuse the existing ones (component tests through `apply(ctx)`, tooling tests, the stand); a new seam goes to the owner. Done when `.scratch/<feature>-<NN>/spec.md` maps its PRD §11 scenarios and screen groups and is committed `docs: specify <id>` and pushed. With `approvals.specification: automatic` Dot sends the owner a short summary and continues; an owner's refusal is recorded with his reason and the run waits for him.
-4. **`/to-tickets`** with its [text](docs/agents/larger-task-texts.md#to-tickets-step-4): Dot approves vertical slices with correct blockers, seams, screen and state IDs, and the size limits, that together cover the spec. Done when the tickets are committed and pushed.
+2. **`/grill-with-docs`**, complex, with the Task file, followed verbatim by its [text](docs/agents/larger-task-texts.md#grill-with-docs-step-2): the Task's sources, the design package and its screens first. Dot answers what that evidence, this file or the Task states, quoting it, and accepts what carries a recommendation as [Decisions](#decisions) allows; the rest goes to the owner in one message, each question with its context, the options, how they differ and a recommendation. Done when every question has an answer, the Task file lists under `## Preparation` the `Facts from the project` (path and line), `Decided by Dot` (reason) and `Owner answers` (UTC date), Glossary and ADR edits are committed and pushed, and the Session reports a shared understanding.
+3. **`/to-spec`**, complex, with its [text](docs/agents/larger-task-texts.md#to-spec-step-3): Dot agrees seams that reuse the existing ones (component tests through `apply(ctx)`, tooling tests, the stand); a new seam goes to the owner. Done when `.scratch/<feature>-<NN>/spec.md` maps its PRD §11 scenarios and screen groups and is committed `docs: specify <id>` and pushed. With `approvals.specification: automatic` Dot sends the owner a short summary and continues; an owner's refusal is recorded with his reason and the run waits for him.
+4. **`/to-tickets`**, complex, with its [text](docs/agents/larger-task-texts.md#to-tickets-step-4): Dot approves vertical slices with correct blockers, seams, screen and state IDs, and the size limits, that together cover the spec. Done when the tickets are committed and pushed.
 5. **`/implement-spec`**, once per ticket group, in the worktree `task-<id>`, with the spec path followed verbatim by the [implementation text](docs/agents/larger-task-texts.md#implement-spec-step-5). Done for a group when its tickets are `resolved`, its review fixes are pushed and `pnpm run check` passes; done for the step when no ticket remains and the final review is clean.
 6. **Product check** (no skill), through subagents: the [product check](#product-check). Findings become a fix step (no skill: fix, check, commit, push, report), then the check runs again. After `stuck.attempts` rounds: [Stuck runs](#stuck-runs).
 7. **`/pr`**, then [pull request and merge](#pull-request-and-merge).
@@ -124,7 +142,7 @@ Tasks 71–76, one after each milestone, beside its acceptance (owner, 2026-12-2
 
 ## Route: small Task
 
-The Session carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps as [Review](#review) says; the product check through subagents on `gpt-6.1-terra` and `gpt-6-luna`; then steps 7–9.
+The Session carries every step: the claim of step 1; **`/implement`** with the Task file, saying that the Task names the agreed seams, that its review uses the fixed point `origin/main` and the Task file as the specification, and that commits are Conventional Commits on the Task branch; without a complete review report, a step starting with the code-review skill command, then fix steps as [Review](#review) says; the product check through subagents of the roles `researcher` and `simple`; then steps 7–9.
 
 ## Required checks
 
@@ -152,7 +170,7 @@ The Session tests the running product; Dot compares the evidence with the Task a
 2. **Panel and accessibility**: `stand:browser`. Expected: `lightAccessibility: []`, `darkAccessibility: []`, `pageErrors: []`, exit code 0.
 3. **Scenarios**: every PRD §11 scenario the Task covers, and those of Tasks already merged, on the stand in its chat and panel; each with steps, expected and actual result and evidence under `.local/stand/evidence/`. Focus, disabled and error states included.
 4. **Designs**: for every state the tickets name, a panel screenshot at its width in light and dark against its snapshot and `DESIGN.md`, not live Penpot ([where the designs are](.scratch/dsh-learn-roadmap/screens.md#where-the-designs-are)). Each difference with its state name and board ID.
-5. **Real model**, for Tasks whose Testing asks for a real model: the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra` on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
+5. **Real model**, for Tasks whose Testing asks for a real model: the stand starts with `--with-model`, which installs the Gateway plugin and copies its key; nobody types a key. This checks the plugin inside the stand, separately from the Task Session provider. The check uses `dt-gateway/gpt-6.1-terra`, with the reasoning effort chosen on the stand and written into the record, on a course on multithreading and multiprocessing in Python; Dot asks the owner his level and goal before the first such check and records them in the Task. No budget or deadline applies; `stuck` limits a loop. Afterwards stop, `reset --discard-credentials` and confirm no key is left on the stand.
 6. **Browser checks** are ordinary Playwright tests in the repository, with assertions and the normal report. No own browser driver, protocol client or report parser is written; `agent-browser` serves only to look at a page. Until Task 45 has added Playwright, `stand:browser` stays as it is.
 7. **Full error text**: the output of every check, error output included, goes to a file under `.local/task-runs/<id>/` and is never discarded, for example with `2>/dev/null`. Only keys and login URLs are removed.
 8. **Not applicable** when only tests, documents or tracker files change: the reason goes into the outcome entry and the pull request.
