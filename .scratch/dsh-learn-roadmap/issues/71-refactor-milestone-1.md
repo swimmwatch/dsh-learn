@@ -76,3 +76,4 @@ New features, dependencies and settings; changes that only follow taste; remarks
 ## Comments
 
 - 2026-12-27 — Claimed on branch `task-dsh-learn-roadmap-71`. Reserved disposable stand port 43180.
+- 2026-12-27 — Pinned the source and checklist and recorded the exact inventory and primary assignments in the [Survey record](../../dsh-learn-roadmap-71/checklist.md). Reading, comparisons and independent verification are still in progress; Choose is pending.
