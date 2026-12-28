@@ -1,0 +1,197 @@
+import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
+import { samePlace } from '../../../shared/source-reference.ts'
+import type { SourceLocator, SourceRef } from '../../types.ts'
+import type { SourceFragment } from './source-fragment.ts'
+
+export type ReadyFragment = Readonly<
+  Pick<SourceFragment, 'text'> & {
+    locator: Readonly<SourceLocator>
+    fragmentKind: Extract<SourceRef['fragmentKind'], 'verbatim'>
+    recognised: false
+    checkOriginal: false
+  }
+>
+
+type ReadyBlock = Readonly<{
+  kind: 'heading' | 'paragraph' | 'standalone'
+  text: string
+  locator: Readonly<SourceLocator>
+}>
+
+const MAX_GROUP_CHARACTERS = 700
+const MAX_WHOLE_PARAGRAPH_CHARACTERS = 2_000
+const sentences = new Intl.Segmenter('und', { granularity: 'sentence' })
+const UNKNOWN_PLACE: Readonly<SourceLocator> = {
+  kind: 'unknown',
+  label: 'unknown',
+  start: null,
+  end: null,
+}
+
+const fragment = (text: string, locator: ReadyFragment['locator']): ReadyFragment => ({
+  text,
+  locator,
+  fragmentKind: 'verbatim',
+  recognised: false,
+  checkOriginal: false,
+})
+
+const paragraphKey = ({ text, locator }: ReadyBlock) =>
+  JSON.stringify([locator.kind, locator.start, locator.end, locator.label, text])
+
+function append(fragments: ReadyFragment[], { kind, text, locator }: ReadyBlock) {
+  if (kind === 'paragraph' && exceedsCharacterLimit(text, MAX_WHOLE_PARAGRAPH_CHARACTERS)) {
+    // Sentence boundaries are the only allowed split, even for one oversized sentence.
+    for (const { segment } of sentences.segment(text))
+      fragments.push(fragment(segment.trim(), locator))
+  } else {
+    fragments.push(fragment(text, locator))
+  }
+}
+
+function repeatedParagraphs(blocks: readonly ReadyBlock[]): ReadonlySet<string> {
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
+  for (const block of blocks) {
+    if (block.kind !== 'paragraph') continue
+    const key = paragraphKey(block)
+    if (seen.has(key)) repeated.add(key)
+    seen.add(key)
+  }
+  return repeated
+}
+
+function joinedBlock(pending: ReadyBlock, block: ReadyBlock): ReadyBlock | undefined {
+  if (block.kind !== 'paragraph' || !samePlace(pending.locator, block.locator)) return undefined
+  const separator = pending.kind === 'heading' ? '\n' : '\n\n'
+  const text = `${pending.text}${separator}${block.text}`
+  return exceedsCharacterLimit(text, MAX_GROUP_CHARACTERS) ? undefined : { ...block, text }
+}
+
+/**
+ * Group only whole neighboring blocks that have the same proven location.
+ * @param blocks Ready text in source order, with locations supplied by its reader.
+ * @returns Verbatim fragments without collapsing repeated paragraphs.
+ */
+export function fragmentReadyBlocks(blocks: readonly ReadyBlock[]): readonly ReadyFragment[] {
+  const repeated = repeatedParagraphs(blocks)
+  const fragments: ReadyFragment[] = []
+  let pending: ReadyBlock | undefined
+  for (const block of blocks) {
+    const key = paragraphKey(block)
+    const whole = block.kind === 'standalone' || repeated.has(key)
+    const joined = pending && !whole ? joinedBlock(pending, block) : undefined
+    if (joined) {
+      pending = joined
+      continue
+    }
+    if (pending) append(fragments, pending)
+    if (whole) append(fragments, block)
+    pending = whole ? undefined : block
+  }
+  if (pending) append(fragments, pending)
+  return fragments
+}
+
+const heading = /^ {0,3}(#{1,6})[\t ]+(\S.*)$/u
+const fence = /^ {0,3}(`{3,}|~{3,})/u
+const tableCell = /^:?-{3,}:?$/u
+
+function closeAfter(lines: readonly string[], index: number, closes: (line: string) => boolean) {
+  for (let cursor = index + 1; cursor < lines.length; cursor += 1) {
+    const line = lines[cursor]?.trim()
+    if (line !== undefined && closes(line)) return cursor
+  }
+  return undefined
+}
+
+function fenceEnd(lines: readonly string[], index: number, marks: string): number {
+  const end = closeAfter(lines, index, (line) => {
+    if (!line.startsWith(marks)) return false
+    for (const mark of line) if (mark !== marks[0]) return false
+    return true
+  })
+  return end ?? lines.length - 1
+}
+
+function tableEnd(lines: readonly string[], index: number): number | undefined {
+  const separator = lines[index + 1]
+  if (!separator?.includes('|')) return undefined
+  const cells = separator
+    .trim()
+    .replace(/^\||\|$/gu, '')
+    .split('|')
+  if (!cells.every((cell) => tableCell.test(cell.trim()))) return undefined
+  let end = index + 1
+  while (lines[end + 1]?.includes('|')) end += 1
+  return end
+}
+
+function standaloneEnd(lines: readonly string[], index: number, line: string): number | undefined {
+  const marks = fence.exec(line)?.[1]
+  if (marks) return fenceEnd(lines, index, marks)
+  const trimmed = line.trim()
+  if (trimmed === '$$') return closeAfter(lines, index, (item) => item === '$$')
+  if (trimmed.startsWith('$$') && trimmed.endsWith('$$')) return index
+  return line.includes('|') ? tableEnd(lines, index) : undefined
+}
+
+/**
+ * Use explicit Markdown blocks and headings; ordinary lines do not establish places.
+ * @param text The original pasting, before any file or document interpretation.
+ * @returns The ordered pasted blocks with known sections or the unknown place.
+ */
+function pastedBlocks(text: string): ReadyBlock[] {
+  const blocks: ReadyBlock[] = []
+  const titles = new Map<number, string>()
+  let section = 0
+  let locator = UNKNOWN_PLACE
+  let blockEnd = -1
+  let paragraph: string[] = []
+  const flush = () => {
+    if (paragraph.length > 0)
+      blocks.push({ kind: 'paragraph', text: paragraph.join('\n'), locator })
+    paragraph = []
+  }
+  const lines = text.split('\n')
+  for (const [index, line] of lines.entries()) {
+    if (index <= blockEnd) continue
+    const end = standaloneEnd(lines, index, line)
+    if (end !== undefined) {
+      flush()
+      blocks.push({ kind: 'standalone', text: lines.slice(index, end + 1).join('\n'), locator })
+      blockEnd = end
+      continue
+    }
+    const match = heading.exec(line.trimEnd())
+    const [, marks, title] = match ?? []
+    if (marks && title) {
+      flush()
+      const level = marks.length
+      for (const depth of titles.keys()) if (depth >= level) titles.delete(depth)
+      titles.set(level, title)
+      section += 1
+      locator = {
+        kind: 'section',
+        start: section,
+        end: section,
+        label: [...titles.values()].join(' › '),
+      }
+      blocks.push({ kind: 'heading', text: line, locator })
+    } else if (line.trim() === '') {
+      flush()
+    } else {
+      paragraph.push(line)
+    }
+  }
+  flush()
+  return blocks
+}
+
+/**
+ * @param text Validated text already supplied by the learner in the chat.
+ * @returns Ready fragments; no inferred positions, recognition, or content interpretation.
+ */
+export function pastedFragments(text: string): readonly ReadyFragment[] {
+  return fragmentReadyBlocks(pastedBlocks(text))
+}

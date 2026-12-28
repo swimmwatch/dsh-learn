@@ -4,7 +4,12 @@ import {
   type RecordReadReason,
 } from '../../../shared/course-read-errors.ts'
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
-import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
+import type {
+  EntityKind,
+  MaterialUnavailableReason,
+  StorageUnavailableReason,
+  ValidationIssue,
+} from '../../types.ts'
 import { safeCourseFieldPath } from './course-requests.ts'
 
 const MAX_ERROR = 4_000
@@ -32,15 +37,6 @@ const CLEANUP_FAILURES = new Map(
   >),
 )
 
-type MaterialUnavailableReason =
-  | 'not-found'
-  | 'not-a-file'
-  | 'access-denied'
-  | 'scheme-not-allowed'
-  | 'address-not-allowed'
-  | 'too-large'
-  | 'changed-while-reading'
-  | 'unreachable'
 type ContentFailure = {
   kind: 'content-unavailable'
   entity: EntityKind
