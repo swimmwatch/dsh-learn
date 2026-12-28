@@ -19,6 +19,7 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab keeps t
 | Apply formatting | `pnpm run format` |
 | Build the Host, public types and Web client under `packages/learn/lib/` | `pnpm run build` |
 | Unit, integration and component tests with coverage (need a build) | `pnpm run test` |
+| Opt-in synthetic memory diagnostic | `pnpm run test:memory` |
 | Offline stand tests | `pnpm run test:stand` |
 | Full verification | `pnpm run check` |
 | Build, pack and check the archive, or check a given `.tgz` | `pnpm run check:package [archive]` |
@@ -33,7 +34,15 @@ DSH Learn is a plugin for DeepSeek Harness (DSH). Its Better Sidebar tab keeps t
 
 Vitest runs three projects (`vitest.config.ts`): `node` for `tests/tooling/` and `tests/integration/`, `client` for component tests in `tests/client/` under jsdom with Testing Library, and `stand` for `tests/stand/`. `pnpm run test` runs the first two with V8 coverage of `packages/learn/src/` and writes a text summary, HTML and LCOV to `coverage/`. Coverage below the floors in `vitest.config.ts` fails the run. Component tests render the panel through the public `apply(ctx)` with fake Client services and check it with axe-core; jsdom has no layout, so contrast is left to `stand:browser`. React and React DOM 19.3.1 are test-only dependencies matching DSH 0.3.0-rc.4; the bundle still takes React from the Web shell.
 
+Follow [What to test](AGENTS.md#what-to-test). For a focused check from the checkout root, select the owning project and test file, for example `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts`. This runs one file without coverage; it does not replace the required `check`.
+
 To include the native Plugin Manager integration, set `DSH_LEARN_PLUGIN_MANAGER_ANCHOR` to the installed DSH 0.3.0-rc.4 application's `package.json` when running the tests. The test uses that anchor only to resolve the public package; it composes a separate temporary inventory without starting a stand or using the installed profile. Without the anchor, that one test is skipped and the substituted inventory cases still run.
+
+### Memory diagnosis
+
+Run `pnpm run test:memory` only when investigating retention; neither `test` nor `check` runs it. The [diagnostic](scripts/test-memory.ts) repeats course write queue work and disposal with fixed synthetic promises, in bounded batches in one Node process. At the end of warm-up and each measured batch, it samples after cleanup, one event-loop turn and one explicit garbage collection request. Use only synthetic data, never a stand, owner profile or learner data. Take a local snapshot of the synthetic process only if needed for attribution.
+
+Compare post-cleanup heap used, external memory and resident set size (RSS) separately against the warm-up sample. These are byte counts for that process, not peak memory or a measure of the full suite. Temporary growth, normal allocation or a cache that levels off can occur without a leak; RSS growth alone is not evidence of one. Require reproducible retained growth and a concrete retaining reference or missed release in a named project file. Otherwise report that no leak was confirmed and state the workload and scope; a bounded run does not rule out leaks elsewhere.
 
 ## Layout
 

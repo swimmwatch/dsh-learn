@@ -78,9 +78,9 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 
 | # | Requirement | Violation |
 | --- | --- | --- |
-| 36 | Tests check our code: one real path per adapter, substitutes for the rest ([What to test](../../AGENTS.md#what-to-test)) | A test that changes no file of ours when it fails |
-| 37 | A test goes through the interface, names the rule it proves, stands in the group of its source, and keeps its own literal for wire values and texts | It reads source text, counts calls or takes the expected value from the code |
-| 38 | Services are tested with typed fakes, storage with temporary stores, adapters through the composed plugin; credentials and HTTP are fake. + A rule is tested at one level | The same rule at three levels; copied fixtures |
+| 36 | Name the owned file that would change on failure and the rule being tested. Keep one ordinary real path per adapter, from call to normal result; substitute for further adapter cases. Keep a real lifecycle or restart path if a substitute cannot prove the obligation ([What to test](../../AGENTS.md#what-to-test)) | Vendor-only coverage, no owned file, or no real witness for a contract that needs one |
+| 37 | Use the smallest existing interface that exposes the behavior. Group tests by their source owner and assert independent expected results, with literals for wire values and text | Reading source text instead of exercising behavior, counting calls without an observable obligation, or deriving expectations from the implementation or substitute |
+| 38 | Use typed fakes for services, temporary stores for storage and the composed plugin for adapters; credentials and HTTP are fake. + Test each rule at one level. When removing or merging a case, record why it covers nothing owned or name the surviving independent test for each owned obligation. Keep distinct boundary, failure and safety cases and keep uncertain cases | Duplicate coverage or copied fixtures; loss of a distinct witness; speed, a timeout or a quota used to justify lost coverage or a weaker gate |
 | 43 | In milestone refactoring Tasks 71–76, inventory and [prune low-value tests](refactoring.md#prune-low-value-tests) across the whole authored suite. Keep or replace each unique owned requirement and verify surviving evidence independently | Vendor-only, duplicate or self-fulfilling tests kept without an owned obligation; a deletion without an exact case, reason and surviving proof where needed; lost coverage justified by speed, a timeout or a quota |
 
 ## H. Documents and rules
