@@ -496,10 +496,10 @@ it.each([
         return Promise.resolve({ kind: 'approved', shown: 'Установить?' })
       })
       break
-      case 'before-order':
-        enteringProfile.mockImplementationOnce(() => {
-          caller.abort()
-        })
+    case 'before-order':
+      enteringProfile.mockImplementationOnce(() => {
+        caller.abort()
+      })
       break
     case 'during-recheck':
       ports.inspect.mockResolvedValueOnce(preview).mockImplementationOnce(cancelledPreview)
