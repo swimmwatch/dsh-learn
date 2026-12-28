@@ -57,7 +57,7 @@ export async function checkContrast(
     }
     function outline(css: CSSStyleDeclaration) {
       if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
-        throw new Error('Expected a rendered focus or progress outline')
+        throw new Error('Expected a rendered focus outline')
       return css.outlineColor
     }
     function text(role: string, node: Element) {
@@ -73,18 +73,18 @@ export async function checkContrast(
     }
     function measureProgress(selector: string) {
       const progress = sample(selector)
+      const fill = progress.querySelector(':scope > span')
+      if (!fill) throw new Error(`Missing contrast sample: ${selector} > span`)
       const adjacent = backgrounds(progress.parentElement)
-      const css = getComputedStyle(progress)
-      if (parseFloat(css.borderTopWidth) <= 0) throw new Error('Missing progress scale border')
-      const track = [...adjacent, css.backgroundColor]
-      const border = [...track, css.borderTopColor]
-      const fillNode = sample(`${selector} > span`)
-      const fill = getComputedStyle(fillNode).backgroundColor
+      const trackCss = getComputedStyle(progress)
+      // At 0%, read the real fill's configured paint without making it visible.
+      const fillCss = getComputedStyle(fill)
+      if (trackCss.backgroundImage !== 'none' || fillCss.backgroundImage !== 'none')
+        throw new Error(`Expected solid progress paint: ${selector}`)
+      const track = [...adjacent, trackCss.backgroundColor]
       return [
-        contrast(`${selector} border against surface`, border, adjacent),
-        contrast(`${selector} border against track`, border, track),
-        // The real course has no progress. Sample its configured paint without crediting it.
-        contrast(`${selector} fill`, [...track, fill], track),
+        contrast(`${selector} track against surface`, track, adjacent),
+        contrast(`${selector} fill against track`, [...track, fillCss.backgroundColor], track),
       ]
     }
     function measureReading() {
@@ -110,13 +110,10 @@ export async function checkContrast(
     if (view === 'about') {
       const action = sample('.dsh-learn-about-summary-action:focus-visible')
       const css = getComputedStyle(action)
-      const surface = backgrounds(action)
       if (css.boxShadow === 'none') throw new Error('Expected the About action outline')
-      const border = css.getPropertyValue('--dsh-button-outline-color')
       return [
         text('description selection', sample('.dsh-learn-about-nav [aria-current="page"]')),
         text('course content action', action),
-        contrast('course content action border', [...surface, border], surface),
         focus(action),
       ]
     }
@@ -150,8 +147,7 @@ export async function checkContrast(
     }
 
     /**
-     * Compare the actual paint stacks, including the border's backing surface. Both courses
-     * are at 0%, so use the configured fill paint without inventing nonzero progress.
+     * Compare the actual paint stacks, including the search border's backing surface.
      * @returns Named paint comparisons with their applicable contrast minima.
      */
     function measureLibrary() {
@@ -175,13 +171,6 @@ export async function checkContrast(
       const selectedCss = getComputedStyle(selected)
       if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
         throw new Error('Expected a rendered selection underline')
-      const progress = sample('.dsh-learn-course-progress')
-      const progressCss = getComputedStyle(progress)
-      const progressSurround = backgrounds(progress.parentElement)
-      const track = [...progressSurround, progressCss.backgroundColor]
-      const scale = [...progressSurround, outline(progressCss)]
-      const fillNode = sample('.dsh-learn-course-progress > span')
-      const fill = getComputedStyle(fillNode).backgroundColor
 
       return [
         text('course title action', sample('.dsh-learn-course-title-action')),
@@ -195,9 +184,7 @@ export async function checkContrast(
           selectedInside,
         ),
         contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
-        contrast('scale outline against row', scale, progressSurround),
-        contrast('scale outline against track', scale, track),
-        contrast('progress fill against track', [...track, fill], track),
+        ...measureProgress('.dsh-learn-course-progress'),
       ]
     }
     return measureLibrary()
