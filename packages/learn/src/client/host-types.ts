@@ -35,6 +35,7 @@ interface TabDescriptor {
   id: string
   title: () => string
   description: () => string
+  icon?: (size: number) => ReactNode
   single: boolean
   component: (props: { visible: boolean }) => ReactNode
 }
