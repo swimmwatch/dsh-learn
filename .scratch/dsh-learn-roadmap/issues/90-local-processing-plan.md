@@ -160,3 +160,8 @@ Installer, runtime downloads, process launch, learner consent, profile state, ve
 - 2026-12-28 — Step 2 preparation only. Dot confirmed parent selection `openai-codex/gpt-6.2-sol`
   xhigh (complex) and `lastUsed` `openai-codex/gpt-6.2-sol` high (ordinary). Researcher requested:
   `openai-codex/gpt-6.1-terra` medium ×1; simple `openai-codex/gpt-6-luna` low ×0.
+- 2026-12-28 — Dot read and accepted the [specification](../../dsh-learn-roadmap-90/spec.md)
+  at `753bce5a3798870d39b180a545d578406292f033` under automatic specification approval.
+  Complex model `openai-codex/gpt-6.2-sol` xhigh confirmed. The
+  [ticket map](../../dsh-learn-roadmap-90/map.md) has two unblocked tickets in one parallel group;
+  integration and the Task 46 handoff follow both. Implementation waits for Dot's ticket-plan readback.
