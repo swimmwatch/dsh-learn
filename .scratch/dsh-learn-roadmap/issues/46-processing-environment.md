@@ -308,3 +308,8 @@ Building and searching a base belong to [Build the course knowledge base and sea
   and Preparation `openai-codex/gpt-6.2-sol` xhigh (complex). Researcher requested:
   `openai-codex/gpt-6.1-terra` medium ×1; no implementer, reviewer or simple-role delegation.
   No installation, stand run, storage changes or implementation.
+- 2026-12-28 — Dot directly read and auto-approved the full [specification](../../dsh-learn-roadmap-46/spec.md)
+  at `46b7ce7222debc7ae8fee0b0fb4518089452cd18`: 22 stories, D1–D6, PRD mapping and no boards.
+  Cut uses confirmed `openai-codex/gpt-6.2-sol` xhigh; no subagents. The [ticket map](../../dsh-learn-roadmap-46/map.md)
+  separates independent implementation from the post-DSL-48 storage gate. No implementation or live
+  verification took place; the plan awaits Dot's readback before implementation.

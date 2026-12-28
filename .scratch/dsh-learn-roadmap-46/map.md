@@ -1,0 +1,45 @@
+# DSL-46 — Ticket map
+
+**Approved input:** Dot directly read and auto-approved the complete [specification](spec.md) at `46b7ce7222debc7ae8fee0b0fb4518089452cd18` on 2026-12-28: stories 1–22, D1–D6, PRD scenario mapping, no screens or boards. Cut route confirmed: `openai-codex/gpt-6.2-sol` xhigh; no subagents. Integrate on `task-dsh-learn-roadmap-46`. This cut does not authorize implementation before the plan readback in the workflow.
+
+## Frontiers
+
+Blockers below are direct inputs. A ready ticket owns a verifiable behavior at the nearest existing seam. Early slices run through typed real code with controlled collaborators; only 15 mounts the complete public tool chain. No temporary production tool or fabricated successful route. The size column is an estimate of document input / changed lines / changed files, tests included; expect at most about ten relevant code inputs per ticket. The Task is wider than the initial ticket-count estimate: keeping the behaviors small prevents one serial owner or a single oversized runtime/storage integration.
+
+| Group | Ticket | Direct blockers | Behavior | Planned size |
+| --- | --- | --- | --- | --- |
+| 1 | [01](issues/01-decide-paired-eligibility.md) | None | Decide from the canonical pins and machine facts; fail closed. | 24 KB / 300 / 6 |
+| 1 | [02](issues/02-stage-verified-artifacts.md) | None | Resume, verify and stage exact owned assets. | 11 KB / 300 / 5 |
+| 1 | [03](issues/03-own-local-processes.md) | None | Start, reuse, and retire only owned isolated processes. | 16 KB / 310 / 6 |
+| 1 | [04](issues/04-check-search-model.md) | None | Prove local embedding readiness and measure the control batch. | 12 KB / 220 / 4 |
+| 1 | [05](issues/05-check-vector-store.md) | None | Prove authenticated Qdrant identity and trial point lifecycle. | 14 KB / 260 / 4 |
+| 1 | [06](issues/06-project-first-course-offer.md) | None | Project safe processor status and author the first-course offer. | 17 KB / 250 / 4 |
+| 1 | [07](issues/07-admit-confirmed-changes.md) | None | Admit a change only after two answers, recheck and acknowledgement. | 22 KB / 300 / 5 |
+| 2 | [08](issues/08-install-stop-and-resume.md) | 01, 02, 03, 04, 05, 07 | Execute authorized paired install; stop and continue it safely. | 19 KB / 310 / 5 |
+| 2 | [09](issues/09-restore-unavailable-parts.md) | 02, 03, 04, 05, 07 | Recheck a returned part or repair only what is not ready. | 13 KB / 240 / 4 |
+| 2 | [10](issues/10-update-without-losing-data.md) | 01, 02, 03, 04, 05, 07 | Update beside the serving pair; prove copy and preserve rollback. | 17 KB / 310 / 5 |
+| 2 | [11](issues/11-remove-owned-environment.md) | 02, 03, 07 | Confirm and finish owned-only removal, even after interruption. | 12 KB / 230 / 4 |
+| 2 | [12](issues/12-adapt-environment-tools.md) | 06, 07 | Validate and dispatch the six variants using typed feature ports. | 14 KB / 280 / 5 |
+| 2, separately gated | [13](issues/13-persist-profile-environment.md) | 07, **DSL-48 merged on fresh `main`** | Bind the acknowledged profile deciding record and retain ownership proof. | 24 KB / 330 / 7 |
+| 3 | [14](issues/14-recover-profile-changes.md) | 08, 09, 10, 11, 12, 13 | Bind the production service and recover at the native profile reopening. | 19 KB / 300 / 6 |
+| 4 | [15](issues/15-connect-native-chat.md) | 14 | Expose the assembled behavior in existing native tools and onboarding. | 19 KB / 300 / 7–8 small joins |
+
+Group 1 can proceed in parallel. In Group 2, 08–12 proceed without waiting for 13; if 13 is still gated, integrate the independent batch without it and take 13 as soon as its direct blockers clear. Groups 3 and 4 follow the actual combined behavior. The shared storage generation activation (13) must stay one coherent change so its table, owner classification, schema digest, and generation cannot disagree between commits.
+
+## Ownership and the native-storage gate
+
+- 01–12 do not edit the existing Host entry, course tool registry, installed onboarding source, native schema, history, shared inventory or startup recovery. 06's offer section is authored in its own file; only 15 installs it into current onboarding. DSL-48 also extends onboarding ([DSL-48 Scope](../dsh-learn-roadmap/issues/48-add-materials.md#scope), line 35), so that join too uses post-48 sources. Early feature ports are stable documented shapes, not promises that other tickets already exist. 04 and 05 check their own launch descriptions and protocol against controlled runners; 03 owns the common runner. 08–11 compose the real adapter contracts, not parallel copies of launch or transfer policy.
+- 13 starts only after verifying the merge of DSL-48's `gap_decisions`, native inventory and recovery on fresh `origin/main`, and integrating that exact baseline without rewriting history. Re-read the merged table inventory, generation digests, confirmation variants and recovery owners. Allocate the next generation only then and append; never alter a published generation. 13 owns native schema, profile classification and digest integration. 14 alone owns Host entry and shared startup/reopen integration. 15 alone owns the existing registry/request/operation and onboarding joins. None of these modifies DSL-48's feature behavior or moves its card.
+- Each existing code file has at most one DSL-46 ticket owner. Confirm the pre-gate allowlist in every implementation diff; if fresh `main` reveals another overlap or a planned seam cannot be used, report it before editing, do not move the edit into an independent ticket or invent a second boundary. No production edits were made during Cut.
+
+## Evidence and boundaries
+
+- Reuse [What to test](../../AGENTS.md#what-to-test): name the owned file and obligation, independently assert outputs and literals, and substitute external edges for failures. Cover native composition through `apply(ctx)`, existing temporary-store reopen, and owned adapter/skill checks. The ordinary real adapter paths belong to 04 and 05 and the existing disposable chat product check to 15. Record blocked if the required eligible pair or authorized compatible off-Worker environment is still unavailable. No installation on the Worker, live model calls during ticket work, repeated live verification beyond the existing product gate, or separate vendor/ISA/matrix checks. Controlled positive cases prove Learn's behavior, never current platform eligibility or real readiness.
+- The current DSL-90 inventory establishes neither a complete eligible pair nor an approved fallback. Production therefore returns no offer when the required facts are not established; ready text and word search remain. No downloaded, emulated, smaller or cloud substitute. Do not treat Docker availability as approval. No installed owner profile is touched; the permanent stand on 43181 is deferred to acceptance.
+- Coverage: 01/06/07/12/15 cover stories 1–8 and 22; 02–05/08/09 cover 9–15; 10/14 cover 16–17; 11/14 cover 18–19; 02–05/11/13/14 cover 20–21. 13/14 carry D6; the remaining tickets trace D1–D5 in their rule tables. [PRD and screen mapping](spec.md#prd-scenario-and-screen-mapping) is unchanged: contributions to 1, 11 and 13, privacy boundary of 22, no board or SDK component.
+
+## Not in this Task
+
+- DSL-47: production search port, course knowledge-base collections and rebuilding, affected-course population and course-operation effects. 10 migrates already-owned Qdrant points, not course content or embeddings.
+- DSL-48: material reading/publication, unread-part decisions, and `gap_decisions`. DSL-49 and DSL-53: MinerU and speech/FFmpeg. DSL-55: cloud selections and consent management. DSL-31: executable practice.
+- No panel, Penpot, design exports or UI components; no third-party installation, speed or compatibility audit, new live gate, or test-only product interface. No lasting-stand migration, owner Worker deployment, or unapproved purchases.
