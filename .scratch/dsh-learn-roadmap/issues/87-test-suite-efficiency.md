@@ -6,7 +6,7 @@
 
 **Issue:** #148
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); test tooling and evidence, not the milestone-wide refactoring route.
 
@@ -100,3 +100,7 @@ Feature work, general refactoring, weakening storage or verification guarantees,
 - 2026-12-27 — Before claim: 3 of 5 ordinary slots in use (DSL-14, DSL-79, DSL-83), plus separately authorized DSL-88. DSL-87 takes its own one-off slot; the ordinary limit is unchanged. The owner authorized normal automatic merge after the required gates for DSL-87 only.
 - 2026-12-27 — Scope: owned test suite efficiency and memory profiling. No product stand reservation or model check. Coordinate shared lint and documentation with DSL-88, serialize merges and preserve both changes when the base moves.
 - 2026-12-27 — Selected routes: `openai-codex/gpt-6.2-sol` at `high` for ordinary steps and implementation, at `xhigh` for complex steps and review; `openai-codex/gpt-6.1-terra` at `medium` for research; `openai-codex/gpt-6-luna` at `low` for simple work. Ordinary claim effort not reported. No child calls in this step; future calls specify provider, model and effort and are awaited in the same turn.
+- 2026-12-28 — Outcome: [PR #152](https://github.com/swimmwatch/dsh-learn/pull/152); base `bb0b42191fd10191d8ac6c5db49563fc12194e18`. All eight tickets are resolved. The routine generation check uses the actual parser schemas without a full compiler program; generation 8, published digests and storage behavior are unchanged. DSL-14's [append procedure](../../dsh-learn-roadmap-87/issues/06-switch-live-generation-gate.md#dsl-14-append-procedure) is ready; DSL-88's JSDoc rule and checklist item 18 were not changed here. The old collector was removed.
+- 2026-12-28 — [Measured verification](../../dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#comments): full and focused runs passed on `7a7b31471b8015e247bcc2fad00fc10952733973`. Different external load prevents attributing the observed time and RSS differences. All eight RPC tests were retained. No leak was confirmed by the one bounded synthetic diagnostic; it was not repeated. The final review against the pinned base closed three Standards minors and one Spec major and minor on targeted recheck of `c739b0e851725f3862f702587c7bb3e4d547c498`; the corrected focused gate passed 15/15.
+- 2026-12-28 — CI is disabled. macOS and Windows: not run. The exact-head Linux aggregate, package, commit-message and PR-policy gates are recorded in [PR #152](https://github.com/swimmwatch/dsh-learn/pull/152) and the Task-local `.local/task-runs/dsh-learn-roadmap-87/merge-152/` receipts before merge. The repository has no changelog skip label; the PR-numbered Unreleased entry satisfies that gate without a settings change.
+- 2026-12-28 — Nothing changed for the learner. Product and lasting stand checks are not applicable: only internal schema references, test tooling and contributor guidance changed, with no change to mounting, persisted behavior or presentation. No stand, browser or model was used.
