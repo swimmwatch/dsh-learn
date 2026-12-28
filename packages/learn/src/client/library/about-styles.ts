@@ -5,8 +5,6 @@ export const aboutStyles = `
   grid-template-areas: 'back' 'header' 'navigation' 'summary' 'body';
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 24px;
-  padding: 16px;
   min-block-size: 100%;
   box-sizing: border-box;
   font-size: 16px;
@@ -58,21 +56,29 @@ export const aboutStyles = `
 /* A rail, a comfortable measure of prose, and the summary need room side by side. */
 @container (min-width: 65rem) {
   .dsh-learn-about {
-    grid-template-areas: 'back header header' 'navigation body summary';
-    grid-template-columns: minmax(12rem, 22%) minmax(0, 1fr) minmax(14rem, 19rem);
+    position: relative;
+    grid-template-areas: 'back . header header header' 'navigation . body . summary';
+    grid-template-columns: var(--dsh-learn-frame-lead-tracks) minmax(0, 1fr)
+      var(--dsh-learn-frame-gap) minmax(14rem, 19rem);
     grid-template-rows: auto minmax(min-content, 1fr);
-    column-gap: clamp(24px, 3cqi, 48px);
-    padding: 32px clamp(24px, 6cqi, 96px) 32px 16px;
   }
   .dsh-learn-about::before {
     content: '';
     grid-area: 1 / 1 / -1 / 2;
-    margin: -32px 0 -32px -16px;
     background: var(--dsw-alias-bg-layer-1);
   }
-  .dsh-learn-about-back, .dsh-learn-about-nav { z-index: 1; margin-inline-end: 16px; }
-  .dsh-learn-about-back { align-self: end; }
+  .dsh-learn-about-back, .dsh-learn-about-nav { z-index: 1; margin-inline: var(--dsh-learn-frame-inset); }
+  .dsh-learn-about-back {
+    align-self: end;
+    /* Leave room for the rail icon when the header has no short description. */
+    margin-block-start: calc(var(--dsh-learn-frame-inset) + var(--dsh-learn-course-icon-height) + 8px);
+  }
   .dsh-learn-about-nav { grid-auto-flow: row; align-self: start; }
+  .dsh-learn-about-title > .dsh-learn-course-icon {
+    position: absolute;
+    inset-block-start: var(--dsh-learn-frame-inset);
+    inset-inline-start: var(--dsh-learn-frame-inset);
+  }
   .dsh-learn-about-title h2 { font-size: 32px; }
 }
 `

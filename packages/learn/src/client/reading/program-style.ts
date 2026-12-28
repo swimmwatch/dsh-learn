@@ -1,5 +1,5 @@
 export const programStyles = `
-.dsh-learn-program { display: grid; gap: 24px; align-items: start; overflow-wrap: anywhere; }
+.dsh-learn-program { display: grid; align-items: start; overflow-wrap: anywhere; }
 .dsh-learn-program-summary { display: grid; gap: 12px; min-inline-size: 0; }
 .dsh-learn-program-summary .dsh-learn-program-back { justify-self: end; color: var(--dsw-alias-label-secondary); }
 .dsh-learn-program-book { display: grid; place-items: center; inline-size: 56px; block-size: 32px; color: var(--dsw-alias-link); }
@@ -70,15 +70,13 @@ export const programStyles = `
 }
 .dsh-learn-program-number + span { min-inline-size: 0; padding-block: 2px; }
 @container (min-width: 65rem) {
-  .dsh-learn-program { grid-template-columns: minmax(12rem, 22%) minmax(0, 1fr); gap: clamp(48px, 7cqi, 96px); }
   .dsh-learn-program-summary {
     align-content: start;
     background: var(--dsw-alias-bg-layer-1);
-    padding: 16px;
+    padding: var(--dsh-learn-frame-inset);
     min-block-size: min(80vh, 52rem);
   }
   .dsh-learn-program-summary .dsh-learn-program-back { order: 1; justify-self: start; }
-  .dsh-learn-program-main { padding-inline-end: 6cqi; }
   .dsh-learn-program-main > h2 { padding-block-end: 16px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
   .dsh-learn-program-failure { margin-block-start: 9rem; }
   .dsh-learn-program-modules { padding: 0; }
