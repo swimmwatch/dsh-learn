@@ -171,6 +171,15 @@ it('ignores a button reply arriving after turn cancellation', async () => {
   })
 })
 
+it('does not reach the native question provider for a cancelled turn', async () => {
+  const reply = vi.fn()
+  const native = fromNative(reply)
+  await expect(
+    native.ask('install-processing', 'Показ сервера', AbortSignal.abort()),
+  ).resolves.toEqual({ kind: 'ABORTED' })
+  expect(reply).not.toHaveBeenCalled()
+})
+
 it.each(['rejected', 'cancelled', 'unavailable', 'allowed'])(
   'fails closed on approval outcome %s',
   async (outcome) => {

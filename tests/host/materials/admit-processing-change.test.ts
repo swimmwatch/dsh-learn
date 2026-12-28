@@ -15,12 +15,14 @@ type Ports = ProcessingAdmissionPorts<string, typeof view, typeof effect>
 
 /**
  * Use one observed profile ordering seam; let each case change only its owned inputs.
+ * @param useSystemClock Exercise the production receipt-time path rather than the fixed test time.
  * @returns The admission and its controlled profile and invocation collaborators.
  */
-function fixture() {
+function fixture(useSystemClock = false) {
   const steps: string[] = []
   const caller = new AbortController()
   let ordered = false
+  const enteringProfile = vi.fn<() => void>()
   const enteredProfile = vi.fn<(signal: AbortSignal) => void>()
   const queue = new CourseWriteQueue()
   const ports = {
@@ -29,6 +31,7 @@ function fixture() {
       return Promise.resolve(preview)
     }),
     withinProfile<T>(work: (active: AbortSignal) => Promise<T>, signal: AbortSignal) {
+      enteringProfile()
       return queue.withinProfile(async (active) => {
         enteredProfile(active)
         ordered = true
@@ -79,9 +82,12 @@ function fixture() {
       return Promise.resolve(true)
     }),
   }
-  const admit = createProcessingAdmission(ports, () => '2026-12-28T00:00:00.000Z')
+  const admit = createProcessingAdmission(
+    ports,
+    useSystemClock ? undefined : () => '2026-12-28T00:00:00.000Z',
+  )
   const run = () => admit('install-processing', interaction, caller.signal)
-  return { caller, ports, interaction, steps, admit, run, enteredProfile }
+  return { caller, ports, interaction, steps, admit, run, enteredProfile, enteringProfile }
 }
 
 it('starts exactly one change after the ordered confirmation and deciding acknowledgements', async () => {
@@ -437,4 +443,130 @@ it('dispatches acknowledged work outside the profile order even after the caller
   ports.readEnvironment.mockResolvedValue({ kind: 'storage-unavailable', reason: 'read-failed' })
   await expect(run()).resolves.toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
   expect(ports.dispatch).toHaveBeenCalledExactlyOnceWith({ workId: 'admitted-install' })
+})
+
+it('records the real answer receipt time before DSH permission is requested', async () => {
+  const { ports, interaction, run } = fixture(true)
+  const before = Date.now()
+  let approvalStarted = 0
+  interaction.approve.mockImplementation(() => {
+    approvalStarted = Date.now()
+    return Promise.resolve(true)
+  })
+  await run()
+  const timestamp = Date.parse(ports.writeConfirmation.mock.calls[0]?.[0].answeredAt ?? '')
+  expect(timestamp).toBeGreaterThanOrEqual(before)
+  expect(timestamp).toBeLessThanOrEqual(approvalStarted)
+})
+
+it('cannot record a question without a caller session', async () => {
+  const { caller, ports, interaction, admit } = fixture()
+  const result = await admit(
+    'remove-processing',
+    { ...interaction, sessionId: undefined },
+    caller.signal,
+  )
+  expect(result).toEqual({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
+  expect(interaction.ask).not.toHaveBeenCalled()
+  expect(ports.writeConfirmation).not.toHaveBeenCalled()
+})
+
+it.each([
+  'before-preview',
+  'during-preview',
+  'during-question',
+  'before-order',
+  'during-recheck',
+] as const)('does not persist consent after cancellation %s', async (when) => {
+  const { caller, ports, interaction, enteringProfile, run } = fixture()
+  const cancelledPreview = () => {
+    caller.abort()
+    return Promise.resolve(preview)
+  }
+  switch (when) {
+    case 'before-preview':
+      caller.abort()
+      break
+    case 'during-preview':
+      ports.inspect.mockImplementationOnce(cancelledPreview)
+      break
+    case 'during-question':
+      interaction.ask.mockImplementationOnce(() => {
+        caller.abort()
+        return Promise.resolve({ kind: 'approved', shown: 'Установить?' })
+      })
+      break
+      case 'before-order':
+        enteringProfile.mockImplementationOnce(() => {
+          caller.abort()
+        })
+      break
+    case 'during-recheck':
+      ports.inspect.mockResolvedValueOnce(preview).mockImplementationOnce(cancelledPreview)
+      break
+  }
+  await expect(run()).resolves.toEqual({ kind: 'ABORTED' })
+  expect(ports.writeConfirmation).not.toHaveBeenCalled()
+  expect(ports.dispatch).not.toHaveBeenCalled()
+  if (when === 'before-preview') expect(ports.inspect).not.toHaveBeenCalled()
+})
+
+it('does not save a new install choice when cancellation occurred after recording the refusal', async () => {
+  const { caller, ports, interaction, run } = fixture()
+  interaction.ask.mockResolvedValueOnce({ kind: 'declined', shown: 'Не устанавливать' })
+  ports.writeConfirmation.mockImplementationOnce(() => {
+    caller.abort()
+    return Promise.resolve({ kind: 'confirmed' })
+  })
+  await expect(run()).resolves.toEqual({ kind: 'ABORTED' })
+  expect(ports.declineInstall).not.toHaveBeenCalled()
+  expect(ports.dispatch).not.toHaveBeenCalled()
+})
+
+it('reopens after losing acknowledgement of the install choice and does not report refusal saved', async () => {
+  const { ports, interaction, run } = fixture()
+  interaction.ask.mockResolvedValueOnce({ kind: 'declined', shown: 'Не устанавливать' })
+  ports.declineInstall.mockResolvedValueOnce({ kind: 'unknown' })
+  await expect(run()).resolves.toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  expect(ports.readAfterReopen).toHaveBeenCalledExactlyOnceWith('install-processing')
+  expect(ports.decide).not.toHaveBeenCalled()
+  expect(ports.dispatch).not.toHaveBeenCalled()
+})
+
+it.each([
+  [
+    { kind: 'environment-busy', environment: 'processing', pendingChange: { kind: 'update' } },
+    { kind: 'environment-busy', environment: 'processing', pendingChange: { kind: 'update' } },
+  ],
+  [
+    { kind: 'already-applied' },
+    { kind: 'answer', answer: { result: 'already-applied', confirmationId: null } },
+  ],
+  [
+    { kind: 'resume', basis: 'another-install', plan: 'different work' },
+    { kind: 'answer', answer: { result: 'consequences-changed', confirmationId: null } },
+  ],
+  [preview, { kind: 'answer', answer: { result: 'consequences-changed', confirmationId: null } }],
+] as const)('does not resume when ordered evidence changed: %j', async (current, expected) => {
+  const { ports, interaction, run } = fixture()
+  ports.inspect
+    .mockResolvedValueOnce({ kind: 'resume', basis: 'original-install', plan: 'remaining work' })
+    .mockResolvedValue(current)
+  await expect(run()).resolves.toMatchObject(expected)
+  expect(interaction.ask).not.toHaveBeenCalled()
+  expect(ports.decide).not.toHaveBeenCalled()
+  expect(ports.dispatch).not.toHaveBeenCalled()
+})
+
+it('does not resume when the caller cancels during the ordered proof of prior authorization', async () => {
+  const { caller, ports, interaction, run } = fixture()
+  const resumable = { kind: 'resume', basis: 'original-install', plan: 'remaining work' } as const
+  ports.inspect.mockResolvedValueOnce(resumable).mockImplementationOnce(() => {
+    caller.abort()
+    return Promise.resolve(resumable)
+  })
+  await expect(run()).resolves.toEqual({ kind: 'ABORTED' })
+  expect(interaction.ask).not.toHaveBeenCalled()
+  expect(ports.decide).not.toHaveBeenCalled()
+  expect(ports.dispatch).not.toHaveBeenCalled()
 })
