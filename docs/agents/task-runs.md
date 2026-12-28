@@ -68,7 +68,7 @@ test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
 
 ## Full local check
 
-From the worktree being verified, the Task coordinator wraps the complete aggregate for the corrected integration, the final Linux substitute and any required post-merge aggregate:
+From the worktree being verified, the Task coordinator wraps the complete aggregate for the corrected integration and any required post-merge aggregate:
 
 ```bash
 mkdir -p -- "$HOME/.local/state/dsh-learn" &&
@@ -82,46 +82,11 @@ All participating DSH Learn worktrees for this user on the worker share this pat
 1. **Focused ticket.** For a live storage-generation gate change, the owned file is [the tooling gate](../../tests/tooling/storage-generation.test.ts#L211-L220): its live inventory, strict record shapes and append-only history assertions can catch a gate regression. Run `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts` (one file, no coverage), not `pnpm test`. [DSL-87's measured receipt](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L30-L46) records that command with its sampler and pinned environment on `7a7b31471b8015e247bcc2fad00fc10952733973`: one file, 14 passed, exit `0`. That is historical evidence, not a new pass or a worker limit. Add a consumer only if its behavior is affected and the gate cannot prove it.
 2. **Mixed-seam ticket.** If the change also affects the storage [generation fence](../../packages/learn/src/host/storage/generation-fence.ts) or [stamp handling](../../packages/learn/src/host/storage/store-state.ts) (the owners on failure), add `pnpm exec vitest run --project node tests/integration/storage-generation.test.ts`. The tooling gate cannot prove [ordinary locked creation and reopen through SQLite](../../tests/integration/storage-generation.test.ts#L47-L68) or [mutation and cleanup refusal and preserved records on reopen](../../tests/integration/storage-generation.test.ts#L133-L171). Keep the separate [ownership and layout refusals](../../tests/integration/storage-generation.test.ts#L192-L216). The [DSL-91 focused receipt](../../.scratch/dsh-learn-roadmap-91/issues/01-define-verification-rule.md#review-corrections) records that exact command at `d9af063a3ef39b6b5a13925b172c6a38d741c15d`: `Test Files 1 passed (1)`, `Tests 9 passed (9)`, exit `0`, no aggregate. Similarly, a pure calculation needs its own model test; add a consuming test for a changed projection or wire value that the model test cannot see.
 3. **Corrected integrated group.** Integrate → review → correct and recheck findings → run the [locked aggregate](#full-local-check) once on the complete candidate → confirm after a pass. If two Tasks arrive together, the second waits on the same path while focused work can continue. Keep outcomes distinct: [DSL-87 group 2's failed integration check](../../.scratch/dsh-learn-roadmap-87/issues/02-expose-reading-record-shapes.md#L48) on `81c313fe4775bf46f28878a04b4dc49819691e9b` exited `1` on a Node timeout; offline helpers did not run. The [same group's corrected receipt](../../.scratch/dsh-learn-roadmap-87/issues/03-expose-feature-record-shapes.md#L59) on `e7881088a11c5dd81f609180f1ab64041b9593a5` records `VITEST_MAX_WORKERS=2 pnpm run check`, 2,252 Node/client passes, 3 skipped and 121 offline helper passes, exit `0`. Those runs predate this shared lock recipe.
-4. **Updated merge candidate.** A passing group receipt on head H and base B is superseded for the final gate when a newer base B2 is merged or H changes; [DSL-87 kept its measured result pinned](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L75-L76) after a later correction. Run the [Linux substitute](#checks-while-ci-is-off) on the resolved candidate, locking only its aggregate. Reuse an existing passing final aggregate there only with the exact resolved head and base commit IDs, the same locked command, full Linux scope, tree, frozen dependencies, runtime and relevant environment. An edit only to PR metadata reruns the affected title or changelog check, not that otherwise matching aggregate. Neither the aggregate nor a lock wait substitutes for archive, commit or PR evidence, or for the [pre-merge freshness checks](#merge).
-
-## Checks while CI is off
-
-The three jobs of [the CI workflow](../../.github/workflows/check.yml), on Linux. Set `pr_number`, `base` (the merged `origin/main` SHA), `head` (the resolved and pushed SHA) and `receipt_dir` (a new directory for the attempt under `.local/task-runs/<id>/`). Run the block as Bash on that candidate; every stage must pass. The package check is unconditional here, and an empty non-merge commit range fails. Record `macOS and Windows: not run`. Keep `pr_fields` and the checked `pr_snapshot` for the [merge preflight](#merge). On later verification, reuse an unchanged passing stage receipt only under [Required checks](../../WORKFLOW.md#required-checks).
-
-```bash
-set -eo pipefail
-git fetch origin
-worktree_status=$(git status --porcelain)
-test -z "$worktree_status"
-test "$(git rev-parse origin/main)" = "${base:?}"
-test "$(git rev-parse HEAD)" = "${head:?}"
-git merge-base --is-ancestor "$base" "$head"
-mkdir -p -- "${receipt_dir:?}"
-pr_fields='{number, base: .base.ref, head: .head.sha, title, body, labels: ([.labels[].name] | sort)}'
-pr_snapshot="$receipt_dir/pr.json"
-(set -C; gh api "repos/swimmwatch/dsh-learn/pulls/${pr_number:?}" --jq "$pr_fields" > "$pr_snapshot")
-jq -e --arg head "$head" '.base == "main" and .head == $head' "$pr_snapshot"
-pnpm install --frozen-lockfile
-(
-  mkdir -p -- "$HOME/.local/state/dsh-learn" &&
-    flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
-)
-pnpm run check:package
-commits=$(git rev-list --no-merges "$base..$head") || exit $?
-if [ -z "$commits" ]; then
-  printf '%s\n' 'No non-merge commits between origin/main and HEAD' >&2
-  exit 1
-fi
-for sha in $commits; do
-  git log -1 --format=%B "$sha" | pnpm run -s lint:commit
-done
-jq -er '.title | strings | select(length > 0 and (test("[\r\n]") | not))' "$pr_snapshot" | pnpm run -s lint:commit
-node scripts/check-changelog.ts "$base" "$head" < "$pr_snapshot"
-```
+4. **Updated merge candidate.** A passing group receipt on head H and base B is superseded for the final gate when a newer base B2 is merged or H changes; [DSL-87 kept its measured result pinned](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L75-L76) after a later correction. Neither the local aggregate nor a lock wait substitutes for [required hosted checks on the resolved candidate](../../WORKFLOW.md#pull-request-and-merge) or for the [pre-merge freshness checks](#merge).
 
 ## Merge
 
-From the Task worktree, with the verified `base`, `head` and `pr_number`. While CI is off, use `pr_fields` and `pr_snapshot` from the passed [Linux substitute](#checks-while-ci-is-off). Set `current_pr` to a new receipt path under the same ignored Task directory for each preflight. Compare the current PR inputs with the snapshot immediately before merging; label order alone is ignored. With CI on, require current hosted checks and omit the local snapshot steps.
+From the Task worktree, with the verified `base`, `head` and `pr_number` after the [required hosted checks](../../WORKFLOW.md#pull-request-and-merge) pass on that candidate.
 
 ```bash
 set -eo pipefail
@@ -130,15 +95,12 @@ test "$(git rev-parse origin/main)" = "${base:?}"
 test "$(git rev-parse HEAD)" = "${head:?}"
 worktree_status=$(git status --porcelain)
 test -z "$worktree_status"
-test -s "${pr_snapshot:?}"
-(set -C; gh api "repos/swimmwatch/dsh-learn/pulls/${pr_number:?}" --jq "${pr_fields:?}" > "${current_pr:?}")
-jq -es 'length == 2 and .[0] == .[1]' "${pr_snapshot:?}" "$current_pr"
 gh pr merge "${pr_number:?}" --merge --match-head-commit "$head"
 git fetch origin
 git diff --quiet "$head" origin/main   # the merge has the tree of head
 ```
 
-If the preflight stops, do not merge. A base, head or PR target change requires revalidating the candidate. For metadata-only drift, mark the affected receipt superseded and use the new snapshot: a title edit requires title lint; a body or label edit requires the changelog check. Reuse unchanged passing stages, retain both snapshots, and repeat the preflight against the now-checked snapshot. The comparison is not atomic with the merge; it cannot prevent a concurrent metadata edit after the read.
+If the preflight stops, do not merge. A base, head or PR target change requires revalidating the candidate. For metadata-only drift, follow the [PR merge rule](../../WORKFLOW.md#pull-request-and-merge).
 
 If the post-merge trees differ, run the [full local check](#full-local-check) on the fetched `origin/main` in a detached worktree. Run `pnpm run check:package` there when package contents changed, outside the lock. Record these results on the tested `origin/main` SHA; they do not replace the pre-merge commit or PR checks. A failure goes to the owner and nothing is reverted. After verification, delete the branch with `git push origin --delete task-<id>`.
 
