@@ -4,7 +4,7 @@
 
 **Blocked by:** [11](11-change-active-preferences.md) (consumes the earlier mounted draft, practice, facts and notice paths through the group chain).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Observable chat flow: first set-up, vague-interest `draft`, resumed `draft`, taken `main`/`additional`, absent/untried/available panel. No form, button, board or component.
 
@@ -90,4 +90,7 @@ Dot approved an additive, optional field baseline and acknowledged evidence on t
 - The [same-read fixture](../../../tests/host/library/course-agent-wiring.test.ts) reproduces the exact set-to-empty false positive and checks the converse clear against the same observed pair. Existing true absent/explicit-empty races and actual `[]` evidence remain covered. [Request and frame controls](../../../tests/host/library/course-tool-visibility.test.ts) reject the marker on an unrelated field or with surplus private keys before dispatch. The [skill](../../../packages/learn/src/host/authoring/agent/course-onboarding.ts) derives the marker from the existing authorized read; no stored shape, generation, read result or tool is added. No inference about who supplied an empty side or an intervening change that returned to the same stored state.
 - Receipts: `.local/task-runs/dsh-learn-roadmap-14/12/d3-conflict/paired-empty-review/`. The old encoding was red on set (clear passed); both pass with the marker. The rerun passed 247 scoped tests and covered all 19 changed LCOV branches; scoped coverage still exited 1 only on unchanged global floors. Status stays `ready-for-agent`; independent recheck and full/package remain with the Task lead.
 
-- 2026-12-28 UTC — Checked code candidate for [group 9](../map.md#group-9-outcome) passes `pnpm run check` and `pnpm run check:package` on `0b1e2894d1f9540ce23432ddc971b62e6baa35a7`. Standards closed both findings; Spec closed discovery/creation and independent draft saves. D3:68 is still open for the race in which both chats read the same old value and each readback sees its own write. The shipped skill asks which value to keep when it can observe a conflict, not in every such race. Keep this ticket open until Dot decides whether to approve an explicit conflict-evidence contract or accept the narrower behavior. No installed activation, product verification, credential cleanup or merge was performed.
+### Code closure (2026-12-28 UTC)
+
+- The [first group 9 candidate](../map.md#group-9-outcome) left D3:68 open. Dot declined the narrower guarantee and approved the optional affected-field baseline and typed evidence in the existing facts operation. The same Spec reviewer closed the original finding on `600e9af457e1ac0f96e614a8ec852e7c18183eb0`. Standards closed C16 on `27dd9510d6534fe59c1c0d05d4c07569a67e6f67` and found no issue in the final marker change. No second full review.
+- Resolved for code, 12/12. Both mandatory checks passed on `600e9af457e1ac0f96e614a8ec852e7c18183eb0`; see [the final code outcome](../map.md#group-9-d3-code-closure) for exact counts and receipts. Detection compares saved observations under the deciding scopes; it does not reconstruct intervening writes that returned to the same value or claim protection without a baseline. No installed activation, product verification, credential cleanup, PR or merge was performed.
