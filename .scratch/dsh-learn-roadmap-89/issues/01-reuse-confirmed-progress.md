@@ -59,9 +59,9 @@ The coordinator verifies both tickets together using the [map](../map.md#integra
 | --- | --- | --- |
 | D1 / contract: canonical `courseId`, reject bad input before reading | Unchanged `Service.createProgramService`; Program “refuses a noncanonical course ID before reading”. | Pass |
 | D1 / contract: one confirmed snapshot and its `changeNumber` | Unchanged one call to `read` and `Service.projectProgram` forwards snapshot fields; Program ordered-plan case. The consumer's late-response policy is untouched. | Pass |
-| D1 / contract: plan, composition and marker order; retain identities, positions and diagnostic state | `Service.projectProgram`, `projectModuleWithProgress` and `projectLesson` map in order; Program ordered-plan and stable moved step cases. | Pass |
-| D1 / contract: prepared captions, lessons and lesson `maxPoints`; unprepared planned metadata with no lessons | `Service.projectModuleWithProgress` and `projectLesson`; Program ordered-plan case and the weighted exercise/text case. | Pass |
-| D1 / contract: no writes, filters, pagination or new fields | Same read boundary; `Service.projectProgram` emits `ProgramView` without returning the internal weighted counts; Program strict ordered-plan comparison and scoped diff. | Pass |
+| D1 / contract: plan, composition and marker order; retain identities, positions and diagnostic state | `Service.projectProgram`, `toModuleView` and `projectLesson` map in order; Program ordered-plan and stable moved step cases. | Pass |
+| D1 / contract: prepared captions, lessons and lesson `maxPoints`; unprepared planned metadata with no lessons | `Service.toModuleView` and `projectLesson`; Program ordered-plan case and the weighted exercise/text case. | Pass |
+| D1 / contract: no writes, filters, pagination or new fields | Same read boundary; `Service.projectProgram` emits `ProgramView` without returning internal model counts; Program strict ordered-plan comparison and scoped diff. | Pass |
 | D1 / contract: absent, draft or deleting course | `Service.createProgramService` returns non-snapshot results directly; existing snapshot reader and RPC translation unchanged, checked by diff. | Pass |
 | D1 / contract: damaged or newer content is not an empty program | Unchanged `content-unavailable` result and direct failure return; no new catch, translation or storage fallback, checked by diff. | Pass |
 | D1 / contract: unavailable storage and cancellation before and after reading | Unchanged failure passthrough and both abort guards; Program “does not admit an aborted request or return an abandoned snapshot result”. | Pass |
@@ -69,15 +69,15 @@ The coordinator verifies both tickets together using the [map](../map.md#integra
 | D2 / PROG-03: theory completion only from the supplied marker | `Model.calculateModuleProgress` reads `step.completed` only; Program's false text marker with positive points remains false. Study writes remain out of scope. | Pass |
 | D2 / PROG-04: practice completion independent of points, including a zero maximum | `Model.calculateModuleProgress` never reads points or step kind; Program's true exercise marker case and inspection of the sole completion predicate. Ticket 02 owns the explicit zero-point assertion. | Pass |
 | D3 / PROG-05: weighted exact module fractions, no normalization | `Model.calculateProgramProgress`; Program's 30/70, 1/3 and 1/1 case expects 80%, not 79%. | Pass |
-| D2 / PROG-06: use current plan weights without new validation | `Service.projectModuleWithProgress` passes `planned.weightPercent`; no validation or reweighting in the model; checked by diff and Program weighted case. | Pass |
-| D2 / PROG-07: unprepared weight and planned maximum retained, contribution zero | `Service` sends no lessons into the module calculation; `Model.calculateProgramProgress` skips zero completed steps; Program ordered-plan case. | Pass |
+| D2 / PROG-06: use current plan weights without new validation | `Model.calculateProgramProgress` reads the supplied `module.weightPercent`; no validation or reweighting; checked by diff and Program weighted case. | Pass |
+| D2 / PROG-07: unprepared weight and planned maximum retained, contribution zero | `Service.toModuleView` retains plan metadata; `Model.calculateModuleProgress` counts no lessons and `calculateProgramProgress` skips zero completed steps; Program ordered-plan and 45% weighted cases. | Pass |
 | D2 / PROG-08: completion flags and empty-module boundary | `Model.calculateModuleProgress` preserves lesson equality and requires nonzero total for module completion; Program weighted case checks true and false, ordered-plan case checks empty unprepared module. | Pass |
 | D3 / PROG-13: floor display percentages rather than round to nearest | `Model.calculateModuleProgress` floors module display, `calculateProgramProgress` floors course progress; Program weighted case expects 33% for 1/3 and 100% for 1/1. | Pass |
 | D2 / PROG-16: lesson counts and completion, no new lesson percentage | `Model.calculateModuleProgress` derives lesson counts and completion; `Service.projectLesson` preserves the old fields; Program ordered-plan and weighted cases. | Pass |
 | D3 / PROG-17: one final exact course floor | `Model.calculateProgramProgress` uses integer numerator/denominator and divides once; Program weighted case and recurrence inspection. Ticket 02 owns the 84/8/8 assertion. | Pass |
 | D3 / Library points and thresholds: no scoring rule changes | Existing exercise-only score, `courseMaxima` and `courseMetrics` calls retained; Program weighted case expects score 2 and a passed course at threshold 2, separately from 80% progress. | Pass |
-| D4 / Task / Architecture: one Reading model owner, pure explicit facts | `Service.projectProgram` takes its progress from `Model.calculateProgramProgress`; the same model supplies lesson and module completion. No I/O, alternate calculation, package export or other consumer; checked by scoped diff. | Pass |
-| D4 / existing module projection and its agent caller | `Service.projectModule` retains its signature and returns the same shared view; `read-agent-course.ts` is unchanged. | Pass |
+| D4 / Task / Architecture: one Reading model owner, pure explicit facts | `Service.projectProgram` calls `Model.calculateProgramProgress(facts)` once; the model computes lesson and module completion and the weighted course total together. No I/O, alternate calculation, package export or new consumer; scoped diff and Program projection cases. | Pass |
+| D4 / existing module projection and its agent caller | `Service.projectModule` retains its signature and shared `toModuleView` mapping. It uses `Model.calculateModuleProgress` without weighting the course; the [agent caller](../../../packages/learn/src/host/reading/service/read-agent-course.ts#L71-L98) is unchanged and its focused tests pass. | Pass |
 | T2 / map: preserve published sample and native RPC readbacks | Both named native tests and fixtures are unchanged; they cover the read, not stored study marks. | Pass |
 | Ticket criteria / map: baseline green; two production files only; 02 owns tests | Four focused cases passed before and after. Only the model and program projection are changed in production; no UI, storage, transport, bindings or fixtures. | Pass |
 
@@ -93,3 +93,20 @@ projection. Checks and architecture boundaries are unchanged.
   offline stand tests passed. The native RPC and published sample cases ran and passed. Logs are
   retained locally under `.local/task-runs/dsh-learn-roadmap-89/` as `01-focus-before.log`,
   `01-focus-after.log` and `01-check-rerun.log`.
+
+- 2026-12-28 — Group review corrections at Task base `2017d1a1e1f409b8bcacec419245cd6a0afb48d6`.
+  The spec review found that the service was assembling two model stages, not calling one
+  production calculation. The standards review found an inferred nested return type, mutable
+  result collections, an unexplained zero-completion guard and an unclear view helper name.
+
+| Review rule | Code | Evidence |
+| --- | --- | --- |
+| D4: one pure production entry for counts and course progress | `Service.projectProgram` consumes `Model.calculateProgramProgress`; the model computes module counts and divides the exact total once. | Scoped call-site diff plus the existing weighted program cases; no assertion on helper call counts. |
+| D1/D4: preserve the agent caller without unnecessary weighting; keep mapping and score outside the model | `Service.projectModule` calls only `calculateModuleProgress`; `toModuleView` maps readiness, captions and scores from the existing facts and result. | Focused Program and [agent course tests](../../../tests/host/reading/read-agent-course.test.ts); no changes to callers, native readbacks or fixtures. |
+| Standards: explicit readonly result shape, no runtime freeze or I/O, denominator remains nonzero | Named `LessonProgress`, `ModuleProgress` and `ProgramProgress` results expose readonly arrays and counts; the guard explains why an empty module cannot enter the fraction. | Typecheck and the focused ordered-plan and unprepared-weight cases. |
+
+  Focused program and agent read: 14 passed, exit 0. `pnpm run check`: exit 0; 2,290 node/client
+  tests passed, 3 skipped, and all 135 offline stand tests passed. Type coverage was 99.79% for the
+  Host and 100% for the browser; published sample and native RPC tests both passed. `git diff --check`
+  and commit-message lint passed. Separate stdout, stderr and exit files are under
+  `.local/task-runs/dsh-learn-roadmap-89/` with stems `correction-01-focused` and `correction-01-check`.

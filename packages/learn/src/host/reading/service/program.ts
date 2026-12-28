@@ -11,7 +11,12 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
-import { calculateModuleProgress, calculateProgramProgress } from '../model/program-progress.ts'
+import {
+  calculateModuleProgress,
+  calculateProgramProgress,
+  type LessonProgress,
+  type ModuleProgress,
+} from '../model/program-progress.ts'
 
 export type StepFact = {
   stepId: string
@@ -52,7 +57,6 @@ type ProgramOutcome =
   | ReadFailure
 
 type ReadProgram = (courseId: string, signal?: AbortSignal) => Promise<ProgramRead>
-type LessonProgress = ReturnType<typeof calculateModuleProgress<LessonFact>>['lessons'][number]
 
 /**
  * Reading steps contribute markers but not score or attainable points.
@@ -60,7 +64,7 @@ type LessonProgress = ReturnType<typeof calculateModuleProgress<LessonFact>>['le
  * @param number Display position within the current program, not a stored identity.
  * @returns Lesson view with scores kept separate from completion.
  */
-function projectLesson(facts: LessonProgress, number: string) {
+function projectLesson(facts: LessonProgress<LessonFact>, number: string) {
   const { lesson, completedSteps, totalSteps, completed } = facts
   const { lessonId, title } = lesson
   let score = 0
@@ -85,14 +89,17 @@ function projectLesson(facts: LessonProgress, number: string) {
   }
 }
 
-function projectModuleWithProgress(module: ModuleFact, index: number) {
+function toModuleView(
+  module: ModuleFact,
+  progress: ModuleProgress<LessonFact>,
+  index: number,
+): ModuleView {
   const { lessons: published, ...planned } = module
   const number = String(index + 1)
-  const progress = calculateModuleProgress(published ?? [])
   const lessons = progress.lessons.map((lesson, i) =>
     projectLesson(lesson, `${number}.${String(i + 1)}`),
   )
-  const view: ModuleView = {
+  return {
     ...planned,
     number,
     readiness: published ? 'prepared' : 'not-prepared',
@@ -102,8 +109,6 @@ function projectModuleWithProgress(module: ModuleFact, index: number) {
     completed: progress.completed,
     lessons,
   }
-  const weightedCounts = { weightPercent: planned.weightPercent, ...progress.counts }
-  return { view, weightedCounts }
 }
 
 /**
@@ -112,7 +117,7 @@ function projectModuleWithProgress(module: ModuleFact, index: number) {
  * @returns The module view shared by the panel and the agent read.
  */
 export function projectModule(module: ModuleFact, index: number): ModuleView {
-  return projectModuleWithProgress(module, index).view
+  return toModuleView(module, calculateModuleProgress(module.lessons), index)
 }
 
 /**
@@ -123,14 +128,15 @@ export function projectModule(module: ModuleFact, index: number): ModuleView {
  * @returns Ordered module views and aggregate course metrics.
  */
 function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact): ProgramView {
-  const projected = facts.map(projectModuleWithProgress)
-  const modules = projected.map(({ view }) => view)
+  const progress = calculateProgramProgress(facts)
+  const modules = progress.modules.map(({ module, progress: moduleProgress }, index) =>
+    toModuleView(module, moduleProgress, index),
+  )
   let score = 0
   for (const module of modules) {
     if (module.readiness === 'not-prepared') continue
     score += module.score
   }
-  const weightedCounts = projected.map((module) => module.weightedCounts)
   return {
     ...course,
     modules,
@@ -138,7 +144,7 @@ function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact
       score,
       ...courseMaxima(facts, ({ lessons }) => lessons !== null),
       passThreshold,
-      progressPercent: calculateProgramProgress(weightedCounts),
+      progressPercent: progress.progressPercent,
     }),
   }
 }
