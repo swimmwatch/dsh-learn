@@ -6,7 +6,7 @@
 
 **Issue:** #156
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); behaviour-preserving Host calculation, not a feature or screen Task.
 
@@ -65,3 +65,18 @@ Use the existing Reading projection test and published fixture integration, with
 ## Out of Scope
 
 `markStudied`, table `studied_marks`, migrations, transaction scheduling, events, UI controls and changes to other progress reads. Those belong to Task 11 or its existing consumers.
+
+## Comments
+
+- 2026-12-28T13:35Z — Claim `task-dsh-learn-roadmap-89` from approved `origin/main` at
+  `c7bb32d6ee868fa0a8e5c42c1cdc98ad8627af8b` (PR #155). Local and native blockers are closed;
+  issue #156 and its board card are accessible. The reading sources and existing test inputs are
+  accessible, and `pnpm install --frozen-lockfile` passed. Scope: the existing `getProgram`
+  calculation and focused offline evidence only, without UI, study writes, storage changes, or
+  shared fixture edits. No live stand, model, secrets, or infrastructure access is required for
+  this slice; any later route-level product check is separate.
+  - Ordinary and implementer: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+  - Complex and reviewer: `openai-codex/gpt-6.2-sol`, `xhigh` (confirmed).
+  - Researcher: `openai-codex/gpt-6.1-terra`, `medium` (confirmed).
+  - Simple: `openai-codex/gpt-6-luna`, `low` (confirmed).
+  - Next: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
