@@ -11,6 +11,7 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
+import { calculateModuleProgress, calculateProgramProgress } from '../model/program-progress.ts'
 
 export type StepFact = {
   stepId: string
@@ -51,27 +52,26 @@ type ProgramOutcome =
   | ReadFailure
 
 type ReadProgram = (courseId: string, signal?: AbortSignal) => Promise<ProgramRead>
+type LessonProgress = ReturnType<typeof calculateModuleProgress<LessonFact>>['lessons'][number]
 
 /**
- * Reading steps can finish a lesson without contributing any score or attainable points.
- * @param lesson Ordered markers from the selected composition.
+ * Reading steps contribute markers but not score or attainable points.
+ * @param facts Ordered markers and their confirmed completion for the selected composition.
  * @param number Display position within the current program, not a stored identity.
- * @returns Progress and scoring derived independently from the same markers.
+ * @returns Lesson view with scores kept separate from completion.
  */
-function projectLesson(lesson: LessonFact, number: string) {
+function projectLesson(facts: LessonProgress, number: string) {
+  const { lesson, completedSteps, totalSteps, completed } = facts
   const { lessonId, title } = lesson
-  let completedSteps = 0
   let score = 0
   let maxPoints = 0
   const steps = lesson.steps.map(({ score: points, maxPoints: maximum, ...marker }, index) => {
-    if (marker.completed) completedSteps++
     if (marker.kind === 'exercise') {
       score += points
       maxPoints += maximum
     }
     return { ...marker, position: index + 1 }
   })
-  const totalSteps = steps.length
   return {
     lessonId,
     number,
@@ -80,19 +80,30 @@ function projectLesson(lesson: LessonFact, number: string) {
     totalSteps,
     score,
     maxPoints,
-    completed: completedSteps === totalSteps,
+    completed,
     steps,
   }
 }
 
-function completion(lessons: readonly { completedSteps: number; totalSteps: number }[]) {
-  let done = 0
-  let total = 0
-  for (const { completedSteps, totalSteps } of lessons) {
-    done += completedSteps
-    total += totalSteps
+function projectModuleWithProgress(module: ModuleFact, index: number) {
+  const { lessons: published, ...planned } = module
+  const number = String(index + 1)
+  const progress = calculateModuleProgress(published ?? [])
+  const lessons = progress.lessons.map((lesson, i) =>
+    projectLesson(lesson, `${number}.${String(i + 1)}`),
+  )
+  const view: ModuleView = {
+    ...planned,
+    number,
+    readiness: published ? 'prepared' : 'not-prepared',
+    caption: published ? 'none' : 'not-prepared',
+    progressPercent: progress.progressPercent,
+    score: lessons.reduce((sum, lesson) => sum + lesson.score, 0),
+    completed: progress.completed,
+    lessons,
   }
-  return { done, total }
+  const weightedCounts = { weightPercent: planned.weightPercent, ...progress.counts }
+  return { view, weightedCounts }
 }
 
 /**
@@ -101,46 +112,25 @@ function completion(lessons: readonly { completedSteps: number; totalSteps: numb
  * @returns The module view shared by the panel and the agent read.
  */
 export function projectModule(module: ModuleFact, index: number): ModuleView {
-  const { lessons: published, ...planned } = module
-  const number = String(index + 1)
-  const lessons =
-    published?.map((lesson, i) => projectLesson(lesson, `${number}.${String(i + 1)}`)) ?? []
-  const { done, total } = completion(lessons)
-  return {
-    ...planned,
-    number,
-    readiness: published ? 'prepared' : 'not-prepared',
-    caption: published ? 'none' : 'not-prepared',
-    progressPercent: total === 0 ? 0 : Math.floor((100 * done) / total),
-    score: lessons.reduce((sum, lesson) => sum + lesson.score, 0),
-    completed: total > 0 && done === total,
-    lessons,
-  }
+  return projectModuleWithProgress(module, index).view
 }
 
 /**
- * Unprepared modules count toward the plan maximum, not prepared score or progress. Round progress
- * only after combining the weighted fractions so module display rounding cannot change the total.
+ * Unprepared modules count toward the plan maximum, not prepared score or progress.
  * @param snapshot Facts from the single confirmed program snapshot.
  * @param snapshot.modules All plan modules with readiness distinguished from an empty lesson list.
  * @param snapshot.passThreshold The authority's threshold, not derived from current readiness.
  * @returns Ordered module views and aggregate course metrics.
  */
 function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact): ProgramView {
-  const modules = facts.map(projectModule)
+  const projected = facts.map(projectModuleWithProgress)
+  const modules = projected.map(({ view }) => view)
   let score = 0
-  let numerator = 0n
-  let denominator = 1n
   for (const module of modules) {
     if (module.readiness === 'not-prepared') continue
     score += module.score
-    const { done, total } = completion(module.lessons)
-    if (done === 0) continue
-    // Sum the exact weighted fractions, not the module display percentages.
-    numerator =
-      numerator * BigInt(total) + BigInt(module.weightPercent) * BigInt(done) * denominator
-    denominator *= BigInt(total)
   }
+  const weightedCounts = projected.map((module) => module.weightedCounts)
   return {
     ...course,
     modules,
@@ -148,7 +138,7 @@ function projectProgram({ modules: facts, passThreshold, ...course }: CourseFact
       score,
       ...courseMaxima(facts, ({ lessons }) => lessons !== null),
       passThreshold,
-      progressPercent: Number(numerator / denominator),
+      progressPercent: calculateProgramProgress(weightedCounts),
     }),
   }
 }
