@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-guard-generation-promotion.md) (shared Host entry handoff only).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Observable compatibility states: absent/disabled/broken, unchecked, supported, unknown. No panel changes.
 
@@ -44,3 +44,5 @@
 Receipts: `.local/task-runs/dsh-learn-roadmap-14/03/` in the ticket worktree. Expected red: `red-first-line`, `red-untried`, `red-first-fragment`. The first mounted fixture attempts omitted the caller from the synthetic live registry, and the initial frame specimen was not near-full; both fixtures were corrected before recording the targeted red. `ticket-tests` passed 21/21; `focused-coverage` passed 19/19 with 100% branches for both answer/notice owners. Targeted ESLint initially reported JSDoc and optional-chain errors; `lint` and `format-check` passed after correction. Final `typecheck` and declaration `build` passed. The adapter subset passed 12 with the optional native anchor case skipped; its existing normal native evidence is linked above.
 
 The full Group 2 check and one review remain deferred until 04 is integrated after the DSL-87 merge and Dot handoff. No stand, browser, model, profile action or activation rerun. Status stays `ready-for-agent`; the shared registry/answer/Host paths pass to 07 only after integration.
+
+- 2026-12-28 UTC — Resolved with group 2. Original implementation `4f2deca47dd03ba503a95db08c786cf01802e7b0` was merged unchanged. Both review axes found no open 03 issue: the complete notice fits within the existing frame budget, continuation preserves the complete result and existing offset/cursor semantics, and unnotified responses and `more` keep their normal path. No second focused 03 run or live check was added. The [group gate and archive](../map.md#group-2-outcome) passed on the checked integration head; 07 inherits the shared registry, answer and Host paths.

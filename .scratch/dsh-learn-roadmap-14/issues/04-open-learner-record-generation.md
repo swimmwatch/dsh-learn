@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-guard-generation-promotion.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: missing, readable, damaged, newer; known previous and current generations. No panel data shapes.
 
@@ -76,3 +76,5 @@ Receipts (`.stdout`, `.stderr`, `.exit`) are under `.local/task-runs/dsh-learn-r
 | Reject common written dates of birth without rejecting an age or range. | The [runtime refinement](../../../packages/learn/src/host/authoring/storage/learner-context-record.ts#L30-L49) handles abbreviated Russian months and English month-first and day-first forms. It is not a general language or calendar recognizer. The [parser cases](../../../tests/integration/learner-record-generation.test.ts#L116-L166) rejected all three examples after the fix and retained the age controls. |
 
 In the same receipt directory, `followup-red` exited 1 because all three written dates were admitted. `followup-green-exact` exited 0 with 46 passing tests (31 learner cases and all 15 existing generation guards). Earlier scoped static checks flagged regex style, a false secret match on the string pattern and test formatting; no rule was changed. `followup-lint-exact`, `followup-format-exact`, `followup-commit-message` and `git diff --check` passed. Canonical schema, generation evidence, witness and gates were not modified. The coordinator runs the full integrated and package checks.
+
+- 2026-12-28 UTC — Resolved with group 2. The same reviewers confirmed that both major cleanup/ownership findings and the future-preservation classification were corrected; the two remaining minor test/runtime cases were corrected narrowly and checked without another full review. The [integrated gates](../map.md#group-2-outcome) passed on `535b417ad5ccac4ecb8ff55b84347597c0db4e3b`. Generation 9 was appended once; generation 8, the 18 previous digest/seal values, the canonical collector and actual parser-schema witness are unchanged. Ticket 05 owns safe profile replacement and can reuse the admitted shapes without re-versioning them. No live or credential operation was performed.
