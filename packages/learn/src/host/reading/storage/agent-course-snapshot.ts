@@ -28,6 +28,11 @@ type Store = {
 type Link = { courseId: string; sessionId: string; linkedAt: string }
 type ReadLinks = () => Iterable<readonly [string, OccupiedRecord<Link>]>
 type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } | undefined
+type ReadDraftFacts = (
+  courseId: string,
+) =>
+  | ({ kind: 'facts' } & NonNullable<AgentCourseSnapshot['draftFacts']>)
+  | { kind: 'unreadable'; problem: RecordDiagnostic['problem'] }
 type Read = (table: TableName, key: string) => unknown
 type Composition = Extract<
   ReturnType<typeof readModuleComposition>['record'],
@@ -221,6 +226,23 @@ function captureConversations(
   return { links, callingConversationMainElsewhere }
 }
 
+function captureDraftFacts(
+  course: AgentCourseSnapshot['course'],
+  readDraftFacts: ReadDraftFacts | undefined,
+  unreadable: RecordDiagnostic[],
+): AgentCourseSnapshot['draftFacts'] {
+  if (course.state !== 'draft') return null
+  const { courseId } = course
+  const result = readDraftFacts?.(courseId)
+  if (!result) return null
+  if (result.kind === 'unreadable') {
+    unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
+    return null
+  }
+  const { hasGoalAndScope, hasExplanationLanguage } = result
+  return { hasGoalAndScope, hasExplanationLanguage }
+}
+
 /**
  * Honor independently acknowledged deletion before reading an authority row that may still exist.
  * Refuse a draft's addressed module before inspecting links; draft authority publishes no outline.
@@ -232,6 +254,7 @@ function captureConversations(
  * @param request.moduleId - Optional module to read from the active publication.
  * @param callingSessionId - Conversation whose relationship to the course is checked.
  * @param unconfirmed - Authorities excluded while their deciding write awaits acknowledgement.
+ * @param readDraftFacts - Learner facts read only for an admitted draft in this opening.
  * @returns A snapshot with only admitted detail, or the earlier read refusal.
  */
 function capture(
@@ -241,6 +264,7 @@ function capture(
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
   unconfirmed: ReadonlySet<string>,
+  readDraftFacts: ReadDraftFacts | undefined,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
   if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -265,6 +289,7 @@ function capture(
     ...lastPlaceDiagnostics(read, courseId),
     ...changeDiagnostics(store, courseId),
   ]
+  const draftFacts = captureDraftFacts(course, readDraftFacts, unreadable)
   const conversations = captureConversations(
     courses,
     course,
@@ -274,7 +299,7 @@ function capture(
     unreadable,
     unconfirmed,
   )
-  return { kind: 'snapshot', course, ...detail, ...conversations, unreadable }
+  return { kind: 'snapshot', course, draftFacts, ...detail, ...conversations, unreadable }
 }
 
 /**
@@ -282,6 +307,7 @@ function capture(
  * @param readLinks The fresh classified conversation-link inventory from Authoring.
  * @param readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
  * @param captureUnconfirmedCourseIds The same opening's not-yet-acknowledged draft authorities.
+ * @param readDraftFacts Classified, minimal learner facts from the same opening, never fact text.
  * @returns One synchronous capture of course authority before any native conversation lookup.
  */
 export function bindAgentCourseSnapshot(
@@ -289,6 +315,7 @@ export function bindAgentCourseSnapshot(
   readLinks: ReadLinks,
   readPendingDeletion: ReadPendingDeletion = () => undefined,
   captureUnconfirmedCourseIds: () => readonly string[] = () => [],
+  readDraftFacts?: ReadDraftFacts,
 ) {
   return (
     request: AgentCourseRequest,
@@ -299,7 +326,15 @@ export function bindAgentCourseSnapshot(
       const unconfirmed = new Set(captureUnconfirmedCourseIds())
       if (unconfirmed.has(request.courseId))
         return { kind: 'storage-unavailable', reason: 'read-failed' }
-      return capture(store, readLinks, readPendingDeletion, request, callingSessionId, unconfirmed)
+      return capture(
+        store,
+        readLinks,
+        readPendingDeletion,
+        request,
+        callingSessionId,
+        unconfirmed,
+        readDraftFacts,
+      )
     } catch {
       return { kind: 'storage-unavailable', reason: 'read-failed' }
     }
