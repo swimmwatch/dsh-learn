@@ -12,9 +12,9 @@
 
 | Rule | Work |
 | --- | --- |
-| D1, LIB-39 | One deterministic opt-in fixture for 79–82. Include actual multi-page list and a short last page from the current contract, not one exact mock response per board. |
+| D1, LIB-39 | One deterministic opt-in fixture for 79–82. Select the expanded data explicitly in the existing stand entry; keep the three-course legacy opt-in. Include an actual multi-page list and a short last page from the current contract. |
 | ABOUT-06–08, ABOUT-12 | Board-matching Russian full About plus confirmed counts; unstarted is not in preparation. |
-| NAV-19–21, PRD §11.4/14/17 | Maintain separate seeded activity, progress, points and readiness; real structure and full lesson. No scoring or learner-data changes. |
+| NAV-19–21, PRD §11.4/14/17 | Read real structure, threshold, readiness and lesson. Keep actual zero metrics/activity distinct from a shared test-only map for later visual comparisons; no scoring or learner-data changes. |
 
 ## States and board files
 
@@ -22,13 +22,13 @@ Resolve paths as [the map](../map.md#evidence-paths-and-board-ownership) defines
 
 ## Expected files and checks
 
-Own only the disposable sample under `tests/fixtures/sample-course/`: expect `sample.ts`, `reading-fixture.ts`, an adjacent fixture data file if justified, `publication.ts` or `index.ts` only if needed for existing opt-in composition, and the [existing fixture integration](../../../tests/integration/reading/sample-course.test.ts#L175-L213). Keep shared read API, production defaults, activation guards and schema untouched. One independent ordinary readback through initialized fixture ports covers counts, text, ready/unready and the list range; use existing guard cases rather than duplicating storage or provider behavior. The coordinator verifies the already loaded data on disposable port `43182`; implementer starts no stand. Large board text is data, not a reason to split one behavior or compress code to the size guide.
+Own the existing sample under `tests/fixtures/sample-course/`, its minimal selector wiring in existing stand scripts, and the [fixture integration](../../../tests/integration/reading/sample-course.test.ts#L175-L213) plus the existing offline stand case for option/activation if needed. Keep production defaults, read API and schema untouched. One real in-process readback through initialized fixture ports covers counts, text, ready/unready and list range; use the existing guard cases. The shared board-value map is test-only data; do not wire it to the initializer's native path or to Playwright until 06. No stand startup is required. Large board text is data, not a reason to compress code to the size guide.
 
 ## Acceptance criteria
 
-- [ ] One opt-in seed is reusable by 79–82; default production/other stand paths and existing fixtures keep their behavior.
-- [ ] Using normal list reads, exercise in-progress and completed categories, synthetic recent activity, zero and nonzero tracks, a real second page and a short last page. Totals/order and progress/points follow the contract rather than a board page size.
-- [ ] The single course title and full About text match the inspected Russian course; the native read exposes six modules, four prepared, 18 prepared lessons, 108 steps, 60/100 threshold, 16% material and 18 points in their separate fields.
+- [ ] An explicit disposable sample variant is reusable by 79–82 and uses the same initializer. The unqualified `--with-sample-course` still has three courses; non-disposable and unopted paths are unchanged.
+- [ ] Normal list reads prove in-progress, 13 courses and page lengths 5/5/3, including the second and short last pages. Assert the native baseline of 0%/0 points, no recent and empty Completed, not mocked progress.
+- [ ] The single title and full About match the inspected Russian course; native reads expose six modules, four prepared, 18 prepared lessons, 108 steps and a 60/100 threshold. One shared test-only map carries separate board-matching 16%/18 points/activity/Completed cases for 06 and 79–82; it has no effect on native reads.
 - [ ] Lesson 2.1 has six step markers and full readable material through Next, including short and long code and a harmless synthetic image. Seed remains isolated and changes no learner data.
 - [ ] Record one fixture-only readback with owned files and independent expected literals. Resolve 01 before any panel code.
 
@@ -38,3 +38,4 @@ Own only the disposable sample under `tests/fixtures/sample-course/`: expect `sa
 - **Native fact blocker:** [list/About storage projection](../../../packages/learn/src/host/library/storage/course-list.ts#L206-L242) always supplies `score: 0`, `progressPercent: 0`, `lastActivityAt: null`; [program projection](../../../packages/learn/src/host/reading/storage/program-snapshot.ts#L22-L26) supplies text markers with no results. Actual readback: `0%`, `0` points, no recent and no completed course. The desired `16%`/`18` and populated activity/Completed are not seedable through ordinary reads on this baseline. [Task 11](../../dsh-learn-roadmap/issues/11-mark-studied-progress.md#context) owns study progress and depends on Tasks 80–82. Do not pull it into DSL-79 or substitute responses and claim native facts.
 - **Stand opt-in blocker:** the current [default fixture scenario](../../../tests/e2e/stand.spec.ts#L878-L903) requires three courses and no pager. Loading the draft's dataset unconditionally would break it. The draft selects the additive data through the same initializer for the integration test only. No new flag, marker, server or second fixture was installed. Port `43182` had no listener; no stand startup or runtime readback was attempted.
 - **Checks:** implementer `openai-codex/gpt-6.2-sol` `high` ×1. The first `pnpm run check` exited 2 on a draft type error; the corrected run exited 1: typecheck, lint, formatting and build passed; fixture integration 7/7; the roadmap link check rejected pre-existing line citations in Task 79; offline stand tests were not reached. Corrected those citations on the Task branch, then the focused roadmap check passed 107/107. No group review or group check was run on an unmerged, incomplete ticket. No panel code, DSL-83 glyph or workflow changed. **01 remains open** until Dot resolves the unsupported data/activation requirements.
+- 2026-12-28 — Dot resolved the two scope barriers: an explicit guard-preserving stand-only variant is allowed; native zero metrics are correct for the current product. Actual populated progress/action evidence is not credited to G1. The shared synthetic data map is for test-only rendering in 06 and later Tasks 80–82. Keep three receipts separate: native readback, synthetic rendering and Penpot comparisons.

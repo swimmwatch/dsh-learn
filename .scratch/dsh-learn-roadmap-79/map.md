@@ -15,7 +15,7 @@
 
 **0/6 resolved; six serial groups.** Although the fixture and the styles use different files, fixture readback must precede all panel code. 02–05 touch overlapping panel, window, layout or style owners and do not write those files in parallel. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires. The four design decisions are split by behavior, not by an arbitrary file length.
 
-**G1 is not resolved.** [The receipt](issues/01-russian-reading-fixture.md#comments) distinguishes the successful native content/paging readback from unsupported activity and progress, and from opting into the richer data without displacing the legacy stand scenarios. The ticket branch is local, unmerged. 02 remains blocked pending Dot's decision; the ten Penpot comparisons are not this blocker.
+**G1 scope clarified by Dot.** [The receipt](issues/01-russian-reading-fixture.md#comments) distinguishes native content/paging and zero metrics from the shared synthetic appearance map, and allows explicit stand-only selection without displacing the legacy three-course case. 01 must pass its own review before 02; 06 alone wires the Playwright overlay. The ten Penpot comparisons are not a G1 blocker.
 
 ## Evidence paths and board ownership
 
