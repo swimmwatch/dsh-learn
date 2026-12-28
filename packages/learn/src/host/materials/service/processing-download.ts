@@ -254,14 +254,14 @@ async function appendDownload(
   let length = pin.byteLength === null ? 0 : offset
   const request = requestDownload(pin, length, signal)
   const { body, expected } = await requestBody(request, transfer, pin.byteLength, length)
+  const limit = expected ?? Number.MAX_SAFE_INTEGER
   const reset = length !== offset
   await prepareTransferFile(body, file, reset, verify, signal)
   for await (const chunk of transferChunks(body)) {
     signal.throwIfAborted()
     verify()
     const after = length + chunk.byteLength
-    if (!Number.isSafeInteger(after)) throw new DiscardPartial()
-    if (expected !== null && after > expected) throw new DiscardPartial()
+    if (after > limit) throw new DiscardPartial()
     signal.throwIfAborted()
     await file.writeFile(chunk)
     signal.throwIfAborted()
@@ -280,7 +280,6 @@ async function verifyDownload(file: FileHandle, pin: NativeProcessingPin, signal
   const { byteLength } = pin
   for await (const chunk of processingBytes(file, signal)) {
     length += chunk.byteLength
-    if (byteLength !== null && length > byteLength) return false
     hash.update(chunk)
   }
   return (byteLength === null || length === byteLength) && hash.digest('hex') === pin.sha256
@@ -295,8 +294,8 @@ async function ensureVerified(
   verify: () => void,
 ) {
   const { byteLength } = pin
-  if (!Number.isSafeInteger(offset)) throw new DiscardPartial()
-  if (byteLength !== null && offset > byteLength) throw new DiscardPartial()
+  const limit = byteLength ?? Number.MAX_SAFE_INTEGER
+  if (offset > limit) throw new DiscardPartial()
   // A matching digest proves a complete unknown-size file without a second request.
   const couldBeComplete = byteLength === null ? offset > 0 : offset === byteLength
   if (couldBeComplete && (await verifyDownload(file, pin, signal))) return

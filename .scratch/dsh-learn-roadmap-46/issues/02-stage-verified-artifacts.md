@@ -55,3 +55,5 @@ Coverage follow-up: `refuses to append or erase a partial … after transport st
 | Stop/resume; S05 | `requestBody` and `downloadAndPublish` observe stop across awaited effects. Refused or missing range replies preserve the exact partial; only definite integrity or incompatible framing allows owned discard. | `retains a proven prefix when a range request is …`; `discards the partial on … and makes no implicit retry`. |
 
 ST02-OWNDRY deferred: the retained chain and receipts belong to this staging layout under the caller's held profile; the common storage implementation is private and is not imported. Receipts do not replace the profile lock or a later publication/removal record. A crash before ownership evidence is recorded may leave unproved entries; the downloader refuses rather than adopts or erases them.
+
+Separate controls verify that an opened receipt still matches its observation, that a new stage never adopts an unrelated archive directory, and that corrupt complete bytes retained by a stop are rejected without another request. The unknown-size control also exercises a separately framed HTTP response.

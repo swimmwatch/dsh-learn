@@ -104,7 +104,7 @@ test('streams an exact pin with no descriptive length and restarts an unframed p
   const transport = vi
     .fn<(request: Request) => Promise<Response>>()
     .mockResolvedValueOnce(new Response('a'))
-    .mockResolvedValueOnce(new Response('abc'))
+    .mockResolvedValueOnce(new Response('abc', { headers: { 'Content-Length': '3' } }))
   await expect(
     stageProcessingArtifact(
       profile,
@@ -203,25 +203,33 @@ test('preserves a regular sentinel at an unproved processing location', async ()
   expect(await readFile(sentinel, 'utf8')).toBe('not a Learn download')
 })
 
-test('preserves an unproved regular file occupying the exact pin in proven downloads', async () => {
-  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
-  const profile = { path: temp.path, verify() {} }
-  await interrupt(profile)
-  const downloads = join(temp.path, 'processing-environment', 'search-weights', 'downloads')
-  const [name] = await partialFiles(downloads)
-  if (!name) throw new Error('Expected the interrupted download')
-  const sentinel = join(downloads, name)
-  await rename(sentinel, join(temp.path, 'retained-download'))
-  await writeFile(sentinel, 'not a Learn download')
-  const transport = vi.fn(() => Promise.resolve(new Response('abc')))
-  await expect(
-    stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
-  ).rejects.toMatchObject({ code: 'ownership' })
-  expect(transport).not.toHaveBeenCalled()
-  const other = { ...route, pin: { ...pin, url: 'https://artifacts.example.invalid/another-pin' } }
-  await stageProcessingArtifact(profile, other, { transport }, new AbortController().signal)
-  expect(await readFile(sentinel, 'utf8')).toBe('not a Learn download')
-})
+test.each(['missing', 'replaced'])(
+  'preserves unproved entries when the exact partial is %s between attempts',
+  async (part) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    await interrupt(profile)
+    const downloads = join(temp.path, 'processing-environment', 'search-weights', 'downloads')
+    const [name] = await partialFiles(downloads)
+    if (!name) throw new Error('Expected the interrupted download')
+    const sentinel = join(downloads, name)
+    const retained = join(temp.path, 'retained-download')
+    await rename(sentinel, retained)
+    if (part === 'replaced') await writeFile(sentinel, 'not a Learn download')
+    const transport = vi.fn(() => Promise.resolve(new Response('abc')))
+    await expect(
+      stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'ownership' })
+    expect(transport).not.toHaveBeenCalled()
+    const other = {
+      ...route,
+      pin: { ...pin, url: 'https://artifacts.example.invalid/another-pin' },
+    }
+    await stageProcessingArtifact(profile, other, { transport }, new AbortController().signal)
+    if (part === 'replaced') expect(await readFile(sentinel, 'utf8')).toBe('not a Learn download')
+    expect(await readFile(retained, 'utf8')).toBe('a')
+  },
+)
 
 test('never reuses an older partial after the authorized pin changes', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
@@ -294,6 +302,32 @@ test('checks a complete file kept after stop without downloading it again', asyn
   )
   expect(transport).toHaveBeenCalledOnce()
   expect(await readFile(join(evidence.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+})
+
+test('rejects a complete bad checksum retained by an earlier stop without another request', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  const stop = new AbortController()
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('xyz'))
+  await expect(
+    stageProcessingArtifact(
+      profile,
+      route,
+      {
+        transport,
+        progress(size) {
+          if (size === 3) stop.abort()
+        },
+      },
+      stop.signal,
+    ),
+  ).rejects.toMatchObject({ code: 'cancelled' })
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
+  ).rejects.toMatchObject({ code: 'integrity' })
+  expect(transport).toHaveBeenCalledOnce()
 })
 
 test('does not resume or erase a hard-linked partial', async () => {
@@ -422,6 +456,14 @@ const badResumes = [
       new Response('bc', {
         status: 206,
         headers: { 'Content-Range': 'bytes 1-2/3', 'Content-Length': '3' },
+      }),
+  ],
+  [
+    'malformed size header',
+    () =>
+      new Response('bc', {
+        status: 206,
+        headers: { 'Content-Range': 'bytes 1-2/3', 'Content-Length': 'invalid' },
       }),
   ],
   [

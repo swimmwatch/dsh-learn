@@ -87,14 +87,12 @@ export const sameAssetIdentity = (first: BigIntStats, second: BigIntStats) =>
   first.birthtimeNs === second.birthtimeNs
 
 function identityText(identity: BigIntStats) {
-  if (identity.ino === 0n) throw new ProcessingAssetFailure('ownership')
   return `${String(identity.dev)}:${String(identity.ino)}:${String(identity.birthtimeNs)}`
 }
 
 function receipt(parent: ProcessingProfileDirectory, name: string, subject: BigIntStats) {
   parent.verify()
-  const owner = assetIdentity(parent.path)
-  if (!owner?.isDirectory()) throw new ProcessingAssetFailure('ownership')
+  const owner = directoryIdentity(parent.path)
   return `dsh-learn-processing-v1\n${identityText(owner)}\n${name}\n${identityText(subject)}\n`
 }
 
@@ -148,7 +146,7 @@ export function requireAssetOwnership(
 
 function directoryIdentity(path: string) {
   const identity = assetIdentity(path)
-  if (!identity?.isDirectory()) throw new ProcessingAssetFailure('ownership')
+  if (!identity?.isDirectory() || identity.ino === 0n) throw new ProcessingAssetFailure('ownership')
   return identity
 }
 

@@ -154,6 +154,23 @@ test('rejects a stale image digest even when the version and engine target are u
   })
 })
 
+test('requires a part-specific inventory match for a hypothetical vector-store image route', () => {
+  const [image] = pins.vectorStoreImages
+  assert.ok(image)
+  const candidate = {
+    ...native,
+    vectorStore: { installation: 'container', pin: { ...image }, requirements: [] },
+  } satisfies ProcessingPairPlan
+  const result = planProcessingEligibility(current, pins, [candidate])
+  const imageRepository = 'docker.io/qdrant/qdrant@sha256:'
+  assert.equal(result.installation?.vectorStore.installation, 'container')
+  assert.equal(
+    result.installation.vectorStore.pin.reference,
+    `${imageRepository}0aac489847fb389eb8577cab31db64958ccac6a619f3d5946fbd2afaf16ff68b`,
+  )
+  assert.equal(result.installation.searchModel.installation, 'native')
+})
+
 test.each([
   ['unknown memory', { totalMemoryBytes: undefined }, 'unknown-required-fact', 'totalMemoryBytes'],
   ['insufficient disk', { freeDiskBytes: diskLimit - 1 }, 'unmet-requirement', 'freeDiskBytes'],

@@ -232,17 +232,25 @@ test('waits for a transient readiness result on the same owned child before gran
   }
 })
 
-test('does not retry transient readiness after a late loss of the owned listener', async () => {
-  const { runner, port, ready } = fixture()
-  ready.mockImplementationOnce(() => {
-    port.observe.mockResolvedValueOnce({ identity, listener: 'pending' })
-    return Promise.resolve('loading')
-  })
-  const use = vi.fn()
-  await expect(runner.withProcess(use)).resolves.toEqual({ kind: 'failed', reason: 'unavailable' })
-  expect(ready).toHaveBeenCalledOnce()
-  expect(use).not.toHaveBeenCalled()
-})
+test.each(['during the proof', 'during the retry interval'])(
+  'does not retry transient readiness after loss of the owned listener %s',
+  async (when) => {
+    const { runner, port, ready } = fixture()
+    ready.mockImplementationOnce(() => {
+      if (when === 'during the retry interval')
+        port.observe.mockResolvedValueOnce({ identity, listener: 'owned' })
+      port.observe.mockResolvedValueOnce({ identity, listener: 'pending' })
+      return Promise.resolve('loading')
+    })
+    const use = vi.fn()
+    await expect(runner.withProcess(use)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'unavailable',
+    })
+    expect(ready).toHaveBeenCalledOnce()
+    expect(use).not.toHaveBeenCalled()
+  },
+)
 
 test('an illegal-instruction exit between leases is not treated as a restartable loss', async () => {
   const { runner, port } = fixture()

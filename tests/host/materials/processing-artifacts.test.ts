@@ -1,10 +1,11 @@
-import { renameSync } from 'node:fs'
+import { fstatSync, renameSync } from 'node:fs'
 import {
   mkdir,
   mkdtempDisposable,
   readdir,
   readFile,
   rename,
+  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises'
@@ -241,6 +242,46 @@ test('refuses an aliased processing directory before a transfer touches foreign 
   expect(transport).not.toHaveBeenCalled()
   expect(await readdir(foreign.path)).toEqual(['keep'])
   expect(await readFile(join(foreign.path, 'keep'), 'utf8')).toBe('other installation')
+})
+
+test('refuses a directory receipt whose opened link count no longer agrees', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  const installImage = vi.fn(() => Promise.resolve({ imageDigest: container.imageDigest }))
+  const signal = new AbortController().signal
+  await stageProcessingArtifact(profile, container, { installImage }, signal)
+  const proof = join(temp.path, 'processing-environment', '.dsh-learn-owner')
+  const opened = await stat(proof, { bigint: true })
+  opened.nlink = 2n
+  vi.mocked(fstatSync).mockReturnValueOnce(opened)
+  await expect(
+    stageProcessingArtifact(profile, container, { installImage }, signal),
+  ).rejects.toMatchObject({ code: 'ownership' })
+  expect(installImage).toHaveBeenCalledOnce()
+  expect((await stat(proof)).isFile()).toBe(true)
+})
+
+test('refuses to adopt a directory it did not create inside the fresh archive stage', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  const slot = join(temp.path, 'processing-environment', 'vector-store')
+  await expect(
+    stageProcessingArtifact(
+      profile,
+      route,
+      {
+        transport: () => Promise.resolve(new Response('abc')),
+        async *readArchive() {
+          const placement = (await readdir(slot)).find((name) => name.startsWith('asset-'))
+          if (!placement) throw new Error('Expected a staging placement')
+          await mkdir(join(slot, placement, 'pending', 'program'))
+          yield { ...executable, bytes: bytes('fixture') }
+        },
+      },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({ code: 'ownership' })
+  expect((await readdir(slot)).some((name) => name.startsWith('asset-'))).toBe(false)
 })
 
 test.each(['disk full', 'stopped'])(
