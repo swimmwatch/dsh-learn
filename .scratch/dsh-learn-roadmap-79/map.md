@@ -35,6 +35,8 @@
 
 **Final addressed design inventory:** [the receipt](issues/06-browser-transition-regression.md#completed-the-addressed-capture-and-original-inventory) records verified 98/98 originals and corresponding addressed product frames, including all ten original Viewer PNGs. Independent review classified 5 full neutral, 81 partial and 12 obsolete-prototype comparisons (approved LIB-24 retention). Original and frame debts no longer block locating the states, but required full neutral and interactive evidence remains insufficient for design acceptance. No PR or merge into main.
 
+**Targeted supplement:** [The follow-up](issues/06-browser-transition-regression.md#targeted-full-height-and-interaction-follow-up) closes 29 full-height gaps plus the localized About/outline Retry and marker hover checks. It distinguishes accepted native data/later-task differences from four ready-Program frames routed to the wrong capture family, brief timing/no-flash, classic scrollbar evidence, and live same-step reread. No final gate or merge yet.
+
 ## Evidence paths and board ownership
 
 Use the Task worktree's `.local/task-runs/dsh-learn-roadmap-79/design/board-index.tsv` (exact ID/name/width) and `png-artifacts.tsv` (91 saved files: 88 boards, three sheets). An indexed, viewed row resolves to `.local/task-runs/dsh-learn-roadmap-79/design/<board ID>.png` in that worktree; from any ticket worktree use the owning path, not a second fixture, an archive or a lookalike. Each ticket pins representative IDs and selects all other inputs by named group/state, not an all-file export. Preserve the verified artifacts. Do not put binaries or unredacted diagnostics in Git.
