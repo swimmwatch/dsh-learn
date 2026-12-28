@@ -312,3 +312,41 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   Parent ordinary `openai-codex/gpt-6.2-sol` (`high`); implementers on that model (`high`)
   3 ticket agents plus 1 correction agent (12 reused for the activation); 2 reviewers on
   the same model (`xhigh`), reused for targeted rechecks. Group 4 has not started.
+
+- 2026-12-28 — Group 4: 12 → 16/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Merged the effective DSL-91 workflow at `875b1b72`. Tickets 13–16 ran in four
+  independent worktrees with 23 disjoint changed files at `7631e1ce`. They used
+  focused checks only. The durable gap decision, ready DOCX, metadata list and
+  guarded update handoffs are implemented. No new generation, inventory, Host
+  entry or registration change; 17–19 are not started.
+
+  Candidate activation attempt `7631e1ce` exited 1 before launcher publication.
+  The focused `pnpm run build` at that SHA independently reproduced Typert
+  TS2339/7006 from `findLast`. Corrected in 13 (`6706afb9`): build and focused
+  cases passed. The one rerun used a fresh isolated worktree with an independently
+  free reserved loopback port 43188; official start exited 0 with readiness HTTP 401.
+  The official stop for this new verified launcher exited 1 with home ownership
+  unverified and state preserved; the launcher and listener are gone, and bind
+  passed. The retained old and new homes/run state were left intact. No blind retry,
+  browser, model, reset, owner deployment, or lasting update. Only ticket 14 changed
+  package dependencies. Review corrections did not change mounting or dependencies.
+
+  One full two-axis review on `6b57d1f0...6706afb9`: Standards 2 major + 1 minor;
+  Spec 4 major + 1 minor, with one finding shared. The original reviewers rechecked
+  their findings at `847e35e8`: all closed. Subsequent targeted tests and a type-only
+  fragment overload verified the final correction without another full review.
+
+  Complete reviewed candidate `4830182c`, merged base `875b1b72`: one group aggregate
+  via `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+  exit 0. 3,010 Node/client tests passed, 3 skipped, branches 100% (9,078/9,078),
+  137 offline stand tests passed. `pnpm run check:package` on the same candidate
+  passed outside the lock. The initial local base preflight did not start a check;
+  receipts identify the actually merged base, not the later moving `origin/main`.
+  Evidence under `.local/task-runs/dsh-learn-roadmap-48/` (`g4-final-check.*`,
+  `g4-final-package.*`, matching focused and activation receipts). CI is off;
+  macOS/Windows not run. No duplicate aggregate on unchanged code.
+
+  Parent ordinary `openai-codex/gpt-6.2-sol` (`high`); four ticket implementers and
+  one correction implementer on the same model (`high`), with 13/14 reused for
+  the activation fix/check; two reviewers (`xhigh`), reused for targeted rechecks.
+  Wait for separate confirmation before group 5.

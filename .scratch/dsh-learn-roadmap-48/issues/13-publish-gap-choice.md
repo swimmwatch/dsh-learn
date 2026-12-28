@@ -4,7 +4,7 @@
 
 **Blocked by:** [07](07-ask-about-gaps.md), [10](10-publish-material.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `applied`, unchanged identical choice, changed/new choice, not published and unknown outcome; no screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Existing temporary native store reopens between writes; assert literal persisted choice, order and absence before the deciding record. Ticket 07, not this test, owns native-question UI semantics.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G4. Strict confirmed-decision authority is shared by
+  publication, list and update; same-result gaps remain independently decidable.
+  Both original reviewers closed their proof and choice findings. The active
+  generation and Host composition are unchanged. Final locked group check passed.
 
 2026-12-28 — Implementation and focused evidence for G4 review. Owned: [publication](../../../packages/learn/src/host/materials/storage/material-gap-publication.ts), [confirmed snapshot](../../../packages/learn/src/host/materials/storage/material-gap-snapshot.ts) and [native tests](../../../tests/integration/material-gap-publication.test.ts). Coordinated shared edits: [authoring export](../../../packages/learn/src/host/authoring/index.ts) exposes the existing confirmation contract; [record writer](../../../packages/learn/src/host/storage/record-writer.ts) opts only material confirmations into exact-slot observation. Existing source capture, list/update, Host/registry, table/generation, recovery mechanics and consent are untouched.
 

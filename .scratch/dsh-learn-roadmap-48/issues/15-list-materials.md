@@ -4,7 +4,7 @@
 
 **Blocked by:** [07](07-ask-about-gaps.md), [10](10-publish-material.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `candidate`, `recorded`, `excluded`, `approved`; `full`/`partial`/`none`, `gapsDecided`, `knowledgeBase.state: none`. No screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Existing typed snapshot seam with normal and unreadable rows, a stable tie case and literal independent result order. Do not run network reads to list materials.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G4. The original reviewers closed shared receipt
+  authority, same-result choice and dangling current evidence findings. The list
+  uses a stable, metadata-only projection on the confirmed course snapshot, with
+  native registration deferred to 19. Final locked group check passed.
 
 - 2026-12-28 — Implementation self-check for G4; ticket resolution remains with the coordinator.
 

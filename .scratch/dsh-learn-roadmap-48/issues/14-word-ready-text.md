@@ -4,7 +4,7 @@
 
 **Blocked by:** [12](12-pdf-pages.md) for the single package/lock writer.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `section`/`unknown`, `no-recognition`, `image-not-analysed`, `file-damaged`. No screen/state ID or board.
 
@@ -21,6 +21,12 @@
 **Verification:** One owned DOCX, synthetic bounded input and malformed/denied-resource cases at the existing adapter seam. No vendor parser audit.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G4. The reviewers closed the independent Office limits,
+  bounded output projection and conventional local Word package identity findings.
+  Package pins are `fflate@0.8.3` and `saxes@6.0.0`; final archive passed. After
+  the pre-launch Typert blocker was corrected in 13, activation at `6706afb9`
+  passed with HTTP 401; see the Task record for the separate stop result.
 
 Implementation self-check (DSL-48 G4; ticket 14, local only). Rule, failure owner, and smallest observable seam:
 

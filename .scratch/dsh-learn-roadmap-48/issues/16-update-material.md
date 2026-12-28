@@ -4,7 +4,7 @@
 
 **Blocked by:** [10](10-publish-material.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `candidate`/`recorded` → `excluded` → `candidate`, `approved` refusal `material-in-plan`; unchanged/no-op. No screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Existing typed write/readback seam with literal field/state outcomes and a competing-field case. 18 owns subtitle effects; DSL-16 owns closing a shown proposal.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G4. The original reviewers closed shared receipt
+  authority and one-shot update scope findings. The write scope closes when
+  it leaves the existing queue and waits for an admitted write; subtitle effects
+  remain an explicit handoff to 18. Final locked group check passed.
 
 - 2026-12-28 — Implementer self-check. The typed update/write/readback seam uses the existing course queue, native record writer and temporary SQLite fixture. `bindMaterialPublication.snapshot` stays the canonical acknowledged `MaterialView` and acting-plan authority. No public registration is added.
 
