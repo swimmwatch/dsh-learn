@@ -2,7 +2,7 @@
 
 **Issue:** [#170](https://github.com/swimmwatch/dsh-learn/issues/170)
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** [Small Task](../../../WORKFLOW.md#route-small-task)
 
@@ -24,3 +24,5 @@
 | Remove the temporary merge substitute only | [Workflow](../../../WORKFLOW.md#pull-request-and-merge), [merge commands](../../../docs/agents/task-runs.md#merge) | No live reference to the removed section; 15 historical links point to the existing section at the pinned base. |
 | Keep the worker-local lock and all five hosted gates | [Local aggregate](../../../docs/agents/task-runs.md#full-local-check), [hosted workflow](../../../.github/workflows/check.yml) | Compared the lock recipe byte for byte and verified the workflow definition has no diff. Hosted results are verified separately on the final PR head. |
 | Limit verification to the changed documentation before hosted CI | This Task and the two workflow guides | Markdown lint, link and lock checks, merge block syntax and `git diff --check` exited 0 on the documentation candidate. No local product, stand or aggregate run. |
+
+- 2026-12-28 — [PR #171](https://github.com/swimmwatch/dsh-learn/pull/171). Recount after claim: three active Tasks out of five. One independent review by `openai-codex/gpt-6.2-sol` (`xhigh`) found no critical or major issues. Minor: the CI-on command does not itself pin the PR target. The coordinator will verify the PR still targets `main` before this merge; no new documented gate. Final hosted receipts belong in the PR comment on the exact checked head and base.
