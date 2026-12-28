@@ -125,6 +125,7 @@ test('captures readable active preferences and reads draft overrides only by adm
   const broken = id(42)
   const draft = id(43)
   const damaged = id(44)
+  const deleting = id(45)
   const tables = new Map<string, Map<string, unknown>>([
     [
       'courses',
@@ -146,6 +147,16 @@ test('captures readable active preferences and reads draft overrides only by adm
           }),
         ],
         [damaged, row(damaged, 'Unreadable authority')],
+        [
+          deleting,
+          row(deleting, {
+            ...courseData,
+            courseId: deleting,
+            title: 'Deleting',
+            state: 'deleting',
+            deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+          }),
+        ],
       ]),
     ],
     ['plan_versions', new Map([[`${courseId}/1`, row(courseId, planData)]])],
@@ -166,7 +177,21 @@ test('captures readable active preferences and reads draft overrides only by adm
       return undefined
     },
   }
-  const read = bindSavedCoursePreferences(store, () => {}, authority, observed)
+  const readers: typeof authority = {
+    ...authority,
+    plan(read, id, version) {
+      expect(id).not.toBe(deleting)
+      return authority.plan(read, id, version)
+    },
+  }
+  const read = bindSavedCoursePreferences(
+    store,
+    ({ key }) => {
+      expect(key).not.toBe(deleting)
+    },
+    readers,
+    observed,
+  )
   expect(read()).toStrictEqual([{ title: 'Geometry', preferences }])
   const unavailable = bindSavedCoursePreferences(store, () => {}, authority, {
     ...observed,
