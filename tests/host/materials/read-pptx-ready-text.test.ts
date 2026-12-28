@@ -98,7 +98,7 @@ test('reads deck-order slide text and actual notes, with separate unread objects
       ),
       'ppt/slides/_rels/slide2.xml.rels': relationships(
         rel('picture', 'image', 'image.png', 'TargetMode="External"') +
-          rel('notes', 'notesSlide', '../notesSlides/notesSlide4.xml'),
+          rel('заметки·4', 'notesSlide', '../notesSlides/notesSlide4.xml'),
       ),
       'ppt/notesSlides/notesSlide4.xml': drawable(
         'notes',

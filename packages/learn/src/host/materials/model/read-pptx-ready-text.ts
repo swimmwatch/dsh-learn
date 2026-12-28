@@ -15,12 +15,31 @@ const MAIN_TYPE =
   'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml'
 const MAIN_PART = 'ppt/presentation.xml'
 const MAX_TARGET_UNITS = 1_024
-// Relationship IDs are XML NCNames (name characters without a namespace colon).
-const NAME_START = String.raw`\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}`
-const RELATIONSHIP_ID = new RegExp(
-  String.raw`^[A-Z_a-z${NAME_START}][\w.${NAME_START}\u00B7\u0300-\u036F\u203F-\u2040-]*(?![\s\S])`,
-  'u',
-)
+// XML 1.0 NameStartChar and additional NameChar ranges, with the namespace colon excluded.
+const NAME_START = [
+  [0x41, 0x5a],
+  [0x5f, 0x5f],
+  [0x61, 0x7a],
+  [0xc0, 0xd6],
+  [0xd8, 0xf6],
+  [0xf8, 0x2ff],
+  [0x370, 0x37d],
+  [0x37f, 0x1fff],
+  [0x200c, 0x200d],
+  [0x2070, 0x218f],
+  [0x2c00, 0x2fef],
+  [0x3001, 0xd7ff],
+  [0xf900, 0xfdcf],
+  [0xfdf0, 0xfffd],
+  [0x10000, 0xeffff],
+] as const
+const NAME_CONTINUATION = [
+  [0x2d, 0x2e],
+  [0x30, 0x39],
+  [0xb7, 0xb7],
+  [0x300, 0x36f],
+  [0x203f, 0x2040],
+] as const
 const MAX_PARAGRAPH_UNITS = 128 * 1_024
 const MAX_PROJECTED_BYTES = 8 * 1_024 * 1_024
 const PROJECTED_RECORD_OVERHEAD = 256
@@ -83,8 +102,20 @@ function localTarget(source: string, target: string | undefined) {
   return path.join('/')
 }
 
-const relationshipId = (id: string | undefined) =>
-  id !== undefined && RELATIONSHIP_ID.test(id) ? id : undefined
+const inRanges = (unit: number, ranges: readonly (readonly [number, number])[]) =>
+  ranges.some(([first, last]) => first <= unit && unit <= last)
+
+function relationshipId(id: string | undefined) {
+  if (!id) return undefined
+  let first = true
+  for (const char of id) {
+    const unit = Number(char.codePointAt(0))
+    const startsName = inRanges(unit, NAME_START)
+    if (!startsName && (first || !inRanges(unit, NAME_CONTINUATION))) return undefined
+    first = false
+  }
+  return id
+}
 
 function relationships(office: Office, source: string, accept: (link: Relationship) => void) {
   const memberOffset = source.lastIndexOf('/') + 1

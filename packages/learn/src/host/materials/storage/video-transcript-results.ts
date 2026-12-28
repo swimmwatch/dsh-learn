@@ -30,10 +30,12 @@ export const pinOf = ({ materialId, materialVersion }: Pin): Pin => ({
   materialId,
   materialVersion,
 })
-export const shownVersion = ({ selected, versions }: MaterialEntry) =>
-  selected === null
-    ? versions.at(-1) // Only the original unread version, not an undecided replacement.
-    : versions.find(({ materialVersion }) => materialVersion === selected)
+const INITIAL_MATERIAL_VERSION = 1
+export const shownVersion = ({ selected, versions }: MaterialEntry) => {
+  // Without a selection, only the actually present initial unread version can be targeted.
+  const exact = selected ?? INITIAL_MATERIAL_VERSION
+  return versions.find(({ materialVersion }) => materialVersion === exact)
+}
 export const isSubtitleType = (type: string | undefined) =>
   type === 'application/x-subrip' || type === 'text/vtt'
 
@@ -48,12 +50,42 @@ const throughCue = (cues: readonly Cue[]) =>
   cues.reduce((end, { locator }) => Math.max(end, locator.end), 0)
 const byStart = (a: Fragment, b: Fragment) => Number(a.locator.start) - Number(b.locator.start)
 
-function newGapIds(entry: MaterialEntry, resultNumber: number) {
+type GapPlace = Omit<Gap, 'gapId'>
+const gapPlaceKey = ({ locator, reason, processingKind, remedy }: GapPlace) =>
+  JSON.stringify([
+    locator.kind,
+    locator.start,
+    locator.end,
+    locator.label,
+    reason,
+    processingKind,
+    remedy,
+  ])
+
+/**
+ * Reuse a previous generated ID only for the same place. Baseline IDs remain reserved.
+ * @param entry The full numbered history used to avoid collisions.
+ * @param latest The previous head whose unchanged speech places can retain their decisions.
+ * @param data The new result with the original baseline places.
+ * @returns A deterministic identity for each transformed or newly reported gap.
+ */
+function derivedGapIds(
+  entry: MaterialEntry,
+  latest: ProcessingResultRecord,
+  data: ProcessingResultRecord,
+) {
   const used = new Set(entry.results.flatMap(({ gaps }) => gaps.map(({ gapId }) => gapId)))
+  const reserved = new Set(data.gaps.map(({ gapId }) => gapId))
+  const priorPlaces = latest.gaps.filter(
+    ({ reason, gapId }) => reason === speechGap && !reserved.has(gapId),
+  )
+  const reusable = Map.groupBy(priorPlaces.reverse(), gapPlaceKey)
   let index = 0
-  return () => {
+  return (gap: GapPlace) => {
+    const stable = reusable.get(gapPlaceKey(gap))?.pop()
+    if (stable) return stable.gapId
     let id: string
-    do id = `subtitle-speech-${String(resultNumber)}-${String(++index)}`
+    do id = `subtitle-speech-${String(data.resultNumber)}-${String(++index)}`
     while (used.has(id))
     return id
   }
@@ -63,7 +95,7 @@ function remainingGap(
   gap: Gap,
   through: number,
   duration: number | null,
-  identify: () => string,
+  identify: (gap: GapPlace) => string,
 ): Gap[] {
   if (gap.reason !== speechGap) return [gap]
   const { locator } = gap
@@ -71,7 +103,8 @@ function remainingGap(
     locator.kind === 'time' ? locator : duration === null ? undefined : time(0, duration)
   if (!known || known.start >= through) return [gap]
   if (known.end <= through) return []
-  return [{ ...gap, gapId: identify(), locator: time(through, known.end) }]
+  const narrowed = { ...gap, locator: time(through, known.end) }
+  return [{ ...narrowed, gapId: identify(narrowed) }]
 }
 
 /**
@@ -88,7 +121,7 @@ function addSpeech(
   cues: Cue[],
   result: ProcessingResultRecord,
   duration: number | null,
-  identify: () => string,
+  identify: (gap: GapPlace) => string,
 ) {
   const through = throughCue(cues)
   const gaps = result.gaps.flatMap((gap) => remainingGap(gap, through, duration, identify))
@@ -104,13 +137,13 @@ function addSpeech(
         end === null
           ? ({ kind: 'unknown', label: 'unknown', start: null, end: null } as const)
           : time(through, end)
-      gaps.push({
-        gapId: identify(),
+      const gap = {
         locator: remaining,
         reason: speechGap,
         processingKind: 'speech',
         remedy: null,
-      })
+      } as const
+      gaps.push({ ...gap, gapId: identify(gap) })
     }
     return false
   })
@@ -158,8 +191,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     const bytes = await readCourseFile(directory, courseId, file)
     signal.throwIfAborted()
     const content = decodeContent(bytes)
-    if (!content || content.fragments.length + content.frames.length !== includedPartCount)
-      throw transcriptUnavailable()
+    if (!content) throw transcriptUnavailable()
     return content
   }
 
@@ -167,8 +199,18 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     const { fragments } = await contentOf(result, signal)
     if (!fragments.length) throw transcriptUnavailable()
     return fragments.map((fragment) => {
-      const { locator, recognised, checkOriginal } = fragment
-      if (locator.kind !== 'time' || recognised || checkOriginal) throw transcriptUnavailable()
+      const { locator, recognised, checkOriginal, text, fragmentKind, imageFileId, area } = fragment
+      if (locator.kind !== 'time') throw transcriptUnavailable()
+      const invalid = [
+        recognised,
+        checkOriginal,
+        locator.start >= locator.end,
+        fragmentKind !== 'verbatim',
+        text.trim() === '',
+        imageFileId !== null,
+        area !== null,
+      ]
+      if (invalid.some(Boolean)) throw transcriptUnavailable()
       return { ...fragment, locator, processingKind: 'speech' as const }
     })
   }
@@ -185,7 +227,8 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     signal: AbortSignal,
   ) {
     const cues = await cuesOf(subtitle, signal)
-    const { fragments } = await contentOf(video, signal)
+    const { fragments, frames } = await contentOf(video, signal)
+    if (fragments.length + frames.length !== video.includedPartCount) throw transcriptUnavailable()
     const through = throughCue(cues)
     const supplied = fragments.filter(({ locator, processingKind }) => {
       if (processingKind !== 'speech') return false
@@ -225,7 +268,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     duration: number | null,
     key: string,
     signal: AbortSignal,
-    identify: () => string,
+    identify: (gap: GapPlace) => string,
     onStage: () => void,
   ) {
     const original = await contentOf(base, signal)
@@ -290,10 +333,10 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
         result.resultNumber > erasedThrough,
     )
     if (!latest || !baseline) throw transcriptUnavailable()
+    // A confirmed capture contains every occupied result slot under the same course queue.
     const resultNumber = latest.resultNumber + 1
+    if (!Number.isSafeInteger(resultNumber)) throw transcriptUnavailable()
     const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
-    if (!Number.isSafeInteger(resultNumber) || writer.read('processing_results', key) !== undefined)
-      throw transcriptUnavailable()
     return { key, baseline, latest, resultNumber }
   }
 
@@ -305,6 +348,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
    * @param attachment A transcript to insert, otherwise restore the baseline.
    * @param attachment.subtitle The standalone subtitle result supplying cues.
    * @param attachment.onStage The publication's file staging fence.
+   * @returns Whether the immutable result was acknowledged by the guarded writer.
    */
   async function append(
     video: Video,
@@ -314,7 +358,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
   ) {
     const { key, baseline, latest, resultNumber } = nextSlot(video)
     const data = { ...baseline, resultNumber, operationId: null, createdAt: nextTimestamp(entries) }
-    const identify = newGapIds(video.entry, resultNumber)
+    const identify = derivedGapIds(video.entry, latest, data)
     if (attachment)
       return appendWithSpeech(
         data,
@@ -331,7 +375,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     const gaps = baseline.gaps.map((gap) => {
       if (gap.reason !== speechGap) return gap
       if (isDeepStrictEqual(prior.get(gap.gapId), gap.locator)) return gap
-      return { ...gap, gapId: identify() }
+      return { ...gap, gapId: identify(gap) }
     })
     return writeResult(key, { ...data, gaps }, signal)
   }

@@ -12,7 +12,7 @@ import {
   type MaterialEntry,
   projectMaterialEntry,
 } from './material-list-snapshot.ts'
-import type { ProcessingResultRecord } from './source-records.ts'
+import type { MaterialVersionRecord, ProcessingResultRecord } from './source-records.ts'
 import {
   bindVideoTranscriptResults,
   isSubtitleType,
@@ -37,10 +37,12 @@ const find = (entries: readonly MaterialEntry[], id: string) =>
 
 function exactVersion(entries: readonly MaterialEntry[], pin: Pin): Video | undefined {
   const entry = find(entries, pin.materialId)
-  const version = entry?.versions.find(
+  if (!entry) return
+  const version = entry.versions.find(
     ({ materialVersion }) => materialVersion === pin.materialVersion,
   )
-  if (entry && version && version.storedState !== 'erased') return { entry, version }
+  if (!version || version.storedState === 'erased') return
+  return { entry, version }
 }
 
 function checkAck(ack: boolean, signal: AbortSignal) {
@@ -59,31 +61,32 @@ function patchedMaterial(
   return { ...current, ...metadata, storedState: state ?? current.storedState, transcriptOf }
 }
 
-function liveHead(video: Video | undefined) {
-  return video && latestMaterialResult(video.entry, video.version)
-}
-
 const videoType = (type: string) => type.startsWith('video/')
 
 function transcriptHeads(entries: readonly MaterialEntry[], id: string) {
   return entries.flatMap((entry) =>
     entry.versions.flatMap((version) => {
       const result = latestMaterialResult(entry, version)
-      if (result?.manifest.transcriptFrom?.materialId !== id) return []
-      return [{ entry, version, result }]
+      if (!result) return []
+      const from = result.manifest.transcriptFrom
+      if (!from || from.materialId !== id) return []
+      return [{ entry, version, result, from }]
     }),
   )
 }
 
 function pendingHead(entries: readonly MaterialEntry[], material: MaterialEntry['material']) {
   const { materialId, transcriptOf } = material
-  const bound = transcriptOf ? liveHead(exactVersion(entries, transcriptOf)) : undefined
+  const bound = transcriptOf && exactVersion(entries, transcriptOf)
   const heads = transcriptHeads(entries, materialId)
   const later = heads.filter(({ result }) => {
     if (samePin(pinOf(result), transcriptOf)) return false
-    if (transcriptOf && !bound) throw transcriptUnavailable()
-    if (bound?.createdAt === result.createdAt) throw transcriptUnavailable()
-    return !bound || Date.parse(result.createdAt) > Date.parse(bound.createdAt)
+    if (transcriptOf === null) return true
+    if (!bound) throw transcriptUnavailable()
+    const confirmedHead = latestMaterialResult(bound.entry, bound.version)
+    if (!confirmedHead || confirmedHead.createdAt === result.createdAt)
+      throw transcriptUnavailable()
+    return Date.parse(result.createdAt) > Date.parse(confirmedHead.createdAt)
   })
   // The write queue can have only one unfinished attachment; never guess among candidates.
   if (later.length > 1) throw transcriptUnavailable()
@@ -111,8 +114,21 @@ export function bindMaterialTranscripts(
     if (!version || !results.copiedAs(version, videoType)) return invalid
     return { entry, version }
   }
+  const requireVideo = (version: MaterialVersionRecord) => {
+    if (!results.copiedAs(version, videoType)) throw transcriptUnavailable()
+  }
   const requireSettled = (id: string) => {
     if (interrupted.has(id)) throw transcriptUnavailable()
+  }
+  const capture = (id: string) => {
+    const authority = captureMaterialAuthority(store, id, writer.read)
+    if (!authority) throw transcriptUnavailable()
+    return authority.entries
+  }
+  const requireEntry = (entries: readonly MaterialEntry[], id: string) => {
+    const entry = find(entries, id)
+    if (!entry) throw transcriptUnavailable()
+    return entry
   }
 
   function subtitleResult(entry: MaterialEntry, version = shownVersion(entry)) {
@@ -121,10 +137,10 @@ export function bindMaterialTranscripts(
     return latestMaterialResult(entry, version)
   }
 
-  function pinnedSubtitle(entry: MaterialEntry, result: ProcessingResultRecord) {
-    const from = result.manifest.transcriptFrom
-    const version =
-      from && entry.versions.find(({ materialVersion }) => materialVersion === from.materialVersion)
+  function pinnedSubtitle(entry: MaterialEntry, from: Pin) {
+    const version = entry.versions.find(
+      ({ materialVersion }) => materialVersion === from.materialVersion,
+    )
     if (!version) throw transcriptUnavailable()
     if (version.storedState === 'erased') return
     const source = subtitleResult(entry, version)
@@ -154,7 +170,7 @@ export function bindMaterialTranscripts(
     if (!video) return
     const latest = latestMaterialResult(video.entry, video.version)
     if (latest?.manifest.transcriptFrom?.materialId !== subtitleId) return
-    if (!results.copiedAs(video.version, videoType)) throw transcriptUnavailable()
+    requireVideo(video.version)
     checkAck(await results.append(video, entries, signal), signal)
   }
 
@@ -244,10 +260,8 @@ export function bindMaterialTranscripts(
     signal: AbortSignal,
   ) {
     requireSettled(courseId)
-    const captured = captureMaterialAuthority(store, courseId, writer.read)
-    const entry = captured && find(captured.entries, materialId)
-    if (!captured || !entry) throw transcriptUnavailable()
-    const { entries } = captured
+    const entries = capture(courseId)
+    const entry = requireEntry(entries, materialId)
     const plan = planChange(entries, entry, target, changes)
     if ('kind' in plan) return plan
     const { next, attachment } = plan
@@ -265,7 +279,7 @@ export function bindMaterialTranscripts(
     subtitle: ProcessingResultRecord,
     signal: AbortSignal,
   ) {
-    if (!results.copiedAs(video.version, videoType)) throw transcriptUnavailable()
+    requireVideo(video.version)
     await results.requirePublishedCues(video.result, subtitle, signal)
     const material = entry.material
     const storedState = material.storedState === 'excluded' ? 'candidate' : material.storedState
@@ -283,13 +297,15 @@ export function bindMaterialTranscripts(
   ) {
     const target = pinOf(head.version)
     if (material.storedState !== 'excluded' || !samePin(material.transcriptOf, target)) return
-    // An excluded same-pin row cannot distinguish exclusion from an unacknowledged return.
-    // Do not guess which participation won when the preceding head belonged to someone else.
-    const prior = head.entry.results.find(
-      ({ materialVersion, resultNumber }) =>
-        materialVersion === head.version.materialVersion && resultNumber < head.result.resultNumber,
-    )?.manifest.transcriptFrom
-    if (prior && prior.materialId !== material.materialId) throw transcriptUnavailable()
+    // With earlier participation in this exact history, an excluded same-pin row could mean
+    // either exclusion or a return whose result landed before the material ACK. Keep both records.
+    const version = head.version.materialVersion
+    const number = head.result.resultNumber
+    const prior = head.entry.results.some(
+      ({ materialVersion, resultNumber, manifest }) =>
+        materialVersion === version && resultNumber < number && manifest.transcriptFrom !== null,
+    )
+    if (prior) throw transcriptUnavailable()
   }
 
   async function settleHeads(
@@ -300,13 +316,13 @@ export function bindMaterialTranscripts(
     signal: AbortSignal,
   ) {
     for (const head of heads) {
-      const source = pinnedSubtitle(entry, head.result)
+      const source = pinnedSubtitle(entry, head.from)
       const pin = pinOf(head.version)
       if (!source || !samePin(active, pin)) {
         requireUnambiguousExclusion(entry.material, head)
         await restore(entries, pin, entry.material.materialId, signal)
       } else if (head.entry.selected === null) {
-        if (!results.copiedAs(head.version, videoType)) throw transcriptUnavailable()
+        requireVideo(head.version)
         await results.requirePublishedCues(head.result, source, signal)
         await firstRead(head, signal)
       }
@@ -326,7 +342,7 @@ export function bindMaterialTranscripts(
   ) {
     const { storedState, transcriptOf } = entry.material
     const { pending, heads } = pendingHead(entries, entry.material)
-    const source = pending && pinnedSubtitle(entry, pending.result)
+    const source = pending && pinnedSubtitle(entry, pending.from)
     const recovered = pending && source && (await completeBinding(entry, pending, source, signal))
     const active = recovered ?? transcriptOf
     const participates = Boolean(recovered) || storedState !== 'excluded'
@@ -335,11 +351,9 @@ export function bindMaterialTranscripts(
 
   async function recoverCourse(courseId: string, signal: AbortSignal) {
     writer.requireCourseMutation(courseId)
-    const capture = () => captureMaterialAuthority(store, courseId, writer.read)
-    const initial = capture()
-    if (!initial) return
+    const initial = capture(courseId)
     const ids = new Set(
-      initial.entries.flatMap(({ material, results }) => [
+      initial.flatMap(({ material, results }) => [
         ...(material.transcriptOf ? [material.materialId] : []),
         ...results.flatMap(({ manifest }) =>
           manifest.transcriptFrom ? [manifest.transcriptFrom.materialId] : [],
@@ -348,10 +362,8 @@ export function bindMaterialTranscripts(
     )
     for (const id of ids) {
       signal.throwIfAborted()
-      const current = capture()
-      const entry = current && find(current.entries, id)
-      if (!current || !entry) throw transcriptUnavailable()
-      await recoverSubtitle(current.entries, entry, signal)
+      const entries = capture(courseId)
+      await recoverSubtitle(entries, requireEntry(entries, id), signal)
     }
   }
 
