@@ -12,13 +12,13 @@
 
 **Sources:** [final documentation site](92-final-documentation-site.md), [WORKFLOW: milestones and acceptance](../../../WORKFLOW.md#milestones-and-acceptance), and the [documentation acceptance steps](../../../docs/agents/acceptance.md#final-documentation-acceptance).
 
-**Designs:** none: review the actual built site.
+**Designs:** none: this Task has no panel screen.
 
 **Owns:**
 
 **Shares:**
 
-**Tickets:** none planned; record owner findings for separately scoped correction if needed.
+**Tickets:** none planned; one scoped ticket per confirmed documentation correction if needed.
 
 ## Context
 
@@ -32,7 +32,7 @@ The owner tries the real documentation site and explicitly accepts a known site 
 
 - Verify a private preview of the exact site revision and its associated final build; send one short invitation in Russian and record the result of the script.
 - Ask the owner to find installation and compatibility, follow the first-course instructions and a representative user workflow against the final product, and locate troubleshooting, data/security and developer guidance. Check links, search, locale selection, mobile and wide layout and light/dark themes on the actual site.
-- Record remarks, handle approved documentation fixes separately and show the corrected site. Final acceptance requires the owner's explicit «принято» or equivalent for the reviewed revision; silence, automated success or a preliminary impression are insufficient.
+- Record remarks without editing during the review. After the owner confirms corrections, handle them as scoped documentation tickets of this Task and show the rebuilt site. The correction PR leaves this issue open. Final acceptance requires the owner's explicit «принято» or equivalent for the reviewed revision; silence, automated success or a preliminary impression are insufficient.
 
 ## Business logic
 

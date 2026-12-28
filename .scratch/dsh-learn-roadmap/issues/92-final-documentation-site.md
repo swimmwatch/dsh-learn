@@ -12,7 +12,7 @@
 
 **Sources:** [project README](../../../README.md), [architecture](../../../docs/ARCHITECTURE.md), [contracts](../../../docs/contracts/README.md), [contributing](../../../docs/CONTRIBUTING.md), [linting and testing](../../../docs/LINTING.md), and the [plugin listing and release preparation](70-plugin-page-and-listing.md); reference: CloakBrowser MCP's pinned [MkDocs configuration](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/mkdocs.yml), [documentation tree](https://github.com/swimmwatch/cloakbrowser-mcp/tree/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs), [requirements](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/requirements.txt), [CLI generation hook](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/docs/hooks/generate_cli_docs.py) and [documentation checks](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/package.json).
 
-**Designs:** none: a documentation site, not a product panel or a Penpot change.
+**Designs:** none: this Task has no panel screen.
 
 **Owns:**
 
@@ -49,7 +49,7 @@ No product operation. The documented commands produce a local preview and a stri
 
 ## Dependencies
 
-- [Acceptance of milestone 6](69-accept-exchange-release.md) (#105) and [its refactoring](76-refactor-milestone-6.md) (#120) jointly establish the final baseline. Task 70 and the other product Tasks are already required transitively by both gates.
+- [Acceptance of milestone 6](69-accept-exchange-release.md) (#105) and [its refactoring](76-refactor-milestone-6.md) (#120) jointly establish the final baseline. Task 70 and the other product Tasks are already required transitively by both gates. Any product corrections required for the final build become explicit blockers here when the owner confirms the correction plan; no such work belongs to this documentation milestone.
 - [Task 93](93-accept-final-documentation.md) reviews the resulting site. Neither Task replaces the owner's separate decision to make the site public.
 
 ## Acceptance Criteria

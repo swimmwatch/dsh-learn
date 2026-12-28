@@ -29,7 +29,7 @@ The owner tries the remaining languages, passes a course on, reads the final acc
 ## Scope
 
 - The invitation, the stand and the remarks as the [steps](../../../docs/agents/acceptance.md#steps) describe. Only the [refactoring](76-refactor-milestone-6.md) of this milestone runs beside this Task, and this Task closes after it.
-- **Not visible yet:** Nothing is planned after this milestone. What is missing becomes a remark.
+- **Not visible yet:** No further product milestone is planned. The final documentation site follows the checked final product build. What is missing becomes a remark.
 - **For the next milestone the owner is asked for:** Nothing.
 
 ## Business logic
@@ -66,14 +66,14 @@ This Task owns no operation.
 ## Dependencies
 
 - Blocking: every Task of milestone 6; the stand shows them only together.
-- Consumers: none. The release is the decision of the owner.
+- Consumer: [the final documentation site](92-final-documentation-site.md) waits for this acceptance, Task 76 and any required final product corrections. The release is the decision of the owner.
 
 ## Acceptance Criteria
 
 - [ ] Before the invitation a Session passed every step of the script on the acceptance stand.
 - [ ] The owner got one message in the form of the [invitation](../../../docs/agents/acceptance.md#invitation), with what works, where to go and what to check.
 - [ ] Between the invitation and his confirmed list no Task except the refactoring, no correction and no change of the plan was carried out, and the stand kept its build.
-- [ ] Every remark has a decision that he confirmed. Corrections stand in later or new Tasks, first in the next milestone; the changed plan is merged with its sources, and the roadmap test passes.
+- [ ] Every remark has a decision that he confirmed. Required product corrections stand in later or new Tasks outside the documentation milestone and block Task 92 until checked and merged; the changed plan is merged with its sources, and the roadmap test passes.
 - [ ] The owner wrote «принято» or confirmed the list of his remarks, and the entry quotes him with the time. The refactoring is merged, and the script passed again on that build.
 
 ## Testing
