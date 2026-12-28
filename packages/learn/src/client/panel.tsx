@@ -40,8 +40,8 @@ function headingRoute({
     : `course:${selection.courseId}`
 }
 
-function lessonRoute(courseId: string, lessonId: string) {
-  return `lesson:${courseId}/${lessonId}`
+function lessonRoute(courseId: string | null, lessonId: string) {
+  return `lesson:${String(courseId)}/${lessonId}`
 }
 
 type ScrollAnchor = { key: string; top: number }
@@ -82,8 +82,8 @@ function usePanelScroll(route: string, surface: string, libraryKey: string, prog
     }
   }, [libraryKey, programKey, route, surface])
 
-  function rememberScroll(element: HTMLElement) {
-    const { scrollTop: top } = element
+  function rememberScroll(element: HTMLElement | null) {
+    const top = element?.scrollTop ?? 0
     if (route === 'library') libraryScroll.current = { key: libraryKey, top }
     if (route === programKey) programScroll.current = { key: programKey, top }
   }
@@ -92,18 +92,14 @@ function usePanelScroll(route: string, surface: string, libraryKey: string, prog
 }
 
 function focusArrival(pane: HTMLElement | null, lessonId?: string) {
-  if (!pane) return
-  if (lessonId !== undefined) {
-    const opener = Array.from(
-      pane.querySelectorAll<HTMLElement>('[data-dsh-learn-lesson-id]'),
-    ).find((row) => row.dataset.dshLearnLessonId === lessonId)
-    if (opener) {
-      opener.focus({ preventScroll: true })
-      return
-    }
-    pane.scrollTop = 0
-  }
-  pane.querySelector('h2')?.focus({ preventScroll: true })
+  const openers = pane?.querySelectorAll<HTMLElement>('[data-dsh-learn-lesson-id]')
+  const opener =
+    lessonId === undefined
+      ? undefined
+      : Array.from(openers ?? []).find((row) => row.dataset.dshLearnLessonId === lessonId)
+  if (pane && lessonId !== undefined && !opener) pane.scrollTop = 0
+  const destination = opener ?? pane?.querySelector('h2')
+  destination?.focus({ preventScroll: true })
 }
 
 type PanelState = ReturnType<typeof useCourseList>
@@ -213,7 +209,7 @@ export function createPanel(
       const requested = focusRoute.current
       focusRoute.current = undefined
       if (visible && requested?.route === route) focusArrival(pane.current, requested.lessonId)
-    }, [pane, route, visible])
+    }, [pane, route, surface, visible])
     useLayoutEffect(() => {
       if (programOpener.current?.route !== programKey || route === programKey) {
         programOpener.current = undefined
@@ -232,8 +228,6 @@ export function createPanel(
       library.returnToLearning()
     }
     function chooseLesson(moduleId: string, lessonId: string, onDiagnostic?: () => void): void {
-      const { courseId } = selection
-      if (courseId === null) return
       const origin = pane.current
       const active = origin?.ownerDocument.activeElement
       library.selectLesson(moduleId, lessonId, (outcome) => {
@@ -245,7 +239,7 @@ export function createPanel(
           rememberScroll(origin)
           programOpener.current = { route, lessonId }
         }
-        const next = lessonRoute(courseId, lessonId)
+        const next = lessonRoute(selection.courseId, lessonId)
         const destinationIsNew = headingRoute(library.getSnapshot()) !== next
         if (origin && origin.ownerDocument.activeElement === active && destinationIsNew) {
           focusRoute.current = { route: next }
@@ -320,9 +314,7 @@ export function createPanel(
                       focusProgramOnReturn(read.program.courseId)
                       return
                     }
-                    const destination = lessonRoute(read.program.courseId, lessonId)
-                    if (headingRoute(library.getSnapshot()) === destination) focusHeading()
-                    else focusRoute.current = { route: destination }
+                    focusRoute.current = { route: lessonRoute(read.program.courseId, lessonId) }
                   })
                 }}
                 onReplace={() => {
@@ -449,7 +441,7 @@ export function createPanel(
                         items={rowItems}
                         unreadable={result.page.unreadable}
                         onOpenAbout={(item, button) => {
-                          if (pane.current) rememberScroll(pane.current)
+                          rememberScroll(pane.current)
                           if (library.openAbout(item)) {
                             source.current = { button, about: item, focusOnOpen: true }
                           }
