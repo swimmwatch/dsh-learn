@@ -18,3 +18,4 @@ export function parseLastPlaceRecord(key: string, value: unknown) {
   const parsed = lastPlaceRecord.safeParse(value)
   return parsed.success && parsed.data.courseId === key ? parsed.data : undefined
 }
+parseLastPlaceRecord.recordSchema = lastPlaceRecord

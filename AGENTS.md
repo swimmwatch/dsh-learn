@@ -71,9 +71,11 @@ Test the code of this repository; take the tools it uses as working (owner, 2026
 
 - Ours: the rules of the Task, the arguments, configuration and records we hand to a tool, our reading of its answers, and our handling of its documented failures.
 - Working as documented: Docker, SQLite, DSH, Cordis, the Exercism Test Runners, Node, the operating system and every library.
-- One integration test per adapter shows that our call reaches the real tool and that we read its normal answer. Every further case uses a substitute at the adapter.
-- Before a test or an experiment, name the file of ours that changes if it fails. Without such a file, leave it out.
+- Keep one ordinary integration path per adapter: our call reaches the real tool and we read its normal answer. Use substitutes at the adapter for further cases. Keep a real lifecycle or restart path when a substitute cannot prove an owned obligation.
+- Before a test or experiment, name the owned file that would change on failure and the rule it proves. Without such a file, leave it out. Use the smallest existing interface that exposes the behavior. Assert independently expected outcomes, including literal wire values and text, rather than deriving them from the code or the substitute's answer.
+- Reject vendor-only, duplicate and self-fulfilling cases. Before removing or merging a case, record why it has no owned obligation or name the surviving independent test for each owned obligation. Keep uncertain cases and distinct boundary, failure and safety cases. A slow test or a timeout is not evidence that a case can be cut. Keep gates unchanged and use no reduction quota.
 - Reading the documentation, the types and the source of a dependency is welcome when it helps to write our code correctly. Testing the dependency itself is not (owner, 2026-12-26). When a real call fails, look for the mistake in our call first.
+- For a focused run or opt-in memory diagnosis, see [Tests](README.md#tests).
 
 ## Code navigation with CodeGraph
 

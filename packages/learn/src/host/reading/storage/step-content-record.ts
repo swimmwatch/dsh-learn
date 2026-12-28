@@ -55,6 +55,7 @@ export function parseStepContentRecord(key: string, value: unknown) {
   const expectedKey = stepContentKey(courseId, stepId, stepVersion, presentationRevision)
   return key === expectedKey ? parsed.data : undefined
 }
+parseStepContentRecord.recordSchema = stepContentRecord
 
 /**
  * @param keys Occupied keys, including hidden and unreadable content revisions.
