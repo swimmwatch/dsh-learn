@@ -24,6 +24,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Simplify the internal library, reading, storage, and runner boundaries without changing learner behaviour (#147).
 - Check storage generations from runtime schemas and add an opt-in memory diagnostic without changing learner behaviour (#152).
 - Require JSDoc for long callables in maintained code without changing learner behaviour (#153).
+- Reuse the confirmed progress calculation without changing course program results (#160).
 
 ### Deprecated
 
