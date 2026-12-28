@@ -29,3 +29,7 @@
 - [ ] Deliver 12 views: all three options × both real locations × base Light and Dark. Capture the glyph at its native rendered size in each location, without rescaling to mimic the other, and retain the current Learn label.
 - [ ] Record the preview references and delivery in this ticket. Keep all previews separate from final product code and publish no final glyph or selector for choosing one.
 - [ ] Hand off to [G1](../map.md#g1-explicit-owner-approval) only after delivering the complete set. Do not record a recommendation, a request to revise, or a missing response as approval; no variant is selected by this ticket.
+
+## Comments
+
+- 2026-12-28 — 01 resolved at `0bf1224ad2027d6d154e7aabe5c3c3155a3a07b6`. Prepared three isolated SVG source drafts (`A-open-book.svg`, `B-learning-route.svg`, `C-bookmark.svg`) and the native capture matrix in `.local/task-runs/dsh-learn-roadmap-83/preview-index.md`. The index links the actual launcher and selected-tab baselines from 01. No candidate is installed, selected, or approved; all twelve native Light/Dark views are still pending. The [documented disposable load path](../../../README.md#L82-L86) installs the Learn archive as part of `stand start`. The existing `43184` stand's ownership stop refusal remains and a restart is not authorized. Keep native capture blocked until Dot confirms a supported preview-only load on that owned stand; no live artifact edits, substitute stand, vendor changes, or final glyph code.
