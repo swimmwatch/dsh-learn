@@ -171,3 +171,9 @@ Installer, runtime downloads, process launch, learner consent, profile state, ve
   The [canonical plan](../../../docs/contracts/local-search-installation-plan.md) contains the pins
   and decision table and is linked from the existing Task 46 install contract. No visible change;
   product check is not applicable to this documentation-only group. No stand or vendor run.
+- 2026-12-28 — [Group 1 outcome](../../dsh-learn-roadmap-90/map.md#group-1-result): 2/2 tickets
+  resolved. Standards and Spec reviewed `823afb0bdbf656b543a93439f9e2fcf9deb251e0`, then checked
+  only their findings on `edd32167fbec7bdfb371b75f8f5ad49d3cd7f42d`; all closed. Final scope at
+  `origin/main` `c7bb32d6ee868fa0a8e5c42c1cdc98ad8627af8b` was clean on both axes, including A–C.
+  Requested `openai-codex/gpt-6.2-sol` high for three implementers (including one correction),
+  xhigh for two reviewers; no researcher or simple-role delegation in this step.
