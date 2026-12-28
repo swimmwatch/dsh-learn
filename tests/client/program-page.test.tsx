@@ -140,12 +140,18 @@ async function openCourse() {
 test('About Content opens one pending program with the known summary and returns to My Learning', async () => {
   const pending = Promise.withResolvers<ProgramReply>()
   const mounted = await openLibrary(() => pending.promise)
+  const pane = screen.getByRole('region', { name: 'Курсы' })
+  pane.scrollTop = 123
+  fireEvent.scroll(pane)
   fireEvent.click(screen.getByRole('button', { name: 'Concurrency in Python' }))
   expect(screen.getByRole('region', { name: 'О курсе' })).toBeDefined()
   expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
   expect(mounted.programRequests).toEqual([])
+  pane.scrollTop = 241
+  fireEvent.scroll(pane)
   fireEvent.click(screen.getByRole('button', { name: 'Содержание' }))
 
+  const programEntryScroll = pane.scrollTop
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
   expect(screen.getByRole('status').textContent).toBe('Загрузка программы…')
   expect(screen.getByText('Concurrency in Python')).toBeDefined()
@@ -159,6 +165,10 @@ test('About Content opens one pending program with the known summary and returns
   expect(screen.queryByRole('status')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Моё обучение' }))
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Моё обучение' }))
+  expect({ programEntryScroll, learningReturnScroll: pane.scrollTop }).toEqual({
+    programEntryScroll: 0,
+    learningReturnScroll: 123,
+  })
 })
 
 // Failure changes panel.tsx: the initiating copy receives focus without taking over loading.
@@ -173,6 +183,11 @@ test('keyboard navigation focuses the initiating copy, not the loading copy', as
     fireEvent.click(button, { detail: 0 })
   }
 
+  await act(() => {
+    activate(second.getByRole('button', { name: 'Все курсы' }))
+    return Promise.resolve()
+  })
+  expect(second.getByRole('heading', { name: 'Все курсы' })).toBeDefined()
   activate(second.getByRole('button', { name: 'Concurrency in Python' }))
   expect(document.activeElement).toBe(second.getByRole('button', { name: 'К курсам' }))
   activate(second.getByRole('button', { name: 'Содержание' }))
@@ -343,12 +358,15 @@ test('one visible copy presents the pending structure and returning abandons tha
   expect(within(other.container).getByRole('status')).toBeDefined()
   fireEvent.click(within(other.container).getByRole('button', { name: 'Моё обучение' }))
   expect(read.mock.calls[0]?.[1].aborted).toBe(true)
+  const libraryMenuItem = screen.getByRole('button', { name: 'Моё обучение', current: 'page' })
+  libraryMenuItem.focus()
   await act(() => {
     pending.resolve({ ok: true, value: publishedProgram })
     return Promise.resolve()
   })
   expect(screen.queryByRole('heading', { name: 'Программа курса' })).toBeNull()
   expect(screen.getByRole('heading', { name: 'Моё обучение' })).toBeDefined()
+  expect(document.activeElement).toBe(libraryMenuItem)
   expect(mounted.programRequests).toEqual([{ courseId: 'course-a' }])
 })
 

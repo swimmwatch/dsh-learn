@@ -89,12 +89,12 @@ afterEach(async () => {
 })
 
 /**
- * Enter a real lesson with its material read still pending. Tests can deliver a frame
- * independently, then settle the latest material request without relying on timers.
+ * Open the program with a deferred read for any lesson the test chooses. Tests can deliver
+ * a frame independently, then settle the latest material request without relying on timers.
  * @param readProgram - Outline read seam, independent of the deferred material.
  * @returns The panel with explicit frame and material reply controls.
  */
-async function openLesson(readProgram: ProgramRead = () => success(program)) {
+async function openProgram(readProgram: ProgramRead = () => success(program)) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {
     language: 'en',
@@ -131,8 +131,13 @@ async function openLesson(readProgram: ProgramRead = () => success(program)) {
   await notify('opened', 0)
   fireEvent.click(panel.getByRole('button', { name: 'Concurrency in Python' }))
   fireEvent.click(panel.getByRole('button', { name: 'Content' }))
-  fireEvent.click(await panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
   return { mounted, Copy, container, panel, notify, answer }
+}
+
+async function openLesson(readProgram?: ProgramRead) {
+  const opened = await openProgram(readProgram)
+  fireEvent.click(await opened.panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
+  return opened
 }
 
 // Failure changes the step area's use of our shared safe Markdown and its block attribution.
@@ -226,9 +231,16 @@ test('shows native lesson Markdown and code with block-level attribution and saf
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
 })
 
-// Failure changes panel.tsx or the step area, not the SDK or LibraryWindow's request lifecycle.
-test('one material skeleton preserves lesson controls; retry reads the same target', async () => {
-  const { mounted, Copy, panel, answer, container } = await openLesson()
+// Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
+test('one material skeleton preserves lesson controls; retry and Back keep the program origin', async () => {
+  const { mounted, Copy, panel, answer, container } = await openProgram()
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  pane.scrollTop = 137
+  fireEvent.scroll(pane)
+  origin.focus()
+  fireEvent.click(origin, { detail: 0 })
+  const lessonEntryScroll = pane.scrollTop
   const peer = within(render(<Copy visible />).container)
   expect(panel.getByRole('status').textContent).toBe('Loading material…')
   expect(peer.queryByRole('status')).toBeNull()
@@ -253,9 +265,16 @@ test('one material skeleton preserves lesson controls; retry reads the same targ
   expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
   await panel.findByRole('status')
   await answer({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
-  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }))
-  const programHeading = panel.getByRole('heading', { name: 'Course program' })
-  expect(document.activeElement).toBe(programHeading)
+  pane.scrollTop = 245
+  fireEvent.scroll(pane)
+  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }), { detail: 0 })
+  const returnedRow = panel.getByRole('button', { name: '1.1 Concurrency lesson' })
+  expect(returnedRow).not.toBe(origin)
+  expect({
+    lessonEntryScroll,
+    programReturnScroll: pane.scrollTop,
+    focusedOrigin: document.activeElement === returnedRow,
+  }).toEqual({ lessonEntryScroll: 0, programReturnScroll: 137, focusedOrigin: true })
   expect(mounted.stepRequests).toEqual([
     { courseId: 'course-a', stepId: 'first' },
     { courseId: 'course-a', stepId: 'first' },
@@ -306,8 +325,8 @@ test('Next describes skips from the published navigation and returns to the prog
   await answer(success({ ...firstView, stepId: 'second', position: 2, next: { kind: 'program' } }))
   expect(panel.queryByText(/Skipped unprepared modules:/)).toBeNull()
   fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
-  const heading = await panel.findByRole('heading', { name: 'Course program' })
-  expect(document.activeElement).toBe(heading)
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  expect(document.activeElement).toBe(origin)
   expect(mounted.stepRequests).toHaveLength(3)
 })
 

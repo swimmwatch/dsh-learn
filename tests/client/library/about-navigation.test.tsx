@@ -322,8 +322,8 @@ test.each([
   }
 })
 
-// Failures change window.ts (selection shared within, not across windows) or panel.tsx (copy focus).
-test('preserves the filtered page and restores focus only in the initiating copy', async () => {
+// Failures change window.ts (selection shared within, not across windows) or panel.tsx (copy anchors).
+test('preserves the filtered page and copy-local scroll, restoring focus only in the initiating copy', async () => {
   let firstItem = row
   const first = await mountPlugin(apply, {
     language: 'en',
@@ -370,10 +370,14 @@ test('preserves the filtered page and restores focus only in the initiating copy
     const calls = [...first.calls]
     const source = panel.getByRole('button', { name: 'About the Course: Параллельные вычисления' })
     const scrollPane = panel.getByRole('region', { name: 'Courses' })
+    const peerScrollPane = peerPanel.getByRole('region', { name: 'Courses' })
     scrollPane.scrollTop = 137
     fireEvent.scroll(scrollPane)
+    peerScrollPane.scrollTop = 68
+    fireEvent.scroll(peerScrollPane)
     fireEvent.click(source)
     expect(scrollPane.scrollTop).toBe(0)
+    expect(peerScrollPane.scrollTop).toBe(0)
     scrollPane.scrollTop = 245
     fireEvent.scroll(scrollPane)
     const otherList = within(otherPanel.getByRole('list', { name: 'Learning now' }))
@@ -398,6 +402,7 @@ test('preserves the filtered page and restores focus only in the initiating copy
     fireEvent.click(peerPanel.getByRole('button', { name: 'Back to Courses' }))
     expect(document.activeElement).toBe(source)
     expect(scrollPane.scrollTop).toBe(137)
+    expect(peerScrollPane.scrollTop).toBe(68)
     expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
     expect(panel.getByDisplayValue('computing')).toBe(search)
     expect(panel.getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
