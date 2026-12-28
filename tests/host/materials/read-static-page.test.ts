@@ -161,6 +161,68 @@ test('accepts 200 code points even when the visible text needs no section', () =
   expect(result.gaps).toEqual([])
 })
 
+test('keeps complex visible blocks and their media while dropping empty blocks and widgets', () => {
+  const html = page(`
+    <main>
+      <h1><em>Navigation</em><br /><img alt="diagram" /><video src="/never-fetch"></video></h1>
+      <h2> </h2><p>${paragraph}<br />Confirm the bearing.</p>
+      <ul><li>Map</li><li>Compass</li></ul>
+      <table></table><svg><title>Non-text artwork</title></svg>
+      <table><tr><th>Mark</th></tr><tr><td>A</td><td><table><tr><td>B</td></tr></table></td></tr></table>
+      <pre><code>\`\`\`
+# Still code
+</code></pre>
+      <form><label>Search instructions to discard <input /></label></form>
+      <iframe src="/never-fetch"></iframe>
+    </main>`)
+  const result = readStaticPage(html)
+  expect(result.fragments.map(({ text, locator }) => [text, locator.label])).toEqual([
+    [
+      `# Navigation diagram\n${paragraph} Confirm the bearing.\n\n- Map\n- Compass`,
+      'Navigation diagram',
+    ],
+    ['| Mark |  |\n| --- | --- |\n| A | B |', 'Navigation diagram'],
+    ['````\n```\n# Still code\n````', 'Navigation diagram'],
+  ])
+  expect(result.gaps.map(({ reason, locator }) => [reason, locator.label])).toEqual([
+    ['image-not-analysed', 'Navigation diagram'],
+    ['speech-not-analysed', 'Navigation diagram'],
+    ['image-not-analysed', 'Navigation diagram'],
+  ])
+})
+
+test('a paywalled landmark does not publish even a substantial preview', () => {
+  const html = page(
+    `<main itemprop="isAccessibleForFree" content="false"><p>${paragraph}</p></main>`,
+  )
+  expect(readStaticPage(html)).toEqual({
+    fragments: [],
+    gaps: [
+      {
+        locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+        reason: 'no-access',
+        remedy: 'Передайте доступный файл или вставьте текст.',
+      },
+    ],
+  })
+})
+
+test.each(['<!-- Empty response -->', '<div>Short fragment</div>'])(
+  'does not invent ready text from a response without substantive main text: %s',
+  (html) => {
+    expect(readStaticPage(html)).toEqual({
+      fragments: [],
+      gaps: [
+        {
+          locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+          reason: 'no-access',
+          remedy: 'Передайте доступный файл или вставьте текст.',
+        },
+      ],
+    })
+  },
+)
+
 const originalCourseGaps = [
   {
     locator: {

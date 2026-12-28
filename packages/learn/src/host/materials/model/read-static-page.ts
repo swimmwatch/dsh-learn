@@ -7,7 +7,7 @@ import { fragmentReadyBlocks, pastedFragments } from './ready-fragments.ts'
 
 type PageGap = Omit<MaterialGapView, 'ref' | 'decision'>
 type Media = 'image-not-analysed' | 'speech-not-analysed'
-type PageBlock = { kind: 'heading' | 'paragraph' | 'standalone'; text: string; plain?: string }
+type PageBlock = { kind: 'heading' | 'paragraph' | 'standalone'; text: string; plain: string }
 type PagePiece = PageBlock | { kind: 'media'; reason: Media }
 
 const UNKNOWN_PLACE: SourceLocator = { kind: 'unknown', label: 'unknown', start: null, end: null }
@@ -93,13 +93,14 @@ function mediaPiece(element: Element): PagePiece {
 }
 
 const alt = (element: Element) => element.getAttribute('alt') ?? ''
+const textNode = (node: Node) => (node as Text).data
 
 function inlineText(element: Element): string {
   const stack: (Node | null)[] = []
   const parts: string[] = []
   prependChildren(stack, element)
   for (let node = stack.pop(); node; node = stack.pop()) {
-    if (node.nodeType === TEXT_NODE) parts.push(node.nodeValue ?? '')
+    if (node.nodeType === TEXT_NODE) parts.push(textNode(node))
     if (node.nodeType !== ELEMENT_NODE) continue
     const child = node as Element
     if (child.localName === 'img') parts.push(alt(child))
@@ -162,13 +163,13 @@ function pagePieces(root: Node): PagePiece[] {
   let pending: string[] = []
   const flush = () => {
     const text = normalize(pending.join(''))
-    if (text) pieces.push({ kind: 'paragraph', text })
+    if (text) pieces.push({ kind: 'paragraph', text, plain: text })
     pending = []
   }
   prependChildren(stack, root)
   for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
     if (node === null) flush()
-    else if (node.nodeType === TEXT_NODE) pending.push(node.nodeValue ?? '')
+    else if (node.nodeType === TEXT_NODE) pending.push(textNode(node))
     else if (node.nodeType === ELEMENT_NODE) projectElement(node as Element)
   }
   flush()
@@ -183,7 +184,7 @@ function pagePieces(root: Node): PagePiece[] {
     const block = explicitBlock(element)
     if (block) {
       flush()
-      if (block.plain?.trim()) pieces.push(block)
+      if (block.plain.trim()) pieces.push(block)
       for (const media of element.querySelectorAll(MEDIA)) pieces.push(mediaPiece(media))
       return
     }
@@ -203,15 +204,14 @@ function pagePieces(root: Node): PagePiece[] {
  */
 function locate(pieces: readonly PagePiece[]) {
   const headings = pieces.flatMap((piece) => (piece.kind === 'heading' ? [piece.text] : []))
-  const locations = pastedFragments(headings.join('\n'))
-  let section = 0
+  const places = [...pastedFragments(headings.join('\n'))].reverse()
   let locator: Readonly<SourceLocator> = UNKNOWN_PLACE
   const blocks: (PageBlock & { locator: Readonly<SourceLocator> })[] = []
   const gaps: PageGap[] = []
   for (const piece of pieces) {
     if (piece.kind === 'heading') {
-      locator = locations[section]?.locator ?? UNKNOWN_PLACE
-      section += 1
+      locator = UNKNOWN_PLACE
+      for (const heading of places.splice(-1)) locator = heading.locator
     }
     if (piece.kind === 'media')
       gaps.push({ locator, reason: piece.reason, remedy: REMEDY[piece.reason] })
@@ -248,7 +248,7 @@ export function readStaticPage(html: string | null) {
   const main = candidate ?? readabilityMain(document)
   if (!main) return noAccess()
   const { blocks, gaps } = locate(pagePieces(main))
-  const text = normalize(blocks.map((block) => block.plain ?? block.text).join(' '))
+  const text = normalize(blocks.map((block) => block.plain).join(' '))
   if (!exceedsCharacterLimit(text, MIN_MAIN_CHARACTERS - 1)) return noAccess(gaps)
   return { fragments: fragmentReadyBlocks(blocks), gaps }
 }
