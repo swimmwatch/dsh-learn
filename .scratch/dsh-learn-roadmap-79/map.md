@@ -37,6 +37,8 @@
 
 **Targeted supplement:** [The follow-up](issues/06-browser-transition-regression.md#targeted-full-height-and-interaction-follow-up) closes 29 full-height gaps plus the localized About/outline Retry and marker hover checks. It distinguishes accepted native data/later-task differences from four ready-Program frames routed to the wrong capture family, brief timing/no-flash, classic scrollbar evidence, and live same-step reread. No final gate or merge yet.
 
+**Four remaining Program frames verified.** [The focused receipt](issues/06-browser-transition-regression.md#four-ready-program-states-and-native-probes) closes the Program height, brief no-flash and classic gutter checks with actual measurements. The current native fixture provides no source-recovery entry, so the exact live same-step reread is still open; do not substitute the mounted proof, change sample or manufacture a trigger. No final aggregate, PR or merge.
+
 ## Evidence paths and board ownership
 
 Use the Task worktree's `.local/task-runs/dsh-learn-roadmap-79/design/board-index.tsv` (exact ID/name/width) and `png-artifacts.tsv` (91 saved files: 88 boards, three sheets). An indexed, viewed row resolves to `.local/task-runs/dsh-learn-roadmap-79/design/<board ID>.png` in that worktree; from any ticket worktree use the owning path, not a second fixture, an archive or a lookalike. Each ticket pins representative IDs and selects all other inputs by named group/state, not an all-file export. Preserve the verified artifacts. Do not put binaries or unredacted diagnostics in Git.
