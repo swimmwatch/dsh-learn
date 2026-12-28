@@ -294,6 +294,13 @@ type SavedTransfer = {
   recordFraming(size: number): void
 }
 
+function requireFramedChunk(end: number, limit: number, replaying: boolean) {
+  if (end <= limit) return
+  // The offending replay chunk was never written; it cannot invalidate the retained bytes.
+  if (replaying) throw new ProcessingAssetFailure('integrity')
+  throw new DiscardPartial()
+}
+
 /**
  * Resume a range, or replay a full reply over the existing prefix without truncating it.
  * @param file The owned open append descriptor.
@@ -310,14 +317,15 @@ async function appendDownload(
   saved: SavedTransfer,
 ) {
   const { body, start, total } = await requestBody(pin, transfer, saved.total, saved.offset, signal)
+  const replaying = start < saved.offset
   // An ignored range does not replace earlier framing or establish new facts about the prefix.
-  retainResponseFraming(body, saved, start === saved.offset ? total : null, signal)
+  retainResponseFraming(body, saved, replaying ? null : total, signal)
   const limit = total ?? Number.MAX_SAFE_INTEGER
   let length = start
   for await (const chunk of transferChunks(body)) {
     signal.throwIfAborted()
     const after = length + chunk.byteLength
-    if (after > limit) throw new DiscardPartial()
+    requireFramedChunk(after, limit, replaying)
     await appendNewBytes(file, chunk, length, saved, signal)
     length = after
     if (length > saved.offset) transfer.progress?.(length)

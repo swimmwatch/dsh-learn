@@ -250,6 +250,43 @@ test('rejects a full replay that disagrees with the original prefix without eras
   expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
 })
 
+test('preserves the framed prefix when a full replay overruns before or after appending', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  await interruptUnknown(profile, '3')
+
+  const afterAppend = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(Buffer.from('ab'))
+      stream.enqueue(Buffer.from('de'))
+      stream.close()
+    },
+  })
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('abcd'))
+    .mockResolvedValueOnce(new Response(afterAppend))
+    .mockResolvedValueOnce(
+      new Response('c', {
+        status: 206,
+        headers: { 'Content-Range': 'bytes 2-2/3', 'Content-Length': '1' },
+      }),
+    )
+  const signal = new AbortController().signal
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await expect(
+      stageProcessingArtifact(profile, unknown, { transport }, signal),
+    ).rejects.toMatchObject({ code: 'integrity' })
+  }
+  const result = await stageProcessingArtifact(profile, unknown, { transport }, signal)
+  expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
+    'bytes=1-2',
+    'bytes=1-2',
+    'bytes=2-2',
+  ])
+  expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+})
+
 test.each(['oversized', 'wrong identity', 'invalid length'] as const)(
   'does not trust a saved framing receipt that is %s',
   async (failure) => {
