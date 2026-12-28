@@ -34,7 +34,11 @@ export function applicableGapChoice(
   gap: GapPlace,
   decisions: readonly ChoiceAtPlaces[],
 ): GapChoice | null {
-  return decisions.findLast(({ gaps }) => gaps.some((shown) => applies(shown, gap)))?.choice ?? null
+  for (let index = decisions.length - 1; index >= 0; index--) {
+    const decision = decisions[index]
+    if (decision?.gaps.some((shown) => applies(shown, gap))) return decision.choice
+  }
+  return null
 }
 
 /**
