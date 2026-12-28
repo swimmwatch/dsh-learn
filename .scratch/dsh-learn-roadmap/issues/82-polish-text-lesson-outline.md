@@ -6,7 +6,7 @@
 
 **Issue:** #140
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа); [lesson and outline navigation](../../../docs/business-logic/library-and-navigation.md#33-правила-урока-шага-и-оглавления), [text-step rules](../../../docs/business-logic/lesson-steps.md#1-текстовый-шаг-и-общие-правила); [`getProgram`](../../../docs/contracts/reading.md#getprogram), [`getStep`](../../../docs/contracts/reading.md#getstep), [`getCourseFile`](../../../docs/contracts/reading.md#getcoursefile); [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map](../screens.md), [design acceptance](../../../docs/agents/design-acceptance.md)
 
@@ -80,3 +80,23 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md) for all comparisons, in
 ## Out of Scope
 
 No early video (Task 10), study marks or progress writes (Task 11), saved place/outline changes (Task 12), exercises or their points (Task 21), or new quotation or file APIs. Do not remove safe blocks or add sidebar controls that have no action. No Penpot edits.
+
+## Comments
+
+- 2026-12-28 — DSL-82 claim on `task-dsh-learn-roadmap-82` from `779709de9d49b71c31171606154ed9b720e22c66`.
+  Issue #140 was in the queue. DSL-79 was resolved on `main` and its issue #137 was closed; no other
+  blocker or `Starts when` condition applied. `pnpm install --frozen-lockfile` passed.
+  - Ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed for the claim).
+  - Complex: `openai-codex/gpt-6.2-sol`, `xhigh` (not run).
+  - Implementer: `openai-codex/gpt-6.2-sol`, `high` (not requested).
+  - Researcher: `openai-codex/gpt-6.1-terra`, `medium` (not requested).
+  - Reviewer: `openai-codex/gpt-6.2-sol`, `xhigh` (not requested).
+  - Simple: `openai-codex/gpt-6-luna`, `low` (not requested).
+
+  Pinned roles are from the approved workflow. Every child call must explicitly set `provider`, `model`,
+  and `reasoning_effort`. No children were launched.
+
+  Claim only: preparation, specification and implementation were not started. Next is workflow step 2
+  when directed by Dot. Before the first disposable stand start, coordinate and record a free port; none
+  was reserved and no stand was started. The lasting stand is deferred until the next acceptance.
+  CI restoration is owner-approved and separate; apply its updated merge rules once it lands on `main`.
