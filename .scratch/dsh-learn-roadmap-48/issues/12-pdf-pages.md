@@ -19,3 +19,20 @@
 - [ ] Protected/damaged input does not unlock or look successful; empty/broken, mixed and uncertain pages carry their contracted outcomes with no recognizer or vendor fallback.
 
 **Verification:** One ordinary owned synthetic PDF and independent page-evidence fixtures for the classification boundaries. Reuse Task 04 evidence where it proves library behavior; assert our page and gap projection, not the parser's internal geometry.
+
+## Comments
+
+### Implementer rule check
+
+| Rule | Code | Test or evidence |
+| --- | --- | --- |
+| Task 04 / PDF contract: bundled `unpdf` 3.1.0, PDF.js 6.5.438, no canvas or external PDF.js, one local document from authorized bytes | Package manifest and lock, `openPdf` in `read-pdf-ready-text.ts` | Installed public export, build and optional peers checked against the one-package lock delta; `keeps literal text, page places, and unread parts from our ordinary mixed PDF` |
+| D2 / PDF contract: retain literal text and measured page count; decide each page independently | `readPage`, `projectPage`, `readPdfReadyText` | `keeps literal text, page places, and unread parts from our ordinary mixed PDF` |
+| D2 / Task 48 tests: classify 19 vs 20 Unicode letters/digits, half the non-whitespace characters, and the image-free one-letter title | `hasReadyLayer` | `requires 20 Unicode letters or numbers and half the marks with an image, but keeps a short title` |
+| PDF contract / Task 04: use raster dimensions and exact simple placements inside the visible page and clips; overlap counts once | `visibleRasterPlacements`, `rasterCoverage` in `pdf-page-evidence.ts` | Ordinary PDF uses a rectangular clip on a full-size raster; `uses the union inside the visible page and refuses unavailable coverage` covers crop and overlap independently |
+| D2: half or more is a scan despite the layer; uncertain geometry must not establish a text page | `hasReadyLayer`, `mapBox`, `visibleRasterPlacements` | `uses the union inside the visible page and refuses unavailable coverage`; the ordinary PDF includes an oblique raster plus a long layer |
+| D2 / fragment locations: use canonical fragments/gaps, 1-based page places, whole same-place paragraphs, `recognised: false`, `checkOriginal: false` | `pageLocator`, `projectPage`, G1 `fragmentReadyBlocks` | Ordinary PDF asserts exact verbatim projection, image and scan gaps; `keeps a damaged page separate from a blank page and continues reading subsequent pages` |
+| PDF contract: picture on a text page is `image-not-analysed`; warn that table/formula structure may be lost, without inventing their locations | `projectPage`, `STRUCTURE_WARNING` | Ordinary PDF checks the gap and warning; no table/formula gap is returned |
+| Task 04 / D2: no password supplied, no fallback recognizer, rejected documents unread; strict page failures are not empty and do not erase other pages | `openPdf`, `projectPage`, `readPdfReadyText` | `does not retry or report a document on %s`; `keeps a damaged page separate from a blank page and continues reading subsequent pages`; Task 04 retained evidence distinguishes parser recovery from integrity validation |
+
+Ticket 19 handoff: `readPdfReadyText(bytes)` returns canonical `fragments` and `gaps`, `pageCount: number | null` (known document volume, or `null` on failed open), and `warning: string | null` (show it when non-null with the ready-text result). Completeness follows the canonical fragments/gaps; no new persisted field or registry is introduced here. No board applies.
