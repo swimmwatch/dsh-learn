@@ -69,13 +69,11 @@ test.each([
     const writeCourse = vi.fn(() => Promise.resolve(false))
     const service = addressedService(queue, context, writeCourse)
     await expect(
-      service.write(
-        [{ action: 'set', value: { key: 'age', text: '30' } }],
-        controller.signal,
-        () => {},
-        'course-onboarding-agent',
-        { courseId, profile: { goal: 'Practice' }, exclusions: [] },
-      ),
+      service.write([{ action: 'set', value: { key: 'age', text: '30' } }], controller.signal, {
+        checkAdmission: () => {},
+        sessionId: 'course-onboarding-agent',
+        edit: { courseId, profile: { goal: 'Practice' }, exclusions: [] },
+      }),
     ).resolves.toEqual({ kind: 'ABORTED' })
     expect(writeShared).toHaveBeenCalledTimes(sharedPuts)
     expect(writeCourse).toHaveBeenCalledTimes(coursePuts)
@@ -129,10 +127,10 @@ test.each([
     const service = addressedService(queue, context, writeCourse)
 
     await expect(
-      service.write([], controller.signal, () => {}, 'course-onboarding-agent', {
-        courseId,
-        profile: { goal: 'Prove similarity' },
-        exclusions: [],
+      service.write([], controller.signal, {
+        checkAdmission: () => {},
+        sessionId: 'course-onboarding-agent',
+        edit: { courseId, profile: { goal: 'Prove similarity' }, exclusions: [] },
       }),
     ).resolves.toMatchObject(expected)
     expect(writeShared).not.toHaveBeenCalled()
@@ -164,10 +162,10 @@ test('refuses a standalone draft override clear when shared context is damaged',
   const service = addressedService(queue, context, writeCourse, profile)
 
   await expect(
-    service.write([], queue.signal, () => {}, 'course-onboarding-agent', {
-      courseId,
-      clearProfile: ['readingLanguages'],
-      exclusions: [],
+    service.write([], queue.signal, {
+      checkAdmission: () => {},
+      sessionId: 'course-onboarding-agent',
+      edit: { courseId, clearProfile: ['readingLanguages'], exclusions: [] },
     }),
   ).resolves.toEqual({ kind: 'unreadable', reason: 'record-damaged' })
   expect(writeShared).not.toHaveBeenCalled()

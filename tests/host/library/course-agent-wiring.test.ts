@@ -934,6 +934,145 @@ test('withholds the value of an erased excluded shared fact while reporting a co
     await expect(read()).resolves.toMatchObject({ context: [] })
   }))
 
+// Failure changes format-pair conflict comparison, not draft inheritance or active publication.
+test.each([
+  ['draft', 'inherit'],
+  ['draft', 'explicit-empty'],
+  ['active', 'inherit'],
+] as const)(
+  'reports a displaced %s format-pair decision after both chats read %s',
+  (state, starting) =>
+    fixture(async (mounted) => {
+      const { operations, caller, setLive, records, writeDraft } = mounted
+      const agent = {
+        ...caller.agent,
+        session: { ...caller.agent.session, id: linkedId as Agent['session']['id'] },
+      }
+      const other = { ...caller, agent }
+      const { read, write } = learnerTools(mounted, agent)
+      const id = state === 'draft' ? courseId : otherId
+      const empty = { impossible: [], inconvenient: [] }
+      const original = starting === 'inherit' ? null : empty
+      const inherited = { impossible: ['video'], inconvenient: [] }
+      if (state === 'active')
+        seedSavedCourse(records, id, 'Geometry practice', 'ja', { formatLimits: original })
+      else {
+        const profile = emptyLearnerProfile(id)
+        records('learner_profiles').set(id, {
+          v: 1,
+          owner: id,
+          data: {
+            ...profile,
+            updatedAt: at,
+            ownPreferences: { ...profile.ownPreferences, formatLimits: original },
+          },
+        })
+      }
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      })
+      if (state === 'draft')
+        await write({ facts: [{ key: 'format-limits', action: 'set', impossible: ['video'] }] })
+      const atFormatPair = (pair: { impossible: string[]; inconvenient: string[] } | null) =>
+        state === 'draft'
+          ? {
+              ownPreferences: { formatLimits: pair },
+              preferences: { formatLimits: pair ?? inherited },
+            }
+          : { preferences: { formatLimits: pair } }
+      await expect(read(id)).resolves.toMatchObject(atFormatPair(original))
+      setLive(agent)
+      await expect(
+        operations.profileRead({ view: 'learner', courseId: id }, other),
+      ).resolves.toMatchObject(atFormatPair(original))
+
+      const fields = ['impossibleFormats', 'inconvenientFormats']
+      const baseline = fields.map((field) => ({
+        scope: 'profile',
+        field,
+        value: original === null ? null : [],
+      }))
+      setLive(caller.agent)
+      const firstEdit =
+        starting === 'inherit'
+          ? { profile: { impossibleFormats: [], inconvenientFormats: [] } }
+          : { clearProfile: fields }
+      const intermediate = starting === 'inherit' ? empty : null
+      const first = await write({ courseId: id, baseline, ...firstEdit })
+      expect(first).toMatchObject(atFormatPair(intermediate))
+      expect(first).not.toHaveProperty('conflicts')
+
+      setLive(agent)
+      const replacement = {
+        courseId: id,
+        baseline,
+        profile: { impossibleFormats: ['audio'], inconvenientFormats: ['drawing'] },
+      }
+      const second = await write(replacement, other)
+      expect(second).toMatchObject({
+        ...atFormatPair({ impossible: ['audio'], inconvenient: ['drawing'] }),
+        conflicts: fields.map((field) => ({
+          scope: 'profile',
+          field,
+          value: intermediate === null ? null : [],
+        })),
+      })
+      const puts = writeDraft.mock.calls.length
+      const unchanged = await write(replacement, other)
+      expect(unchanged).not.toHaveProperty('conflicts')
+      expect(writeDraft).toHaveBeenCalledTimes(puts)
+      if (state === 'active') {
+        const observed = [{ scope: 'profile', field: 'inconvenientFormats', value: ['drawing'] }]
+        const cleared = await write(
+          { courseId: id, baseline: observed, clearProfile: ['inconvenientFormats'] },
+          other,
+        )
+        expect(cleared).toMatchObject(atFormatPair({ impossible: ['audio'], inconvenient: [] }))
+        const activeReplacement = await write(
+          {
+            courseId: id,
+            baseline: observed,
+            profile: { inconvenientFormats: ['slides'] },
+          },
+          other,
+        )
+        expect(activeReplacement).toMatchObject({
+          conflicts: [{ scope: 'profile', field: 'inconvenientFormats', value: [] }],
+        })
+      }
+    }),
+)
+
+// Failure changes side comparison: populating a sibling does not replace an unchanged saved list.
+test('preserves disjoint format edits even when both chats observed an explicit empty pair', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { read, write } = learnerTools(mounted)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await write({ courseId, profile: { impossibleFormats: [], inconvenientFormats: [] } })
+    await expect(read(courseId)).resolves.toMatchObject({
+      ownPreferences: { formatLimits: { impossible: [], inconvenient: [] } },
+    })
+    await write({
+      courseId,
+      profile: { impossibleFormats: ['audio'] },
+      baseline: [{ scope: 'profile', field: 'impossibleFormats', value: [] }],
+    })
+    const second = await write({
+      courseId,
+      profile: { inconvenientFormats: ['drawing'] },
+      baseline: [{ scope: 'profile', field: 'inconvenientFormats', value: [] }],
+    })
+    expect(second).toMatchObject({
+      ownPreferences: { formatLimits: { impossible: ['audio'], inconvenient: ['drawing'] } },
+    })
+    expect(second).not.toHaveProperty('conflicts')
+  }))
+
 // Failure changes stored course field comparison: exclusions and format sides must not borrow a default.
 test('does not treat a format-side edit as changing the other side and reports actual course conflicts', () =>
   fixture(async (mounted) => {

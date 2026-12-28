@@ -39,6 +39,10 @@ type Save = {
   checkAdmission: () => void
   acknowledge(change: Acknowledged): void
 }
+type LearnerWriteControl = Omit<Save, 'acknowledge'> & {
+  edit?: CourseFactEdit | undefined
+  baseline?: readonly LearnerBaseline[] | undefined
+}
 type Addressed = {
   kind: 'ready'
   course: Course
@@ -300,11 +304,10 @@ export function createCourseLearnerProfile(
     const changed = !isDeepStrictEqual(profile, next)
     if (changed) records.admit(edit.courseId)
     let numbered: NumberedEdit | undefined
-    const shared = await context.write(
-      actions,
-      signal,
+    const shared = await context.write(actions, signal, {
       checkAdmission,
-      (proposed) => {
+      baseline,
+      preflight: (proposed) => {
         if (course.state === 'draft')
           return changed ? { courseId: edit.courseId, preferences: next.ownPreferences } : undefined
         const admit = (id: string, number: number | undefined) => {
@@ -313,8 +316,7 @@ export function createCourseLearnerProfile(
         numbered = preparePreferenceEdit(admit, edit, course, next, proposed)
         return numbered ? { courseId: edit.courseId, preferences: numbered.preferences } : undefined
       },
-      baseline,
-    )
+    })
     const conflicts = plannedConflicts(current, next, numbered, baseline)
     const plan = { current, profile: changed ? next : undefined, numbered, conflicts }
     if (shared.kind === 'unreadable' && actions.length === 0)
@@ -353,22 +355,20 @@ export function createCourseLearnerProfile(
      * after the put releases the course queue before the existing invalidation is attempted.
      * @param actions Shared edits or an empty patch for course-only changes.
      * @param signal Caller lifetime before ordered admission.
-     * @param checkAdmission Recheck live Agent ownership after each queue wait.
-     * @param sessionId Native calling conversation for the numbered change basis.
-     * @param edit Addressed data, absent on a profile-only request.
-     * @param baseline The calling chat's previous values for the submitted fields.
+     * @param control Invocation identity and observations for the admitted edit.
+     * @param control.checkAdmission Recheck live Agent ownership after each queue wait.
+     * @param control.sessionId Native calling conversation for the numbered change basis.
+     * @param control.edit Addressed data, absent on a profile-only request.
+     * @param control.baseline The calling chat's previous values for the submitted fields.
      * @returns The write's readback or refusal, not its event delivery status.
      */
     async write(
       actions: readonly SharedFactAction[],
       signal: AbortSignal,
-      checkAdmission: () => void,
-      sessionId: string,
-      edit?: CourseFactEdit,
-      baseline: readonly LearnerBaseline[] = [],
+      control: LearnerWriteControl,
     ) {
-      if (edit === undefined)
-        return context.write(actions, signal, checkAdmission, undefined, baseline)
+      const { checkAdmission, sessionId, edit, baseline = [] } = control
+      if (edit === undefined) return context.write(actions, signal, { checkAdmission, baseline })
       let acknowledgement: Acknowledged | undefined
       const acknowledge = (change: Acknowledged) => {
         acknowledgement = change

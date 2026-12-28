@@ -158,16 +158,14 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const { signal, agent } = await inProfile(caller)
       return request.kind === 'facts'
         ? profileResult(
-            await ports.learnerContext.write(
-              request.actions,
-              live(caller).signal,
-              () => {
+            await ports.learnerContext.write(request.actions, live(caller).signal, {
+              checkAdmission: () => {
                 live(caller)
               },
-              agent.session.id,
-              request.course,
-              request.baseline,
-            ),
+              sessionId: agent.session.id,
+              edit: request.course,
+              baseline: request.baseline,
+            }),
             'learner-context',
           )
         : profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')

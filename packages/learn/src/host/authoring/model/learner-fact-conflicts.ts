@@ -49,9 +49,6 @@ export function sharedFactValue(fact: UndatedContextFact | undefined) {
 
 function comparable(field: Field, value: FieldValue) {
   if (field === 'explanation-language' && typeof value === 'string') return value.toLowerCase()
-  // Creating a format pair by editing the opposite side does not supply a value for this side.
-  if (value === null && (field === 'impossibleFormats' || field === 'inconvenientFormats'))
-    return []
   const isLanguages = field === 'reading-languages' || field === 'readingLanguages'
   return isLanguages && Array.isArray(value) ? value.map((tag) => tag.toLowerCase()) : value
 }
@@ -83,29 +80,76 @@ function boundedEvidence(scope: FieldAddress['scope'], value: FieldValue): boole
 /**
  * Build an evidence candidate only for a competing value. Callers attach it only after ACK.
  * @param observed The submitted observation of this field.
- * @param previous A readable, authoritative value about to be overwritten.
- * @param desired The write's actual proposed value of the same field.
+ * @param values The comparison values and, if projected, the actual displaced value.
+ * @param values.previous The confirmed value for comparison.
+ * @param values.desired The admitted result for comparison.
+ * @param values.displaced The actual stored value when different from its comparison projection.
  * @returns Only an affected field and its bounded displaced value, never the submitted baseline.
  */
 export function displacedFact(
   observed: LearnerBaseline,
-  previous: FieldValue,
-  desired: FieldValue,
+  {
+    previous,
+    desired,
+    displaced = previous,
+  }: {
+    previous: FieldValue
+    desired: FieldValue
+    displaced?: FieldValue
+  },
 ): LearnerConflict | undefined {
   const { value, ...address } = observed
   const { scope, field } = address
   if (sameFactValue(field, previous, desired) || sameFactValue(field, value, previous)) return
-  if (!boundedEvidence(scope, previous)) return { ...address, withheld: true }
-  return { ...address, value: previous }
+  if (!boundedEvidence(scope, displaced)) return { ...address, withheld: true }
+  return { ...address, value: displaced }
 }
 
 type AddressedFacts = { profile: LearnerProfile; preferences: SavedCoursePreferences }
+type FormatField = 'impossibleFormats' | 'inconvenientFormats'
+
+function isFormatField(field: CourseProfileField): field is FormatField {
+  return field === 'impossibleFormats' || field === 'inconvenientFormats'
+}
+
+/**
+ * No stored pair is different from the explicit empty pair. Only an empty side backed by a
+ * populated sibling has no independent restriction; its saved value is still an empty list.
+ * @param limits The saved own or active limits, not effective draft inheritance.
+ * @param field The affected side.
+ * @returns The actual saved value and the side observation supplied by the calling chat.
+ */
+function formatSide(limits: SavedCoursePreferences['formatLimits'], field: FormatField) {
+  if (!limits) return { saved: null, comparison: null }
+  const { impossible, inconvenient } = limits
+  const [saved, sibling] =
+    field === 'impossibleFormats' ? [impossible, inconvenient] : [inconvenient, impossible]
+  const comparison = saved.length === 0 && sibling.length > 0 ? null : saved
+  return { saved, comparison }
+}
+
+function displacedFormat(
+  entry: LearnerBaseline,
+  field: FormatField,
+  before: SavedCoursePreferences['formatLimits'],
+  after: SavedCoursePreferences['formatLimits'],
+) {
+  const previous = formatSide(before, field)
+  // Populating a sibling after an explicit empty pair does not replace this side's saved list.
+  if (isDeepStrictEqual(previous.saved, entry.value)) return
+  const desired = formatSide(after, field)
+  if (isDeepStrictEqual(previous.saved, desired.saved)) return
+  return displacedFact(entry, {
+    previous: previous.comparison,
+    desired: desired.comparison,
+    displaced: previous.saved,
+  })
+}
 
 function courseFactValues({ profile, preferences }: AddressedFacts) {
   const { goal, scope, motivation, subjectExperience, difficulties, time } = profile
-  const { readingLanguages, exampleContext, formatLimits } = preferences
+  const { readingLanguages, exampleContext } = preferences
   const storedTime = time ?? { hoursPerWeek: null, sessionLength: null, deadline: null }
-  const lists = formatLimits ?? { impossible: null, inconvenient: null }
   return {
     goal,
     scope,
@@ -115,9 +159,7 @@ function courseFactValues({ profile, preferences }: AddressedFacts) {
     ...storedTime,
     readingLanguages,
     exampleContext,
-    impossibleFormats: lists.impossible,
-    inconvenientFormats: lists.inconvenient,
-  } satisfies Record<CourseProfileField, FieldValue>
+  } satisfies Record<Exclude<CourseProfileField, FormatField>, FieldValue>
 }
 
 /**
@@ -137,15 +179,24 @@ export function addressedConflicts(
   const desiredAnswers = courseFactValues(after)
   return baseline.flatMap((entry) => {
     if (entry.scope === 'shared') return []
-    const previous =
-      entry.scope === 'profile'
-        ? previousAnswers[entry.field]
-        : before.profile.excludedFacts.includes(entry.field)
-    const desired =
-      entry.scope === 'profile'
-        ? desiredAnswers[entry.field]
-        : after.profile.excludedFacts.includes(entry.field)
-    const conflict = displacedFact(entry, previous, desired)
+    let conflict: LearnerConflict | undefined
+    if (entry.scope === 'profile') {
+      const { field } = entry
+      conflict = isFormatField(field)
+        ? displacedFormat(
+            entry,
+            field,
+            before.preferences.formatLimits,
+            after.preferences.formatLimits,
+          )
+        : displacedFact(entry, { previous: previousAnswers[field], desired: desiredAnswers[field] })
+    } else {
+      const { field } = entry
+      conflict = displacedFact(entry, {
+        previous: before.profile.excludedFacts.includes(field),
+        desired: after.profile.excludedFacts.includes(field),
+      })
+    }
     return conflict ? [conflict] : []
   })
 }

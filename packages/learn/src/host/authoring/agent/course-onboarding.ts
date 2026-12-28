@@ -79,8 +79,11 @@ submitted field: scope, field and value.
 For a shared fact, use a profile-wide learner read without courseId and copy only that fact’s text,
 language, languages or limits, or null for known absence. For a profile field, use its saved answer
 or time field; for preferences, use ownPreferences on a draft and saved preferences on an active
-course. Map impossibleFormats and inconvenientFormats to their saved lists and never use a draft’s
-effective inherited preference as its own value. For an exclusion, send whether the key is in the
+course; never use a draft’s effective inherited preference as its own value. For impossibleFormats
+and inconvenientFormats, send null if the saved pair is absent or if the observed list is empty
+and its sibling is populated. Send [] for a side when the saved pair is explicitly empty on both
+sides, and copy any populated list. This is observation encoding only; an empty saved list is not
+missing. For an exclusion, send whether the key is in the
 course’s excludedFacts. Use scope shared, profile or exclusion respectively. Omit dates and unrelated
 facts. Do not invent missing values. If an observed value cannot be represented within the baseline
 bounds, say you cannot safely compare and save that block; do not silently omit the baseline. In a

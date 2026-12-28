@@ -35,6 +35,11 @@ type WithinProfile = <T>(
 type SavedPreference = { title: string; preferences: SavedCoursePreferences }
 export type PreferencesAfterAck = { courseId: string; preferences: SavedCoursePreferences }
 type Preflight = (context: readonly UndatedContextFact[]) => PreferencesAfterAck | undefined
+type SharedWriteControl = {
+  checkAdmission?: () => void
+  preflight?: Preflight
+  baseline?: readonly LearnerBaseline[] | undefined
+}
 
 const view = (
   context: ContextFact[],
@@ -119,16 +124,16 @@ function contextChanges(facts: ContextFact[], actions: readonly SharedFactAction
 }
 
 function sharedConflicts(
-  baseline: readonly LearnerBaseline[],
+  baseline: readonly LearnerBaseline[] | undefined,
   facts: ContextFact[],
   proposed: ReadonlyMap<string, UndatedContextFact>,
 ) {
   const before = new Map<string, UndatedContextFact>(facts.map((fact) => [fact.key, fact]))
-  return baseline.flatMap((entry) => {
+  return (baseline ?? []).flatMap((entry) => {
     if (entry.scope !== 'shared') return []
     const previous = sharedFactValue(before.get(entry.field))
     const desired = sharedFactValue(proposed.get(entry.field))
-    const conflict = displacedFact(entry, previous, desired)
+    const conflict = displacedFact(entry, { previous, desired })
     return conflict ? [conflict] : []
   })
 }
@@ -163,8 +168,7 @@ export function createLearnerContext(
    * @param actions The validated shared changes, prepared before admission.
    * @param signal The active profile scope's signal.
    * @param repairing Whether the whole request explicitly replaces the damaged singleton.
-   * @param baseline The calling chat's field observations, if supplied.
-   * @param preflight Validate and admit the addressed edit against the proposed shared context.
+   * @param control Invocation observations and preflight for the addressed edit.
    * @returns The profile-only view or a refusal that does not expose preserved data.
    */
   async function commit(
@@ -172,19 +176,18 @@ export function createLearnerContext(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
     repairing: boolean,
-    baseline: readonly LearnerBaseline[],
-    preflight?: Preflight,
+    control: SharedWriteControl,
   ) {
     const { values, erased, sets } = contextChanges(facts, actions)
     // Validate fallbacks against the same snapshot this request will confirm, before any put.
     const proposed = new Map<ContextFact['key'], UndatedContextFact>(values)
     for (const value of sets) proposed.set(value.key, value)
-    const addressed = preflight?.([...proposed.values()])
+    const addressed = control.preflight?.([...proposed.values()])
     const changed = erased.length > 0 || sets.length > 0
     if (!repairing && !changed) return view(facts)
 
     const erasedStillUsedIn = erasedUses(erased, addressed)
-    const conflicts = sharedConflicts(baseline, facts, proposed)
+    const conflicts = sharedConflicts(control.baseline, facts, proposed)
     const updatedAt = now()
     for (const value of sets) values.set(value.key, { ...value, updatedAt })
     const context = [...values.values()]
@@ -198,23 +201,21 @@ export function createLearnerContext(
   async function save(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
-    baseline: readonly LearnerBaseline[],
-    preflight?: Preflight,
+    control: SharedWriteControl,
   ) {
     const previous = records.read()
     if (previous.kind === 'unreadable') {
       // Require a decision for every unique key; neither omission nor damaged bytes fill gaps.
       if (previous.reason === RECORD_READ_REASON.newer) return previous
-      if (actions.length !== CONTEXT_FACT_KEYS.length || baseline.length) return previous
-      return commit([], actions, signal, true, baseline, preflight)
+      if (actions.length !== CONTEXT_FACT_KEYS.length || control.baseline?.length) return previous
+      return commit([], actions, signal, true, control)
     }
     return commit(
       previous.kind === 'readable' ? previous.data.facts : [],
       actions,
       signal,
       false,
-      baseline,
-      preflight,
+      control,
     )
   }
 
@@ -227,15 +228,13 @@ export function createLearnerContext(
     async write(
       actions: readonly SharedFactAction[],
       signal: AbortSignal,
-      checkAdmission?: () => void,
-      preflight?: Preflight,
-      baseline: readonly LearnerBaseline[] = [],
+      control: SharedWriteControl = {},
     ) {
       return (
         (await withinProfile((active) => {
           // Identity can change while queued, independently of cancellation.
-          checkAdmission?.()
-          return save(actions, active, baseline, preflight)
+          control.checkAdmission?.()
+          return save(actions, active, control)
         }, signal)) ?? cancelled
       )
     },

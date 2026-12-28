@@ -33,7 +33,7 @@ function substitute(initial: ReturnType<Repository['read']> = { kind: 'missing' 
       { request: { kind: 'facts', facts, ...(baseline === undefined ? {} : { baseline }) } },
       (request) => {
         if (request.kind !== 'facts') throw new Error('Expected shared facts')
-        return context.write(request.actions, active, undefined, undefined, request.baseline)
+        return context.write(request.actions, active, { baseline: request.baseline })
       },
     )
   return { context, run, read, write, courses, now }
