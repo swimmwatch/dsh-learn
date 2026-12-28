@@ -299,11 +299,7 @@ export function bindSourceSnapshot(
     if (!decoded) return unreadable('damaged')
     return {
       kind: 'readable',
-      value: decoded.fragments.map(({ locator, fragmentKind, text }) => ({
-        locator,
-        fragmentKind,
-        text,
-      })),
+      value: decoded.fragments,
     } as const
   }
 
@@ -323,8 +319,27 @@ export function bindSourceSnapshot(
     return erased === undefined ? undefined : { kind: role, courseId, fileId, erased }
   }
 
-  return {
-    readMaterialFileUse,
+  async function readPinnedFragments(courseId: string, pin: ResultPin, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const owner = materialKey(courseId, pin.materialId)
+    if (!isRecordPutSettled(store, 'materials', owner))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    const version = pinnedVersion(courseId, pin)
+    if (version.kind !== 'readable') return version
+    const { materialId, materialVersion, resultNumber } = pin
+    const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
+    const result = row('processing_results', key, processingResultsContract)
+    if (result.kind === 'missing') return missing
+    if (result.kind === 'unreadable') return unreadable(result.problem)
+    if (result.data.contentFileId === null) return { kind: 'readable', value: [] } as const
+    const content = await verifiedContent(courseId, result.data.contentFileId, signal)
+    if (!isRecordPutSettled(store, 'materials', owner))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    const current = pinnedVersion(courseId, pin)
+    return current.kind === 'readable' ? content : current
+  }
+
+  const sourceFacts = {
     readMaterial(basis, materialId, signal?: AbortSignal) {
       signal?.throwIfAborted()
       const key = materialKey(basis.courseId, materialId)
@@ -349,25 +364,17 @@ export function bindSourceSnapshot(
       })
     },
     async readFragments({ courseId }, pin, signal?: AbortSignal) {
-      signal?.throwIfAborted()
-      const owner = materialKey(courseId, pin.materialId)
-      if (!isRecordPutSettled(store, 'materials', owner))
-        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-      const version = pinnedVersion(courseId, pin)
-      if (version.kind !== 'readable') return version
-      const { materialId, materialVersion, resultNumber } = pin
-      const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
-      const result = row('processing_results', key, processingResultsContract)
-      if (result.kind === 'missing') return missing
-      if (result.kind === 'unreadable') return unreadable(result.problem)
-      if (result.data.contentFileId === null) return { kind: 'readable', value: [] }
-      const content = await verifiedContent(courseId, result.data.contentFileId, signal)
-      if (!isRecordPutSettled(store, 'materials', owner))
-        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
-      const current = pinnedVersion(courseId, pin)
-      return current.kind === 'readable' ? content : current
+      const read = await readPinnedFragments(courseId, pin, signal)
+      if (read.kind !== 'readable') return read
+      return {
+        kind: 'readable',
+        value: read.value.map(({ locator, fragmentKind, text }) => ({
+          locator,
+          fragmentKind,
+          text,
+        })),
+      }
     },
-  } satisfies Pick<SourceFacts, 'readMaterial' | 'readVersion' | 'readFragments'> & {
-    readMaterialFileUse: (file: MaterialFile) => CourseFileUse | undefined
-  }
+  } satisfies Pick<SourceFacts, 'readMaterial' | 'readVersion' | 'readFragments'>
+  return { ...sourceFacts, readMaterialFileUse, readPinnedFragments }
 }

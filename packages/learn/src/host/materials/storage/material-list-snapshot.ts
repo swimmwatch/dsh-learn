@@ -157,8 +157,8 @@ export function captureMaterialAuthority(
 export function bindMaterialListSnapshot(
   store: PublishedCourseStore | undefined,
   readDecisions: DecisionReader,
-): MaterialListReader {
-  return (courseId) => {
+) {
+  return (courseId: string): Awaited<ReturnType<MaterialListReader>> => {
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
     try {
       const capture = captureMaterialAuthority(store, courseId)

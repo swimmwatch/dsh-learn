@@ -25,6 +25,8 @@ export type PreparedMaterial = Readonly<{
   extraction: MaterialExtraction
   documentTitle?: string
   mediaType?: string
+  pages?: number | null
+  learnerSupplied?: true
   partialCopy?: boolean
   // Only for a partial copy: a replay of the entire independently received source, not a digest.
   openCompleteSource?: () => AsyncIterable<Uint8Array>
@@ -155,7 +157,8 @@ export async function addMaterial(
         if (!matchesPreparation(request, prepared)) return invalid('source', 'unknown-value')
         const readied = await scope.stage(prepared, request.transcriptOf)
         if (!('publish' in readied)) return readied
-        const { source, addedBy, purpose } = request
+        const { source, purpose } = request
+        const addedBy = prepared.learnerSupplied ? 'learner' : request.addedBy
         const storedState =
           addedBy === 'agent' && purpose === 'fact-check' ? 'recorded' : 'candidate'
         const metadata = {

@@ -52,8 +52,16 @@ type CourseFailure =
   | { kind: 'course-not-found'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
   | { kind: 'entity-not-found'; entity: EntityKind; id: string }
-  | { kind: 'material-unavailable'; address: string; reason: MaterialUnavailableReason }
-  | { kind: 'precondition-failed'; failedChecks: readonly { code: 'main-conversation-taken' }[] }
+  | {
+      kind: 'material-unavailable'
+      address: string
+      reason: MaterialUnavailableReason
+      subject?: 'material'
+    }
+  | {
+      kind: 'precondition-failed'
+      failedChecks: readonly { code: 'main-conversation-taken' | 'material-in-plan' }[]
+    }
   | { kind: 'confirmation-unavailable'; reason: 'subagent' | 'no-live-agent' | 'no-answerer' }
 
 type DurabilityFailure =
@@ -88,7 +96,7 @@ function safeRecipient(label: string | null) {
 function safeIssues(issues: readonly ValidationIssue[]) {
   const distinct = new Map<string, ValidationIssue>()
   for (const { path, reason, limit } of issues) {
-    const safePath = path === 'request.materialVersion' ? path : safeCourseFieldPath(path)
+    const safePath = safeCourseFieldPath(path)
     const item = { path: safePath, reason, limit }
     distinct.set(JSON.stringify(item), item)
   }
@@ -179,6 +187,46 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   'material-version': 'find the material version with learn_material_read:list',
 }
 
+function acquisitionFailure(code: string, reason: MaterialUnavailableReason, material: boolean) {
+  return {
+    prefix: material
+      ? errorLine(
+          code,
+          'The material could not be acquired',
+          'ask for an accessible file, link or pasted text',
+        )
+      : errorLine(code, 'The icon file could not be read', iconNext(reason)),
+    details: { address: REDACTED, reason },
+  }
+}
+
+/**
+ * Keep the two acting preconditions distinct without copying arbitrary exception detail.
+ * @param code Stable precondition error identity.
+ * @param failure The classified precondition failure from the course or material workflow.
+ * @returns The relevant guidance and a safe failed check.
+ */
+function unmetPrecondition(
+  code: string,
+  failure: Extract<CourseFailure, { kind: 'precondition-failed' }>,
+) {
+  const inPlan = failure.failedChecks[0]?.code === 'material-in-plan'
+  const check = inPlan ? 'material-in-plan' : 'main-conversation-taken'
+  const detail = inPlan
+    ? 'Change the in-force plan to revise this material.'
+    : 'offer a new chat or use the additional role'
+  return {
+    prefix: inPlan
+      ? errorLine(
+          code,
+          'This material is part of the in-force plan',
+          'propose a plan change instead',
+        )
+      : errorLine(code, 'This conversation is already main for another course', detail),
+    details: { failedChecks: [{ code: check, detail, moduleIds: [], stepIds: [] }] },
+  }
+}
+
 /**
  * Give the agent a safe next action without echoing private addresses or raw cleanup failures.
  * @param code Stable error identity used in the model-facing frame.
@@ -213,22 +261,10 @@ function courseError(code: string, failure: CourseFailure) {
     }
     case 'content-unavailable':
       return unavailableContent(code, failure)
-    case 'material-unavailable': {
-      const next = iconNext(failure.reason)
-      return {
-        prefix: errorLine(code, 'The icon file could not be read', next),
-        details: { address: REDACTED, reason: failure.reason },
-      }
-    }
-    case 'precondition-failed': {
-      const detail = 'offer a new chat or use the additional role'
-      return {
-        prefix: errorLine(code, 'This conversation is already main for another course', detail),
-        details: {
-          failedChecks: [{ code: 'main-conversation-taken', detail, moduleIds: [], stepIds: [] }],
-        },
-      }
-    }
+    case 'material-unavailable':
+      return acquisitionFailure(code, failure.reason, failure.subject === 'material')
+    case 'precondition-failed':
+      return unmetPrecondition(code, failure)
     case 'confirmation-unavailable': {
       const next =
         failure.reason === 'subagent'

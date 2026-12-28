@@ -291,6 +291,7 @@ function firstResult(
  * @param fingerprint Complete source fingerprint, or only the copy's fingerprint when unproved.
  * @param original Exact copy staged in this opening, possibly partial.
  * @param partialCopy Whether the retained bytes represent only part of the source.
+ * @param pages Document volume from the ready PDF reader, if known.
  * @returns The first immutable version and its independent copy state.
  */
 function firstVersion(
@@ -298,6 +299,7 @@ function firstVersion(
   fingerprint: Fingerprint | null,
   original: StagedFile | undefined,
   partialCopy: boolean | undefined,
+  pages: number | null,
 ): MaterialVersionRecord {
   const { courseId, materialId, materialVersion, createdAt } = result
   const copy = original?.file
@@ -312,9 +314,7 @@ function firstVersion(
     storedState: 'received',
     erasedResultNumber: null,
     copyFileIds: copy ? [copy.fileId] : [],
-    volume: fingerprint
-      ? { byteSize: fingerprint.byteSize, pages: null, durationSeconds: null }
-      : null,
+    volume: fingerprint ? { byteSize: fingerprint.byteSize, pages, durationSeconds: null } : null,
   }
 }
 
@@ -594,7 +594,13 @@ export function bindMaterialPublication(
         ? await stageContent(courseId, content, reused?.bytes)
         : undefined
     const fingerprint = proof.received ?? proof.copy
-    const version = firstVersion(result, fingerprint, original, prepared.partialCopy)
+    const version = firstVersion(
+      result,
+      fingerprint,
+      original,
+      prepared.partialCopy,
+      prepared.pages ?? null,
+    )
     result.contentFileId = ready?.file.fileId ?? null
     return {
       publish(metadata: NewMetadata) {

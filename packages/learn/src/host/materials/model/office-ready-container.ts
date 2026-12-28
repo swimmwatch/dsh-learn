@@ -3,7 +3,7 @@ import { crc32 } from 'node:zlib'
 import { Inflate } from 'fflate'
 import { SaxesParser, type SaxesTagNS } from 'saxes'
 
-const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+export const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 const MAX_PART_BYTES = 4 * 1024 * 1024
 const MAX_TOTAL_XML_BYTES = 8 * 1024 * 1024
 const MAX_ENTRIES = 4_096

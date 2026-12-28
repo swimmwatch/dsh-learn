@@ -272,12 +272,16 @@ function localFilename(location: string) {
 export async function acquireConversationFile<T>(
   location: string,
   { agent, host, signal }: { agent?: Agent | undefined; host?: unknown; signal: AbortSignal },
-  consume: (result: { kind: 'acquired'; source: AuthorizedMaterialFile }) => Promise<T>,
+  consume: (
+    result: { kind: 'acquired'; source: AuthorizedMaterialFile },
+    learnerAttachment: boolean,
+  ) => Promise<T>,
 ) {
   signal.throwIfAborted()
   const filename = localFilename(location)
   if (!agent || host !== undefined || !filename) return denied()
   let proved: ProvedMaterialFile | Refusal
+  let learnerAttachment = false
   try {
     const scope = await captureScope(agent, signal).catch(() => undefined)
     signal.throwIfAborted()
@@ -288,10 +292,11 @@ export async function acquireConversationFile<T>(
         ? await attachmentFile(scope, attachments, location)
         : undefined
     proved = attachment ?? (await workspaceFile(scope, location, filename))
+    learnerAttachment = attachment !== undefined
   } catch (error) {
     signal.throwIfAborted()
     return nativeFailure(error)
   }
   if ('kind' in proved) return proved
-  return withAcquiredMaterialFile(proved, signal, consume)
+  return withAcquiredMaterialFile(proved, signal, (result) => consume(result, learnerAttachment))
 }

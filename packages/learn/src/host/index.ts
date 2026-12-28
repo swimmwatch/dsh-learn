@@ -67,7 +67,18 @@ import {
   type CourseToolCaller,
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
-import { bindSourceSnapshot, createSourceService } from './materials/index.ts'
+import {
+  bindMaterialChatSnapshots,
+  bindMaterialGapPublication,
+  bindMaterialListSnapshot,
+  bindMaterialOperations,
+  bindMaterialPublication,
+  bindMaterialUpdate,
+  bindSourceSnapshot,
+  createSourceService,
+  type MaterialOperations,
+  readConfirmedMaterialGapDecisions,
+} from './materials/index.ts'
 import { createPracticeChoice } from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
@@ -125,6 +136,7 @@ type ReadyStore = AuthoredCoursePort &
     readProgramSnapshot: ReturnType<typeof bindProgramSnapshot>
     replace: ReturnType<typeof createReading>['replace']
     agent: CourseOperations
+    material: MaterialOperations
   }
 export const name = 'dsh-learn'
 
@@ -271,6 +283,17 @@ function composeCourseAgent(
     fence,
     (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
+  const materialList = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
+  // Before the ready facade exists, this publication owns only technical recovery.
+  let materialEligibility: CourseChangeEligibility | undefined
+  const canChangeMaterial = (id: string) => materialEligibility?.canChangeCourse(id) === true
+  const materialPublication = bindMaterialPublication(
+    store,
+    writer,
+    directory,
+    queue,
+    canChangeMaterial,
+  )
   const learnerContext = bindLearnerContext(store, fence, report)
   learnerContext.read()
   const choice = bindPracticeChoice(store, fence, report)
@@ -309,6 +332,29 @@ function composeCourseAgent(
   return {
     status,
     recover: finish.recover,
+    recoverMaterial: materialPublication.transcripts.recover,
+    material: (eligibility: CourseChangeEligibility) => {
+      materialEligibility = eligibility
+      const { readGaps, text } = bindMaterialChatSnapshots(
+        store,
+        queue,
+        bindSourceSnapshot(store, report, directory).readPinnedFragments,
+      )
+      return bindMaterialOperations({
+        publication: materialPublication,
+        update: bindMaterialUpdate(writer, queue, canChangeMaterial, materialPublication),
+        list: materialList,
+        text,
+        gaps: (callId) =>
+          bindMaterialGapPublication(store, writer, queue, {
+            callId,
+            canChangeCourse: canChangeMaterial,
+            read: readGaps,
+          }),
+        isLive,
+        lifetime: queue.signal,
+      })
+    },
     /**
      * Reuse one opening's conversation gate for reads, link changes and tool restoration;
      * otherwise a visible but unacknowledged draft could restore tool access too soon.
@@ -371,6 +417,12 @@ function composeCourseAgent(
             { get: (id) => writer.read('learner_profiles', id) },
             () => learnerContext.read('draft-learner-facts'),
           ),
+          readDraftMaterials: (id) => {
+            const snapshot = materialList(id)
+            return snapshot.kind === 'storage-unavailable'
+              ? { kind: 'unreadable', reason: 'record-damaged' }
+              : snapshot
+          },
         }),
         readConversations: native.read,
       })
@@ -420,7 +472,7 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    const { status, recover, operations } = composeCourseAgent(
+    const { status, recover, recoverMaterial, operations, material } = composeCourseAgent(
       ctx,
       changes,
       afterReply,
@@ -440,6 +492,7 @@ const assembleStore =
           ...publication,
           courses: status.bindRecoveryCourses(publication.courses),
         },
+        finishTechnicalWrites: recoverMaterial,
         captureLeftovers: (eligibility, signal) =>
           captureLeftovers(allowChanges(eligibility), signal),
       },
@@ -490,6 +543,7 @@ const assembleStore =
           ...published,
           readProgramSnapshot,
           agent: operations(eligibility),
+          material: material(guarded),
         } satisfies ReadyStore)
       },
     }
@@ -587,9 +641,9 @@ export async function apply(ctx: Context): Promise<void> {
         courseDeletionEffects(bindNativeCourseConversations(ctx).archive),
       ),
   )
-  async function agentCall<T>(use: (agent: CourseOperations) => T | Promise<T>): Promise<T> {
+  async function agentCall<T>(use: (store: ReadyStore) => T | Promise<T>): Promise<T> {
     try {
-      const result = await useStore(async (store) => use(store.agent))
+      const result = await useStore(async (store) => use(store))
       if (result.kind === 'ready') return result.value
       throw new CourseToolError(result)
     } catch (error) {
@@ -601,15 +655,23 @@ export async function apply(ctx: Context): Promise<void> {
   }
   ctx.inject(['tools', 'skills', 'systemPrompt', 'agents'], (scope) =>
     registerCourseTools(scope, {
-      list: (...args) => agentCall((agent) => agent.list(...args)),
-      course: (...args) => agentCall((agent) => agent.course(...args)),
-      create: (...args) => agentCall((agent) => agent.create(...args)),
-      update: (...args) => agentCall((agent) => agent.update(...args)),
-      link: (...args) => agentCall((agent) => agent.link(...args)),
-      discard: (...args) => agentCall((agent) => agent.discard(...args)),
-      profileRead: (...args) => agentCall((agent) => agent.profileRead(...args)),
-      learnerWrite: (...args) => agentCall((agent) => agent.learnerWrite(...args)),
-      hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
+      list: (...args) => agentCall(({ agent }) => agent.list(...args)),
+      course: (...args) => agentCall(({ agent }) => agent.course(...args)),
+      create: (...args) => agentCall(({ agent }) => agent.create(...args)),
+      update: (...args) => agentCall(({ agent }) => agent.update(...args)),
+      link: (...args) => agentCall(({ agent }) => agent.link(...args)),
+      discard: (...args) => agentCall(({ agent }) => agent.discard(...args)),
+      profileRead: (...args) => agentCall(({ agent }) => agent.profileRead(...args)),
+      learnerWrite: (...args) => agentCall(({ agent }) => agent.learnerWrite(...args)),
+      hasCourseLink: (...args) => agentCall(({ agent }) => agent.hasCourseLink(...args)),
+      material: {
+        add: (...args) => agentCall(({ material }) => material.add(...args)),
+        update: (...args) => agentCall(({ material }) => material.update(...args)),
+        list: (...args) => agentCall(({ material }) => material.list(...args)),
+        text: (...args) => agentCall(({ material }) => material.text(...args)),
+        more: (...args) => agentCall(({ material }) => material.more(...args)),
+        decide: (...args) => agentCall(({ material }) => material.decide(...args)),
+      },
       readSidebarAvailability: sidebarAvailability,
       onStoreReady: readiness.onReady,
       prepareReplyStep(session, step) {

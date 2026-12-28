@@ -186,7 +186,11 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, COURSE, answer)
   }
 
-  list<T extends ListPage>(conversation: string, page: T, leadContext?: string) {
+  materialMetadata(conversation: string, variant: string, answer: object, leadContext?: string) {
+    return this.#canonical(conversation, variant, answer, NOTHING_REQUIRED, leadContext)
+  }
+
+  list<T extends ListPage>(conversation: string, page: T, leadContext?: string, variant = LIST) {
     const minimum = Math.min(1, page.items.length)
     for (let count = page.items.length; count >= minimum; count--) {
       const answer = listPage(page, count)
@@ -194,13 +198,13 @@ export class CourseToolAnswers {
         answer.nextOffset === null
           ? NOTHING_REQUIRED
           : `use offset ${answer.nextOffset.toString()} with the original list filters`
-      const lead = outcome(LIST, next, undefined, leadContext)
+      const lead = outcome(variant, next, undefined, leadContext)
       const json = jsonLine(answer)
       if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
         return this.#result(answer, json, lead, null)
       }
     }
-    return this.#split(conversation, listPage(page, minimum), LIST, true, leadContext)
+    return this.#split(conversation, listPage(page, minimum), variant, true, leadContext)
   }
 
   /**
@@ -336,12 +340,13 @@ export class CourseToolAnswers {
     variant: string,
     answer: T,
     next = NOTHING_REQUIRED,
+    leadContext?: string,
   ) {
-    const lead = outcome(variant, next)
+    const lead = outcome(variant, next, undefined, leadContext)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
       return this.#result(answer, json, lead, null)
-    return this.#split(conversation, answer, variant, false)
+    return this.#split(conversation, answer, variant, false, leadContext)
   }
 
   #split(
