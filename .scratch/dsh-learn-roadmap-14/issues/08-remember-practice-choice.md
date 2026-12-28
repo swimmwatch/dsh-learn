@@ -4,7 +4,7 @@
 
 **Blocked by:** [05](05-preserve-profile-records.md), [07](07-create-draft-from-chat.md) (native adapter handoff).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: `unanswered` with `asked: false` or `asked: true`, `enabled`, `disabled`, `not-installed`.
 
@@ -57,3 +57,5 @@
 The exception is read-only and wired only into the existing draft projection: shared language is kept only when its slot is independently acknowledged. It neither settles practice durability nor permits shared-context mutation before authoritative reopen. No 09 operation or environment work was added.
 
 Separate stdout, stderr and exit receipts are under `.local/task-runs/dsh-learn-roadmap-14/group-5-fixes/` in the correction worktree. `read-red` reproduced four stale reads and a success frame after unmount; `independence-red` reproduced `storage-unavailable` for an independent draft; `privacy-red` reproduced loss of the known field. The green receipts are `read-green`, `independence-green`, and `privacy-and-fence-green`. The first coverage slice passed 170 tests but missed the unchanged branch floor; the rerun with existing related suites passed 198 tests and 240/240 branches in the five selected owners. Initial lint rejected an unused test resource; the final changed-file lint, formatting, docs lint, and TypeScript checks passed. No full check, package check, or stand run here; the coordinator owns the integrated gates. Status remains `ready-for-agent`.
+
+- 2026-12-28 UTC — Resolved for code in group 5. Both original reviewers closed their findings on `720df236a291a55a70db9c4f8073d1bd9f943e3b`; the required integrated check and archive verification passed ([outcome](../map.md#group-5-outcome)). Installed activation for 07/08, final product verification and credential cleanup are still pending. No new stand, access to 43186, reuse or restart. The profile tool and queue handoff is available to 09 only after Dot approves its start.
