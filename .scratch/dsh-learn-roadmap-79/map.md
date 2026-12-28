@@ -29,6 +29,8 @@
 
 **Scoped product scenario passed.** [The live receipt](issues/06-browser-transition-regression.md#product-scenario-passed-design-acceptance-still-open) records the specific refusal contrast proof, exact Retry, one confirmed fixture change, separate synthetic evidence and actual Base Light/Dark coverage. Do not replay the changed fixture. Seven further exact-original comparisons are viewport-only; no complete design pass and no waived 1440 states.
 
+**Completed badge:** [the focused follow-up](issues/06-browser-transition-regression.md#completed-badge-correction-and-independent-design-follow-up) measured the Light text failure and green Dark label, corrected only the source ink and passed offline/project package gates. The corrected build still needs a supported disposable deployment and targeted recheck. Design review is at 21/98 partial, 0 full neutral pairs; ten originals still unavailable and Claude Style is absent from the isolated profile.
+
 ## Evidence paths and board ownership
 
 Use the Task worktree's `.local/task-runs/dsh-learn-roadmap-79/design/board-index.tsv` (exact ID/name/width) and `png-artifacts.tsv` (91 saved files: 88 boards, three sheets). An indexed, viewed row resolves to `.local/task-runs/dsh-learn-roadmap-79/design/<board ID>.png` in that worktree; from any ticket worktree use the owning path, not a second fixture, an archive or a lookalike. Each ticket pins representative IDs and selects all other inputs by named group/state, not an all-file export. Preserve the verified artifacts. Do not put binaries or unredacted diagnostics in Git.
