@@ -2,6 +2,7 @@ import type { publishCourseContent } from './service/publish-course-content.ts'
 import type { VerifiedPublication } from './storage/authored-course-authority.ts'
 import type { bindAuthoredCourseReadback } from './storage/read-authored-course.ts'
 
+export { courseOnboarding } from './agent/course-onboarding.ts'
 export { CourseOperationFailure } from './model/course-operation-failure.ts'
 export type { SavedCoursePreferences } from './model/learner-preferences.ts'
 export type { createCourseLearnerProfile } from './service/course-learner-profile.ts'

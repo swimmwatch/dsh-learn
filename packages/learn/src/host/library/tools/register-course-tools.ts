@@ -238,7 +238,7 @@ export async function registerCourseTools(
           notices?.probe(id)
           const page = await operations.list(request, caller)
           caller.signal.throwIfAborted()
-          return answers.list(id, page, notices?.take(id))
+          return answers.list(id, page, notices?.listContext(id))
         }
         case 'course': {
           const course = await operations.course(request, caller)

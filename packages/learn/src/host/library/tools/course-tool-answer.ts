@@ -24,8 +24,8 @@ const WRITE_TOOL = {
 type ListPage = { items: readonly object[]; offset: number; total: number; hasMore: boolean }
 type CreatedDraft = { courseId: string; needsOwnConversation: boolean }
 
-const outcome = (variant: string, next: string, status = 'done', notice?: string) =>
-  `${variant} ${status}.${notice ? ` Notice: ${notice}` : ''} Next: ${next}.`
+const outcome = (variant: string, next: string, status = 'done', leadContext?: string) =>
+  `${variant} ${status}.${leadContext ? ` ${leadContext}` : ''} Next: ${next}.`
 const DISCARD_OUTCOME = {
   applied: outcome(WRITE_TOOL.discard, 'report the outcome and any archive failures', 'applied'),
   declined: outcome(WRITE_TOOL.discard, 'respect the decision', 'declined'),
@@ -133,7 +133,7 @@ export class CourseToolAnswers {
     return this.#canonical(conversation, COURSE, answer)
   }
 
-  list<T extends ListPage>(conversation: string, page: T, notice?: string) {
+  list<T extends ListPage>(conversation: string, page: T, leadContext?: string) {
     const minimum = Math.min(1, page.items.length)
     for (let count = page.items.length; count >= minimum; count--) {
       const answer = listPage(page, count)
@@ -141,13 +141,13 @@ export class CourseToolAnswers {
         answer.nextOffset === null
           ? NOTHING_REQUIRED
           : `use offset ${answer.nextOffset.toString()} with the original list filters`
-      const lead = outcome(LIST, next, undefined, notice)
+      const lead = outcome(LIST, next, undefined, leadContext)
       const json = jsonLine(answer)
       if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
         return this.#result(answer, json, lead, null)
       }
     }
-    return this.#split(conversation, listPage(page, minimum), LIST, true, notice)
+    return this.#split(conversation, listPage(page, minimum), LIST, true, leadContext)
   }
 
   /**
@@ -242,12 +242,18 @@ export class CourseToolAnswers {
     return this.#split(conversation, answer, variant, false)
   }
 
-  #split(conversation: string, answer: object, variant: string, list: boolean, notice?: string) {
-    const lead = outcome(variant, CONTINUE_READING, undefined, notice)
+  #split(
+    conversation: string,
+    answer: object,
+    variant: string,
+    list: boolean,
+    leadContext?: string,
+  ) {
+    const lead = outcome(variant, CONTINUE_READING, undefined, leadContext)
     const firstBudget = MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
     const [first = '', ...remaining] = splitAnswer(answer, firstBudget)
     const cursor = this.#snapshots.save(conversation, remaining, list)
-    return this.#fragment(first, variant, cursor, list, notice)
+    return this.#fragment(first, variant, cursor, list, leadContext)
   }
 
   #fragment(
@@ -255,11 +261,11 @@ export class CourseToolAnswers {
     variant: string,
     nextCursor: string | null,
     list: boolean,
-    notice?: string,
+    leadContext?: string,
   ) {
     const answer = { fragment }
     const next = list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
-    const lead = outcome(variant, nextCursor ? CONTINUE_READING : next, undefined, notice)
+    const lead = outcome(variant, nextCursor ? CONTINUE_READING : next, undefined, leadContext)
     return this.#result(answer, jsonLine(answer), lead, nextCursor)
   }
 

@@ -114,6 +114,8 @@ async function withCourseTools(
 }
 
 const plain = 'learn_course_read:list done. Next: nothing is required.'
+const supportedPanel =
+  'learn_course_read:list done. Panel: Better Sidebar 0.36.0 is supported; tab visibility is unknown. Next: nothing is required.'
 const absent =
   'learn_course_read:list done. Notice: Better Sidebar is missing, so there is no learning panel. Version 0.36.0 is required. Courses, chat and exercises are kept. Tell the learner once in this conversation. Next: nothing is required.'
 const profileEntry = {
@@ -191,10 +193,15 @@ test('does not wait for inventory, retries unknown and retains the first known r
 
       const supported = chat('supported')
       read = () => Promise.resolve([{ ...profileEntry, version: '0.36.0' }])
-      expect((await list(ctx, supported)).line).toBe(plain)
+      const earlier = await list(ctx, supported)
+      expect(earlier.line).toBe(supportedPanel)
+      expect((await list(ctx, chat('supported-delegate', 'subagent'))).line).toBe(plain)
 
+      // A general list can precede the first course request; the same sign stays usable.
       read = () => Promise.resolve([{ ...profileEntry, error: 'Broken synthetic bundle' }])
-      expect((await list(ctx, supported)).line).toBe(plain)
+      const courseRequest = await list(ctx, supported)
+      expect(courseRequest.line).toBe(supportedPanel)
+      expect(courseRequest.value).toMatchObject({ nextCursor: null })
       expect((await list(ctx, chat('broken'))).line).toBe(absent)
 
       const unknown = chat('unknown')

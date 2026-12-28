@@ -118,7 +118,7 @@ test('fits a first-line notice into an already near-full list frame and continue
     unreadable: [{ title: 'u'.repeat(1_000) }],
   }
   const notice =
-    'Better Sidebar is missing, so there is no learning panel. Version 0.36.0 is required. Courses, chat and exercises are kept. Tell the learner once in this conversation.'
+    'Notice: Better Sidebar is missing, so there is no learning panel. Version 0.36.0 is required. Courses, chat and exercises are kept. Tell the learner once in this conversation.'
   try {
     const plain = replies.list('ordinary', page)
     expect(plain.text.length).toBeGreaterThan(39_900)

@@ -30,6 +30,7 @@ const learnerWrite = 'learn_learner_write'
 const staged = [read, write, discard, learnerWrite, profileRead]
 const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
 const skillName = 'dsh-learn-course-management'
+const onboardingName = 'dsh-learn-course-onboarding'
 const createdAt = '2026-01-02T03:04:05.000Z'
 const noPractice = {
   choice: 'unanswered',
@@ -305,7 +306,10 @@ test('the bundled course-management instructions are served in full and withdraw
   const observed: Agent['session'][] = []
   await exercise(
     async (ctx, unmount, sections) => {
-      expect(await ctx.skills.list()).toMatchObject([{ name: skillName, source: 'bundled' }])
+      expect(await ctx.skills.list()).toMatchObject([
+        { name: skillName, source: 'bundled' },
+        { name: onboardingName, source: 'bundled' },
+      ])
       const skill = await ctx.skills.get(skillName)
       expect(skill?.content).toContain('nextOffset')
       expect(skill?.content).toContain('ask the learner')
@@ -682,7 +686,7 @@ test('keeps the confirmed draft address and link decision when the canonical cre
   )
 })
 
-test('only loading the bundled course skill advances the calling agent', async () => {
+test.each([skillName, onboardingName])('%s: exact loads stage only the caller', async (name) => {
   await exercise(async (ctx) => {
     const fixture = ctx.tools.register({
       name: 'skill',
@@ -692,11 +696,12 @@ test('only loading the bundled course skill advances the calling agent', async (
       execute: async (_args, { agent: viewing }) => {
         const id = viewing?.session.id
         if (id === 'missing-skill') throw new Error('Missing fixture skill')
-        if (id === 'shadow')
-          return { name: skillName, provider: 'dsh-learn', content: 'Other skill' }
+        if (id === 'shadow') return { name, provider: 'dsh-learn', content: 'Other skill' }
+        if (id === 'incomplete') return {}
         if (!viewing) return {}
-        const skill = await ctx.skills.get(skillName, { scope: viewing })
+        const skill = await ctx.skills.get(name, { scope: viewing })
         assert(skill)
+        if (id === 'foreign') return { name, provider: 'other-provider', content: skill.content }
         return { name: skill.name, provider: skill.provider, content: skill.content }
       },
     })
@@ -704,28 +709,34 @@ test('only loading the bundled course skill advances the calling agent', async (
       const caller = agent('skill-caller')
       const failed = agent('missing-skill')
       const shadow = agent('shadow')
-      expect((await call(ctx, failed, 'skill', { name: skillName })).isError).toBe(true)
-      expect((await call(ctx, shadow, 'skill', { name: skillName })).isError).toBe(false)
+      expect((await call(ctx, failed, 'skill', { name })).isError).toBe(true)
+      expect((await call(ctx, shadow, 'skill', { name })).isError).toBe(false)
       expect(toolNames(ctx, failed)).toEqual([read, 'skill'])
       expect(toolNames(ctx, shadow)).toEqual([read, 'skill'])
-      expect((await call(ctx, caller, 'skill', { name: skillName })).isError).toBe(false)
+      for (const id of ['incomplete', 'foreign']) {
+        const unproved = agent(id)
+        expect((await call(ctx, unproved, 'skill', { name })).isError).toBe(false)
+        expect(toolNames(ctx, unproved)).toEqual([read, 'skill'])
+      }
+      expect((await call(ctx, caller, 'skill', { name })).isError).toBe(false)
       expect(toolNames(ctx, caller)).toEqual([...staged, 'skill'])
+      expect(toolNames(ctx, agent('not-the-caller'))).toEqual([read, 'skill'])
     } finally {
       fixture()
     }
   })
 })
 
-test('a committed user skill invocation activates only its owning conversation', async () => {
+test.each([skillName, onboardingName])('%s: only its own chat can invoke it', async (name) => {
   const caller = agent('user-skill')
   await exercise(
     async (ctx) => {
       const { renderSkillContent } = await load<{ renderSkillContent: (skill: Skill) => string }>(
         '@deepseek-ai/dsh-skill',
       )
-      const skill = await ctx.skills.get(skillName)
+      const skill = await ctx.skills.get(name)
       assert(skill)
-      const invocation = (text: string): Invocation => ({
+      const invocation = (text: string, invokedName = name): Invocation => ({
         type: 'user/message',
         time: 0,
         seq: 0 as Invocation['seq'],
@@ -733,7 +744,7 @@ test('a committed user skill invocation activates only its owning conversation',
         data: {
           role: 'user',
           id: 'skill-message' as Invocation['data']['id'],
-          source: { kind: 'skill-invocation', name: skillName, form: 'instructions' },
+          source: { kind: 'skill-invocation', name: invokedName, form: 'instructions' },
           content: [{ type: 'text', text }],
         },
       })
@@ -745,7 +756,16 @@ test('a committed user skill invocation activates only its owning conversation',
         data: { turn: 1 },
       })
       ctx.emit('session/event', agent('user-skill').session, rendered)
+      ctx.emit('session/event', caller.session, {
+        ...rendered,
+        data: { ...rendered.data, content: [] },
+      })
       ctx.emit('session/event', caller.session, invocation('Other provider content'))
+      ctx.emit(
+        'session/event',
+        caller.session,
+        invocation(renderSkillContent(skill), 'different-skill'),
+      )
       expect(toolNames(ctx, caller)).toEqual([read])
       ctx.emit('session/event', caller.session, rendered)
       expect(toolNames(ctx, caller)).toEqual(staged)

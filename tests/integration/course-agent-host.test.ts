@@ -36,6 +36,7 @@ const archiveId = 'synthetic-archive-target'
 const keptId = 'synthetic-kept'
 const sharedId = 'synthetic-shared'
 const skillName = 'dsh-learn-course-management'
+const onboardingName = 'dsh-learn-course-onboarding'
 
 type Workspace = {
   readonly archivedSessionIds: readonly string[]
@@ -280,10 +281,20 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     'learn_profile_read',
   ])
   expect(await ctx.skills.get(skillName)).toBeDefined()
-  expect((await learnSection())?.text).toContain(skillName)
+  expect(await ctx.skills.list({ scope: agent })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: onboardingName, provider: 'dsh-learn', source: 'bundled' }),
+    ]),
+  )
+  const onboarding = await ctx.skills.get(onboardingName, { scope: agent })
+  expect(onboarding?.content).toContain('learn_profile_read:practice')
+  const instructions = (await learnSection())?.text
+  expect(instructions).toContain(skillName)
+  expect(instructions).toContain(onboardingName)
   await dispose()
   expect(tools()).toEqual([])
   expect(await ctx.skills.get(skillName)).toBeUndefined()
+  expect(await ctx.skills.get(onboardingName, { scope: agent })).toBeUndefined()
   expect(await learnSection()).toBeUndefined()
 }
 
