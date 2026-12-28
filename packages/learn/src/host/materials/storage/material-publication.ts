@@ -46,6 +46,14 @@ import { isSubtitleType } from './video-transcript-results.ts'
 
 type Writer = ReturnType<typeof createRecordWriter>
 type Material = NonNullable<ReturnType<typeof parseMaterialRecord>>
+
+function repeatChanges(before: Material, after: Material) {
+  return {
+    ...(before.addedBy !== after.addedBy && { addedBy: after.addedBy }),
+    ...(before.sourceLocation !== after.sourceLocation && { sourceLocation: after.sourceLocation }),
+    ...(before.storedState !== after.storedState && { state: 'candidate' as const }),
+  }
+}
 type NewMetadata = Pick<Material, 'title' | 'kind' | 'addedBy' | 'purpose' | 'storedState'>
 type StagedFile = Awaited<ReturnType<typeof stageCourseFile<typeof ORIGINAL | typeof RESULT>>>
 type Content = NonNullable<ReturnType<typeof processedContent.safeParse>['data']>
@@ -469,22 +477,21 @@ export function bindMaterialPublication(
     const prior = repeat(captured.entries, prepared.source, proof, matchesReceived)
     if (prior && transcriptOf !== undefined && !transcripts.subtitleResult(prior))
       return invalid('transcriptOf')
-    const initial = prior
-      ? {
-          publish: (metadata: NewMetadata) =>
-            publishRepeat(prior, captured, prepared.source, metadata, signal),
-        }
-      : await stageFirst(courseId, prepared, content, proof, signal)
+    if (prior)
+      return {
+        publish: (metadata: NewMetadata) =>
+          publishRepeat(prior, captured, prepared.source, metadata, signal, transcriptOf),
+      }
+    const initial = await stageFirst(courseId, prepared, content, proof, signal)
     if (!('publish' in initial)) return initial
-    return withTranscript(courseId, initial, prior, transcriptOf, signal)
+    return withTranscript(courseId, initial, transcriptOf, signal)
   }
 
   /**
    * Never start a video effect before the ordinary subtitle publication acknowledges.
    * @param courseId The already-held write scope.
-   * @param initial Ordinary publication, including same-course repeat handling.
+   * @param initial Ordinary first publication.
    * @param initial.publish Await the original deciding write before extending the operation.
-   * @param prior Existing material when the source was a repeat.
    * @param transcriptOf The validated same-course video, if requested.
    * @param signal The admitting scope's lifetime.
    * @returns The ordered continuation; a wholly unread file remains standalone.
@@ -492,25 +499,15 @@ export function bindMaterialPublication(
   function withTranscript(
     courseId: string,
     initial: { publish(metadata: NewMetadata): ReturnType<typeof commitFirst> },
-    prior: MaterialEntry | undefined,
     transcriptOf: string | undefined,
     signal: AbortSignal,
   ) {
-    const reactivated =
-      prior?.material.storedState === 'excluded' && prior.material.transcriptOf !== null
-    if (transcriptOf === undefined && !reactivated) return initial
+    if (transcriptOf === undefined) return initial
     return {
       async publish(metadata: NewMetadata) {
         const result = await initial.publish(metadata)
         if (result.kind !== 'acknowledged' || result.value.currentVersion === null) return result
-        return transcripts.change(
-          courseId,
-          result.value.materialId,
-          transcriptOf,
-          {},
-          signal,
-          reactivated,
-        )
+        return transcripts.change(courseId, result.value.materialId, transcriptOf, {}, signal)
       },
     }
   }
@@ -522,7 +519,8 @@ export function bindMaterialPublication(
    * @param source The present independently authorized input.
    * @param metadata The add intent; only learner supply affects provenance on repeats.
    * @param signal A cancellation before the deciding put leaves the old material intact.
-   * @returns The ordinary acknowledged projection or a cancellation.
+   * @param transcriptOf A selected video, if this repeat explicitly links a subtitle.
+   * @returns The acknowledged projection or a refusal.
    */
   async function publishRepeat(
     prior: MaterialEntry,
@@ -530,6 +528,7 @@ export function bindMaterialPublication(
     source: AuthorizedMaterialSource,
     metadata: NewMetadata,
     signal: AbortSignal,
+    transcriptOf: string | undefined,
   ) {
     const before = prior.material
     const { courseId, materialId } = before
@@ -539,11 +538,11 @@ export function bindMaterialPublication(
       ...repeatMaterialState(before, metadata.addedBy, captured.state),
       sourceLocation: location ?? before.sourceLocation,
     }
-    const changed =
-      before.addedBy !== material.addedBy ||
-      before.storedState !== material.storedState ||
-      before.sourceLocation !== material.sourceLocation
-    if (changed) {
+    const changed = repeatChanges(before, material)
+    const returnsToVideo = before.storedState === 'excluded' && before.transcriptOf !== null
+    if (transcriptOf !== undefined || returnsToVideo)
+      return transcripts.change(courseId, materialId, transcriptOf, changed, signal)
+    if (Object.keys(changed).length > 0) {
       const acknowledged = await write(
         writer,
         signal,
@@ -711,6 +710,7 @@ export function bindMaterialPublication(
           results: [result],
           planned: null,
           current,
+          selected: current,
           previous: new Set(),
         },
         [],

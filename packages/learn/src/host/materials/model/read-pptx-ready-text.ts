@@ -16,9 +16,9 @@ const MAIN_TYPE =
 const MAIN_PART = 'ppt/presentation.xml'
 const MAX_TARGET_UNITS = 1_024
 // Relationship IDs are XML NCNames (name characters without a namespace colon).
-const NAME_START = String.raw`A-Z_a-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}`
+const NAME_START = String.raw`\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u037D\u037F-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}`
 const RELATIONSHIP_ID = new RegExp(
-  `^[${NAME_START}][${NAME_START}0-9.\\-\u00B7\u0300-\u036F\u203F-\u2040]*$`,
+  String.raw`^[A-Z_a-z${NAME_START}][\w.${NAME_START}\u00B7\u0300-\u036F\u203F-\u2040-]*(?![\s\S])`,
   'u',
 )
 const MAX_PARAGRAPH_UNITS = 128 * 1_024
@@ -83,6 +83,9 @@ function localTarget(source: string, target: string | undefined) {
   return path.join('/')
 }
 
+const relationshipId = (id: string | undefined) =>
+  id !== undefined && RELATIONSHIP_ID.test(id) ? id : undefined
+
 function relationships(office: Office, source: string, accept: (link: Relationship) => void) {
   const memberOffset = source.lastIndexOf('/') + 1
   const name = source.slice(memberOffset)
@@ -93,7 +96,7 @@ function relationships(office: Office, source: string, accept: (link: Relationsh
       const { Id, Type, Target, TargetMode } = tag.attributes
       const internal = TargetMode === undefined || TargetMode.value === 'Internal'
       accept({
-        id: Id && RELATIONSHIP_ID.test(Id.value) ? Id.value : undefined,
+        id: relationshipId(Id?.value),
         type: Type?.value,
         target: internal ? localTarget(source, Target?.value) : undefined,
       })
@@ -128,17 +131,17 @@ function uniqueTarget(office: Office, source: string, type: string) {
  * @param office Bounded reader for the conventional package metadata members.
  */
 function requireIdentity(office: Office) {
-  let declared = false
+  const identity = { declared: false }
   office.readXml('[Content_Types].xml', {
     open(tag, depth) {
       if (depth === 1 && !is(tag, CONTENT_TYPES, 'Types')) invalid()
       if (depth !== 2 || !is(tag, CONTENT_TYPES, 'Override')) return
       if (tag.attributes.PartName?.value !== `/${MAIN_PART}`) return
-      if (declared || tag.attributes.ContentType?.value !== MAIN_TYPE) invalid()
-      declared = true
+      if (identity.declared || tag.attributes.ContentType?.value !== MAIN_TYPE) invalid()
+      identity.declared = true
     },
   })
-  if (!declared || uniqueTarget(office, '', 'officeDocument') !== MAIN_PART) invalid()
+  if (!identity.declared || uniqueTarget(office, '', 'officeDocument') !== MAIN_PART) invalid()
 }
 
 /**

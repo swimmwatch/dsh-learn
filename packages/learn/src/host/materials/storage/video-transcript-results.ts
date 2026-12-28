@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream'
+import { isDeepStrictEqual } from 'node:util'
 
 import { createCourseFileRepository } from '../../reading/index.ts'
 import type { OwnedDirectory } from '../../storage/owned-directory-chain.ts'
@@ -29,10 +30,10 @@ export const pinOf = ({ materialId, materialVersion }: Pin): Pin => ({
   materialId,
   materialVersion,
 })
-export const shownVersion = ({ current, versions }: MaterialEntry) =>
-  current === null
-    ? versions[0]
-    : versions.find(({ materialVersion }) => materialVersion === current)
+export const shownVersion = ({ selected, versions }: MaterialEntry) =>
+  selected === null
+    ? versions.at(-1) // Only the original unread version, not an undecided replacement.
+    : versions.find(({ materialVersion }) => materialVersion === selected)
 export const isSubtitleType = (type: string | undefined) =>
   type === 'application/x-subrip' || type === 'text/vtt'
 
@@ -40,33 +41,86 @@ function time(start: number, end: number): Extract<SourceLocator, { kind: 'time'
   return { kind: 'time', label: `${String(start)}–${String(end)} с`, start, end }
 }
 
-function remainingGap(gap: Gap, through: number, duration: number | null): Gap[] {
-  if (gap.reason !== 'speech-not-analysed') return [gap]
-  const { locator } = gap
-  const place = locator.kind === 'time' ? locator : undefined
-  const known =
-    place ?? (locator.kind === 'unknown' && duration !== null ? time(0, duration) : undefined)
-  if (!known || known.start >= through) return [gap]
-  if (known.end <= through) return []
-  return [{ ...gap, locator: time(through, known.end) }]
+const speechGap = 'speech-not-analysed'
+type Fragment = Content['fragments'][number]
+type Cue = Fragment & { locator: ReturnType<typeof time> }
+const throughCue = (cues: readonly Cue[]) =>
+  cues.reduce((end, { locator }) => Math.max(end, locator.end), 0)
+const byStart = (a: Fragment, b: Fragment) => Number(a.locator.start) - Number(b.locator.start)
+
+function newGapIds(entry: MaterialEntry, resultNumber: number) {
+  const used = new Set(entry.results.flatMap(({ gaps }) => gaps.map(({ gapId }) => gapId)))
+  let index = 0
+  return () => {
+    let id: string
+    do id = `subtitle-speech-${String(resultNumber)}-${String(++index)}`
+    while (used.has(id))
+    return id
+  }
 }
 
+function remainingGap(
+  gap: Gap,
+  through: number,
+  duration: number | null,
+  identify: () => string,
+): Gap[] {
+  if (gap.reason !== speechGap) return [gap]
+  const { locator } = gap
+  const known =
+    locator.kind === 'time' ? locator : duration === null ? undefined : time(0, duration)
+  if (!known || known.start >= through) return [gap]
+  if (known.end <= through) return []
+  return [{ ...gap, gapId: identify(), locator: time(through, known.end) }]
+}
+
+/**
+ * Replace speech in the proven prefix, without estimating word boundaries.
+ * @param base The immutable baseline content (including frames).
+ * @param cues Verified timings and text of the supplied transcript.
+ * @param result The baseline manifest and unread places.
+ * @param duration Proven video length, when available.
+ * @param identify Generates fresh identities for changed unread places.
+ * @returns The new content and the matching coverage and gaps.
+ */
 function addSpeech(
   base: Content,
-  speech: readonly (Content['fragments'][number] & {
-    locator: Extract<SourceLocator, { kind: 'time' }>
-  })[],
+  cues: Cue[],
   result: ProcessingResultRecord,
   duration: number | null,
+  identify: () => string,
 ) {
-  const through = speech.reduce((end, { locator }) => Math.max(end, locator.end), 0)
-  const other = base.fragments.filter(
-    ({ locator, processingKind }) =>
-      processingKind !== 'speech' || (locator.kind === 'time' && locator.start >= through),
+  const through = throughCue(cues)
+  const gaps = result.gaps.flatMap((gap) => remainingGap(gap, through, duration, identify))
+  const replaced = new Set<string>()
+  const kept = base.fragments.filter(({ locator, processingKind }) => {
+    if (processingKind !== 'speech') return true
+    if (locator.kind === 'time' && locator.start >= through) return true
+    replaced.add(JSON.stringify(locator))
+    // There is no word-level alignment to salvage text that straddles the last cue.
+    const end = locator.kind === 'time' ? locator.end : duration
+    if (end === null || end > through) {
+      const remaining =
+        end === null
+          ? ({ kind: 'unknown', label: 'unknown', start: null, end: null } as const)
+          : time(through, end)
+      gaps.push({
+        gapId: identify(),
+        locator: remaining,
+        reason: speechGap,
+        processingKind: 'speech',
+        remedy: null,
+      })
+    }
+    return false
+  })
+  const covered = result.manifest.coveredParts.filter(
+    (locator) => !replaced.has(JSON.stringify(locator)),
   )
   return {
-    content: { ...base, fragments: [...other, ...speech] },
-    gaps: result.gaps.flatMap((gap) => remainingGap(gap, through, duration)),
+    content: { ...base, fragments: [...kept, ...cues].sort(byStart) },
+    gaps,
+    coveredParts: [...covered, ...cues.map(({ locator }) => locator)],
   }
 }
 
@@ -104,7 +158,8 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     const bytes = await readCourseFile(directory, courseId, file)
     signal.throwIfAborted()
     const content = decodeContent(bytes)
-    if (!content) throw transcriptUnavailable()
+    if (!content || content.fragments.length + content.frames.length !== includedPartCount)
+      throw transcriptUnavailable()
     return content
   }
 
@@ -116,6 +171,27 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
       if (locator.kind !== 'time' || recognised || checkOriginal) throw transcriptUnavailable()
       return { ...fragment, locator, processingKind: 'speech' as const }
     })
+  }
+
+  /**
+   * The manifest alone cannot acknowledge publication of any cue bytes.
+   * @param video The exact prospective video result.
+   * @param subtitle The standalone result of its pinned subtitle.
+   * @param signal The admitting scope's lifetime.
+   */
+  async function requirePublishedCues(
+    video: ProcessingResultRecord,
+    subtitle: ProcessingResultRecord,
+    signal: AbortSignal,
+  ) {
+    const cues = await cuesOf(subtitle, signal)
+    const { fragments } = await contentOf(video, signal)
+    const through = throughCue(cues)
+    const supplied = fragments.filter(({ locator, processingKind }) => {
+      if (processingKind !== 'speech') return false
+      return Number(locator.start) < through
+    })
+    if (!isDeepStrictEqual(supplied, cues.sort(byStart))) throw transcriptUnavailable()
   }
 
   function writeMaterial(data: MaterialEntry['material'], signal: AbortSignal) {
@@ -139,6 +215,8 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
    * @param duration Proven video duration, if recorded.
    * @param key The unused next result slot.
    * @param signal The admitting scope's lifetime.
+   * @param identify Generates a fresh identity for a changed unread place.
+   * @param onStage A private file may become durable once placement starts.
    * @returns Whether the new result was acknowledged.
    */
   async function appendWithSpeech(
@@ -147,11 +225,15 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     duration: number | null,
     key: string,
     signal: AbortSignal,
+    identify: () => string,
+    onStage: () => void,
   ) {
     const original = await contentOf(base, signal)
     const cues = await cuesOf(subtitle, signal)
-    const { content, gaps } = addSpeech(original, cues, base, duration)
+    const { content, gaps, coveredParts } = addSpeech(original, cues, base, duration, identify)
     const { courseId } = base
+    signal.throwIfAborted()
+    onStage()
     const staged = await stageCourseFile(
       directory,
       courseId,
@@ -164,7 +246,6 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
       },
     )
     if (!(await files.confirm(staged.file, signal))) return false
-    const covered = cues.map(({ locator }) => locator)
     const confirmed = await writeResult(
       key,
       {
@@ -174,7 +255,7 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
         gaps,
         manifest: {
           ...base.manifest,
-          coveredParts: [...base.manifest.coveredParts, ...covered],
+          coveredParts,
           transcriptFrom: pinOf(subtitle),
         },
         includedPartCount: content.fragments.length + content.frames.length,
@@ -213,29 +294,47 @@ export function bindVideoTranscriptResults(writer: Writer, directory: OwnedDirec
     const key = processingResultKey(courseId, materialId, materialVersion, resultNumber)
     if (!Number.isSafeInteger(resultNumber) || writer.read('processing_results', key) !== undefined)
       throw transcriptUnavailable()
-    return { key, baseline, resultNumber }
+    return { key, baseline, latest, resultNumber }
   }
 
+  /**
+   * Append one numbered result while preserving all previously addressed results.
+   * @param video The exact target version and its result history.
+   * @param entries All confirmed same-course material histories.
+   * @param signal The admitting scope's lifetime.
+   * @param attachment A transcript to insert, otherwise restore the baseline.
+   * @param attachment.subtitle The standalone subtitle result supplying cues.
+   * @param attachment.onStage The publication's file staging fence.
+   */
   async function append(
     video: Video,
     entries: readonly MaterialEntry[],
     signal: AbortSignal,
-    subtitle?: ProcessingResultRecord,
+    attachment?: { subtitle: ProcessingResultRecord; onStage: () => void },
   ) {
-    const { key, baseline, resultNumber } = nextSlot(video)
+    const { key, baseline, latest, resultNumber } = nextSlot(video)
     const data = { ...baseline, resultNumber, operationId: null, createdAt: nextTimestamp(entries) }
-    if (subtitle)
+    const identify = newGapIds(video.entry, resultNumber)
+    if (attachment)
       return appendWithSpeech(
         data,
-        subtitle,
+        attachment.subtitle,
         video.version.volume?.durationSeconds ?? null,
         key,
         signal,
+        identify,
+        attachment.onStage,
       )
-    // Restoration shares the existing verified immutable content instead of recreating it.
+    // Restoration shares verified immutable bytes, but a newly expanded gap is not the old place.
     await contentOf(baseline, signal)
-    return writeResult(key, data, signal)
+    const prior = new Map(latest.gaps.map(({ gapId, locator }) => [gapId, locator]))
+    const gaps = baseline.gaps.map((gap) => {
+      if (gap.reason !== speechGap) return gap
+      if (isDeepStrictEqual(prior.get(gap.gapId), gap.locator)) return gap
+      return { ...gap, gapId: identify() }
+    })
+    return writeResult(key, { ...data, gaps }, signal)
   }
 
-  return { append, contentOf, cuesOf, writeMaterial, copiedAs }
+  return { append, requirePublishedCues, writeMaterial, copiedAs }
 }

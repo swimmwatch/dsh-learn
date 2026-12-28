@@ -13,6 +13,7 @@ import {
   type PrepareMaterial,
 } from '../../packages/learn/src/host/materials/service/add-material.ts'
 import { updateMaterial } from '../../packages/learn/src/host/materials/service/update-material.ts'
+import { bindMaterialGapPublication } from '../../packages/learn/src/host/materials/storage/material-gap-publication.ts'
 import { readConfirmedMaterialGapDecisions } from '../../packages/learn/src/host/materials/storage/material-gap-snapshot.ts'
 import { bindMaterialListSnapshot } from '../../packages/learn/src/host/materials/storage/material-list-snapshot.ts'
 import { bindMaterialPublication } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
@@ -518,25 +519,24 @@ test('checksum reuse cannot turn a non-subtitle material into a video transcript
  * @param opening.writer The guarded writer for its private file metadata.
  * @param opening.directory The matching managed directory.
  * @param materialId The fixture video.
+ * @param speech Already recognized fixture phrases and their actual ranges.
  */
 async function seedRecognition(
   { store, writer, directory }: ReturnType<typeof opening>,
   materialId: string,
+  speech = [{ start: 0, end: 3, text: 'Originally recognized words.' }],
 ) {
-  const place = { kind: 'time', label: '0–3 с', start: 0, end: 3 }
   const content = {
-    fragments: [
-      {
-        locator: place,
-        fragmentKind: 'verbatim',
-        processingKind: 'speech',
-        recognised: true,
-        checkOriginal: false,
-        text: 'Originally recognized words.',
-        imageFileId: null,
-        area: null,
-      },
-    ],
+    fragments: speech.map(({ start, end, text }) => ({
+      locator: at(start, end),
+      fragmentKind: 'verbatim',
+      processingKind: 'speech',
+      recognised: true,
+      checkOriginal: false,
+      text,
+      imageFileId: null,
+      area: null,
+    })),
     frames: [],
   }
   const staged = await stageCourseFile(
@@ -564,8 +564,13 @@ async function seedRecognition(
       text: null,
       imageFileIds: [],
       gaps: [],
-      includedPartCount: 1,
-      manifest: { processors: [], settings: '', coveredParts: [place], transcriptFrom: null },
+      includedPartCount: speech.length,
+      manifest: {
+        processors: [],
+        settings: '',
+        coveredParts: content.fragments.map(({ locator }) => locator),
+        transcriptFrom: null,
+      },
       createdAt: '2026-01-02T03:04:05.000Z',
     },
   })
@@ -612,8 +617,339 @@ test('excluding WebVTT restores recognized speech while older video and subtitle
   })
 })
 
+test('keeps later recognition in time order and reports a straddling fragment tail without its text', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async (opening) => {
+    const { publication, facts } = opening
+    const video = (await add(publication, videoPreparation('one.mp4'))).materialId
+    await seedRecognition(opening, video, [
+      { start: 2, end: 5, text: 'Cannot locate these words inside this span.' },
+      { start: 6, end: 8, text: 'Later recognized phrase.' },
+    ])
+    await add(publication, subtitle, video)
+    const read = (resultNumber: number) =>
+      facts.readFragments(
+        { courseId, changeNumber: 0 },
+        { materialId: video, materialVersion: 1, resultNumber },
+      )
+    expect(await read(3)).toEqual({
+      kind: 'readable',
+      value: [
+        {
+          locator: { kind: 'time', label: '1–3 с', start: 1, end: 3 },
+          fragmentKind: 'verbatim',
+          text: 'Synthetic caption.',
+        },
+        {
+          locator: { kind: 'time', label: '6–8 с', start: 6, end: 8 },
+          fragmentKind: 'verbatim',
+          text: 'Later recognized phrase.',
+        },
+      ],
+    })
+    expect(view(publication, video).gaps).toMatchObject([
+      {
+        reason: 'speech-not-analysed',
+        locator: { kind: 'time', label: '3–5 с', start: 3, end: 5 },
+      },
+    ])
+    expect(await read(2)).toMatchObject({
+      kind: 'readable',
+      value: [
+        { text: 'Cannot locate these words inside this span.' },
+        { text: 'Later recognized phrase.' },
+      ],
+    })
+  })
+})
+
+test('a choice on the narrower speech gap cannot approve restored speech, and frame identity stays stable', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, store, queue, writer, list, updates }) => {
+    const video = (await add(publication, videoPreparation('one.mp4'))).materialId
+    const file = (await add(publication, subtitle, video)).materialId
+    const [remainder, frame] = view(publication, video).gaps
+    assert(remainder && frame)
+    expect(remainder.locator).toEqual({ kind: 'time', label: '3–10 с', start: 3, end: 10 })
+    expect(frame.ref.gapId).toBe('gap-3')
+    const gaps = bindMaterialGapPublication(store, writer, queue, {
+      callId: 'narrow-speech-place',
+      canChangeCourse: eligible,
+      read: () => Promise.resolve({ kind: 'unreadable', reason: 'missing' }),
+    })
+    const receipt = await gaps.withWrite(courseId, queue.signal, (scope) =>
+      scope.publish({
+        sessionId: 'narrow-speech-place',
+        questionId: '3043967c-6282-4e16-a52d-bf04cc036bcc',
+        shownText: 'Speech from 3 to 10 seconds',
+        shown: {
+          gaps: [remainder],
+          affectedTopics: [],
+          choices: ['continue', 'replace', 'postpone'],
+        },
+        choice: 'continue',
+      }),
+    )
+    expect(receipt).toMatchObject({ kind: 'acknowledged' })
+    const decided = list(courseId)
+    assert(decided.kind === 'readable')
+    expect(decided.items.find(({ materialId }) => materialId === video)?.gaps).toMatchObject([
+      { decision: 'continue' },
+      { decision: null },
+    ])
+    expect(
+      await updateMaterial(updates, { kind: 'update', courseId, materialId: file, excluded: true }),
+    ).toMatchObject({ kind: 'acknowledged' })
+    const restored = view(publication, video).gaps
+    expect(restored).toMatchObject([
+      { locator: { start: 0, end: 3 }, decision: null },
+      { locator: { start: 2, end: 10 }, decision: null },
+      { ref: { gapId: 'gap-3' }, decision: null },
+    ])
+    expect(restored[1]?.ref.gapId).not.toBe(remainder.ref.gapId)
+  })
+})
+
 const lost = () =>
   Object.assign(new Error('Synthetic loss of acknowledgement'), { code: 'unknown-state' })
+
+for (const interruption of ['before result', 'after result', 'repeated add before result']) {
+  test(`return with a competing transcript interrupted ${interruption} never implies participation`, async ({
+    onTestFinished,
+  }) => {
+    const root = await profile(onTestFinished)
+    let video = ''
+    let file = ''
+    let competing = ''
+    await withOpening(root, async ({ publication, store, updates }) => {
+      video = (await add(publication, videoPreparation('one.mp4'))).materialId
+      file = (await add(publication, subtitle, video)).materialId
+      expect(
+        await updateMaterial(updates, {
+          kind: 'update',
+          courseId,
+          materialId: file,
+          excluded: true,
+        }),
+      ).toMatchObject({ kind: 'acknowledged', value: { state: 'excluded' } })
+      competing = (await add(publication, webvtt, video)).materialId
+      const rows = store.table('processing_results')
+      const put = rows.put.bind(rows)
+      const fault = vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+        if (interruption === 'after result') await put(key, value)
+        throw lost()
+      })
+      const returning = { kind: 'update', courseId, materialId: file, excluded: false } as const
+      try {
+        const result =
+          interruption === 'repeated add before result'
+            ? await addMaterial(publication, request, subtitle)
+            : await updateMaterial(updates, returning)
+        expect(result).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+      } finally {
+        fault.mockRestore()
+      }
+    })
+    await withOpening(root, async ({ publication, facts, queue, updates }) => {
+      await publication.transcripts.recover(queue.signal)
+      expect(view(publication, file)).toMatchObject({
+        state: 'excluded',
+        transcriptOf: { materialId: video, materialVersion: 1 },
+      })
+      expect(view(publication, competing)).toMatchObject({
+        state: 'candidate',
+        transcriptOf: { materialId: video, materialVersion: 1 },
+      })
+      const read = (resultNumber: number) =>
+        facts.readFragments(
+          { courseId, changeNumber: 0 },
+          { materialId: video, materialVersion: 1, resultNumber },
+        )
+      expect(await read(4)).toMatchObject({
+        kind: 'readable',
+        value: [{ text: 'Supplied words.' }],
+      })
+      if (interruption === 'after result') {
+        expect(await read(5)).toMatchObject({
+          kind: 'readable',
+          value: [{ text: 'Synthetic caption.' }],
+        })
+        expect(
+          await updateMaterial(updates, {
+            kind: 'update',
+            courseId,
+            materialId: file,
+            excluded: false,
+          }),
+        ).toMatchObject({ kind: 'storage-unavailable' })
+        expect(await read(6)).toEqual({ kind: 'missing' })
+      } else {
+        expect(await read(5)).toEqual({ kind: 'missing' })
+      }
+    })
+  })
+}
+
+test('cancellation while reading standalone cues cannot fence independent later writes', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, store, updates, facts }) => {
+    const video = (await add(publication, videoPreparation('one.mp4'))).materialId
+    const file = (await add(publication, subtitle)).materialId
+    const row = fixtureRow(store.table('processing_results').get(`${courseId}/${file}/1/1`))
+    assert('contentFileId' in row.data && typeof row.data.contentFileId === 'string')
+    const cueKey = `${courseId}/${row.data.contentFileId}`
+    const rows = store.table('course_files')
+    const priorKeys = [...rows.entries()].map(([key]) => key)
+    const get = rows.get.bind(rows)
+    const cancel = new AbortController()
+    const fault = vi.spyOn(rows, 'get').mockImplementation((key) => {
+      if (key === cueKey) cancel.abort()
+      return get(key)
+    })
+    try {
+      expect(
+        await updateMaterial(
+          updates,
+          {
+            kind: 'update',
+            courseId,
+            materialId: file,
+            transcriptOf: video,
+          },
+          cancel.signal,
+        ),
+      ).toEqual({ kind: 'ABORTED' })
+    } finally {
+      fault.mockRestore()
+    }
+    expect([...rows.entries()].map(([key]) => key)).toEqual(priorKeys)
+    expect(view(publication, file).transcriptOf).toBeNull()
+    expect(
+      await facts.readFragments(
+        { courseId, changeNumber: 0 },
+        {
+          materialId: video,
+          materialVersion: 1,
+          resultNumber: 2,
+        },
+      ),
+    ).toEqual({ kind: 'missing' })
+    expect(
+      await updateMaterial(updates, {
+        kind: 'update',
+        courseId,
+        materialId: video,
+        title: 'Independent update',
+      }),
+    ).toMatchObject({ kind: 'acknowledged', value: { title: 'Independent update' } })
+  })
+})
+
+function fixtureRow(raw: unknown) {
+  assert(raw && typeof raw === 'object' && 'data' in raw)
+  assert(raw.data && typeof raw.data === 'object')
+  return { ...raw, data: raw.data }
+}
+
+test('an erased selected video cannot silently link the transcript to an undecided version', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, store, updates, facts }) => {
+    const video = (await add(publication, videoPreparation('two-versions.mp4'))).materialId
+    const file = (await add(publication, subtitle, video)).materialId
+    const nextFile = (await add(publication, webvtt)).materialId
+    const key = `${courseId}/${video}`
+    const versions = store.table('material_versions')
+    const first = fixtureRow(versions.get(`${key}/1`))
+    await versions.put(`${key}/2`, { ...first, data: { ...first.data, materialVersion: 2 } })
+    await versions.put(`${key}/1`, {
+      ...first,
+      data: { ...first.data, storedState: 'erased', erasedResultNumber: 2 },
+    })
+    const results = store.table('processing_results')
+    const baseline = fixtureRow(results.get(`${key}/1/1`))
+    await results.put(`${key}/2/1`, { ...baseline, data: { ...baseline.data, materialVersion: 2 } })
+    expect(
+      await updateMaterial(updates, {
+        kind: 'update',
+        courseId,
+        materialId: nextFile,
+        transcriptOf: video,
+      }),
+    ).toEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'request.transcriptOf', reason: 'unknown-value', limit: null }],
+    })
+    expect(view(publication, nextFile).transcriptOf).toBeNull()
+    expect(view(publication, file).transcriptOf).toEqual({ materialId: video, materialVersion: 1 })
+    expect(
+      await facts.readFragments(
+        { courseId, changeNumber: 0 },
+        { materialId: video, materialVersion: 2, resultNumber: 2 },
+      ),
+    ).toEqual({ kind: 'missing' })
+  })
+})
+
+for (const damage of ['empty', 'another transcript']) {
+  test(`reopen cannot prove publication from a pinned manifest with ${damage} content`, async ({
+    onTestFinished,
+  }) => {
+    const root = await profile(onTestFinished)
+    let video = ''
+    let file = ''
+    await withOpening(root, async ({ publication, store, updates }) => {
+      video = (await add(publication, videoPreparation('one.mp4'))).materialId
+      const other = (await add(publication, videoPreparation('two.mp4'))).materialId
+      await add(publication, webvtt, other)
+      file = (await add(publication, subtitle)).materialId
+      const rows = store.table('processing_results')
+      const foreign = fixtureRow(rows.get(`${courseId}/${other}/1/2`))
+      assert('contentFileId' in foreign.data && typeof foreign.data.contentFileId === 'string')
+      const otherContentId = foreign.data.contentFileId
+      const put = rows.put.bind(rows)
+      const crash = vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+        const row = fixtureRow(value)
+        const content =
+          damage === 'empty'
+            ? { contentFileId: null, includedPartCount: 0 }
+            : { contentFileId: otherContentId }
+        await put(key, { ...row, data: { ...row.data, ...content } })
+        throw lost()
+      })
+      try {
+        expect(
+          await updateMaterial(updates, {
+            kind: 'update',
+            courseId,
+            materialId: file,
+            transcriptOf: video,
+          }),
+        ).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+      } finally {
+        crash.mockRestore()
+      }
+    })
+    await withOpening(root, async ({ publication, queue, store }) => {
+      const rows = store.table('processing_results')
+      const key = `${courseId}/${video}/1/2`
+      const prior = rows.get(key)
+      assert(prior)
+      await publication.transcripts.recover(queue.signal)
+      expect(view(publication, file).transcriptOf).toBeNull()
+      expect(view(publication, video).currentVersion).toBeNull()
+      expect(rows.get(key)).toEqual(prior)
+      expect(rows.get(`${courseId}/${video}/1/3`)).toBeUndefined()
+    })
+  })
+}
 
 test('a first interrupted attachment preserves the standalone file and surfaces another lost startup ACK', async ({
   onTestFinished,

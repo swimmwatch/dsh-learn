@@ -29,6 +29,7 @@ export type MaterialEntry = {
   results: readonly ProcessingResultRecord[]
   planned: number | null
   current: number | null
+  selected: number | null
   previous: ReadonlySet<number>
 }
 
@@ -135,6 +136,7 @@ export function captureMaterialAuthority(
       material,
       planned,
       current: live?.materialVersion ?? null,
+      selected,
       previous,
       versions: owned.sort((left, right) => right.materialVersion - left.materialVersion),
       results: results
