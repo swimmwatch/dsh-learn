@@ -9,7 +9,9 @@ import type { ModuleView, ProgramView } from 'dsh-learn/types'
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
-import type { OutlineRead, ProgramRoute } from './index.ts'
+import type { ProgramRoute } from './index.ts'
+
+type OutlineRead = NonNullable<ProgramRoute['refreshFailure']>['kind']
 
 interface OutlineProps {
   t: Translate

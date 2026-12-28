@@ -148,7 +148,7 @@ export function LibraryListState(props: ListStateProps) {
     )
   }
   if (!showLoading) return null
-  return <ReadSkeleton message={listWaitMessage(t, readIntent)} shape="list" visualOnly />
+  return <ReadSkeleton message={listWaitMessage(t, readIntent)} shape="list" />
 }
 
 /**

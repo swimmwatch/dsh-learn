@@ -59,6 +59,7 @@ export const lessonStyles = `
 .dsh-learn-step-material {
   padding: clamp(16px, 3cqi, 40px) clamp(16px, 5cqi, 80px) 32px;
 }
+.dsh-learn-step-material[data-unsettled] { min-block-size: 22rem; }
 .dsh-learn-step-failure h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .dsh-learn-step-failure p { margin: 20px 0; line-height: 1.6; max-inline-size: 70ch; }
 .dsh-learn-step-recovery { display: flex; flex-wrap: wrap; gap: 8px; }

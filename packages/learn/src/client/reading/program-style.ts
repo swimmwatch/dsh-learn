@@ -6,6 +6,8 @@ export const programStyles = `
 .dsh-learn-program-course-title { margin: 0; font-size: 20px; font-weight: 700; }
 .dsh-learn-program-main { min-inline-size: 0; }
 .dsh-learn-program-main > h2 { margin: 0 0 32px; font-size: 24px; font-weight: 500; }
+.dsh-learn-program-structure[data-unsettled] { min-block-size: 22rem; }
+.dsh-learn-program-structure:not([data-unsettled]) > .dsh-learn-program-failure { margin-block-start: 24px; }
 .dsh-learn-program-metrics, .dsh-learn-program-preparation-hint {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -78,7 +80,7 @@ export const programStyles = `
   }
   .dsh-learn-program-summary .dsh-learn-program-back { order: 1; justify-self: start; }
   .dsh-learn-program-main > h2 { padding-block-end: 16px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
-  .dsh-learn-program-failure { margin-block-start: 9rem; }
+  .dsh-learn-program-structure[data-unsettled] > .dsh-learn-program-failure { margin-block-start: 9rem; }
   .dsh-learn-program-modules { padding: 0; }
   .dsh-learn-program-row { grid-template-columns: minmax(0, 1fr) max-content; gap: 24px; padding-inline: 30px 40px; }
   .dsh-learn-program-lessons .dsh-learn-program-row { padding-inline-start: 56px; }

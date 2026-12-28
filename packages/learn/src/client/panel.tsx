@@ -24,12 +24,6 @@ const panelStyle = {
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
-const pendingStyle = {
-  margin: '8px 16px',
-  fontSize: '14px',
-  color: 'var(--dsw-alias-label-secondary)',
-} as const
-
 function headingRoute({
   program,
   selection,
@@ -164,6 +158,7 @@ function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, 
 }
 
 function readStatus(t: Translate, panel: PanelState) {
+  if (panel.program) return null
   const { result, listPending, aboutPending, showAboutLoading, showLoading } = panel
   const initialListPending = listPending && result.kind === 'loading' && !result.previous
   if (!initialListPending && !aboutPending) return null
@@ -176,6 +171,33 @@ function readStatus(t: Translate, panel: PanelState) {
     )
   }
   return <ReadStatus message="" />
+}
+
+function regionalRead(shape: 'program' | 'material', message: string, take?: () => boolean) {
+  return (
+    <>
+      <ReadStatus take={take} message={message} />
+      {take !== undefined && <ReadSkeleton message={message} shape={shape} />}
+    </>
+  )
+}
+
+function courseReadPresentation(t: Translate, panel: PanelState) {
+  const { program, step, primaryCopy, programAnnouncement, stepAnnouncement } = panel
+  const awaitingStructure = program?.pending && program.result.kind !== 'ready'
+  return {
+    structure: awaitingStructure
+      ? regionalRead('program', t('programLoading'), primaryCopy ? programAnnouncement : undefined)
+      : null,
+    material:
+      step?.kind === 'loading'
+        ? regionalRead(
+            'material',
+            t('lessonMaterialLoading'),
+            primaryCopy ? stepAnnouncement : undefined,
+          )
+        : null,
+  }
 }
 
 function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
@@ -221,10 +243,11 @@ export function createPanel(
       goneNotice,
       program,
       programNotice,
-      primaryCopy,
       outline,
       step,
+      stepRetrying,
     } = panel
+    const loading = courseReadPresentation(t, panel)
     const { view, search, about } = selection
     const aboutRow = about?.row
     const { route, programKey, surface, libraryKey } = panelLocation(panel)
@@ -327,20 +350,6 @@ export function createPanel(
       }
       library.returnToLibrary()
     }
-    function materialSkeleton() {
-      return primaryCopy ? <ReadSkeleton message={t('lessonMaterialLoading')} /> : null
-    }
-    function programLoading(route: NonNullable<PanelState['program']>) {
-      if (!primaryCopy || !route.pending) return null
-      const message = t(route.target ? 'outlineLoading' : 'programLoading')
-      return route.result.kind === 'loading' ? (
-        <ReadSkeleton message={message} />
-      ) : (
-        <p role="status" style={pendingStyle}>
-          {message}
-        </p>
-      )
-    }
     /**
      * Keep a ready lesson frame during outline refresh; material has its own pending state.
      * An already-rendered destination can take focus immediately; otherwise hand focus to its render.
@@ -348,8 +357,7 @@ export function createPanel(
      */
     function coursePane() {
       if (!program) return null
-      const { target, result: read, outlineRead, pending } = program
-      const loading = programLoading(program)
+      const { target, result: read, refreshFailure, pending } = program
       if (target && read.kind === 'ready') {
         return (
           <LessonFrame
@@ -357,8 +365,7 @@ export function createPanel(
             program={read.program}
             target={target}
             outline={outline}
-            outlineRead={outlineRead}
-            loading={loading}
+            outlineRead={refreshFailure?.kind}
             pending={pending}
             notice={notice}
             material={
@@ -376,7 +383,8 @@ export function createPanel(
                   target.removed === true && target.stepId === step?.address.stepId
                 }
                 courseTitle={read.program.title}
-                loading={materialSkeleton()}
+                loading={loading.material}
+                retrying={stepRetrying}
                 onFocusHeading={visible ? focusHeading : undefined}
                 onRetry={() => {
                   focusHeading()
@@ -425,7 +433,7 @@ export function createPanel(
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
-            loading={loading}
+            loading={loading.structure}
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {

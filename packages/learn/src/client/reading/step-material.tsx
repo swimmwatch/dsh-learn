@@ -30,6 +30,7 @@ type Props = {
   removedFromProgram: boolean
   courseTitle: string
   loading: ReactNode
+  retrying: boolean
   onRetry: () => void
   onProgram: () => void
   onNext: () => void
@@ -42,9 +43,10 @@ function FailedStep({
   t,
   courseTitle,
   reason,
+  retrying,
   onRetry,
   onProgram,
-}: Pick<Props, 't' | 'courseTitle' | 'onRetry' | 'onProgram'> & {
+}: Pick<Props, 't' | 'courseTitle' | 'retrying' | 'onRetry' | 'onProgram'> & {
   reason: Extract<StepReadState, { kind: 'failed' }>['reason']
 }) {
   let title = t('lessonStepLoadFailed')
@@ -67,7 +69,7 @@ function FailedStep({
       </div>
       <div className="dsh-learn-step-recovery">
         {retryable && (
-          <Button type="button" variant="outline" onClick={onRetry}>
+          <Button type="button" variant="outline" disabled={retrying} onClick={onRetry}>
             {t('libraryRetry')}
           </Button>
         )}
@@ -211,12 +213,11 @@ function ReadyStep({
   const removed = removedFromProgram || notice === 'removed'
   const current = !removed && view.isCurrentVersion
   const canReplace = !removed && (notice === 'version' || notice === 'presentation')
-  const material = useRef<HTMLDivElement>(null)
   const lastFocusedAction = useRef<HTMLButtonElement>(null)
   const actionRef = useCallback<RefCallback<HTMLButtonElement>>(
     (button) => () => {
       // Capture focus before the disappearing control is detached from this copy.
-      if (material.current?.ownerDocument.activeElement === button) {
+      if (button?.ownerDocument.activeElement === button) {
         lastFocusedAction.current = button
       }
     },
@@ -229,7 +230,7 @@ function ReadyStep({
     if (removed && owner && owner.activeElement === owner.body) onFocusHeading?.()
   })
   return (
-    <div ref={material} className="dsh-learn-step-material">
+    <>
       {canReplace && (
         <div className="dsh-learn-step-freshness">
           <p role="status">
@@ -250,7 +251,7 @@ function ReadyStep({
       />
       <p className="dsh-learn-step-theory">{t('lessonTheoryPoints')}</p>
       {current && <NextStep t={t} next={next} onNext={onNext} actionRef={actionRef} />}
-    </div>
+    </>
   )
 }
 
@@ -266,6 +267,7 @@ export function StepMaterial(props: Props) {
     sourceRecovery,
     courseTitle,
     loading,
+    retrying,
     onRetry,
     onProgram,
     onNext,
@@ -274,29 +276,27 @@ export function StepMaterial(props: Props) {
     onFocusHeading,
   } = props
   if (step === null) return null
-  if (step.kind === 'ready') {
-    return (
-      <ReadyStep
-        t={t}
-        step={step}
-        getSource={getSource}
-        sourceRecovery={sourceRecovery}
-        removedFromProgram={removedFromProgram}
-        onNext={onNext}
-        onReplace={onReplace}
-        onFocusHeading={onFocusHeading}
-      />
-    )
-  }
   return (
-    <div className="dsh-learn-step-material">
-      {step.kind === 'loading' ? (
+    <div className="dsh-learn-step-material" data-unsettled={step.kind !== 'ready' || undefined}>
+      {step.kind === 'ready' ? (
+        <ReadyStep
+          t={t}
+          step={step}
+          getSource={getSource}
+          sourceRecovery={sourceRecovery}
+          removedFromProgram={removedFromProgram}
+          onNext={onNext}
+          onReplace={onReplace}
+          onFocusHeading={onFocusHeading}
+        />
+      ) : step.kind === 'loading' ? (
         loading
       ) : (
         <FailedStep
           t={t}
           courseTitle={courseTitle}
           reason={step.reason}
+          retrying={retrying}
           onRetry={onRetry}
           onProgram={onProgram}
         />

@@ -290,7 +290,7 @@ test('opening the overlay, resizing and selecting another lesson preserve the re
 })
 
 // A failure changes reading/outline.tsx or panel.tsx: the existing window's read state affects only the outline.
-test('outline retry and recovery keep the selected marker and render only one pending indicator', async () => {
+test('outline retry and recovery keep the selected marker without a separate pending indicator', async () => {
   panelWidth(1440)
   const { tab, view, windowOwner } = await openLesson()
   const Copy = tab.component
@@ -300,10 +300,13 @@ test('outline retry and recovery keep the selected marker and render only one pe
   const route = ready.program
   if (!route) throw new Error('Expected an open lesson')
   const retry = vi.spyOn(windowOwner, 'retryProgram')
-  const show = (outlineRead?: NonNullable<Snapshot['program']>['outlineRead'], pending = false) => {
+  const show = (
+    refreshFailure?: NonNullable<Snapshot['program']>['refreshFailure'],
+    pending = false,
+  ) => {
     projectedSnapshot = {
       ...ready,
-      program: outlineRead ? { ...route, outlineRead, pending } : route,
+      program: refreshFailure ? { ...route, refreshFailure, pending } : route,
     }
     view.rerender(<Copy visible />)
   }
@@ -312,7 +315,7 @@ test('outline retry and recovery keep the selected marker and render only one pe
   const outline = within(navigation)
   outline.getByRole('button', { name: '1.2 Running tasks' }).focus()
   outline.getByRole('button', { name: '1.1 Concurrency basics' }).focus()
-  show('retryable')
+  show({ kind: 'retryable' })
   expect(outline.getByRole('alert').textContent).toContain('Could not load lessons')
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
@@ -322,9 +325,9 @@ test('outline retry and recovery keep the selected marker and render only one pe
   expect(retry).toHaveBeenCalledOnce()
 
   const copy = render(<Copy visible />)
-  show('retryable', true)
+  show({ kind: 'retryable' }, true)
   copy.rerender(<Copy visible />)
-  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(screen.queryByRole('status')).toBeNull()
   expect(outline.getByRole('button', { name: 'Retry loading' }).hasAttribute('disabled')).toBe(true)
   copy.unmount()
   show()
@@ -333,7 +336,7 @@ test('outline retry and recovery keep the selected marker and render only one pe
     outline.getByRole('button', { name: '1.1 Concurrency basics' }).getAttribute('aria-current'),
   ).toBe('page')
   expect(document.activeElement).toBe(navigation)
-  for (const failure of ['unreadable', 'failed'] as const) {
+  for (const failure of [{ kind: 'unreadable', reason: null }, { kind: 'failed' }] as const) {
     show(failure)
     expect(outline.getByRole('alert')).toBeDefined()
     expect(outline.queryByRole('button', { name: 'Retry loading' })).toBeNull()
@@ -353,7 +356,7 @@ test('outline failure keeps focus on a surviving marker and reopening the failed
   if (!errorRoute) throw new Error('Expected an open lesson')
   const nav = screen.getByRole('navigation', { name: 'Course outline' })
   const oldRow = within(nav).getByRole('button', { name: '1.1 Concurrency basics' })
-  const failed = { ...errorRoute, outlineRead: 'retryable' as const }
+  const failed = { ...errorRoute, refreshFailure: { kind: 'retryable' as const } }
 
   // A stale focus event must not steal the active control from outside the outline.
   marker.focus()

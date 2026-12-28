@@ -86,7 +86,7 @@ function AboutDescriptionRead({
   const alert = waiting ? null : error
   return (
     <div className="dsh-learn-about-read">
-      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" visualOnly />}
+      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
       {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
       {error === 'retryable' && (
         <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>

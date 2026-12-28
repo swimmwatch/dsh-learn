@@ -25,7 +25,6 @@ export const lessonDictionaries = {
     outlineModuleProgress: 'Module progress: {module}',
     outlineCurrentModule: 'Contains the current lesson',
     outlineNotPrepared: 'Module not prepared',
-    outlineLoading: 'Loading lessons…',
     outlineLoadFailed: 'Could not load lessons',
     outlineUnreadable: 'Course outline unavailable',
     outlineFailureHint:
@@ -90,7 +89,6 @@ export const lessonDictionaries = {
     outlineModuleProgress: 'Прогресс по модулю: {module}',
     outlineCurrentModule: 'Содержит текущий урок',
     outlineNotPrepared: 'Модуль не подготовлен',
-    outlineLoading: 'Загрузка уроков…',
     outlineLoadFailed: 'Не удалось загрузить уроки',
     outlineUnreadable: 'Оглавление курса недоступно',
     outlineFailureHint:

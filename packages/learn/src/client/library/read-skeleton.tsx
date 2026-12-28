@@ -39,23 +39,20 @@ const skeletonStyles = `
  * One visual wait message with inert decoration shaped to the affected region.
  * @param props - The localized read message and the contextual shape.
  * @param props.message - Copy supplied by the owning region.
- * @param props.shape - Omitted by the legacy Program and Material callers until their migration.
- * @param props.visualOnly - The panel has a separate live channel for this read.
+ * @param props.shape - The waiting region, independently of the read's live channel.
  * @returns The wait label with decorative bars, never an additional progress indicator.
  */
 export function ReadSkeleton({
   message,
   shape,
-  visualOnly = false,
 }: {
   message: string
-  shape?: 'list' | 'about' | 'program' | 'material'
-  visualOnly?: boolean
+  shape: 'list' | 'about' | 'program' | 'material'
 }) {
   return (
     <>
       <style>{skeletonStyles}</style>
-      <div role={visualOnly ? undefined : 'status'} aria-hidden={visualOnly || undefined}>
+      <div aria-hidden="true">
         <p className="dsh-learn-skeleton-label">{message}</p>
         <div aria-hidden="true" className="dsh-learn-skeleton-bars" data-dsh-learn-skeleton={shape}>
           {[1, 2, 3].map((row) => (

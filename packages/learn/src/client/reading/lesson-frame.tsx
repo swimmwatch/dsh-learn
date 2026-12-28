@@ -9,7 +9,7 @@ import type { ProgramView, StepKind } from 'dsh-learn/types'
 import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { Translate } from '../host-types.ts'
-import type { OutlineRead, ProgramRoute } from './index.ts'
+import type { ProgramRoute } from './index.ts'
 import { lessonStyles } from './lesson-styles.ts'
 import { Outline } from './outline.tsx'
 
@@ -19,8 +19,7 @@ interface LessonFrameProps {
   program: ProgramView
   target: NonNullable<ProgramRoute['target']>
   outline: Readonly<Record<OutlineLayout, boolean>>
-  outlineRead: OutlineRead | undefined
-  loading: ReactNode
+  outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
   pending: boolean
   notice: ReactNode
   material: ReactNode
@@ -118,7 +117,6 @@ export function LessonFrame(props: LessonFrameProps) {
     target,
     outline,
     outlineRead,
-    loading,
     pending,
     notice,
     material,
@@ -228,7 +226,6 @@ export function LessonFrame(props: LessonFrameProps) {
         </Button>
       </div>
       {notice}
-      {loading}
       <div className="dsh-learn-reading-layout">
         <div hidden={overlay} className="dsh-learn-lesson-pane">
           <header className="dsh-learn-lesson-summary">

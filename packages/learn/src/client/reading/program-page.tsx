@@ -202,7 +202,8 @@ function ProgramModules({
  * @returns The course program in the mounted Learn tab.
  */
 export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
-  const { course, result, pending } = route
+  const { course, result, pending, refreshFailure } = route
+  const failure = result.kind === 'ready' ? refreshFailure : result
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   const metricsText = metrics
     ? t('programSummary')
@@ -234,17 +235,24 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
         </Button>
         <div className="dsh-learn-program-book">{bookIcon}</div>
         <p className="dsh-learn-program-course-title">{title}</p>
-        {metricsText !== null && <p className="dsh-learn-program-metrics">{metricsText}</p>}
+        <p hidden={metricsText === null} className="dsh-learn-program-metrics">
+          {metricsText}
+        </p>
       </header>
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>
-        {loading}
-        {result.kind === 'ready' && (
-          <ProgramModules t={t} program={result.program} onLesson={onLesson} />
-        )}
-        {result.kind !== 'ready' && result.kind !== 'loading' && (
-          <ProgramFailure t={t} failure={result} pending={pending} onRetry={onRetry} />
-        )}
+        <div
+          className="dsh-learn-program-structure"
+          data-unsettled={result.kind !== 'ready' || undefined}
+        >
+          {loading}
+          {result.kind === 'ready' && (
+            <ProgramModules t={t} program={result.program} onLesson={onLesson} />
+          )}
+          {failure && failure.kind !== 'loading' && (result.kind === 'ready' || !pending) && (
+            <ProgramFailure t={t} failure={failure} pending={pending} onRetry={onRetry} />
+          )}
+        </div>
       </div>
     </div>
   )
