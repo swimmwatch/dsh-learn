@@ -6,7 +6,7 @@
 
 **Issue:** #156
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); behaviour-preserving Host calculation, not a feature or screen Task.
 
@@ -187,3 +187,19 @@ Use the existing Reading projection test and published fixture integration, with
     files are under `.local/task-runs/dsh-learn-roadmap-89/` with prefix `step-6-`.
   - Researcher: `openai-codex/gpt-6.1-terra`, `medium` (requested; 1 completed). No PR before
     Dot accepts this step.
+- 2026-12-28T15:21Z — Resolved for [PR #160](https://github.com/swimmwatch/dsh-learn/pull/160),
+  not merged. Dot accepted the existing native product check on candidate
+  `51455e33d2586f945a7f4b19aeaf7f08a27c6932` with integrated base
+  `a847c7051fcd299bd8786fa4d493559b2cb87bc9`. Native `getProgram` after publication returned
+  0% and 0/1 completed steps unchanged. The native sample readback passed. No live stand,
+  installed-product activation, model, UI scenario, or stored marks were checked.
+  `pnpm run check`: 2,567 passed, 3 skipped, 135 offline stand tests passed; the package check
+  passed. macOS and Windows: not run. CI remains disabled. Final review: 2/2 tickets, 9/9
+  criteria, no new findings. No executable inputs changed after that run.
+  - Dot approved one Unreleased entry because `changelog: skip` is absent; no repository settings
+    were changed. The resolution adds only that one line and this Task record.
+  - The PR targets `main` at `b6ea58945e6b7d6315742e4031e6b2e34b41cdcb` after documentation-only
+    PR #159. No executable or test sources, gate definitions or changelog changed in that base
+    advance. The Task branch has not merged that newer base; merge is on hold pending Dot's
+    exact base refresh, head/base verification and merge delegation. Issue #156 remains open
+    and only its card moved to `Проверка`.
