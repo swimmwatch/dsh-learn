@@ -4,6 +4,7 @@ import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
 import {
+  canRetryStep,
   type CourseSummary,
   loadProgram,
   type ProgramNotice,
@@ -645,14 +646,23 @@ export class LibraryWindow {
     })
   }
 
+  /** Keep the failed slot until the current program confirms the same step address again. */
   retryStep(): void {
     const { step, program, stepRetrying } = this.#snapshot
-    if (stepRetrying || step?.kind !== 'failed' || !isReadyProgram(program)) return
+    if (
+      stepRetrying ||
+      step?.kind !== 'failed' ||
+      !isReadyProgram(program) ||
+      !canRetryStep(step.reason)
+    )
+      return
+    // A background read already in flight must not settle or bypass this explicit validation.
+    this.#cancelStepAttempt()
+    this.#stepDirty = false
     this.#navigateProgram(
       program,
       true,
       ({ result }) => {
-        if (this.#snapshot.step !== step) return
         const target = locateStep(result.program, step.address.stepId)
         if (!target || result.program.awaitingDiagnostic) {
           this.#reportUnavailableTarget(false)
@@ -731,8 +741,7 @@ export class LibraryWindow {
     const { step, stepRetrying } = this.#snapshot
     // The queued retry reads the latest step only after fresh navigation has confirmed its ID.
     if (step === null || stepRetrying) return
-    this.#stepDelay.cancel()
-    this.#stepRead?.cancel()
+    this.#cancelStepAttempt()
     this.#stepDirty = true
     this.#readStepIfVisible()
   }
@@ -745,10 +754,14 @@ export class LibraryWindow {
   }
 
   #cancelStepRead(): void {
-    this.#stepDelay.cancel()
-    this.#stepRead?.cancel()
+    this.#cancelStepAttempt()
     this.#stepDirty = false
     this.#previousStepTarget = null
+  }
+
+  #cancelStepAttempt(): void {
+    this.#stepDelay.cancel()
+    this.#stepRead?.cancel()
   }
 
   /**

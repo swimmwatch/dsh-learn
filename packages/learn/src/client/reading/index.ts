@@ -4,7 +4,7 @@ import type { ProgramLoadResult, ProgramRefreshFailure } from './api.ts'
 
 export { loadProgram } from './api.ts'
 export { SafeMarkdown } from './safe-markdown.tsx'
-export { retainedStep, settleStep, StepRead, type StepReadState } from './step-read.ts'
+export { canRetryStep, retainedStep, settleStep, StepRead, type StepReadState } from './step-read.ts'
 
 export type CourseSummary = Pick<ProgramView, 'courseId' | 'title'> & {
   metrics?: ProgramView['metrics'] | undefined

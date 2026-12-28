@@ -18,7 +18,7 @@ import type { SourceRemote, Translate } from '../host-types.ts'
 import { courseDiagnosticInstruction } from '../library/index.ts'
 import { SafeMarkdown } from './safe-markdown.tsx'
 import { StepImage } from './step-image.tsx'
-import type { StepReadState } from './step-read.ts'
+import { canRetryStep, type StepReadState } from './step-read.ts'
 import { type SourceRecovery, StepSourceDetail, StepSources } from './step-source.tsx'
 import { useStepSource } from './use-step-source.ts'
 
@@ -51,7 +51,7 @@ function FailedStep({
 }) {
   let title = t('lessonStepLoadFailed')
   let hint = t('lessonStepLoadFailedHint')
-  const retryable = reason !== 'diagnostic-required' && reason !== 'not-prepared'
+  const retryable = canRetryStep(reason)
   if (reason === 'diagnostic-required') {
     title = t('libraryCourseDiagnosticWait')
     hint = courseDiagnosticInstruction(t, courseTitle)

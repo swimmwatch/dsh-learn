@@ -290,7 +290,17 @@ test('Next revalidates published order, and a read failure retries that same des
     reason: 'content-unavailable',
     address: { stepId: 'second' },
   })
+  const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  getProgram.mockReturnValueOnce(checking.promise)
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  const oldAttempt = getStep.mock.lastCall?.[1]
+  expect(oldAttempt?.aborted).toBe(false)
   window.retryStep()
+  window.retryStep()
+  expect(oldAttempt?.aborted).toBe(true)
+  await answer(ready(secondView))
+  expect(snapshot().step).toMatchObject({ kind: 'failed', address: { stepId: 'second' } })
+  checking.resolve(ready(ordered([first, second])))
   await vi.waitFor(() => {
     expect(snapshot().step?.kind).toBe('loading')
   })
@@ -304,6 +314,7 @@ test('Next revalidates published order, and a read failure retries that same des
   expect(snapshot().step).toBeNull()
   expect(getStep.mock.calls.map(([request]) => request.stepId)).toEqual([
     'first',
+    'second',
     'second',
     'second',
   ])
@@ -473,8 +484,8 @@ test('a removed current step blocks Next and a removed failed step blocks retry'
   expect(getStep).toHaveBeenCalledTimes(2)
 })
 
-// Failure changes library/window.ts or reading/step-read.ts: outline refresh and material state have independent lifetimes.
-test('outline retry preserves material and an obsolete retry cannot replace a refreshed step', async () => {
+// Failure changes library/window.ts or reading/step-read.ts: outline retry and diagnostic recovery are separate intents.
+test('outline retry preserves material; a diagnostic refusal waits for the unlock event', async () => {
   const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
   await answer(ready(firstView))
   getProgram.mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
@@ -490,14 +501,14 @@ test('outline retry preserves material and an obsolete retry cannot replace a re
   })
   window.selectStep('second')
   await answer(refusal('dsh-learn/diagnostic-required'))
-  const stale = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
   const unlocked = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
-  getProgram.mockReturnValueOnce(stale.promise).mockReturnValueOnce(unlocked.promise)
+  getProgram.mockReturnValueOnce(unlocked.promise)
   window.retryStep()
+  expect(getProgram).toHaveBeenCalledTimes(3)
+  expect(getStep).toHaveBeenCalledTimes(2)
   window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
   await answer(ready(secondView))
   unlocked.resolve(ready(program))
-  stale.resolve(ready(program))
   await vi.waitFor(() => {
     expect(snapshot().program?.pending).toBe(false)
   })
@@ -619,7 +630,8 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     .mockResolvedValueOnce(ready(firstView))
     .mockReturnValueOnce(selected.promise)
     .mockReturnValueOnce(retried.promise)
-  const mounted = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
+  const readProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
+  const mounted = await mountPlugin(apply, { language: 'en', program: readProgram, step })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const { container } = render(<Copy visible />)
@@ -633,7 +645,7 @@ test('a failed marker selection keeps lesson navigation and recovers the request
   vi.useFakeTimers()
   const heading = pane.getByRole('heading', { name: 'The lesson' })
   const material = container.querySelector('.dsh-learn-step-material')
-  if (!material) throw new Error('Missing material region')
+  if (!(material instanceof HTMLElement)) throw new Error('Missing material region')
   const region = within(material)
   const skeleton = '[data-dsh-learn-skeleton="material"]'
   const marker = pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
@@ -661,10 +673,28 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     retry,
     region.getByRole('button', { name: 'Back to program' }),
   ])
+  const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  const latest = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  readProgram.mockReturnValueOnce(checking.promise).mockReturnValueOnce(latest.promise)
   retry.focus()
+  fireEvent.click(retry)
+  expect(retry).toHaveProperty('disabled', true)
   await act(() => {
-    fireEvent.click(retry)
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
     return Promise.resolve()
+  })
+  await act(() => {
+    checking.resolve(ready(program))
+    return checking.promise
+  })
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(mounted.stepRequests).toHaveLength(2)
+  expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  expect(retry).toHaveProperty('disabled', true)
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => {
+    latest.resolve(ready(program))
+    return latest.promise
   })
   expect(document.activeElement).toBe(heading)
   expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'second' })
