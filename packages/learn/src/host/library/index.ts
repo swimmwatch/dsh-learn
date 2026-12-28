@@ -41,5 +41,9 @@ export {
 } from './storage/course-record.ts'
 export { readCurrentCourseProgram } from './storage/current-course-program.ts'
 export { bindDiagnosticRecords } from './storage/diagnostic-record.ts'
-export { boundedToolPage } from './tools/course-tool-answer.ts'
+export {
+  boundedToolPage,
+  type CourseToolAnswers,
+  MATERIAL_TEXT,
+} from './tools/course-tool-answer.ts'
 export { CourseToolError } from './tools/course-tool-error.ts'

@@ -11,9 +11,13 @@ export type MaterialOutputEvidence = {
   consent: MaterialConsentEvidence | null
 }
 
-// Cover the exact published result and its displayed metadata, not one offset or a provider label.
-// The fingerprint is transient: it creates no receipt, and neither it nor its input leaves the gate.
-function materialDataScope(courseId: string, snapshot: MaterialTextSnapshot) {
+/**
+ * Derive the exact disclosure scope of a published result; neither proof nor a public identifier.
+ * @param courseId The owning course of this stored result.
+ * @param snapshot The verified result, including metadata shown in its pages.
+ * @returns The internal data fingerprint to compare against current evidence.
+ */
+export function materialDataScope(courseId: string, snapshot: MaterialTextSnapshot) {
   const { materialId, materialVersion, resultNumber, title, fragments, gaps } = snapshot
   const identity = [
     'learn_material_read:text',
@@ -33,19 +37,18 @@ const isMaterialPurpose = (purpose: string) => purpose === 'material-processing'
 
 /**
  * @param evidence Native evidence read for the current tool invocation, never an old reply.
- * @param courseId The scoped course of the requested result.
- * @param snapshot The exact data which may be disclosed, if it is available.
+ * @param dataScope The exact scope of the data to disclose, computed only if external proof needs it.
  * @returns Whether this audience can receive stored content under the current evidence.
  */
 export function authorizeMaterialOutput(
   evidence: MaterialOutputEvidence,
-  courseId: string,
-  snapshot: MaterialTextSnapshot | null,
+  dataScope: () => string | null,
 ) {
   const { recipient, consent } = evidence
   if (recipient.kind === 'local') return true
   if (recipient.kind !== 'external' || recipient.modelProvider.trim() === '') return false
   if (consent?.state !== 'current' || !isMaterialPurpose(consent.purpose)) return false
-  if (consent.modelProvider !== recipient.modelProvider || snapshot === null) return false
-  return consent.data === materialDataScope(courseId, snapshot)
+  if (consent.modelProvider !== recipient.modelProvider) return false
+  const expected = dataScope()
+  return expected !== null && consent.data === expected
 }
