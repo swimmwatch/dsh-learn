@@ -83,9 +83,9 @@ No early video (Task 10), study marks or progress writes (Task 11), saved place/
 
 ## Preparation
 
-Source and scope review recorded on 2026-12-28. **The visual handoff is still open:** the live board
-inventory and five component previews are confirmed, but the renderer session disconnected before
-the product PNG pass. This is not specification or design acceptance.
+Source, scope and nonvisual preparation are complete. **The visual handoff remains open for 12 current
+outline boards.** The exact DSL-79 originals and existing comparison frames cover the other reading
+states; the five component PNGs are retained. This is not specification or design acceptance.
 
 ### Facts from the project
 
@@ -154,11 +154,53 @@ the product PNG pass. This is not specification or design acceptance.
   | C-13 | `e24280e9-9035-8039-8008-eaad05c12691` | Solid empty and filled tracks; study writes 11, preparation 18, exercises/attempts 21–29 and feedback 58 remain separate. |
   | C-14 | `e24280e9-9035-8039-8008-eaad045a527f` | Prose hierarchy, wrapping, lists, table, inline code and attribution; the specimens are not a runtime test. |
 
-  Five readable PNG previews were seen. C-11 lacked text on first export; the second had readable
-  labels. No preview named a copyable original. The first new product export (wide ready with outline,
+  Five PNG previews were seen. C-11 lacked text on first export; the second had readable labels.
+  No preview named a copyable original. The first attempted product export (wide ready with outline,
   `56dfeee2-bda7-806c-8008-f105dc76d4eb`) returned `plugin tab appears to be suspended`; the prescribed
   reconnect exited 1: `The browser profile is not signed in to Penpot: the owner has to sign in again.`
-  The connector stopped normally. No new product PNG was credited; board metadata is not the image.
+  The connector stopped normally. The wide ready original was later recovered from DSL-79 instead.
+
+#### Read-only design handoff
+
+- Reused **26 originals and 26 earlier product frames** from DSL-79's private evidence, including
+  two authorized Viewer PNG 1× originals and nine preferred full-height candidate frames. Compared
+  exact board IDs, states, original/candidate dimensions, SHA-256, byte counts where recorded and PNG
+  CRCs against the [pinned registries](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L114-L125).
+  No copies were written in the source worktrees. `design/dsl79-reused.tsv` records the unchanged copies
+  under `.local/task-runs/dsh-learn-roadmap-82/`. All 26 originals were visually inspected: at narrow
+  widths the material has two rows of strip controls, and the separate overlay highlights its lesson;
+  at 1440 both visible/hidden outline states keep the strip and material region, and the outline-only
+  error keeps the full lesson and its Next action. The prior product frames are a baseline, not a
+  DSL-82 acceptance pass. In the 1440 ready frame, prose is left-aligned while code spans farther;
+  the strip has an underline, and the existing outline already wraps long titles. The 1440 paired
+  outline error keeps prose, both code blocks, image and Next. Static images do not verify hover,
+  retry causality, motion, contrast in other themes or image reservation.
+- The five live sheet PNGs were retained without another export. Local C-07, C-11 and C-13 are byte-
+  identical to their readable live PNGs. C-04 and C-14 were recovered by exact tool-result image
+  digests and dimensions; the archived C-04 lacks code glyphs, while the live C-14 PNG omits the
+  first three heading labels visible in the older snapshot. Use the retained live sheet together
+  with [the pinned typography source](../../../DESIGN.md#L245-L265) and complete lesson images,
+  not the missing glyphs as a design instruction. `design/component-png.tsv` records the two origins.
+- For all 16 remaining group IDs the local design package has real PNGs, not just metadata. Matched
+  each exact board ID, state, dimensions, Light revision 2295 and SHA-256 to its sidecars; these are
+  historical, not verified equivalent to the current file. The 12 historical outline images were
+  inspected: error retains current-lesson context and offers local Retry; recovery restores the tree
+  with the respective 2.1 or 2.2 selected. The four standalone syllabus errors are context for DSL-81,
+  not export work for DSL-82. The exact unresolved DSL-82 list is in `design/missing-current-png.tsv`:
+
+  | Width | Outline 2.1 error | Outline 2.2 error | Outline 2.1 recovered | Outline 2.2 recovered |
+  | --- | --- | --- | --- | --- |
+  | 300 | `cce83b1c-a731-8066-8008-f1042ed7ffa1` | `cce83b1c-a731-8066-8008-f1042ed7c141` | `cce83b1c-a731-8066-8008-f1042ed7fef0` | `cce83b1c-a731-8066-8008-f1042ed7c090` |
+  | 480 | `6355b972-e08b-8059-8008-f104ef884d6b` | `6355b972-e08b-8059-8008-f104ef884f0b` | `6355b972-e08b-8059-8008-f104ef880091` | `6355b972-e08b-8059-8008-f104ef884e5a` |
+  | 640 | `6355b972-e08b-8059-8008-f1051e8c0808` | `6355b972-e08b-8059-8008-f1051e8c660e` | `6355b972-e08b-8059-8008-f1051e8c0757` | `6355b972-e08b-8059-8008-f1051e8c655d` |
+
+- **Viewer alternative.** The [prior handoff instructions](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L91-L97)
+  and the [verified Viewer originals](../../dsh-learn-roadmap-79/issues/06-browser-transition-regression.md#L114-L119)
+  establish the read-only Inspect PNG 1× route from an existing authorized laptop session. Remote
+  discovery returned `REMOTE_DISCOVERY_FAILED`, so current access to that session was not confirmed.
+  No new editor, export request, authentication request or Penpot change. On availability, Dot can
+  use Viewer for the 12 exact board IDs only, retaining the board-correlated downloads with readable
+  text, native dimensions and SHA-256 before closing the visual handoff.
 
 ### Decided by Dot
 
@@ -186,10 +228,10 @@ the product PNG pass. This is not specification or design acceptance.
 - 2026-12-28 — Use the exact merged DSL-79 fixture and its pinned evidence, read only DSL-82
   states in Penpot, keep DSL-80/81 and the shared frame independent, and stop before specification
   or product code until preparation is ready. No new product decision was needed for the findings above.
-- **Access needed:** Dot needs the authorized editor signed in again or exact current PNG originals
-  with board-ID provenance. Then inspect and retain only DSL-82's outstanding pictures per
-  [Material](../../../docs/agents/design-acceptance.md#L33-L41). Preparation cannot be marked complete
-  on metadata and historical comparisons alone.
+- 2026-12-28 — Reuse the authorized private handoff and existing design package first, then use the
+  already authorized laptop Viewer when available. Do not retry the shared plugin or request a new
+  owner sign-in. Complete the independent preparation now; specification and implementation stay
+  closed until the exact missing visual inputs are retained per [Material](../../../docs/agents/design-acceptance.md#L33-L41).
 
 ## Comments
 
@@ -215,3 +257,8 @@ the product PNG pass. This is not specification or design acceptance.
   `openai-codex/gpt-6.2-sol` `xhigh` (confirmed). Researchers: `openai-codex/gpt-6.1-terra`
   `medium` (requested ×2); reviewer: `openai-codex/gpt-6.2-sol` `xhigh` (requested ×1);
   simple and implementer: not requested. No specification, product, Glossary, ADR or Penpot changes.
+
+- 2026-12-28 — Completed the independent preparation and narrow read-only handoff. Verified 26
+  originals, 26 earlier product frames, five retained sheets and 16 historical PNGs in place. Simple
+  `openai-codex/gpt-6-luna` `low` (requested ×3) inspected 300/480/640; coordinator inspected 1440.
+  Twelve current outline PNGs remain. No stand, port, shared plugin call, credentials, spec or code.
