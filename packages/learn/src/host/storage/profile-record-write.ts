@@ -1,7 +1,15 @@
 import { RECORD_READ_REASON, type RecordReadReason } from '../../shared/course-read-errors.ts'
 import type { createGenerationFence } from './generation-fence.ts'
+import { nativeDomain } from './native-domain.ts'
+import { parseLearnerContextRecord, parsePracticeChoiceRecord } from './profile-record-shapes.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
-import { profileKey, profileRecordProblem, type profileRecordTables } from './record-formats.ts'
+import {
+  isProfileRecordTable,
+  profileKey,
+  profileRecordOwnership,
+  profileRecordProblem,
+  type profileRecordTables,
+} from './record-formats.ts'
 import { recordReadReason } from './record-read-errors.ts'
 import type { RecordDiagnostic, RecordDiagnosticSink } from './record-reader.ts'
 import { preservation } from './set-aside-record.ts'
@@ -9,6 +17,14 @@ import { storageUnavailable } from './store-error.ts'
 import { isUnknownWriteFailure, putConfirmed, readConfirmed } from './store-write-errors.ts'
 
 type ProfileTable = (typeof profileRecordTables)[number]
+type ProfileData = {
+  learner_context: NonNullable<ReturnType<typeof parseLearnerContextRecord>>
+  practice_choice: NonNullable<ReturnType<typeof parsePracticeChoiceRecord>>
+}
+const canonicalParsers: { [T in ProfileTable]: RecordContract<ProfileData[T]>['parse'] } = {
+  learner_context: parseLearnerContextRecord,
+  practice_choice: parsePracticeChoiceRecord,
+}
 type Rows = {
   entries(): Iterable<[string, unknown]>
   get(key: string): unknown
@@ -75,21 +91,27 @@ function inspectSlot<T>(
 }
 
 /**
- * Bind one table-owned contract to the native opening for both classification and replacement.
- * The feature supplies its canonical contract as a unit and owns authorization.
+ * Resolve both classification and replacement from the native table identity. A feature owns
+ * authorization, but neither a feature nor a dynamic caller can supply the persisted shape.
  * @param store The opened native domain providing the singleton and preservation tables.
  * @param fence The established generation of this opening.
- * @param contract The feature's singleton address and exact persisted shape, never caller input.
+ * @param table The profile singleton table, not a caller-supplied record contract.
  * @param report Metadata-only diagnostics for unreadable profile data.
  * @returns Classified reads and guarded writes for that singleton only.
  */
-export function bindProfileRecord<T>(
+export function bindProfileRecord<T extends ProfileTable>(
   store: ProfileRecordStore,
   fence: ReturnType<typeof createGenerationFence>,
-  contract: RecordContract<T> & { readonly table: ProfileTable },
+  table: T,
   report: RecordDiagnosticSink,
 ) {
-  const { table, parse } = contract
+  if (!isProfileRecordTable(table)) throw new TypeError('Invalid profile table')
+  const parse = canonicalParsers[table]
+  const contract: RecordContract<ProfileData[T]> = {
+    ...profileRecordOwnership,
+    version: nativeDomain.tables[table].recordVersion,
+    parse,
+  }
   const rows = store.table(table)
   const opening = profileOpening(store)
   function requireAuthoritativeOpening() {

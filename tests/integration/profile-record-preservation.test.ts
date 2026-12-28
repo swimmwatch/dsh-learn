@@ -12,6 +12,8 @@ import {
 import { bindPracticeChoice } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { bindProfileRecord } from '../../packages/learn/src/host/storage/profile-record-write.ts'
+import { profileRecordOwnership } from '../../packages/learn/src/host/storage/record-formats.ts'
 import { isUnknownWriteFailure } from '../../packages/learn/src/host/storage/store-write-errors.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
@@ -156,15 +158,33 @@ test('requires a current fence, valid full replacement, and an explicit damaged-
   expect(unknown.preserves.put).not.toHaveBeenCalled()
 })
 
-test('rejects a value meant for the other singleton even if a caller injects its parser', async () => {
-  const { store, rows, preserves } = profileFixture()
-  // @ts-expect-error A dynamic caller cannot override the practice table's validator either.
-  const practice = bindPracticeChoice(store, current, ignoreDiagnostic, parseLearnerContextRecord)
-  const context = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
-  await expect(practice.write(context, explicit)).rejects.toThrow('Invalid profile record write')
-  expect(rows.put).not.toHaveBeenCalled()
-  expect(preserves.put).not.toHaveBeenCalled()
-})
+test.each([
+  { slot: 'empty', entries: [] },
+  { slot: 'damaged', entries: [['profile', damaged]] },
+] satisfies { slot: string; entries: [string, unknown][] }[])(
+  'rejects a forged low-level contract before either effect (practice slot: $slot)',
+  async ({ entries }) => {
+    const { store, rows, preserves } = profileFixture(entries)
+    const forged = {
+      table: 'practice_choice',
+      version: 1,
+      parse: parseLearnerContextRecord,
+      ...profileRecordOwnership,
+    } as const
+    const context = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
+    const attempt = async () => {
+      // @ts-expect-error The former structural descriptor is invalid even from a dynamic caller.
+      const practice = bindProfileRecord(store, current, forged, ignoreDiagnostic)
+      return practice.write(context, explicit)
+    }
+    await expect(attempt()).rejects.toThrow('Invalid profile table')
+    const practice = bindProfileRecord(store, current, 'practice_choice', ignoreDiagnostic)
+    await expect(practice.write(context, explicit)).rejects.toThrow('Invalid profile record write')
+    expect(rows.put).not.toHaveBeenCalled()
+    expect(preserves.put).not.toHaveBeenCalled()
+    expect([...rows.entries()]).toStrictEqual(entries)
+  },
+)
 
 test('binds the shared context singleton and creates an absent row without preservation', async () => {
   const { store, preserves } = profileFixture()
