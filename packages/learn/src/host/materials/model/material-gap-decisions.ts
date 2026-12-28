@@ -1,6 +1,6 @@
 import type { GapChoice, MaterialGapView, SourceLocator } from '../../types.ts'
 
-export type GapPlace = Readonly<Pick<MaterialGapView, 'ref' | 'locator'>>
+type GapPlace = Readonly<Pick<MaterialGapView, 'ref' | 'locator'>>
 
 interface ChoiceAtPlaces {
   readonly choice: GapChoice
