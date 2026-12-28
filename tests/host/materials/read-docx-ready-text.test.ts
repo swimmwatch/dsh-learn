@@ -37,7 +37,7 @@ const styleOutline = (level: number) => `<w:pPr><w:outlineLvl w:val="${String(le
 function docx(
   parts: Record<string, string>,
   options: { declaredSize?: number; stored?: boolean; flags?: number } = {},
-): Uint8Array {
+): Buffer {
   const { declaredSize, stored = false, flags = 0 } = options
   const local: Buffer[] = []
   const index: Buffer[] = []
@@ -297,6 +297,20 @@ test('direct outline level overrides the style and repeated headings keep distin
   ])
 })
 
+test('only an identified paragraph style can set the default outline; foreign markers add no text', () => {
+  const styles = `<w:styles xmlns:w="${WORD}">
+    <w:style w:type="paragraph" w:default="1" w:styleId="Default">${styleOutline(0)}</w:style>
+    <w:style w:type="character" w:default="1" w:styleId="Character">${styleOutline(1)}</w:style>
+    <w:style w:type="paragraph" w:default="1">${styleOutline(2)}</w:style>
+  </w:styles>`
+  const body =
+    '<w:p><w:pPr><w:outlineLvl w:val="12"/></w:pPr><w:r><w:t>Chapter</w:t><extra xmlns="urn:fixture"/></w:r></w:p>'
+  const bytes = wordArchive({ 'word/styles.xml': styles, [part]: document(body) })
+  expect(readDocxReadyText(bytes).fragments.map(({ text, locator }) => [text, locator])).toEqual([
+    ['Chapter', { kind: 'section', start: 1, end: 1, label: 'Chapter' }],
+  ])
+})
+
 test('an image-only document has its actual unread image gap, not invented text or a page', () => {
   const body = '<w:p><w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r></w:p>'
   expect(readDocxReadyText(wordArchive({ [part]: document(body) }))).toEqual({
@@ -331,6 +345,16 @@ test.each([
     wordArchive({ [part]: document(paragraph('Never extracted')).replace('</w:body>', '') }),
   ],
   ['an XML member with the wrong root', wordArchive({ [part]: '<not-a-word-document/>' })],
+  [
+    'two Word bodies without one readable authority',
+    wordArchive({
+      [part]: `<w:document ${NS}><w:body>${paragraph('First')}</w:body><w:body/></w:document>`,
+    }),
+  ],
+  [
+    'nested paragraphs without a valid text boundary',
+    wordArchive({ [part]: document(`<w:p>${paragraph('Not a separate paragraph')}</w:p>`) }),
+  ],
   [
     'a protected entry marker',
     wordArchive({ [part]: document(paragraph('Never extracted')) }, { flags: 1 }),
@@ -498,4 +522,114 @@ test('checks the same deadline during XML reading after accepting the archive ca
   } finally {
     time.mockRestore()
   }
+})
+
+test('a conventional archive may carry a catalog comment and a local data descriptor', () => {
+  const encoding = 'UTF-8'
+  const xml = `<?xml version="1.0" encoding="${encoding}"?><part>Lesson.</part>`
+  const archive = docx({ 'lesson.xml': xml }, { stored: true })
+  const index = archive.readUInt32LE(archive.length - 6)
+  const descriptor = Buffer.alloc(16)
+  descriptor.writeUInt32LE(0x08074b50)
+  archive.copy(descriptor, 4, 14, 26)
+  archive.fill(0, 14, 26)
+  archive.writeUInt16LE(8, 6)
+  archive.writeUInt16LE(8, index + 8)
+  archive.writeUInt32LE(index + descriptor.length, archive.length - 6)
+  const comment = Buffer.alloc(300, 'c')
+  // A marker inside ordinary comment bytes is not an ending record without its advertised length.
+  comment.writeUInt32LE(0x06054b50, 80)
+  archive.writeUInt16LE(comment.length, archive.length - 2)
+  const bytes = Buffer.concat([
+    archive.subarray(0, index),
+    descriptor,
+    archive.subarray(index),
+    comment,
+  ])
+  const office = openOfficeReadyContainer(bytes)
+  const content: string[] = []
+  expect(office.readXml('lesson.xml', { text: (text) => content.push(text) })).toBe(true)
+  expect(content).toEqual(['Lesson.'])
+})
+
+test.each<[string, (archive: Buffer, end: number, index: number) => void]>([
+  ['a split archive', (bytes, end) => bytes.writeUInt16LE(1, end + 4)],
+  ['contradictory entry counts', (bytes, end) => bytes.writeUInt16LE(0, end + 8)],
+  ['an inconsistent catalog length', (bytes, end) => bytes.writeUInt32LE(0, end + 12)],
+  ['a missing catalog member header', (bytes, _end, index) => bytes.writeUInt32LE(0, index)],
+  [
+    'a member assigned to a different disk',
+    (bytes, _end, index) => bytes.writeUInt16LE(1, index + 34),
+  ],
+  [
+    'member metadata extending past the catalog',
+    (bytes, _end, index) => bytes.writeUInt16LE(200, index + 30),
+  ],
+  ['unaccounted catalog entries', (bytes, end) => bytes.writeUInt32LE(0, end + 8)],
+])('rejects %s at the catalog boundary', (_label, damage) => {
+  const bytes = docx({ 'lesson.xml': '<part/>' }, { stored: true })
+  const end = bytes.length - 22
+  const index = bytes.readUInt32LE(end + 16)
+  damage(bytes, end, index)
+  expect(() => openOfficeReadyContainer(bytes)).toThrow(
+    expect.objectContaining({ kind: 'invalid' }),
+  )
+})
+
+test('an ambiguous ZIP name cannot select either local member', () => {
+  const bytes = docx({ 'one.xml': '<one/>', 'two.xml': '<two/>' }, { stored: true })
+  const index = bytes.readUInt32LE(bytes.length - 6)
+  const secondName = index + 46 + Buffer.byteLength('one.xml') + 46
+  bytes.write('one.xml', secondName)
+  expect(() => openOfficeReadyContainer(bytes)).toThrow(
+    expect.objectContaining({ kind: 'invalid' }),
+  )
+})
+
+test.each<[string, (archive: Buffer, index: number) => void]>([
+  ['a missing local entry header', (bytes) => bytes.writeUInt32LE(0)],
+  ['conflicting local and catalog flags', (bytes) => bytes.writeUInt16LE(0x0800, 6)],
+  ['conflicting local and catalog checksums', (bytes) => bytes.writeUInt32LE(0, 14)],
+  ['a local payload extending into the catalog', (bytes) => bytes.writeUInt16LE(1, 28)],
+  ['conflicting local and catalog names', (bytes) => bytes.write('otherx.xml', 30)],
+  [
+    'an unsupported compression method',
+    (bytes, index) => {
+      bytes.writeUInt16LE(99, 8)
+      bytes.writeUInt16LE(99, index + 10)
+    },
+  ],
+])('rejects %s before handing its bytes to the XML visitor', (_label, damage) => {
+  const bytes = docx({ 'lesson.xml': '<part/>' }, { stored: true })
+  damage(bytes, bytes.readUInt32LE(bytes.length - 6))
+  const office = openOfficeReadyContainer(bytes)
+  expect(() => office.readXml('lesson.xml', {})).toThrow(
+    expect.objectContaining({ kind: 'invalid' }),
+  )
+})
+
+test('selected XML requires well-formed UTF-8 bytes even with matching ZIP metadata', () => {
+  const bytes = docx({ 'lesson.xml': 'x' }, { stored: true })
+  const payload = 30 + Buffer.byteLength('lesson.xml')
+  bytes[payload] = 0xff
+  const checksum = crc32(bytes.subarray(payload, payload + 1))
+  bytes.writeUInt32LE(checksum, 14)
+  bytes.writeUInt32LE(checksum, bytes.readUInt32LE(bytes.length - 6) + 16)
+  const office = openOfficeReadyContainer(bytes)
+  expect(() => office.readXml('lesson.xml', {})).toThrow(
+    expect.objectContaining({ kind: 'invalid' }),
+  )
+})
+
+test('bounds the declared size of a selected member before expansion', () => {
+  const bytes = wordArchive(
+    { [part]: document(paragraph('Not read')) },
+    { declaredSize: 4_194_305 },
+  )
+  expect(readDocxReadyText(bytes)).toEqual(boundedOut)
+})
+
+test('bounds the memory presented to the archive reader before looking for a catalog', () => {
+  const bytes = new Uint8Array(67_108_865)
+  expect(() => openOfficeReadyContainer(bytes)).toThrow(expect.objectContaining({ kind: 'limit' }))
 })

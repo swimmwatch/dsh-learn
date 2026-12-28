@@ -274,7 +274,11 @@ const draftStore = (overrides: TestRows = {}) =>
   })
 
 test('projects latest ordered gaps and copy metadata without content or confirmation fields', async () => {
+  const videoId = 'c0d0e35d-6390-4617-9620-48b328448a38'
   const store = draftStore({
+    materials: new Map([
+      [key, row({ ...material, transcriptOf: { materialId: videoId, materialVersion: 3 } })],
+    ]),
     material_versions: new Map([
       [`${key}/1`, row(storedVersion(1))],
       [`${key}/2`, row(storedVersion(2))],
@@ -307,6 +311,7 @@ test('projects latest ordered gaps and copy metadata without content or confirma
     completeness: 'partial',
     gapsDecided: false,
     checkOriginalPlaces: [],
+    transcriptOf: { materialId: 'c0d0e35d-6390-4617-9620-48b328448a38', materialVersion: 3 },
     versions: [
       { materialVersion: 2, state: 'proposed', completeness: 'full' },
       { materialVersion: 1, state: 'current', completeness: 'partial' },
@@ -409,12 +414,27 @@ test('refuses unreadable metadata and decision evidence instead of returning fil
   )
   expect(result).toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
   expect(decisionReads).toBe(0)
-  const refused = bindMaterialListSnapshot(draftStore(), () => {
+  const refused = bindMaterialListSnapshot(draftStore({ materials: new Map() }), () => {
     throw new Error('Private fixture error from decision store')
   })
   expect(await listMaterials(refused, request)).toEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
+  })
+})
+
+test('the list binding distinguishes a closed store from a genuinely missing course', () => {
+  const unexpected = () => {
+    throw new Error('A missing authority cannot admit a decision lookup')
+  }
+  expect(bindMaterialListSnapshot(undefined, unexpected)(courseId)).toEqual({
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  const store = draftStore({ courses: new Map() })
+  expect(bindMaterialListSnapshot(store, unexpected)(courseId)).toEqual({
+    kind: 'unreadable',
+    reason: 'missing',
   })
 })
 

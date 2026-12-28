@@ -22,6 +22,7 @@ import {
 } from '../../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../../packages/learn/src/host/storage/owned-directory-chain.ts'
 import { createRecordWriter } from '../../../packages/learn/src/host/storage/record-writer.ts'
+import { StoreError } from '../../../packages/learn/src/host/storage/store-error.ts'
 import type { LearnMaterialWriteUpdateRequest } from '../../../packages/learn/src/host/types.ts'
 import { publication as planFixture, stepId } from '../../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from '../../integration/fixtures/native-store.ts'
@@ -57,6 +58,10 @@ async function withMaterial(
     update: (changes: Changes, signal?: AbortSignal) => ReturnType<typeof updateMaterial>
     within: MaterialUpdate['within']
     snapshot: () => ReturnType<ReturnType<typeof bindMaterialPublication>['snapshot']>
+    bind: (
+      eligible: Parameters<typeof bindMaterialUpdate>[2],
+      publication?: Parameters<typeof bindMaterialUpdate>[3],
+    ) => MaterialUpdate
     store: Awaited<ReturnType<typeof openNativeDomain>>
     materialId: string
     readPinnedText: () => ReturnType<ReturnType<typeof bindSourceSnapshot>['readFragments']>
@@ -90,6 +95,7 @@ async function withMaterial(
             updateMaterial(ports, { kind: 'update', courseId, materialId, ...changes }, signal),
           within: ports.within.bind(ports),
           snapshot: () => publication.snapshot(courseId),
+          bind: (allowed, view = publication) => bindMaterialUpdate(writer, queue, allowed, view),
           store,
           materialId,
           readPinnedText: () =>
@@ -120,6 +126,65 @@ test('a live current version without its result cannot admit a metadata update',
       reason: 'read-failed',
     })
     expect(store.table('materials').get(key)).toEqual(before)
+  })
+})
+
+test('a metadata update requires both write admission and intact stored authority', async () => {
+  await withMaterial(async ({ store, materialId, bind, snapshot }) => {
+    const row = store.table('materials')
+    const write = vi.spyOn(row, 'put')
+    const lastView = snapshot()
+    const run = vi.fn<Parameters<MaterialUpdate['within']>[2]>()
+    const denied = bind(() => false)
+    const unreadable = bind(() => true, {
+      snapshot: () => ({ kind: 'unreadable', reason: 'record-damaged' }),
+    })
+    expect(await denied.within(courseId, materialId, run)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(await unreadable.within(courseId, materialId, run)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    await row.delete(`${courseId}/${materialId}`)
+    const stale = bind(() => true, { snapshot: () => lastView })
+    expect(await stale.within(courseId, materialId, run)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(run).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+test('unhandled metadata workflow failures disclose no details; pre-dispatch cancellation still wins', async () => {
+  await withMaterial(async ({ within, materialId }) => {
+    const contentFailure = () =>
+      Promise.reject(
+        new StoreError(
+          {
+            kind: 'content-unavailable',
+            reason: 'unreadable',
+            entity: 'material',
+            id: materialId,
+          },
+          'Private fixture locator',
+        ),
+      )
+    expect(await within(courseId, materialId, contentFailure)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+
+    const signal = new AbortController()
+    const cancelledFailure = () => {
+      signal.abort()
+      return Promise.reject(new Error('Private fixture failure'))
+    }
+    expect(await within(courseId, materialId, cancelledFailure, signal.signal)).toEqual({
+      kind: 'ABORTED',
+    })
   })
 })
 
