@@ -100,6 +100,7 @@ function ProgramModule({
               <Button
                 type="button"
                 className="dsh-learn-program-lesson"
+                data-dsh-learn-lesson-id={lesson.lessonId}
                 onClick={() => {
                   onLesson(module.moduleId, lesson.lessonId)
                 }}

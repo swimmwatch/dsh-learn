@@ -159,7 +159,9 @@ export function LessonFrame(props: LessonFrameProps) {
     const previous = resizeFocus.current
     resizeFocus.current = null
     // Keep live controls in place; only a control hidden by the new layout needs a fallback.
-    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) menu.current?.focus()
+    if (previous && (!previous.isConnected || previous.closest('[hidden]'))) {
+      menu.current?.focus({ preventScroll: true })
+    }
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false
       const nav = outlineRef.current

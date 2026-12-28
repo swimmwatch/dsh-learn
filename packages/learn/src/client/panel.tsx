@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import type { CourseSummary } from './library/about-content.tsx'
@@ -17,14 +17,12 @@ import { ProgramPage } from './reading/program-page.tsx'
 import { StepMaterial } from './reading/step-material.tsx'
 
 const panelStyle = {
-  padding: '16px',
   color: 'var(--dsw-alias-label-primary)',
   background: 'var(--dsw-alias-bg-base)',
   height: '100%',
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
-const readingPanelStyle = { ...panelStyle, padding: 0 }
 const pendingStyle = {
   margin: '8px 16px',
   fontSize: '14px',
@@ -35,18 +33,90 @@ function headingRoute({
   program,
   selection,
 }: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection'>) {
-  if (selection.about) return 'about'
+  if (selection.about) return `about:${selection.about.header.courseId}`
   if (!program || selection.courseId === null) return 'library'
   return program.target
-    ? `lesson:${program.target.lesson.lessonId}`
+    ? lessonRoute(selection.courseId, program.target.lesson.lessonId)
     : `course:${selection.courseId}`
 }
 
-function panelStyleFor(route: string) {
-  return route === 'about' || route.startsWith('lesson:') ? readingPanelStyle : panelStyle
+function lessonRoute(courseId: string, lessonId: string) {
+  return `lesson:${courseId}/${lessonId}`
+}
+
+type ScrollAnchor = { key: string; top: number }
+
+function savedTop(anchor: ScrollAnchor | undefined, key: string) {
+  return anchor?.key === key ? anchor.top : 0
+}
+
+/**
+ * Keep positions on this mounted copy. Record them before a route can shrink the shared
+ * scrollport; restoring a position does not move focus or depend on a read completing.
+ * @param route - The current heading destination.
+ * @param surface - The current surface, including the step identity within a lesson.
+ * @param libraryKey - View, search and page identifying the originating library list.
+ * @param programKey - The addressed program, also present on its lesson route.
+ * @returns The scrollport and a recorder for the current route.
+ */
+function usePanelScroll(route: string, surface: string, libraryKey: string, programKey?: string) {
+  const pane = useRef<HTMLElement>(null)
+  const shown = useRef<{ surface: string; programKey: string | undefined }>(undefined)
+  const libraryScroll = useRef<ScrollAnchor>(undefined)
+  const programScroll = useRef<ScrollAnchor>(undefined)
+  useLayoutEffect(() => {
+    const previous = shown.current
+    shown.current = { surface, programKey }
+    const element = pane.current
+    if (!element || previous?.surface === surface) return
+
+    if (route === 'library') {
+      element.scrollTop = savedTop(libraryScroll.current, libraryKey)
+    } else if (route === programKey) {
+      const anchor = previous?.programKey === programKey ? programScroll.current : undefined
+      const top = savedTop(anchor, programKey)
+      element.scrollTop = top
+      programScroll.current = { key: programKey, top }
+    } else {
+      element.scrollTop = 0
+    }
+  }, [libraryKey, programKey, route, surface])
+
+  function rememberScroll(element: HTMLElement) {
+    const { scrollTop: top } = element
+    if (route === 'library') libraryScroll.current = { key: libraryKey, top }
+    if (route === programKey) programScroll.current = { key: programKey, top }
+  }
+
+  return { pane, rememberScroll }
+}
+
+function focusArrival(pane: HTMLElement | null, lessonId?: string) {
+  if (!pane) return
+  if (lessonId !== undefined) {
+    const opener = Array.from(
+      pane.querySelectorAll<HTMLElement>('[data-dsh-learn-lesson-id]'),
+    ).find((row) => row.dataset.dshLearnLessonId === lessonId)
+    if (opener) {
+      opener.focus({ preventScroll: true })
+      return
+    }
+    pane.scrollTop = 0
+  }
+  pane.querySelector('h2')?.focus({ preventScroll: true })
 }
 
 type PanelState = ReturnType<typeof useCourseList>
+
+function panelLocation(panel: PanelState) {
+  const { program, selection } = panel
+  const { view, search, offset, courseId } = selection
+  const route = headingRoute(panel)
+  const programKey = program && courseId !== null ? `course:${courseId}` : undefined
+  const stepId = program?.target?.stepId
+  const surface = stepId === undefined ? route : `${route}/${stepId}`
+  return { route, programKey, surface, libraryKey: JSON.stringify([view, search, offset]) }
+}
 
 function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
   const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
@@ -114,63 +184,71 @@ export function createPanel(
     } = panel
     const { view, search, about } = selection
     const aboutRow = about?.row
+    const { route, programKey, surface, libraryKey } = panelLocation(panel)
+    const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
     const source = useRef<{
       button: HTMLButtonElement
       about: NonNullable<typeof aboutRow>
       focusOnOpen: boolean
     }>(null)
     const back = useRef<HTMLButtonElement>(null)
-    useEffect(() => {
+    useLayoutEffect(() => {
       const entry = source.current
       if (!entry) return
       if (aboutRow === entry.about) {
-        if (visible && entry.focusOnOpen) back.current?.focus()
+        if (visible && entry.focusOnOpen) back.current?.focus({ preventScroll: true })
         entry.focusOnOpen = false
         return
       }
       source.current = null
-      if (returnedAbout === entry.about && visible && entry.button.isConnected) {
-        entry.button.focus({ preventScroll: true })
+      if (returnedAbout === entry.about && visible) {
+        if (entry.button.isConnected) entry.button.focus({ preventScroll: true })
+        else focusArrival(pane.current)
       }
-    }, [aboutRow, returnedAbout, visible])
+    }, [aboutRow, pane, returnedAbout, visible])
     const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
-    const pane = useRef<HTMLElement>(null)
-    const focusRoute = useRef<string>(undefined)
-    const route = headingRoute(panel)
-    const listScroll = useRef(0)
-    const visitedAbout = useRef(false)
-    const paneRef = useCallback(
-      (element: HTMLElement | null) => {
-        pane.current = element
-        if (!element) return
-        if (route === 'about') {
-          element.scrollTop = 0
-          visitedAbout.current = true
-        } else if (visitedAbout.current) {
-          if (route === 'library') element.scrollTop = listScroll.current
-          visitedAbout.current = false
-        }
-      },
-      [route],
-    )
-    useEffect(() => {
+    const focusRoute = useRef<{ route: string; lessonId?: string }>(undefined)
+    const programOpener = useRef<{ route: string; lessonId: string }>(undefined)
+    useLayoutEffect(() => {
       const requested = focusRoute.current
       focusRoute.current = undefined
-      if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
-    }, [route, visible])
+      if (visible && requested?.route === route) focusArrival(pane.current, requested.lessonId)
+    }, [pane, route, visible])
+    useLayoutEffect(() => {
+      if (programOpener.current?.route !== programKey || route === programKey) {
+        programOpener.current = undefined
+      }
+    }, [programKey, route])
     function focusHeading() {
-      pane.current?.querySelector('h2')?.focus()
+      focusArrival(pane.current)
+    }
+    function focusProgramOnReturn(courseId: string) {
+      const destination = `course:${courseId}`
+      const opener = programOpener.current
+      focusRoute.current = opener?.route === destination ? opener : { route: destination }
     }
     function returnToLearning(): void {
-      focusRoute.current = 'library'
+      focusRoute.current = { route: 'library' }
       library.returnToLearning()
     }
     function chooseLesson(moduleId: string, lessonId: string, onDiagnostic?: () => void): void {
+      const { courseId } = selection
+      if (courseId === null) return
+      const origin = pane.current
+      const active = origin?.ownerDocument.activeElement
       library.selectLesson(moduleId, lessonId, (outcome) => {
-        if (outcome === 'diagnostic-required') onDiagnostic?.()
-        else {
-          const next = `lesson:${lessonId}`
-          if (headingRoute(library.getSnapshot()) !== next) focusRoute.current = next
+        if (outcome === 'diagnostic-required') {
+          onDiagnostic?.()
+          return
+        }
+        if (origin && pane.current === origin && route === programKey) {
+          rememberScroll(origin)
+          programOpener.current = { route, lessonId }
+        }
+        const next = lessonRoute(courseId, lessonId)
+        const destinationIsNew = headingRoute(library.getSnapshot()) !== next
+        if (origin && origin.ownerDocument.activeElement === active && destinationIsNew) {
+          focusRoute.current = { route: next }
         }
       })
     }
@@ -230,15 +308,21 @@ export function createPanel(
                   library.retryStep()
                 }}
                 onProgram={() => {
-                  focusRoute.current = `course:${read.program.courseId}`
+                  focusProgramOnReturn(read.program.courseId)
                   library.returnToProgram()
                 }}
                 onNext={() => {
+                  const origin = pane.current
+                  const active = origin?.ownerDocument.activeElement
                   library.nextStep((lessonId) => {
-                    const destination =
-                      lessonId === null ? `course:${read.program.courseId}` : `lesson:${lessonId}`
+                    if (!origin || origin.ownerDocument.activeElement !== active) return
+                    if (lessonId === null) {
+                      focusProgramOnReturn(read.program.courseId)
+                      return
+                    }
+                    const destination = lessonRoute(read.program.courseId, lessonId)
                     if (headingRoute(library.getSnapshot()) === destination) focusHeading()
-                    else focusRoute.current = destination
+                    else focusRoute.current = { route: destination }
                   })
                 }}
                 onReplace={() => {
@@ -291,7 +375,7 @@ export function createPanel(
       const metrics =
         read.summary?.metrics ?? (read.error === null ? about.row?.metrics : undefined)
       function openProgram() {
-        focusRoute.current = `course:${courseId}`
+        focusRoute.current = { route: `course:${courseId}` }
         library.openProgram({ courseId, title, metrics })
       }
       return (
@@ -311,13 +395,13 @@ export function createPanel(
     }
     return (
       <section
-        ref={paneRef}
+        ref={pane}
         className="dsh-learn-library"
-        style={panelStyleFor(route)}
+        style={panelStyle}
         aria-label={t('libraryTitle')}
         tabIndex={0}
         onScroll={(event) => {
-          if (route === 'library') listScroll.current = event.currentTarget.scrollTop
+          rememberScroll(event.currentTarget)
         }}
         data-dsh-learn-panel=""
       >
@@ -365,6 +449,7 @@ export function createPanel(
                         items={rowItems}
                         unreadable={result.page.unreadable}
                         onOpenAbout={(item, button) => {
+                          if (pane.current) rememberScroll(pane.current)
                           if (library.openAbout(item)) {
                             source.current = { button, about: item, focusOnOpen: true }
                           }
