@@ -72,8 +72,8 @@ export const lessonStyles = `
 .dsh-learn-reading[data-beside] .dsh-learn-lesson-pane { grid-area: 1 / 2; }
 .dsh-learn-reading[data-beside] .dsh-learn-outline-pane { grid-area: 1 / 1; }
 .dsh-learn-lesson-summary {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
   align-items: baseline;
   gap: 10px 24px;
   padding: 12px 16px 14px;
@@ -82,7 +82,7 @@ export const lessonStyles = `
   font-size: 14px;
   color: var(--dsw-alias-label-secondary);
 }
-.dsh-learn-lesson-summary h2 { flex-basis: 100%; margin: 0; font-size: 16px; font-weight: 400; color: var(--dsw-alias-label-primary); }
+.dsh-learn-lesson-summary h2 { grid-column: 1 / -1; margin: 0; font-size: 16px; font-weight: 400; color: var(--dsw-alias-label-primary); }
 /* Leave room for the wide outline offset, marker buttons and the labelled return action. */
 @container (inline-size >= 768px) {
   .dsh-learn-reading-bar {
@@ -90,8 +90,7 @@ export const lessonStyles = `
   }
   .dsh-learn-reading-return { grid-area: 1 / 3; }
   .dsh-learn-marker-row { grid-area: 1 / 2; }
-  .dsh-learn-lesson-summary { gap: 6px 16px; padding: 16px clamp(16px, 5cqi, 80px); }
-  .dsh-learn-lesson-summary h2 { flex-basis: auto; }
+  .dsh-learn-lesson-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 16px clamp(16px, 5cqi, 80px); }
 }
 .dsh-learn-lesson-pane { min-inline-size: 0; background: var(--dsh-learn-material); }
 .dsh-learn-step-material {

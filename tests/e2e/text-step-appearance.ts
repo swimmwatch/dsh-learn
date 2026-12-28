@@ -76,49 +76,94 @@ async function checkReadingLayout(panel: Locator, width: number) {
 
 /**
  * Verify the strip's relative geometry without treating Board widths as CSS breakpoints.
- * The English sample has two markers; the six-marker fit still needs the Russian capture.
  * @param panel - Installed reading pane at the current matrix width.
  * @param width - Measured pane width.
+ * @param markerCount - Independently expected number of published steps in the fixture.
+ * @returns Recorded strip and summary geometry for the existing capture report.
  */
-async function checkLessonStrip(panel: Locator, width: number) {
-  const { pane, bar, menu, back, marker, title, steps, points, triangle } = await panel.evaluate(
-    (root) => {
-      const sample = (selector: string) => {
-        const node = root.querySelector(selector)
-        if (!node) throw new Error(`Missing lesson strip geometry: ${selector}`)
-        return node.getBoundingClientRect()
-      }
-      const current = root.querySelector('.dsh-learn-markers [aria-current="step"]')
-      if (!current) throw new Error('Missing current marker')
-      const cue = getComputedStyle(current, '::after')
-      const { left, width } = sample('.dsh-learn-reading-bar')
-      return {
-        pane: { left: root.getBoundingClientRect().left, width: root.clientWidth },
-        bar: { left, width },
-        menu: sample('.dsh-learn-outline-menu').top,
-        back: sample('.dsh-learn-reading-return').top,
-        marker: current.getBoundingClientRect().top,
-        title: sample('.dsh-learn-lesson-summary h2').bottom,
-        steps: sample('.dsh-learn-lesson-summary > span:nth-child(2)').top,
-        points: sample('.dsh-learn-lesson-summary > span:nth-child(3)').top,
-        triangle: [cue.borderLeftWidth, cue.borderRightWidth, cue.borderBottomWidth].map((side) =>
-          parseFloat(side),
-        ),
-      }
-    },
-  )
+export async function checkLessonStrip(panel: Locator, width: number, markerCount = 2) {
+  const geometry = await panel.evaluate((root) => {
+    const sample = (selector: string) => {
+      const node = root.querySelector(selector)
+      if (!node) throw new Error(`Missing lesson strip geometry: ${selector}`)
+      return node.getBoundingClientRect()
+    }
+    const current = root.querySelector('.dsh-learn-markers [aria-current="step"]')
+    if (!current) throw new Error('Missing current marker')
+    const cue = getComputedStyle(current, '::after')
+    const { left, width } = sample('.dsh-learn-reading-bar')
+    return {
+      pane: { left: root.getBoundingClientRect().left, width: root.clientWidth },
+      bar: { left, width },
+      menu: sample('.dsh-learn-outline-menu').top,
+      back: sample('.dsh-learn-reading-return').top,
+      controlsBottom: Math.max(
+        sample('.dsh-learn-outline-menu').bottom,
+        sample('.dsh-learn-reading-return').bottom,
+      ),
+      markers: [...root.querySelectorAll('.dsh-learn-markers button')].map((node) => {
+        const { left, right, top } = node.getBoundingClientRect()
+        return { left, right, top }
+      }),
+      title: sample('.dsh-learn-lesson-summary h2').bottom,
+      steps: sample('.dsh-learn-lesson-summary > span:nth-child(2)').top,
+      points: sample('.dsh-learn-lesson-summary > span:nth-child(3)').top,
+      triangle: [cue.borderLeftWidth, cue.borderRightWidth, cue.borderBottomWidth].map((side) =>
+        parseFloat(side),
+      ),
+    }
+  })
+  const { pane, bar, menu, back, controlsBottom, markers, title, steps, points, triangle } =
+    geometry
   expect(bar.left).toBeCloseTo(pane.left, 0)
   expect(bar.width).toBeCloseTo(pane.width, 0)
   expect(back).toBeCloseTo(menu, 0)
   expect(steps).toBeCloseTo(points, 0)
   expect(triangle.every((side) => side > 0)).toBe(true)
+  expect(markers).toHaveLength(markerCount)
   if (width < 1440) {
-    expect(marker).toBeGreaterThan(menu)
+    const [first] = markers
+    if (!first) throw new Error('Missing the first rendered marker')
+    let edge = bar.left
+    for (const marker of markers) {
+      expect(marker.top).toBeCloseTo(first.top, 0)
+      expect(marker.top).toBeGreaterThanOrEqual(controlsBottom)
+      expect(marker.left).toBeGreaterThanOrEqual(edge)
+      edge = marker.right
+    }
+    expect(edge).toBeLessThanOrEqual(bar.left + bar.width)
     expect(steps).toBeGreaterThanOrEqual(title)
   } else {
-    expect(marker).toBeCloseTo(menu, 0)
+    for (const marker of markers) expect(marker.top).toBeCloseTo(menu, 0)
     expect(steps).toBeLessThan(title)
   }
+  return geometry
+}
+
+function markerOutline(marker: Locator) {
+  return marker.evaluate((node) => {
+    const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = getComputedStyle(node)
+    return { outlineStyle, outlineWidth, outlineColor, outlineOffset }
+  })
+}
+
+/**
+ * The adjacent buttons share an outside-ring backdrop, so reuse the verified current ring's
+ * contrast only after comparing the actual peer paint. Leave the peer focused for capture.
+ * @param panel - Installed pane containing the marker group.
+ * @param current - Current marker and independent contrast reference.
+ * @param peer - Next marker in the same row.
+ */
+export async function checkMarkerKeyboardFocus(panel: Locator, current: Locator, peer: Locator) {
+  await peer.press('Shift+Tab')
+  await expect(current).toBeFocused()
+  await checkContrast(panel, 'marker')
+  const reference = await markerOutline(current)
+  expect(parseFloat(reference.outlineOffset)).toBeGreaterThanOrEqual(0)
+  await current.press('Tab')
+  await expect(peer).toBeFocused()
+  expect(await peer.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  expect(await markerOutline(peer)).toEqual(reference)
 }
 
 /**
@@ -144,17 +189,14 @@ async function checkMarkerResponse(panel: Locator) {
   try {
     expect([rest, hover]).not.toContain(await paint())
     expect(await peer.evaluate((node) => node.matches(':active:not(:focus-visible)'))).toBe(true)
+    expect((await markerOutline(peer)).outlineWidth).toBe('0px')
     expect(await geometry()).toEqual(neutral)
   } finally {
     await page.mouse.move(0, 0)
     await page.mouse.up()
   }
-  await current.press('Tab')
-  await expect(peer).toBeFocused()
-  expect(await peer.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  await checkMarkerKeyboardFocus(panel, current, peer)
   expect(await geometry()).toEqual(neutral)
-  await peer.press('Shift+Tab')
-  await checkContrast(panel, 'marker')
 }
 
 /**

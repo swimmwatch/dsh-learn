@@ -168,8 +168,8 @@ test('lesson results and SVG markers show kind, completion and the current step 
   const video = bar.getByRole('button', { name: 'Step 2 of 3, video, completed' })
   const exercise = bar.getByRole('button', { name: 'Step 3 of 3, exercise, not completed' })
   expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBeDefined()
-  expect(screen.getByText('Steps: 1/3', { exact: true })).toBeDefined()
-  expect(screen.getByText('Points: 2/6', { exact: true })).toBeDefined()
+  expect(screen.getByText('1 of 3 steps completed', { exact: true })).toBeDefined()
+  expect(screen.getByText('2 of 6 points earned', { exact: true })).toBeDefined()
   expect(bar.getAllByRole('button')).toEqual([text, video, exercise])
   expect([text, video, exercise].every((marker) => marker.firstElementChild?.matches('svg'))).toBe(
     true,

@@ -9,8 +9,8 @@ export const programNoticeCopy: Record<ProgramNotice, string> = {
 export const lessonDictionaries = {
   en: {
     lessonSteps: 'Lesson steps',
-    lessonStepsCompleted: 'Steps: {done}/{total}',
-    lessonPointsEarned: 'Points: {score}/{max}',
+    lessonStepsCompleted: '{done} of {total} steps completed',
+    lessonPointsEarned: '{score} of {max} points earned',
     lessonMarker: 'Step {position} of {total}',
     lessonMarkerText: 'text',
     lessonMarkerVideo: 'video',

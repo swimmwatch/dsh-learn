@@ -17,6 +17,7 @@ import {
   RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
+import { checkLessonStrip, checkMarkerKeyboardFocus } from './text-step-appearance.ts'
 
 const pythonSlot = readingCourseSlot(readingCourseKeys.python)
 const pythonModule = readingModuleSlot(pythonSlot, 2)
@@ -430,6 +431,45 @@ async function selectedOutlineLesson(outline: Locator, lesson: string) {
   await expect(outline.locator('button[aria-current="page"]')).toHaveCount(1)
 }
 
+/**
+ * Report the six-marker layout for each real narrow fixture state without replacing its board pair.
+ * @param ctx - Owned Russian layout capture phase.
+ * @param cell - The already laid-out native reading cell.
+ * @param state - Material state, independent of the preserved strip.
+ */
+async function recordNarrowStrip(ctx: DesignContext, cell: DesignCell, state: string) {
+  if (cell.width === wide) return
+  const geometry = await checkLessonStrip(ctx.panel, cell.width, 6)
+  await ctx.info.attach(`russian-strip-${state}-${String(cell.width)}`, {
+    contentType: 'application/json',
+    body: JSON.stringify(geometry),
+  })
+}
+
+/**
+ * Keep keyboard paint separate from the neutral board pair and the pointer-hover observation.
+ * @param ctx - Owned Russian layout capture phase with the six-marker step visible.
+ * @param cell - The native ready board at its actual pane width.
+ */
+async function captureNarrowMarkerFocus(ctx: DesignContext, cell: DesignCell) {
+  if (cell.width === wide) return
+  const { bar, firstMarker } = readingLocators(ctx.panel)
+  const peer = bar.locator('.dsh-learn-markers button').nth(1)
+  const neutral = await checkLessonStrip(ctx.panel, cell.width, 6)
+  try {
+    await checkMarkerKeyboardFocus(ctx.panel, firstMarker, peer)
+    expect(await checkLessonStrip(ctx.panel, cell.width, 6)).toEqual(neutral)
+    await bar.screenshot({
+      path: ctx.info.outputPath(`design-peer-keyboard-focus-${String(cell.width)}.png`),
+      scale: 'css',
+    })
+  } finally {
+    await peer.evaluate((node: HTMLElement) => {
+      node.blur()
+    })
+  }
+}
+
 const pendingQualifier =
   'Exact 2.1 step 1 getStep acknowledged by the native Host; delivery held. Native fixture marks and scores are unmodified; no prototype links.'
 const stepErrorQualifier =
@@ -471,6 +511,7 @@ async function capturePending(ctx: DesignContext, cells: readonly DesignCell[], 
         source: 'native',
         qualifier: pendingQualifier,
       })
+      await recordNarrowStrip(ctx, cell, 'pending')
     }
   } finally {
     // Let close drain the acknowledged delivery even if a screenshot or assertion fails.
@@ -512,6 +553,8 @@ async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[
       source: 'native',
       qualifier: 'Exact published first step. Native step completions and score are unmodified.',
     })
+    await recordNarrowStrip(ctx, cell, 'ready')
+    await captureNarrowMarkerFocus(ctx, cell)
     if (ctx.fullHeight && cell.width === 640) {
       const { bar, firstMarker } = readingLocators(ctx.panel)
       await firstMarker.hover()
@@ -566,6 +609,7 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
         source: 'synthetic',
         qualifier: stepErrorQualifier,
       })
+      await recordNarrowStrip(ctx, cell, 'refusal')
     }
   } finally {
     await refusal.close()
