@@ -32,6 +32,7 @@ type CourseFacts = Pick<
 export interface AgentCourseSnapshot {
   kind: 'snapshot'
   course: CourseFacts
+  draftFacts: { hasGoalAndScope: boolean; hasExplanationLanguage: boolean } | null
   metrics: ReturnType<typeof projectCourseListItem>['metrics'] | null
   modules: readonly ProgramModuleFacts[]
   selectedLessons: readonly TextLessonFacts[]
@@ -139,6 +140,14 @@ async function conversationPage(
   }))
 }
 
+function missingForPlan({ course, draftFacts }: AgentCourseSnapshot) {
+  const needs: ('goal' | 'explanation-language')[] = []
+  if (course.state !== 'draft') return needs
+  if (!draftFacts?.hasGoalAndScope) needs.push('goal')
+  if (!draftFacts?.hasExplanationLanguage) needs.push('explanation-language')
+  return needs
+}
+
 /**
  * @param request The validated address and conversation page.
  * @param context The trusted calling conversation facts.
@@ -179,7 +188,7 @@ export async function readAgentCourse(
       metrics,
       modules,
       module,
-      missingForPlan: [],
+      missingForPlan: missingForPlan(snapshot),
       currentPlanVersion: course.currentPlanVersion,
       proposals: [],
       operations: [],

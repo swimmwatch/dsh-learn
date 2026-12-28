@@ -37,10 +37,11 @@ export function inspectPublicationInventory(store: Parameters<typeof createRecor
   const [courses, changes, ...content] = bindPublicationCourseRecords(store, ignoreDiagnostic)
   const saved = preservation.inspect(store.table('set_aside_records'), ignoreDiagnostic)
   const places = bindLastPlaces(store, ignoreDiagnostic)
+  const readers = [courses, ...content, changes, places, saved]
   return {
     courses,
-    courseIds: () =>
-      new Set([courses, ...content, changes, places, saved].flatMap((row) => [...row.courseIds()])),
+    readers,
+    courseIds: () => new Set(readers.flatMap((row) => [...row.courseIds()])),
     course(id: string) {
       const numbered = changes.course(id)
       const preserved = saved.course(id)

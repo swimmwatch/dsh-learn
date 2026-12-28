@@ -225,6 +225,25 @@ test('blocks unknown generation, newer course rows and unknown scope without los
     await expect(recoverCourseChanges(store, current, courseId)).resolves.toBe(false)
     expect(changes.get(`${otherId}/unscoped`)).toBeNull()
     expect(changes.get(`${courseId}/3`)).toEqual(pending)
+    await changes.delete(`${otherId}/unscoped`)
+
+    const choices = store.table('practice_choice')
+    const choice = { v: 1, owner: '', data: { choice: 'enabled', updatedAt: createdAt } }
+    for (const [key, row] of [
+      [otherId, choice],
+      ['profile', { ...choice, owner: otherId }],
+      ['profile', { ...choice, v: 2 }],
+    ] as const) {
+      await choices.put(key, row)
+      await expect(recoverCourseChanges(store, current, courseId)).resolves.toBe(false)
+      expect(changes.get(`${courseId}/3`)).toEqual(pending)
+      expect(choices.get(key)).toStrictEqual(row)
+      await choices.delete(key)
+    }
+    await choices.put('profile', choice)
+    await expect(recoverCourseChanges(store, current, courseId)).resolves.toBe(true)
+    expect(changes.get(`${courseId}/3`)).toBeUndefined()
+    expect(choices.get('profile')).toStrictEqual(choice)
     expect(bindCourseRecords(store, () => {}).read(courseId)).toEqual({
       kind: 'readable',
       owner: courseId,
@@ -339,18 +358,20 @@ test.for([
   },
 )
 
+const futurePreservation = nativeDomain.tables.set_aside_records.recordVersion + 1
+
 test.for([
   { caseName: 'readable preservation', key: stepId, row: preserved, safe: true },
   {
     caseName: 'newer preservation for this course',
     key: stepId,
-    row: { v: 3, owner: courseId, data: null },
+    row: { v: futurePreservation, owner: courseId, data: null },
     safe: false,
   },
   {
     caseName: 'newer preservation for a different course',
     key: stepId,
-    row: { v: 3, owner: otherId, data: null },
+    row: { v: futurePreservation, owner: otherId, data: null },
     safe: true,
   },
   { caseName: 'unreadable preservation owner', key: stepId, row: null, safe: false },
@@ -363,7 +384,7 @@ test.for([
   {
     caseName: 'unrecognized preservation key',
     key: 'not-a-preservation-id',
-    row: { v: 3, owner: otherId, data: null },
+    row: { v: futurePreservation, owner: otherId, data: null },
     safe: false,
   },
 ])(

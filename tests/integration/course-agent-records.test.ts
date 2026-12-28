@@ -164,9 +164,9 @@ test('round-trips scoped course agent records through acknowledged native writes
       ]),
     )
 
-    // Neither of these course-only tables can prove scope from an empty envelope owner.
+    // Neither an opaque diagnostic nor a newer preserve proves scope from an empty owner.
     const diagnostic = envelope(null, '')
-    const setAside = envelope({ future: true }, '', 3)
+    const setAside = envelope({ future: true }, '', 4)
     await reopened.table('diagnostics').put(fileId, diagnostic)
     await reopened.table('set_aside_records').put(fileId, setAside)
     const { scope } = inspectPublicationInventory(reopened).course(otherCourse)

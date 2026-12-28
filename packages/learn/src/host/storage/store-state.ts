@@ -1,7 +1,7 @@
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 
-import { preMaterialGeneration, storeGeneration } from './generation-history.ts'
+import { generationHistory, preMaterialGeneration, storeGeneration } from './generation-history.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { profileKey, recordTimestamp, recordVersion } from './record-formats.ts'
 
@@ -12,6 +12,8 @@ const schema = z.strictObject({
   updatedAt: recordTimestamp,
 })
 type Stamp = z.infer<typeof schema>
+export type StoreInventory = (typeof generationHistory)[number]
+type LockedPromotion = { signal: AbortSignal; recover(prior: StoreInventory): Promise<void> }
 const contract: RecordContract<Stamp> = {
   version: storeStateVersion,
   parse: (_key, data) => {
@@ -30,13 +32,15 @@ export type StoreGeneration =
 function classifyGeneration(
   raw: unknown,
   supported: number,
-): StoreGeneration | { kind: 'older'; generation: number } {
+): StoreGeneration | { kind: 'older'; inventory: StoreInventory } {
   if (raw === undefined) return { kind: 'missing' }
   const row = classifyRecord(profileKey, raw, contract)
   if (row.kind === 'unreadable') return { kind: 'unreadable' }
   const { generation, pluginVersion } = row.data
   if (generation > supported) return { kind: 'newer', pluginVersion }
-  return generation === supported ? { kind: 'current' } : { kind: 'older', generation }
+  if (generation === supported) return { kind: 'current' }
+  const inventory = generationHistory.find((entry) => entry.generation === generation)
+  return inventory ? { kind: 'older', inventory } : { kind: 'unreadable' }
 }
 
 /**
@@ -46,7 +50,7 @@ function classifyGeneration(
  */
 export function readStoreGeneration(
   raw: unknown,
-  generation: typeof storeGeneration | typeof preMaterialGeneration.generation = storeGeneration,
+  generation: number = storeGeneration,
 ): StoreGeneration {
   const status = classifyGeneration(raw, generation)
   return status.kind === 'older' ? { kind: 'unreadable' } : status
@@ -58,9 +62,7 @@ export function readStoreGeneration(
  * @param metadata The version and timestamp used if a stamp is written.
  * @param confirmedFresh The profile gate's locked pre-open observation.
  * @param generation The supported generation; defaults to the live inventory generation.
- * @param beforeMaterialPromotion The locked recovery of previously confirmed generation 7 deletes.
- * @param beforeMaterialPromotion.signal The locked opening's lifetime.
- * @param beforeMaterialPromotion.recover The recovery that must complete before stamping.
+ * @param promotion The locked recovery under the original inventory, before stamping.
  * @returns The generation status after any acknowledged stamp write.
  */
 export async function initializeStoreState(
@@ -68,22 +70,24 @@ export async function initializeStoreState(
   metadata: Omit<Stamp, 'generation'>,
   confirmedFresh: boolean,
   generation: number = storeGeneration,
-  beforeMaterialPromotion?: { signal: AbortSignal; recover(): Promise<void> },
+  promotion?: LockedPromotion,
 ): Promise<StoreGeneration> {
   const stamp = schema.parse({ ...metadata, generation })
   const status = classifyGeneration(rows.get(profileKey), stamp.generation)
   if (status.kind !== 'older' && !(status.kind === 'missing' && confirmedFresh)) return status
-  if (
-    status.kind === 'older' &&
-    status.generation === preMaterialGeneration.generation &&
-    generation === storeGeneration
-  ) {
-    if (!beforeMaterialPromotion) throw new Error('Pending deletion recovery is required')
-    await beforeMaterialPromotion.recover()
-    const observed = readStoreGeneration(rows.get(profileKey), preMaterialGeneration.generation)
-    if (observed.kind !== 'current') throw new Error('Legacy profile generation changed')
-    beforeMaterialPromotion.signal.throwIfAborted()
+  if (status.kind === 'older') {
+    const prior = status.inventory
+    if (promotion) {
+      promotion.signal.throwIfAborted()
+      // All decisions must retire under the original stamp, not an intermediate upgrade.
+      await promotion.recover(prior)
+      const observed = readStoreGeneration(rows.get(profileKey), prior.generation)
+      if (observed.kind !== 'current') throw new Error('Legacy profile generation changed')
+    } else if (generation >= preMaterialGeneration.generation) {
+      throw new Error('Pending deletion recovery is required')
+    }
   }
+  promotion?.signal.throwIfAborted()
   await rows.put(profileKey, { v: storeStateVersion, owner: '', data: stamp })
   return { kind: 'current' }
 }

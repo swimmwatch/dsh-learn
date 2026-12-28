@@ -9,7 +9,7 @@ import { profileKey } from './record-formats.ts'
 import { preservation } from './set-aside-record.ts'
 import { prepareStartupRecovery, type StartupRecoveryPlan } from './startup-recovery.ts'
 import type { StoreReadiness } from './store-readiness.ts'
-import { initializeStoreState, type StoreGeneration } from './store-state.ts'
+import { initializeStoreState, type StoreGeneration, type StoreInventory } from './store-state.ts'
 
 type Context = Parameters<typeof applyDomain>[0]
 type Gate = { directory: OwnedDirectory; takeFreshness(): boolean; fail(): void }
@@ -38,7 +38,7 @@ export function activatePrivateStore(
   ctx: Context,
   readiness: StoreReadiness,
   assemble: Assemble,
-  finishPriorDeletions: (store: OpenStore, scope: Scope) => Promise<void>,
+  finishPriorDeletions: (store: OpenStore, scope: Scope, prior: StoreInventory) => Promise<void>,
 ): void {
   ctx.inject([PROFILE_GATE, 'storageDomain', STORE_OPEN], readiness.opened)
   ctx.inject([PROFILE_GATE, 'storage.backend.sqlite', 'storageDomain'], (child) => {
@@ -59,7 +59,7 @@ export function activatePrivateStore(
         { pluginVersion: manifest.version, updatedAt: new Date().toISOString() },
         fresh,
         undefined,
-        { signal: queue.signal, recover: () => finishPriorDeletions(opened, scope) },
+        { signal: queue.signal, recover: (prior) => finishPriorDeletions(opened, scope, prior) },
       )
       if (generation.kind === 'missing' || generation.kind === 'unreadable')
         report({ table: 'store_state', key: profileKey, problem: generation.kind })

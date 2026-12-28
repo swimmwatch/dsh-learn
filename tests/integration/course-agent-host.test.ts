@@ -36,6 +36,7 @@ const archiveId = 'synthetic-archive-target'
 const keptId = 'synthetic-kept'
 const sharedId = 'synthetic-shared'
 const skillName = 'dsh-learn-course-management'
+const onboardingName = 'dsh-learn-course-onboarding'
 
 type Workspace = {
   readonly archivedSessionIds: readonly string[]
@@ -176,7 +177,7 @@ async function deletion(
   expect(archiveSession).not.toHaveBeenCalled()
   const opening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
   try {
-    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 3 } } })
+    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 4 } } })
   } finally {
     await opening.return?.()
   }
@@ -219,10 +220,10 @@ async function deletion(
   expect(archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
   expect(workspace.archivedSessionIds).toEqual([archiveId])
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'course-removed', courseId, cursor: { sequence: 4 } },
+    value: { topic: 'course-removed', courseId, cursor: { sequence: 5 } },
   })
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'library', cursor: { sequence: 5 } },
+    value: { topic: 'library', cursor: { sequence: 6 } },
   })
   await expect(learn.getProgram({ courseId })).rejects.toMatchObject({
     code: 'dsh-learn/course-deleting',
@@ -256,6 +257,12 @@ async function linkArchiveCandidates(ctx: Context, agent: Agent, sibling: Agent)
   }
 }
 
+/**
+ * Tool and skill withdrawal must follow the Learn mount, not the next session restart.
+ * @param ctx Host with the registered Learn tools and skills.
+ * @param agent Chat where discovery already activated the Learn tool stage.
+ * @param dispose Withdraw the Learn Host mount while native services remain available.
+ */
 async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promise<void>) {
   const tools = () =>
     ctx.tools
@@ -266,16 +273,144 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     const assembly = await ctx.systemPrompt.assemble()
     return assembly.sections.find(({ name }) => name === 'dsh-learn')
   }
-  expect(tools()).toEqual(['learn_course_read', 'learn_course_write', 'learn_discard'])
+  expect(tools()).toEqual([
+    'learn_course_read',
+    'learn_course_write',
+    'learn_discard',
+    'learn_learner_write',
+    'learn_profile_read',
+  ])
   expect(await ctx.skills.get(skillName)).toBeDefined()
-  expect((await learnSection())?.text).toContain(skillName)
+  expect(await ctx.skills.list({ scope: agent })).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: onboardingName, provider: 'dsh-learn', source: 'bundled' }),
+    ]),
+  )
+  const onboarding = await ctx.skills.get(onboardingName, { scope: agent })
+  expect(onboarding?.content).toContain('learn_profile_read:practice')
+  const instructions = (await learnSection())?.text
+  expect(instructions).toContain(skillName)
+  expect(instructions).toContain(onboardingName)
   await dispose()
   expect(tools()).toEqual([])
   expect(await ctx.skills.get(skillName)).toBeUndefined()
+  expect(await ctx.skills.get(onboardingName, { scope: agent })).toBeUndefined()
   expect(await learnSection()).toBeUndefined()
 }
 
+/**
+ * One real Learn write is visible to another admitted chat and invalidates only practice.
+ * @param ctx Mounted Learn Host and native tool registrar.
+ * @param agent Chat saving the learner's explicit reply.
+ * @param sibling Second authorized chat reading the same profile.
+ * @param learn Mounted change stream and panel readback.
+ */
+async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn: DshLearnService) {
+  const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+  try {
+    expect(await stream.next()).toMatchObject({
+      value: { topic: 'opened', cursor: { sequence: 6 } },
+    })
+    const request = { view: 'practice' }
+    const view = {
+      choice: 'unanswered',
+      asked: false,
+      environment: 'not-installed',
+      reason: null,
+      pendingChange: null,
+      languages: [],
+      availableLanguages: [],
+      affected: [],
+    }
+    expect(await call(ctx, sibling, 'learn_profile_read', request)).toMatchObject({
+      isError: false,
+      value: { answer: view, nextCursor: null },
+    })
+    const choice = 'enabled'
+    const answer = { ...view, choice, asked: true }
+    const saved = await call(ctx, agent, 'learn_learner_write', { kind: 'practice', choice })
+    expect(saved).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+    const [frame] = saved.content
+    assert(frame?.type === 'text')
+    expect(frame.text).toMatch(/^learn_learner_write:practice done\./u)
+    expect(await call(ctx, sibling, 'learn_profile_read', request)).toMatchObject({
+      isError: false,
+      value: { answer, nextCursor: null },
+    })
+    expect(await stream.next()).toMatchObject({
+      value: { topic: 'practice', cursor: { sequence: 7 } },
+    })
+    const latest = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 7 } } })
+    } finally {
+      await latest.return?.()
+    }
+  } finally {
+    await stream.return?.()
+  }
+}
+
 // Registration, publication and recovery wiring belong to packages/learn/src/host/index.ts.
+const draftAnswer = {
+  context: [{ key: 'interests', text: 'Synthetic geometry' }],
+  profile: {
+    courseId: retainedCourseId,
+    goal: 'Prove similarity',
+    scope: 'Triangles only',
+    motivation: 'Follow geometric proofs',
+    subjectExperience: 'Area formulas',
+    difficulties: 'Choosing the construction',
+    time: { hoursPerWeek: '3–4', sessionLength: null, deadline: 'No deadline' },
+    excludedFacts: ['occupation'],
+  },
+  preferences: { language: null, readingLanguages: ['pt-BR'] },
+  ownPreferences: { readingLanguages: ['pt-BR'] },
+  erasedStillUsedIn: [],
+}
+
+/**
+ * Read the native save in a second chat and in the canonical course detail, not through raw rows.
+ * @param ctx Existing mounted composition with one opened, isolated profile.
+ * @param agent Chat reporting its answers.
+ * @param sibling Another authorized chat that can resume without repeating the answers.
+ */
+async function saveDraftAnswers(ctx: Context, agent: Agent, sibling: Agent) {
+  const saved = await call(ctx, agent, 'learn_learner_write', {
+    kind: 'facts',
+    courseId: retainedCourseId,
+    facts: [
+      { key: 'interests', action: 'set', values: ['Synthetic geometry'] },
+      { key: 'occupation', action: 'exclude' },
+    ],
+    profile: {
+      goal: 'Prove similarity',
+      scope: 'Triangles only',
+      motivation: 'Follow geometric proofs',
+      subjectExperience: 'Area formulas',
+      difficulties: 'Choosing the construction',
+      hoursPerWeek: '3–4',
+      deadline: 'No deadline',
+      readingLanguages: ['pt-BR'],
+    },
+  })
+  expect(saved).toMatchObject({ isError: false, value: { answer: draftAnswer, nextCursor: null } })
+  expect(JSON.stringify(saved.value)).toMatch(/"updatedAt":"\d{4}-\d{2}-\d{2}T/u)
+  const read = await call(ctx, sibling, 'learn_profile_read', {
+    view: 'learner',
+    courseId: retainedCourseId,
+  })
+  expect(read).toMatchObject({ isError: false, value: { answer: draftAnswer, nextCursor: null } })
+  const detail = await call(ctx, sibling, 'learn_course_read', {
+    view: 'course',
+    courseId: retainedCourseId,
+  })
+  expect(detail).toMatchObject({
+    isError: false,
+    value: { answer: { changeNumber: 0, missingForPlan: ['explanation-language'] } },
+  })
+}
+
 test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -406,13 +541,49 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             total: 1,
           })
           await linkArchiveCandidates(ctx, agent, sibling)
+          // Failure here changes composition of the numbered learner write or its read/event path.
+          const savedPreferences = await call(ctx, agent, 'learn_learner_write', {
+            kind: 'facts',
+            courseId,
+            profile: { readingLanguages: ['pt-BR'], exampleContext: 'Geometry diagrams' },
+          })
+          const preferences = { readingLanguages: ['pt-BR'], exampleContext: 'Geometry diagrams' }
+          expect(savedPreferences).toMatchObject({
+            isError: false,
+            value: { answer: { preferences, ownPreferences: null }, nextCursor: null },
+          })
+          expect(await stream.next()).toMatchObject({
+            value: { topic: 'course', courseId, changeNumber: 4, cursor: { sequence: 4 } },
+          })
+          expect(await learn.getCourse({ courseId })).toMatchObject({ changeNumber: 4 })
+          expect(
+            await call(ctx, sibling, 'learn_profile_read', { view: 'learner', courseId }),
+          ).toMatchObject({
+            isError: false,
+            value: { answer: { preferences, ownPreferences: null } },
+          })
+          // One native mixed save/readback proves both ports are wired to the same opening.
+          await saveDraftAnswers(ctx, agent, sibling)
+          const answer = {
+            context: [{ key: 'interests', text: 'Synthetic geometry' }],
+            profile: null,
+            preferences: null,
+            ownPreferences: null,
+            erasedStillUsedIn: [],
+          }
           await deletion(ctx, agent, sibling, learn, stream, archive)
+          const read = await call(ctx, sibling, 'learn_profile_read', { view: 'learner' })
+          expect(read).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+          const [frame] = read.content
+          assert(frame?.type === 'text')
+          expect(frame.text).toMatch(/^learn_profile_read:learner done\./u)
           expect(cleanup).not.toHaveBeenCalled()
           await expect(readFile(copy, 'utf8')).resolves.toBe(material)
         } finally {
           await nextOpening.return?.()
           await stream.return?.()
         }
+        await practiceChoice(ctx, agent, sibling, learn)
         const store = facility.get('dsh_learn')
         assert(store)
         const retained = store.table('courses').get(retainedCourseId)
@@ -434,6 +605,17 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
           assert(after)
           expect([...after.table('courses').entries()]).toEqual([[retainedCourseId, retained]])
           expect([...after.table('conversation_links').entries()]).toEqual(keptLinks)
+          expect(
+            await call(ctx, sibling, 'learn_course_read', {
+              view: 'course',
+              courseId: retainedCourseId,
+            }),
+          ).toMatchObject({ isError: false })
+          const resumed = await call(ctx, sibling, 'learn_profile_read', {
+            view: 'learner',
+            courseId: retainedCourseId,
+          })
+          expect(resumed).toMatchObject({ isError: false, value: { answer: draftAnswer } })
           expect([...after.table('course_files').entries()]).toEqual([])
           expect(after.table('store_state').get('profile')).toEqual(stamp)
           await expect(readFile(copy, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })

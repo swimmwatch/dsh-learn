@@ -1,5 +1,5 @@
 const BETTER_SIDEBAR_BUNDLE = 'dsh-better-sidebar'
-const VERIFIED_BETTER_SIDEBAR_VERSION = '0.36.0'
+export const VERIFIED_BETTER_SIDEBAR_VERSION = '0.36.0'
 const VERSION_LABEL = /^\d+\.\d+\.\d+(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/iu
 
 interface BundleEntry {
@@ -15,7 +15,7 @@ export interface BundleInventory {
   listBundles(options: { readonly names: readonly string[] }): Promise<readonly BundleEntry[]>
 }
 
-type SidebarAvailability =
+export type SidebarAvailability =
   | { readonly kind: 'supported'; readonly version: string }
   | { readonly kind: 'unchecked'; readonly version?: string }
   | { readonly kind: 'unavailable' }

@@ -107,6 +107,43 @@ test('shortens a list without losing an item or claiming the search is complete'
   expect(pastEnd.answer).toMatchObject({ offset: 30, items: [], hasMore: false, nextOffset: null })
 })
 
+// Failure changes the list frame budget in course-tool-answer.ts, not snapshot paging.
+test('fits a first-line notice into an already near-full list frame and continues all original data', () => {
+  const replies = new CourseToolAnswers()
+  const page = {
+    items: [{ title: 'Ж'.repeat(39_550) }],
+    offset: 4,
+    total: 6,
+    hasMore: true,
+    unreadable: [{ title: 'u'.repeat(1_000) }],
+  }
+  const notice =
+    'Notice: Better Sidebar is missing, so there is no learning panel. Version 0.36.0 is required. Courses, chat and exercises are kept. Tell the learner once in this conversation.'
+  try {
+    const plain = replies.list('ordinary', page)
+    expect(plain.text.length).toBeGreaterThan(39_900)
+    const first = replies.list(conversation, page, notice)
+    expect(first.text.split('\n')[0]).toBe(
+      'learn_course_read:list done. Notice: Better Sidebar is missing, so there is no learning panel. Version 0.36.0 is required. Courses, chat and exercises are kept. Tell the learner once in this conversation. Next: read the next part of this snapshot with more.',
+    )
+    expect(first.text.length).toBeLessThanOrEqual(40_000)
+    expect(first.nextCursor).not.toBeNull()
+    const parts = [fragment(first.answer)]
+    let cursor = first.nextCursor
+    while (cursor && parts.length < 6) {
+      const next = replies.more(conversation, cursor)
+      expect(next.text).toMatch(/^learn_course_read:more done\. Next: /u)
+      expect(next.text.length).toBeLessThanOrEqual(40_000)
+      parts.push(fragment(next.answer))
+      cursor = next.nextCursor
+    }
+    expect(cursor).toBeNull()
+    expect(JSON.parse(parts.join('')) as unknown).toEqual({ ...page, nextOffset: 5 })
+  } finally {
+    replies.dispose()
+  }
+})
+
 test.each(['a', 'ab'])(
   'continues a single oversized list item without breaking its text (%s)',
   (prefix) => {
