@@ -52,6 +52,7 @@ async function call(
 /**
  * Provide the normal mounted Learn adapter with isolated storage and controllable native input.
  * @param run Test body that runs while the ordinary Host store and registry remain mounted.
+ * @param seed Existing Session evidence available before Learn activates, if any.
  */
 async function mounted(
   run: (
@@ -61,6 +62,7 @@ async function mounted(
     step: () => ModelStep,
     snapshot: () => unknown,
   ) => Promise<void>,
+  seed?: (chat: ReturnType<typeof chatEvents>) => void,
 ) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'learn-create-')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -79,13 +81,19 @@ async function mounted(
         ToolStep: { capture(tools: Pick<Context['tools'], 'getAll'>, agent: Agent): ModelStep }
       }>('@deepseek-ai/dsh-tools/pipeline')
       const chat = chatEvents(ctx)
+      let entered = seed !== undefined
+      ctx.provide('sessions', {
+        list: () => (entered ? [chat.agent.session] : []),
+        get: (id: string) =>
+          entered && chat.listed && id === chat.agent.session.id ? chat.agent.session : undefined,
+      })
       ctx.provide('agents', {
         list: () => [chat.agent],
         get: (id: string) => (id === chat.agent.session.id ? chat.agent : undefined),
       })
       ctx.provide('profileContext', { home, name: 'test-profile', dir })
       ctx.provide('sessionQuery', { listSessions: () => chat.profileRead() })
-      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      ctx.provide('workspaceRegistry', { archivedSessionIds: chat.archived })
       ctx.provide('sessionProjections', {
         register: () => Promise.resolve({ stateOf: () => undefined }),
         getProjectionsFromCache: () => undefined,
@@ -97,9 +105,14 @@ async function mounted(
       })
       await infrastructure
       ctx.tools.setRoot(new NativeToolRegistry())
+      seed?.(chat)
       const mount = ctx.plugin({ apply })
       try {
         await mount
+        if (!entered) {
+          entered = true
+          ctx.emit('session/created', chat.agent.session)
+        }
         const readiness = ctx.get('dshLearnStoreReadiness') as StoreReadiness
         expect(await readiness.wait()).toBe('ready')
         const learn = ctx.get('dshLearn') as DshLearnService
@@ -111,6 +124,8 @@ async function mounted(
           ])
         await run(ctx, chat, learn, () => ToolStep.capture(ctx.tools, chat.agent), snapshot)
       } finally {
+        entered = false
+        ctx.emit('session/disposed', chat.agent.session)
         await mount.dispose()
         await infrastructure.dispose()
       }
@@ -121,39 +136,53 @@ async function mounted(
 }
 
 /**
- * @param ctx Fixture context dispatching the substituted native publications.
- * @returns One chat and its live event producers, without inspecting its message contents.
+ * @param ctx Fixture context dispatching the scalar Session publications.
+ * @returns One chat and its committed control-event snapshots, without inspecting message bodies.
  */
 function chatEvents(ctx: Context) {
-  let publication: Event | undefined
-  let seq = 0
-  const id = 'synthetic-current-chat'
+  const committed: Event[] = []
+  let deferredProof: Promise<void> | undefined
+  const id = 'synthetic-current-chat' as Agent['session']['id']
+  const session = {
+    id,
+    header: { id },
+    requestHeader: () => undefined,
+    get seq() {
+      return committed.length as Agent['session']['seq']
+    },
+    currentBatchPublication: undefined,
+    readEvents(from: number, to: number) {
+      const snapshot = committed.slice(from, to)
+      const proof = deferredProof
+      deferredProof = undefined
+      return Promise.resolve(proof).then(() => snapshot)
+    },
+  } as Agent['session']
   const agent = {
     ctx,
     model: { current: () => undefined },
-    session: {
-      id,
-      header: { id },
-      requestHeader: () => undefined,
-      get currentBatchPublication() {
-        return publication
-      },
-    },
+    session,
   } as Agent
   return {
     agent,
+    listed: true,
+    archived: Array<Agent['session']['id']>(),
     profileRead: () => Promise.resolve([{ header: agent.session.header }]),
+    deferProof: (pending: Promise<void>) => {
+      deferredProof = pending
+    },
+    dispute(event: Event) {
+      ctx.emit('session/event', agent.session, event)
+    },
     publish(
       event: {
         [K in Event['type']]: Omit<Extract<Event, { type: K }>, 'seq' | 'time'>
       }[Event['type']],
     ) {
-      publication = { ...event, seq: ++seq as Event['seq'], time: 0 }
-      try {
-        ctx.emit('session/event', agent.session, publication)
-      } finally {
-        publication = undefined
-      }
+      const accepted = Object.freeze({ ...event, seq: committed.length as Event['seq'], time: 0 })
+      committed.push(accepted)
+      this.dispute(accepted)
+      return accepted
     },
     message(id: string) {
       const message = {
@@ -330,7 +359,15 @@ test('create refuses stale or missing native evidence, cancellation, and a chat 
     )
     const before = snapshot()
     const refused = { code: 'dsh-learn/storage-unavailable' }
+    const unavailable = {
+      code: 'dsh-learn/entity-not-found',
+      message:
+        'dsh-learn/entity-not-found: The requested item is unavailable. Next: use an available chat in the current DSH profile. Details: {"entity":"conversation","id":"[redacted]"}',
+    }
     await expect(substitute(ctx, agent)()).rejects.toMatchObject(refused)
+    const foreign = chatEvents(ctx).agent
+    await ctx.systemPrompt.assemble({ session: foreign.session, toolStep: step() })
+    chat.claim(1, 'another-chat', foreign)
     chat.claim(1, 'no-open-turn')
     chat.publish({ type: 'turn/start', data: { turn: 1 } })
     chat.publish({
@@ -352,14 +389,26 @@ test('create refuses stale or missing native evidence, cancellation, and a chat 
       type: 'agent/inbox/spliced',
       data: { target: 'next-step', start: 0, removedCount: 1, inserted: [], outcome: 'canceled' },
     })
-    chat.publish({
+    const claimedSplice = chat.publish({
       type: 'agent/inbox/spliced',
       data: { target: 'next-step', start: 0, removedCount: 1, inserted: [] },
     })
+    chat.dispute(claimedSplice)
     chat.claim(2, 'sole-claimed-message')
     const liveStep = step()
     await ctx.systemPrompt.assemble({ session: agent.session, toolStep: liveStep })
+    // Same Session and exact live tail index, but not the committed event at that index.
+    const fabricated = {
+      type: 'step/start',
+      seq: claimedSplice.seq,
+      time: 0,
+      data: { turn: 2, step: 1 },
+    } as const
+    chat.dispute(fabricated)
+    chat.dispute({ ...fabricated, seq: (claimedSplice.seq + 1) as Event['seq'] })
+    await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(refused)
     chat.publish({ type: 'step/start', data: { turn: 1, step: 1 } })
+    chat.publish({ type: 'step/start', data: { turn: 2, step: 3 } })
     await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(refused)
     await enter(ctx, chat, liveStep, 2)
     await expect(substitute(ctx, agent, withoutOpening)()).rejects.toMatchObject(refused)
@@ -373,10 +422,14 @@ test('create refuses stale or missing native evidence, cancellation, and a chat 
       name: 'AbortError',
     })
     chat.profileRead = () => Promise.resolve([])
-    await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject({
-      code: 'dsh-learn/confirmation-unavailable',
-    })
+    await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(unavailable)
     chat.profileRead = listSessions
+    chat.archived.push(agent.session.id)
+    await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(unavailable)
+    chat.archived.pop()
+    chat.listed = false
+    await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(refused)
+    chat.listed = true
     chat.publish({ type: 'step/end', data: { turn: 2, step: 1 } })
     await expect(substitute(ctx, agent, liveStep)()).rejects.toMatchObject(refused)
     await enter(ctx, chat, liveStep, 2, 2)
@@ -410,7 +463,7 @@ test('create refuses stale or missing native evidence, cancellation, and a chat 
       type: 'agent/inbox/spliced',
       data: { target: 'next-turn', start: 0, removedCount: 1, inserted: [] },
     })
-    chat.claim(5, 'claimed-by-another-chat', chatEvents(ctx).agent)
+    chat.claim(5, 'claimed-by-another-agent', { ...agent })
     const otherOwner = step()
     await enter(ctx, chat, otherOwner, 5)
     await expect(substitute(ctx, agent, otherOwner)()).rejects.toMatchObject(refused)
@@ -422,8 +475,86 @@ test('create refuses stale or missing native evidence, cancellation, and a chat 
       'inspect',
     )
     expect(result).toMatchObject({ value: { answer: { total: 0 } } })
+    // Agent registry withdrawal may lag behind the Session lifetime.
+    chat.listed = false
+    ctx.emit('session/disposed', agent.session)
+    const afterDisposal = step()
+    await ctx.systemPrompt.assemble({ session: agent.session, toolStep: afterDisposal })
+    await expect(substitute(ctx, agent, afterDisposal)()).rejects.toMatchObject(refused)
     expect(snapshot()).toEqual(before)
   })
+})
+
+// Failure changes Learn's refusal when newer Session evidence interrupts an in-flight lookup.
+test('revokes an opening when its step closes while committed evidence is being checked', async () => {
+  await mounted(async (ctx, chat, _learn, step, snapshot) => {
+    const { agent } = chat
+    await call(
+      ctx,
+      { agent, signal: new AbortController().signal },
+      'learn_course_read',
+      { view: 'list' },
+      'admit',
+    )
+    const before = snapshot()
+    chat.publish({ type: 'turn/start', data: { turn: 1 } })
+    chat.publish({ type: 'session/end-seed', data: {} })
+    chat.publish({
+      type: 'agent/inbox/spliced',
+      data: { target: 'next-turn', start: 0, removedCount: 1, inserted: [] },
+    })
+    chat.claim(1, 'opening-before-step-close')
+    const prepared = step()
+    const verification = Promise.withResolvers<undefined>()
+    chat.deferProof(verification.promise)
+    await enter(ctx, chat, prepared, 1)
+    const invoking = substitute(ctx, agent, prepared)().catch((error: unknown) => error)
+    // Let the dispatch start its evidence lookup, which cannot complete until we settle the proof.
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    chat.deferProof(Promise.reject(new Error('Synthetic close evidence unavailable')))
+    chat.publish({ type: 'step/end', data: { turn: 1, step: 1 } })
+    verification.resolve(undefined)
+    expect(await invoking).toMatchObject({ code: 'dsh-learn/storage-unavailable' })
+    // The failed close proof cannot leave the formerly active step eligible for another call.
+    await expect(substitute(ctx, agent, prepared)()).rejects.toMatchObject({
+      code: 'dsh-learn/storage-unavailable',
+    })
+    expect(snapshot()).toEqual(before)
+  })
+})
+
+// Failure changes the opening adapter's activation watermark, not replay in native storage.
+test('does not adopt an already-open turn from its exact pre-mount event', async () => {
+  let prior: Event | undefined
+  await mounted(
+    async (ctx, chat, _learn, step, snapshot) => {
+      const { agent } = chat
+      await call(
+        ctx,
+        { agent, signal: new AbortController().signal },
+        'learn_course_read',
+        { view: 'list' },
+        'admit',
+      )
+      const before = snapshot()
+      assert(prior)
+      chat.dispute(prior)
+      chat.publish({
+        type: 'agent/inbox/spliced',
+        data: { target: 'next-turn', start: 0, removedCount: 1, inserted: [] },
+      })
+      chat.claim(1, 'a-claim-in-the-already-open-turn')
+      const prepared = step()
+      await enter(ctx, chat, prepared, 1)
+      await expect(substitute(ctx, agent, prepared)()).rejects.toMatchObject({
+        code: 'dsh-learn/storage-unavailable',
+      })
+      expect(snapshot()).toEqual(before)
+    },
+    (chat) => {
+      prior = chat.publish({ type: 'turn/start', data: { turn: 1 } })
+    },
+  )
 })
 
 // Failure changes course-requests.ts, not the native validator's generic error formatter.

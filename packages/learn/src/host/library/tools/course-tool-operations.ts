@@ -4,6 +4,7 @@ import type {
   bindCourseDiscard,
   bindCourseLinkTool,
   bindCourseUpdateTool,
+  CourseConversationFacts,
   createCourseDraft,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
@@ -48,7 +49,7 @@ interface ReadyCoursePorts {
   detail: ReturnType<typeof bindAgentCourseReader>
   create: ReturnType<typeof createCourseDraft>
   readOpening: ReadCourseOpeningMessage
-  readConversations: Parameters<typeof bindAgentCourseReader>[0]['readConversations']
+  readConversations: CourseConversationFacts
   update: ReturnType<typeof bindCourseUpdateTool>
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
@@ -92,10 +93,15 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const { id: sessionId } = agent.session
       const conversations = await ports.readConversations([sessionId], signal)
       // The ownership lookup can suspend while the Agent or its turn is withdrawn.
-      const active = live(caller)
+      const checked = live(caller)
       if (conversations.get(sessionId)?.available !== true)
-        throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
-      const openingMessageId = ports.readOpening(active)
+        throw new CourseToolError({
+          kind: 'entity-not-found',
+          entity: 'conversation',
+          id: sessionId,
+        })
+      const openingMessageId = await ports.readOpening(checked)
+      const active = live(caller)
       const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
       const outcome = await ports.create(request, turn, active.signal)
       if (outcome.kind !== 'confirmed') throw new CourseToolError(outcome)

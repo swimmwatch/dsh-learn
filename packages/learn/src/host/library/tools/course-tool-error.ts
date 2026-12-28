@@ -133,6 +133,12 @@ const iconNext = (reason: MaterialUnavailableReason) =>
     ? 'retry with a stable icon file'
     : 'choose another accessible icon file'
 
+const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
+  'answer-page':
+    'repeat the original read or read the confirmed course by ID; do not repeat a write',
+  conversation: 'use an available chat in the current DSH profile',
+}
+
 /**
  * Give the agent a safe next action without echoing private addresses or raw cleanup failures.
  * @param code Stable error identity used in the model-facing frame.
@@ -143,10 +149,7 @@ function courseError(code: string, failure: CourseFailure) {
   switch (failure.kind) {
     case 'entity-not-found': {
       const { entity, id } = failure
-      const next =
-        entity === 'answer-page'
-          ? 'repeat the original read, not a write'
-          : 'find the item with learn_course_read:course'
+      const next = ENTITY_NEXT[entity] ?? 'find the item with learn_course_read:course'
       return {
         prefix: errorLine(code, 'The requested item is unavailable', next),
         details: { entity, id: safeId(id) },

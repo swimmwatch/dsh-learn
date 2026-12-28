@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
-import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
+import { exceedsCharacterLimit, MAX_COURSE_TITLE_CHARACTERS } from '../../../shared/input-limits.ts'
 import type { ValidationIssue } from '../../types.ts'
 import type { CourseScope } from './course-publication-port.ts'
 
@@ -33,7 +33,6 @@ export interface CourseDraftRepository extends CourseScope {
   publish(intent: DraftIntent, signal: AbortSignal): Promise<boolean>
 }
 
-const MAX_WORKING_TITLE = 200
 const aborted = { kind: 'ABORTED' } as const
 
 async function settleDraft(
@@ -77,10 +76,10 @@ export function createCourseDraft(
   ): Promise<Outcome> => {
     if (!title.trim())
       return { kind: 'invalid-input', issues: [{ path: 'title', reason: 'required', limit: null }] }
-    if (exceedsCharacterLimit(title, MAX_WORKING_TITLE))
+    if (exceedsCharacterLimit(title, MAX_COURSE_TITLE_CHARACTERS))
       return {
         kind: 'invalid-input',
-        issues: [{ path: 'title', reason: 'too-long', limit: MAX_WORKING_TITLE }],
+        issues: [{ path: 'title', reason: 'too-long', limit: MAX_COURSE_TITLE_CHARACTERS }],
       }
     if (!turn?.sessionId.trim() || !turn.openingMessageId.trim())
       return { kind: 'storage-unavailable', reason: 'read-failed' }

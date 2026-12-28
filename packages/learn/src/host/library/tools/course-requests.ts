@@ -2,7 +2,11 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { courseSearch } from '../../../shared/course-search.ts'
-import { exceedsCharacterLimit, LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
+import {
+  exceedsCharacterLimit,
+  LEARN_INVALID_INPUT_CODE,
+  MAX_COURSE_TITLE_CHARACTERS,
+} from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
@@ -10,7 +14,6 @@ import type { ValidationIssue, ValidationReason } from '../../types.ts'
 const FIRST_OFFSET = 0
 const MIN_LIST_LIMIT = 1
 const MAX_LIST_LIMIT = 100
-const MAX_TITLE_CHARACTERS = 200
 const MAX_SHORT_DESCRIPTION_CHARACTERS = 500
 const MAX_DESCRIPTION_SECTION_CHARACTERS = 2_000
 const MAX_DETAIL_CHARACTERS = 500
@@ -78,7 +81,7 @@ const language = z.string().superRefine((value, ctx) => {
   if (!isLanguageTag(value)) ctx.addIssue({ code: 'invalid_format', format: 'bcp47' })
 })
 const patch = {
-  title: exactText(MAX_TITLE_CHARACTERS).optional(),
+  title: exactText(MAX_COURSE_TITLE_CHARACTERS).optional(),
   shortDescription: exactText(MAX_SHORT_DESCRIPTION_CHARACTERS).optional(),
   description: description.optional(),
   iconPath: nonblank.optional(),
@@ -92,7 +95,10 @@ const update = z
     // The change is required even if another field in this branch has the wrong type.
     when: ({ value }) => typeof value === 'object' && value !== null,
   })
-const create = z.strictObject({ kind: z.literal('create'), title: exactText(MAX_TITLE_CHARACTERS) })
+const create = z.strictObject({
+  kind: z.literal('create'),
+  title: exactText(MAX_COURSE_TITLE_CHARACTERS),
+})
 const link = z.strictObject({
   kind: z.literal('link-conversation'),
   courseId: id,

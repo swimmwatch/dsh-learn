@@ -439,6 +439,68 @@ test('a framed course answer can be continued only in the calling conversation',
   })
 })
 
+// Failure changes the create route or its write frame, not the native registry's output renderer.
+test('keeps the confirmed draft address and link decision when the canonical create answer is large', async () => {
+  const caller = agent('taken-chat')
+  const canonical = {
+    ...view('Concurrency'),
+    needsOwnConversation: true,
+    totalConversations: 1,
+    conversations: [
+      {
+        ...conversation(caller.session.id, 'additional'),
+        otherCourseTitles: Array.from({ length: 205 }, (_, index) =>
+          String(index).padEnd(200, 'x'),
+        ),
+      },
+    ],
+  }
+  await exercise(
+    async (ctx) => {
+      await call(ctx, caller, read, { request: { view: 'list' } })
+      const result = await call(ctx, caller, write, {
+        request: { kind: 'create', title: 'Concurrency' },
+      })
+      expect(result).toMatchObject({
+        isError: false,
+        value: { answer: { courseId, needsOwnConversation: true, truncated: true } },
+      })
+      const first = text(result)
+      expect(first).toMatch(
+        /^learn_course_write:create done\. Next: read the complete draft with learn_course_read:more\./u,
+      )
+      expect(first.length).toBeLessThanOrEqual(40_000)
+      const framing = /\[truncated: true\. Continue with (\{.*\})\]$/u
+      const next = (body: string) => framing.exec(body)?.[1]
+      let request = next(first)
+      assert(request)
+      expect(
+        await call(ctx, agent('foreign'), read, { request: JSON.parse(request) as unknown }),
+      ).toMatchObject(failure('dsh-learn/entity-not-found'))
+      const parts: string[] = []
+      while (request && parts.length < 5) {
+        const page = await call(ctx, caller, read, { request: JSON.parse(request) as unknown })
+        const body = text(page)
+        expect(body).toMatch(/^learn_course_read:more done\./u)
+        expect(body.length).toBeLessThanOrEqual(40_000)
+        const data: unknown = JSON.parse(body.split('\n')[2] ?? '')
+        assert(
+          data &&
+            typeof data === 'object' &&
+            'fragment' in data &&
+            typeof data.fragment === 'string',
+        )
+        parts.push(data.fragment)
+        request = next(body)
+      }
+      expect(request).toBeUndefined()
+      expect(JSON.parse(parts.join('')) as unknown).toEqual(canonical)
+    },
+    [caller],
+    { create: () => canonical },
+  )
+})
+
 test('only loading the bundled course skill advances the calling agent', async () => {
   await exercise(async (ctx) => {
     const fixture = ctx.tools.register({

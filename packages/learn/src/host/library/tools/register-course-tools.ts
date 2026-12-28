@@ -259,8 +259,11 @@ export async function registerCourseTools(
       courseRequests.write,
       signal,
       async (request, caller) => {
-        if (request.kind === 'create')
-          return answers.write(request.kind, await operations.create(request, caller))
+        if (request.kind === 'create') {
+          const created = await operations.create(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.create(caller.agent.session.id, created)
+        }
         if (request.kind === 'update')
           return answers.write(request.kind, await operations.update(request, caller))
         const linked = await operations.link(request, caller)

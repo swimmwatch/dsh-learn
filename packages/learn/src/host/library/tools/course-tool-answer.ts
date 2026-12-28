@@ -21,6 +21,7 @@ const WRITE_TOOL = {
 } as const
 
 type ListPage = { items: readonly object[]; offset: number; total: number; hasMore: boolean }
+type CreatedDraft = { courseId: string; needsOwnConversation: boolean }
 
 const outcome = (variant: string, next: string, status = 'done', notice?: string) =>
   `${variant} ${status}.${notice ? ` Notice: ${notice}` : ''} Next: ${next}.`
@@ -62,7 +63,7 @@ function frame(lead: string, marker: string, json: string, nextCursor: string | 
 }
 
 const fragmentBudget =
-  MAX_ANSWER - frame(outcome(COURSE, CONTINUE_READING), sampleMarker, '', sampleCursor).length
+  MAX_ANSWER - frame(outcome(MORE, CONTINUE_READING), sampleMarker, '', sampleCursor).length
 
 function fragmentFits(fragment: string, budget: number): boolean {
   if (fragment.length > budget) return false
@@ -153,7 +154,29 @@ export class CourseToolAnswers {
     return this.#split(conversation, listPage(page, minimum), LIST, true, notice)
   }
 
-  write<T extends object>(variant: Exclude<keyof typeof WRITE_TOOL, 'discard'>, answer: T) {
+  /**
+   * Confirm the address and link decision even when the canonical draft exceeds the first frame.
+   * @param conversation The only conversation allowed to continue the captured readback.
+   * @param answer The existing addressed course view of the confirmed draft.
+   * @returns A complete view or its short acknowledgement and read-only continuation.
+   */
+  create<T extends CreatedDraft>(conversation: string, answer: T) {
+    const lead = outcome(WRITE_TOOL.create, NOTHING_REQUIRED)
+    const json = jsonLine(answer)
+    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
+      return this.#result(answer, json, lead, null)
+    }
+    const { courseId, needsOwnConversation } = answer
+    const summary = { courseId, needsOwnConversation, truncated: true }
+    const readback = outcome(
+      WRITE_TOOL.create,
+      'read the complete draft with learn_course_read:more',
+    )
+    const next = this.#snapshots.save(conversation, splitAnswer(answer), false)
+    return this.#result(summary, jsonLine(summary), readback, next)
+  }
+
+  write<T extends object>(variant: 'update' | 'link-conversation', answer: T) {
     const lead = outcome(WRITE_TOOL[variant], NOTHING_REQUIRED)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
@@ -213,9 +236,7 @@ export class CourseToolAnswers {
 
   #split(conversation: string, answer: object, variant: string, list: boolean, notice?: string) {
     const lead = outcome(variant, CONTINUE_READING, undefined, notice)
-    const firstBudget = notice
-      ? MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
-      : fragmentBudget
+    const firstBudget = MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
     const [first = '', ...remaining] = splitAnswer(answer, firstBudget)
     const cursor = this.#snapshots.save(conversation, remaining, list)
     return this.#fragment(first, variant, cursor, list, notice)

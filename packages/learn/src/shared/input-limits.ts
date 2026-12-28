@@ -1,5 +1,6 @@
 export const LEARN_INVALID_INPUT_CODE = 'dsh-learn/invalid-input'
 export const MAX_RPC_REQUEST_BYTES = 4 * 1024 * 1024
+export const MAX_COURSE_TITLE_CHARACTERS = 200
 const utf8 = new TextEncoder()
 
 /**
