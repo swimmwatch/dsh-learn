@@ -31,6 +31,11 @@ function contents(files: Map<string, Buffer>, path: string): string {
   return entry.toString('utf8')
 }
 
+/**
+ * Import the packaged remote entry in the probe, so workspace declarations cannot supply the
+ * methods that the generated consumer contract is supposed to expose.
+ * @param pkg - Extracted fixture package used as the consumer typecheck root.
+ */
 function typecheckClient(pkg: string): void {
   const probe = join(pkg, 'client-probe.ts')
   writeFileSync(
@@ -68,6 +73,11 @@ export async function probe(ctx: Parameters<typeof apply>[0]) {
   )
 }
 
+/**
+ * The generated Web entry intentionally bundles the pure protocol leaf, not the Host root.
+ * Pin that exception alongside the exact archive contents rather than treating it as a general allowance.
+ * @param archive - Actual archive entries indexed by their packed path.
+ */
 function verifyFixture(archive: Map<string, Buffer>): void {
   assert.deepEqual([...archive.keys()].sort(), [
     'cordis.patch.yml',
@@ -85,7 +95,6 @@ function verifyFixture(archive: Map<string, Buffer>): void {
     'src/host/index.ts',
     'src/host/types.ts',
   ])
-  // The generated Web entry intentionally bundles the pure protocol leaf, not the Host root.
   const client = contents(archive, 'lib/client.js')
   assert.match(client, /^\s*inject: \(\) => inject,?$/m)
   assert.match(client, /\b(?:var|const) inject = \["remote"\]/)

@@ -28,6 +28,13 @@ export function bindCourseDraftWrites(
   const courses = () => readConfirmed(() => bindCourseRecords(store, report))
   const repository: CourseDraftRepository = {
     within: (id, work, signal) => links.within(id, work, signal),
+    /**
+     * An unreadable authority or a deletion without its course can conceal the repeat key.
+     * Do not turn either into an absent draft that may be created again.
+     * @param creationKey Trusted repeat identity for the requested draft.
+     * @param sessionId Conversation whose main role is checked under the same queue.
+     * @returns Confirmed identity and link facts, or an already pending deletion.
+     */
     inspect(creationKey, sessionId) {
       const reader = courses()
       const records = readConfirmed(() => [...reader.entries()])
@@ -55,7 +62,15 @@ export function bindCourseDraftWrites(
         mainTaken: (courseId) => links.mainTaken(reader, courseId, sessionId),
       }
     },
-    async publish({ courseId, creationKey, title, sessionId, mainSessionId, createdAt }, signal) {
+    /**
+     * The deciding course write exposes the draft only after the learner profile and link exist.
+     * An interrupted prerequisite is retained without interpreting it as published authority.
+     * @param intent Validated draft destination and role selected under the conversation queue.
+     * @param signal Active scope used for each acknowledged write.
+     * @returns Whether the deciding course write was acknowledged.
+     */
+    async publish(intent, signal) {
+      const { courseId, creationKey, title, sessionId, mainSessionId, createdAt } = intent
       // An absent deciding row cannot distinguish a fresh address from retained work.
       const scope = writer.requireCourseMutation(courseId)
       if (!scope?.every(({ records }) => records.length === 0))

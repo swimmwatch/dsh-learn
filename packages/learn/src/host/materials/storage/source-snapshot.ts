@@ -218,6 +218,14 @@ export function bindSourceSnapshot(
     return version
   }
 
+  /**
+   * Result metadata must prove a managed placement before its bytes can be decoded as fragments.
+   * A cancelled read propagates cancellation rather than misreporting damaged storage.
+   * @param courseId Owner used to address and verify the private result.
+   * @param fileId Exact file named by the classified result record.
+   * @param signal The read lifetime checked across file I/O.
+   * @returns Only response-safe fragment fields, or classified unreadability.
+   */
   async function verifiedContent(courseId: string, fileId: string, signal?: AbortSignal) {
     const table = 'course_files'
     const key = courseFileKey(courseId, fileId)

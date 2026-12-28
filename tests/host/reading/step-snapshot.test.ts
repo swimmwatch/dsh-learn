@@ -67,6 +67,7 @@ const ref = (materialVersion: number) =>
     locator: { kind: 'page', label: 'page 7', start: 7, end: 7 },
     fragmentKind: 'derived',
   }) as const
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One versioned text record literal with an explicit version-specific reference.
 const content = (
   stepId: string,
   stepVersion: number,
@@ -120,6 +121,10 @@ async function withStepStore(
   })
 }
 
+/**
+ * Keep staged and foreign versions beside the published history so raw row presence cannot select content.
+ * @param store - Native test store that admits all the competing records before the snapshot is read.
+ */
 async function seed(store: Store) {
   const put = async (
     table: keyof typeof nativeDomain.tables,

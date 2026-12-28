@@ -265,6 +265,11 @@ type Observation = {
   time?: () => void
 }
 
+/**
+ * Model one attached check at a time; stop evidence and child exit must describe the same run.
+ * @param observations - Control outcomes consumed in container-create order.
+ * @returns The Docker substitute with its operation trace and synthetic engine facts.
+ */
 function controlDocker(observations: Observation[]) {
   const steps: string[] = []
   const containerId = 'a'.repeat(64)
@@ -348,6 +353,11 @@ function controlDocker(observations: Observation[]) {
       if (!action || !Object.hasOwn(commands, action)) throw new Error('Unexpected Docker command')
       return commands[action]?.(args) ?? ''
     },
+    /**
+     * Drive normal control completion from stdin end; pulls have no request body.
+     * @param args - Launch arguments identifying a pull or the attached synthetic check.
+     * @returns The simulated child whose streams and close event drive the caller's result.
+     */
     launch: (args) => {
       const child = childProcess()
       if (args[0] === 'image') {
@@ -429,6 +439,13 @@ const testReport = (version: number, status: 'pass' | 'fail', message?: string) 
   tests: [{ name: 'probe', status, message }],
 })
 
+/**
+ * Deliver the deadline as a distinct observation instead of encoding a timeout in a runner
+ * report, so the final control can exercise a separately supplied outcome.
+ * @param ts - Choose the TypeScript or Python report vocabulary for this control sequence.
+ * @param last - Caller-controlled final observation after the canned cases.
+ * @returns Ordered observations and the deadline resolved by the timeout case.
+ */
 function controlObservations(ts: boolean, last: Observation) {
   const deadline = Promise.withResolvers<undefined>()
   const version = ts ? 2 : 3

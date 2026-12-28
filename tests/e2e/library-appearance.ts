@@ -149,6 +149,11 @@ export async function checkContrast(
       return [lessonText, keyboardFocus, highlight, ...trackRatios]
     }
 
+    /**
+     * Compare the actual paint stacks, including the border's backing surface. Both courses
+     * are at 0%, so use the configured fill paint without inventing nonzero progress.
+     * @returns Named paint comparisons with their applicable contrast minima.
+     */
     function measureLibrary() {
       const field = sample('.dsh-learn-search-input')
       const fieldCss = getComputedStyle(field)
@@ -175,7 +180,6 @@ export async function checkContrast(
       const progressSurround = backgrounds(progress.parentElement)
       const track = [...progressSurround, progressCss.backgroundColor]
       const scale = [...progressSurround, outline(progressCss)]
-      // Both owned courses are at 0%. Compare the configured fill paint without inventing progress.
       const fillNode = sample('.dsh-learn-course-progress > span')
       const fill = getComputedStyle(fillNode).backgroundColor
 
@@ -201,6 +205,12 @@ export async function checkContrast(
   for (const { role, ratio, minimum } of ratios) assert(ratio, role).toBeGreaterThanOrEqual(minimum)
 }
 
+/**
+ * Establish keyboard focus before shrinking the viewport so a layout change cannot hide a focus
+ * reset. Restore the original viewport and reset the panel scroll to the top even if the
+ * constrained check fails.
+ * @param panel - The library copy whose bounds and internal scroll are under test.
+ */
 async function checkScrollAndFocus(panel: Locator) {
   const page = panel.page()
   const viewport = page.viewportSize()
@@ -414,8 +424,12 @@ export async function checkAxe(scope: Locator, { reading = false, assert = expec
         }
         return [...counts].slice(0, 12).map(([detail, count]) => `${String(count)} × ${detail}`)
       }
-      // Emit no axe messages, markup, selectors, or other unbounded data. Keep the failing rule
-      // and total node count even when the contrast details are capped.
+      /**
+       * Emit no raw messages, markup or selectors. Keep the rule and total for contrast even
+       * when the per-node details are capped.
+       * @param findings - Browser audit results that must stay inside the page in raw form.
+       * @returns Diagnostic summaries safe to include in a failure report.
+       */
       function summarize(findings: readonly Result[]) {
         return findings.map(({ id, nodes }) => {
           if ((sourceDialog || readingPane) && id === 'color-contrast') {
@@ -498,6 +512,13 @@ export async function resizePane(panel: Locator, splitter: Locator, width: numbe
   return before
 }
 
+/**
+ * Run the layout assertions at the actual pane width, then fail unmatched targets separately
+ * so a requested size cannot stand in for observed evidence. Restore the original geometry.
+ * @param panel - The pane resized by the native splitter.
+ * @param info - Output location for screenshots and width evidence.
+ * @param mode - Appearance variant identifying the captures.
+ */
 async function capturePaneWidths(panel: Locator, info: TestInfo, mode: string) {
   const page = panel.page()
   const viewport = page.viewportSize()
@@ -564,6 +585,14 @@ async function tabTo(panel: Locator, target: Locator) {
   await expect(target).toBeFocused()
 }
 
+/**
+ * Resize the already-open wide About surface to distinguish retained focus from focus on remount.
+ * Restore the viewport before returning the keyboard journey to its Back control.
+ * @param panel - The copy kept open across the layout change.
+ * @param info - Output location for this comparison's evidence.
+ * @param width - Baseline pane width for the layout assertions.
+ * @param mode - Appearance variant identifying the screenshot.
+ */
 async function checkAboutAppearance(panel: Locator, info: TestInfo, width: number, mode: string) {
   const about = panel.getByRole('region', { name: 'About the Course', exact: true })
   const back = about.getByRole('button', { name: 'Back to Courses' })
@@ -589,7 +618,7 @@ async function checkAboutAppearance(panel: Locator, info: TestInfo, width: numbe
   await checkAxe(panel)
   await panel.screenshot({ path: info.outputPath(`about-${mode}.png`) })
   if (width === 1440) {
-    // Failure changes About layout or panel composition: resize while the sample is open.
+    // A failure resizing the open sample points to About layout or panel composition.
     const page = panel.page()
     const viewport = page.viewportSize()
     if (!viewport) throw new Error('Cannot resize About without a fixed viewport')
@@ -611,6 +640,14 @@ async function checkAboutAppearance(panel: Locator, info: TestInfo, width: numbe
   await back.focus()
 }
 
+/**
+ * Carry the keyboard path from About into reading. A wide outline is already open; the narrow
+ * outline must hand focus to the current lesson when opened before both layouts are compared.
+ * @param panel - The same copy for About, Program and the reading outline.
+ * @param info - Output location for the appearance evidence.
+ * @param width - Pane width selecting the wide rail or narrow disclosure path.
+ * @param mode - Appearance variant identifying the screenshots.
+ */
 async function checkSampleProgramAppearance(
   panel: Locator,
   info: TestInfo,

@@ -20,6 +20,7 @@ const name = 'test-profile'
 const database = (home: string) => join(home, 'profiles', name, 'dsh-learn', 'courses.sqlite')
 export const files = (home: string) => join(dirname(database(home)), 'course-files', courseId)
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One literal synthetic publication request with the supplied title, basis and location.
 export const publication = (
   title: string,
   text: string,

@@ -163,6 +163,12 @@ export class CourseToolAnswers {
     return this.#result(summary, jsonLine(summary), readback, null)
   }
 
+  /**
+   * Preserve the outcome in the first bounded reply even when the archive report needs another page.
+   * @param conversation The only conversation allowed to read any retained outcome fragments.
+   * @param answer The completed operation's result, not a basis for retrying the write.
+   * @returns A complete reply or an outcome summary with a continuation cursor.
+   */
   discard<T extends DiscardAnswer>(conversation: string, answer: T) {
     const lead = DISCARD_OUTCOME[answer.result]
     const json = jsonLine(answer)

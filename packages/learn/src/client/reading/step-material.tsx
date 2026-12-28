@@ -37,6 +37,7 @@ type Props = {
   onFocusHeading: (() => void) | undefined
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Maps named refusals to recovery markup; navigation and retry are caller-owned actions.
 function FailedStep({
   t,
   courseTitle,
@@ -78,6 +79,7 @@ function FailedStep({
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders the supplied intent and its accessible skipped-module description without selecting a target.
 function NextStep({
   t,
   next,
@@ -108,6 +110,17 @@ function NextStep({
 
 type Ready = Extract<StepReadState, { kind: 'ready' }>
 
+/**
+ * All block-level source controls share one selection for the displayed material. The parent
+ * keys this body by edition so changing that edition clears the selection and its pending read.
+ * @param props - Displayed edition plus source capabilities of this panel copy.
+ * @param props.t - Supplies Markdown affordances, source labels, and attribution copy.
+ * @param props.view - The retained material edition, which may lag published navigation metadata.
+ * @param props.address - Course and step scope used to resolve sources and files.
+ * @param props.getSource - Source read capability, absent in copies that cannot initiate reads.
+ * @param props.sourceRecovery - Window actions for sources whose recorded context no longer exists.
+ * @returns Blocks and their shared source detail surface.
+ */
 function StepBody({
   t,
   view,
@@ -152,6 +165,20 @@ function StepBody({
   )
 }
 
+/**
+ * Key source state to the displayed edition, not the latest published navigation. On removal, return
+ * focus to the heading only if a disappearing action owned it and the browser dropped it to body.
+ * @param props - Displayed material and controls owned by this panel copy.
+ * @param props.t - Reading copy in the current locale.
+ * @param props.step - Retained edition and any separately accepted navigation.
+ * @param props.getSource - Source read available to the visible copy.
+ * @param props.sourceRecovery - Actions for sources that no longer have a readable context.
+ * @param props.removedFromProgram - Removal known from the selected program target.
+ * @param props.onNext - Follow the current published destination.
+ * @param props.onReplace - Explicitly adopt the offered edition.
+ * @param props.onFocusHeading - Recover focus in the visible copy.
+ * @returns Retained material with the controls still valid for it.
+ */
 function ReadyStep({
   t,
   step,

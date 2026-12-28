@@ -155,6 +155,10 @@ type Scope = Awaited<ReturnType<typeof startProfileRunnerServer>> & {
   inventory: () => Promise<string>
   report: (observation: object) => void
 }
+/**
+ * Keep the install failure while attempting cleanup; remove the private home only after proving cleanup.
+ * @param scope - Owns the fixture listener, engine recheck and installation-scoped inventory.
+ */
 async function qualifyAndClean(scope: Scope) {
   const { home, server: opened, socketPath, token, installationId, report } = scope
   const installChangeId = randomUUID()
@@ -466,6 +470,12 @@ test.skipIf(!engine || removeOnly)(
       inventory: () => ownedContainers(installationId),
       report: record,
       engineVersion: engine.version,
+      /**
+       * Qualification has two receipts: the finished operation's controls and a fresh status
+       * read showing the pinned profile is ready. Save the comparison before an assertion fails.
+       * @param installation - Completed operation receipt returned by the runner.
+       * @param args - Inputs for reading status through the same product boundary.
+       */
       async assertInstallation(installation, args) {
         const status = await client.getStatus(...args)
         const expectedControls = controls.map((solution) => ({

@@ -166,6 +166,19 @@ async function saveEdits(facts: {
 const activeAcknowledgement = ({ state, courseId }: Course, changeNumber: number | undefined) =>
   state === 'active' && changeNumber !== undefined ? { courseId, changeNumber } : null
 
+/**
+ * Number only an effective course edit; saving draft preferences alone does not publish a revision.
+ * Capture the deciding acknowledgement before readback so a failed projection cannot erase it.
+ * @param facts - Admitted update and the capabilities of its ordered scope.
+ * @param facts.repository - Update and draft-preference ports for this opening.
+ * @param facts.request - Exact fields supplied by the caller.
+ * @param facts.current - Authority inspected inside the course queue.
+ * @param facts.caller - Icon and readback capabilities bound to the invocation.
+ * @param facts.signal - Signal of the admitted operation.
+ * @param facts.readSharedDetail - Current inherited detail when an active override is cleared.
+ * @param facts.now - Clock read when an actual write is needed.
+ * @returns A refusal or readback with any separately acknowledged active revision.
+ */
 async function publishUpdate(facts: {
   repository: CourseUpdateRepository
   request: Request

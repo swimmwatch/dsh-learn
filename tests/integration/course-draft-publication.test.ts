@@ -49,6 +49,11 @@ const courseIds = [
 type Store = Parameters<typeof createRecordWriter>[0]
 type Table = Parameters<Store['table']>[0]
 
+/**
+ * Separate row visibility from acknowledgement so a test can suspend or refuse a write after
+ * exposing it, without simulating the native store's durability mechanism.
+ * @returns The narrow store and a switch for the next write acknowledgement policy.
+ */
 function memoryStore() {
   const tables = new Map<Table, Map<string, unknown>>()
   let save = (_table: Table, _commit: () => void) => {
@@ -83,6 +88,16 @@ function memoryStore() {
   }
 }
 
+/**
+ * Bind real draft and link operations to the same queue and acknowledgement fence, so a race
+ * assertion observes the shared owner rather than comparing independent mocks.
+ * @param store Test store holding the authoritative rows.
+ * @param nextId Fixed allocation when a case needs an exact course address.
+ * @param options Optional deterministic clock and pending-deletion evidence.
+ * @param options.now Timestamp returned before writes.
+ * @param options.pending Supplies a pending deletion without performing cleanup.
+ * @returns Draft operations and read paths sharing one opening.
+ */
 function bind(
   store: Store,
   nextId?: () => string,
@@ -469,6 +484,13 @@ const recoveredConfirmations = [
   'readable owning course',
 ] as const
 
+/**
+ * Vary the persisted answer independently of the course row so tests can distinguish missing
+ * authority from unreadable evidence of a prior decision.
+ * @param confirmationId Native slot used when seeding the fixture.
+ * @param scenario The exact form of evidence left by the simulated earlier operation.
+ * @returns The raw confirmation envelope, including intentionally unreadable cases.
+ */
 function recoveredAnswer(
   confirmationId: string,
   scenario: (typeof recoveredConfirmations)[number],

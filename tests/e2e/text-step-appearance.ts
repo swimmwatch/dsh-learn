@@ -12,6 +12,12 @@ export async function openReadingSample(panel: Locator) {
   ).toBeVisible()
 }
 
+/**
+ * At the narrow size the sample fence fits by default; enlarge only the code text to prove
+ * horizontal overflow stays inside the fence without changing the enclosing reading layout.
+ * @param panel - Reading surface containing the code and image examples.
+ * @param width - Observed pane width selecting the layout edge case.
+ */
 async function checkReadingLayout(panel: Locator, width: number) {
   const prose = panel.getByText(/^Найдите стрелку севера\./u)
   const code = panel.locator('pre').filter({ hasText: 'const distance = 3 * scale' })
@@ -47,7 +53,6 @@ async function checkReadingLayout(panel: Locator, width: number) {
     ).toBe(true)
   }
   if (width === 300) {
-    // The sample's short fence fits at its default size. Increase only text size to exercise reading reflow.
     const { scrollLeft, fits } = await code.evaluate((pre) => {
       const example = pre.querySelector('code')
       const pane = pre.closest('[data-dsh-learn-panel]')

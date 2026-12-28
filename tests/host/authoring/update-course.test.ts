@@ -35,6 +35,12 @@ const absent = { kind: 'course-not-found', courseId } as const
 type Caller = Parameters<ReturnType<typeof updateCourse>>[1]
 type Save = ReturnType<CourseUpdateRepository['draftPreferences']>['save']
 
+/**
+ * Record release in the same trace as publication, preference saves and readback. This lets
+ * tests distinguish successful work from work that escaped or retained the ordered scope.
+ * @param course - Course authority visible to inspection before the update.
+ * @returns The update boundary with replaceable storage outcomes and an ordered trace.
+ */
 function fixture(course: ReadyCourse['course'] = draft) {
   const steps: string[] = []
   const prepare = vi.fn<ReadyCourse['prepare']>(() => {

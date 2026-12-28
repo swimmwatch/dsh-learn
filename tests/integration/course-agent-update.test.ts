@@ -110,6 +110,13 @@ type Agent = { session: { id: string }; ctx: { fiber: { assertActive(): void } }
 const readIcon = readCourseIcon<Agent, { targetKey: string }>
 type Services = Parameters<typeof readIcon>[0]
 
+/**
+ * Use the native working-directory and file services so the icon reaches the tool via its real caller context.
+ * @param ctx - Isolated caller context that provides native directory projections.
+ * @param install - Package root used to resolve the native services for this scenario.
+ * @param cwd - Owned working directory containing the source icon fixture.
+ * @param run - Uses the adapters before the directory and filesystem mounts are disposed.
+ */
 async function nativeRead(
   ctx: Context,
   install: string,

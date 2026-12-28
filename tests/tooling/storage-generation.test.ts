@@ -172,13 +172,21 @@ function historyEvidenceDigests(
   return actual
 }
 
+/**
+ * Check the immutable cutover evidence even when today's records still agree. Verify the exact
+ * generation sequence and both sets of digest keys before comparing the published history.
+ * @param history - Entries under the append-only policy, including the cutover row.
+ * @param compilerDigests - Archived evidence for generations through the cutover.
+ * @param historyDigests - Published evidence for each history entry in order.
+ * @param runtimeDigests - Strict input evidence from the cutover onward.
+ * @returns The first violated history guarantee, or undefined when all evidence agrees.
+ */
 function historyProblem(
   history: readonly { generation: number }[],
   compilerDigests: ReadonlyMap<number, string> = archivedCompilerDigests,
   historyDigests: readonly string[] = publishedHistoryDigests,
   runtimeDigests: ReadonlyMap<number, string> = runtimeInputV1Digests,
 ) {
-  // Verify immutable cutover evidence even if live records and today's row still agree.
   const archive = [
     [...compilerDigests],
     historyDigests.slice(0, compilerDigests.size),

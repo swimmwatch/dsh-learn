@@ -17,6 +17,14 @@ function boundedBytes(limit: number) {
   }
 }
 type Bounds = { outputBytes: number; reportBytes: number }
+/**
+ * Keep report validity separate from diagnostic truncation: partial stderr can be displayed, but a
+ * bounded prefix of an incomplete report cannot establish an outcome.
+ * @param bounds Independent limits selected by the shipped runner profile.
+ * @param bounds.outputBytes Maximum retained diagnostic bytes.
+ * @param bounds.reportBytes Maximum payload after the report marker.
+ * @returns Stream collectors and classification against confirmed run evidence.
+ */
 export const checkOutput = ({ outputBytes, reportBytes }: Bounds) => {
   const report = boundedBytes(reportBytes)
   const output = boundedBytes(outputBytes)

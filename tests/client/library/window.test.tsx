@@ -26,6 +26,7 @@ const empty: CourseListPage = {
   unreadable: [],
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One selected-course fixture literal; the title is its only input.
 function coursePage(title: string): CourseListPage {
   return {
     ...empty,
@@ -57,6 +58,12 @@ function coursePage(title: string): CourseListPage {
   }
 }
 
+/**
+ * Give each window its own document and controlled list replies so tests can deliver a response
+ * after its cancellation, change visibility, or interleave it with watch notices.
+ * @param getCourse - Independent About read for tests that control its completion order.
+ * @returns Window controls and captured list attempts, including their cancellation signals.
+ */
 function fixture(
   getCourse: LibraryRemote['getCourse'] = () =>
     Promise.resolve({ ok: false, error: { code: 'not-used' } }),

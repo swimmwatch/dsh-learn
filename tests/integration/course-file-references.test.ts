@@ -115,6 +115,14 @@ test.for(['lock-bound directory', 'managed root'] as const)(
   },
 )
 
+/**
+ * Retire staging before testing removal: the fixture supplies interrupted-write provenance
+ * for a finalized file, and only the captured metadata identity has that proof.
+ * @param store - Native rows used to test current references and preservation.
+ * @param root - Owned course-file directory for this fixture.
+ * @param ctx - Native context retained for the scenario's diagnostics.
+ * @returns The file and removal attempt with independently replaceable proof inputs.
+ */
 async function candidate(store: Domain<typeof spec>, root: string, ctx: Context) {
   const directory = captureDirectory(root)
   const { file, retire } = await stageCourseFile(
@@ -128,7 +136,7 @@ async function candidate(store: Domain<typeof spec>, root: string, ctx: Context)
       mediaType: 'text/plain',
     },
   )
-  retire() // This fixture substitutes provenance for an already finalized standalone file.
+  retire()
   const path = join(root, 'course-files', courseId, file.relativePath)
   const rows = store.table('course_files')
   const key = `${courseId}/${file.fileId}`

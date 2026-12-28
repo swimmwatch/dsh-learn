@@ -39,6 +39,13 @@ const finishReport = (
   return { ...result, confirmed, outcome: output.result(completed, kind, paths) }
 }
 
+/**
+ * A report is usable only with the matching lifecycle evidence; a requested deadline stop alone
+ * does not prove a time-limit outcome.
+ * @param driver Attachment and observations for the exact check container.
+ * @param execute Runs the prepared check in the single occupied slot through reconciliation.
+ * @returns The check operation with distinct ordinary and qualification deadline evidence.
+ */
 export const checkReport =
   (driver: DockerReportDriver, execute: Execute) =>
   async (request: Request, timeControl?: boolean) => {

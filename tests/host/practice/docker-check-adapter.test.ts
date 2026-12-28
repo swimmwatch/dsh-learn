@@ -22,6 +22,12 @@ const observation = (options = {}) =>
   })
 
 test('renders one inspect object for a freshly created check but none for an alias', async () => {
+  /**
+   * Apply the sent identity guard before substituting raw inspect values. Keep the requested
+   * JSON template intact so the fixture cannot fix a wrong projection from the adapter.
+   * @param id - Identity actually returned by the fake engine, possibly different from the request.
+   * @returns The CLI substitute for this inspect reply.
+   */
   const inspect = (id: string) => (args: string[]) => {
     expect(args).toEqual(['container', 'inspect', '--format', expect.any(String), owned.id])
     const format = args[3] ?? ''
@@ -31,7 +37,6 @@ test('renders one inspect object for a freshly created check but none for an ali
     if (projection === undefined) throw new Error('Missing inspect projection')
     if (guard !== id) return Promise.resolve('\n')
 
-    // Substitute Docker's raw inspect values; keep the template's literal JSON unchanged.
     const values: Record<string, unknown> = {
       '.Id': id,
       '(index .Config.Labels "dsh-learn.installation")': 'owner',

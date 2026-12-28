@@ -125,6 +125,14 @@ type Store = Parameters<typeof bindCourseDeletionCleanup>[0]
 type Capture = Parameters<typeof bindCourseDeletionCleanup>[2]
 const active = () => new AbortController().signal
 
+/**
+ * Use the real decision writer for recovery evidence. Keep the shown question and caller
+ * fixed across approve and decline so the answer, not a binding mismatch, drives the result.
+ * @param store - Store in which the deciding record must be acknowledged.
+ * @param capture - Fixture inventory comparison used by the real decision binding.
+ * @param queue - Optional scope shared with the recovery side of the test.
+ * @returns The decision port and a caller that answers the exact shown question.
+ */
 function decisionsFor(store: Store, capture: Capture, queue = new CourseWriteQueue()) {
   const writer = createRecordWriter(
     store,
@@ -156,6 +164,11 @@ function decisionsFor(store: Store, capture: Capture, queue = new CourseWriteQue
   }
 }
 
+/**
+ * Keep published, staged, receipted and single-file placements distinct to exercise their separate proofs.
+ * @param folder - Owned course-file directory created for the deletion scenario.
+ * @returns Metadata for the receipted and single-file placements to add to the store.
+ */
 async function seedPlacements(folder: string) {
   const blob = join(folder, `${fileId}.blob`)
   await writeFile(blob, 'abc')
@@ -267,6 +280,7 @@ const fileKey = `${courseId}/${fileId}`
 const linkKey = `${courseId}/YQA`
 const materialId = 'c0d0e35d-6390-4617-9620-48b328448a38'
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Three explicit owned fixture records; no storage or recovery runs here.
 function materialRows(id: string) {
   const key = `${id}/${materialId}`
   const identity = { courseId: id, materialId }
@@ -336,6 +350,17 @@ function priorCourseAuthority(
   return { ...course, data: opaque ? null : { courseId, state: 'broken' } }
 }
 
+/**
+ * Seed both forms of deciding authority at the predecessor generation. A damaged course is
+ * proved by the answer's scope; a readable course carries proof that also covers the answer slot.
+ * @param store Fixture storage that will be reopened by promotion or recovery.
+ * @param damaged Choose damaged authority without a readable deleting row.
+ * @param options Override the predecessor stamp, add rows to its proof, or make the course opaque.
+ * @param options.stamp Select the historical inventory against which the authority was recorded.
+ * @param options.extraRows Include exactly these additional rows in the retained proof.
+ * @param options.opaque With a damaged course, leave no readable state or deletion discriminator.
+ * @returns The approved answer for assertions after the attempted recovery.
+ */
 async function seedPriorDecision(
   store: Store,
   damaged: boolean,
@@ -454,6 +479,11 @@ async function acknowledged(decide: ReturnType<typeof decisionsFor>['decide']) {
 }
 const ready = () => Promise.resolve(undefined)
 
+/**
+ * Keep row state across simulated reopenings while allowing tests to separate rejection before a
+ * mutation, a lost acknowledgement after it, and failure to observe a later read.
+ * @returns The storage substitute, effects already applied and independent failure controls.
+ */
 function controlledStore() {
   const rows = new Map<Table, Map<string, unknown>>()
   const affected: Change[] = []
@@ -466,6 +496,12 @@ function controlledStore() {
     after: () => {},
     read: () => {},
   }
+  /**
+   * Record a mutation after it changes the rows and before calling the after-hook. A rejection
+   * from that hook therefore leaves actual effects visible to recovery.
+   * @param name - Table identity used by the interception and effect records.
+   * @returns Access to the same rows on repeated reads of the table.
+   */
   function table(name: Table): ReturnType<TablePort> {
     const entries = rows.get(name) ?? new Map<string, unknown>()
     rows.set(name, entries)
@@ -501,6 +537,13 @@ function controlledStore() {
   return { store: { table: table as TablePort }, affected, intercept }
 }
 
+/**
+ * Let the first cleanup share the deciding queue, then use a new lifetime over the same rows
+ * on reopen so stale in-memory uncertainty cannot stand in for durable evidence.
+ * @param damaged - Seed unreadable course authority before the decision.
+ * @param capture - Substitute for the file evidence supplied to decision and cleanup.
+ * @returns The deciding workflow, cleanup openings and effect controls.
+ */
 async function controlledFixture(damaged = false, capture: Capture = () => []) {
   const { store, affected, intercept } = controlledStore()
   await store.table('store_state').put('profile', stamp)

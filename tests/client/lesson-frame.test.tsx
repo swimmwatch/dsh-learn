@@ -108,6 +108,10 @@ const program: ProgramView = {
   changeNumber: 1,
 }
 
+/**
+ * Accept the change stream before navigating so focus tests start from the real selection flow.
+ * @returns The rendered copy and the window owner allocated by that mount.
+ */
 async function openLesson() {
   const mounted = await mountPlugin(apply, {
     language: 'en',

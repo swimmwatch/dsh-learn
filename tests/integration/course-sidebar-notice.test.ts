@@ -48,6 +48,12 @@ async function list(ctx: Context, agent: Agent) {
 
 type OpenChat = (id: string, origin?: 'subagent') => Agent
 
+/**
+ * Exercise the mounted Learn tool with controlled availability, so neither the native inventory
+ * provider nor a live stand is required to induce missing or delayed results.
+ * @param inventory Substitute scoped to this temporary native profile.
+ * @param run Test body issuing calls through the registered tool and tracked chat identities.
+ */
 async function withCourseTools(
   inventory: BundleInventory,
   run: (ctx: Context, chat: OpenChat) => Promise<void>,

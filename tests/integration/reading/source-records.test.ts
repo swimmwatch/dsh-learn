@@ -98,6 +98,11 @@ const missingRead = { kind: 'missing' }
 
 type Store = Awaited<ReturnType<typeof openNativeDomain>>
 
+/**
+ * Retain the profile lock until the native store closes, including when a source assertion fails.
+ * @param onTestFinished - Removes the temporary home after the locked store exercise.
+ * @param exercise - Uses only the admitted store and its verified file directory.
+ */
 async function withSourceStore(
   onTestFinished: (fn: () => Promise<void>) => void,
   exercise: (store: Store, directory: OwnedDirectory) => Promise<void>,
@@ -125,6 +130,7 @@ async function withSourceStore(
   await opening
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Inserts two explicit fixture records: the active course and its numbered plan.
 async function seedAuthority(
   store: Store,
   planned: { materialId: string; materialVersion: number }[],

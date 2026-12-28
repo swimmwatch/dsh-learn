@@ -208,6 +208,13 @@ function expectPreservationDiagnostics(ctx: Context) {
   }
 }
 
+/**
+ * Separate the read-only generation fence from a single course's newer records. A bad stamp
+ * must block writes globally; with a current store, newer rows in one course leave another writable.
+ * @param ctx - Mounted Host context for exercising the owned read and replace interface.
+ * @param openedTables - Observed tables from the native opening.
+ * @param stamp - Seeded stamp variant, absent for the preservation row matrix.
+ */
 async function exerciseNativeReading(
   ctx: Context,
   openedTables: string[] | undefined,
@@ -305,6 +312,7 @@ function storeWarnings(ctx: Context) {
 
 type OpenStore = Awaited<ReturnType<Context['storageDomain']['open']>>
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One literal draft row inserted at the supplied course address.
 async function seedCourse(store: OpenStore, id: string) {
   await store.table('courses').put(id, {
     v: 1,
@@ -331,6 +339,7 @@ async function seedCourse(store: OpenStore, id: string) {
   })
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Direct insertion of the fixed draft, inline step and icon facts; no lookup or branching.
 async function seedHealthyReading(store: OpenStore) {
   await seedCourse(store, courseId)
   const text = { kind: 'inline', text: 'Triangle' }
@@ -388,6 +397,7 @@ async function exerciseReading(
   expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Asserts keyed and keyless warning literals in the supplied log window.
 function expectDamagedInventory(ctx: Context, since: number) {
   const warnings = ctx.logger.buffer
     .slice(since)
@@ -416,6 +426,17 @@ function expectDamagedInventory(ctx: Context, since: number) {
   ])
 }
 
+/**
+ * Isolate startup inventory warnings from the other startup variants and from earlier fixture logs.
+ * @param ctx - Host context reused so the test can distinguish warnings emitted by this opening.
+ * @param path - Database seeded with the targeted damaged records after the ordinary run.
+ * @param variant - Run options, any non-default combination of which already exercises another boundary.
+ * @param variant.built - Exclude the installed-format variant.
+ * @param variant.incompatible - Exclude incompatible profiles.
+ * @param variant.stop - Exclude cases that interrupt startup or stop the service.
+ * @param variant.stamp - Exclude cases that focus on generation admission.
+ * @param variant.numbered - Exclude specialized numbered-publication cases.
+ */
 async function reopenDamagedInventory(
   ctx: Context,
   path: string,
@@ -509,6 +530,14 @@ async function openLibraryChanges(ctx: Context, mode?: 'drain' | 'observe') {
   return { stream, epoch: opened.cursor.epoch }
 }
 
+/**
+ * Hold the deciding acknowledgement after the row is durable to test observer and unload ordering.
+ * @param ctx - Mounted Host that supplies the internal publication seam.
+ * @param path - Database inspected for lock contention and then reopened after unload.
+ * @param dispose - Unloads the same Host that is holding the deciding write.
+ * @param mode - Choose observer reentry or disposal during the acknowledgement gap.
+ * @param changes - Subscriber kept alive to inspect confirmation and shutdown notifications.
+ */
 async function exerciseNativePublication(
   ctx: Context,
   path: string,
@@ -584,6 +613,12 @@ async function exerciseNativePublication(
   })
 }
 
+/**
+ * Follow the persisted authority to its own file after reopen; a successful publication reply
+ * does not prove that the linked text bytes can still be read.
+ * @param store - Reopened native records, independent of the publishing mount.
+ * @param path - Database path locating the corresponding managed files.
+ */
 async function expectReopenedPublication(store: OpenStore, path: string) {
   const current = [{ moduleId: stepId, compositionNumber: 1 }]
   expect(store.table('courses').get(courseId)).toMatchObject({
@@ -638,6 +673,12 @@ type LeftoverFixture = {
   verify(ctx: Context): Promise<void>
 }
 
+/**
+ * Pair ambiguous course ownership with a separate removable file to prove cleanup is scoped, not disabled.
+ * @param databasePath - Establishes the owned profile directory used for both placements.
+ * @param kind - Optional exact record family that blocks cleanup for one course; true seeds only removable bytes.
+ * @returns Setup and observations for the startup cleanup stage in the mounted Host.
+ */
 async function prepareLeftoverFixture(
   databasePath: string,
   kind?: true | keyof typeof courseAgentSlots,
@@ -1822,6 +1863,14 @@ const unavailableFile = (id: string, reason: string) => ({
   outcome: { kind: 'content-unavailable', entity: 'file', id, reason },
 })
 
+/**
+ * Bind the placement from classified native readback, not the in-memory staging result. This
+ * keeps tests at the persisted file boundary after the storage handle closes.
+ * @param store - Owned directory that the reopened metadata must address.
+ * @param databasePath - Native store containing the fixture metadata.
+ * @param staged - Newly staged facts to persist and read back.
+ * @returns The file placement admitted for the persisted metadata.
+ */
 async function loadOwnedPlacement(
   store: OwnedDirectory,
   databasePath: string,

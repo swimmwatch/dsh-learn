@@ -851,6 +851,10 @@ test('rejects a development state with proof fields before Docker without replac
   expect(command).not.toHaveBeenCalled()
 })
 
+/**
+ * Drive timeout only after the control input is consumed; let recovery inspect the final same-run evidence.
+ * @returns The substitute engine and controls for deadline, cleanup and evidence mismatch cases.
+ */
 function completingDocker() {
   const operations: string[] = []
   const state = { engine: '29.1.3', failCleanup: false, mismatch: false }

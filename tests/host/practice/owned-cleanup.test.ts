@@ -14,6 +14,12 @@ import type {
 const installationId = 'local'
 const container = { kind: 'container', id: 'check-101', runId: 'run-101' } satisfies ObjectRef
 
+/**
+ * Change ownership after inspection but before the action to exercise the final ownership check.
+ * @param objects - Live inventory from which the test can replace an inspected object.
+ * @param beforeAction - Injects the race immediately before the action's second ownership check.
+ * @returns Fake inventory operations and evidence of stops that actually took effect.
+ */
 function substitute(
   objects: Map<string, InventoryObject>,
   beforeAction?: (operation: 'stop' | 'remove') => void,

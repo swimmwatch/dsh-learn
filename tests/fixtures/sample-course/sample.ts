@@ -103,6 +103,7 @@ export const notesCourse = {
   basis: { kind: 'confirmation', confirmationId: id('25'), proposalId: id('26') },
 } satisfies Publication
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Fixed synthetic plan and prepared-text variants; this creates fixture data, not a publication.
 const pythonCourse = (suffix: '31' | '41', title: string, modules: string[]) =>
   ({
     courseId: id(suffix),

@@ -66,6 +66,11 @@ function decisionRefusal(preview: DeletionIntent['preview'], current: ProvenCour
 
 const rawCourse = (store: Store, id: string) => readConfirmed(() => store.table('courses').get(id))
 
+/**
+ * Retain offered sessions separately from the learner's selection for later proof of consent.
+ * @param intent Answer bound to the exact preview and caller.
+ * @returns An answer record; a readable course still needs its own deciding write.
+ */
 function makeConfirmation(intent: DeletionIntent): Confirmation {
   const { preview, questionId, shown, callId, answeredAt, approved, archiveSessionIds } = intent
   const sessionIds =
@@ -130,6 +135,12 @@ function* possibleDamagedDecisionIds(store: Store) {
   }
 }
 
+/**
+ * A confirmation cannot replace readable course authority; conflicting damaged answers prove nothing.
+ * @param store Opening from which both possible authorities are read.
+ * @param courseId Address used to constrain the authority lookup.
+ * @returns A candidate for further inventory verification, not approval to clean up.
+ */
 function pendingCandidate(store: Store, courseId: string): PendingCourseDeletion | undefined {
   const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   if (course.kind === 'readable') {
@@ -189,6 +200,13 @@ export function readableDeletionChecksum(course: DeletingCourse, proof: Ordinary
   })
 }
 
+/**
+ * Recompute the authority checksum for the new deciding row, not the pre-deletion preview row.
+ * @param course Current readable authority after rechecking the answer.
+ * @param intent Approved selection and answer identity.
+ * @param observed Recaptured scope, including the acknowledged answer record.
+ * @returns The deciding value whose proof will be verified during cleanup.
+ */
 function readableDecisionValue(
   course: NonNullable<ReturnType<typeof courseRecordContract.parse>>,
   intent: OrdinaryIntent,
@@ -216,6 +234,16 @@ function readableDecisionValue(
   return parsed
 }
 
+/**
+ * Recording an answer does not decide the deletion; the course write still needs an exact basis.
+ * @param store Source of the current course row and acknowledged answer bytes.
+ * @param inventory Recaptures the scope after the answer write.
+ * @param writer Applies the deciding change through the guarded record path.
+ * @param intent Selection tied to the earlier course revision and inventory.
+ * @param answer The only new record that may be ignored when comparing the inventory.
+ * @param signal The active course scope up to dispatch of the deciding write.
+ * @returns A decision only after the course write is acknowledged.
+ */
 async function publishReadable(
   store: Store,
   inventory: Inventory,
@@ -301,6 +329,13 @@ export function bindCourseDeletionDecision(
 ) {
   const inventory = bindCourseDeletionInventory(store, captureFiles)
 
+  /**
+   * Never rewrite damaged authority: the proved answer slot is itself the decision in that case.
+   * @param intent The learner's answer and the evidence it was based on.
+   * @param signal Bounds dispatch within the active store scope.
+   * @param guard Rechecks native consequences before an ordinary decision.
+   * @returns The exact outcome, with no deciding write for a reused answer.
+   */
   async function writeDecision(
     intent: DeletionIntent,
     signal: AbortSignal,
@@ -327,6 +362,14 @@ export function bindCourseDeletionDecision(
     return { kind: 'decided', confirmationId: questionId, archiveSessionIds }
   }
 
+  /**
+   * Keep the recorded answer even if cancellation or changed consequences prevent deciding.
+   * @param intent Approval or refusal associated with a readable course.
+   * @param data Answer to record before any possible decision.
+   * @param signal Bounds both writes, with a fresh check after the asynchronous guard.
+   * @param recheck Verifies the consequences and live caller after the answer is acknowledged.
+   * @returns The recorded refusal or the later course decision outcome.
+   */
   async function recordOrdinary(
     intent: OrdinaryIntent,
     data: Confirmation,

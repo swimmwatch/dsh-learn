@@ -37,6 +37,12 @@ function parse(bytes: Buffer, installationId: string) {
 }
 
 // The caller owns a private home and must serialize access; confirmation is for process restart.
+/**
+ * Replace only a missing or readable journal, and confirm the exact bytes at the final address.
+ * @param privateHome Retained directory belonging to this runner.
+ * @param installationId Identity required both on reload and before replacing state.
+ * @returns Classified reads and a writer that never acknowledges an unverified replacement.
+ */
 export const runnerChangeState = (privateHome: string, installationId: string) => {
   const file = join(privateHome, 'change-state.json')
   const read = async () => {
