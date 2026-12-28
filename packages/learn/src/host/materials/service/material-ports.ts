@@ -10,17 +10,17 @@ import type {
   StorageUnavailableReason,
   ValidationIssue,
 } from '../../types.ts'
-import { pastedFragments, type ReadyFragment } from '../model/ready-fragments.ts'
+import { type MaterialExtraction, pastedFragments } from '../model/ready-fragments.ts'
 import type { SourceFragment } from '../model/source-fragment.ts'
 import type { ResultPin } from './source.ts'
+
+export type { MaterialExtraction } from '../model/ready-fragments.ts'
 
 const MAX_PASTED_CHARACTERS = 200_000
 const MAX_MATERIAL_TITLE_CHARACTERS = 200
 
 type PastedSource = Readonly<{ kind: 'chat-text'; text: string }>
 type InvalidMaterialInput = Readonly<{ kind: 'invalid-input'; issues: readonly ValidationIssue[] }>
-type ExtractionGap = Readonly<Omit<MaterialGapView, 'ref' | 'decision'>>
-
 // Only acquisition supplies the opener, from a confirmed copy, never a request path or URL.
 export type AuthorizedMaterialSource =
   | PastedSource
@@ -34,11 +34,6 @@ export type AuthorizedMaterialSource =
 export type MaterialAcquisition =
   | Readonly<{ kind: 'acquired'; source: AuthorizedMaterialSource }>
   | Readonly<{ kind: 'material-unavailable'; reason: MaterialUnavailableReason }>
-
-export interface MaterialExtraction {
-  readonly fragments: readonly ReadyFragment[]
-  readonly gaps: readonly ExtractionGap[]
-}
 
 export type MaterialSnapshot =
   | Readonly<{ kind: 'readable'; items: readonly Readonly<MaterialView>[] }>
