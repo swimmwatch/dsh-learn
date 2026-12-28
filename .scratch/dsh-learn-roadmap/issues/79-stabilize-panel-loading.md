@@ -198,6 +198,20 @@ Each row records a visually inspected live PNG preview, not a local original or 
 | `6355b972-e08b-8059-8008-f104ef8795a5` | Text step load error | 480×900 | `42de9fe8f443e5258767209ae63e63e9904b4cb50666c89d6b0f0aa25a57e42d` | Lesson header, markers and metrics remain; target error and retry occupy the material region. |
 | `f66d7d1d-7e5f-802a-8008-f30a31ab2cbc` | Text step pending | 480×686 | `b2112caa1fb8b79beaf0dc2ba9883ed2910de869ab9d963db9eab8feccf453af` | Same lesson frame; only the material region shows the skeleton. |
 
+**2026-12-28, batch 6, 10:06:49–10:23:07 UTC:** 9 new boards, 73/98 viewed, 25 remaining; 3/3 sheets unchanged.
+
+| Board ID | State | Preview | SHA-256 | Observed |
+| --- | --- | --- | --- | --- |
+| `6355b972-e08b-8059-8008-f1051e8c6797` | About description error | 640×900 | `c74bf00dd848f11bd71c2e4512fb5d50df78edd2f9ca414304bad7683c0be6d2` | Known summary and access to program remain, local error and retry below. |
+| `f66d7d1d-7e5f-802a-8008-f30b265b4dc2` | About pending | 640×736 | `94cf86517f5115124b430f95e82a70f97f1fa7b90555c911fd6571aa1284ac43` | Title and tabs stay; older screenshot lacks the known summary during pending. |
+| `6355b972-e08b-8059-8008-f1051e88aca7` | My learning page 1 | 640×1506 | `e962a84a347c1d6f8e6f9a55957e2900c849802685929ca2868b811c071bed72` | Two full-width activity cards above the current list; footer shows the range but pager labels are blank in the preview. |
+| `6355b972-e08b-8059-8008-f1051e8c664c` | In progress page 1 | 640×1818 | `5085081248d7e525ee25c0f497916e967e5329d3fd6c441ed701d4d3bd9cad7b` | Search across one row; aligned five-card list and pager. |
+| `6355b972-e08b-8059-8008-f1051e8c67be` | Completed | 640×900 | `2b2ab71a9ba167e4fd17c96c333a4c8a6702ba714ef4577c01692ee9f37f096b` | Same card start edge, two complete tracks and no pager. |
+| `6355b972-e08b-8059-8008-f1051e8ca6d6` | All page 1 | 640×2102 | `b35a51845966d51cd0cfe93635574f3200bfa2161af5b9f787a87aa445d31101` | Same search and list edges; six cards and first page selected. |
+| `6694e711-09ae-8097-8008-f1a7cbc29649` | My learning page 2 | 640×1506 | `57b96db7aac1a7ad31ec603527556599c597cb1ff0ec657da24439394576c9e5` | Activity cards stay while the list contents change; page 2 is visible. |
+| `6694e711-09ae-8097-8008-f1a97744a6a6` | In progress page 2 | 640×1818 | `07bf1a622f033e4464271a1745a22ecc8a4443ae02ff7932ce0e3f29b6acb1f0` | Same card start and shape; includes a solid zero-progress track. |
+| `6694e711-09ae-8097-8008-f1a994c094d2` | All page 2 | 640×2102 | `fa5915bc1c591519bf26aa3db17b229252475afabdfd7263a8ade6191f5349dc` | Same geometry as page 1; shows both empty and full tracks. |
+
 ### Decided by Dot
 
 - Keep already approved rules where the board is older: the About loading board omits the known summary, but the reading contract preserves it; the program loading board and ready program have different wide insets, but Task 79 requires one shared edge. Use board shapes for composition, not uncorrected pending geometry. Preserve the existing new-edition offer ([material](../../../packages/learn/src/client/reading/step-material.tsx#L192-L215)); there is no separate newer-version board and no new surface to decide for this Task.
