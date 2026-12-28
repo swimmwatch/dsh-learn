@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
-import type { ContentBlock, SourceChip } from '../../packages/learn/src/host/types.ts'
 import {
   readingCourseKeys,
   readingCourseSlot,
@@ -13,7 +12,6 @@ import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import {
   armRussianDesignRead,
   exactRussianReadAddress,
-  responseField,
   RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
@@ -39,26 +37,7 @@ const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / pro
 const imageOrigin = 'http://127.0.0.1:43182'
 const imageAlt = 'Три ожидания последовательно и одновременно'
 const imageCaption = 'Сверху — по очереди, снизу — с перекрытием.'
-const imageFollowing = 'Сравните длительность ожидания в двух примерах.'
-const imageSource: SourceChip = {
-  title: 'Проверочный источник схемы',
-  available: false,
-  olderVersion: false,
-  ref: {
-    materialId: 'diagram-display-only',
-    materialVersion: 1,
-    resultNumber: 1,
-    locator: { kind: 'page', label: 'Страница 1', start: 1, end: 1 },
-    fragmentKind: 'verbatim',
-  },
-}
-const imageTail: ContentBlock = {
-  kind: 'text',
-  blockId: 'diagram-following-prose',
-  markdown: imageFollowing,
-  modelSupplement: false,
-  sources: [],
-}
+const theoryLabel = /^(Теория · 0 баллов|Theory · 0 points)$/u
 
 function readingLocators(panel: Locator) {
   const bar = panel.locator('.dsh-learn-reading-bar')
@@ -154,84 +133,16 @@ function ownsImageFixture(page: Page) {
   )
 }
 
-function ownedImageFrame(page: Page, request: Request) {
+function matchesIssuedImage(page: Page, issued: URL, request: Request) {
   return (
-    ownsImageFixture(page) &&
+    request.url() === issued.href &&
+    request.method() === 'GET' &&
+    request.resourceType() === 'image' &&
     request.redirectedFrom() === null &&
     request.serviceWorker() === null &&
+    ownsImageFixture(page) &&
     request.frame() === page.mainFrame()
   )
-}
-
-function imageRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function imagePresentationBlocks(blocks: unknown[], issued: URL) {
-  const block = blocks.at(-1)
-  if (!imageRecord(block) || block.kind !== 'image' || block.blockId !== 'diagram')
-    throw new Error('Native image is not the final diagram block')
-  const file = responseField(block, 'file')
-  const fileId = issued.pathname.split('/').at(-1)
-  if (responseField(file, 'url') !== issued.pathname || responseField(file, 'fileId') !== fileId)
-    throw new Error('Native reply no longer contains the issued image file')
-  return [...blocks.slice(0, -1), { ...block, sources: [imageSource] }, imageTail]
-}
-
-function imagePresentation(envelope: unknown, rpcId: string, issued: URL) {
-  const result = responseField(envelope, 'result')
-  if (!imageRecord(envelope) || envelope.type !== 'server-response' || envelope.rpcId !== rpcId)
-    throw new Error('Image scenario requires a correlated native step reply')
-  if (!imageRecord(result) || result.ok !== true) throw new Error('Native step was not accepted')
-  const { value } = result
-  if (
-    !imageRecord(value) ||
-    value.courseId !== firstStep.courseId ||
-    value.stepId !== firstStep.stepId
-  )
-    throw new Error('Unexpected image step identity')
-  if (!Array.isArray(value.blocks)) throw new Error('Native image step has no blocks')
-  const blocks = imagePresentationBlocks(value.blocks, issued)
-  return {
-    ...envelope,
-    result: { ...result, value: { ...value, blocks } },
-  }
-}
-
-/**
- * Project one acknowledged fixture reply. The original seed lacks a source and following prose;
- * use a display-only source without changing the real issued file, content or native reads.
- * @param page - The authenticated disposable Russian design page, not another tab or frame.
- * @param issued - The exact path observed on the ordinary image before registering any control.
- * @returns Cleanup for this single page registration.
- */
-async function armImagePresentation(page: Page, issued: URL) {
-  const endpoint = `${imageOrigin}/api/dsh-learn/getStep`
-  let matched = false
-  const handler = async (route: Route) => {
-    const request = route.request()
-    const address = unaryAddress(request, 'getStep')
-    if (matched || !address || !ownedImageFrame(page, request)) return route.fallback()
-    if (!exactRussianReadAddress(address.input, firstStep)) return route.fallback()
-    matched = true
-    const native = await route.fetch({ maxRedirects: 0, timeout: 5000 }).catch(() => {
-      throw new Error('Could not forward the exact native image step read')
-    })
-    try {
-      if (!native.ok()) throw new Error('Native image step returned an HTTP error')
-      const envelope: unknown = await native.json().catch(() => {
-        throw new Error('Native image step did not return JSON')
-      })
-      await route.fulfill({
-        status: native.status(),
-        json: imagePresentation(envelope, address.rpcId, issued),
-      })
-    } finally {
-      await native.dispose()
-    }
-  }
-  await page.route(endpoint, handler)
-  return () => page.unroute(endpoint, handler)
 }
 
 /**
@@ -244,19 +155,40 @@ async function armImagePresentation(page: Page, issued: URL) {
 async function armIssuedImage(page: Page, issued: URL) {
   const first = Promise.withResolvers<boolean>()
   const retry = Promise.withResolvers<boolean>()
+  const decisions = [first, retry]
+  const active = new Set<Promise<void>>()
   let requests = 0
-  let delivery: Promise<void> | undefined
-  const handler = async (route: Route) => {
+  let closing = false
+  let failed = false
+
+  async function deliver(route: Route) {
     const request = route.request()
-    if (request.url() !== issued.href || request.method() !== 'GET') return route.fallback()
-    if (request.resourceType() !== 'image' || !ownedImageFrame(page, request))
-      return route.fallback()
-    if (requests >= 2) throw new Error('Unexpected repeat of the issued image GET')
-    const decision = requests++ === 0 ? first : retry
-    delivery = decision.promise.then((refused) => (refused ? route.abort() : route.continue()))
-    await delivery
+    if (closing || !matchesIssuedImage(page, issued, request)) return route.fallback()
+    const decision = decisions[requests++]
+    if (!decision) {
+      failed = true
+      return route.abort()
+    }
+    const refused = await decision.promise
+    if (refused || !matchesIssuedImage(page, issued, request)) return route.abort()
+    await route.continue()
   }
-  await page.route(issued.href, handler)
+
+  const handler = async (route: Route) => {
+    const delivery = deliver(route).catch(() => {
+      // Do not let Playwright report raw route diagnostics with session/page details.
+      failed = true
+    })
+    active.add(delivery)
+    try {
+      await delivery
+    } finally {
+      active.delete(delivery)
+    }
+  }
+  await page.route(issued.href, handler).catch(() => {
+    throw new Error('Could not register the exact fixture image GET')
+  })
   return {
     requests: () => requests,
     refuse() {
@@ -266,28 +198,44 @@ async function armIssuedImage(page: Page, issued: URL) {
       retry.resolve(false)
     },
     async close() {
+      // Stop acquiring holds before releasing both decisions, including an unseen Retry.
+      closing = true
       first.resolve(false)
       retry.resolve(false)
-      try {
-        await delivery
-      } finally {
-        await page.unroute(issued.href, handler)
-      }
+      while (active.size > 0) await Promise.all(active)
+      await page.unroute(issued.href, handler).catch(() => {
+        throw new Error('Could not remove the exact fixture image GET handler')
+      })
+      if (failed)
+        throw new Error('The exact fixture image GET did not follow its controlled delivery')
     },
   }
 }
 
+async function decodedImageSize(image: Locator) {
+  await expect(image).toBeVisible()
+  const size = await image.evaluate((img: HTMLImageElement) => ({
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+  }))
+  expect(size.width).toBeGreaterThan(0)
+  expect(size.height).toBeGreaterThan(0)
+  return size
+}
+
 async function ordinaryImage(ctx: DesignContext) {
   // The unmodified fixture must load before any routing. Decoding only proves eventual dimensions.
+  await setOutline(ctx, 640, 'closed')
+  await retainedImageContext(ctx, true)
   const image = ctx.panel.getByRole('img', { name: imageAlt, exact: true })
-  await expect(image).toBeVisible()
+  const decoded = await decodedImageSize(image)
   const src = await image.getAttribute('src')
   const prefix = `/dsh-learn/files/${courseAddress.courseId}/`
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
   if (!ownsImageFixture(ctx.page) || !src?.startsWith(prefix))
     throw new Error('Image scenario requires a file issued to the exact fixture course')
   if (!uuid.test(src.slice(prefix.length))) throw new Error('Unexpected issued fixture file ID')
-  return new URL(src, imageOrigin)
+  return { issued: new URL(src, imageOrigin), decoded, geometry: await imageGeometry(ctx.panel) }
 }
 
 /**
@@ -314,8 +262,7 @@ function imageGeometry(panel: Locator) {
         prose: box('.dsh-learn-step-blocks :is(h1, h2, h3, h4, h5, h6)'),
       },
       figure: box('.dsh-learn-step-image'),
-      source: box('.dsh-learn-step-sources'),
-      lower: box('.dsh-learn-step-blocks > div:last-child p'),
+      theory: box('.dsh-learn-step-theory'),
       next: box('.dsh-learn-step-next button'),
     }
   })
@@ -330,21 +277,24 @@ async function retainedImageContext(ctx: DesignContext, exposedImage: boolean) {
   await expect(figure.getByRole('img', { name: imageAlt, exact: true })).toHaveCount(
     exposedImage ? 1 : 0,
   )
-  const source = ready.locator('.dsh-learn-step-sources')
-  await expect(source.getByText(/Проверочный источник схемы/u)).toBeVisible()
-  await expect(source.getByText(/Источник недоступен|Source unavailable/u)).toBeVisible()
-  await expect(ready.getByText(imageFollowing, { exact: true })).toBeVisible()
-  await expect(material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u })).toBeEnabled()
+  await expect(material.getByText(theoryLabel)).toBeVisible()
+  const next = material.getByRole('button', { name: /^(Следующий шаг|Next step)$/u })
+  await expect(next).toBeVisible()
+  await expect(next).toBeEnabled()
   await expect(stepFailure).toHaveCount(0)
 }
 
 /**
  * T12 is a runtime witness, not a new design-board state. Measure unknown-size displacement
- * against this pane, keeping the native file, synthetic context and browser geometry separate.
+ * against this pane. The native Russian step ends with the figure; only theory and Next follow it.
  * @param ctx - Owned Russian layout capture phase.
- * @param issued - URL used by the already decoded ordinary presentation.
+ * @param ordinary - The unmodified, already decoded image and its baseline.
  */
-async function measureImageRetry(ctx: DesignContext, issued: URL) {
+async function measureImageRetry(
+  ctx: DesignContext,
+  ordinary: Awaited<ReturnType<typeof ordinaryImage>>,
+) {
+  const { issued } = ordinary
   const { page, panel, info } = ctx
   if (!ownsImageFixture(page)) throw new Error('Image control requires the owned Russian fixture')
   const { bar, ready } = readingLocators(panel)
@@ -352,15 +302,10 @@ async function measureImageRetry(ctx: DesignContext, issued: URL) {
   const open = await openPythonProgram(panel)
   const image = await armIssuedImage(page, issued)
   try {
-    const closePresentation = await armImagePresentation(page, issued)
-    try {
-      await open.click()
-      await expect.poll(image.requests).toBe(1)
-      await retainedImageContext(ctx, false)
-    } finally {
-      await closePresentation()
-    }
+    await open.click()
+    await expect.poll(image.requests).toBe(1)
     await setOutline(ctx, 640, 'closed')
+    await retainedImageContext(ctx, false)
     const figure = ready.getByRole('figure')
     const pending = figure.getByRole('status')
     await expect(pending).toBeVisible()
@@ -384,24 +329,35 @@ async function measureImageRetry(ctx: DesignContext, issued: URL) {
     await expect(pending).toBeVisible()
     await retainedImageContext(ctx, false)
     const duringRetry = await imageGeometry(panel)
-    const reply = page.waitForResponse(issued.href)
+    const reply = page.waitForResponse(
+      (response) => matchesIssuedImage(page, issued, response.request()),
+      { timeout: 5000 },
+    )
     image.load()
-    expect((await reply).ok()).toBe(true)
+    const response = await reply.catch(() => {
+      throw new Error('No native reply for the exact fixture image Retry')
+    })
+    expect(response.ok()).toBe(true)
     await retainedImageContext(ctx, true)
     await expect(pending).toHaveCount(0)
+    const decoded = await decodedImageSize(figure.getByRole('img', { name: imageAlt, exact: true }))
+    expect(decoded).toEqual(ordinary.decoded)
     const loaded = await imageGeometry(panel)
     await info.attach('russian-image-t12', {
       contentType: 'application/json',
       body: JSON.stringify({
         file: 'native decoded SVG; exact authorized image GET first refused, then loaded',
-        context: 'synthetic following prose and display-only source',
+        context:
+          'unmodified step; native theory and Next below the image; no source or following prose',
         dimensions: 'unknown before load; native known-size case not witnessed',
+        ordinary: { decoded: ordinary.decoded, geometry: ordinary.geometry },
         reserved,
         before,
         failed,
         duringRetry,
         loaded,
-        lowerDisplacement: loaded.lower.top - duringRetry.lower.top,
+        theoryDisplacement: loaded.theory.top - duringRetry.theory.top,
+        nextDisplacement: loaded.next.top - duringRetry.next.top,
       }),
     })
     for (const sample of [failed, duringRetry, loaded]) {
@@ -414,7 +370,7 @@ async function measureImageRetry(ctx: DesignContext, issued: URL) {
         width: before.figure.width,
       })
       const growth = height - before.figure.height
-      for (const region of ['source', 'lower', 'next'] as const) {
+      for (const region of ['theory', 'next'] as const) {
         expect(Math.abs(sample[region].top - before[region].top - growth)).toBeLessThan(1)
       }
     }
@@ -801,7 +757,7 @@ export async function captureReadingDesign(ctx: DesignContext) {
   await capturePending(ctx, pending, selectFirst)
   await readyHeading(panel, firstMaterial)
   await captureReadySteps(ctx, readySteps)
-  const issued = readySteps.some((cell) => cell.width === 640)
+  const ordinary = readySteps.some((cell) => cell.width === 640)
     ? await ordinaryImage(ctx)
     : undefined
   await captureOverlays(ctx, firstOutline, firstLesson)
@@ -819,5 +775,5 @@ export async function captureReadingDesign(ctx: DesignContext) {
     } else if (navigationError) await returnFirst.click()
   }
   if (navigationError) await captureNavigationError(ctx, navigationError)
-  if (issued) await measureImageRetry(ctx, issued)
+  if (ordinary) await measureImageRetry(ctx, ordinary)
 }

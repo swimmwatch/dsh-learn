@@ -362,6 +362,13 @@ test('retries one authorized image without dropping its alternative, caption, so
       ...view.blocks,
       { ...firstImage, sources: [...firstImage.sources] },
       {
+        kind: 'text',
+        blockId: 'after-diagram',
+        markdown: 'Compare the two hills.',
+        modelSupplement: false,
+        sources: [],
+      },
+      {
         ...firstImage,
         blockId: 'neighbor',
         file: secondFile,
@@ -395,8 +402,14 @@ test('retries one authorized image without dropping its alternative, caption, so
     '/dsh-learn/files/4c4a31e5-5f29-4209-bee3-bb8b2c4cd179/98ab6369-24f3-4485-aad1-832a70142108',
   )
   const figure = before.closest('figure')
-  if (!figure) throw new Error('Missing image figure')
+  const block = figure?.parentElement
+  if (!figure || !block) throw new Error('Missing image block')
   const firstFigure = within(figure)
+  const imageBlock = within(block)
+  const imageSource = imageBlock.getByRole('button', { name: /Site article/ })
+  const following = panel.getByText('Compare the two hills.', { exact: true })
+  expect(figure.compareDocumentPosition(imageSource)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(imageSource.compareDocumentPosition(following)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   const caption = firstFigure.getByText('Figure one')
   const alternative = firstFigure.getByText('A green hill')
   const mediaSlot = firstFigure.getByRole('status').parentElement
@@ -411,7 +424,9 @@ test('retries one authorized image without dropping its alternative, caption, so
   expect(panel.getByRole('alert').textContent).toBe('Could not load the image')
   expect(firstFigure.getByRole('alert').parentElement).toBe(mediaSlot)
   expect(panel.getByText('A green hill')).toBeTruthy()
-  expect(panel.getByText('Figure one')).toBeTruthy()
+  expect(firstFigure.getByText('Figure one')).toBe(caption)
+  expect(imageBlock.getByRole('button', { name: /Site article/ })).toBe(imageSource)
+  expect(panel.getByText('Compare the two hills.', { exact: true })).toBe(following)
   expect(panel.getByText('Material was not passed on with the course.')).toBeTruthy()
   expect(panel.getByText('Image unavailable')).toBeTruthy()
   expect(panel.getByText('A river')).toBeTruthy()
@@ -427,6 +442,8 @@ test('retries one authorized image without dropping its alternative, caption, so
   expect(panel.getByText('Loading image…')).toBeTruthy()
   expect(document.activeElement).toBe(figure)
   expect(firstFigure.getByRole('status').parentElement).toBe(mediaSlot)
+  expect(imageBlock.getByRole('button', { name: /Site article/ })).toBe(imageSource)
+  expect(panel.getByText('Compare the two hills.', { exact: true })).toBe(following)
   expect(container.querySelector('img[alt="A second hill"]')).toBe(neighbor)
   fireEvent.load(retried)
   expect(panel.getByRole('img', { name: 'A green hill' })).toBe(retried)
@@ -435,10 +452,10 @@ test('retries one authorized image without dropping its alternative, caption, so
   expect(alternative.getAttribute('aria-hidden')).toBe('true')
   expect(panel.queryByText('Loading image…')).toBeNull()
   expect(panel.getByText('The next explanation.')).toBeTruthy()
+  expect(panel.getByText('Compare the two hills.', { exact: true })).toBe(following)
+  expect(panel.getAllByRole('button', { name: /Site article/ })).toHaveLength(2)
+  expect(imageBlock.getByRole('button', { name: /Site article/ })).toBe(imageSource)
   expect(source).not.toHaveBeenCalled()
-  const [textSource, imageSource] = panel.getAllByRole('button', { name: /Site article/ })
-  expect(textSource).toBeTruthy()
-  if (!imageSource) throw new Error('Missing image source')
   fireEvent.error(retried)
   fireEvent.click(imageSource)
   expect(await within(screen.getByRole('dialog')).findByText('Source unavailable')).toBeTruthy()
