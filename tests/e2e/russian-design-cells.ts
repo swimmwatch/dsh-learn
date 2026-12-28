@@ -1,4 +1,4 @@
-/** The 61 remaining board states with verified originals, keyed by unmodified PNG digest. */
+/** The still-unpaired board states with verified originals, keyed by unmodified PNG digest. */
 export const russianDesignCells = [
   [
     'cce83b1c-a731-8066-8008-f1042ed81b6e',
@@ -487,5 +487,77 @@ export const russianDesignCells = [
     1036,
     'Loading / text / 1440 / page1 / program hidden',
     '1938cdb4cef2d43dd93ed5efc487297754290981d1af6f7982338b2bcdd32b77',
+  ],
+  [
+    'f8154918-27cf-80ee-8008-f1980f3efb7d',
+    'LIB-LIST',
+    1440,
+    1354,
+    '01 Normal / Courses 1440 / InProgress / Full content',
+    '4b36207048f39688fd8273763ff1bbd54476b84b40210f46a7af876fa19a9f9d',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30e74737b69',
+    'LIB-LOAD',
+    1440,
+    900,
+    'Loading / inProgress / 1440 / page1',
+    '1783c11fb5881ec41a8c8c3c90a0d39f7cfc6bdc3008edf3adf48bca827df43c',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30eb311d0e7',
+    'LIB-LOAD',
+    1440,
+    900,
+    'Loading / completed / 1440 / page1',
+    '05fecedf6e642a8dcaaa453f2eb97e877b6ea903a42c4a991c37b3a86f62f86a',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30ebdee1c22',
+    'LIB-LOAD',
+    1440,
+    900,
+    'Loading / all / 1440 / page1',
+    '85400f3a61c74c7aace6ac1642b510e44476906a98e6a670f33c36ad5efdd3ca',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30ec93b74d1',
+    'LIB-LOAD',
+    1440,
+    850,
+    'Loading / library / 1440 / page2',
+    '5a910e279037491ed4da44816d882cc506db647fb37cfbb9c7c71f04b0c27f08',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30ed5dc0c77',
+    'LIB-LOAD',
+    1440,
+    900,
+    'Loading / inProgress / 1440 / page2',
+    '8551e7566c788264f0a235720f45769f4ac0c3079f86dd8a4daf2c4e230f383f',
+  ],
+  [
+    'bb65c48f-7d07-8089-8008-f30ee2817cc7',
+    'LIB-LOAD',
+    1440,
+    900,
+    'Loading / all / 1440 / page2',
+    '85400f3a61c74c7aace6ac1642b510e44476906a98e6a670f33c36ad5efdd3ca',
+  ],
+  [
+    '56dfeee2-bda7-806c-8008-f105dc7728ee',
+    'TEXT-STEP',
+    1440,
+    1969,
+    '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content',
+    '46cf50a9704cc309d78b98cb8c6ced493a6ca81baf84551fa7cc7802ac8459e4',
+  ],
+  [
+    '56dfeee2-bda7-806c-8008-f105dc774eba',
+    'TEXT-STEP',
+    1440,
+    903,
+    '02 Errors / Error / text / load / 1440 / program hidden / Full content',
+    '5bb6ac81d743cbfb40b8665b520db4e1f0359a7e85696efdd25cd0cc882a7c8b',
   ],
 ] as const

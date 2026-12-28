@@ -203,9 +203,11 @@ export async function armRussianDesignRead(
     async close() {
       release()
       try {
-        await remove()
-      } finally {
         await delivery
+      } finally {
+        // Removing the last handler while its response is in flight can release the route
+        // before the selected native response has been delivered.
+        await remove()
       }
     },
   }

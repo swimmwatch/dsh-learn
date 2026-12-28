@@ -29,6 +29,7 @@ export type DesignContext = {
   info: TestInfo
   cells: readonly DesignCell[]
   readRows: () => Promise<ReturnType<typeof nativeRows>>
+  reopenLibrary: () => Promise<void>
   capture: (cell: DesignCell, evidence: Capture) => Promise<void>
   block: (cell: DesignCell, reason: string) => void
 }
@@ -59,7 +60,12 @@ export function designCapture(
 ) {
   const { page, panel, info } = context
   const splitter = page.locator('div[data-side="rightbar"]:visible')
-  const cells = originals.filter((cell) => groups.includes(cell.group))
+  const preserved = new Set(
+    (process.env.DSH_LEARN_DESIGN_CAPTURED_IDS ?? '').split(',').filter(Boolean),
+  )
+  if ([...preserved].some((id) => !originals.some((cell) => cell.id === id)))
+    throw new Error('The previous capture list contains an unindexed board')
+  const cells = originals.filter((cell) => groups.includes(cell.group) && !preserved.has(cell.id))
   const receipts = new Map<string, unknown>()
   const file = (id: string) => `design-${id}`
   const block = (cell: DesignCell, reason: string) => {

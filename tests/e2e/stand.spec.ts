@@ -2344,7 +2344,13 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
         test.setTimeout(240_000)
         const panel = page.locator(`${panelSelector}:visible`)
         const capture = designCapture(
-          { page, panel, info, readRows: () => observeRussianLibrary(panel, info, false) },
+          {
+            page,
+            panel,
+            info,
+            readRows: () => observeRussianLibrary(panel, info, false),
+            reopenLibrary: () => openLibrary(page),
+          },
           phase.groups,
         )
         let unfinished = 'The phase did not obtain the exact fixture state'

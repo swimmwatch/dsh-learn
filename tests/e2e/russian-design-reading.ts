@@ -25,6 +25,8 @@ const secondMaterial = 'Основные преимущества asyncio'
 const outlineName = /^(Оглавление курса|Course outline)$/u
 const retryName = /^(Повторить загрузку|Retry loading)$/u
 const wide = 1440
+const wideHiddenReady = '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content'
+const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / program hidden / Full content`
 
 function readingLocators(panel: Locator) {
   const bar = panel.locator('.dsh-learn-reading-bar')
@@ -67,8 +69,10 @@ async function setOutline(
   await expect(menu).toHaveAttribute('aria-expanded', expanded)
   const beside = ctx.panel.locator('.dsh-learn-reading[data-beside]')
   await expect(beside).toHaveCount(mode === 'beside' ? 1 : 0)
-  if (mode === 'closed') await expect(outline).toBeHidden()
-  else await expect(outline).toBeVisible()
+  if (mode === 'closed') {
+    await expect(ctx.panel.locator('.dsh-learn-outline-pane')).toHaveAttribute('hidden', '')
+    await expect(outline).toBeHidden()
+  } else await expect(outline).toBeVisible()
   if (mode === 'overlay') await expect(lesson).toBeHidden()
   else await expect(lesson).toBeVisible()
 }
@@ -178,11 +182,23 @@ async function captureOverlays(ctx: DesignContext, cells: readonly DesignCell[],
   }
 }
 
+async function captureReadyHidden(ctx: DesignContext, cell: DesignCell) {
+  await setOutline(ctx, cell.width, 'closed')
+  await firstStepSelected(ctx.panel)
+  await readyHeading(ctx.panel, firstMaterial)
+  await ctx.capture(cell, {
+    state: '2.1 step 1 material ready, wide outline hidden',
+    source: 'native',
+    qualifier:
+      'Exact published first step with the wide outline closed by its native control. Native lesson facts are unmodified.',
+  })
+}
+
 /**
  * Refuse the first step from a different selected lesson: a background reread of ready material
  * would retain that material and could not establish the foreground load-error board.
  * @param ctx - Capture scope with the verified load error originals.
- * @param cells - Narrow cards and the wide card with its outline still visible.
+ * @param cells - Narrow cards and both wide outline variants.
  * @param select - The exact lesson 2.1 row in the open overlay of lesson 2.2.
  */
 async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[], select: Locator) {
@@ -200,8 +216,10 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
       .toBe(true)
     const { outline, ready, skeleton, stepFailure } = readingLocators(panel)
     for (const cell of cells) {
-      const beside = cell.width === wide
-      await setOutline(ctx, cell.width, beside ? 'beside' : 'closed')
+      const hidden = cell.name === wideHiddenError
+      const beside = cell.width === wide && !hidden
+      const layout = beside ? 'beside' : 'closed'
+      await setOutline(ctx, cell.width, layout)
       await firstStepSelected(panel)
       await expect(
         stepFailure.getByRole('heading', {
@@ -213,7 +231,7 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
       await expect(skeleton).toHaveCount(0)
       if (beside) await selectedOutlineLesson(outline, firstLesson)
       await ctx.capture(cell, {
-        state: `2.1 step 1 material error, outline ${beside ? 'beside' : 'closed'}`,
+        state: `2.1 step 1 material error, outline ${hidden ? 'hidden' : layout}`,
         source: 'synthetic',
         qualifier: stepErrorQualifier,
       })
@@ -292,13 +310,16 @@ function readingCells(ctx: DesignContext) {
   )
   const stepError = owned.filter(
     (cell) =>
-      cell.name === `02 Errors / Error / text / load / ${String(cell.width)} / Full content`,
+      cell.name === `02 Errors / Error / text / load / ${String(cell.width)} / Full content` ||
+      cell.name === wideHiddenError,
   )
+  const readyHidden = owned.find((cell) => cell.width === wide && cell.name === wideHiddenReady)
   const navigationError = owned.find(
     (cell) =>
       cell.name === `02 Errors / Error / text / navigation-only / ${String(wide)} / Full content`,
   )
   const matched = new Set([...firstOutline, ...secondOutline, ...pending, ...stepError])
+  if (readyHidden) matched.add(readyHidden)
   if (navigationError) matched.add(navigationError)
   for (const cell of owned) {
     if (matched.has(cell)) continue
@@ -312,6 +333,7 @@ function readingCells(ctx: DesignContext) {
     secondOutline,
     pending,
     stepError,
+    readyHidden,
     navigationError,
     hasTargets: matched.size > 0,
   }
@@ -319,18 +341,26 @@ function readingCells(ctx: DesignContext) {
 
 /**
  * Collect only the outstanding reading boards through a single visit to the native program.
- * The wide hidden ready and material-error originals are absent and are not replaced with the
- * wide open board. A typed material refusal is not evidence that the underlying step is missing.
+ * The wide hidden and beside boards each require their own layout. A typed material refusal is
+ * not evidence that the underlying step is missing.
  * @param ctx - Owned Russian fixture capture page, starting in My Learning.
  */
 export async function captureReadingDesign(ctx: DesignContext) {
   const { panel } = ctx
-  const { firstOutline, secondOutline, pending, stepError, navigationError, hasTargets } =
-    readingCells(ctx)
+  const {
+    firstOutline,
+    secondOutline,
+    pending,
+    stepError,
+    readyHidden,
+    navigationError,
+    hasTargets,
+  } = readingCells(ctx)
   if (!hasTargets) return
   const selectFirst = await openPythonProgram(panel)
   await capturePending(ctx, pending, selectFirst)
   await readyHeading(panel, firstMaterial)
+  if (readyHidden) await captureReadyHidden(ctx, readyHidden)
   await captureOverlays(ctx, firstOutline, firstLesson)
   if (secondOutline.length > 0 || stepError.length > 0) {
     const { outline, stepFailure } = readingLocators(panel)
