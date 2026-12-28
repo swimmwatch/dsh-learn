@@ -7,6 +7,7 @@ import {
   projectModuleView,
   readAgentCourse,
 } from '../../../packages/learn/src/host/reading/index.ts'
+import type { MaterialView } from '../../../packages/learn/src/host/types.ts'
 
 const courseId = '51673b19-052a-4b6a-9c25-000000000001'
 const sessionId = 'fixture-chat'
@@ -32,13 +33,29 @@ const run = (snapshot: AgentCourseSnapshot) =>
     readConversations: () => Promise.reject(new Error('Unexpected metadata lookup')),
   })
 
-test('reads the ordered foundational gaps of a draft without exposing hidden fields', async () => {
+function draftWithMaterials(draftMaterials: AgentCourseSnapshot['draftMaterials']) {
+  return run({
+    kind: 'snapshot',
+    course: draft,
+    draftFacts: { hasGoalAndScope: true, hasExplanationLanguage: false },
+    draftMaterials,
+    metrics: null,
+    modules: [],
+    selectedLessons: [],
+    links: [],
+    callingConversationMainElsewhere: false,
+    unreadable: [],
+  })
+}
+
+test('places the missing learner material after existing draft needs without exposing hidden fields', async () => {
   const course = { ...draft, creationKey: 'Private creation correlation' }
   await expect(
     run({
       kind: 'snapshot',
       course,
       draftFacts: null,
+      draftMaterials: { kind: 'readable', items: [] },
       metrics: null,
       modules: [],
       selectedLessons: [],
@@ -58,7 +75,7 @@ test('reads the ordered foundational gaps of a draft without exposing hidden fie
       metrics: null,
       modules: [],
       module: null,
-      missingForPlan: ['goal', 'explanation-language'],
+      missingForPlan: ['goal', 'explanation-language', 'materials'],
       currentPlanVersion: null,
       proposals: [],
       operations: [],
@@ -75,6 +92,126 @@ test('reads the ordered foundational gaps of a draft without exposing hidden fie
     },
   })
 })
+
+const partial: MaterialView = {
+  materialId: '51673b19-052a-4b6a-9c25-000000000005',
+  title: 'Geometry notes',
+  kind: 'file',
+  addedBy: 'learner',
+  purpose: 'basis',
+  state: 'candidate',
+  completeness: 'partial',
+  gaps: [
+    {
+      ref: {
+        materialId: '51673b19-052a-4b6a-9c25-000000000005',
+        materialVersion: 1,
+        resultNumber: 1,
+        gapId: 'page-2',
+      },
+      locator: { kind: 'page', start: 2, end: 2, label: 'Page 2' },
+      reason: 'image-not-analysed',
+      remedy: 'Supply the caption',
+      decision: null,
+    },
+  ],
+  checkOriginalPlaces: [],
+  gapsDecided: false,
+  currentVersion: 1,
+  versions: [
+    {
+      materialVersion: 1,
+      state: 'current',
+      origin: { address: 'notes.pdf', readAt: '2026-01-01T00:00:00.000Z' },
+      copyState: 'full',
+      noCopyReason: null,
+      volume: null,
+      completeness: 'partial',
+    },
+  ],
+  packageTransfer: 'undecided',
+  packagedState: null,
+  transcriptOf: null,
+  addedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const continuedPartial: MaterialView = {
+  ...partial,
+  gaps: partial.gaps.map((gap) => ({ ...gap, decision: 'continue' })),
+  gapsDecided: true,
+}
+
+const whollyUnread: MaterialView = {
+  ...partial,
+  currentVersion: null,
+  completeness: 'none',
+  versions: partial.versions.map((version) => ({
+    ...version,
+    state: 'received',
+    completeness: 'none',
+  })),
+}
+
+test.each([
+  [
+    'only an agent candidate with unresolved gaps',
+    { ...partial, addedBy: 'agent' },
+    ['explanation-language', 'materials', 'gap-decision'],
+  ],
+  [
+    'only a wholly unread learner candidate',
+    whollyUnread,
+    ['explanation-language', 'materials', 'gap-decision'],
+  ],
+  [
+    'only a wholly unread learner candidate with continued gaps',
+    { ...whollyUnread, gaps: continuedPartial.gaps, gapsDecided: true },
+    ['explanation-language', 'materials'],
+  ],
+  [
+    'only an excluded learner source',
+    { ...partial, state: 'excluded' },
+    ['explanation-language', 'materials'],
+  ],
+  [
+    'only a recorded fact check',
+    { ...partial, state: 'recorded', purpose: 'fact-check' },
+    ['explanation-language', 'materials'],
+  ],
+  [
+    'a readable learner candidate with an unresolved gap',
+    partial,
+    ['explanation-language', 'gap-decision'],
+  ],
+  ['a readable learner candidate with continued gaps', continuedPartial, ['explanation-language']],
+] satisfies [string, MaterialView, string[]][])(
+  'projects readiness for %s',
+  async (_label, material, needs) => {
+    await expect(
+      draftWithMaterials({ kind: 'readable', items: [material] }),
+    ).resolves.toMatchObject({
+      kind: 'course',
+      view: { missingForPlan: needs, unreadable: [] },
+    })
+  },
+)
+
+test.each([
+  ['missing', 'damaged'],
+  ['record-damaged', 'damaged'],
+  ['record-newer', 'newer-version'],
+] as const)(
+  'leaves material needs unknown for an unreadable snapshot: %s',
+  async (reason, problem) => {
+    await expect(draftWithMaterials({ kind: 'unreadable', reason })).resolves.toMatchObject({
+      kind: 'course',
+      view: {
+        missingForPlan: ['explanation-language'],
+        unreadable: [{ table: 'materials', key: courseId, problem }],
+      },
+    })
+  },
+)
 
 const moduleId = '51673b19-052a-4b6a-9c25-000000000002'
 const lessonId = '51673b19-052a-4b6a-9c25-000000000003'
@@ -130,6 +267,7 @@ test('projects one selected module and looks up only the requested conversation 
       rules: { passThreshold: 4, attemptLimit: null, countingRule: 'best' },
     },
     draftFacts: null,
+    draftMaterials: { kind: 'unreadable', reason: 'record-newer' },
     metrics: null,
     modules: [{ moduleId, title: 'Angles', weightPercent: 100, maxPoints: 8, prepared: true }],
     selectedLessons: [{ lessonId, title: 'Triangles', steps: [{ stepId }] }],

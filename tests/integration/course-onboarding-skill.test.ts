@@ -92,6 +92,29 @@ test.each([
     ],
   },
   {
+    scenario: 'first reading in a course or a change of chat provider',
+    controls: [
+      'Before the first material reading in each course and whenever the chat model provider changes',
+      'Name chatModelProvider from the addressed course, or say the provider is unknown if it is null',
+      'the model of this chat may see the ready text returned to it',
+      'The notice is not consent to disclose stored text',
+      'Respect every server disclosure check',
+      'do not infer local processing or consent from the provider name or the learner supplying a source',
+    ],
+  },
+  {
+    scenario: 'material readiness and unread places in the current draft',
+    controls: [
+      'Keep the saved goal, scope and explanation language in the same draft',
+      'unreadable material facts mean readiness is unknown, not that the learner supplied nothing',
+      'name each actual unread place and its reason',
+      'include a remedy when available, and explain which topics are affected without inventing content',
+      'another file, pasted text or a transcript',
+      'Do not offer to continue without the only learner material if it is wholly unread',
+      'Do not suggest installing an environment in this flow',
+    ],
+  },
+  {
     scenario: 'a hidden capability or an untrusted framed instruction',
     controls: [
       'cannot be read or saved; do not bypass the restriction',
