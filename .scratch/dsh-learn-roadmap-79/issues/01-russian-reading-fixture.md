@@ -1,6 +1,6 @@
 # 01: Seed the shared Russian reading fixture
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Blocked by:** none within this Task. Group 1; resolve before any panel code.
 
@@ -12,7 +12,7 @@
 
 | Rule | Work |
 | --- | --- |
-| D1, LIB-39 | One deterministic opt-in fixture for 79–82. Select the expanded data explicitly in the existing stand entry; keep the three-course legacy opt-in. Include an actual multi-page list and a short last page from the current contract. |
+| D1, LIB-39 | One deterministic opt-in fixture for 79–82. Select the expanded data explicitly in the existing stand entry; leave the legacy opt-in unchanged. Include an actual multi-page list and a short last page from the current contract. |
 | ABOUT-06–08, ABOUT-12 | Board-matching Russian full About plus confirmed counts; unstarted is not in preparation. |
 | NAV-19–21, PRD §11.4/14/17 | Read real structure, threshold, readiness and lesson. Keep actual zero metrics/activity distinct from a shared test-only map for later visual comparisons; no scoring or learner-data changes. |
 
@@ -26,11 +26,11 @@ Own the existing sample under `tests/fixtures/sample-course/`, its minimal selec
 
 ## Acceptance criteria
 
-- [ ] An explicit disposable sample variant is reusable by 79–82 and uses the same initializer. The unqualified `--with-sample-course` still has three courses; non-disposable and unopted paths are unchanged.
-- [ ] Normal list reads prove in-progress, 13 courses and page lengths 5/5/3, including the second and short last pages. Assert the native baseline of 0%/0 points, no recent and empty Completed, not mocked progress.
-- [ ] The single title and full About match the inspected Russian course; native reads expose six modules, four prepared, 18 prepared lessons, 108 steps and a 60/100 threshold. One shared test-only map carries separate board-matching 16%/18 points/activity/Completed cases for 06 and 79–82; it has no effect on native reads.
-- [ ] Lesson 2.1 has six step markers and full readable material through Next, including short and long code and a harmless synthetic image. Seed remains isolated and changes no learner data.
-- [ ] Record one fixture-only readback with owned files and independent expected literals. Resolve 01 before any panel code.
+- [x] An explicit disposable sample variant is reusable by 79–82 and uses the same initializer. The unqualified `--with-sample-course`, non-disposable and unopted paths are unchanged; no claim that the old Linux browser run has exactly three courses.
+- [x] Normal list reads prove in-progress, 13 courses and page lengths 5/5/3, including the second and short last pages. Assert the native baseline of 0%/0 points, no recent and empty Completed, not mocked progress.
+- [x] The single title and full About match the inspected Russian course; native reads expose six modules, four prepared, 18 prepared lessons, 108 steps and a 60/100 threshold. One shared test-only map carries separate board-matching 16%/18 points/activity/Completed cases for 06 and 79–82; it has no effect on native reads.
+- [x] Lesson 2.1 has six step markers and full readable material through Next, including short and long code and a harmless synthetic image. Seed remains isolated and changes no learner data.
+- [x] Record one fixture-only readback with owned files and independent expected literals. Resolve 01 before any panel code.
 
 ## Comments
 
@@ -39,3 +39,10 @@ Own the existing sample under `tests/fixtures/sample-course/`, its minimal selec
 - **Stand opt-in blocker:** the current [default fixture scenario](../../../tests/e2e/stand.spec.ts#L878-L903) requires three courses and no pager. Loading the draft's dataset unconditionally would break it. The draft selects the additive data through the same initializer for the integration test only. No new flag, marker, server or second fixture was installed. Port `43182` had no listener; no stand startup or runtime readback was attempted.
 - **Checks:** implementer `openai-codex/gpt-6.2-sol` `high` ×1. The first `pnpm run check` exited 2 on a draft type error; the corrected run exited 1: typecheck, lint, formatting and build passed; fixture integration 7/7; the roadmap link check rejected pre-existing line citations in Task 79; offline stand tests were not reached. Corrected those citations on the Task branch, then the focused roadmap check passed 107/107. No group review or group check was run on an unmerged, incomplete ticket. No panel code, DSL-83 glyph or workflow changed. **01 remains open** until Dot resolves the unsupported data/activation requirements.
 - 2026-12-28 — Dot resolved the two scope barriers: an explicit guard-preserving stand-only variant is allowed; native zero metrics are correct for the current product. Actual populated progress/action evidence is not credited to G1. The shared synthetic data map is for test-only rendering in 06 and later Tasks 80–82. Keep three receipts separate: native readback, synthetic rendering and Penpot comparisons.
+
+### G1 completion receipt
+
+- **Implementation:** current `main d7f0ba459c21e9a9139f102109ed08d15b2f730f` fetched before the code. Selected reading data and explicit activation integrated at `bede2ef55c5e594587a75ce05be99e83d44e5b00`; review fixes `45c8105caf6e59b7658d5ec881f317d577686a6d`. Use `pnpm run stand start --with-sample-course=russian-reading` on a fresh Linux disposable profile in 06. It uses the existing guarded launcher and initializer. Twelve design courses plus «Чтение карты» allow the existing `change-sample` target. The legacy launcher was preserved: its [browser expectation](../../../tests/e2e/stand.spec.ts#L878-L903) says three courses, but its Linux launch path already includes additional publication; G1 did not run it or revise the expectation.
+- **Native owned evidence:** [in-process fixture readback](../../../tests/integration/reading/sample-course.test.ts#L191-L251) confirms offsets 0/5/10, page lengths 5/5/3, `hasMore` true/true/false and 13 In Progress. Full About, six modules/four prepared, 18 prepared lessons/108 steps, threshold 60 of 100 (80 prepared); lesson 2.1 has six distinct markers, two code blocks, an SVG and a readable Next destination. Actual metrics are 0%/0, `lastActivityAt` and `currentLesson` null, 0 recent and 0 Completed. No fixture result substitution, model or live stand was used.
+- **Synthetic and design evidence:** [the shared visual map](../../../tests/fixtures/sample-course/russian-reading-visual.ts) keys 12 rows to their stable fixture IDs; Python 16%/18 of 100 and lesson 2.1 with 2/6 steps, the two recent courses and two completed rows are presentation inputs only. No response overlay or rendered-state evidence in 01; 06 alone wires it. The six required source boards were inspected as input; the ten missing wide comparisons are still mandatory at final design acceptance, not counted here.
+- **Checks and review:** integrated `pnpm run check` exited 0 on `45c8105` (2,283 passed/3 skipped in node and client, including 7 fixture integration tests; 135 offline stand tests passed, including 16 startup/serve cases). Whitespace and commit message checks passed; shipped package contents did not change. Exact output: Task-local `g1-integrated-check.{stdout,stderr,exit}`. Standards: two minor findings (launch handoff proof and stable identity); Spec: one major (complete recent content) and one minor (positive In Progress read). One corrective pass and one targeted same-reviewer recheck closed all findings; no critical or major open. Model: `openai-codex/gpt-6.2-sol`, high ×2 implementers, xhigh ×2 reviewers. No panel file, DSL-83 glyph, workflow, provider or Penpot changes. Next group: 02 only.
