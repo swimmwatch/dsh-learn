@@ -38,6 +38,7 @@ export const nativeDomain = {
     materials: rawRecord,
     material_versions: rawRecord,
     processing_results: rawRecord,
+    gap_decisions: rawRecord,
     learner_context: rawRecord,
     practice_choice: rawRecord,
     set_aside_records: { ...rawRecord, recordVersion: 3 },

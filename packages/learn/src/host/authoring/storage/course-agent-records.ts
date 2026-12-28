@@ -174,6 +174,11 @@ const confirmation = z.strictObject({
       sessionIds,
       lastFailure: z.string().optional(),
     }),
+    z.strictObject({
+      kind: z.literal('gap-decision'),
+      courseId: formats.recordId,
+      gaps: formats.gapRefs,
+    }),
   ]),
   shown: z.string().min(1),
   answers: z
@@ -185,6 +190,7 @@ const confirmation = z.strictObject({
           approved: z.boolean(),
         }),
         z.strictObject({ kind: z.literal('sessions'), sessionIds }),
+        z.strictObject({ kind: z.literal('gap-choice'), choice: formats.gapChoice }),
       ]),
     )
     .min(1)
@@ -210,6 +216,28 @@ function validDamagedBasis(basis: DamagedDeletionBasis, courseId: string, confir
 
 function validConfirmation(data: z.infer<typeof confirmation>) {
   const { answers, subject, courseId, sessionId, confirmationId } = data
+  if (subject.kind === 'gap-decision') {
+    const [answer] = answers
+    return subject.courseId === courseId && answers.length === 1 && answer?.kind === 'gap-choice'
+  }
+  if (answers.some(({ kind }) => kind === 'gap-choice')) return false
+  return validDeletionConfirmation({ answers, subject, courseId, sessionId, confirmationId })
+}
+
+type DeletionConfirmation = Omit<
+  z.infer<typeof confirmation>,
+  'shown' | 'callId' | 'answeredAt' | 'subject'
+> & {
+  subject: Exclude<z.infer<typeof confirmation>['subject'], { kind: 'gap-decision' }>
+}
+
+function validDeletionConfirmation({
+  answers,
+  subject,
+  courseId,
+  sessionId,
+  confirmationId,
+}: DeletionConfirmation) {
   const decisions = answers.filter((answer) => answer.kind === 'decision')
   const [decision] = decisions
   if (!decision || decisions.length !== 1 || subject.sessionIds.includes(sessionId)) return false
