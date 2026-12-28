@@ -4,7 +4,7 @@
 
 **Blocked by:** [06](06-guarded-text-pages.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `more`, valid/expired or wrong-scope cursor, eligible recipient or `consent-required`; no screen/state ID or board.
 
@@ -21,6 +21,12 @@
 **Verification:** Existing answer/cursor seam and synthetic storage, clock and recipient facts; one independently asserted normal and refused replay. No separate cursor store, network or live model.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G3: ticket head `742d0ef3`; the same Standards reviewer
+  closed the rendered-first-frame test finding on `185c84e7`. Per-page authorization,
+  expiry and purpose isolation share the existing cursor owner. Native authorization
+  remains fail-closed when proof is absent; the positive cases are synthetic.
+  Native tool registration stays in 19.
 
 Implementer self-check at the agreed typed answer and tool adapter seams. No screen or board applies.
 Ticket 06 could not establish native recipient/consent proof; without an injected trusted proof

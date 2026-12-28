@@ -279,3 +279,36 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   the 09 agent. Reviewer on the same model (`xhigh`): 2 distinct agents, reused for
   targeted checks. Interrupted runs were resumed in their original lanes. Group 3
   has not started.
+
+- 2026-12-28 — Group 3: 9 → 12/19 resolved ([map](../../dsh-learn-roadmap-48/map.md));
+  only tickets 10/11/12. Course-owned publication, guarded `more` and PDF ready text
+  integrated with disjoint ticket edits at `ef274c53`. The approved shutdown fix from
+  `origin/main` `f3050cea` was merged unchanged at `37f403e0`; it did not alter the G3
+  review files. No tool registration, Host entry, generation, inventory or foreign
+  Task changes were authored. DSL-46 still waits for DSL-48 to merge into `main`.
+
+  Each isolated ticket checked its owned behavior and passed the current required
+  aggregate on its final tree. DSL-91 is still planning; this Task did not adopt its
+  proposed workflow early or repeat an unchanged verified aggregate. Integrated
+  check and archive passed at `37f403e0` (2,879 passed, 3 skipped, 137 offline tests).
+  First review-correction check failed the unchanged 100% branch floor at 99.70%;
+  final `d1d98c67` passed with 2,894 tests, 3 existing native opt-ins skipped, 100%
+  branches (8,548/8,548), and 137 offline stand tests. Final `check:package` passed.
+  CI off, macOS/Windows not run. Receipts under `.local/task-runs/dsh-learn-roadmap-48/`.
+
+  One full review (`cd4d996c...ef274c53`): Standards 2 major and 2 minor; Spec 4 major
+  and 1 minor. The original reviewers closed their findings on `185c84e7` and `d1d98c67`,
+  including the final fileless recovery and late PDF stroke recheck. No open findings.
+
+  Runtime PDF dependency changed, so the activation gate ran once for `37f403e0`.
+  The updated official stop removed the old launcher and freed reserved 43188 but
+  left the old run/home intact with exit 1. In a separate fresh private worktree,
+  the one official start exited 0 with HTTP 401. The new stop exited 1 after the
+  verified launcher stopped: the home could not be verified and run state was retained.
+  The listener is gone and the same reserved loopback port was bindable. Preserve both
+  homes; the host owner owns their retirement. No reset, blind retry, browser, live
+  model or lasting update. Corrections did not change mount configuration or dependencies.
+
+  Parent ordinary `openai-codex/gpt-6.2-sol` (`high`); implementers on that model (`high`)
+  3 ticket agents plus 1 correction agent (12 reused for the activation); 2 reviewers on
+  the same model (`xhigh`), reused for targeted rechecks. Group 4 has not started.

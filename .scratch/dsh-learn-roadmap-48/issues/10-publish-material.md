@@ -4,7 +4,7 @@
 
 **Blocked by:** [02](02-gap-record-generation.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `candidate`, `recorded`, `excluded` → `candidate`; version `received`/`current`, copy `full`/`partial`/`none`, `write-failed`/`disk-full`. No screen/state ID or board.
 
@@ -22,6 +22,13 @@
 **Verification:** Existing temporary-store and native write-failure fixture patterns (`storage-record-writes`, read-only source fixture). Use prepared synthetic outcomes; only the HTML/file/PDF tickets test their readers. Prove copy immutability and one interrupted first publication on reopen.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G3: ticket head `732f80c5`, then corrections `185c84e7` and
+  `d1d98c67`. Original reviewers closed unsafe cross-course reuse, partial-copy identity,
+  closed source-course bytes, first-add recovery with and without files, and isolation of
+  a failed icon acknowledgement. Startup recovery uses the same generation and all-record
+  reference fence; no new generation, inventory or tool composition. The shared title
+  limit stays with the existing validation owner. Final full and archive gates passed.
 
 | Rule | Code | Test |
 | --- | --- | --- |

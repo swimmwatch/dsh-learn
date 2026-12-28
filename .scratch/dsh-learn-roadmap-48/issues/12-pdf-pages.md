@@ -4,7 +4,7 @@
 
 **Blocked by:** [09](09-static-pages.md) for the single package/lock writer.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `page`, text/scan/unknown coverage, `partial`, `no-recognition`, `image-not-analysed`, `file-damaged`. No screen/state ID or board.
 
@@ -21,6 +21,13 @@
 **Verification:** One ordinary owned synthetic PDF and independent page-evidence fixtures for the classification boundaries. Reuse Task 04 evidence where it proves library behavior; assert our page and gap projection, not the parser's internal geometry.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G3: ticket head `8ce8c5d2`, then `185c84e7` and `d1d98c67`.
+  Same reviewers closed the distinction between no image and a fully clipped raster,
+  and conservative treatment of later paint that can obscure it. The PDF reader pins
+  `unpdf@3.1.0` and uses its bundled PDF.js `6.5.438/0a4153349`; no canvas, OCR or extra
+  runtime installation. Required package activation passed HTTP 401; see the Task record
+  for the separate stop result. The ready-text warning/count handoff remains for 19.
 
 ### Implementer rule check
 
