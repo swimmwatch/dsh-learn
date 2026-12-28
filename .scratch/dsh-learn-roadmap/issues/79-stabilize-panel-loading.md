@@ -156,6 +156,20 @@ Each row records a visually inspected live PNG preview, not a local original or 
 | `cce83b1c-a731-8066-8008-f1042ed63cac` | Program ready | 300×2999 | `891cd634fdad02e0f91dec1fcfe08f5c40ca41956237694e28ac568230a430eb` | Same return and course metrics as pending; module and lesson rows replace the placeholder. |
 | `cce83b1c-a731-8066-8008-f1042ed7969b` | Outline, lesson 2.1 | 300×1256 | `b5dd6d1cc542af2aa7a8b1a993192025b3b3d4259d779e0a1a672cdf7d3b5033` | Full-width dark outline, visible course progress and highlighted current lesson. |
 
+**2026-12-28, batch 3, 09:23:43–09:36:00 UTC:** 9 new boards, 46/98 viewed, 52 remaining; all 24 boards at 300 px viewed. The single sequential text-pending export succeeded on the board that had returned HTTP 500 after overlapping requests; this does not establish a renderer configuration change or root cause.
+
+| Board ID | State | Preview | SHA-256 | Observed |
+| --- | --- | --- | --- | --- |
+| `cce83b1c-a731-8066-8008-f1042ed7ffdf` | Outline, lesson 2.2 | 300×1256 | `1664bcc3dbdca03e7c492dbd4cb418a9ddbac378419a753da70b7f36b053be01` | Same outline and progress frame; the selection moves to lesson 2.2. |
+| `cce83b1c-a731-8066-8008-f1042ed5eb60` | Text step ready | 300×4170 | `ec845b8086e3d0cc6e3f67600a2065a75870fa85ac1263894d0c14540a765d3e` | Header and six markers precede full prose and code; bottom shows mark and Next. |
+| `cce83b1c-a731-8066-8008-f1042ed63c64` | Text step load error | 300×900 | `cc4f01cec0ba3118340e9f4e55f6fd4f7c6e4f0905255e0db997aecb5ba78696` | Header, selection and metrics remain; only target error and retry replace material. |
+| `f66d7d1d-7e5f-802a-8008-f30928bc066f` | Text step pending | 300×738 | `0fa38aadf8266ff6827490d58d54e1e6a28b9562cf1dafcdea3b7a0bc69401ff` | Same lesson header; placeholder only in the material region. |
+| `6355b972-e08b-8059-8008-f104ef885052` | About ready | 480×2033 | `79bbe5a3d153c47acaaa8f80da6ca0932aceb13add8b913c747d5a128fb6edf1` | Full Russian description below tabs and summary; no side column. |
+| `6355b972-e08b-8059-8008-f104ef885094` | About description error | 480×900 | `bb717cff8d480464c29d0d53f42e6f96f9d51dc26c91fb67deea236ca834f3af` | Retains the same summary and access to program; local error and retry below. |
+| `f66d7d1d-7e5f-802a-8008-f30a5755283b` | About pending | 480×762 | `8f29a7bac5ec2d8f4a1b3aa5823a54e1a622602f427dc344a6f6b5fdc1fee0b0` | Header and tabs retained; legacy placeholders do not reserve the known summary. |
+| `6355b972-e08b-8059-8008-f104ef876b9c` | My learning page 1 | 480×1575 | `a0ad0921ef0f231e17f8bfcbbc5be6597904938154cfaf0654bb38836a1f52ee` | Activity cards precede the current list; list start and pager are visible. |
+| `6355b972-e08b-8059-8008-f104ef884f49` | In progress page 1 | 480×1818 | `7bda39a61755d5f97d2857e2afa71d87987c34564b471a8e67b599c25a102240` | Side-by-side search and actions, aligned card start and solid progress tracks. |
+
 ### Decided by Dot
 
 - Keep already approved rules where the board is older: the About loading board omits the known summary, but the reading contract preserves it; the program loading board and ready program have different wide insets, but Task 79 requires one shared edge. Use board shapes for composition, not uncorrected pending geometry. Preserve the existing new-edition offer ([material](../../../packages/learn/src/client/reading/step-material.tsx#L192-L215)); there is no separate newer-version board and no new surface to decide for this Task.
