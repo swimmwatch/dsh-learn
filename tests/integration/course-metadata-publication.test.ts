@@ -189,9 +189,10 @@ test('shares the fresh draft and numbered-recovery fences and reports newer cont
       outcome: { kind: 'content-unavailable', entity: 'course', id, reason: 'record-newer' },
     })
     try {
+      const futurePreservation = nativeDomain.tables.set_aside_records.recordVersion + 1
       for (const [table, key, row] of [
         ['last_places', otherId, { v: 2, owner: otherId, data: {} }],
-        ['set_aside_records', otherId, { v: 3, owner: otherId, data: {} }],
+        ['set_aside_records', otherId, { v: futurePreservation, owner: otherId, data: {} }],
         ['set_aside_records', otherId, { v: 2, owner: 'unknown', data: {} }],
       ] as const) {
         const rows = store.table(table)

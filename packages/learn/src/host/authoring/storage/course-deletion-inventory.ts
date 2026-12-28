@@ -18,6 +18,7 @@ import {
   isProfileRecordTable,
   profileKey,
   profileRecordOwnership,
+  profileRecordProblem,
   recordId,
   recordVersion,
 } from '../../storage/record-formats.ts'
@@ -121,15 +122,12 @@ function rawRowProblem(table: NativeTable, key: string, raw: unknown, courseId: 
     return 'record-damaged'
 }
 
-const rawProfileRowProblem = (key: string, raw: unknown) =>
-  profileRecordOwnership.verifyOwner(key, raw) ? undefined : 'record-damaged'
-
 function rawScopeProblem(store: Reader, courseId: string) {
   let damaged = false
   for (const table of tables) {
     for (const [key, raw] of store.table(table).entries()) {
       const problem = isProfileRecordTable(table)
-        ? rawProfileRowProblem(key, raw)
+        ? profileRecordProblem(key, raw, nativeDomain.tables[table].recordVersion)
         : rawRowProblem(table, key, raw, courseId)
       if (problem === 'record-newer') return problem
       if (problem === 'record-damaged') damaged = true

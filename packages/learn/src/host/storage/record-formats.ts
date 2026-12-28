@@ -31,6 +31,19 @@ export const profileRecordOwnership = {
   },
 }
 
+/**
+ * @param key The occupied singleton slot.
+ * @param raw The original native row, independent of any course inventory.
+ * @param supported The table version in the live inventory.
+ * @returns Why the slot cannot be excluded from a destructive course operation.
+ */
+export function profileRecordProblem(key: string, raw: unknown, supported: number) {
+  if (!profileRecordOwnership.verifyOwner(key, raw)) return 'record-damaged'
+  const stated: unknown = Object.getOwnPropertyDescriptor(Object(raw), 'v')?.value
+  const version = recordVersion.safeParse(stated).data
+  if (version !== undefined && version > supported) return 'record-newer'
+}
+
 // DSH owns the opaque session ID. Encode it without case folding or string normalization.
 export const conversationLinkKey = (courseId: string, sessionId: string) =>
   `${courseId}/${Buffer.from(sessionId, 'utf16le').toString('base64url')}`

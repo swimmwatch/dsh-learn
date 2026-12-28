@@ -699,6 +699,32 @@ test('a live profile-slot owner conflict is not course authority or proved inven
   expect(store.table('courses').get(courseId)).toStrictEqual(draft(courseId))
 })
 
+test('a newer profile singleton blocks both approval and already confirmed cleanup', async () => {
+  const { store, open, decide, affected, fileRemoval } = await controlledFixture()
+  const choices = store.table('practice_choice')
+  const newer = { v: 2, owner: '', data: { source: { fileId } } }
+  await choices.put('profile', newer)
+  affected.length = 0
+  await expect(decide()).resolves.toMatchObject({
+    kind: 'content-unavailable',
+    reason: 'record-newer',
+  })
+  expect(affected).toStrictEqual([])
+
+  await choices.put('profile', profileChoice)
+  await acknowledged(decide)
+  await choices.put('profile', newer)
+  affected.length = 0
+  const { repository, finish } = open()
+  await finish.recover(active())
+  expect(repository.read(courseId)).toMatchObject({ kind: 'course-deleting' })
+  expect(fileRemoval).not.toHaveBeenCalled()
+  expect(affected.filter(({ action }) => action === 'delete')).toStrictEqual([])
+  expect(store.table('course_files').get(fileKey)).toStrictEqual(file)
+  expect(store.table('conversation_links').get(linkKey)).toStrictEqual(link)
+  expect(choices.get('profile')).toStrictEqual(newer)
+})
+
 test('promotes a stable older store without acting on an ordinary answer without a deciding record', async () => {
   const { store } = controlledStore()
   await seedPriorDecision(store, false)

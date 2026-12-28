@@ -51,6 +51,25 @@ test('reads versioned profile preserves without exposing them as course data', (
   expect(rows.get(preserveId)).toBe(value)
 })
 
+test('keeps a future preservation unreadable and its profile ownership unproved', () => {
+  const data = preservedPayload('practice_choice', 'profile', profileEnvelope({ choice: false }))
+  const value = { v: 4, owner: '', data }
+  const rows = new Map<string, unknown>([[preserveId, value]])
+  const saved = preservation.inspect(rows, () => {})
+  expect(saved.read(preserveId)).toStrictEqual({
+    kind: 'unreadable',
+    owner: null,
+    problem: 'newer-version',
+    version: 4,
+  })
+  expect(saved.course(courseId)).toStrictEqual({
+    table: 'set_aside_records',
+    records: [],
+    unreadableProfileRecords: [preserveId],
+  })
+  expect(rows.get(preserveId)).toBe(value)
+})
+
 test('keeps strict historical forms and rejects mistagged or misowned profile preserves', () => {
   const raw = { v: 1, owner: courseId, data: {} }
   const old = preservedPayload('course_changes', `${courseId}/1`, raw)
@@ -95,6 +114,8 @@ test.each([
   { name: 'overlong text', facts: [{ ...text, text: 'a'.repeat(501) }] },
   { name: 'coercible text', facts: [{ ...text, text: 17 }] },
   { name: 'birth date', facts: [{ ...text, key: 'age', text: '1997-08-03' }] },
+  { name: 'compact birth date', facts: [{ ...text, key: 'age', text: '19970803' }] },
+  { name: 'written birth date', facts: [{ ...text, key: 'age', text: '3 августа 1997' }] },
   { name: 'missing fact date', facts: [{ key: 'interests', text: 'Geometry' }] },
   { name: 'invalid language tag', facts: [{ ...language, language: 'en_US' }] },
   { name: 'empty reading languages', facts: [{ ...reading, languages: [] }] },
@@ -131,6 +152,11 @@ test.each([
   },
 ])('rejects shared facts with $name', ({ facts }) => {
   expect(parseLearnerContextRecord('profile', { facts, updatedAt: at })).toBeUndefined()
+})
+
+test.each(['28', '25–34', 'около 30 лет'])('keeps the learner age description %s', (age) => {
+  const record = { facts: [{ key: 'age', text: age, updatedAt: at }], updatedAt: at }
+  expect(parseLearnerContextRecord('profile', record)).toStrictEqual(record)
 })
 
 test('requires strict top-level fields, a literal choice and a persisted timestamp', () => {

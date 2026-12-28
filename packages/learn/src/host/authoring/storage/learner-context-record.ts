@@ -27,15 +27,19 @@ const formatLimits = 'format-limits'
 const factKeys = [...textKeys, explanationLanguage, readingLanguages, formatLimits] as const
 export const contextFactKey = z.enum(factKeys)
 
-// Age is an approximate description, never an explicit numeric calendar date.
-const numericDate = /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/
+// Catch numeric dates and common Russian day-month-year wording without interpreting free text.
+const birthDatePatterns = [
+  /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/,
+  /\b\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b/,
+  /\b\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4}\b/iu,
+]
 const text = z
   .strictObject({
     key: z.enum(textKeys),
     text: z.string().min(1).max(500),
     updatedAt: recordTimestamp,
   })
-  .refine((fact) => fact.key !== 'age' || !numericDate.test(fact.text))
+  .refine((fact) => fact.key !== 'age' || !birthDatePatterns.some((date) => date.test(fact.text)))
 const language = z.strictObject({
   key: z.literal(explanationLanguage),
   language: recordLanguageTag,

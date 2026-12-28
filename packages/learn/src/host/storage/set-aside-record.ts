@@ -73,9 +73,10 @@ const contract: RecordContract<Preserved> = {
     if (isProfileRecordTable(table)) return ''
     return table === 'last_places' ? key : key.slice(0, key.indexOf('/'))
   },
-  allowsProfileOwner: true,
+  allowsProfileOwner: 'supported-only',
   verifyOwner(id, _raw, envelope) {
-    if (!envelope || (envelope.v !== 3 && envelope.owner !== '')) return true
+    if (!envelope || envelope.v > contract.version) return true
+    if (envelope.v !== 3 && envelope.owner !== '') return true
     return profileOwner(id, envelope) !== undefined
   },
 }
