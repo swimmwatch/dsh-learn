@@ -8,16 +8,18 @@
 | --- | --- | --- | --- | --- |
 | 1 | [01 — Seed the shared Russian reading fixture](issues/01-russian-reading-fixture.md) | None within DSL-79 | **Resolved** — guarded sample variant, verified ordinary readback and separate test-only visual map; no panel changes. | 5–6 files; about 300 changed lines plus the full fixture text. |
 | 2 | [02 — Keep the shared frame and navigation anchor stable](issues/02-shared-frame-and-anchors.md) | 01 resolved | **Resolved** — shared frame and copy-local scroll/focus restoration on navigation. | 5–6 files, about 300 lines. |
-| 3 | [03 — Present one delayed read region for library and About](issues/03-library-about-read-regions.md) | 02 resolved | One reusable presentation timer/skeleton; retained list and immediate known About facts. | 5–6 files, about 300 lines. |
+| 3 | [03 — Present one delayed read region for library and About](issues/03-library-about-read-regions.md) | 02 resolved | **Resolved** — one reusable delay/skeleton; retained list and immediate known About facts. | 5–6 files, about 300 lines. |
 | 4 | [04 — Keep confirmed material and address step retry](issues/04-program-step-read-regions.md) | 03 resolved | Program/material use the same presentation; same-step rereads, new targets and outline failures stay distinct. | 5–6 files, about 300 lines. |
 | 5 | [05 — Apply shared semantic roles and control states](issues/05-semantic-roles-and-controls.md) | 04 resolved | Soft themed surfaces/tracks and stable owned control states. | 5–6 files, about 250 lines. |
 | 6 | [06 — Exercise actual panel transitions on the disposable stand](issues/06-browser-transition-regression.md) | 05 resolved; verify the [browser read seam](#browser-read-seam) before relying on it | One focused regression scenario using the assembled panel; diagnostics are not a second application harness. | 3–4 test files, about 250 lines. |
 
-**2/6 resolved; next group 03 only.** The fixture came before panel code. 02–05 share panel, window or style owners and remain sequential across groups. Within a group, independent file sets can run in parallel; the coordinator alone integrates a shared entry point. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires.
+**3/6 resolved; next group 04 only.** The fixture came before panel code. 02–05 share panel, window or style owners and remain sequential across groups. Within a group, independent file sets can run in parallel; the coordinator alone integrates a shared entry point. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires.
 
 **G1 complete.** [The receipt](issues/01-russian-reading-fixture.md#g1-completion-receipt) distinguishes native content/paging and zero metrics from the shared synthetic appearance map, and records the explicit stand-only selection without changes to the legacy launch. 06 alone wires the Playwright overlay. The ten Penpot comparisons are still open for final design acceptance.
 
-**G2 complete.** [The receipt](issues/02-shared-frame-and-anchors.md#g2-completion-receipt) records the shared geometry, copy-local return, focus races, the two review axes and the green integrated checks. Styles and mounted tests were implemented concurrently in disjoint files. No 03 code was started; actual geometry and pointer evidence remain for 06.
+**G2 complete.** [The receipt](issues/02-shared-frame-and-anchors.md#g2-completion-receipt) records the shared geometry, copy-local return, focus races, the two review axes and the green integrated checks. Styles and mounted tests were implemented concurrently in disjoint files. No 03 code was started during G2; actual geometry and pointer evidence remain for 06.
+
+**G3 complete.** [The receipt](issues/03-library-about-read-regions.md#g3-completion-receipt) records the retained origin, one request-owned announcement, 180 ms regional wait, immediate About facts and green integrated gates. 04 starts after this group and consumes the shared presenter. No 04 behavior was written in G3; live evidence and the ten deferred wide boards stay open.
 
 ## Evidence paths and board ownership
 
