@@ -12,7 +12,7 @@ test.each([
     controls: [
       'Read learn_profile_read:practice. If asked is false, ask whether',
       'ordinary quizzes, questions and open work stay either way',
-      'Without a course request, do not start a draft',
+      'First-use practice and panel directions apply even to ordinary course requests that do not start a draft',
       'unanswered only for a question actually asked without a clear reply',
       'skip first set-up in other chats; ask again only if the goal depends on that practice',
     ],
@@ -28,14 +28,25 @@ test.each([
     ],
   },
   {
-    scenario: 'vague interest and a taken main chat',
+    scenario: 'draft discovery from a vague or paraphrased topic and a taken main chat',
     controls: [
-      'Use learn_course_read:list with state: draft',
+      "Use learn_course_read:list with state: draft and sort: 'title'",
+      'Follow all pages with the same filters using nextOffset while hasMore is true',
+      'Literal title search is only a hint, not proof that no draft fits',
+      'list drafts without a search filter and read plausible candidates by exact courseId',
       'Offer a matching draft first; if several fit, name them and ask which to continue',
-      'Create with learn_course_write:create and a working title only on a course request',
-      'A vague interest is enough to start',
+      'Create with learn_course_write:create and a working title only when the learner asks to start a new course',
+      'The subject can be vague; the intent to start must be clear',
       'If create returns needsOwnConversation: true, this chat is additional. Offer a new chat for the learner to choose',
       'Do not move a chat, merge or delete drafts',
+    ],
+  },
+  {
+    scenario: 'managing, locating, reading, or resuming an existing course',
+    controls: [
+      'For ordinary management, locating or reading, use the course management workflow',
+      'An empty title search or no matching draft never turns an existing-course request into permission to create',
+      'If a resume target is not found or is unclear, ask the learner to identify it',
     ],
   },
   {
@@ -50,6 +61,24 @@ test.each([
       'Personal facts are optional; leave skipped facts unknown',
       'After interruption, read authoritative state before filling gaps',
       'Ask again only if an answer is neither saved nor available in this chat',
+    ],
+  },
+  {
+    scenario: 'competing values before submission or after a confirmed write',
+    controls: [
+      'Immediately before saving, reread the authoritative values of the affected fields',
+      'compare them with the values you previously read and with this chat’s explicit answers',
+      'If an affected value changed and conflicts with the proposed value, name the field and the competing values and ask which to keep before writing it',
+      'After a successful acknowledgement, reread the affected values',
+      'If the readback differs from the acknowledged answer, report the conflict and ask which to keep; do not silently overwrite it',
+    ],
+  },
+  {
+    scenario: 'a confirmed independent draft block with damaged shared readback',
+    controls: [
+      'If only shared context is known damaged, keep explicit draft answers such as goal and scope in a separate course-only block',
+      'If the trusted result says the course answers were saved but shared learner context is unreadable, report those two facts separately',
+      'An unreadability error without that acknowledgement is not proof of a save',
     ],
   },
   {

@@ -12,11 +12,12 @@ const management = {
   description: 'Find, read, update, link or remove a personal DSH Learn course.',
   content: `# Manage a DSH Learn course
 
-1. Find the named course with learn_course_read:list. Use a title substring and sort by title.
+1. Find the named course with learn_course_read:list. Use a title substring and sort: 'title'.
    Keep the same filters and follow nextOffset while hasMore is true. If there are multiple matches,
-   ask the learner which course they mean; if there is no match, ask for a different title. Name
-   unreadable courses or profile data as unavailable, not absent. Never guess a course ID or assume
-   that the panel selection or the current chat identifies the requested course.
+   ask the learner which course they mean. For a draft described by subject, use the draft lookup
+   in ${courseOnboarding.name} without creating one. Otherwise, if no title matches, ask for a
+   different title. Name unreadable courses or profile data as unavailable, not absent. Never
+   guess a course ID or treat the panel selection or current chat as the requested course.
 2. Read the selected course with learn_course_read:course using its exact courseId. Use an explicit
    module ID from that course for lesson markers and conversationsOffset for more conversations.
    Use learn_course_read:more with a returned cursor to continue an answer in the same chat. Report
@@ -71,8 +72,8 @@ export function registerCourseManagement(
     get: ({ locator }) => Promise.resolve(skills.find(({ name }) => name === locator)),
   }))
   const instructions =
-    `For DSH Learn first use, a chat’s first course request, or starting or resuming a draft, load ${courseOnboarding.name}. ` +
-    `For course management, start with learn_course_read or load ${management.name}. ` +
+    `Load ${courseOnboarding.name} for first-use practice, panel directions on a chat’s first course request (even read-only), or to start or resume a draft. ` +
+    `For ordinary course management, start with learn_course_read or load ${management.name}. Create a draft only on a request to start a new course, not to find, read, manage or resume one. ` +
     'If this chat hides a required capability, explain the restriction and do not bypass it.'
   ctx.effect(() =>
     ctx.systemPrompt.section({

@@ -70,12 +70,13 @@ function profileResult(
   entity: 'practice-choice' | 'learner-context',
 ): ProfileView {
   if (outcome.kind === 'view') return outcome.view
-  if (outcome.kind === 'unreadable')
+  if (outcome.kind === 'unreadable' || outcome.kind === 'course-block-acknowledged')
     throw new CourseToolError({
       kind: 'content-unavailable',
       entity,
       id: '',
       reason: outcome.reason,
+      courseBlockAcknowledged: outcome.kind === 'course-block-acknowledged',
     })
   throw new CourseToolError(outcome)
 }

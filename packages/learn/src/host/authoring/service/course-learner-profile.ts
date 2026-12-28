@@ -1,8 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { UndatedContextFact } from '../../../shared/learner-facts.ts'
 import {
   type CourseFactEdit,
+  isIndependentDraftBlock,
   type LearnerProfile,
   mergeCourseAnswers,
   mergeFactPreferences,
@@ -19,6 +21,7 @@ import { type CourseUpdateRepository, publishPreparedMetadata } from './update-c
 
 type Context = ReturnType<typeof createLearnerContext>
 type SharedView = Extract<ReturnType<Context['read']>, { kind: 'view' }>['view']
+type SharedUnreadable = Extract<ReturnType<Context['read']>, { kind: 'unreadable' }>
 type ReadyUpdate = Extract<ReturnType<CourseUpdateRepository['inspect']>, { kind: 'ready' }>
 type Preferences = NonNullable<ReadyUpdate['course']['preferences']>
 type Course =
@@ -35,6 +38,11 @@ type Addressed = {
   course: Course
   profile: LearnerProfile
   prepare: ReadyUpdate['prepare']
+}
+type CoursePlan = {
+  current: Addressed
+  profile: LearnerProfile | undefined
+  numbered: NumberedEdit | undefined
 }
 type CourseFailure =
   | { kind: 'course-not-found'; courseId: string }
@@ -167,11 +175,7 @@ export function createCourseLearnerProfile(
    * @returns Addressed readback or a refusal leaving any confirmed prefix intact.
    */
   async function commitAddressed(
-    plan: {
-      current: Addressed
-      profile: LearnerProfile | undefined
-      numbered: NumberedEdit | undefined
-    },
+    plan: CoursePlan,
     shared: SharedView,
     caller: Save,
     signal: AbortSignal,
@@ -192,6 +196,38 @@ export function createCourseLearnerProfile(
       ...latest.view,
       erasedStillUsedIn: shared.erasedStillUsedIn,
     })
+  }
+
+  /**
+   * Known damage blocks shared readback, not a fully independent course put. Recheck authority
+   * after the profile queue releases; a deciding or uncertain opening must still refuse writes.
+   * @param plan The already admitted course plan.
+   * @param edit The validated block, still available for the independence check.
+   * @param shared The classified refusal from the ordered shared preflight.
+   * @param caller Live ownership check and acknowledgement receiver.
+   * @param signal The active course scope.
+   * @returns The exact refusal, or a separately acknowledged course block without a shared view.
+   */
+  async function commitIndependentDraft(
+    plan: CoursePlan,
+    edit: CourseFactEdit,
+    shared: SharedUnreadable,
+    caller: Save,
+    signal: AbortSignal,
+  ) {
+    const { current, profile } = plan
+    if (shared.reason !== RECORD_READ_REASON.damaged) return shared
+    if (!profile || current.course.state !== 'draft' || !isIndependentDraftBlock(edit))
+      return shared
+    if (signal.aborted) return aborted
+    caller.checkAdmission()
+    const latest = context.read()
+    if (latest.kind === 'view') return commitAddressed(plan, latest.view, caller, signal)
+    if (latest.reason !== RECORD_READ_REASON.damaged) return latest
+
+    const saved = await records.write({ ...profile, updatedAt: now() }, signal)
+    if (!saved) return aborted
+    return { kind: 'course-block-acknowledged', reason: latest.reason } as const
   }
 
   /**
@@ -228,10 +264,12 @@ export function createCourseLearnerProfile(
       numbered = preparePreferenceEdit(admit, edit, course, next, proposed)
       return numbered ? { courseId: edit.courseId, preferences: numbered.preferences } : undefined
     })
+    const plan = { current, profile: changed ? next : undefined, numbered }
+    if (shared.kind === 'unreadable' && actions.length === 0)
+      return commitIndependentDraft(plan, edit, shared, caller, signal)
     if (shared.kind !== 'view') return shared
     if (signal.aborted) return aborted
     checkAdmission()
-    const plan = { current, profile: changed ? next : undefined, numbered }
     return commitAddressed(plan, shared.view, caller, signal)
   }
 

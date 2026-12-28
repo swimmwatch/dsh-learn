@@ -43,6 +43,28 @@ export type CourseFactEdit = {
   exclusions: readonly { action: 'exclude' | 'include'; key: FactKey }[]
 }
 
+const independentAnswers = new Set<string>([
+  'goal',
+  'scope',
+  'motivation',
+  'subjectExperience',
+  'difficulties',
+  'hoursPerWeek',
+  'sessionLength',
+  'deadline',
+] satisfies readonly (keyof (TextFields & StudyTime))[])
+
+/**
+ * Admit only explicit course answers, without changing how the draft uses shared knowledge.
+ * @param edit The requested course block, after whole-request validation.
+ * @returns Whether this block can be applied without shared facts or defaults.
+ */
+export function isIndependentDraftBlock(edit: CourseFactEdit): boolean {
+  if (edit.exclusions.length || edit.clearProfile?.length) return false
+  const fields = Object.keys(edit.profile ?? {})
+  return fields.length > 0 && fields.every((field) => independentAnswers.has(field))
+}
+
 const incompatible = (path: string): ValidationIssue => ({
   path,
   reason: 'not-allowed-together',

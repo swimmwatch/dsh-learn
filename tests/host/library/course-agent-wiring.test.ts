@@ -779,6 +779,147 @@ function learnerTools({ ctx, operations, caller }: MountedCourseFixture, other?:
   return { write, read }
 }
 
+const damagedContext = { v: 1, owner: '', data: 'Synthetic malformed private context' }
+const damagedContextError = {
+  code: 'dsh-learn/content-unavailable',
+  details: { entity: 'learner-context', id: '[redacted]', reason: 'record-damaged' },
+}
+
+// Failure changes the course facts service or its typed tool outcome, not native durability.
+test('acknowledges independent draft answers without representing damaged shared context as a view', () =>
+  fixture(async (mounted) => {
+    const { operations, caller, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    records('learner_context').set('profile', damagedContext)
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const request = { view: 'course', courseId } as const
+    await expect(operations.course(request, caller)).resolves.toMatchObject({
+      missingForPlan: ['goal', 'explanation-language'],
+    })
+
+    const saved = Promise.resolve(
+      write({
+        courseId,
+        profile: { goal: 'Prove similarity', scope: 'Triangles', hoursPerWeek: '3–4' },
+      }),
+    )
+    await expect(saved).rejects.toMatchObject(damagedContextError)
+    await expect(saved).rejects.toThrow(
+      'The course answers were saved; shared learner context is unreadable',
+    )
+    await expect(saved).rejects.not.toThrow('Synthetic malformed private context')
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['learner_profiles'])
+    expect(records('learner_context').get('profile')).toEqual(damagedContext)
+    await expect(operations.course(request, caller)).resolves.toMatchObject({
+      changeNumber: 0,
+      missingForPlan: ['explanation-language'],
+    })
+    const readback = read(courseId)
+    await expect(readback).rejects.toMatchObject(damagedContextError)
+    await expect(readback).rejects.toThrow('The content is unreadable')
+  }))
+
+// Failure changes facts admission: a dependent or mixed request must not save its course prefix.
+test.each([
+  ['shared erase', { facts: [{ key: 'age', action: 'erase' }] }],
+  ['shared set', { facts: [{ key: 'age', action: 'set', values: ['28'] }] }],
+  ['exclusion', { facts: [{ key: 'age', action: 'exclude' }] }],
+  ['inheritance clear', { clearProfile: ['readingLanguages'] }],
+] as const)(
+  'leaves a whole draft block unapplied on classified shared damage with %s',
+  (_, extra) =>
+    fixture(async (mounted) => {
+      const { records, writeDraft } = mounted
+      const { write } = learnerTools(mounted)
+      records('learner_context').set('profile', damagedContext)
+      const request = Promise.resolve(
+        write({ courseId, profile: { goal: 'Not applied' }, ...extra }),
+      )
+      await expect(request).rejects.toMatchObject(damagedContextError)
+      await expect(request).rejects.toThrow('The content is unreadable')
+      expect(writeDraft).not.toHaveBeenCalled()
+    }),
+)
+
+// Failure changes the degraded write gate, which must not grant writes against newer authority.
+test('does not save independent draft answers against a newer shared context record', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    records('learner_context').set('profile', { ...damagedContext, v: 2 })
+    const request = Promise.resolve(write({ courseId, profile: { goal: 'Not applied' } }))
+    await expect(request).rejects.toMatchObject({
+      code: 'dsh-learn/content-unavailable',
+      details: { entity: 'learner-context', id: '[redacted]', reason: 'record-newer' },
+    })
+    await expect(request).rejects.toThrow('The content is unreadable')
+    expect(writeDraft).not.toHaveBeenCalled()
+  }))
+
+// Failure changes facts admission: a lost deciding ACK is not classified damage or absence.
+test('blocks a queued independent draft block when the pending shared authority becomes unknown', () =>
+  fixture(async (mounted) => {
+    const { queue, records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    records('learner_context').set('profile', damagedContext)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    // The full explicit replacement is admissible, but its deciding ACK will be lost.
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      if (table !== 'learner_context') return Promise.resolve()
+      entered.resolve(undefined)
+      return release.promise
+    })
+    const facts = [
+      'age',
+      'education',
+      'occupation',
+      'interests',
+      'familiar-areas',
+      'learning-experience',
+      'explanation-language',
+      'reading-languages',
+      'explanation-detail',
+      'example-context',
+      'format-limits',
+    ].map((key) => ({ key, action: 'erase' }))
+    const repair = Promise.resolve(write({ facts })).catch((error: unknown) => error)
+    await Promise.race([entered.promise, repair])
+    const queued = Promise.withResolvers<undefined>()
+    const within = queue.within.bind(queue)
+    using admission = vi.spyOn(queue, 'within').mockImplementation((...args) => {
+      const request = within(...args)
+      if (args[0] !== courseId) queued.resolve(undefined)
+      return request
+    })
+    const block = Promise.resolve(write({ courseId, profile: { goal: 'Not applied' } })).catch(
+      (error: unknown) => error,
+    )
+    try {
+      await Promise.race([queued.promise, block])
+      expect(admission.mock.calls.map(([id]) => id)).toContain(courseId)
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+        'set_aside_records',
+        'learner_context',
+      ])
+    } finally {
+      release.reject(
+        Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+      )
+      await Promise.all([repair, block])
+    }
+    expect(await repair).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    expect(await block).toMatchObject(code('dsh-learn/storage-unavailable'))
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'set_aside_records',
+      'learner_context',
+    ])
+  }))
+
 /**
  * Queue two answers while the first shared put is held, then observe only confirmed state. Using
  * both scopes proves the course patch cannot merge against a stale row or invert the lock order.

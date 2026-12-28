@@ -47,6 +47,7 @@ type ContentFailure = {
   id: string
   reason: 'missing' | 'altered' | 'unreadable' | 'erased' | 'record-damaged' | 'record-newer'
   requiredVersion?: string
+  courseBlockAcknowledged?: boolean
 }
 type CourseFailure =
   | ContentFailure
@@ -125,6 +126,18 @@ function contentNext({ entity, reason, requiredVersion }: ContentFailure): strin
   return 'update DSH Learn without changing the course'
 }
 
+function unavailableContent(code: string, failure: ContentFailure) {
+  const { courseBlockAcknowledged, entity, id, reason } = failure
+  const prefix = courseBlockAcknowledged
+    ? errorLine(
+        code,
+        'The course answers were saved; shared learner context is unreadable',
+        'report the saved course answers and the shared readback failure without retrying the write or assuming defaults',
+      )
+    : errorLine(code, 'The content is unreadable', contentNext(failure))
+  return { prefix, details: { entity, id: safeId(id), reason } }
+}
+
 const practiceChoiceNext = (reason: ContentFailure['reason']) =>
   reason === 'record-newer'
     ? 'update DSH Learn without changing the saved choice'
@@ -178,10 +191,7 @@ function courseError(code: string, failure: CourseFailure) {
       }
     }
     case 'content-unavailable':
-      return {
-        prefix: errorLine(code, 'The content is unreadable', contentNext(failure)),
-        details: { entity: failure.entity, id: safeId(failure.id), reason: failure.reason },
-      }
+      return unavailableContent(code, failure)
     case 'material-unavailable': {
       const next = iconNext(failure.reason)
       return {
