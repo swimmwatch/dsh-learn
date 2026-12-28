@@ -60,8 +60,9 @@ const independentAnswers = new Set<string>([
  * @returns Whether this block can be applied without shared facts or defaults.
  */
 export function isIndependentDraftBlock(edit: CourseFactEdit): boolean {
-  if (edit.exclusions.length || edit.clearProfile?.length) return false
-  const fields = Object.keys(edit.profile ?? {})
+  const { profile, exclusions, clearProfile } = edit
+  if (!profile || exclusions.length || clearProfile?.length) return false
+  const fields = Object.keys(profile)
   return fields.length > 0 && fields.every((field) => independentAnswers.has(field))
 }
 
