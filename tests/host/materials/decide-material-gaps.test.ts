@@ -456,3 +456,243 @@ test('returns an unsettled write outcome without reporting success or retrying',
   expect(outcome).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
   expect(attempts).toBe(1)
 })
+
+test('requires comparable known places before inheriting a choice by containment', () => {
+  const place = (locator: MaterialGapView['locator']) => ({
+    ...gap,
+    locator,
+    ref: { ...gap.ref, gapId: locator.kind },
+  })
+  const unknown = place({ kind: 'unknown', label: 'Границы неизвестны', start: null, end: null })
+  const whole = place({ kind: 'whole', label: 'Весь файл', start: null, end: null })
+  const section = place({ kind: 'section', label: 'Раздел 3', start: 3, end: 3 })
+  const prior = (shown: MaterialGapView) => [{ choice: 'continue' as const, gaps: [shown] }]
+  expect(applicableGapChoice(gap, prior(whole))).toBe('continue')
+  expect(applicableGapChoice(unknown, prior(whole))).toBeNull()
+  expect(applicableGapChoice(gap, prior(unknown))).toBeNull()
+  expect(applicableGapChoice(whole, prior(gap))).toBeNull()
+  expect(applicableGapChoice(section, prior(gap))).toBeNull()
+  expect(applicableGapChoice(unknown, prior(unknown))).toBe('continue')
+})
+
+test('uses the newest received version when none is current and describes unknown places honestly', async () => {
+  const unread: MaterialGapView = {
+    ...gap,
+    reason: 'no-access',
+    remedy: null,
+    locator: { kind: 'unknown', label: 'unknown', start: null, end: null },
+  }
+  const snapshot = readable([unread], { none: true })
+  const origin = { address: 'private-origin', readAt: '2026-01-01T00:00:00.000Z' }
+  const f = fixture({
+    ...snapshot,
+    items: [
+      {
+        ...book,
+        currentVersion: null,
+        completeness: 'none',
+        versions: [
+          {
+            materialVersion: 1,
+            state: 'received',
+            origin,
+            copyState: 'none',
+            noCopyReason: 'no-access',
+            volume: null,
+            completeness: 'none',
+          },
+        ],
+      },
+    ],
+  })
+  const result = await f.call(
+    'chat-a',
+    {
+      ask({ questions: [question] }) {
+        expect(question.detail).toContain(
+          'Нет доступа, 1: Границы неизвестны — что поможет — пока неизвестно',
+        )
+        return Promise.resolve({ answers: [{ id: question.id, selected: ['Отложить'] }] })
+      },
+    },
+    batch,
+  )
+  expect(result).toMatchObject({ kind: 'applied', gapChoice: 'postpone' })
+})
+
+test('refuses missing course, cross-course material and nonexistent version at their own boundaries', async () => {
+  const f = fixture({ kind: 'unreadable', reason: 'missing' })
+  expect(await f.call('chat-a')).toEqual({ kind: 'course-not-found', courseId: 'course-a' })
+  f.setSnapshot(readable([gap]))
+  const foreign = { ...direct, gaps: [{ ...gap.ref, materialId: 'foreign-book' }] }
+  const version = { ...direct, gaps: [{ ...gap.ref, materialVersion: 19 }] }
+  for (const input of [foreign, version]) {
+    expect(await f.call('chat-a', undefined, input)).toEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'request.gaps.0', reason: 'unknown-value', limit: null }],
+    })
+  }
+  expect(f.writes).toEqual([])
+})
+
+test('reports loss of the native question channel without taking the course write scope', async () => {
+  const f = fixture()
+  const cases = [
+    ['ASK_ABORTED', { kind: 'ABORTED' }],
+    ['DELEGATED_CALLER', { kind: 'confirmation-unavailable', reason: 'subagent' }],
+    ['CALLER_NOT_LIVE', { kind: 'confirmation-unavailable', reason: 'no-live-agent' }],
+    ['UNEXPECTED', { kind: 'confirmation-unavailable', reason: 'no-answerer' }],
+  ] as const
+  for (const [code, expected] of cases) {
+    const outcome = await f.call('chat-a', {
+      ask: () => Promise.reject(Object.assign(new Error('Native choice unavailable'), { code })),
+    })
+    expect(outcome).toEqual(expected)
+  }
+  expect(f.reads).not.toContain('scope')
+})
+
+test('rejects malformed or missing native batches rather than interpreting them as a choice', async () => {
+  const f = fixture()
+  for (const reply of [null, { answers: [] }]) {
+    expect(await f.call('chat-a', { ask: () => Promise.resolve(reply) })).toEqual({
+      kind: 'no-answer',
+    })
+  }
+  expect(f.writes).toEqual([])
+})
+
+test('stops cancelled or retired invocations before showing anything', async () => {
+  const f = fixture()
+  const controller = new AbortController()
+  const context = {
+    signal: controller.signal,
+    sessionId: 'chat-a',
+    isCurrent: () => true,
+    prepareQuestion: () => {
+      throw new Error('Question must not be shown')
+    },
+  }
+  controller.abort()
+  expect(await decideMaterialGaps(f.ports, direct, context)).toEqual({ kind: 'ABORTED' })
+  expect(f.reads).toEqual([])
+  const ready = new AbortController()
+  let live = true
+  const read = f.ports.read.bind(f.ports)
+  f.ports.read = (course, versions) => {
+    live = false
+    return read(course, versions)
+  }
+  const retired = await decideMaterialGaps(f.ports, direct, {
+    ...context,
+    signal: ready.signal,
+    isCurrent: () => live,
+  })
+  expect(retired).toEqual({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
+  expect(f.reads).toEqual(['first'])
+})
+
+test('checks abort and missing caller before the native adapter makes a request', async () => {
+  const f = fixture()
+  const controller = new AbortController()
+  const preview = { gaps: [gap], affectedTopics: [], choices: ['continue' as const], materials: [] }
+  const input = { agent: undefined, userQuestions: undefined, signal: controller.signal, preview }
+  expect(prepareMaterialGapQuestion(input)).toEqual({
+    kind: 'confirmation-unavailable',
+    reason: 'no-live-agent',
+  })
+  const outcome = await decideMaterialGaps(f.ports, direct, {
+    signal: controller.signal,
+    sessionId: 'chat-a',
+    isCurrent: () => true,
+    prepareQuestion: () => {
+      controller.abort()
+      return prepareMaterialGapQuestion(input)
+    },
+  })
+  expect(outcome).toEqual({ kind: 'ABORTED' })
+  expect(f.writes).toEqual([])
+})
+
+test('an abort while a native answer is pending cannot publish the received choice', async () => {
+  const f = fixture()
+  const controller = new AbortController()
+  const agent = { session: { id: 'chat-a' } }
+  const result = await decideMaterialGaps(f.ports, direct, {
+    signal: controller.signal,
+    sessionId: agent.session.id,
+    isCurrent: () => true,
+    prepareQuestion: (preview) =>
+      prepareMaterialGapQuestion({
+        preview,
+        agent,
+        signal: controller.signal,
+        userQuestions: {
+          ask({ questions: [question] }) {
+            controller.abort()
+            return Promise.resolve({ answers: [{ id: question.id, selected: ['Отложить'] }] })
+          },
+        },
+      }),
+  })
+  expect(result).toEqual({ kind: 'ABORTED' })
+  expect(f.reads).toEqual(['first'])
+  expect(f.writes).toEqual([])
+})
+
+test('requires the prepared native selection to match caller, question and offered choice', async () => {
+  const f = fixture(readable([gap], { none: true }))
+  const signal = new AbortController().signal
+  const attempts = [
+    [
+      'chat-b',
+      'bound-question',
+      'postpone',
+      { kind: 'confirmation-unavailable', reason: 'no-live-agent' },
+    ],
+    ['chat-a', 'other-question', 'postpone', { kind: 'no-answer' }],
+    ['chat-a', 'bound-question', 'continue', { kind: 'no-answer' }],
+  ] as const
+  for (const [sessionId, questionId, choice, expected] of attempts) {
+    const outcome = await decideMaterialGaps(f.ports, direct, {
+      sessionId: 'chat-a',
+      signal,
+      isCurrent: () => true,
+      prepareQuestion: () => ({
+        kind: 'prepared',
+        sessionId,
+        questionId: 'bound-question',
+        shownText: 'bound text',
+        ask: () => Promise.resolve({ kind: 'selected', questionId, choice }),
+      }),
+    })
+    expect(outcome).toEqual(expected)
+  }
+  expect(f.reads).not.toContain('scope')
+  expect(f.writes).toEqual([])
+})
+
+test('rechecks lost metadata, removed places and the plan boundary after the answer', async () => {
+  const cases = [
+    [
+      { kind: 'unreadable', reason: 'record-damaged' },
+      { kind: 'storage-unavailable', reason: 'read-failed' },
+    ],
+    [readable([]), { kind: 'consequences-changed' }],
+    [
+      readable([{ ...gap, decision: 'continue' }], { inForce: true }),
+      { kind: 'precondition-failed', failedChecks: [{ code: 'material-in-plan' }] },
+    ],
+  ] as const satisfies readonly (readonly [Snapshot, object])[]
+  for (const [snapshot, expected] of cases) {
+    const f = fixture()
+    const result = await f.call('chat-a', {
+      ask({ questions: [question] }) {
+        f.setSnapshot(snapshot)
+        return Promise.resolve({ answers: [{ id: question.id, selected: ['Заменить материал'] }] })
+      },
+    })
+    expect(result).toMatchObject(expected)
+    expect(f.writes).toEqual([])
+  }
+})
