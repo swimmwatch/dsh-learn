@@ -4,7 +4,7 @@
 
 **Blocked by:** [05](05-text-and-subtitles.md), [16](16-update-material.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Standalone vs linked `transcriptOf`, new video result with `operationId: null`, speech gap closed or restored, frames still unread. No screen/state ID or board.
 
@@ -21,6 +21,13 @@
 **Verification:** Extend the existing temporary-store restart seam with synthetic subtitle, invalid target and relink/exclusion cases. No media vendor, engine, installer or extra stand.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G5. The original reviewers closed their blocking
+  findings on exact target/cue proof, result-before-binding and recovery,
+  cancellation, speech order and gap identity. An interrupted same-pin return
+  indistinguishable from exclusion keeps both records and refuses further writes;
+  no new generation or inferred transition. Final locked group check passed.
+  19 alone wires the verified recovery callback into native startup.
 
 Implementer self-check, 2026-12-28. The approved seams are add/update and addressed fragment/list reads over one temporary native SQLite opening, then the existing pre-ready callback after close/reopen. The repository takes prepared cues from 05 and uses the existing 10/16 durable scopes; no Host registration, inventory, schema, generation, media engine, consent, course number, event, search or UI changes. 19 supplies `finishTechnicalWrites: publication.transcripts.recover` and uses the same publication instance for `bindMaterialUpdate`.
 

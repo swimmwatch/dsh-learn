@@ -4,7 +4,7 @@
 
 **Blocked by:** [14](14-word-ready-text.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Location by slide, `full`/`partial`/`none`, `no-recognition`, `image-not-analysed`, `file-damaged`. No screen/state ID or board.
 
@@ -21,6 +21,13 @@
 **Verification:** Own a synthetic presentation with nonfilename order, notes, plain/read-unread places and one invalid relationship. Assert the plugin result, not archive vendor behavior.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G5. Both reviewers closed ambiguous local relationship
+  identification: verified slide text remains available when notes cannot be
+  proved. The Standards minor about separate DOCX/PPTX output-budget calculations
+  is retained; both readers independently apply their ceilings and share the
+  bounded Office container. No dependency or mounting change. Final locked group
+  check and archive verification passed; native tool composition remains in 19.
 
 Implementation self-check (DSL-48 G5). The approved seam is the authorized bytes passed to `readPptxReadyText`; the [owned PPTX cases](../../../tests/host/materials/read-pptx-ready-text.test.ts) exercise the real bounded ZIP/XML path and compare independent result literals. No new dependency, shared Office edit, alternate extractor, storage or Host registration. Storage classifies `full`/`partial`/`none` from the existing result and gap counts; native composition and Task-level acceptance remain with 19 and the coordinator.
 

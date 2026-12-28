@@ -350,3 +350,37 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   one correction implementer on the same model (`high`), with 13/14 reused for
   the activation fix/check; two reviewers (`xhigh`), reused for targeted rechecks.
   Wait for separate confirmation before group 5.
+
+- 2026-12-28 — Group 5: 16 → 18/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Merged `origin/main` `85a395fa` (PR 167) unchanged before the group. Tickets 17/18
+  used two parallel local worktrees and 12 disjoint initial paths; integrated at
+  `4f23495e`. Delivered bounded PPTX ready text and notes, and native subtitle
+  linking and recovery. No authored roadmap/neighbor change, package dependencies,
+  mounting, registry, Host entry, inventory or generation change. Generation 10
+  remains active here; DSL-46 shared edits still wait for DSL-48 to merge into `main`.
+
+  One full two-axis review on `8552f8a4...4f23495e`: Standards 3 major and 1 minor;
+  Spec 5 major and 1 minor, with overlapping findings. The same reviewers closed
+  the blocking findings on `03e2ca65`, `2601d0c3` and `1dade612`; the only retained
+  minor is separate DOCX/PPTX output-budget calculation. Generation 10 cannot
+  distinguish some interrupted same-pin returns from exclusions: recovery keeps
+  both records and refuses further writes rather than guessing. The new guard
+  refuses a new/moved pin on a subtitle that stays excluded.
+
+  Focused ticket and review checks only before the aggregate, under DSL-91.
+  Ticket 18's initial scoped diagnostic did not pass the unchanged branch floor.
+  Exact focused correction `1dade612`: 256 passed and 900/900 selected branches;
+  lint, types and actual Typert build passed. Complete reviewed candidate `6c031631`,
+  merged base `85a395fa`: one locked group aggregate via
+  `flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check`,
+  exit 0. 3,089 Node/client tests passed, 3 skipped, branches 100% (9,580/9,580),
+  137 offline stand tests passed. `pnpm run check:package` on the same candidate
+  passed outside the lock. CI is off; macOS/Windows not run. Receipts under
+  `.local/task-runs/dsh-learn-roadmap-48/` (`g5-final-check.*`, `g5-final-package.*`,
+  ticket and correction logs). No repeat of a passing aggregate.
+
+  Dependencies and mounting are unchanged, so no stand activation, stop, reset,
+  browser or live-model check ran. Port 43188 had no listener; all retained homes
+  and state were left untouched. Implementers: `openai-codex/gpt-6.2-sol` (`high`),
+  two ticket agents and one correction agent. Reviewers: the same model (`xhigh`),
+  two agents reused for targeted rechecks. Group 6 has not started.
