@@ -220,14 +220,32 @@ function locate(pieces: readonly PagePiece[]) {
   return { blocks, gaps }
 }
 
-function noAccess(gaps: PageGap[] = []) {
-  const gap: PageGap = {
-    locator: UNKNOWN_PLACE,
-    reason: 'no-access',
-    remedy: 'Передайте доступный файл или вставьте текст.',
-  }
-  return { fragments: [], gaps: [gap, ...gaps] }
+const CLOSED_PAGE: PageGap = {
+  locator: UNKNOWN_PLACE,
+  reason: 'no-access',
+  remedy: 'Передайте доступный файл или вставьте текст.',
 }
+
+/**
+ * @param gap The reader's ready-text gap, before any response projection.
+ * @returns Whether this is the closed-page marker, not a missing lesson from a source course.
+ */
+export function isClosedPageGap(gap: Readonly<PageGap>): boolean {
+  const { reason, locator, remedy } = gap
+  return (
+    reason === CLOSED_PAGE.reason &&
+    remedy === CLOSED_PAGE.remedy &&
+    locator.kind === UNKNOWN_PLACE.kind &&
+    locator.label === UNKNOWN_PLACE.label &&
+    locator.start === UNKNOWN_PLACE.start &&
+    locator.end === UNKNOWN_PLACE.end
+  )
+}
+
+const noAccess = (gaps: PageGap[] = []) => ({
+  fragments: [],
+  gaps: [{ ...CLOSED_PAGE, locator: { ...CLOSED_PAGE.locator } }, ...gaps],
+})
 
 /**
  * Project static text only. The reader has no source address or opener to follow.

@@ -41,3 +41,8 @@ and [read-material-page.test.ts](../../../tests/host/materials/read-material-pag
 regression failed on the old `needs-continuation` result, then passed with the scoped answer cursor.
 The replay tests take over the earlier oversized-page sentinel assertion; the independently
 bounded offset-page test still covers the 06 framing rule.
+
+G3 review: `replays a bounded material snapshot in order under fresh local and external proof`
+now parses **every rendered** data line, starting at `text`, concatenates the decoded pieces,
+and checks the exact independent answer (all fragment metadata, literal text and empty fields).
+The original consent/refusal and ordinary-cursor tests still apply; the guard did not change.

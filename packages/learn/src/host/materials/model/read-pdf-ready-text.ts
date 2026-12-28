@@ -39,9 +39,9 @@ const pageLocator = (page: number): SourceLocator => ({
   end: page,
 })
 
-function hasReadyLayer(text: string, coverage: number | null): boolean {
+function hasReadyLayer(text: string, coverage: number | null, hasImages: boolean): boolean {
   if (coverage === null || coverage >= SCAN_RASTER_FRACTION) return false
-  if (coverage === 0 && /\p{L}/u.test(text)) return true
+  if (!hasImages && /\p{L}/u.test(text)) return true
   let lettersAndNumbers = 0
   let nonWhitespace = 0
   for (const character of text) {
@@ -79,7 +79,7 @@ async function readPage(page: PDFPageProxy): Promise<PdfPageEvidence> {
     const text = (items as TextItem[])
       .map(({ str, hasEOL }) => `${str}${hasEOL ? '\n' : ''}`)
       .join('')
-    const visibleRasters = await visibleRasterPlacements(
+    const rasters = await visibleRasterPlacements(
       (id) => pageObject(page, id),
       pageBox,
       ops.fnArray,
@@ -88,7 +88,7 @@ async function readPage(page: PDFPageProxy): Promise<PdfPageEvidence> {
     return {
       text,
       pageBox,
-      visibleRasters,
+      ...rasters,
       empty: ops.fnArray.length === 0 && text.trim() === '',
     }
   } finally {
@@ -134,7 +134,7 @@ async function projectPage(document: PdfDocument, page: number, blocks: ReadyBlo
     return
   }
   const coverage = rasterCoverage(evidence)
-  if (!hasReadyLayer(evidence.text, coverage)) {
+  if (!hasReadyLayer(evidence.text, coverage, evidence.hasImages)) {
     addGap(evidence.empty ? 'blank-or-damaged' : 'no-recognition')
     return
   }

@@ -97,6 +97,24 @@ function readFrame(reply: ToolFrame, variant: string) {
   return line
 }
 
+/**
+ * @param reply The frame to serialize through the tool renderer.
+ * @param variant The expected lead of its rendered frame.
+ * @returns The independently decoded payload from the model-visible data line.
+ */
+function renderFragment(reply: ToolFrame, variant: string) {
+  const decoded: unknown = JSON.parse(readFrame(reply, variant) ?? '')
+  if (
+    !decoded ||
+    typeof decoded !== 'object' ||
+    !('fragment' in decoded) ||
+    typeof decoded.fragment !== 'string'
+  )
+    throw new Error('Expected a rendered fragment')
+  expect(decoded).toStrictEqual({ fragment: decoded.fragment })
+  return decoded.fragment
+}
+
 test('replays a bounded material snapshot in order under fresh local and external proof', async () => {
   const answers = new CourseToolAnswers()
   try {
@@ -104,23 +122,35 @@ test('replays a bounded material snapshot in order under fresh local and externa
     const first = await read(request, caller)
     expect(first).toHaveProperty('nextCursor', expect.stringMatching(/^[\da-f-]{36}$/u))
     expect(first).toHaveProperty('answer.fragment', expect.any(String))
-    readFrame(first, 'learn_material_read:text')
-    if (!('fragment' in first.answer)) throw new Error('Expected a split answer')
-    const pieces = [first.answer.fragment]
+    const pieces = [renderFragment(first, 'learn_material_read:text')]
     let cursor = first.nextCursor
     const more = bindMaterialContinuation(answers, () => ({ recipient: external, consent }))
     for (let count = 0; cursor !== null && count < 8; count++) {
       const next = more(cursor, caller)
-      const line = readFrame(next, 'learn_material_read:more')
-      const decoded: unknown = JSON.parse(line ?? '')
-      expect(decoded).toEqual(next.answer)
-      pieces.push(next.answer.fragment)
+      pieces.push(renderFragment(next, 'learn_material_read:more'))
       cursor = next.nextCursor
     }
     expect(cursor).toBeNull()
     const restored: unknown = JSON.parse(pieces.join(''))
-    expect(restored).toMatchObject({
-      fragments: [{ text: originalText, title: 'Synthetic title', position: 0, resultNumber: 3 }],
+    expect(restored).toStrictEqual({
+      fragments: [
+        {
+          version: { materialId: '99eae968-32ae-4d02-9d51-e69eb476b329', materialVersion: 1 },
+          title: 'Synthetic title',
+          resultNumber: 3,
+          position: 0,
+          locator: { kind: 'page', label: 'Synthetic location', start: 2, end: 2 },
+          fragmentKind: 'verbatim',
+          recognised: false,
+          checkOriginal: false,
+          text: originalText,
+          processingKind: null,
+          imageId: null,
+          foundBy: null,
+        },
+      ],
+      searchMode: null,
+      knowledgeBase: null,
       gaps: [],
       nextOffset: null,
     })

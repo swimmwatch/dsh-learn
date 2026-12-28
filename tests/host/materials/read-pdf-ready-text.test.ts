@@ -48,7 +48,13 @@ function localPdf(): Uint8Array {
 const evidence = (
   text: string,
   visibleRasters: PdfPageEvidence['visibleRasters'] = [],
-): PdfPageEvidence => ({ text, pageBox: [0, 0, 100, 100], visibleRasters, empty: false })
+): PdfPageEvidence => ({
+  text,
+  pageBox: [0, 0, 100, 100],
+  visibleRasters,
+  hasImages: visibleRasters === null || visibleRasters.length > 0,
+  empty: false,
+})
 
 const bytes = new Uint8Array([37])
 
@@ -87,13 +93,13 @@ async function operatorCoverage(...rows: readonly (readonly [number, unknown?])[
         ['type3', { isType3Font: true }],
       ]).get(key),
     )
-  const visibleRasters = await visibleRasterPlacements(
+  const rasters = await visibleRasterPlacements(
     getObject,
     box,
     rows.map(([code]) => code),
     rows.map(([, args]) => args),
   )
-  return rasterCoverage({ ...evidence(''), visibleRasters })
+  return rasterCoverage({ ...evidence(''), ...rasters })
 }
 
 function fromPages(...pages: readonly (PdfPageEvidence | Error)[]) {
@@ -187,6 +193,15 @@ describe('readPdfReadyText', () => {
     ])
   })
 
+  it('keeps the short-title exception only when there is no raster placement', async () => {
+    const { read } = fromPages(evidence('Я'), { ...evidence('Я'), hasImages: true })
+    const result = await read()
+    expect(result.fragments.map(({ text, locator }) => [locator.start, text])).toEqual([[1, 'Я']])
+    expect(result.gaps.map(({ reason, locator }) => [locator.start, reason])).toEqual([
+      [2, 'no-recognition'],
+    ])
+  })
+
   it('does not warn about structure loss when nothing was read', async () => {
     const { read } = fromPages(evidence('Layer with unproved coverage.', null))
     const result = await read()
@@ -236,6 +251,14 @@ describe('readPdfReadyText', () => {
 })
 
 describe('PDF raster evidence', () => {
+  it('does not prove a scan if a later path fill can cover the raster', async () => {
+    const fullPage = [0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 4]
+    const fill = [op.path, [22, [new Float32Array(fullPage)]]] as const
+    const placement = [op.transform, [100, 0, 0, 100, 0, 0]] as const
+    await expect(operatorCoverage(fill, placement, rgb)).resolves.toBe(1)
+    await expect(operatorCoverage(placement, rgb, fill)).resolves.toBeNull()
+  })
+
   it('projects exact quarter turns, nested forms, repeats, and restored clip state', async () => {
     await expect(
       operatorCoverage(

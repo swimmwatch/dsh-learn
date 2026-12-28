@@ -37,3 +37,14 @@
 | Task 04 / D2: no password supplied, no fallback recognizer, rejected documents unread; strict page failures are not empty and do not erase other pages | `openPdf`, `projectPage`, `readPdfReadyText` | `does not retry or report a document on %s`; `keeps a damaged page separate from a blank page and continues reading subsequent pages`; Task 04 retained evidence distinguishes parser recovery from integrity validation |
 
 Ticket 19 handoff: `readPdfReadyText(bytes)` returns canonical `fragments` and `gaps`, `pageCount: number | null` (known document volume, or `null` on failed open), and `warning: string | null` (show it when non-null with the ready-text result). Completeness follows the canonical fragments/gaps; no new persisted field or registry is introduced here. No board applies.
+
+### G3 review corrections
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D2 / PDF §2948: zero visible coverage does not prove that the page has no images. | `visibleRasterPlacements` tracks presence separately; `hasReadyLayer` grants the one-letter exception only without images. | `keeps the short-title exception only when there is no raster placement`: image-free and fully clipped pages have the same title and zero visible coverage but different outcomes. |
+| PDF §2952: later fill paint can obscure an already placed raster. | `canCoverRaster` conservatively makes coverage unknown when overlap may occur; no exact fill geometry or recognition was added. | `does not prove a scan if a later path fill can cover the raster`: the same synthetic paint before the raster still proves full coverage. |
+
+Exact fill subtraction is intentionally not attempted. The PDF contract permits unknown coverage
+when this reader cannot prove visibility; a later potential occlusion therefore cannot imply a scan
+or a text page. Both correction cases failed on the previous evidence walker.

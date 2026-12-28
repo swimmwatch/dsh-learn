@@ -17,7 +17,7 @@ import type { ResultPin } from './source.ts'
 export type { MaterialExtraction } from '../model/ready-fragments.ts'
 
 const MAX_PASTED_CHARACTERS = 200_000
-const MAX_MATERIAL_TITLE_CHARACTERS = 200
+export const MAX_MATERIAL_TITLE_CHARACTERS = 200
 
 type PastedSource = Readonly<{ kind: 'chat-text'; text: string }>
 type InvalidMaterialInput = Readonly<{ kind: 'invalid-input'; issues: readonly ValidationIssue[] }>
@@ -104,7 +104,11 @@ type PreparedPastedText = Readonly<{
 const invalid = (path: string, reason: ValidationIssue['reason'], limit: number | null = null) =>
   ({ kind: 'invalid-input', issues: [{ path, reason, limit }] }) as const
 
-function titleIssue(title: string | undefined) {
+/**
+ * @param title The typed optional explicit title.
+ * @returns The common explicit-title issue, after source-specific validation.
+ */
+export function materialTitleIssue(title: string | undefined) {
   if (title === undefined) return null
   if (title.trim() === '') return invalid('request.title', 'empty')
   if (exceedsCharacterLimit(title, MAX_MATERIAL_TITLE_CHARACTERS)) {
@@ -131,7 +135,7 @@ export function preparePastedText(
     return invalid('request.source.text', 'too-long', MAX_PASTED_CHARACTERS)
   }
   if (transcriptOf !== undefined) return invalid('request.transcriptOf', 'unknown-value')
-  const issue = titleIssue(title)
+  const issue = materialTitleIssue(title)
   if (issue) return issue
   return {
     kind: 'prepared',

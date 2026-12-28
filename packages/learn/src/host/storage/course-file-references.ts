@@ -15,7 +15,7 @@ export type LeftoverProof = {
   scope(): Snapshots | undefined
   isLeftover(table: string, key: string, raw: unknown): boolean
 }
-type Candidate = { key: string; fileId: string; metadata: unknown }
+type Candidate = { key: string; fileId: string; metadata: unknown; unpublishedMaterialId?: string }
 
 const hasRequiredProfileOwner = (table: string, key: string, raw: unknown) =>
   !isProfileRecordTable(table) || profileRecordOwnership.verifyOwner(key, raw)
@@ -25,6 +25,16 @@ function namesFile(value: unknown, id: string): boolean {
   if (!value || typeof value !== 'object') return false
   return Object.entries(value).some(([key, child]) => key === id || namesFile(child, id))
 }
+
+function namesUnpublishedMaterial(key: string, raw: unknown, id: string | undefined) {
+  if (id === undefined) return false
+  const identityInKey = key.split('/').includes(id)
+  return identityInKey || namesFile(raw, id)
+}
+
+const namesCandidate = (candidate: Candidate, key: string, raw: unknown) =>
+  namesFile(raw, candidate.fileId) ||
+  namesUnpublishedMaterial(key, raw, candidate.unpublishedMaterialId)
 
 /**
  * @param inventory The table registry used to open this native domain and its handles.
@@ -37,7 +47,7 @@ export function courseFileCleanupBlock<T extends string>(
   candidate: Candidate,
   proof: LeftoverProof,
 ) {
-  const { key: keyOfFile, fileId, metadata } = candidate
+  const { key: keyOfFile, metadata } = candidate
   try {
     const rawStamp = inventory.table('store_state').get(profileKey)
     const fence = createGenerationFence(readStoreGeneration(rawStamp))
@@ -60,7 +70,8 @@ export function courseFileCleanupBlock<T extends string>(
         if (!row.success || !hasRequiredProfileOwner(table, key, raw)) return 'unknown-ownership'
         if (row.data.v > recordVersion) return 'insufficient-inventory'
         if (table === 'course_files' && key === keyOfFile) continue
-        if (namesFile(raw, fileId) && !proof.isLeftover(table, key, raw)) return 'referenced'
+        if (namesCandidate(candidate, key, raw) && !proof.isLeftover(table, key, raw))
+          return 'referenced'
       }
     }
     return undefined

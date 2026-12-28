@@ -4,11 +4,16 @@ type Rect = readonly [left: number, bottom: number, right: number, top: number]
 type Matrix = readonly [number, number, number, number, number, number]
 type ReadObject = (id: string) => Promise<unknown>
 
-export interface PdfPageEvidence {
-  readonly text: string
-  readonly pageBox: Rect
+type RasterEvidence = {
+  /** Presence is independent of whether the image intersects the visible page. */
+  readonly hasImages: boolean
   /** Opaque raster placements clipped to the page, or null when their union cannot be proved. */
   readonly visibleRasters: readonly Rect[] | null
+}
+
+export interface PdfPageEvidence extends RasterEvidence {
+  readonly text: string
+  readonly pageBox: Rect
   readonly empty: boolean
 }
 
@@ -135,6 +140,14 @@ function transform(state: Graphics, values: unknown): void {
 }
 
 const clipping = new Set([OPS.clip, OPS.eoClip])
+const pathFills: ReadonlySet<unknown> = new Set([
+  OPS.fill,
+  OPS.eoFill,
+  OPS.fillStroke,
+  OPS.eoFillStroke,
+  OPS.closeFillStroke,
+  OPS.closeEOFillStroke,
+])
 const pushState = new Set([OPS.save, OPS.paintFormXObjectBegin, OPS.beginGroup])
 const popState = new Set([OPS.restore, OPS.paintFormXObjectEnd, OPS.endGroup])
 const complexState = new Set([OPS.setGState, OPS.setFillTransparent, OPS.beginGroup])
@@ -240,6 +253,11 @@ const plainRaster = new Set([
   OPS.paintInlineImageXObject,
   OPS.paintImageXObjectRepeat,
 ])
+const unknownRaster = { hasImages: true, visibleRasters: null } as const
+function canCoverRaster(op: number, pathEnd: unknown, placements: readonly Rect[]) {
+  const fills = op === OPS.shadingFill || (op === OPS.constructPath && pathFills.has(pathEnd))
+  return fills && placements.some((rect) => area(rect) > 0)
+}
 
 const hiddenRasterPossible = (op: number, tag: unknown) =>
   complexRaster.has(op) || (op === OPS.beginMarkedContentProps && tag === 'OC')
@@ -256,31 +274,35 @@ async function isType3(readObject: ReadObject, reference: unknown): Promise<bool
  * @param pageBox Initial clip in user-space coordinates.
  * @param fnArray Operator identifiers in paint order.
  * @param argsArray Runtime-checked operands from the same PDF.js operator list.
- * @returns Proven opaque raster placements, or null for unsupported visibility or geometry.
+ * @returns Image presence and proven placements, with unknown coverage for unsupported evidence.
  */
 export async function visibleRasterPlacements(
   readObject: ReadObject,
   pageBox: Rect,
   fnArray: readonly number[],
   argsArray: readonly unknown[],
-): Promise<readonly Rect[] | null> {
+): Promise<RasterEvidence> {
   const walk: Walk = {
     state: { matrix: IDENTITY, clip: pageBox, complex: false },
     saved: [],
     pendingClip: false,
   }
   const result: Rect[] = []
+  let hasImages = false
   for (const [index, op] of fnArray.entries()) {
     const args = array(argsArray[index])
     const first = args[0]
-    if (hiddenRasterPossible(op, first)) return null
-    if (op === OPS.setFont && (await isType3(readObject, first))) return null
+    if (hiddenRasterPossible(op, first)) return unknownRaster
+    if (op === OPS.setFont && (await isType3(readObject, first))) return unknownRaster
+    // A later fill can cover earlier raster paint. We do not infer overlap or opacity from bounds.
+    if (canCoverRaster(op, first, result)) return unknownRaster
     updateGraphics(walk, op, args)
     updateClipPath(walk, op, args[1])
     if (!plainRaster.has(op)) continue
+    hasImages = true
     const images = await placements(readObject, op, args, walk)
-    if (!images || result.length + images.length > MAX_EXACT_PLACEMENTS) return null
+    if (!images || result.length + images.length > MAX_EXACT_PLACEMENTS) return unknownRaster
     result.push(...images)
   }
-  return result
+  return { hasImages, visibleRasters: result }
 }

@@ -22,6 +22,7 @@ import { stageCourseFile } from '../../storage/stage-course-file.ts'
 import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import { projectMaterialView, repeatMaterialState } from '../model/material-view.ts'
+import { isClosedPageGap } from '../model/read-static-page.ts'
 import { selectedMaterialVersion } from '../model/source-availability.ts'
 import { isErasedResult } from '../model/source-fragment.ts'
 import type { MaterialPublication, PreparedMaterial } from '../service/add-material.ts'
@@ -50,7 +51,23 @@ type Material = NonNullable<ReturnType<typeof parseMaterialRecord>>
 type NewMetadata = Pick<Material, 'title' | 'kind' | 'addedBy' | 'purpose' | 'storedState'>
 type StagedFile = Awaited<ReturnType<typeof stageCourseFile<typeof ORIGINAL | typeof RESULT>>>
 type Content = NonNullable<ReturnType<typeof processedContent.safeParse>['data']>
-type SourceProof = { open: ReturnType<typeof acquiredBytes>; sum: string | null }
+type Fingerprint = { sum: string; byteSize: number }
+type SourceProof = {
+  open: ReturnType<typeof acquiredBytes>
+  copy: Fingerprint | null
+  received: Fingerprint | null
+}
+type ReuseScope = Readonly<{
+  targetCourseId: string
+  source: AuthorizedMaterialSource
+  received: Readonly<Fingerprint>
+}>
+type ReuseGrant = Readonly<{ scope: ReuseScope; courseId: string; materialId: string }>
+export type AuthorizeMaterialReuse = (scope: ReuseScope) => ReuseGrant | undefined
+const matchesGrant = (current: ReuseGrant | undefined, previous: ReuseGrant) =>
+  current?.scope === previous.scope &&
+  current.courseId === previous.courseId &&
+  current.materialId === previous.materialId
 type Entry = {
   material: Material
   versions: MaterialVersionRecord[]
@@ -174,31 +191,62 @@ function acquiredBytes(source: AuthorizedMaterialSource) {
 
 function admittedBytes({ source, extraction }: PreparedMaterial) {
   // A login/checkout shell is not an authorized copy of the closed contents.
-  if (source.kind === 'link' && extraction.fragments.length === 0) {
-    if (extraction.gaps.some(({ reason }) => reason === 'no-access')) return null
+  if (extraction.fragments.length === 0) {
+    if (source.kind === 'link' && extraction.gaps.some(({ reason }) => reason === 'no-access'))
+      return null
+    if (source.kind === 'source-course' && extraction.gaps.some(isClosedPageGap)) return null
   }
   return acquiredBytes(source)
 }
 
-async function checksum(open: ReturnType<typeof acquiredBytes>, signal: AbortSignal) {
-  if (!open) return null
+async function measure(
+  open: NonNullable<ReturnType<typeof acquiredBytes>>,
+  signal: AbortSignal,
+  prefixSize = 0,
+) {
   const hash = createHash('sha256')
+  const prefixHash = createHash('sha256')
+  let byteSize = 0
   for await (const chunk of open()) {
     signal.throwIfAborted()
     hash.update(chunk)
+    if (byteSize < prefixSize) prefixHash.update(chunk.subarray(0, prefixSize - byteSize))
+    byteSize += chunk.byteLength
   }
-  return formatChecksum(hash.digest('hex'))
+  return {
+    sum: formatChecksum(hash.digest('hex')),
+    byteSize,
+    prefixSum: formatChecksum(prefixHash.digest('hex')),
+  }
 }
 
-function repeat(entries: readonly Entry[], source: AuthorizedMaterialSource, sum: string | null) {
+async function sourceProof(prepared: PreparedMaterial, signal: AbortSignal): Promise<SourceProof> {
+  const open = admittedBytes(prepared)
+  if (!open) return { open, copy: null, received: null }
+  const copy = await measure(open, signal)
+  if (!prepared.partialCopy) return { open, copy, received: copy }
+  if (!prepared.openCompleteSource) return { open, copy, received: null }
+  const received = await measure(prepared.openCompleteSource, signal, copy.byteSize)
+  if (received.byteSize <= copy.byteSize || received.prefixSum !== copy.sum) throw unavailable()
+  return { open, copy, received }
+}
+
+function repeat(
+  entries: readonly Entry[],
+  source: AuthorizedMaterialSource,
+  proof: SourceProof,
+  matches: (version: MaterialVersionRecord, fingerprint: Fingerprint) => boolean,
+) {
   return entries.find(({ material, versions }) =>
     versions.some((version) => {
       if (version.storedState === 'erased') return false
-      if (sum) return version.checksum === sum && version.copyState === 'full'
+      if (proof.received) return matches(version, proof.received)
       const storedAddress = material.sourceLocation ?? version.origin.address
       return (
+        proof.copy === null &&
         source.kind === 'link' &&
         material.kind === 'link' &&
+        version.copyState === 'none' &&
         version.checksum === null &&
         storedAddress === source.address
       )
@@ -320,25 +368,35 @@ function firstResult(
   )
 }
 
+/**
+ * Keep the full received size when proved; an unproved prefix must never establish source identity.
+ * @param result First result whose identity and timestamp are shared by the version.
+ * @param fingerprint Complete source fingerprint, or only the copy's fingerprint when unproved.
+ * @param original Exact copy staged in this opening, possibly partial.
+ * @param partialCopy Whether the retained bytes represent only part of the source.
+ * @returns The first immutable version and its independent copy state.
+ */
 function firstVersion(
-  { courseId, materialId, materialVersion, createdAt }: ProcessingResultRecord,
-  checksum: string | null,
+  result: ProcessingResultRecord,
+  fingerprint: Fingerprint | null,
   original: StagedFile | undefined,
   partialCopy: boolean | undefined,
 ): MaterialVersionRecord {
+  const { courseId, materialId, materialVersion, createdAt } = result
+  const copy = original?.file
   return {
     courseId,
     materialId,
     materialVersion,
     createdAt,
-    checksum,
+    checksum: fingerprint?.sum ?? null,
     ...copyStatus(original, partialCopy),
     origin: { address: '', readAt: createdAt },
     storedState: 'received',
     erasedResultNumber: null,
-    copyFileIds: original ? [original.file.fileId] : [],
-    volume: original
-      ? { byteSize: original.file.byteSize, pages: null, durationSeconds: null }
+    copyFileIds: copy ? [copy.fileId] : [],
+    volume: fingerprint
+      ? { byteSize: fingerprint.byteSize, pages: null, durationSeconds: null }
       : null,
   }
 }
@@ -351,6 +409,7 @@ function firstVersion(
  * @param directory The directory retained by that opening's profile lock.
  * @param queue The single course queue of the opening.
  * @param canChangeCourse The existing startup/deletion eligibility hook when composed in Host.
+ * @param authorizeReuse A trusted, same-call authorization lookup; absent means never reuse across courses.
  * @returns Scoped material writes and an authoritative metadata snapshot.
  */
 export function bindMaterialPublication(
@@ -359,35 +418,62 @@ export function bindMaterialPublication(
   directory: OwnedDirectory,
   queue: Pick<CourseWriteQueue, 'within'>,
   canChangeCourse: (courseId: string) => boolean,
+  authorizeReuse?: AuthorizeMaterialReuse,
 ) {
-  const files = createCourseFileRepository(directory, writer)
+  const files = createCourseFileRepository(directory, writer, 'material')
+
+  function matchesReceived(version: MaterialVersionRecord, fingerprint: Fingerprint) {
+    if (version.checksum !== fingerprint.sum) return false
+    if (version.copyState === 'full') return true
+    // Historical partial-copy digests can be the prefix digest; those rows recorded the copy size.
+    const [fileId] = version.copyFileIds
+    if (
+      version.copyState !== 'partial' ||
+      version.copyFileIds.length !== 1 ||
+      !fileId ||
+      version.volume?.byteSize !== fingerprint.byteSize
+    )
+      return false
+    const file = files.read(version.courseId, fileId)
+    return file.role === ORIGINAL && file.byteSize < fingerprint.byteSize
+  }
 
   const entryInCourse = (courseId: string, id: string) =>
     capture(store, writer, courseId)?.entries.find(({ material }) => material.materialId === id)
 
-  async function reusable(
-    grant: NonNullable<PreparedMaterial['authorizedReuse']>,
-    kind: Material['kind'],
-    sum: string,
-  ) {
-    const entry = entryInCourse(grant.courseId, grant.materialId)
-    if (!entry || entry.material.kind !== kind) return
-    const result = reusableResult(entry, sum)
-    if (!result?.contentFileId) return
-    const file = files.read(grant.courseId, result.contentFileId)
-    if (file.role !== RESULT) throw unavailable()
-    const bytes = await readCourseFile(directory, grant.courseId, file)
-    if (!portableReadyContent(bytes)) return
-    // Recheck the confirmed result after I/O: authorization cannot resurrect an erased result.
-    const now = entryInCourse(grant.courseId, grant.materialId)
-    const rechecked = now ? reusableResult(now, sum) : undefined
-    if (rechecked?.contentFileId === file.fileId) return { result, bytes }
+  function compatibleResult(grant: ReuseGrant) {
+    const { courseId, materialId, scope } = grant
+    const entry = entryInCourse(courseId, materialId)
+    if (entry?.material.kind === scope.source.kind) return reusableResult(entry, scope.received.sum)
   }
 
-  function chooseReuse(prepared: PreparedMaterial, courseId: string, sum: string | null) {
-    const grant = prepared.authorizedReuse
-    if (!grant || grant.courseId === courseId || !sum || prepared.partialCopy) return
-    return reusable(grant, prepared.source.kind, sum)
+  async function reusable(grant: ReuseGrant) {
+    const { courseId, scope } = grant
+    const result = compatibleResult(grant)
+    if (!result?.contentFileId) return
+    const file = files.read(courseId, result.contentFileId)
+    if (file.role !== RESULT) throw unavailable()
+    const bytes = await readCourseFile(directory, courseId, file)
+    if (!portableReadyContent(bytes)) return
+    // Recheck the confirmed result after I/O: authorization cannot resurrect an erased result.
+    const rechecked = compatibleResult(grant)
+    const currentGrant = authorizeReuse?.(scope)
+    if (rechecked?.contentFileId === file.fileId && matchesGrant(currentGrant, grant))
+      return { result, bytes }
+  }
+
+  function chooseReuse(
+    source: AuthorizedMaterialSource,
+    courseId: string,
+    received: Fingerprint | null,
+  ) {
+    if (!authorizeReuse || !received) return
+    // Only the trusted lookup sees this attempt's exact scope. A grant cached from any earlier
+    // call (including before reopen) cannot authorize this one, even for the same identities.
+    const scope = Object.freeze({ targetCourseId: courseId, source, received })
+    const grant = authorizeReuse(scope)
+    if (grant?.scope !== scope || grant.courseId === courseId) return
+    return reusable(grant)
   }
 
   function validateTranscript(
@@ -470,15 +556,14 @@ export function bindMaterialPublication(
     const content = processedContent.safeParse(readyContent(prepared)).data
     if (!content || content.fragments.some((fragment) => !fragment.text.trim()))
       return invalid('source')
-    const open = admittedBytes(prepared)
-    const sum = await checksum(open, signal)
-    const prior = prepared.partialCopy ? undefined : repeat(captured.entries, prepared.source, sum)
+    const proof = await sourceProof(prepared, signal)
+    const prior = repeat(captured.entries, prepared.source, proof, matchesReceived)
     if (prior)
       return {
         publish: (metadata: NewMetadata) =>
           publishRepeat(prior, captured, prepared.source, metadata, signal),
       }
-    return stageFirst(courseId, prepared, content, { open, sum }, signal)
+    return stageFirst(courseId, prepared, content, proof, signal)
   }
 
   /**
@@ -532,7 +617,8 @@ export function bindMaterialPublication(
    * @param content Strictly validated file-format payload.
    * @param proof Reopenable byte stream and its observed checksum.
    * @param proof.open The authorized stream, if the source had bytes.
-   * @param proof.sum Digest computed from that stream, never from the request.
+   * @param proof.copy Fingerprint of the bytes staged from the opener.
+   * @param proof.received Fingerprint of the complete source, when proved.
    * @param signal The store-opening and request lifetime.
    * @returns A private publication continuation, or invalid-input.
    */
@@ -547,8 +633,7 @@ export function bindMaterialPublication(
     requireFreeFirstSlots(courseId, materialId)
     const identity = { courseId, materialId, materialVersion: FIRST }
     const at = new Date().toISOString()
-    const { sum } = proof
-    const reused = await chooseReuse(prepared, courseId, sum)
+    const reused = await chooseReuse(prepared.source, courseId, proof.received)
     const result = firstResult(identity, prepared, content, at, reused?.result)
     if (!result) return invalid('source')
     signal.throwIfAborted()
@@ -557,7 +642,8 @@ export function bindMaterialPublication(
       result.includedPartCount > 0
         ? await stageContent(courseId, content, reused?.bytes)
         : undefined
-    const version = firstVersion(result, sum, original, prepared.partialCopy)
+    const fingerprint = proof.received ?? proof.copy
+    const version = firstVersion(result, fingerprint, original, prepared.partialCopy)
     result.contentFileId = ready?.file.fileId ?? null
     return {
       publish(metadata: NewMetadata) {
@@ -587,7 +673,7 @@ export function bindMaterialPublication(
   async function stageOriginal(
     courseId: string,
     { source, mediaType }: PreparedMaterial,
-    { open, sum }: SourceProof,
+    { open, copy }: SourceProof,
   ) {
     if (!open) return
     const type =
@@ -598,7 +684,7 @@ export function bindMaterialPublication(
       fileName: 'material',
       mediaType: mediaType ?? type,
     })
-    if (staged.file.checksum !== sum) throw unavailable()
+    if (staged.file.checksum !== copy?.sum) throw unavailable()
     return staged
   }
 

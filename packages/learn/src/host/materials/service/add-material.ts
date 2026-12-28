@@ -6,7 +6,9 @@ import {
   type AuthorizedMaterialSource,
   type MaterialAcquisition,
   type MaterialExtraction,
+  materialTitleIssue,
   type MaterialWriteOutcome,
+  MAX_MATERIAL_TITLE_CHARACTERS,
   preparePastedText,
 } from './material-ports.ts'
 
@@ -24,8 +26,8 @@ export type PreparedMaterial = Readonly<{
   documentTitle?: string
   mediaType?: string
   partialCopy?: boolean
-  // Supplied only by an authorization-capable caller, not from an add request or checksum lookup.
-  authorizedReuse?: Readonly<{ courseId: string; materialId: string }>
+  // Only for a partial copy: a replay of the entire independently received source, not a digest.
+  openCompleteSource?: () => AsyncIterable<Uint8Array>
 }>
 
 type MaterialBasis = {
@@ -63,7 +65,6 @@ export type MaterialPublication = {
 }
 
 const MAX_LOCATION = 4_096
-const MAX_TITLE = 200
 const invalid = (
   path: string,
   reason: ValidationIssue['reason'],
@@ -76,9 +77,7 @@ function validateLocation({ source, title }: LearnMaterialWriteAddRequest) {
   if (source.location.trim() === '') return invalid('source.location', 'empty')
   if (exceedsCharacterLimit(source.location, MAX_LOCATION))
     return invalid('source.location', 'too-long', MAX_LOCATION)
-  if (title !== undefined && title.trim() === '') return invalid('title', 'empty')
-  if (title !== undefined && exceedsCharacterLimit(title, MAX_TITLE))
-    return invalid('title', 'too-long', MAX_TITLE)
+  return materialTitleIssue(title) ?? undefined
 }
 
 function validateAdd(request: LearnMaterialWriteAddRequest) {
@@ -125,7 +124,7 @@ function safeTitle({ source, documentTitle }: PreparedMaterial) {
   const fileLabel =
     source.kind === 'file' && !/[\\/:]/u.test(source.address) ? source.address : null
   const label = documentTitle?.trim() || fileLabel || fallback[source.kind]
-  return Array.from(label).slice(0, MAX_TITLE).join('')
+  return Array.from(label).slice(0, MAX_MATERIAL_TITLE_CHARACTERS).join('')
 }
 
 /**

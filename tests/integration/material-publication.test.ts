@@ -7,6 +7,10 @@ import { Readable } from 'node:stream'
 
 import { expect, test, vi } from 'vitest'
 
+import { bindCourseUpdate } from '../../packages/learn/src/host/authoring/storage/course-update.ts'
+import { bindPublicationCourseRecords } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import { appendOriginalCourseGaps } from '../../packages/learn/src/host/materials/model/original-course-gaps.ts'
+import { readStaticPage } from '../../packages/learn/src/host/materials/model/read-static-page.ts'
 import { withAcquiredMaterialFile } from '../../packages/learn/src/host/materials/service/acquire-material-file.ts'
 import {
   addMaterial,
@@ -15,7 +19,10 @@ import {
   type PrepareMaterial,
 } from '../../packages/learn/src/host/materials/service/add-material.ts'
 import { gapDecisionContract } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
-import { bindMaterialPublication } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
+import {
+  type AuthorizeMaterialReuse,
+  bindMaterialPublication,
+} from '../../packages/learn/src/host/materials/storage/material-publication.ts'
 import {
   bindSourceSnapshot,
   materialsContract,
@@ -26,6 +33,7 @@ import {
   createCourseFileRepository,
   readCourseFileMetadata,
 } from '../../packages/learn/src/host/reading/index.ts'
+import { bindCourseLeftovers } from '../../packages/learn/src/host/reading/storage/bind-course-leftovers.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
@@ -38,7 +46,10 @@ import {
   createRecordWriter,
   isCourseHistorySettled,
 } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-course-file.ts'
+import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
+import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
 import type { LearnMaterialWriteAddRequest } from '../../packages/learn/src/host/types.ts'
 import { publication as planFixture } from '../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -124,7 +135,7 @@ const fragment = (text: string) =>
   ({ locator, text, fragmentKind: 'verbatim', recognised: false, checkOriginal: false }) as const
 
 const synthetic =
-  (text = fixtureText, extra?: Pick<PreparedMaterial, 'authorizedReuse'>): PrepareMaterial =>
+  (text = fixtureText): PrepareMaterial =>
   (stage) =>
     stage({
       source: {
@@ -135,12 +146,12 @@ const synthetic =
         open: () => Readable.from([Buffer.from(fixtureText)]),
       },
       extraction: { fragments: [fragment(text)], gaps: [] },
-      ...extra,
     })
 
 /**
  * @param onTestFinished Removes only this fixture's retained profile.
  * @param exercise The real store, queue and adapter for one synthetic course.
+ * @param authorizeReuse Optional trusted proof lookup supplied by the fixture's opening.
  */
 async function withPublicationFixture(
   onTestFinished: (cleanup: () => Promise<void>) => void,
@@ -151,6 +162,7 @@ async function withPublicationFixture(
     directory: ReturnType<typeof captureDirectory>
     publication: ReturnType<typeof bindMaterialPublication>
   }) => Promise<void>,
+  authorizeReuse?: AuthorizeMaterialReuse,
 ) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-boundary-'))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
@@ -159,7 +171,14 @@ async function withPublicationFixture(
     const store = await facility.open(nativeDomain)
     const queue = new CourseWriteQueue()
     const writer = createRecordWriter(store, fence, () => [])
-    const publication = bindMaterialPublication(store, writer, directory, queue, eligible)
+    const publication = bindMaterialPublication(
+      store,
+      writer,
+      directory,
+      queue,
+      eligible,
+      authorizeReuse,
+    )
     try {
       await store.table('courses').put(courseId, { v: 1, owner: courseId, data: draft })
       await exercise({ store, writer, queue, directory, publication })
@@ -348,6 +367,143 @@ const extractionWithGap = {
   gaps: [{ locator, reason: 'file-damaged', remedy: null }],
 } as const
 
+test('a received source-course keeps closed shells out of storage but not ordinary lesson omissions', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store }) => {
+    const add = (name: string, html: string) => {
+      const location = `https://fixture.invalid/${name}`
+      const open = vi.fn(() => Readable.from([Buffer.from(html)]))
+      const page = readStaticPage(html)
+      const extraction = { ...page, gaps: appendOriginalCourseGaps('source-course', page.gaps) }
+      const outcome = addMaterial(
+        publication,
+        { ...request, source: { kind: 'source-course', location } },
+        (stage) =>
+          stage({
+            source: { kind: 'source-course', address: location, mediaType: 'text/html', open },
+            extraction,
+          }),
+      )
+      return { outcome, open }
+    }
+    const closed = add('closed', '<main><script>window.renderCourse()</script></main>')
+    expect(await closed.outcome).toMatchObject({
+      kind: 'acknowledged',
+      value: {
+        completeness: 'none',
+        currentVersion: null,
+        versions: [{ copyState: 'none' }],
+        gaps: [
+          { reason: 'no-access' },
+          { reason: 'no-access' },
+          { reason: 'source-checks-missing' },
+        ],
+      },
+    })
+    expect(closed.open).not.toHaveBeenCalled()
+    expect([...store.table('course_files').entries()]).toStrictEqual([])
+    const open = add('open', `<main><p>${'The open course introduction. '.repeat(15)}</p></main>`)
+    expect(await open.outcome).toMatchObject({
+      kind: 'acknowledged',
+      value: {
+        currentVersion: 1,
+        versions: [{ copyState: 'full' }],
+        gaps: [{ reason: 'no-access' }, { reason: 'source-checks-missing' }],
+      },
+    })
+  })
+})
+
+test('a lost icon acknowledgement keeps its own slot and deletion fenced, not draft preferences', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ store, writer, directory, queue }) => {
+    const files = createCourseFileRepository(directory, writer)
+    const update = bindCourseUpdate(
+      writer,
+      directory,
+      { canChangeCourse: eligible },
+      queue,
+      () => undefined,
+    )
+    const icon = await stageCourseFile(
+      directory,
+      courseId,
+      Readable.from([Buffer.from('fixture')]),
+      {
+        role: 'icon',
+        audience: 'browser',
+        fileName: 'icon.png',
+        mediaType: 'image/png',
+      },
+    )
+    const rows = store.table('course_files')
+    const dispatch = rows.put.bind(rows)
+    vi.spyOn(rows, 'put').mockImplementationOnce(async (key, raw) => {
+      await dispatch(key, raw)
+      throw Object.assign(new Error('synthetic acknowledgement loss'), { code: 'unknown-state' })
+    })
+    await expect(files.confirm(icon.file)).rejects.toMatchObject({ outcome: unsafe })
+    expect(() => files.read(courseId, icon.file.fileId)).toThrow('Хранилище недоступно.')
+    await expect(files.confirm(icon.file)).rejects.toMatchObject({ outcome: unsafe })
+    expect(isCourseHistorySettled(store, courseId)).toBe(false)
+    await expect(
+      update.draftPreferences(courseId).save({ language: 'en', detail: null }, at, queue.signal),
+    ).resolves.toBe(true)
+    expect(update.draftPreferences(courseId).current).toMatchObject({ language: 'en' })
+  })
+})
+
+test('partial copy reuse compares complete received identity, never an equal-looking prefix', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication }) => {
+    const prepare =
+      (copy: string, full?: string): PrepareMaterial =>
+      (stage) =>
+        stage(
+          fromFile({
+            source: {
+              kind: 'file',
+              address: 'synthetic.txt',
+              sourceLocation: '/private-fixture/synthetic.txt',
+              mediaType: null,
+              open: () => Readable.from([Buffer.from(copy)]),
+            },
+            extraction: fileContent,
+            ...(full === undefined
+              ? {}
+              : {
+                  partialCopy: true,
+                  openCompleteSource: () => Readable.from([Buffer.from(full)]),
+                }),
+          }),
+        )
+    const prefix = 'Synthetic retained'
+    const separate = await addMaterial(publication, request, prepare(prefix))
+    const partial = await addMaterial(publication, request, prepare(prefix, fixtureText))
+    assert.equal(separate.kind, 'acknowledged')
+    assert.equal(partial.kind, 'acknowledged')
+    expect(partial.value.materialId).not.toBe(separate.value.materialId)
+    expect(partial.value.versions).toMatchObject([{ copyState: 'partial' }])
+    expect(await addMaterial(publication, request, synthetic())).toStrictEqual(partial)
+    const complete = await addMaterial(publication, request, prepare('Another complete source.'))
+    assert.equal(complete.kind, 'acknowledged')
+    expect(
+      await addMaterial(publication, request, prepare('Another', 'Another complete source.')),
+    ).toStrictEqual(complete)
+    expect(await addMaterial(publication, request, prepare(prefix, fixtureText))).toStrictEqual(
+      partial,
+    )
+    const unproved = fromFile({ extraction: fileContent, partialCopy: true })
+    const third = await addMaterial(publication, request, (stage) => stage(unproved))
+    assert.equal(third.kind, 'acknowledged')
+    expect(third.value.materialId).not.toBe(partial.value.materialId)
+    expect(await addMaterial(publication, request, synthetic())).toStrictEqual(partial)
+  })
+})
+
 test('default labels and repeat projections do not reveal protected source locations', async ({
   onTestFinished,
 }) => {
@@ -520,8 +676,9 @@ test('pending material, version and file puts cannot furnish content or deletion
       const filePut = vi.spyOn(privateRows, 'put').mockImplementationOnce(async () => {
         await pauseFile.promise
       })
-      const changingFile = createCourseFileRepository(directory, writer).confirm(result)
+      const changingFile = createCourseFileRepository(directory, writer, 'material').confirm(result)
       try {
+        expect(() => publication.snapshot(courseId)).toThrow('Хранилище недоступно.')
         await expect(read()).rejects.toMatchObject({ outcome: unsafe })
         expect(snapshot.readMaterialFileUse(result)).toBeUndefined()
       } finally {
@@ -723,6 +880,7 @@ test('only an owned video can accompany publication of a received subtitle', asy
 test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdrawn result', async ({
   onTestFinished,
 }) => {
+  let grantId: string | undefined
   await withPublicationFixture(
     onTestFinished,
     async ({ publication, store, directory, writer }) => {
@@ -738,8 +896,8 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
       )
       assert.equal(previous.kind, 'readable')
       const { data } = previous
-      const grant = { courseId, materialId: id }
-      const ready = synthetic('Prepared locally.', { authorizedReuse: grant })
+      grantId = id
+      const ready = synthetic('Prepared locally.')
       const setResult = (change: Partial<typeof data>) =>
         rows.put(sourceResult, { v: 1, owner: courseId, data: { ...data, ...change } })
       const snapshot = bindSourceSnapshot(store, () => {}, directory)
@@ -767,11 +925,9 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
         kind: 'readable',
         value: [{ locator, fragmentKind: 'verbatim', text: 'Prepared locally.' }],
       }
-      expect(
-        await next(
-          synthetic('Prepared locally.', { authorizedReuse: { ...grant, materialId: decisionId } }),
-        ),
-      ).toStrictEqual(local)
+      grantId = decisionId
+      expect(await next(ready)).toStrictEqual(local)
+      grantId = id
       const loc = 'https://fixture.invalid/another-kind'
       const prepareLink: PrepareMaterial = (stage) =>
         stage({
@@ -782,7 +938,6 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
             open: () => Readable.from([Buffer.from(fixtureText)]),
           },
           extraction: { fragments: [fragment('Prepared locally.')], gaps: [] },
-          authorizedReuse: grant,
         })
       expect(await next(prepareLink, { kind: 'link', location: loc })).toStrictEqual(local)
       await setResult({ operationId: decisionId })
@@ -813,7 +968,6 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
 
       const otherBytes = fromFile({
         extraction: { fragments: [fragment('Prepared locally.')], gaps: [] },
-        authorizedReuse: grant,
       })
       assert.equal(otherBytes.source.kind, 'file')
       const notMatching = {
@@ -825,6 +979,7 @@ test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdra
       }
       expect(await next((stage) => stage(notMatching))).toStrictEqual(local)
     },
+    (scope) => (grantId ? { scope, courseId, materialId: grantId } : undefined),
   )
 })
 
@@ -995,24 +1150,91 @@ test('a provisional opaque gap decision is not authoritative or writable again',
   })
 })
 
-for (const { name, committed, error, expected } of [
+const diskFull = { code: 'ERR_SQLITE_ERROR', errcode: 13 } as const
+const diskFailure = { kind: 'write-failed', reason: 'disk-full' } as const
+type RecoveryRefusal = 'reference' | 'damaged-bytes' | 'unknown-generation' | 'unsupported-decision'
+/**
+ * Change evidence after startup capture to exercise the cleanup owner's second check.
+ * @param protect The refusal exercised by this restart case.
+ * @param store Reopened rows for this single fixture profile.
+ * @param file A captured file that belongs to the interrupted first add.
+ * @param root The fixture's own managed file directory.
+ */
+async function invalidateRecoveryProof(
+  protect: RecoveryRefusal | null,
+  store: Awaited<ReturnType<typeof openNativeDomain>>,
+  file: NonNullable<ReturnType<typeof readCourseFileMetadata>>,
+  root: string,
+) {
+  if (protect === 'reference') {
+    const owner = randomUUID()
+    await store.table('courses').put(owner, {
+      v: 1,
+      owner,
+      data: { ...draft, courseId: owner, iconFileId: file.fileId },
+    })
+  }
+  if (protect === 'damaged-bytes') {
+    await writeFile(join(root, 'course-files', courseId, file.relativePath), 'Altered bytes')
+  }
+  if (protect === 'unsupported-decision') {
+    const [version] = store.table('material_versions').entries()
+    assert.ok(version)
+    const [key] = version
+    const decidingKey = key.slice(0, key.lastIndexOf('/'))
+    await store.table('materials').put(decidingKey, { v: 2, owner: courseId, data: null })
+  }
+}
+
+for (const { name, committed, error, expected, protect } of [
   {
     name: 'known disk failure',
     committed: false,
-    error: { code: 'ERR_SQLITE_ERROR', errcode: 13 },
-    expected: { kind: 'write-failed', reason: 'disk-full' },
+    error: diskFull,
+    expected: diskFailure,
+    protect: null,
   },
   {
     name: 'lost acknowledgement after commit',
     committed: true,
     error: { code: 'unknown-state' },
     expected: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+    protect: null,
   },
   {
     name: 'unknown without commit',
     committed: false,
     error: { code: 'unknown-state' },
     expected: { kind: 'TOOL_OUTCOME_UNKNOWN' },
+    protect: null,
+  },
+  {
+    name: 'another course references one of the files after capture',
+    committed: false,
+    error: diskFull,
+    expected: diskFailure,
+    protect: 'reference',
+  },
+  {
+    name: 'one owned file has a damaged checksum',
+    committed: false,
+    error: diskFull,
+    expected: diskFailure,
+    protect: 'damaged-bytes',
+  },
+  {
+    name: 'the current generation is not established',
+    committed: false,
+    error: diskFull,
+    expected: diskFailure,
+    protect: 'unknown-generation',
+  },
+  {
+    name: 'an unsupported deciding row appears after capture',
+    committed: false,
+    error: diskFull,
+    expected: diskFailure,
+    protect: 'unsupported-decision',
   },
 ] as const)
   test(`material interruption reopens to the durable answer: ${name}`, async ({
@@ -1026,6 +1248,11 @@ for (const { name, committed, error, expected } of [
       const queue = new CourseWriteQueue()
       const writer = createRecordWriter(store, fence, () => [])
       const publication = bindMaterialPublication(store, writer, directory, queue, eligible)
+      await initializeStoreState(
+        store.table('store_state'),
+        { updatedAt: at, pluginVersion: '1' },
+        true,
+      )
       await store.table('courses').put(courseId, { v: 1, owner: courseId, data: draft })
       const rows = store.table('materials')
       const dispatch = rows.put.bind(rows)
@@ -1055,6 +1282,7 @@ for (const { name, committed, error, expected } of [
           expect(publication.snapshot(courseId)).toStrictEqual({ kind: 'readable', items: [] })
         }
         expect(put).toHaveBeenCalledTimes(1)
+        expect([...store.table('course_files').entries()]).toHaveLength(2)
       } finally {
         release.resolve(undefined)
         await writing
@@ -1064,6 +1292,16 @@ for (const { name, committed, error, expected } of [
       }
       const reopened = await facility.open(nativeDomain)
       const nextQueue = new CourseWriteQueue()
+      const captureLeftovers = bindCourseLeftovers({
+        store: reopened,
+        scope: { directory, queue: nextQueue },
+        bindCourseInventory: (report) => [...bindPublicationCourseRecords(reopened, report)],
+      })
+      const recovery = await prepareStartupRecovery(
+        { captureLeftovers },
+        protect === 'unknown-generation' ? 'missing' : 'current',
+        nextQueue.signal,
+      )
       const next = bindMaterialPublication(
         reopened,
         createRecordWriter(reopened, fence, () => []),
@@ -1072,20 +1310,40 @@ for (const { name, committed, error, expected } of [
         eligible,
       )
       try {
-        const snapshot = next.snapshot(courseId)
-        assert.equal(snapshot.kind, 'readable')
-        if (committed) {
-          expect(snapshot.items).toMatchObject([
-            {
-              title: 'The first title',
-              state: 'recorded',
-              completeness: 'full',
-              currentVersion: 1,
-            },
-          ])
-        } else {
-          expect(snapshot.items).toStrictEqual([])
+        const files = [...reopened.table('course_files').entries()].map(([key, raw]) =>
+          readCourseFileMetadata(key, raw),
+        )
+        expect(files).toHaveLength(2)
+        const [file] = files
+        assert.ok(file)
+        await invalidateRecoveryProof(protect, reopened, file, root)
+        const kept = committed || protect !== null
+        await recovery.removeLeftovers?.()
+        expect([...reopened.table('material_versions').entries()]).toHaveLength(Number(kept))
+        expect([...reopened.table('processing_results').entries()]).toHaveLength(Number(kept))
+        expect([...reopened.table('course_files').entries()]).toHaveLength(Number(kept) * 2)
+        for (const file of files) {
+          assert.ok(file)
+          const bytes = readFile(join(root, 'course-files', courseId, file.relativePath))
+          if (kept) await expect(bytes).resolves.toBeInstanceOf(Uint8Array)
+          else await expect(bytes).rejects.toMatchObject({ code: 'ENOENT' })
         }
+        if (protect === 'unsupported-decision') {
+          expect(() => next.snapshot(courseId)).toThrow('Хранилище недоступно.')
+        } else
+          expect(next.snapshot(courseId)).toMatchObject({
+            kind: 'readable',
+            items: committed
+              ? [
+                  {
+                    title: 'The first title',
+                    state: 'recorded',
+                    completeness: 'full',
+                    currentVersion: 1,
+                  },
+                ]
+              : [],
+          })
       } finally {
         await nextQueue.dispose()
         await reopened.close()
@@ -1102,7 +1360,8 @@ test('only independently authorized reuse copies the settled result into another
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     const queue = new CourseWriteQueue()
-    for (const id of [courseId, materialId, decisionId]) {
+    const reopenCourse = randomUUID()
+    for (const id of [courseId, materialId, decisionId, reopenCourse]) {
       await store.table('courses').put(id, { v: 1, owner: id, data: { ...draft, courseId: id } })
     }
     const { plan, preferences } = planFixture('Fixture', 'Text', 0)
@@ -1124,18 +1383,26 @@ test('only independently authorized reuse copies the settled result into another
         changeNumber: 1,
       },
     })
+    let grantId: string | undefined
+    let persistedGrant: ReturnType<AuthorizeMaterialReuse>
     const publication = bindMaterialPublication(
       store,
       createRecordWriter(store, fence, () => []),
       directory,
       queue,
       eligible,
+      (scope) => {
+        if (![decisionId, reopenCourse].includes(scope.targetCourseId) || !grantId) return
+        persistedGrant = { scope, courseId, materialId: grantId }
+        return persistedGrant
+      },
     )
     const snapshot = bindSourceSnapshot(store, () => {}, directory)
     try {
       const first = await addMaterial(publication, request, synthetic())
       assert.equal(first.kind, 'acknowledged')
       const { materialId: id } = first.value
+      grantId = id
       const same = await addMaterial(
         publication,
         { ...request, title: 'Ignore me', addedBy: 'learner', purpose: 'basis' },
@@ -1159,7 +1426,7 @@ test('only independently authorized reuse copies the settled result into another
       const grant = await addMaterial(
         publication,
         { ...request, courseId: decisionId },
-        synthetic('Unused local extraction.', { authorizedReuse: { courseId, materialId: id } }),
+        synthetic('Unused local extraction.'),
       )
       assert.equal(noGrant.kind, 'acknowledged')
       assert.equal(grant.kind, 'acknowledged')
@@ -1185,9 +1452,57 @@ test('only independently authorized reuse copies the settled result into another
         })
       }
       expect([...store.table('course_files').entries()]).toHaveLength(6)
+      const cancelled = new AbortController()
+      await expect(
+        addMaterial(
+          publication,
+          { ...request, courseId: reopenCourse },
+          async (stage, signal) => {
+            const staged = await synthetic('Not published.')(stage, signal)
+            cancelled.abort()
+            return staged
+          },
+          cancelled.signal,
+        ),
+      ).resolves.toStrictEqual({ kind: 'ABORTED' })
+      expect(publication.snapshot(reopenCourse)).toStrictEqual({ kind: 'readable', items: [] })
     } finally {
       await queue.dispose()
       await store.close()
+    }
+    assert.ok(persistedGrant)
+    const reopened = await facility.open(nativeDomain)
+    const nextQueue = new CourseWriteQueue()
+    try {
+      // Reusing an old approval for the same target must fail even when there is no repeat there.
+      expect(persistedGrant.scope.targetCourseId).toBe(reopenCourse)
+      const oldTarget = reopenCourse
+      const next = bindMaterialPublication(
+        reopened,
+        createRecordWriter(reopened, fence, () => []),
+        directory,
+        nextQueue,
+        eligible,
+        () => persistedGrant,
+      )
+      const saved = await addMaterial(
+        next,
+        { ...request, courseId: oldTarget },
+        synthetic('Fresh extraction after reopen.'),
+      )
+      assert.equal(saved.kind, 'acknowledged')
+      expect(
+        await bindSourceSnapshot(reopened, () => {}, directory).readFragments(
+          { courseId: oldTarget, changeNumber: 0 },
+          { materialId: saved.value.materialId, materialVersion: 1, resultNumber: 1 },
+        ),
+      ).toStrictEqual({
+        kind: 'readable',
+        value: [{ locator, fragmentKind: 'verbatim', text: 'Fresh extraction after reopen.' }],
+      })
+    } finally {
+      await nextQueue.dispose()
+      await reopened.close()
     }
   })
 })
