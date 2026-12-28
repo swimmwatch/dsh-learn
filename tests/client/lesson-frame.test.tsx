@@ -162,14 +162,14 @@ function panelWidth(initialWidth: number) {
 
 // A failure changes reading/lesson-frame.tsx or reading/lesson-copy.ts: the markers expose the actual lesson and selection.
 test('lesson results and SVG markers show kind, completion and the current step without a read or write', async () => {
-  const { calls } = await openLesson()
+  const { calls, switchTo } = await openLesson()
   const bar = within(screen.getByRole('group', { name: 'Lesson steps' }))
   const text = bar.getByRole('button', { name: 'Step 1 of 3, text, current, not completed' })
   const video = bar.getByRole('button', { name: 'Step 2 of 3, video, completed' })
   const exercise = bar.getByRole('button', { name: 'Step 3 of 3, exercise, not completed' })
   expect(screen.getByRole('heading', { name: 'Concurrency basics' })).toBeDefined()
-  expect(screen.getByText('1 of 3 steps completed')).toBeDefined()
-  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  expect(screen.getByText('Steps: 1/3', { exact: true })).toBeDefined()
+  expect(screen.getByText('Points: 2/6', { exact: true })).toBeDefined()
   expect(bar.getAllByRole('button')).toEqual([text, video, exercise])
   expect([text, video, exercise].every((marker) => marker.firstElementChild?.matches('svg'))).toBe(
     true,
@@ -185,6 +185,26 @@ test('lesson results and SVG markers show kind, completion and the current step 
   expect(text.getAttribute('aria-current')).toBeNull()
   expect(video.getAttribute('aria-current')).toBeNull()
   expect(calls).toEqual(['accept', 'list', 'list', 'program'])
+  act(() => {
+    switchTo('ru')
+  })
+  expect(screen.getByText('Шаги: 1/3', { exact: true })).toBeDefined()
+  expect(screen.getByText('Баллы: 2/6', { exact: true })).toBeDefined()
+})
+
+// A failure changes reading/lesson-frame.tsx: the narrow strip presents Return before the markers.
+test('the narrow lesson strip offers My Learning before the step markers and returns to the library', async () => {
+  panelWidth(300)
+  await openLesson()
+  const menu = screen.getByRole('button', { name: 'Course outline' })
+  const back = screen.getByRole('button', { name: 'My Learning' })
+  const markers = screen.getByRole('group', { name: 'Lesson steps' })
+  expect(menu.compareDocumentPosition(back)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(back.compareDocumentPosition(markers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+  fireEvent.click(back, { detail: 0 })
+  expect(screen.getByRole('heading', { name: 'My Learning' })).toBeDefined()
+  expect(screen.queryByRole('group', { name: 'Lesson steps' })).toBeNull()
 })
 
 // A failure changes reading/outline.tsx or lesson-frame.tsx: the pinned outline exposes only modules and lessons.
@@ -320,7 +340,7 @@ test('outline retry and recovery keep the selected marker without a separate pen
   expect(outline.queryByRole('button', { name: '1.1 Concurrency basics' })).toBeNull()
   expect(document.activeElement).toBe(navigation)
   expect(marker.getAttribute('aria-current')).toBe('step')
-  expect(screen.getByText('2 of 6 points earned')).toBeDefined()
+  expect(screen.getByText('Points: 2/6', { exact: true })).toBeDefined()
   fireEvent.click(outline.getByRole('button', { name: 'Retry loading' }))
   expect(retry).toHaveBeenCalledOnce()
 
