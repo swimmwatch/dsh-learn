@@ -134,7 +134,13 @@ function requestedGaps(version: GapVersion, value: string | GapRef) {
   return version.gaps.filter(({ ref }) => refKey(ref) === key)
 }
 
-/** Resolve all addresses against this course's latest results or refuse the entire selection. */
+/**
+ * Resolve all addresses against this course's latest results or refuse the entire selection.
+ * @param selected The validated selector, in request order for field error paths.
+ * @param items The course's material metadata, indexed by identity.
+ * @param versions The latest gap snapshot for each eligible addressed version.
+ * @returns Resolved gaps grouped by selection entry, or a typed refusal.
+ */
 function selectedGaps(
   selected: Selection,
   items: ReadonlyMap<string, Readonly<MaterialView>>,
@@ -158,7 +164,12 @@ function selectedGaps(
   return { kind: 'selected' as const, chosen }
 }
 
-/** Capture choice restrictions alongside the visible metadata so they are rechecked together. */
+/**
+ * Capture choice restrictions alongside the visible metadata so they are rechecked together.
+ * @param snapshot A readable course snapshot taken at one point in time.
+ * @param selected The original selection, insulated from mutation while waiting.
+ * @returns The detached question consequences, or the reason they cannot be shown.
+ */
 function preview(
   snapshot: Readable,
   selected: Selection,
@@ -207,7 +218,13 @@ function readFailure(snapshot: Exclude<Snapshot, Readable>, courseId: string) {
   return { kind: 'storage-unavailable', reason: 'read-failed' } as const
 }
 
-/** Reject an answer if it did not come from this invocation's question and offered choices. */
+/**
+ * Reject an answer if it did not come from this invocation's question and offered choices.
+ * @param context The actual caller's native question and liveness hooks.
+ * @param sessionId The conversation bound before the first read.
+ * @param shown The exact consequences to which the learner can respond.
+ * @returns The bound native choice or a non-deciding outcome.
+ */
 async function ask(context: QuestionContext, sessionId: string, shown: GapQuestionPreview) {
   const question = context.prepareQuestion(shown)
   if (question.kind !== 'prepared') return question.kind === 'aborted' ? aborted : question

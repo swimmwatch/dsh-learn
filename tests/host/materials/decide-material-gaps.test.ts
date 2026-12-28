@@ -436,7 +436,7 @@ test('only an exact reference selects the proposed version and no origin is show
 
 test('returns an unsettled write outcome without reporting success or retrying', async () => {
   const f = fixture()
-  const write = f.ports.withWrite
+  const write = f.ports.withWrite.bind(f.ports)
   let attempts = 0
   f.ports.withWrite = (course, signal, run) =>
     write(course, signal, (scope) =>
