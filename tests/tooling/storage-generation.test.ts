@@ -22,6 +22,7 @@ const CUTOVER_GENERATION = 8
 // For a new storage generation, append the shape digest here before taking its history digest.
 const runtimeInputV1Digests = new Map<number, string>([
   [CUTOVER_GENERATION, '919192a18cf5ed499af7fb2ebf39ffcbccfafd291a50830e447cf4be20feccf5'],
+  [9, 'a24d9863e4781900066d5f02e6eb8fa6a731426f9b0ead412b00d7e0236ff251'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -46,6 +47,7 @@ const publishedHistoryDigests = [
   '57ffbb06e9a0875bf49183791b37e59101e52bc88e8d78668b47ccae4b3f594d',
   '0ed9d48c17be1f15ad9e88bd75a39d41bdecfb8a77f22a4643d4886d36725cfa',
   '1df09e3759c674e60ee2de97ae7d60832ffed56f9268a617367e14f939040bfa',
+  '8db36e4e1db54507a479ecafed4a765f5ed111364e0dd5466ba5a4e4bc6680aa',
 ]
 
 type StorageModule = Readonly<Record<string, unknown>>

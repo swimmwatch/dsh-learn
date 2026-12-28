@@ -1,4 +1,4 @@
-import type { EntityKind, StorageUnavailableReason } from '../../types.ts'
+import type { EntityKind, StorageUnavailableReason, ValidationIssue } from '../../types.ts'
 
 // A port failure carries facts, not backend details or a transport error message.
 type CourseOperationOutcome =
@@ -9,6 +9,7 @@ type CourseOperationOutcome =
       reason: 'record-newer' | 'record-damaged' | 'missing' | 'altered' | 'unreadable'
     }
   | { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
+  | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'TOOL_OUTCOME_UNKNOWN' }
 

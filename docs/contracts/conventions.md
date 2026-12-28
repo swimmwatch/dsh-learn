@@ -261,7 +261,10 @@ type EntityKind =
   | 'material-version' | 'file' | 'attachment' | 'submission' | 'trial-run' | 'diagnostic'
   | 'proposal' | 'operation' | 'operation-part' | 'conversation' | 'processor' | 'language-profile' | 'package'
   | 'variant' | 'step-draft' | 'preview' | 'premise' | 'question' | 'consent' | 'finding' | 'answer-page'
+  | 'practice-choice' | 'learner-context'
 ```
+
+Для нечитаемого выбора практики или общего контекста `dsh-learn/content-unavailable` возвращает `entity: 'practice-choice'` или `'learner-context'`, `id: '[redacted]'` и причину `record-damaged` или `record-newer`. Внутренний ключ записи и её содержимое не выдаются.
 
 ```ts
 interface DshLearnErrorDetails {

@@ -30,6 +30,15 @@ export function bindCourseDeletionStatus(cleanup: Cleanup) {
     },
     readPending,
     read,
+    hasDeletionWithoutCourse(hasReadableCourse: (id: string) => boolean) {
+      // An unreadable or conflicting decision cannot grant cleanup or establish key absence.
+      const candidates = [
+        ...cleanup.possibleDamagedDecisionIds(),
+        ...uncertain,
+        ...cleanup.uncertainCourseIds(),
+      ]
+      return candidates.some((id) => !id || !hasReadableCourse(id))
+    },
     capturePendingIds: () => {
       const ids = new Set(cleanup.pendingCourseIds())
       for (const id of [...uncertain, ...cleanup.uncertainCourseIds()]) {

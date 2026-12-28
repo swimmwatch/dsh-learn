@@ -1,8 +1,8 @@
-import { preMaterialGeneration } from '../../storage/generation-history.ts'
+import type { StoreInventory } from '../../storage/store-state.ts'
 import type { PreMaterialDeletionRepository } from '../service/finish-course-deletion.ts'
 import { bindCourseDeletionCleanup } from './cleanup-course-deletion.ts'
 import {
-  hasNonLegacyDeletionRows,
+  hasRowsOutsideDeletionInventory,
   priorDeletionAuthorities,
   type PriorDeletionAuthority,
 } from './course-deletion-inventory.ts'
@@ -11,49 +11,49 @@ type CleanupArgs = Parameters<typeof bindCourseDeletionCleanup>
 type Cleanup = ReturnType<typeof bindCourseDeletionCleanup>
 function identifiesDecision(
   readPending: Cleanup['readPending'],
-  authority: PriorDeletionAuthority,
+  authority: Exclude<PriorDeletionAuthority, { basis: 'unproved' }>,
 ) {
-  if (typeof authority.courseId !== 'string') return false
   const pending = readPending(authority.courseId)
   if (authority.basis === 'readable') return pending?.basis === 'readable'
   return pending?.basis === 'damaged' && pending.confirmationId === authority.key
 }
 
 /**
- * @param store The open native store under the profile lock, stamped at generation 7.
+ * @param store The open native store under the profile lock.
  * @param queue The same course queue that normal startup uses after promotion.
  * @param captureFiles Exact managed-file evidence.
  * @param removeFiles The existing course-scoped remover.
- * @returns The legacy cleanup repository and checks that guard stamp promotion.
+ * @param prior The immutable inventory of the profile's actual prior stamp.
+ * @returns The prior cleanup repository and checks that guard stamp promotion.
  */
-export function bindPreMaterialDeletions(
+export function bindPriorDeletions(
   store: CleanupArgs[0],
   queue: CleanupArgs[1],
   captureFiles: CleanupArgs[2],
   removeFiles: CleanupArgs[3],
+  prior: StoreInventory,
 ): PreMaterialDeletionRepository {
-  const cleanup = bindCourseDeletionCleanup(
-    store,
-    queue,
-    captureFiles,
-    removeFiles,
-    preMaterialGeneration.generation,
-  )
+  const cleanup = bindCourseDeletionCleanup(store, queue, captureFiles, removeFiles, prior)
   return {
     ...cleanup,
     requireEligible() {
-      if (hasNonLegacyDeletionRows(store)) throw new Error('Rows outside the legacy inventory')
       for (const authority of priorDeletionAuthorities(store)) {
-        if (!identifiesDecision(cleanup.readPending, authority))
+        if (authority.basis === 'unproved' || !identifiesDecision(cleanup.readPending, authority))
+          throw new Error('Legacy deletion authority could not be established')
+        const proof = cleanup.prove(authority.courseId, cleanup.signal)
+        if (proof?.kind !== 'verified')
           throw new Error('Legacy deletion authority could not be established')
       }
+      if (hasRowsOutsideDeletionInventory(store, prior))
+        throw new Error('Rows outside the legacy inventory')
     },
     requireRetired() {
       const uncertain = [...cleanup.uncertainCourseIds()]
       const remaining = priorDeletionAuthorities(store).next()
       if (uncertain.length || !remaining.done)
         throw new Error('Legacy deletion cleanup is incomplete')
-      if (hasNonLegacyDeletionRows(store)) throw new Error('Rows outside the legacy inventory')
+      if (hasRowsOutsideDeletionInventory(store, prior))
+        throw new Error('Rows outside the legacy inventory')
     },
   }
 }

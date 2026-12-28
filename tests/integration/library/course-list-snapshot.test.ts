@@ -10,6 +10,7 @@ import {
   bindAgentCourseListSnapshot,
   bindCourseListSnapshot,
   bindCourseSnapshots,
+  bindSavedCoursePreferences,
   createLibraryService,
   listAgentCourses,
   projectCourseListItem,
@@ -117,6 +118,93 @@ const agentReaders = {
   agentRecords: bindCourseAgentRecords,
   pendingDeletionCourseIds: () => new Set<string>(),
 }
+
+// Failure changes course-list.ts: only readable preferences are evidence, not draft fallbacks.
+test('captures readable active preferences and reads draft overrides only by admitted address', () => {
+  const pending = id(41)
+  const broken = id(42)
+  const draft = id(43)
+  const damaged = id(44)
+  const deleting = id(45)
+  const tables = new Map<string, Map<string, unknown>>([
+    [
+      'courses',
+      new Map([
+        [courseId, row(courseId, courseData)],
+        [pending, row(pending, { ...courseData, courseId: pending, title: 'Pending' })],
+        [broken, row(broken, { ...courseData, courseId: broken, title: 'No current plan' })],
+        [
+          draft,
+          row(draft, {
+            ...courseData,
+            courseId: draft,
+            state: 'draft',
+            currentPlanVersion: null,
+            currentCompositions: [],
+            preferences: null,
+            rules: null,
+            changeNumber: 0,
+          }),
+        ],
+        [damaged, row(damaged, 'Unreadable authority')],
+        [
+          deleting,
+          row(deleting, {
+            ...courseData,
+            courseId: deleting,
+            title: 'Deleting',
+            state: 'deleting',
+            deletion: { confirmedAt: createdAt, sessionIds: [], lastFailure: null },
+          }),
+        ],
+      ]),
+    ],
+    ['plan_versions', new Map([[`${courseId}/1`, row(courseId, planData)]])],
+    ['compositions', new Map([[`${courseId}/${preparedId}/1`, row(courseId, compositionData)]])],
+  ])
+  const store = {
+    table(name: string) {
+      const selected = tables.get(name)
+      if (!selected) throw new Error('Preference scan must not reach course drafts or diagnostics')
+      return selected
+    },
+  }
+  const observed = {
+    pendingIds: () => new Set([pending]),
+    courseSettled: () => true,
+    draftPreferences(id: string) {
+      expect(id).toBe(draft)
+      return undefined
+    },
+  }
+  const readers: typeof authority = {
+    ...authority,
+    plan(read, id, version) {
+      expect(id).not.toBe(deleting)
+      return authority.plan(read, id, version)
+    },
+  }
+  const read = bindSavedCoursePreferences(
+    store,
+    ({ key }) => {
+      expect(key).not.toBe(deleting)
+    },
+    readers,
+    observed,
+  )
+  expect(read()).toStrictEqual([{ title: 'Geometry', preferences }])
+  const unavailable = bindSavedCoursePreferences(store, () => {}, authority, {
+    ...observed,
+    pendingIds: () => {
+      throw new Error('Pending effects cannot be settled in this opening')
+    },
+  })
+  expect(unavailable).toThrow(
+    expect.objectContaining({
+      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+    }),
+  )
+})
 
 test('reads profile authority and preserves unreadable rows without loading step texts', async ({
   onTestFinished,

@@ -16,6 +16,33 @@ export const matchesChecksum = (hex: string, stored: string) =>
   formatChecksum(hex) === stored.toLowerCase()
 export const recordChecksum = z.string().regex(new RegExp(`^${checksumPrefix}[0-9a-fA-F]{64}$`))
 export const profileKey = 'profile'
+export const profileRecordTables = ['learner_context', 'practice_choice'] as const
+export const isProfileRecordTable = (table: string) =>
+  profileRecordTables.some((name) => name === table)
+
+export const profileRecordOwnership = {
+  ownerOf: () => '',
+  ownerFromKey: () => '',
+  verifyOwner(key: string, raw: unknown) {
+    // The address and an explicit empty owner must both corroborate profile scope.
+    if (key !== profileKey) return false
+    const owner: unknown = Object.getOwnPropertyDescriptor(raw ?? {}, 'owner')?.value
+    return owner === ''
+  },
+}
+
+/**
+ * @param key The occupied singleton slot.
+ * @param raw The original native row, independent of any course inventory.
+ * @param supported The table version in the live inventory.
+ * @returns Why the slot cannot be excluded from a destructive course operation.
+ */
+export function profileRecordProblem(key: string, raw: unknown, supported: number) {
+  if (!profileRecordOwnership.verifyOwner(key, raw)) return 'record-damaged'
+  const stated: unknown = Object.getOwnPropertyDescriptor(Object(raw), 'v')?.value
+  const version = recordVersion.safeParse(stated).data
+  if (version !== undefined && version > supported) return 'record-newer'
+}
 
 // DSH owns the opaque session ID. Encode it without case folding or string normalization.
 export const conversationLinkKey = (courseId: string, sessionId: string) =>
@@ -65,7 +92,7 @@ function isConversationLinkKey(key: string) {
  */
 export function isNativeRowKey(tables: object, table: string, key: string): boolean {
   if (!Object.hasOwn(tables, table)) return false
-  if (table === 'store_state') return key === profileKey
+  if (table === 'store_state' || isProfileRecordTable(table)) return key === profileKey
   if (courseIdKeyTables.has(table) || opaqueIdKeyTables.has(table))
     return recordId.safeParse(key).success
   if (table === 'conversation_links') return isConversationLinkKey(key)

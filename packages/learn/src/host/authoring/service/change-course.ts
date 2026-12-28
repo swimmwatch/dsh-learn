@@ -76,12 +76,18 @@ export interface CourseMetadataWrites {
 /**
  * @param writes Hidden change record and the authority that makes it visible.
  * @param signal The current course scope, checked before each dispatch, never after the final ACK.
+ * @param beforeDecision Optional recheck of the original caller after the history acknowledgement.
  * @returns Whether the authoritative course write was acknowledged.
  */
-export async function publishCourseMetadata(writes: CourseMetadataWrites, signal: AbortSignal) {
+export async function publishCourseMetadata(
+  writes: CourseMetadataWrites,
+  signal: AbortSignal,
+  beforeDecision?: () => void,
+) {
   const cancelled = () => signal.aborted
   if (cancelled()) return false
   const changeAcknowledged = await writes.writeChange()
   if (!changeAcknowledged || cancelled()) return false
+  beforeDecision?.()
   return writes.writeCourse()
 }

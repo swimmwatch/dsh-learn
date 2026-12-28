@@ -11,6 +11,7 @@ import {
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
+import { isRecordPutSettled, observedMainReservation } from '../../storage/record-writer.ts'
 import type {
   AgentCourseReadFailure,
   AgentCourseRequest,
@@ -28,6 +29,21 @@ type Store = {
 type Link = { courseId: string; sessionId: string; linkedAt: string }
 type ReadLinks = () => Iterable<readonly [string, OccupiedRecord<Link>]>
 type ReadPendingDeletion = (courseId: string) => { lastFailure: string | null } | undefined
+type ReadDraftFacts = (
+  courseId: string,
+) =>
+  | ({ kind: 'facts' } & NonNullable<AgentCourseSnapshot['draftFacts']>)
+  | { kind: 'unreadable'; problem: RecordDiagnostic['problem'] }
+type SnapshotPorts = {
+  readLinks: ReadLinks
+  readDraftFacts: ReadDraftFacts
+  readPendingDeletion?: ReadPendingDeletion
+  captureUnconfirmedCourseIds?: () => readonly string[]
+}
+type CourseVisibility = {
+  settled(id: string): boolean
+  observedMain(): boolean | undefined
+}
 type Read = (table: TableName, key: string) => unknown
 type Composition = Extract<
   ReturnType<typeof readModuleComposition>['record'],
@@ -178,6 +194,18 @@ function visibleCourse(record: ReturnType<ReturnType<typeof bindCourseRecords>['
   if (record.kind === 'readable' && record.data.state !== 'deleting') return record.data
 }
 
+/**
+ * Exclude unsettled authority and titles. A conversation reservation can use only a relation
+ * proved independently of an unsettled put, not its visible bytes.
+ * @param courses Current authority rows for identifying related courses.
+ * @param course Already admitted course addressed by the read.
+ * @param callingSessionId Conversation whose main role is checked.
+ * @param readLinks Classified links from the same opening.
+ * @param readPendingDeletion Confirmed deletion that takes precedence over visible rows.
+ * @param unreadable Sink for metadata about links that cannot be read.
+ * @param visibility Proof of settled authority or a separately established related reservation.
+ * @returns Admitted links and whether the caller is already main for another course.
+ */
 function captureConversations(
   courses: ReturnType<typeof bindCourseRecords>,
   course: AgentCourseSnapshot['course'],
@@ -185,20 +213,45 @@ function captureConversations(
   readLinks: ReadLinks,
   readPendingDeletion: ReadPendingDeletion,
   unreadable: RecordDiagnostic[],
-) {
+  visibility: CourseVisibility,
+):
+  | Pick<AgentCourseSnapshot, 'links' | 'callingConversationMainElsewhere'>
+  | Extract<AgentCourseReadFailure, { kind: 'storage-unavailable' }> {
   const links = conversationFacts(
     readLinks,
-    (id) => (readPendingDeletion(id) ? undefined : visibleCourse(courses.read(id))?.title),
+    (id) => {
+      if (!visibility.settled(id) || readPendingDeletion(id)) return
+      return visibleCourse(courses.read(id))?.title
+    },
     course,
     unreadable,
   )
   if (course.mainSessionId !== null) return { links, callingConversationMainElsewhere: false }
-  const callingConversationMainElsewhere = [...courses.entries()].some(([id, record]) => {
-    if (id === course.courseId) return false
+  const settledMain = [...courses.entries()].some(([id, record]) => {
+    if (id === course.courseId || !visibility.settled(id)) return false
     const other = visibleCourse(record)
     return other?.mainSessionId === callingSessionId && !readPendingDeletion(id)
   })
+  const callingConversationMainElsewhere = settledMain || visibility.observedMain()
+  if (callingConversationMainElsewhere === undefined)
+    return { kind: 'storage-unavailable', reason: 'read-failed' } as const
   return { links, callingConversationMainElsewhere }
+}
+
+function captureDraftFacts(
+  course: AgentCourseSnapshot['course'],
+  readDraftFacts: ReadDraftFacts,
+  unreadable: RecordDiagnostic[],
+): AgentCourseSnapshot['draftFacts'] {
+  if (course.state !== 'draft') return null
+  const { courseId } = course
+  const result = readDraftFacts(courseId)
+  if (result.kind === 'unreadable') {
+    unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
+    return null
+  }
+  const { hasGoalAndScope, hasExplanationLanguage } = result
+  return { hasGoalAndScope, hasExplanationLanguage }
 }
 
 /**
@@ -211,6 +264,8 @@ function captureConversations(
  * @param request.courseId - Course whose authority bounds the snapshot.
  * @param request.moduleId - Optional module to read from the active publication.
  * @param callingSessionId - Conversation whose relationship to the course is checked.
+ * @param visibility - Same-opening proofs for authority and related main reservations.
+ * @param readDraftFacts - Learner facts read only for an admitted draft in this opening.
  * @returns A snapshot with only admitted detail, or the earlier read refusal.
  */
 function capture(
@@ -219,6 +274,8 @@ function capture(
   readPendingDeletion: ReadPendingDeletion,
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
+  visibility: CourseVisibility,
+  readDraftFacts: ReadDraftFacts,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
   if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -243,6 +300,7 @@ function capture(
     ...lastPlaceDiagnostics(read, courseId),
     ...changeDiagnostics(store, courseId),
   ]
+  const draftFacts = captureDraftFacts(course, readDraftFacts, unreadable)
   const conversations = captureConversations(
     courses,
     course,
@@ -250,20 +308,29 @@ function capture(
     readLinks,
     readPendingDeletion,
     unreadable,
+    visibility,
   )
-  return { kind: 'snapshot', course, ...detail, ...conversations, unreadable }
+  if ('kind' in conversations) return conversations
+  return { kind: 'snapshot', course, draftFacts, ...detail, ...conversations, unreadable }
 }
 
 /**
  * @param store The ready native store for the current profile.
- * @param readLinks The fresh classified conversation-link inventory from Authoring.
- * @param readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
+ * @param ports Related reads captured synchronously in the same store opening.
+ * @param ports.readLinks The fresh classified conversation-link inventory from Authoring.
+ * @param ports.readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
+ * @param ports.captureUnconfirmedCourseIds The opening's not-yet-acknowledged draft authorities.
+ * @param ports.readDraftFacts Classified, minimal learner facts, never fact text.
  * @returns One synchronous capture of course authority before any native conversation lookup.
  */
 export function bindAgentCourseSnapshot(
   store: Store | undefined,
-  readLinks: ReadLinks,
-  readPendingDeletion: ReadPendingDeletion = () => undefined,
+  {
+    readLinks,
+    readDraftFacts,
+    readPendingDeletion = () => undefined,
+    captureUnconfirmedCourseIds = () => [],
+  }: SnapshotPorts,
 ) {
   return (
     request: AgentCourseRequest,
@@ -271,7 +338,24 @@ export function bindAgentCourseSnapshot(
   ): AgentCourseSnapshot | AgentCourseReadFailure => {
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
     try {
-      return capture(store, readLinks, readPendingDeletion, request, callingSessionId)
+      const unconfirmed = new Set(captureUnconfirmedCourseIds())
+      const courseSettled = (id: string) =>
+        !unconfirmed.has(id) && isRecordPutSettled(store, 'courses', id)
+      if (!courseSettled(request.courseId))
+        return { kind: 'storage-unavailable', reason: 'read-failed' }
+      const visibility: CourseVisibility = {
+        settled: courseSettled,
+        observedMain: () => observedMainReservation(store, callingSessionId, unconfirmed),
+      }
+      return capture(
+        store,
+        readLinks,
+        readPendingDeletion,
+        request,
+        callingSessionId,
+        visibility,
+        readDraftFacts,
+      )
     } catch {
       return { kind: 'storage-unavailable', reason: 'read-failed' }
     }

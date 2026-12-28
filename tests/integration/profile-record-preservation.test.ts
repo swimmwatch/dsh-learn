@@ -1,0 +1,358 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { expect, test, vi } from 'vitest'
+
+import {
+  bindLearnerContext,
+  parseLearnerContextRecord,
+} from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
+import { bindPracticeChoice } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import { bindProfileRecord } from '../../packages/learn/src/host/storage/profile-record-write.ts'
+import { profileRecordOwnership } from '../../packages/learn/src/host/storage/record-formats.ts'
+import { isUnknownWriteFailure } from '../../packages/learn/src/host/storage/store-write-errors.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
+
+const at = '2026-03-04T05:06:07.000Z'
+const damaged = { v: 1, owner: '', data: { ['__proto__']: { retained: true }, choice: false } }
+const replacement = { choice: 'enabled', updatedAt: at }
+const explicit = { signal: new AbortController().signal, replaceDamagedAt: at }
+const current = createGenerationFence({ kind: 'current' })
+const ignoreDiagnostic = () => {}
+const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
+
+function nativeRows(entries: [string, unknown][] = []) {
+  const contents = new Map(entries)
+  return {
+    entries: contents.entries.bind(contents),
+    get: contents.get.bind(contents),
+    put: vi.fn((key: string, value: unknown) => {
+      contents.set(key, value)
+      return Promise.resolve()
+    }),
+  }
+}
+
+/**
+ * Use native table operations as the fault seam without emulating SQLite or DSH errors.
+ * @param entries Occupied practice slots, including malformed fixtures.
+ * @param fence The established generation for this opening.
+ * @returns The bound repository and the effects observable at the native table seam.
+ */
+function profileFixture(entries: [string, unknown][] = [], fence = current) {
+  const practice_choice = nativeRows(entries)
+  const learner_context = nativeRows()
+  const set_aside_records = nativeRows()
+  const tables = { practice_choice, learner_context, set_aside_records }
+  const store = { table: (table: keyof typeof tables) => tables[table] }
+  const profile = bindPracticeChoice(store, fence, ignoreDiagnostic)
+  return { profile, rows: practice_choice, preserves: set_aside_records, store }
+}
+
+test('preserves the exact profile original before replacement and retains both on reopen', async ({
+  onTestFinished,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-profile-preserve-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const rows = store.table('practice_choice')
+    await rows.put('profile', damaged)
+    const preserves = store.table('set_aside_records')
+    const put = preserves.put.bind(preserves)
+    const preserved = Promise.withResolvers<undefined>()
+    const acknowledge = Promise.withResolvers<undefined>()
+    vi.spyOn(preserves, 'put').mockImplementationOnce(async (...args) => {
+      await put(...args)
+      preserved.resolve(undefined)
+      await acknowledge.promise
+    })
+    const decidingPut = vi.spyOn(rows, 'put')
+    const profile = bindPracticeChoice(store, current, ignoreDiagnostic)
+    const writing = profile.write(replacement, explicit)
+    try {
+      await Promise.race([preserved.promise, writing])
+      expect(decidingPut).not.toHaveBeenCalled()
+      expect(rows.get('profile')).toStrictEqual(damaged)
+    } finally {
+      acknowledge.resolve(undefined)
+      await expect(writing).resolves.toStrictEqual({ kind: 'confirmed' })
+    }
+    await store.close()
+    const reopened = await facility.open(nativeDomain)
+    expect(reopened.table('practice_choice').get('profile')).toStrictEqual({
+      v: 1,
+      owner: '',
+      data: replacement,
+    })
+    const entries = [...reopened.table('set_aside_records').entries()]
+    expect(entries).toHaveLength(1)
+    const [setAside] = entries
+    assert(setAside)
+    const [id, value] = setAside
+    expect(value).toStrictEqual({
+      v: 3,
+      owner: '',
+      data: {
+        setAsideId: id,
+        table: 'practice_choice',
+        key: 'profile',
+        raw: damaged,
+        problem: 'damaged',
+        at,
+      },
+    })
+    await reopened.close()
+  })
+})
+
+test.each([
+  { entries: [['profile', { v: 2, owner: '', data: null }]], reason: 'record-newer' },
+  { entries: [['profile', { v: 2, owner: '', futureField: true }]], reason: 'record-newer' },
+  { entries: [['profile', { ...damaged, owner: 'other-owner' }]], reason: 'record-damaged' },
+  { entries: [['profile', { v: 1, data: false }]], reason: 'record-damaged' },
+  { entries: [['misaddressed', damaged]], reason: 'record-damaged' },
+  {
+    entries: [
+      ['profile', damaged],
+      ['misaddressed', damaged],
+    ],
+    reason: 'record-damaged',
+  },
+] satisfies { entries: [string, unknown][]; reason: string }[])(
+  'refuses a newer or unproved singleton slot ($reason, case %#)',
+  async ({ entries, reason }) => {
+    const { profile, rows, preserves } = profileFixture(entries)
+    await expect(profile.write(replacement, explicit)).resolves.toStrictEqual({
+      kind: 'refused',
+      reason,
+    })
+    expect(rows.put).not.toHaveBeenCalled()
+    expect(preserves.put).not.toHaveBeenCalled()
+    expect([...rows.entries()]).toStrictEqual(entries)
+  },
+)
+
+test('requires a current fence, valid full replacement, and an explicit damaged-write permission', async () => {
+  const entries: [string, unknown][] = [['profile', damaged]]
+  const { profile, rows, preserves } = profileFixture(entries)
+  const unknown = profileFixture(entries, createGenerationFence({ kind: 'unreadable' }))
+  await expect(unknown.profile.write(replacement, explicit)).rejects.toHaveProperty('outcome', {
+    kind: 'storage-unavailable',
+    reason: 'not-open',
+  })
+  await expect(profile.write({ choice: 'enabled' }, explicit)).rejects.toThrow(
+    'Invalid profile record write',
+  )
+  await expect(profile.write(replacement, { signal: explicit.signal })).resolves.toStrictEqual({
+    kind: 'refused',
+    reason: 'record-damaged',
+  })
+  expect(rows.put).not.toHaveBeenCalled()
+  expect(preserves.put).not.toHaveBeenCalled()
+  expect(unknown.rows.put).not.toHaveBeenCalled()
+  expect(unknown.preserves.put).not.toHaveBeenCalled()
+})
+
+test.each([
+  { slot: 'empty', entries: [] },
+  { slot: 'damaged', entries: [['profile', damaged]] },
+] satisfies { slot: string; entries: [string, unknown][] }[])(
+  'rejects a forged low-level contract before either effect (practice slot: $slot)',
+  async ({ entries }) => {
+    const { store, rows, preserves } = profileFixture(entries)
+    const forged = {
+      table: 'practice_choice',
+      version: 1,
+      parse: parseLearnerContextRecord,
+      ...profileRecordOwnership,
+    } as const
+    const context = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
+    const attempt = async () => {
+      // @ts-expect-error The former structural descriptor is invalid even from a dynamic caller.
+      const practice = bindProfileRecord(store, current, forged, ignoreDiagnostic)
+      return practice.write(context, explicit)
+    }
+    await expect(attempt()).rejects.toThrow('Invalid profile table')
+    const practice = bindProfileRecord(store, current, 'practice_choice', ignoreDiagnostic)
+    await expect(practice.write(context, explicit)).rejects.toThrow('Invalid profile record write')
+    expect(rows.put).not.toHaveBeenCalled()
+    expect(preserves.put).not.toHaveBeenCalled()
+    expect([...rows.entries()]).toStrictEqual(entries)
+  },
+)
+
+test('binds the shared context singleton and creates an absent row without preservation', async () => {
+  const { store, preserves } = profileFixture()
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
+  expect(context.read()).toStrictEqual({ kind: 'missing' })
+  const data = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
+  await expect(context.write(data, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
+  expect(context.read()).toStrictEqual({ kind: 'readable', data })
+  expect(store.table('practice_choice').put).not.toHaveBeenCalled()
+  expect(preserves.put).not.toHaveBeenCalled()
+})
+
+test('cancellation prevents either new effect without undoing an acknowledged preserve', async () => {
+  const { profile, rows, preserves } = profileFixture([['profile', damaged]])
+  const early = new AbortController()
+  early.abort()
+  await expect(
+    profile.write(replacement, { ...explicit, signal: early.signal }),
+  ).resolves.toStrictEqual({ kind: 'cancelled' })
+  expect(preserves.put).not.toHaveBeenCalled()
+  const beforePreserve = new AbortController()
+  vi.spyOn(preserves, 'get').mockImplementationOnce(() => {
+    beforePreserve.abort()
+    return undefined
+  })
+  await expect(
+    profile.write(replacement, { ...explicit, signal: beforePreserve.signal }),
+  ).resolves.toStrictEqual({ kind: 'cancelled' })
+  expect(preserves.put).not.toHaveBeenCalled()
+  const during = new AbortController()
+  const persist = preserves.put.getMockImplementation()
+  assert(persist)
+  preserves.put.mockImplementationOnce(async (key, value) => {
+    await persist(key, value)
+    during.abort()
+  })
+  await expect(
+    profile.write(replacement, { ...explicit, signal: during.signal }),
+  ).resolves.toStrictEqual({ kind: 'cancelled' })
+  expect(rows.put).not.toHaveBeenCalled()
+  expect(rows.get('profile')).toStrictEqual(damaged)
+  expect([...preserves.entries()]).toHaveLength(1)
+})
+
+test.each(['preserve', 'replace'] as const)(
+  'does not continue on a known %s failure',
+  async (phase) => {
+    const { profile, rows, preserves } = profileFixture([['profile', damaged]])
+    const put = phase === 'preserve' ? preserves.put : rows.put
+    const detail = 'Private synthetic native diagnostic'
+    put.mockRejectedValueOnce(
+      Object.assign(new Error(detail), { code: 'ERR_SQLITE_ERROR', errcode: 13 }),
+    )
+    const writing = profile.write(replacement, explicit)
+    await expect(writing).rejects.toHaveProperty('outcome', {
+      kind: 'write-failed',
+      reason: 'disk-full',
+    })
+    await expect(writing).rejects.not.toThrow(detail)
+    expect(rows.put).toHaveBeenCalledTimes(phase === 'preserve' ? 0 : 1)
+    expect([...preserves.entries()]).toHaveLength(phase === 'preserve' ? 0 : 1)
+    expect(profile.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+    expect(rows.get('profile')).toStrictEqual(damaged)
+  },
+)
+
+test('withholds a provisional profile value until its deciding put acknowledges', async () => {
+  const { profile, rows, store } = profileFixture()
+  const rebound = bindPracticeChoice(store, current, ignoreDiagnostic)
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
+  const persist = rows.put.getMockImplementation()
+  assert(persist)
+  const acknowledge = Promise.withResolvers<undefined>()
+  rows.put.mockImplementationOnce(async (key, value) => {
+    await persist(key, value)
+    await acknowledge.promise
+  })
+  const writing = profile.write(replacement, explicit)
+  try {
+    expect(() => rebound.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    expect(context.read()).toStrictEqual({ kind: 'missing' })
+    await expect(rebound.write(replacement, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(rows.put).toHaveBeenCalledTimes(1)
+  } finally {
+    acknowledge.resolve(undefined)
+    await expect(writing).resolves.toStrictEqual({ kind: 'confirmed' })
+  }
+  expect(profile.read()).toStrictEqual({ kind: 'readable', data: replacement })
+})
+
+test('excludes a second preserve of the same slot and rechecks authority after the first preserve', async () => {
+  const { profile, rows, preserves, store } = profileFixture([['profile', damaged]])
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
+  const contextRows = store.table('learner_context')
+  const save = preserves.put.getMockImplementation()
+  assert(save)
+  const acknowledge = Promise.withResolvers<undefined>()
+  preserves.put.mockImplementationOnce(async (key, value) => {
+    await save(key, value)
+    await acknowledge.promise
+  })
+  contextRows.put.mockRejectedValueOnce(Object.assign(new Error(), { code: 'unknown-state' }))
+  const writing = profile.write(replacement, explicit)
+  try {
+    expect(profile.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+    await expect(profile.write(replacement, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(preserves.put).toHaveBeenCalledTimes(1)
+    const data = { updatedAt: at, facts: [] }
+    await expect(context.write(data, explicit)).rejects.toHaveProperty('outcome', unavailable)
+    expect(contextRows.put).toHaveBeenCalledTimes(1)
+  } finally {
+    acknowledge.resolve(undefined)
+    await expect(writing).rejects.toHaveProperty('outcome', unavailable)
+  }
+  expect([...preserves.entries()]).toHaveLength(1)
+  expect(rows.put).not.toHaveBeenCalled()
+  expect(() => profile.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+  expect(() => context.read('draft-learner-facts')).toThrow(
+    expect.objectContaining({ outcome: unavailable }),
+  )
+})
+
+test.each(['preserve', 'replace'] as const)(
+  'requires authoritative reopen after unknown %s acknowledgement',
+  async (phase) => {
+    const { profile, rows, preserves, store } = profileFixture([['profile', damaged]])
+    const put = phase === 'preserve' ? preserves.put : rows.put
+    const persist = put.getMockImplementation()
+    assert(persist)
+    put.mockImplementationOnce(async (key, value) => {
+      await persist(key, value)
+      throw Object.assign(new Error('Private synthetic native diagnostic'), {
+        code: 'unknown-state',
+      })
+    })
+    const writing = profile.write(replacement, explicit)
+    await expect(writing).rejects.toHaveProperty('outcome', unavailable)
+    expect(isUnknownWriteFailure(await writing.catch((error: unknown) => error))).toBe(true)
+    const sameOpening = bindPracticeChoice(store, current, ignoreDiagnostic)
+    expect(() => sameOpening.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    expect(() => sameOpening.read('draft-learner-facts')).toThrow(
+      expect.objectContaining({ outcome: unavailable }),
+    )
+    await expect(sameOpening.write(replacement, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    const context = bindLearnerContext(store, current, ignoreDiagnostic)
+    expect(() => context.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    await expect(context.write({ updatedAt: at, facts: [] }, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(store.table('learner_context').put).not.toHaveBeenCalled()
+    expect(preserves.put).toHaveBeenCalledTimes(1)
+    expect(rows.put).toHaveBeenCalledTimes(phase === 'preserve' ? 0 : 1)
+    expect([...preserves.entries()]).toHaveLength(1)
+    const reopened = profileFixture([...rows.entries()]).profile
+    expect(reopened.read()).toStrictEqual(
+      phase === 'preserve'
+        ? { kind: 'unreadable', reason: 'record-damaged' }
+        : { kind: 'readable', data: replacement },
+    )
+  },
+)

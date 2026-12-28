@@ -2,15 +2,27 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
 import { courseSearch } from '../../../shared/course-search.ts'
-import { exceedsCharacterLimit, LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
+import {
+  exceedsCharacterLimit,
+  LEARN_INVALID_INPUT_CODE,
+  MAX_COURSE_TITLE_CHARACTERS,
+} from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
-import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
+import {
+  baselineFields,
+  courseToolId as id,
+  factFields,
+  factValueFields,
+  learnerWriteBranches,
+  prepareLearnerWrite,
+  profileFields,
+  profileReadBranches,
+} from './profile-tool-requests.ts'
 
 const FIRST_OFFSET = 0
 const MIN_LIST_LIMIT = 1
 const MAX_LIST_LIMIT = 100
-const MAX_TITLE_CHARACTERS = 200
 const MAX_SHORT_DESCRIPTION_CHARACTERS = 500
 const MAX_DESCRIPTION_SECTION_CHARACTERS = 2_000
 const MAX_DETAIL_CHARACTERS = 500
@@ -25,14 +37,6 @@ function integer(minimum: number, maximum = Infinity) {
 
 const nonblank = z.string().superRefine((value, ctx) => {
   if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
-})
-const id = z.string().superRefine((value, ctx) => {
-  const parsed = recordId.safeParse(value)
-  if (parsed.success) return
-  // Keep a format issue for each failed check, even when both refer to the same field.
-  parsed.error.issues.forEach(() => {
-    ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
-  })
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
@@ -78,7 +82,7 @@ const language = z.string().superRefine((value, ctx) => {
   if (!isLanguageTag(value)) ctx.addIssue({ code: 'invalid_format', format: 'bcp47' })
 })
 const patch = {
-  title: exactText(MAX_TITLE_CHARACTERS).optional(),
+  title: exactText(MAX_COURSE_TITLE_CHARACTERS).optional(),
   shortDescription: exactText(MAX_SHORT_DESCRIPTION_CHARACTERS).optional(),
   description: description.optional(),
   iconPath: nonblank.optional(),
@@ -92,6 +96,10 @@ const update = z
     // The change is required even if another field in this branch has the wrong type.
     when: ({ value }) => typeof value === 'object' && value !== null,
   })
+const create = z.strictObject({
+  kind: z.literal('create'),
+  title: exactText(MAX_COURSE_TITLE_CHARACTERS),
+})
 const link = z.strictObject({
   kind: z.literal('link-conversation'),
   courseId: id,
@@ -100,14 +108,18 @@ const link = z.strictObject({
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
 const readBranches = [list, course, more] as const
-const writeBranches = [update, link] as const
+const writeBranches = [update, link, create] as const
 const variants = {
   read: z.discriminatedUnion('view', readBranches),
   write: z.discriminatedUnion('kind', writeBranches),
   discard,
+  profileRead: z.discriminatedUnion('view', profileReadBranches),
+  learnerWrite: z.discriminatedUnion('kind', learnerWriteBranches),
 }
 
-export type CourseRequest<Tool extends keyof typeof variants> = z.output<(typeof variants)[Tool]>
+export type CourseRequest<Tool extends keyof typeof variants> = Tool extends 'learnerWrite'
+  ? ReturnType<typeof prepareLearnerWrite>
+  : z.output<(typeof variants)[Tool]>
 
 const fields = (branches: readonly { shape: object }[]) =>
   new Set(branches.flatMap(({ shape }) => Object.keys(shape)))
@@ -115,8 +127,18 @@ const readFields = fields(readBranches)
 const writeFields = fields(writeBranches)
 const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
-  ['request', new Set([...readFields, ...writeFields, ...fields([discard])])],
+  [
+    'request',
+    new Set([
+      ...readFields,
+      ...writeFields,
+      ...fields([discard, ...profileReadBranches, ...learnerWriteBranches]),
+    ]),
+  ],
   ['request.description', fields([description])],
+  ['request.facts.#', new Set(factFields)],
+  ['request.profile', new Set(profileFields)],
+  ['request.baseline.#', new Set(baselineFields)],
 ])
 const childPath = (container: string, field: string) =>
   container ? `${container}.${field}` : field
@@ -125,6 +147,10 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
+const nestedRowPath = /^(request\.(?:facts|baseline))\.\d{1,6}(?=\.|$)/u
+const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
+const profileItemPath =
+  /^request\.(?:clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
 
 /**
  * @param path The path in a supplied tool validation issue.
@@ -132,9 +158,20 @@ const knownPaths = new Set(
  */
 export function safeCourseFieldPath(path: string): string {
   if (knownPaths.has(path)) return path
-  if (path.startsWith('request.description.')) return 'request.description.*'
-  if (path.startsWith('request.')) return 'request.*'
-  return '*'
+  const row = nestedRowPath.exec(path)?.[0]
+  if (row !== undefined) {
+    if (path === row) return row
+    const container = row.slice(0, row.lastIndexOf('.'))
+    const field = path.slice(row.length + 1)
+    const factItem = container === 'request.facts' && factValuePath.test(field)
+    const known = knownPaths.has(`${container}.#.${field}`) || factItem
+    return known ? path : `${row}.*`
+  }
+  if (profileItemPath.test(path)) return path
+  const container = ['request.profile', 'request.description', 'request'].find((name) =>
+    path.startsWith(`${name}.`),
+  )
+  return container ? `${container}.*` : '*'
 }
 
 function valueReason(value: unknown): ValidationReason {
@@ -159,17 +196,28 @@ function boundIssue(
       limit: Number(issue.maximum),
     }
   }
-  return issue.origin === 'string'
+  return issue.origin === 'string' || (issue.origin === 'array' && issue.minimum === 1)
     ? { path, reason: 'empty', limit: null }
     : { path, reason: 'too-small', limit: Number(issue.minimum) }
 }
 
+/**
+ * Match decoder issues to the stable Learn vocabulary without exposing the candidate input.
+ * @param path The affected request field.
+ * @param issue The native decoder failure.
+ * @returns The classified field issue, separate from path allowlisting.
+ */
 function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
   switch (issue.code) {
     case 'invalid_value':
       return { path, reason: valueReason(issue.input), limit: null }
     case 'invalid_union':
-      return { path, reason: variantReason(issue), limit: null }
+      return {
+        path,
+        reason:
+          issue.discriminator === undefined ? valueShapeReason(issue.input) : variantReason(issue),
+        limit: null,
+      }
     case 'too_big':
     case 'too_small':
       return boundIssue(path, issue)
@@ -180,23 +228,31 @@ function fieldIssue(path: string, issue: z.core.$ZodIssue): ValidationIssue {
         limit: null,
       }
     default:
-      return { path, reason: issue.input === undefined ? 'required' : 'format', limit: null }
+      return { path, reason: valueShapeReason(issue.input), limit: null }
   }
 }
 
+const valueShapeReason = (input: unknown) => (input === undefined ? 'required' : 'format')
+
 function unknownFields(container: string, keys: readonly string[]): ValidationIssue[] {
-  const known = containerFields.get(container)
+  const fieldContainer = container.replace(nestedRowPath, '$1.#')
+  const known = containerFields.get(fieldContainer)
   const paths = keys.map((key) => childPath(container, known?.has(key) ? key : '*'))
   return [...new Set(paths)].map((path) => ({ path, reason: 'unknown-value', limit: null }))
 }
 
-function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
+function validationIssues(
+  issue: z.core.$ZodIssue,
+  possible: ReadonlySet<string>,
+): ValidationIssue[] {
   const path = issue.path.join('.')
   if (issue.code === 'unrecognized_keys') return unknownFields(path, issue.keys)
   const field = fieldIssue(path || 'request', issue)
-  if (issue.code === 'invalid_union') {
+  if (
+    issue.code === 'invalid_union' &&
+    (issue.discriminator === 'kind' || issue.discriminator === 'view')
+  ) {
     // No branch matched. Only surplus fields that no branch declares can be reported.
-    const possible = issue.discriminator === 'view' ? readFields : writeFields
     const keys = Object.keys(Object.getOwnPropertyDescriptors(issue.input))
     return [
       field,
@@ -212,9 +268,10 @@ function validationIssues(issue: z.core.$ZodIssue): ValidationIssue[] {
 /**
  * Derive a model-facing shape from the authoritative decoder so validation still runs before dispatch.
  * @param schema Closed tool DTO that owns the operation's validation rules.
+ * @param possible All fields known to the tool when no selector matches.
  * @returns Model parameters and a dispatch boundary that reports field-level failures.
  */
-function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
+function requestBoundary<T>(schema: z.ZodType<{ request: T }>, possible: ReadonlySet<string>) {
   const modelSchema = z.toJSONSchema(schema, {
     target: 'draft-07',
     override({ jsonSchema }) {
@@ -237,7 +294,7 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
       const parsed = schema.safeParse(input, { reportInput: true })
       if (!parsed.success) {
         throw new RemoteError(LEARN_INVALID_INPUT_CODE, 'Correct the course tool request.', {
-          issues: parsed.error.issues.flatMap(validationIssues),
+          issues: parsed.error.issues.flatMap((issue) => validationIssues(issue, possible)),
         })
       }
       return dispatch(parsed.data.request)
@@ -245,8 +302,23 @@ function requestBoundary<T>(schema: z.ZodType<{ request: T }>) {
   }
 }
 
+const learnerBoundary = requestBoundary(
+  z.strictObject({ request: variants.learnerWrite }),
+  fields(learnerWriteBranches),
+)
+
 export const courseRequests = {
-  read: requestBoundary(z.strictObject({ request: variants.read })),
-  write: requestBoundary(z.strictObject({ request: variants.write })),
-  discard: requestBoundary(z.strictObject({ request: variants.discard })),
+  read: requestBoundary(z.strictObject({ request: variants.read }), readFields),
+  write: requestBoundary(z.strictObject({ request: variants.write }), writeFields),
+  discard: requestBoundary(z.strictObject({ request: variants.discard }), fields([discard])),
+  profileRead: requestBoundary(
+    z.strictObject({ request: variants.profileRead }),
+    fields(profileReadBranches),
+  ),
+  learnerWrite: {
+    parameters: learnerBoundary.parameters,
+    execute<R>(input: unknown, dispatch: (request: CourseRequest<'learnerWrite'>) => R): R {
+      return learnerBoundary.execute(input, (request) => dispatch(prepareLearnerWrite(request)))
+    },
+  },
 }
