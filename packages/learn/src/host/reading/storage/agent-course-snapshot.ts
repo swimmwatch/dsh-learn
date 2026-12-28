@@ -201,6 +201,18 @@ function captureConversations(
   return { links, callingConversationMainElsewhere }
 }
 
+/**
+ * Honor independently acknowledged deletion before reading an authority row that may still exist.
+ * Refuse a draft's addressed module before inspecting links; draft authority publishes no outline.
+ * @param store - Opening used for course authority, detail and diagnostics.
+ * @param readLinks - Bound link lookup used when classifying conversation visibility.
+ * @param readPendingDeletion - Deletion status that can override readable course data.
+ * @param request - Addressed course and optional published module.
+ * @param request.courseId - Course whose authority bounds the snapshot.
+ * @param request.moduleId - Optional module to read from the active publication.
+ * @param callingSessionId - Conversation whose relationship to the course is checked.
+ * @returns A snapshot with only admitted detail, or the earlier read refusal.
+ */
 function capture(
   store: Store,
   readLinks: ReadLinks,

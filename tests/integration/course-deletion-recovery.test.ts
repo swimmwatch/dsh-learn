@@ -337,6 +337,13 @@ function materialRows(id: string) {
   ] as const
 }
 
+/**
+ * Seed both forms of deciding authority at the predecessor generation. A damaged course is
+ * proved by the answer's scope; a readable course carries proof that also covers the answer slot.
+ * @param store - Fixture storage that will be reopened by promotion or recovery.
+ * @param damaged - Choose damaged authority without a readable deleting row.
+ * @returns The approved answer for assertions after the attempted recovery.
+ */
 async function seedPriorDecision(store: Store, damaged: boolean) {
   const course = draft(courseId)
   const authority = damaged ? { ...course, data: { courseId, state: 'broken' } } : course
@@ -440,6 +447,11 @@ async function acknowledged(decide: ReturnType<typeof decisionsFor>['decide']) {
 }
 const ready = () => Promise.resolve(undefined)
 
+/**
+ * Keep row state across simulated reopenings while allowing tests to separate rejection before a
+ * mutation, a lost acknowledgement after it, and failure to observe a later read.
+ * @returns The storage substitute, effects already applied and independent failure controls.
+ */
 function controlledStore() {
   const rows = new Map<Table, Map<string, unknown>>()
   const affected: Change[] = []
@@ -452,6 +464,12 @@ function controlledStore() {
     after: () => {},
     read: () => {},
   }
+  /**
+   * Record a mutation after it changes the rows and before calling the after-hook. A rejection
+   * from that hook therefore leaves actual effects visible to recovery.
+   * @param name - Table identity used by the interception and effect records.
+   * @returns Access to the same rows on repeated reads of the table.
+   */
   function table(name: Table): ReturnType<TablePort> {
     const entries = rows.get(name) ?? new Map<string, unknown>()
     rows.set(name, entries)
@@ -487,6 +505,13 @@ function controlledStore() {
   return { store: { table: table as TablePort }, affected, intercept }
 }
 
+/**
+ * Let the first cleanup share the deciding queue, then use a new lifetime over the same rows
+ * on reopen so stale in-memory uncertainty cannot stand in for durable evidence.
+ * @param damaged - Seed unreadable course authority before the decision.
+ * @param capture - Substitute for the file evidence supplied to decision and cleanup.
+ * @returns The deciding workflow, cleanup openings and effect controls.
+ */
 async function controlledFixture(damaged = false, capture: Capture = () => []) {
   const { store, affected, intercept } = controlledStore()
   await store.table('store_state').put('profile', stamp)

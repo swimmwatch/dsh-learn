@@ -4,7 +4,7 @@
 
 ## Groups and blockers
 
-**Total: 6 tickets, 3 groups, 5 resolved (01–05).** 06 has an independent preparation record only; the rule remains inactive. Before activation, reconcile the [remaining holds and exact exception proposals](issues/06-enforce-and-verify-documentation.md#comments).
+**Total: 6 tickets, 3 groups, 5 resolved (01–05).** 06 has partial preparation only; the rule remains inactive. Before activation, reconcile the [remaining DSL-87 hold and approved exception patch](issues/06-enforce-and-verify-documentation.md#2026-12-28-utc--peer-adjacent-comments-and-approved-exception-patch).
 
 | Group | Ticket | Direct blockers | Deliverable |
 | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ Keep the original named, finding-free regression reservations: `tests/integratio
 
 - 2026-12-28 UTC — [06 successor dispositions](issues/06-enforce-and-verify-documentation.md#comments) retain the original locations without changing the historical ledgers. The 14 released DSL-79 rows (4 Client, 10 tooling) have explanations. Of 71 reviewed exception proposals, 49 have explanations and 22 remain exact proposals without suppressions. The revised group-2 balance is **222 explained / 22 proposals / 19 held**. The 19 remain with DSL-14 (17), DSL-83 (1) and DSL-87 (1). The 06-owned `eslint.config.js:25` explanation, rule, virtual fixtures and separate guidance exist only in the replayable local `06-activation.patch`; the active tree does not enable them.
 - Dot must reconcile accepted peer revisions and each exact proposal before activating, then review the comparable final inventory and group-boundary checks. No new baseline scan, changed peer state, or partial activation.
+- 2026-12-28 UTC — [Second 06 slice](issues/06-enforce-and-verify-documentation.md#2026-12-28-utc--peer-adjacent-comments-and-approved-exception-patch): compared actual DSL-14 and DSL-83 callable ranges at their pinned tips and added 18 leading explanations without taking executable hunks. The successor balance is **240 explained / 22 exact approved exceptions prepared but inactive / 1 held**. `tests/tooling/storage-generation.test.ts:34` (`liveRecordShapes`, `:33–59`) remains untouched pending DSL-87's accepted replacement at or after `4630c7a617e11caa80ace7645e767e498edb898d`. The separate `06-approved-exceptions.patch` and unchanged `06-activation.patch` replay locally without activation. Final comparison, ordinary aggregate/package checks and Standards/Spec remain at the actual group boundary.
 
 ## Not in this Task
 

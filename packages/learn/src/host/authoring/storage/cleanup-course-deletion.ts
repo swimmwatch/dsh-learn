@@ -307,6 +307,13 @@ export function bindCourseDeletionCleanup(
       }
       return course
     },
+    /**
+     * Resume only a pending decision. Tie fallback failure evidence to its confirmation time
+     * so that a later decision cannot inherit the earlier decision's reason.
+     * @param courseId - Address of the pending deletion whose scope must still match.
+     * @param signal - Cancellation signal for the current proof attempt.
+     * @returns Cleanup evidence, an unverified outcome, or no pending decision.
+     */
     prove(courseId, signal) {
       // An unknown native write is not settled by retrying inside the same store lifetime.
       if (needsReopen(courseId)) return unverified

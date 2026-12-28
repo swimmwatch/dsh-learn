@@ -243,6 +243,14 @@ function readActive(
   )
 }
 
+/**
+ * An unreadable row without proved ownership belongs to profile diagnostics, not to an addressed
+ * course result. Read dependent records only for active courses; drafts and deletions need neither.
+ * @param store - Published course records for one inventory snapshot.
+ * @param report - Sink for storage diagnostics during classification.
+ * @param readCourse - Active-course projection after ownership and state have been established.
+ * @returns Courses, per-course failures and unresolved profile-level records kept separately.
+ */
 function capture(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,

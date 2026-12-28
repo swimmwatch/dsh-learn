@@ -260,6 +260,17 @@ function matchesDamagedDecision({ key, basis }: DamagedDecision, current: Course
   })
 }
 
+/**
+ * Owned rows alone do not authorize cleanup. Capture file placement and reject references from
+ * outside the observed scope before returning evidence that later cleanup can compare.
+ * @param store - Opening used for both row inventory and reference checks.
+ * @param captureFiles - Capture of managed placements for the observed file rows.
+ * @param courseId - Course whose deletion scope is being proved.
+ * @param registry - Classified storage families used to determine row ownership.
+ * @param authority - Exact authority value to bind to the proof, when present.
+ * @param generation - Inventory generation the proof describes.
+ * @returns Frozen evidence, or a refusal when it cannot establish a closed scope.
+ */
 function takeScope(
   store: Reader,
   captureFiles: Files,

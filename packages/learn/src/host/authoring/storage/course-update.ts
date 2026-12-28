@@ -101,6 +101,15 @@ function revisedCourse(course: Course, { fields, changeNumber }: Publication, ic
     : { ...course, ...changes }
 }
 
+/**
+ * Confirm a new icon's metadata before preparing the publication records. Retire the staging
+ * handle only after the authority write is acknowledged; the history write does not decide.
+ * @param writer - Fenced writer for the history and authority records.
+ * @param files - Metadata confirmation for newly staged course files.
+ * @param directory - Managed placement for the icon bytes.
+ * @param course - Current course authority used to prepare its replacement.
+ * @returns Preparation that supplies the distinct history and authority writes.
+ */
 function bindPreparation(
   writer: Writer,
   files: Files,

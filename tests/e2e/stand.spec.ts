@@ -87,6 +87,13 @@ function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
   return url
 }
 
+/**
+ * Keep the selected launch origin as the boundary for sign-in. Only an address at that same
+ * origin with the search and fragment cleared is accepted for subsequent browser observation.
+ * @param page - Browser copy being signed in to the selected disposable stand.
+ * @param taskPort - Select the stand's saved launch record.
+ * @param requiredPort - Additional continuation-port constraint, when supplied.
+ */
 async function signIn(
   page: Page,
   taskPort: boolean | 'product-2',

@@ -220,6 +220,20 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
   archiveConversation,
 })
 
+/**
+ * Share deletion status and the opening's queue between agent reads, writes and recovery.
+ * Expose pending decisions to readers before they can treat a still-present row as available.
+ * @param ctx - Native context for conversation facts and live-agent lookup.
+ * @param changes - Publisher for confirmed library invalidation.
+ * @param afterReply - Handoff for cleanup that must follow the tool reply.
+ * @param store - Records of the same private opening used by recovery.
+ * @param generation - Fence for writes in this opening.
+ * @param report - Sink for bounded record diagnostics.
+ * @param scope - Managed placement and lifetime of the private opening.
+ * @param scope.directory - Course-file placement used by deletion proof and removal.
+ * @param scope.queue - Course ordering and cancellation shared by the composed operations.
+ * @returns Deletion status, recovery and an agent facade bound after admission is known.
+ */
 function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
@@ -306,6 +320,14 @@ function composeCourseAgent(
   }
 }
 
+/**
+ * Feed the same deletion status into publication recovery and leftover capture. Otherwise
+ * a pending deletion could be mistaken for an ordinary publication or leftover cleanup candidate.
+ * @param ctx - Native context used by the assembled service.
+ * @param changes - Publisher for confirmed library changes.
+ * @param afterReply - Deferred deletion handoff shared with the tools.
+ * @returns An assembler whose recovery and ready service describe one private opening.
+ */
 const assembleStore =
   (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
   (store, generation, logger, scope) => {
