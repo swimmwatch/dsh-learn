@@ -2,7 +2,7 @@
 
 **Issue:** [#170](https://github.com/swimmwatch/dsh-learn/issues/170)
 
-**Status:** resolved
+**Status:** claimed
 
 **Route:** [Small Task](../../../WORKFLOW.md#route-small-task)
 
@@ -12,7 +12,8 @@
 
 - Confirm the repository is public and enable only the existing `check` workflow; read back `active` without dispatching old commits or changing other settings.
 - Remove the temporary local substitute from the current workflow and command guide. Preserve the shared lock for required local group checks and the five existing hosted gates.
-- Verify the documentation diff and links, get one independent review, and merge only after Linux, macOS, Windows, `package` and `commits` pass on the final head with a fresh base. Check `main` after merging.
+- Limit corrections to the proven Linux branch-coverage misses, macOS test storage paths and Windows packed-library test resolution from run 52401042856. Use existing test boundaries; preserve product behavior, ownership checks, package contracts, runner settings, test selection and the 100% branch floor.
+- Verify the documentation and focused corrections, get one independent review of the corrections, and merge only after Linux, macOS, Windows, `package` and `commits` pass on the final head with a fresh base. Check `main` after merging.
 
 ## Comments
 
@@ -26,3 +27,13 @@
 | Limit verification to the changed documentation before hosted CI | This Task and the two workflow guides | Markdown lint, link and lock checks, merge block syntax and `git diff --check` exited 0 on the documentation candidate. No local product, stand or aggregate run. |
 
 - 2026-12-28 — [PR #171](https://github.com/swimmwatch/dsh-learn/pull/171). Recount after claim: three active Tasks out of five. One independent review by `openai-codex/gpt-6.2-sol` (`xhigh`) found no critical or major issues. Minor: the CI-on command does not itself pin the PR target. The coordinator will verify the PR still targets `main` before this merge; no new documented gate. Final hosted receipts belong in the PR comment on the exact checked head and base.
+- 2026-12-28 — Decided by Dot, following the owner's continuation request: keep #170 and PR #171. The active workflow exposed three failures on the unchanged test and product tree in [run 52401042856](https://github.com/swimmwatch/dsh-learn/actions/runs/52401042856): Linux 99.83% branch coverage, seven macOS storage-ownership errors, and a Windows `zod` resolution error in the archive test; `package` and `commits` passed. Minimal test/CI corrections are in scope because enabling a workflow without passing its existing gates does not restore working CI. No skip, threshold reduction, runner change, or change to a product contract or security boundary is allowed.
+
+| Failure | Owned boundary and correction | Evidence before final hosted run |
+| --- | --- | --- |
+| Linux: eight missing branches for acknowledged course edits | `update-course.ts` and `course-update.ts`: the successful description/icon path had relied on a native-caller integration scenario unavailable in CI. The existing update-store fixture now verifies exact fields, write order, history and an identical edit that does not write. The native integration test is unchanged. | CI-like `pnpm run test` reproduced 7,163/7,175 branches, exit 1. The targeted authoring tests passed (21/21); their restricted coverage command exited 1 for three branches already covered in the full baseline. LCOV shows each of the eight target branches now hit. |
+| Linux: four missing branches for title-sort locale | `course-tool-operations.ts`: the mounted Host fixture now supplies the loader's native volatile preference and verifies the selected locale and page order for Swedish, an unsupported locale and an invalid locale. | The focused Host/creation selection went from 41/45 branches and exit 1 to 45/45, 86/86 tests, exit 0. No production changes. |
+| macOS: seven ownership errors | Three existing course deletion/update fixtures now create directories under the canonical temporary parent. The managed directory proof still rejects aliased ancestors. | With a symlinked `TMPDIR` the existing selection reproduced all seven errors, exit 1; after the correction it passed 107/107, exit 0. |
+| Windows: archived runtime could not resolve `zod` | `tests/tooling/package.test.ts` now links the installed packages declared by the archive directly into its isolated consumer fixture, rather than routing pnpm's dependency links through a `node_modules` junction. The packed runtime and type imports remain real. | The existing archive case passed on Linux with the corrected fixture, exit 0. Windows behavior still needs hosted evidence. |
+
+- 2026-12-28 — Compared incoming work on the remote refs of DSL-46, DSL-48, DSL-81 and DSL-82 without touching their worktrees. DSL-48 shares two deletion test files and the archive test file, but the edits are in separate hunks. All five Task slots are occupied; no new Task was started.
