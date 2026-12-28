@@ -512,6 +512,58 @@ export async function resizePane(panel: Locator, splitter: Locator, width: numbe
 }
 
 /**
+ * Record positions relative to the pane, not the chat or the viewport. The detached probe
+ * measures the browser's scrollbar gutter separately from the Learn pane's reserved gutter.
+ * @param panel - The owned, visible Learn pane.
+ * @param info - Private browser evidence output.
+ * @param label - Stable state and modality name, also used to label the cropped frame.
+ * @param crop - Whether the measured state needs a visual frame.
+ * @returns Measured geometry, scoped focus and scrollbar evidence for the current route.
+ */
+export async function transitionFrame(panel: Locator, info: TestInfo, label: string, crop = true) {
+  const frame = await panel.evaluate((node) => {
+    if (!(node instanceof HTMLElement)) throw new Error('Expected the Learn pane element')
+    const pane = node.getBoundingClientRect()
+    function locate(selector: string) {
+      const region = [...node.querySelectorAll(selector)].find((element) =>
+        element.checkVisibility(),
+      )
+      if (!region) return null
+      const rect = region.getBoundingClientRect()
+      return { x: rect.x - pane.x, y: rect.y - pane.y, width: rect.width }
+    }
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;visibility:hidden;width:64px;height:64px;overflow:scroll'
+    node.append(probe)
+    const nativeScrollbarGutter = probe.offsetWidth - probe.clientWidth
+    probe.remove()
+    const active = document.activeElement
+    return {
+      width: pane.width,
+      nativeScrollbarGutter,
+      paneGutter: node.offsetWidth - node.clientWidth,
+      scroll: node.scrollTop,
+      header: locate(
+        '.dsh-learn-view-header, .dsh-learn-about-header, .dsh-learn-program-main > h2, .dsh-learn-reading-bar',
+      ),
+      rail: locate(
+        '.dsh-learn-view-nav, .dsh-learn-about-nav, .dsh-learn-program-summary, .dsh-learn-outline-pane',
+      ),
+      content: locate(
+        '.dsh-learn-view-content, .dsh-learn-about-body, .dsh-learn-program-main, .dsh-learn-step-material',
+      ),
+      focus: {
+        inside: node.contains(active),
+        visible: node.contains(active) && active?.matches(':focus-visible') === true,
+      },
+    }
+  })
+  await info.attach(label, { body: JSON.stringify(frame), contentType: 'application/json' })
+  if (crop) await panel.screenshot({ path: info.outputPath(`${label}.png`), scale: 'css' })
+  return frame
+}
+
+/**
  * Run the layout assertions at the actual pane width, then fail unmatched targets separately
  * so a requested size cannot stand in for observed evidence. Restore the original geometry.
  * @param panel - The pane resized by the native splitter.
@@ -573,7 +625,11 @@ export function sampleReading(panel: Locator) {
   }
 }
 
-async function tabTo(panel: Locator, target: Locator) {
+/**
+ * @param panel - The pane whose controls bound the keyboard search.
+ * @param target - Control expected to be reachable by keyboard.
+ */
+export async function tabTo(panel: Locator, target: Locator) {
   const keyboard = panel.page().keyboard
   const controls = await panel.getByRole('button').count()
   for (let step = 0; step < controls; step++) {
