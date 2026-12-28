@@ -20,6 +20,7 @@ const pin = {
   sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
 }
 const route = { kind: 'native', slot: 'search-weights', pin } as const
+const unknown = { ...route, pin: { ...pin, byteLength: null } }
 
 const remaining = () =>
   new Response('bc', {
@@ -96,15 +97,13 @@ test('resumes saved bytes with the exact remaining interval after explicit stop'
   expect(await readFile(join(evidence.directory, 'weights.gguf'), 'utf8')).toBe('abc')
 })
 
-test('streams an exact pin with no descriptive length and restarts an unframed prefix safely', async () => {
-  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
-  const profile = { path: temp.path, verify() {} }
-  const unknown = { ...route, pin: { ...pin, byteLength: null } }
+async function interruptUnknown(profile: { path: string; verify(): void }, total: string | null) {
   const stop = new AbortController()
+  const headers = new Headers()
+  if (total !== null) headers.set('Content-Length', total)
   const transport = vi
     .fn<(request: Request) => Promise<Response>>()
-    .mockResolvedValueOnce(new Response('a'))
-    .mockResolvedValueOnce(new Response('abc', { headers: { 'Content-Length': '3' } }))
+    .mockResolvedValueOnce(new Response('a', { headers }))
   await expect(
     stageProcessingArtifact(
       profile,
@@ -118,22 +117,167 @@ test('streams an exact pin with no descriptive length and restarts an unframed p
       stop.signal,
     ),
   ).rejects.toMatchObject({ code: 'cancelled' })
+  expect(transport.mock.calls[0]?.[0].headers.get('Range')).toBeNull()
+}
+
+test.each([
+  [null, 'bytes=1-'],
+  ['3', 'bytes=1-2'],
+] as const)('resumes an unknown-size pin with observed length %s', async (total, range) => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  await interruptUnknown(profile, total)
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(remaining())
   const result = await stageProcessingArtifact(
     profile,
     unknown,
     { transport },
     new AbortController().signal,
   )
+  expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([range])
+  expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+})
+
+test.each(['stop', 'stream failure', 'short replay'])(
+  'preserves the unknown-size prefix when a full replacement encounters %s',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    await interruptUnknown(profile, '3')
+    const stop = new AbortController()
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(stream) {
+          if (failure === 'stop') {
+            stop.abort()
+            stream.close()
+          } else if (failure === 'stream failure') stream.error(new Error('private stream failure'))
+          else stream.close()
+        },
+      },
+      { highWaterMark: 0 },
+    )
+    const transport = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(body, { headers: { 'Content-Length': '3' } }))
+      .mockResolvedValueOnce(remaining())
+    await expect(
+      stageProcessingArtifact(profile, unknown, { transport }, stop.signal),
+    ).rejects.toMatchObject({ code: failure === 'stop' ? 'cancelled' : 'transfer-unavailable' })
+    const result = await stageProcessingArtifact(
+      profile,
+      unknown,
+      { transport },
+      new AbortController().signal,
+    )
+    expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
+      'bytes=1-2',
+      'bytes=1-2',
+    ])
+    expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+  },
+)
+
+test('rejects a range total contradicting previously observed full framing', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  await interruptUnknown(profile, '3')
+  const transport = vi.fn<(request: Request) => Promise<Response>>().mockResolvedValueOnce(
+    new Response('bcd', {
+      status: 206,
+      headers: { 'Content-Range': 'bytes 1-3/4' },
+    }),
+  )
+  transport.mockResolvedValueOnce(remaining())
+  const signal = new AbortController().signal
+  await expect(
+    stageProcessingArtifact(profile, unknown, { transport }, signal),
+  ).rejects.toMatchObject({ code: 'integrity' })
+  await stageProcessingArtifact(profile, unknown, { transport }, signal)
   expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
-    null,
-    null,
+    'bytes=1-2',
+    'bytes=1-2',
+  ])
+})
+
+test.each(['ignored', 'refused'])(
+  'verifies a full replay when an unknown-size range is %s',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    await interruptUnknown(profile, null)
+    const transport = vi.fn<(request: Request) => Promise<Response>>()
+    if (failure === 'refused') transport.mockResolvedValueOnce(new Response(null, { status: 416 }))
+    const body = new ReadableStream<Uint8Array>({
+      start(stream) {
+        stream.enqueue(Buffer.from('a'))
+        stream.enqueue(Buffer.from('bc'))
+        stream.close()
+      },
+    })
+    transport.mockResolvedValueOnce(new Response(body, { headers: { 'Content-Length': '3' } }))
+    const result = await stageProcessingArtifact(
+      profile,
+      unknown,
+      { transport },
+      new AbortController().signal,
+    )
+    const ranges = failure === 'refused' ? ['bytes=1-', null] : ['bytes=1-']
+    expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual(ranges)
+    expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+  },
+)
+
+test('rejects a full replay that disagrees with the original prefix without erasing it', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  await interruptUnknown(profile, '3')
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('xbc'))
+    .mockResolvedValueOnce(remaining())
+  const signal = new AbortController().signal
+  await expect(
+    stageProcessingArtifact(profile, unknown, { transport }, signal),
+  ).rejects.toMatchObject({ code: 'integrity' })
+  const result = await stageProcessingArtifact(profile, unknown, { transport }, signal)
+  expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
+    'bytes=1-2',
+    'bytes=1-2',
   ])
   expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
 })
 
+test.each(['oversized', 'wrong identity', 'invalid length'] as const)(
+  'does not trust a saved framing receipt that is %s',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    await interruptUnknown(profile, '3')
+    const directory = join(temp.path, 'processing-environment', 'search-weights', 'downloads')
+    const [name] = await partialFiles(directory)
+    if (!name) throw new Error('Expected the interrupted download')
+    const path = join(directory, `${name}.frame`)
+    const proof = await readFile(path, 'utf8')
+    const damaged = {
+      oversized: proof + '0'.repeat(100),
+      'wrong identity': `x${proof.slice(1)}`,
+      'invalid length': `${proof.slice(0, -1)}x`,
+    }[failure]
+    await writeFile(path, damaged)
+    const transport = vi.fn<(request: Request) => Promise<Response>>()
+    await expect(
+      stageProcessingArtifact(profile, unknown, { transport }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'ownership' })
+    expect(transport).not.toHaveBeenCalled()
+    expect(await readFile(join(directory, name), 'utf8')).toBe('a')
+  },
+)
+
 test('requires a valid checksum even when an authorized pin has no length', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
-  const unknown = { ...route, pin: { ...pin, byteLength: null } }
   await expect(
     stageProcessingArtifact(
       { path: temp.path, verify() {} },
@@ -438,6 +582,11 @@ test('retains the resumable prefix but does not expose a transport diagnostic', 
 
 const badResumes = [
   ['full instead of partial', () => new Response('abc')],
+  ['missing content range', () => new Response('bc', { status: 206 })],
+  [
+    'malformed content range',
+    () => new Response('bc', { status: 206, headers: { 'Content-Range': 'invalid' } }),
+  ],
   [
     'wrong start',
     () => new Response('bc', { status: 206, headers: { 'Content-Range': 'bytes 0-2/3' } }),

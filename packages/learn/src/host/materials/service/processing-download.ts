@@ -8,6 +8,8 @@ import {
   ProcessingAssetFailure,
   processingAssetFailure,
   type ProcessingProfileDirectory,
+  readAssetFraming,
+  recordAssetFraming,
   recordAssetOwnership,
   requireAssetOwnership,
   sameAssetIdentity,
@@ -26,6 +28,7 @@ export interface ProcessingTransfer {
 
 const OK = 200
 const PARTIAL_CONTENT = 206
+const RANGE_NOT_SATISFIABLE = 416
 const BYTE_RANGE_UNIT = 'bytes'
 const OPEN_PARTIAL =
   constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -86,12 +89,14 @@ export async function* processingBytes(file: FileHandle, signal: AbortSignal) {
 function partialPlacement(directory: ProcessingProfileDirectory, name: string) {
   const path = join(directory.path, name)
   const proof = join(directory.path, `${name}.owner`)
+  const frame = join(directory.path, `${name}.frame`)
   directory.verify()
   const initial = assetIdentity(path)
   if (initial) {
     if (!initial.isFile() || initial.nlink !== 1n) throw new ProcessingAssetFailure('ownership')
     requireAssetOwnership(directory, name, proof, initial)
-  } else if (assetIdentity(proof)) throw new ProcessingAssetFailure('ownership')
+  } else if (assetIdentity(proof) || assetIdentity(frame))
+    throw new ProcessingAssetFailure('ownership')
   const verify = (identity: BigIntStats) => {
     directory.verify()
     const current = assetIdentity(path)
@@ -111,10 +116,19 @@ function partialPlacement(directory: ProcessingProfileDirectory, name: string) {
     record(identity: BigIntStats) {
       if (!initial) recordAssetOwnership(directory, name, proof, identity)
     },
+    framing(identity: BigIntStats) {
+      return readAssetFraming(directory, name, frame, identity)
+    },
+    recordFraming(identity: BigIntStats, size: number) {
+      verify(identity)
+      recordAssetFraming(directory, name, frame, identity, size)
+    },
     discard(identity: BigIntStats, signal?: AbortSignal) {
       requireAssetOwnership(directory, name, proof, identity)
       verify(identity)
+      const observed = readAssetFraming(directory, name, frame, identity)
       signal?.throwIfAborted()
+      if (observed !== null) unlinkSync(frame)
       unlinkSync(path)
       unlinkSync(proof)
     },
@@ -141,14 +155,21 @@ function retireStalePartials(
   }
 }
 
-function requestDownload(pin: NativeProcessingPin, offset: number, signal: AbortSignal) {
+function requestDownload(
+  pin: NativeProcessingPin,
+  size: number | null,
+  offset: number,
+  signal: AbortSignal,
+) {
   const headers = new Headers({ 'Accept-Encoding': 'identity' })
-  if (offset > 0 && pin.byteLength !== null)
-    headers.set('Range', `${BYTE_RANGE_UNIT}=${String(offset)}-${String(pin.byteLength - 1)}`)
+  if (offset > 0) {
+    const end = size === null ? '' : String(size - 1)
+    headers.set('Range', `${BYTE_RANGE_UNIT}=${String(offset)}-${end}`)
+  }
   return new Request(pin.url, { headers, redirect: 'error', signal })
 }
 
-function responseLength(response: Response, size: number | null, offset: number): number | null {
+function responseFraming(response: Response, size: number | null, start: number) {
   // HTTP/transport refusal describes this attempt, not the already saved bytes.
   if (response.status !== OK && response.status !== PARTIAL_CONTENT)
     throw new ProcessingAssetFailure('transfer-unavailable')
@@ -156,13 +177,22 @@ function responseLength(response: Response, size: number | null, offset: number)
   const encoding = response.headers.get('Content-Encoding')
   const length = response.headers.get('Content-Length')
   if (encoding !== null && encoding !== 'identity') throw new DiscardPartial()
-  const resumed = size !== null && offset > 0
-  const expectedStatus = resumed ? PARTIAL_CONTENT : OK
-  const expectedRange = resumed
-    ? `${BYTE_RANGE_UNIT} ${String(offset)}-${String(size - 1)}/${String(size)}`
-    : null
-  if (response.status !== expectedStatus || range !== expectedRange) throw new DiscardPartial()
-  return framedLength(length, size, offset)
+  if (response.status === PARTIAL_CONTENT && start > 0) {
+    const total = rangeTotal(range, start, size)
+    return { start, total: framedLength(length, total, start) }
+  }
+  if (response.status !== OK || start !== 0 || range !== null) throw new DiscardPartial()
+  return { start, total: framedLength(length, size, start) }
+}
+
+function rangeTotal(range: string | null, start: number, size: number | null): number {
+  const digits = /^bytes \d+-\d+\/(\d+)$/u.exec(range ?? '')?.[1]
+  const total = Number(digits)
+  if (!Number.isSafeInteger(total) || total <= start) throw new DiscardPartial()
+  if (size !== null && size !== total) throw new DiscardPartial()
+  if (range !== `${BYTE_RANGE_UNIT} ${String(start)}-${String(total - 1)}/${String(total)}`)
+    throw new DiscardPartial()
+  return total
 }
 
 function framedLength(header: string | null, size: number | null, offset: number) {
@@ -175,34 +205,59 @@ function framedLength(header: string | null, size: number | null, offset: number
 
 /**
  * Abort and transport refusal are checked before classifying a reply's framing.
- * @param request The exact URL, range and operation abort signal.
+ * @param pin The authorized URL and digest.
  * @param transfer The controlled transfer port.
- * @param size The pin's descriptive length, if known.
+ * @param size The pin length or previously observed HTTP total, if known.
  * @param offset The requested start in the representation.
+ * @param signal The current authorized operation's stop signal.
  * @returns A stream with its independently checked response framing.
  */
 async function requestBody(
-  request: Request,
+  pin: NativeProcessingPin,
   transfer: ProcessingTransfer,
   size: number | null,
   offset: number,
+  signal: AbortSignal,
 ) {
-  request.signal.throwIfAborted()
-  let reply: Response
-  try {
-    reply = await transfer.transport(request)
-  } catch {
-    throw new ProcessingAssetFailure('transfer-unavailable')
+  const request = requestDownload(pin, size, offset, signal)
+  let reply = await requestTransfer(request, transfer)
+  const canReplay = pin.byteLength === null && offset > 0
+  let requestedStart = offset
+  if (canReplay && reply.status === RANGE_NOT_SATISFIABLE) {
+    void reply.body?.cancel().catch(() => undefined)
+    requestedStart = 0
+    reply = await requestTransfer(requestDownload(pin, size, requestedStart, signal), transfer)
   }
+  const start = canReplay && reply.status === OK ? 0 : requestedStart
+  return verifyTransferReply(reply, size, start, canReplay, signal)
+}
+
+function verifyTransferReply(
+  reply: Response,
+  size: number | null,
+  start: number,
+  canReplay: boolean,
+  signal: AbortSignal,
+) {
   const body = reply.body
   try {
-    request.signal.throwIfAborted()
+    signal.throwIfAborted()
     if (body === null) throw new ProcessingAssetFailure('transfer-unavailable')
-    const expected = responseLength(reply, size, offset)
-    return { body, expected }
+    const framing = responseFraming(reply, size, start)
+    return { body, ...framing }
   } catch (error) {
     void body?.cancel().catch(() => undefined)
+    if (canReplay && error instanceof DiscardPartial) throw new ProcessingAssetFailure('integrity')
     throw error
+  }
+}
+
+async function requestTransfer(request: Request, transfer: ProcessingTransfer) {
+  request.signal.throwIfAborted()
+  try {
+    return await transfer.transport(request)
+  } catch {
+    throw new ProcessingAssetFailure('transfer-unavailable')
   }
 }
 
@@ -214,64 +269,95 @@ async function* transferChunks(body: ReadableStream<Uint8Array>) {
   }
 }
 
-async function prepareTransferFile(
-  body: ReadableStream<Uint8Array>,
+async function compareSavedPrefix(
   file: FileHandle,
-  reset: boolean,
-  verify: () => void,
+  chunk: Uint8Array,
+  position: number,
   signal: AbortSignal,
 ) {
-  try {
+  const buffer = Buffer.alloc(Math.min(chunk.length, 64 * 1024))
+  for (let offset = 0; offset < chunk.length;) {
+    const length = Math.min(buffer.length, chunk.length - offset)
+    const { bytesRead } = await file.read(buffer, 0, length, position + offset)
     signal.throwIfAborted()
-    if (!reset) return
-    verify()
-    signal.throwIfAborted()
-    await file.truncate(0)
-    signal.throwIfAborted()
-  } catch (error) {
-    void body.cancel().catch(() => undefined)
-    throw error
+    // A replacement is not authority to destroy an earlier prefix if they disagree.
+    const matches = buffer.subarray(0, length).equals(chunk.subarray(offset, offset + length))
+    if (bytesRead !== length || !matches) throw new ProcessingAssetFailure('integrity')
+    offset += length
   }
 }
 
+type SavedTransfer = {
+  offset: number
+  total: number | null
+  verify(): void
+  recordFraming(size: number): void
+}
+
 /**
- * Resume a known interval, or restart an unframed prefix only once a full reply is accepted.
+ * Resume a range, or replay a full reply over the existing prefix without truncating it.
  * @param file The owned open append descriptor.
  * @param pin The exact expected complete representation.
  * @param transfer The controlled abort-aware transport and optional progress callback.
  * @param signal The authorized change's stop signal.
- * @param offset The already saved length for this exact pin.
- * @param verify Check the original file and directory identities before a write.
+ * @param saved Saved offset, observed framing and the receipt for these exact bytes.
  */
 async function appendDownload(
   file: FileHandle,
   pin: NativeProcessingPin,
   transfer: ProcessingTransfer,
   signal: AbortSignal,
-  offset: number,
-  verify: () => void,
+  saved: SavedTransfer,
 ) {
-  let length = pin.byteLength === null ? 0 : offset
-  const request = requestDownload(pin, length, signal)
-  const { body, expected } = await requestBody(request, transfer, pin.byteLength, length)
-  const limit = expected ?? Number.MAX_SAFE_INTEGER
-  const reset = length !== offset
-  await prepareTransferFile(body, file, reset, verify, signal)
+  const { body, start, total } = await requestBody(pin, transfer, saved.total, saved.offset, signal)
+  // An ignored range does not replace earlier framing or establish new facts about the prefix.
+  retainResponseFraming(body, saved, start === saved.offset ? total : null, signal)
+  const limit = total ?? Number.MAX_SAFE_INTEGER
+  let length = start
   for await (const chunk of transferChunks(body)) {
     signal.throwIfAborted()
-    verify()
     const after = length + chunk.byteLength
     if (after > limit) throw new DiscardPartial()
-    signal.throwIfAborted()
-    await file.writeFile(chunk)
-    signal.throwIfAborted()
+    await appendNewBytes(file, chunk, length, saved, signal)
     length = after
-    transfer.progress?.(length)
+    if (length > saved.offset) transfer.progress?.(length)
     signal.throwIfAborted()
   }
   signal.throwIfAborted()
-  if (expected !== null && length !== expected)
+  if (length < saved.offset || (total !== null && length !== total))
     throw new ProcessingAssetFailure('transfer-unavailable')
+}
+
+function retainResponseFraming(
+  body: ReadableStream<Uint8Array>,
+  saved: SavedTransfer,
+  total: number | null,
+  signal: AbortSignal,
+) {
+  try {
+    signal.throwIfAborted()
+    if (saved.total === null && total !== null) saved.recordFraming(total)
+  } catch (error) {
+    void body.cancel().catch(() => undefined)
+    throw error
+  }
+}
+
+async function appendNewBytes(
+  file: FileHandle,
+  chunk: Uint8Array,
+  position: number,
+  saved: SavedTransfer,
+  signal: AbortSignal,
+) {
+  saved.verify()
+  const replayed = Math.min(chunk.byteLength, Math.max(0, saved.offset - position))
+  if (replayed > 0) await compareSavedPrefix(file, chunk.subarray(0, replayed), position, signal)
+  if (replayed === chunk.byteLength) return
+  saved.verify()
+  signal.throwIfAborted()
+  await file.writeFile(chunk.subarray(replayed))
+  signal.throwIfAborted()
 }
 
 async function verifyDownload(file: FileHandle, pin: NativeProcessingPin, signal: AbortSignal) {
@@ -290,17 +376,17 @@ async function ensureVerified(
   pin: NativeProcessingPin,
   transfer: ProcessingTransfer,
   signal: AbortSignal,
-  offset: number,
-  verify: () => void,
+  saved: SavedTransfer,
 ) {
   const { byteLength } = pin
-  const limit = byteLength ?? Number.MAX_SAFE_INTEGER
+  const { offset, total } = saved
+  const limit = total ?? Number.MAX_SAFE_INTEGER
   if (offset > limit) throw new DiscardPartial()
   // A matching digest proves a complete unknown-size file without a second request.
   const couldBeComplete = byteLength === null ? offset > 0 : offset === byteLength
   if (couldBeComplete && (await verifyDownload(file, pin, signal))) return
-  if (offset === byteLength) throw new DiscardPartial()
-  await appendDownload(file, pin, transfer, signal, offset, verify)
+  if (offset === total) throw new DiscardPartial()
+  await appendDownload(file, pin, transfer, signal, saved)
   if (!(await verifyDownload(file, pin, signal))) throw new DiscardPartial()
 }
 
@@ -361,11 +447,19 @@ async function downloadAndPublish<T>(
   verify()
   placement.record(identity)
   const offset = Number(identity.size)
+  const saved = {
+    offset,
+    total: pin.byteLength ?? placement.framing(identity),
+    verify,
+    recordFraming(size: number) {
+      placement.recordFraming(identity, size)
+    },
+  }
   signal.throwIfAborted()
   transfer.progress?.(offset)
   signal.throwIfAborted()
   try {
-    await ensureVerified(file, pin, transfer, signal, offset, verify)
+    await ensureVerified(file, pin, transfer, signal, saved)
   } catch (error) {
     signal.throwIfAborted()
     if (error instanceof DiscardPartial) {

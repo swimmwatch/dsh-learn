@@ -1,4 +1,4 @@
-import { fstatSync, renameSync } from 'node:fs'
+import { fstatSync, readSync, renameSync } from 'node:fs'
 import {
   mkdir,
   mkdtempDisposable,
@@ -244,45 +244,86 @@ test('refuses an aliased processing directory before a transfer touches foreign 
   expect(await readFile(join(foreign.path, 'keep'), 'utf8')).toBe('other installation')
 })
 
-test('refuses a directory receipt whose opened link count no longer agrees', async () => {
-  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
-  const profile = { path: temp.path, verify() {} }
-  const installImage = vi.fn(() => Promise.resolve({ imageDigest: container.imageDigest }))
-  const signal = new AbortController().signal
-  await stageProcessingArtifact(profile, container, { installImage }, signal)
-  const proof = join(temp.path, 'processing-environment', '.dsh-learn-owner')
-  const opened = await stat(proof, { bigint: true })
-  opened.nlink = 2n
-  vi.mocked(fstatSync).mockReturnValueOnce(opened)
-  await expect(
-    stageProcessingArtifact(profile, container, { installImage }, signal),
-  ).rejects.toMatchObject({ code: 'ownership' })
-  expect(installImage).toHaveBeenCalledOnce()
-  expect((await stat(proof)).isFile()).toBe(true)
-})
+test.each(['changed link count', 'short read'])(
+  'refuses a directory receipt after a %s',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    const installImage = vi.fn(() => Promise.resolve({ imageDigest: container.imageDigest }))
+    const signal = new AbortController().signal
+    await stageProcessingArtifact(profile, container, { installImage }, signal)
+    const proof = join(temp.path, 'processing-environment', '.dsh-learn-owner')
+    if (failure === 'changed link count') {
+      const opened = await stat(proof, { bigint: true })
+      opened.nlink = 2n
+      vi.mocked(fstatSync).mockReturnValueOnce(opened)
+    } else vi.mocked(readSync).mockReturnValueOnce(0)
+    await expect(
+      stageProcessingArtifact(profile, container, { installImage }, signal),
+    ).rejects.toMatchObject({ code: 'ownership' })
+    expect(installImage).toHaveBeenCalledOnce()
+    expect((await stat(proof)).isFile()).toBe(true)
+  },
+)
 
-test('refuses to adopt a directory it did not create inside the fresh archive stage', async () => {
-  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
-  const profile = { path: temp.path, verify() {} }
-  const slot = join(temp.path, 'processing-environment', 'vector-store')
-  await expect(
-    stageProcessingArtifact(
+test.each(['unexpected directory', 'unlisted nested entry', 'replacement for a staged file'])(
+  'preserves an %s and the verified download when staging fails',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    const slot = join(temp.path, 'processing-environment', 'vector-store')
+    const transport = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('abc'))
+    let sentinel = ''
+    await expect(
+      stageProcessingArtifact(
+        profile,
+        route,
+        {
+          transport,
+          async *readArchive() {
+            const placement = (await readdir(slot)).find((name) => name.startsWith('asset-'))
+            if (!placement) throw new Error('Expected a staging placement')
+            const program = join(slot, placement, 'pending', 'program')
+            if (failure !== 'unexpected directory') {
+              yield { ...executable, bytes: bytes('owned executable') }
+              if (failure === 'unlisted nested entry') sentinel = join(program, 'keep')
+              else {
+                sentinel = join(program, 'server')
+                await rename(sentinel, join(temp.path, 'removed-by-fixture'))
+              }
+              await writeFile(sentinel, 'not a Learn file')
+              throw new Error('private decode failure')
+            }
+            await mkdir(program)
+            sentinel = join(program, 'keep')
+            await writeFile(sentinel, 'not a Learn file')
+            yield { ...executable, bytes: bytes('fixture') }
+          },
+        },
+        new AbortController().signal,
+      ),
+    ).rejects.toMatchObject({
+      code: failure === 'unexpected directory' ? 'ownership' : 'unavailable',
+    })
+    expect(await readFile(sentinel, 'utf8')).toBe('not a Learn file')
+    const evidence = await stageProcessingArtifact(
       profile,
       route,
       {
-        transport: () => Promise.resolve(new Response('abc')),
+        transport,
         async *readArchive() {
-          const placement = (await readdir(slot)).find((name) => name.startsWith('asset-'))
-          if (!placement) throw new Error('Expected a staging placement')
-          await mkdir(join(slot, placement, 'pending', 'program'))
-          yield { ...executable, bytes: bytes('fixture') }
+          yield await Promise.resolve({ ...executable, bytes: bytes('restaged') })
         },
       },
       new AbortController().signal,
-    ),
-  ).rejects.toMatchObject({ code: 'ownership' })
-  expect((await readdir(slot)).some((name) => name.startsWith('asset-'))).toBe(false)
-})
+    )
+    expect(transport).toHaveBeenCalledOnce()
+    expect(await readFile(join(evidence.directory, 'program', 'server'), 'utf8')).toBe('restaged')
+    expect(await readFile(sentinel, 'utf8')).toBe('not a Learn file')
+  },
+)
 
 test.each(['disk full', 'stopped'])(
   'keeps the working asset and no partial executable when staging is %s',

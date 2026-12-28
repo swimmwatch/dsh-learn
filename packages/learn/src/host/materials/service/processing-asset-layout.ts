@@ -11,7 +11,7 @@ import {
   readSync,
   renameSync,
   rmdirSync,
-  rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -96,6 +96,29 @@ function receipt(parent: ProcessingProfileDirectory, name: string, subject: BigI
   return `dsh-learn-processing-v1\n${identityText(owner)}\n${name}\n${identityText(subject)}\n`
 }
 
+function writeProof(path: string, proof: string) {
+  writeFileSync(path, proof, { flag: 'wx', mode: 0o600, flush: true })
+}
+
+function readProof(path: string, maximumBytes: number): Buffer | undefined {
+  const proof = assetIdentity(path)
+  if (!proof) return
+  if (!proof.isFile() || proof.nlink !== 1n || proof.size > BigInt(maximumBytes))
+    throw new ProcessingAssetFailure('ownership')
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const opened = fstatSync(fd, { bigint: true })
+    if (!sameAssetIdentity(proof, opened) || opened.nlink !== 1n)
+      throw new ProcessingAssetFailure('ownership')
+    const observed = Buffer.alloc(maximumBytes + 1)
+    const count = readSync(fd, observed, 0, observed.length, 0)
+    if (BigInt(count) !== proof.size) throw new ProcessingAssetFailure('ownership')
+    return observed.subarray(0, count)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /**
  * Receipt writes are exclusive: they certify creation, never path shape.
  * @param parent The retained directory under the held profile.
@@ -110,7 +133,7 @@ export function recordAssetOwnership(
   subject: BigIntStats,
 ) {
   const proof = receipt(parent, name, subject)
-  writeFileSync(proofPath, proof, { flag: 'wx', mode: 0o600, flush: true })
+  writeProof(proofPath, proof)
 }
 
 /**
@@ -127,21 +150,51 @@ export function requireAssetOwnership(
   subject: BigIntStats,
 ) {
   const expected = Buffer.from(receipt(parent, name, subject))
-  const proof = assetIdentity(proofPath)
-  if (!proof?.isFile() || proof.nlink !== 1n || proof.size !== BigInt(expected.length))
+  const proof = readProof(proofPath, expected.length)
+  if (!proof || !expected.equals(proof)) throw new ProcessingAssetFailure('ownership')
+}
+
+/**
+ * Retain observed HTTP framing separately from the authorized pin and file ownership receipt.
+ * @param parent The retained downloads directory.
+ * @param name The exact partial name, derived from the pin.
+ * @param path The separate framing receipt path.
+ * @param subject The physical partial identity.
+ * @param size The validated HTTP representation length.
+ */
+export function recordAssetFraming(
+  parent: ProcessingProfileDirectory,
+  name: string,
+  path: string,
+  subject: BigIntStats,
+  size: number,
+) {
+  writeProof(path, `${receipt(parent, name, subject)}${String(size)}`)
+}
+
+/**
+ * @param parent The retained downloads directory.
+ * @param name The exact partial name, derived from the pin.
+ * @param path The separate framing receipt path.
+ * @param subject The physical partial identity.
+ * @returns The independently observed total, or null if none has been saved.
+ */
+export function readAssetFraming(
+  parent: ProcessingProfileDirectory,
+  name: string,
+  path: string,
+  subject: BigIntStats,
+) {
+  const expected = Buffer.from(receipt(parent, name, subject))
+  const proof = readProof(path, expected.length + String(Number.MAX_SAFE_INTEGER).length)
+  if (!proof) return null
+  const prefix = proof.subarray(0, expected.length)
+  if (!expected.equals(prefix)) throw new ProcessingAssetFailure('ownership')
+  const text = proof.subarray(expected.length).toString('utf8')
+  const size = Number(text)
+  if (!/^\d+$/u.test(text) || !Number.isSafeInteger(size))
     throw new ProcessingAssetFailure('ownership')
-  const fd = openSync(proofPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-  try {
-    const opened = fstatSync(fd, { bigint: true })
-    if (!sameAssetIdentity(proof, opened) || opened.nlink !== 1n)
-      throw new ProcessingAssetFailure('ownership')
-    const observed = Buffer.alloc(expected.length + 1)
-    const count = readSync(fd, observed, 0, observed.length, 0)
-    const matches = expected.equals(observed.subarray(0, count))
-    if (count !== expected.length || !matches) throw new ProcessingAssetFailure('ownership')
-  } finally {
-    closeSync(fd)
-  }
+  return size
 }
 
 function directoryIdentity(path: string) {
@@ -170,7 +223,7 @@ function retainDirectory(
  * @param name A fixed layout name or validated archive segment.
  * @returns The child identity and a check of its retained ancestor chain.
  */
-export function createAssetDirectory(parent: ProcessingProfileDirectory, name: string) {
+function createAssetDirectory(parent: ProcessingProfileDirectory, name: string) {
   parent.verify()
   const path = join(parent.path, name)
   if (assetIdentity(path)) throw new ProcessingAssetFailure('ownership')
@@ -195,6 +248,60 @@ function managedAssetDirectory(parent: ProcessingProfileDirectory, name: string)
   return retainDirectory(parent, path, identity)
 }
 
+function removeEmpty(directory: ProcessingProfileDirectory) {
+  directory.verify()
+  if (readdirSync(directory.path).length === 0) rmdirSync(directory.path)
+}
+
+/**
+ * Record only exclusively created entries; a private parent alone does not own every child.
+ * @param placement The freshly reserved and retained staging directory.
+ * @returns A private candidate with separate publication and owned cleanup operations.
+ */
+function pendingAsset(placement: ProcessingProfileDirectory) {
+  const pending = createAssetDirectory(placement, 'pending')
+  const removals: (() => void)[] = []
+  return {
+    pending,
+    createDirectory(parent: ProcessingProfileDirectory, name: string) {
+      const directory = createAssetDirectory(parent, name)
+      removals.push(() => {
+        removeEmpty(directory)
+      })
+      return directory
+    },
+    retainFile(parent: ProcessingProfileDirectory, path: string, identity: BigIntStats) {
+      const verify = () => {
+        parent.verify()
+        const current = assetIdentity(path)
+        if (!current?.isFile() || current.nlink !== 1n || !sameAssetIdentity(identity, current))
+          throw new ProcessingAssetFailure('ownership')
+      }
+      verify()
+      removals.push(() => {
+        verify()
+        unlinkSync(path)
+      })
+      return verify
+    },
+    publish(signal: AbortSignal) {
+      pending.verify()
+      const installed = join(placement.path, 'files')
+      if (assetIdentity(installed)) throw new ProcessingAssetFailure('ownership')
+      signal.throwIfAborted()
+      renameSync(pending.path, installed)
+      return installed
+    },
+    discard() {
+      pending.verify()
+      // Remove only entries created and retained by this stage, never traverse someone else's subtree.
+      for (const remove of removals.reverse()) remove()
+      removeEmpty(pending)
+      removeEmpty(placement)
+    },
+  }
+}
+
 /**
  * Reserve private, unique placements so a failed update cannot target the working copy.
  * @param profile The caller's verified, held profile root, not a course or learner path.
@@ -212,24 +319,7 @@ export function processingAssetLayout(
     stage() {
       owned.verify()
       const placement = retainDirectory(owned, mkdtempSync(join(owned.path, 'asset-')))
-      const pending = createAssetDirectory(placement, 'pending')
-      return {
-        pending,
-        publish(signal: AbortSignal) {
-          pending.verify()
-          const installed = join(placement.path, 'files')
-          if (assetIdentity(installed)) throw new ProcessingAssetFailure('ownership')
-          signal.throwIfAborted()
-          renameSync(pending.path, installed)
-          return installed
-        },
-        discard() {
-          pending.verify()
-          rmSync(pending.path, { recursive: true })
-          placement.verify()
-          if (readdirSync(placement.path).length === 0) rmdirSync(placement.path)
-        },
-      }
+      return pendingAsset(placement)
     },
   }
 }

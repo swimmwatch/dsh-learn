@@ -1,8 +1,7 @@
-import { writeFile } from 'node:fs/promises'
+import { open, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
-  createAssetDirectory,
   portableArchiveParts,
   ProcessingAssetFailure,
   processingAssetFailure,
@@ -49,27 +48,29 @@ type StagingPorts = Partial<ProcessingTransfer> & {
   installImage?: ImageInstaller
 }
 type AssetLayout = ReturnType<typeof processingAssetLayout>
+type AssetStage = ReturnType<AssetLayout['stage']>
 
 const IMAGE_DIGEST = /^sha256:[a-f0-9]{64}$/u
 
 /**
  * The reader has no destination; Learn owns every member validation and exclusive write.
- * @param destination The retained unpublished placement.
+ * @param stage The unpublished placement and its creation evidence.
  * @param entries The reader's decoded names, types and regular file streams.
  * @param signal The authorized change's stop signal.
  */
 async function stageNativeFiles(
-  destination: ProcessingProfileDirectory,
+  stage: AssetStage,
   entries: AsyncIterable<ArchiveEntry>,
   signal: AbortSignal,
 ) {
   const names = new Map<string, string>()
+  const destination = stage.pending
   const directories = new Map<string, ProcessingProfileDirectory>()
   const ensureChild = (parent: ProcessingProfileDirectory, name: string) => {
     const path = join(parent.path, name)
     const existing = directories.get(path)
     if (existing) return existing
-    const created = createAssetDirectory(parent, name)
+    const created = stage.createDirectory(parent, name)
     directories.set(path, created)
     return created
   }
@@ -86,13 +87,14 @@ async function stageNativeFiles(
     const parent = segments.slice(0, -1).reduce(ensureChild, destination)
     const name = segments.slice(-1).join('')
     parent.verify()
-    await writeFile(join(parent.path, name), entry.bytes, {
-      flag: 'wx',
-      mode: entry.executable ? 0o700 : 0o600,
-      signal,
-      flush: true,
-    })
-    parent.verify()
+    const path = join(parent.path, name)
+    await using file = await open(path, 'wx', entry.executable ? 0o700 : 0o600)
+    const identity = await file.stat({ bigint: true })
+    const verify = stage.retainFile(parent, path, identity)
+    signal.throwIfAborted()
+    await writeFile(file, entry.bytes, { signal })
+    await file.sync()
+    verify()
     files += 1
   }
   if (files === 0) throw new ProcessingAssetFailure('integrity')
@@ -105,12 +107,12 @@ async function* weightsEntry(bytes: AsyncIterable<Uint8Array>): AsyncIterable<Ar
 async function inOwnedStage(
   layout: AssetLayout,
   signal: AbortSignal,
-  fill: (directory: ProcessingProfileDirectory) => Promise<void>,
+  fill: (stage: AssetStage) => Promise<void>,
 ) {
   signal.throwIfAborted()
   const stage = layout.stage()
   try {
-    await fill(stage.pending)
+    await fill(stage)
     signal.throwIfAborted()
     return stage.publish(signal)
   } catch (error) {
@@ -149,9 +151,9 @@ async function stageNative(
     { transport, progress },
     signal,
     (file) =>
-      inOwnedStage(layout, signal, async (pending) => {
+      inOwnedStage(layout, signal, async (stage) => {
         const entries = readArchive(processingBytes(file, signal), signal)
-        await stageNativeFiles(pending, entries, signal)
+        await stageNativeFiles(stage, entries, signal)
       }),
   )
   return { kind: 'native', directory } as const
@@ -168,7 +170,7 @@ async function stageContainer(
   const { installImage } = ports
   if (!installImage) throw new ProcessingAssetFailure('transfer-unavailable')
   const layout = processingAssetLayout(profile, route.slot)
-  const directory = await inOwnedStage(layout, signal, async (pending) => {
+  const directory = await inOwnedStage(layout, signal, async ({ pending }) => {
     pending.verify()
     const installed = await installImage({ imageDigest, directory: pending.path, signal })
     if (installed.imageDigest !== imageDigest) throw new ProcessingAssetFailure('integrity')
