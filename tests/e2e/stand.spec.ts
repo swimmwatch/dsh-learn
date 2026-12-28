@@ -2392,8 +2392,9 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
     { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
     {
       name: 'About and pending program',
-      groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM'],
-      accepts: (cell: DesignCell) => cell.group !== 'NAV-PROGRAM' || isAboutProgramDesign(cell.id),
+      groups: ['LIB-ABOUT', 'NAV-LOAD', 'NAV-PROGRAM', 'NAV-ERROR'],
+      accepts: (cell: DesignCell) =>
+        cell.group === 'LIB-ABOUT' || cell.group === 'NAV-LOAD' || isAboutProgramDesign(cell.id),
       run: captureAboutProgramDesign,
     },
     {

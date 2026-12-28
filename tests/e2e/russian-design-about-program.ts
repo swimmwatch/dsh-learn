@@ -64,6 +64,20 @@ const families = [
   },
   {
     ids: [
+      'cce83b1c-a731-8066-8008-f1042ed63d5e',
+      '6355b972-e08b-8059-8008-f104ef87969f',
+      // These exact addresses are not selectable until their live originals are verified.
+      '6355b972-e08b-8059-8008-f1051e895cde',
+      '56dfeee2-bda7-806c-8008-f105dc775049',
+    ],
+    operation: 'getProgram',
+    mode: 'refuse',
+    state: 'syllabus-load-error',
+    qualifier: 'One typed getProgram refusal; the native Python title and 0% / 0 of 100 remain.',
+    verify: verifyProgramError,
+  },
+  {
+    ids: [
       'cce83b1c-a731-8066-8008-f1042ed81b2c',
       '6355b972-e08b-8059-8008-f104ef885052',
       '6355b972-e08b-8059-8008-f1051e8c6755',
@@ -189,6 +203,28 @@ async function verifyProgramPending(panel: Locator) {
   )
   await expect(program.getByRole('alert')).toHaveCount(0, timeout)
   await expect(program.locator('.dsh-learn-program-modules')).toHaveCount(0, timeout)
+}
+
+async function verifyProgramError(panel: Locator) {
+  const program = await verifyProgramSummary(panel)
+  const structure = program.locator('.dsh-learn-program-structure')
+  const alert = structure.getByRole('alert')
+  await expect(
+    alert.getByRole('heading', {
+      name: /^(?:Не удалось загрузить программу|Could not load the course program)$/u,
+    }),
+  ).toBeVisible(timeout)
+  await expect(alert).toContainText(
+    /Это не означает, что программа пуста\.|This does not mean the program is empty\./u,
+    timeout,
+  )
+  await expect(
+    structure.getByRole('button', { name: /^(?:Повторить загрузку|Retry loading)$/u }),
+  ).toBeEnabled(timeout)
+  await expect(program.getByRole('button', { name: learning })).toBeVisible(timeout)
+  await expect(structure.locator('[data-dsh-learn-skeleton="program"]')).toHaveCount(0, timeout)
+  await expect(structure.locator('.dsh-learn-program-modules')).toHaveCount(0, timeout)
+  await expect(structure.locator('.dsh-learn-program-empty')).toHaveCount(0, timeout)
 }
 
 async function verifyProgramReady(panel: Locator) {
@@ -445,7 +481,7 @@ async function captureAboutRetry(ctx: DesignContext) {
 
 async function captureCells(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
   const ordered = family.mode === 'refuse' ? cells.toSorted((a, b) => b.width - a.width) : cells
-  let narrowError = false
+  let aboutNarrowError = false
   for (const cell of ordered) {
     try {
       await ctx.capture(cell, {
@@ -453,12 +489,12 @@ async function captureCells(ctx: DesignContext, family: Family, cells: readonly 
         source: family.mode === 'native' ? 'native' : 'synthetic',
         qualifier: family.qualifier,
       })
-      if (family.mode === 'refuse' && cell.width === 300) narrowError = true
+      if (family.state === 'about-description-error' && cell.width === 300) aboutNarrowError = true
     } catch {
       ctx.block(cell, `Could not capture verified ${family.state} at ${String(cell.width)} px`)
     }
   }
-  return narrowError
+  return aboutNarrowError
 }
 
 async function openNativeState(ctx: DesignContext, open: Locator, operation: Family['operation']) {
@@ -576,10 +612,14 @@ async function observeSameStepTrigger(ctx: DesignContext) {
 /**
  * @param ctx - The visible page after the requested neutral frames.
  * @param family - Its exact captured state.
- * @param narrowError - Whether the About 300 error frame was requested.
+ * @param aboutNarrowError - Whether the About 300 error frame was captured.
  */
-async function observeRequestedFollowup(ctx: DesignContext, family: Family, narrowError: boolean) {
-  if (narrowError && ctx.fullHeight) await captureAboutRetry(ctx)
+async function observeRequestedFollowup(
+  ctx: DesignContext,
+  family: Family,
+  aboutNarrowError: boolean,
+) {
+  if (aboutNarrowError && ctx.fullHeight) await captureAboutRetry(ctx)
   if (family.state !== 'syllabus-ready') return
   if (process.env.DSH_LEARN_DESIGN_NATIVE_SCROLLBARS !== '1') return
   await observeProgramScrollbar(ctx)
@@ -596,7 +636,7 @@ async function observeRequestedFollowup(ctx: DesignContext, family: Family, narr
 async function captureFamily(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
   const { page, panel } = ctx
   let read: Awaited<ReturnType<typeof armRussianDesignRead>> | undefined
-  let narrowError = false
+  let aboutNarrowError = false
   let stage = 'Open the first native All Courses page from My Learning'
   try {
     await showLearning(panel)
@@ -619,14 +659,14 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
     }
     stage = `Verify ${family.state} with the genuine contextual summary`
     await family.verify(panel)
-    narrowError = await captureCells(ctx, family, cells)
+    aboutNarrowError = await captureCells(ctx, family, cells)
   } catch {
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)
   } finally {
     read?.release()
     await read?.close()
   }
-  await observeRequestedFollowup(ctx, family, narrowError)
+  await observeRequestedFollowup(ctx, family, aboutNarrowError)
 }
 
 /**

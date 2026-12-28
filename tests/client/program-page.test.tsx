@@ -229,11 +229,16 @@ test('ordered modules and metrics give access to a later prepared lesson even wi
   )
   expect(screen.queryByRole('button', { name: /Проект/u })).toBeNull()
   expect(screen.getByText('Материал 25% · Баллы 3 / 100')).toBeDefined()
-  expect(screen.getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
-  expect(screen.getByText('1 / 2 шагов · 3 / 6 баллов')).toBeDefined()
+  const earlier = screen.getByRole('button', { name: '1.1 Основы' })
+  const later = screen.getByRole('button', {
+    name: '2.1 Несколько задач',
+    description: '1 / 2 шагов · 3 / 6 баллов',
+  })
+  expect(within(earlier).getByText('0 / 1 шагов · 0 / 0 баллов')).toBeDefined()
+  const laterMetrics = within(later).getByText('1 / 2 шагов · 3 / 6 баллов')
   expect(await accessibilityViolations(mounted.view.container)).toEqual([])
 
-  fireEvent.click(screen.getByRole('button', { name: '2.1 Несколько задач' }))
+  fireEvent.click(laterMetrics)
   const lesson = screen.getByRole('heading', { name: 'Несколько задач' })
   expect(document.activeElement).toBe(lesson)
   expect(screen.queryByRole('alert')).toBeNull()

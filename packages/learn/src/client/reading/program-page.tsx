@@ -1,6 +1,6 @@
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModuleView, ProgramView } from 'dsh-learn/types'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 
 import { RECORD_READ_REASON } from '../../shared/course-read-errors.ts'
 import type { Translate } from '../host-types.ts'
@@ -75,6 +75,46 @@ type DiagnosticChoice = {
   focus: (notice: HTMLParagraphElement | null) => void
 }
 
+/**
+ * One button covers the whole lesson row. The visible figures describe the action without
+ * becoming part of its name, which still consists of just the number and title.
+ * @param props - Lesson projection and the existing selection intent.
+ * @param props.t - Formats the step and point figures.
+ * @param props.lesson - The prepared lesson shown in this row.
+ * @param props.onClick - Selects this lesson by its stable address.
+ * @returns The labelled lesson action and its figures.
+ */
+function ProgramLesson({
+  t,
+  lesson,
+  onClick,
+}: Pick<Props, 't'> & { lesson: ModuleView['lessons'][number]; onClick: () => void }) {
+  const label = useId()
+  const metrics = `${label}-metrics`
+  return (
+    <Button
+      type="button"
+      className="dsh-learn-program-lesson"
+      aria-labelledby={label}
+      aria-describedby={metrics}
+      data-dsh-learn-return-row={lesson.lessonId}
+      onClick={onClick}
+    >
+      <span className="dsh-learn-program-lesson-label" id={label}>
+        <span className="dsh-learn-program-number">{lesson.number}</span>{' '}
+        <span>{lesson.title}</span>
+      </span>
+      <span className="dsh-learn-program-metrics" id={metrics}>
+        {t('programLessonMetrics')
+          .replace('{done}', String(lesson.completedSteps))
+          .replace('{total}', String(lesson.totalSteps))
+          .replace('{score}', String(lesson.score))
+          .replace('{max}', String(lesson.maxPoints))}
+      </span>
+    </Button>
+  )
+}
+
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied lesson rows and attaches the supplied diagnostic to its addressed lesson.
 function ProgramModule({
   module,
@@ -107,25 +147,14 @@ function ProgramModule({
       {module.readiness === 'prepared' && (
         <ol role="list" className="dsh-learn-program-lessons">
           {module.lessons.map((lesson) => (
-            <li className="dsh-learn-program-row" key={lesson.lessonId}>
-              <Button
-                type="button"
-                className="dsh-learn-program-lesson"
-                data-dsh-learn-return-row={lesson.lessonId}
+            <li key={lesson.lessonId}>
+              <ProgramLesson
+                t={t}
+                lesson={lesson}
                 onClick={() => {
                   onLesson(module.moduleId, lesson.lessonId)
                 }}
-              >
-                <span className="dsh-learn-program-number">{lesson.number}</span>
-                <span>{lesson.title}</span>
-              </Button>
-              <p className="dsh-learn-program-metrics">
-                {t('programLessonMetrics')
-                  .replace('{done}', String(lesson.completedSteps))
-                  .replace('{total}', String(lesson.totalSteps))
-                  .replace('{score}', String(lesson.score))
-                  .replace('{max}', String(lesson.maxPoints))}
-              </p>
+              />
               {diagnostic?.lessonId === lesson.lessonId && (
                 <p className="dsh-learn-program-note" tabIndex={-1} ref={diagnostic.focus}>
                   {diagnostic.message}
