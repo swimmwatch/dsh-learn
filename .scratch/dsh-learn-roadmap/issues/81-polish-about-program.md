@@ -6,7 +6,7 @@
 
 **Issue:** #139
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа); [About](../../../docs/business-logic/library-and-navigation.md#2-страница-о-курсе), [program and navigation](../../../docs/business-logic/library-and-navigation.md#3-программа-курса-и-переходы); [`getCourse`](../../../docs/contracts/reading.md#getcourse), [`getProgram`](../../../docs/contracts/reading.md#getprogram); [DESIGN.md](../../../DESIGN.md), [screen map](../screens.md), [design acceptance](../../../docs/agents/design-acceptance.md)
 
@@ -80,3 +80,14 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md) unchanged for Russian c
 ## Out of Scope
 
 No Penpot edits, new course descriptions for learners, changes to program order or content access, new routing or preparation rules, or implementation of «Продолжить» (Task 12). Task 79 handles shared transition mechanisms; Task 82 handles the lesson and its outline.
+
+## Comments
+
+- 2026-12-28 — Claim DSL-81 on `task-dsh-learn-roadmap-81` from `origin/main` at `779709de9d49b71c31171606154ed9b720e22c66`. Task 79 is resolved on that base and issue #137 is closed; issue #139 has no other blocker or start condition. This step publishes the claim only. Preparation, specification and implementation have not started.
+  - Ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+  - Complex: `openai-codex/gpt-6.2-sol`, `xhigh` configured; actual effort not reported (step not run).
+  - Implementer: `openai-codex/gpt-6.2-sol`, `high`; researcher: `openai-codex/gpt-6.1-terra`, `medium`.
+  - Reviewer: `openai-codex/gpt-6.2-sol`, `xhigh`; simple: `openai-codex/gpt-6-luna`, `low`.
+  - No subagents launched at claim. Every future child call must explicitly request the listed provider, model and effort.
+  - No disposable stand started or port reserved. Dot must coordinate a free port before the first start. The lasting stand is deferred until the next acceptance.
+  - GitHub `check` is active at claim. Apply the restored CI rules in force at actual merge; this Task makes no CI changes.
