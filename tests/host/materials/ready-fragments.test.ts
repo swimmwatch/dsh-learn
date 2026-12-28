@@ -152,6 +152,28 @@ test('leaves pasted code, a display formula and a table as separate whole blocks
   ])
 })
 
+test('an unfinished fence keeps its remaining lines as code, not headings', () => {
+  expect(fragmentTexts('Before\n```text\n```not-a-close\n# Still code')).toEqual([
+    'Before',
+    '```text\n```not-a-close\n# Still code',
+  ])
+})
+
+test('distinguishes complete display math and tables from ordinary punctuation', () => {
+  expect(fragmentTexts('$$x + y$$\n$$ is also plain text\nOne | two\nThree | four')).toEqual([
+    '$$x + y$$',
+    '$$ is also plain text\nOne | two\nThree | four',
+  ])
+})
+
+test('a sibling section replaces the preceding heading at that depth', () => {
+  expect(locationsAndText('# Parent\n## First\n## Second\nLeaf')).toEqual([
+    [{ kind: 'section', label: 'Parent', start: 1, end: 1 }, '# Parent'],
+    [{ kind: 'section', label: 'Parent › First', start: 2, end: 2 }, '## First'],
+    [{ kind: 'section', label: 'Parent › Second', start: 3, end: 3 }, '## Second\nLeaf'],
+  ])
+})
+
 test.each([
   [
     'request.source.kind',
