@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
-import { resolve } from 'node:path'
+import { globSync } from 'node:fs'
+import { mkdir, mkdtempDisposable, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
-import ts from 'typescript'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { cleanupReasons } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
@@ -13,98 +17,343 @@ import {
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { setAsideV2 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
-function recordShape(checker: ts.TypeChecker, type: ts.Type): string {
-  if (type.isUnion()) {
-    const variants = type.types.map((part) => recordShape(checker, part)).sort()
-    return `(${variants.join('|')})`
-  }
-  if (!(type.flags & ts.TypeFlags.Object)) return checker.typeToString(type)
-  const element = checker.getIndexTypeOfType(type, ts.IndexKind.Number)
-  if (element) return `array(${recordShape(checker, element)})`
-  const fields = type.getProperties().map((property) => {
-    const name = JSON.stringify(property.name)
-    const optional = property.flags & ts.SymbolFlags.Optional ? '?' : ''
-    const shape = recordShape(checker, checker.getTypeOfSymbol(property))
-    return `${name}${optional}:${shape}`
-  })
-  return `{${fields.sort().join(',')}}`
+const CUTOVER_GENERATION = 8
+// Runtime input v1: SHA-256 of JSON.stringify(sorted export-name:input-JSON-Schema strings).
+// For a new storage generation, append the shape digest here before taking its history digest.
+const runtimeInputV1Digests = new Map<number, string>([
+  [CUTOVER_GENERATION, '919192a18cf5ed499af7fb2ebf39ffcbccfafd291a50830e447cf4be20feccf5'],
+])
+
+// Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
+const archivedCompilerDigests = new Map<number, string>([
+  [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
+  [2, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
+  [3, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
+  [4, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
+  [5, '0beed115661a16514c89e6429f2efac3206405e4ca595fa3c065a3c9bdc63d97'],
+  [6, 'cedd90b5896982e113c841a21802e4609514c93c0e80ddae1aa74a7b282e5452'],
+  [7, 'b5f37b39ff95d103fd01555225c87d11a697a26467f75e56871a8112f291af07'],
+  [8, 'e0e314dc137742049f0f5c59f13491a8a111b1841c7435ff865a45c32ffc97d3'],
+])
+
+// Keep the archived row hashes as-is; later entries bind runtime evidence to the published prefix.
+const publishedHistoryDigests = [
+  '2844d65a9d2e8b91f2483771a48023ecb63cf0bd1b342ee2853ec2d590c95d14',
+  'd063cb46bd0ee275f6f280f3be90e35d2b6d183688fdc7223a37d6450c0950bf',
+  'e0b56f9e2aee8d64d22bef588caba4626cb8c17cc8102a60ba6a6af8df015af2',
+  'c7851363f9ea8c4382b9980a2b2073004a1369e1fdf90fa19149f2f294c9df9b',
+  '8d39976e36ed01669d7b8103fa204fcbc817454ce7b6ee9b0879d272c04d53f3',
+  '57ffbb06e9a0875bf49183791b37e59101e52bc88e8d78668b47ccae4b3f594d',
+  '0ed9d48c17be1f15ad9e88bd75a39d41bdecfb8a77f22a4643d4886d36725cfa',
+  '1df09e3759c674e60ee2de97ae7d60832ffed56f9268a617367e14f939040bfa',
+]
+
+type StorageModule = Readonly<Record<string, unknown>>
+
+function isStorageModule(value: unknown): value is StorageModule {
+  return typeof value === 'object' && value !== null
 }
 
-// Discover strict feature records and include the shared preservation input shape explicitly.
-function liveRecordShapes() {
-  const host = resolve('packages/learn/src/host')
-  const files = ts.sys.readDirectory(host, ['.ts'], undefined, ['*/storage/*.ts'])
-  const program = ts.createProgram(files, {
-    module: ts.ModuleKind.NodeNext,
-    strict: true,
-    lib: ['lib.es2024.d.ts'],
-    types: [],
-  })
-  const checker = program.getTypeChecker()
-  const setAsideShape = setAsideV2.toJSONSchema({ io: 'input' })
-  const shapes = new Set([`set_aside_records/v2:${JSON.stringify(setAsideShape)}`])
-  for (const file of files) {
-    const source = program.getSourceFile(file)
-    const owner = source && checker.getSymbolAtLocation(source)
-    if (!owner) throw new Error(`Missing strict storage module: ${file}`)
-    for (const parser of checker.getExportsOfModule(owner)) {
-      if (!/^parse\w+Record$/.test(parser.name)) continue
-      for (const signature of checker.getTypeOfSymbol(parser).getCallSignatures()) {
-        const shape = recordShape(checker, signature.getReturnType())
-        shapes.add(`${parser.name}:${shape}`)
-      }
+async function readFeatureStorageModules(
+  host = fileURLToPath(new URL('../../packages/learn/src/host/', import.meta.url)),
+) {
+  const files = globSync('*/storage/**/*.ts', { cwd: host }).sort()
+  return Promise.all(
+    files.map(async (file) => {
+      const url = pathToFileURL(resolve(host, file))
+      const module: unknown = await import(url.href)
+      if (!isStorageModule(module)) throw new Error(`Missing strict storage module: ${file}`)
+      return module
+    }),
+  )
+}
+
+interface RecordSchema {
+  safeParse(value: unknown): unknown
+  toJSONSchema(options: { io: 'input' }): object
+}
+
+function isRecordSchema(value: unknown): value is RecordSchema {
+  if (typeof value !== 'object' || value === null) return false
+  return (
+    'toJSONSchema' in value &&
+    typeof value.toJSONSchema === 'function' &&
+    'safeParse' in value &&
+    typeof value.safeParse === 'function'
+  )
+}
+
+type RecordParser = (key: string, value: unknown) => unknown
+
+function isRecordParser(value: unknown): value is RecordParser {
+  return typeof value === 'function'
+}
+
+function requireRecordSchemaUse(name: string, parser: RecordParser, schema: RecordSchema) {
+  // An unchanged schema reference can outlive a parser change; witness the actual parse call.
+  const probe = {}
+  const safeParse = vi.spyOn(schema, 'safeParse')
+  try {
+    parser('record-schema-probe', probe)
+    if (!safeParse.mock.calls.some(([value]) => value === probe))
+      throw new Error(`Record parser did not use its recordSchema: ${name}`)
+  } finally {
+    safeParse.mockRestore()
+  }
+}
+
+// Match the former export-name scope; schema presence is a requirement, not a discovery filter.
+function strictRecordInputs(modules: readonly StorageModule[]) {
+  const parsers = new Map<string, RecordParser>()
+  const inputs = [
+    `set_aside_records/v2:${JSON.stringify(setAsideV2.toJSONSchema({ io: 'input' }))}`,
+  ]
+  for (const module of modules) {
+    for (const [name, parser] of Object.entries(module)) {
+      if (!/^parse\w+Record$/.test(name)) continue
+      if (!isRecordParser(parser)) throw new Error(`Not a record parser: ${name}`)
+      if (parsers.get(name) === parser) continue // A re-export of the same parser is not another record.
+      if (parsers.has(name)) throw new Error(`Duplicate record parser: ${name}`)
+      if (!('recordSchema' in parser) || !isRecordSchema(parser.recordSchema))
+        throw new Error(`Missing recordSchema: ${name}`)
+      parsers.set(name, parser)
+      requireRecordSchemaUse(name, parser, parser.recordSchema)
+      const input = parser.recordSchema.toJSONSchema({ io: 'input' })
+      inputs.push(`${name}:${JSON.stringify(input)}`)
     }
   }
-  return [...shapes].sort()
+  return inputs.sort()
+}
+
+function digest(value: unknown) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+function runtimeInputProblem(modules: readonly StorageModule[]) {
+  const actual = digest(strictRecordInputs(modules))
+  if (actual !== runtimeInputV1Digests.get(storeGeneration))
+    return `Strict record shape evidence changed: check the persisted contract (runtime input v1: ${actual})`
+}
+
+const liveInventory = {
+  generation: storeGeneration,
+  tables: nativeDomain.tables,
+  filePlacements: managedFilePlacements,
+  retentionReasons: Object.values(cleanupReasons),
+}
+
+interface LiveInventory {
+  generation: number
+  tables: Readonly<Record<string, { recordVersion: number }>>
+  filePlacements: readonly string[]
+  retentionReasons: readonly string[]
+}
+
+function inventoryProblem({ tables, ...inventory }: LiveInventory) {
+  const entries = Object.entries(tables).map(([name, spec]) => [name, spec.recordVersion] as const)
+  const current = { ...inventory, tables: Object.fromEntries(entries) }
+  if (!isDeepStrictEqual(generationHistory.at(-1), current)) return 'Live storage inventory changed'
+}
+
+function historyEvidenceDigests(
+  history: readonly { generation: number }[],
+  runtimeDigests: ReadonlyMap<number, string>,
+) {
+  const actual: string[] = []
+  for (const row of history) {
+    const evidence =
+      row.generation <= CUTOVER_GENERATION
+        ? row
+        : [actual.at(-1), row, runtimeDigests.get(row.generation)]
+    actual.push(digest(evidence))
+  }
+  return actual
+}
+
+function historyProblem(
+  history: readonly { generation: number }[],
+  compilerDigests: ReadonlyMap<number, string> = archivedCompilerDigests,
+  historyDigests: readonly string[] = publishedHistoryDigests,
+  runtimeDigests: ReadonlyMap<number, string> = runtimeInputV1Digests,
+) {
+  // Verify immutable cutover evidence even if live records and today's row still agree.
+  const archive = [
+    [...compilerDigests],
+    historyDigests.slice(0, compilerDigests.size),
+    runtimeDigests.get(CUTOVER_GENERATION),
+  ]
+  if (digest(archive) !== 'fb4f9303d97043d90d64864e06e2bb8fa95b56ed5fcadd99344b2d2f5586c8f0')
+    return 'Published cutover digests changed'
+  const generations = history.map(({ generation }) => generation)
+  if (!generations.every((generation, i) => generation > (generations[i - 1] ?? 0)))
+    return 'Published generations are out of order'
+  const legacyGenerations = generations.filter((generation) => generation <= CUTOVER_GENERATION)
+  const runtimeGenerations = generations.filter((generation) => generation >= CUTOVER_GENERATION)
+  if (!isDeepStrictEqual([...compilerDigests.keys()], legacyGenerations))
+    return 'Published compiler generations changed'
+  if (!isDeepStrictEqual([...runtimeDigests.keys()], runtimeGenerations))
+    return 'Runtime generation digests must be append-only'
+  const actual = historyEvidenceDigests(history, runtimeDigests)
+  if (!isDeepStrictEqual(actual, historyDigests))
+    return `Published history evidence changed (latest digest: ${actual.at(-1) ?? 'none'})`
 }
 
 test('requires a new generation for a change to the live storage inventory', () => {
-  const entries = Object.entries(nativeDomain.tables)
-  const tables = entries.map(([name, spec]) => [name, spec.recordVersion] as const)
-  expect(generationHistory.at(-1)).toStrictEqual({
-    generation: storeGeneration,
-    tables: Object.fromEntries(tables),
-    filePlacements: managedFilePlacements,
-    retentionReasons: Object.values(cleanupReasons),
-  })
+  expect(inventoryProblem(liveInventory)).toBeUndefined()
 })
 
-test('requires a new generation when a strict persisted record shape changes', () => {
-  // Append a digest for the new generation; keep the published digests unchanged.
-  const published = new Map([
-    [1, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
-    [2, 'e1006bef790917d90054737c88f11a18fb42af76848bf83529f072897f329c52'],
-    [3, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
-    [4, 'ccfab5cf6b185d0307a50ca4becacd102fabe84bc95aea756719b76d3827e361'],
-    [5, '0beed115661a16514c89e6429f2efac3206405e4ca595fa3c065a3c9bdc63d97'],
-    [6, 'cedd90b5896982e113c841a21802e4609514c93c0e80ddae1aa74a7b282e5452'],
-    [7, 'b5f37b39ff95d103fd01555225c87d11a697a26467f75e56871a8112f291af07'],
-    [8, 'e0e314dc137742049f0f5c59f13491a8a111b1841c7435ff865a45c32ffc97d3'],
-  ])
-  expect([...published.keys()]).toStrictEqual(generationHistory.map(({ generation }) => generation))
-  const digest = createHash('sha256').update(JSON.stringify(liveRecordShapes())).digest('hex')
-  expect(digest, 'Strict record shapes changed: publish a new storage generation').toBe(
-    published.get(storeGeneration),
-  )
+test('requires a new generation when a strict persisted record shape changes', async () => {
+  expect(runtimeInputProblem(await readFeatureStorageModules())).toBeUndefined()
 })
 
 test('keeps published generation entries append-only', () => {
-  expect(
-    generationHistory.every(
-      ({ generation }, i) => generation > (generationHistory[i - 1]?.generation ?? 0),
-    ),
-  ).toBe(true)
-  const digests = generationHistory.map((entry) =>
-    createHash('sha256').update(JSON.stringify(entry)).digest('hex'),
+  expect(historyProblem(generationHistory)).toBeUndefined()
+})
+
+test.each([
+  {
+    kind: 'without its canonical schema',
+    parser: () => undefined,
+    message: 'Missing recordSchema: parseLastPlaceRecord',
+  },
+  {
+    kind: 'that is not a function',
+    parser: {},
+    message: 'Not a record parser: parseLastPlaceRecord',
+  },
+])('rejects a matching export $kind', async ({ parser, message }) => {
+  const modules = await readFeatureStorageModules()
+  const invalid = modules.map((module) =>
+    'parseLastPlaceRecord' in module ? { ...module, parseLastPlaceRecord: parser } : module,
   )
-  expect(digests).toStrictEqual([
-    '2844d65a9d2e8b91f2483771a48023ecb63cf0bd1b342ee2853ec2d590c95d14',
-    'd063cb46bd0ee275f6f280f3be90e35d2b6d183688fdc7223a37d6450c0950bf',
-    'e0b56f9e2aee8d64d22bef588caba4626cb8c17cc8102a60ba6a6af8df015af2',
-    'c7851363f9ea8c4382b9980a2b2073004a1369e1fdf90fa19149f2f294c9df9b',
-    '8d39976e36ed01669d7b8103fa204fcbc817454ce7b6ee9b0879d272c04d53f3',
-    '57ffbb06e9a0875bf49183791b37e59101e52bc88e8d78668b47ccae4b3f594d',
-    '0ed9d48c17be1f15ad9e88bd75a39d41bdecfb8a77f22a4643d4886d36725cfa',
-    '1df09e3759c674e60ee2de97ae7d60832ffed56f9268a617367e14f939040bfa',
-  ])
+  expect(() => runtimeInputProblem(invalid)).toThrow(message)
+})
+
+test('rejects stale metadata when the parser uses a different schema', async () => {
+  const modules = await readFeatureStorageModules()
+  const { parseLastPlaceRecord } =
+    await import('../../packages/learn/src/host/reading/storage/last-place-record.ts')
+  const { recordSchema } = parseLastPlaceRecord
+  const schema = recordSchema.partial({ openedAt: true })
+  const parser = Object.assign(
+    (key: string, value: unknown) => {
+      const { data } = schema.safeParse(value)
+      return data?.courseId === key ? data : undefined
+    },
+    { recordSchema },
+  )
+  const changed = modules.map((module) =>
+    'parseLastPlaceRecord' in module ? { ...module, parseLastPlaceRecord: parser } : module,
+  )
+  expect(() => runtimeInputProblem(changed)).toThrow(
+    'Record parser did not use its recordSchema: parseLastPlaceRecord',
+  )
+})
+
+test('rejects a canonical field change at the same generation', async () => {
+  const modules = await readFeatureStorageModules()
+  const { parseLastPlaceRecord } =
+    await import('../../packages/learn/src/host/reading/storage/last-place-record.ts')
+  const schema = parseLastPlaceRecord.recordSchema.partial({ openedAt: true })
+  const parser = Object.assign((_key: string, value: unknown) => schema.safeParse(value).data, {
+    recordSchema: schema,
+  })
+  const changed = modules.map((module) =>
+    'parseLastPlaceRecord' in module ? { ...module, parseLastPlaceRecord: parser } : module,
+  )
+  expect(runtimeInputProblem(changed)).toMatch(/^Strict record shape evidence changed:/)
+})
+
+test('rejects removal of a discovered contract at the same generation', async () => {
+  const modules = await readFeatureStorageModules()
+  const reduced = modules.map((module) => {
+    const copy = { ...module }
+    delete copy.parseLastPlaceRecord
+    return copy
+  })
+  expect(runtimeInputProblem(reduced)).toMatch(/^Strict record shape evidence changed:/)
+})
+
+test('rejects a contract discovered in nested feature storage even with an existing shape', async () => {
+  const modules = await readFeatureStorageModules()
+  await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-generation-'))
+  const nested = join(fixture.path, 'reading', 'storage', 'nested')
+  const original = new URL(
+    '../../packages/learn/src/host/reading/storage/last-place-record.ts',
+    import.meta.url,
+  )
+  await mkdir(nested, { recursive: true })
+  await writeFile(
+    join(nested, 'new-record.ts'),
+    `export { parseLastPlaceRecord, parseLastPlaceRecord as parseNewRecord } from ${JSON.stringify(original.href)}`,
+  )
+  const added = await readFeatureStorageModules(fixture.path)
+  const reexports = added.map(({ parseLastPlaceRecord }) => ({ parseLastPlaceRecord }))
+  expect(runtimeInputProblem([...modules, ...reexports])).toBeUndefined()
+  expect(runtimeInputProblem([...modules, ...added])).toMatch(
+    /^Strict record shape evidence changed:/,
+  )
+})
+
+test('rejects a new live record version at the same generation', () => {
+  const courses = { recordVersion: nativeDomain.tables.courses.recordVersion + 1 }
+  const tables = { ...liveInventory.tables, courses }
+  expect(inventoryProblem({ ...liveInventory, tables })).toBe('Live storage inventory changed')
+})
+
+test('rejects edits to an older inventory row even if the latest row is unchanged', () => {
+  const [first, ...later] = generationHistory
+  const edited = { ...first, retentionReasons: [] }
+  expect(historyProblem([edited, ...later])).toMatch(/^Published history evidence changed/)
+})
+
+test('rejects removal of an older inventory row', () => {
+  expect(historyProblem(generationHistory.slice(1))).toBe('Published compiler generations changed')
+})
+
+test('rejects changing an archived shape digest without changing any live definition', () => {
+  const compiler = new Map(archivedCompilerDigests)
+  compiler.set(1, 'wrong-shape-digest')
+  expect(historyProblem(generationHistory, compiler)).toBe('Published cutover digests changed')
+})
+
+test('rejects removal of a published inventory digest', () => {
+  const shortened = publishedHistoryDigests.slice(1)
+  expect(historyProblem(generationHistory, archivedCompilerDigests, shortened)).toBe(
+    'Published cutover digests changed',
+  )
+})
+
+test('rejects editing a noncurrent post-cutover runtime digest without changing generation keys', () => {
+  const archiveSize = archivedCompilerDigests.size
+  const history = [
+    ...generationHistory.slice(0, archiveSize),
+    { generation: 9 },
+    { generation: 10 },
+  ]
+  const runtime = new Map(
+    [...runtimeInputV1Digests].filter(([generation]) => generation === CUTOVER_GENERATION),
+  )
+  runtime.set(9, 'a'.repeat(64)).set(10, 'b'.repeat(64))
+
+  const archive = publishedHistoryDigests.slice(0, archiveSize)
+  const latest = 'c31686e241d24723f26c8435a1d42c53f87f02a917d739a8ea349716249e8310'
+  const evidence = [
+    ...archive,
+    '43eb66ba89424225a8c3309848245e52bb6e22d89ce1ad98ecaf15e7e46579ef',
+    latest,
+  ]
+  expect(historyProblem(history, archivedCompilerDigests, evidence, runtime)).toBeUndefined()
+
+  const edited = new Map(runtime).set(9, 'c'.repeat(64))
+  const problem =
+    'Published history evidence changed (latest digest: e9cd0784371ad7e766e6085e20b9a4c9189d538141f81ab5b9f9856ac3c3e155)'
+  expect(historyProblem(history, archivedCompilerDigests, evidence, edited)).toBe(problem)
+
+  const editedEvidence = [
+    ...archive,
+    '3e70eac2610e2dba63c39dd1736a9fa40139b4fb31f145e866a7e999adaaebca',
+    latest,
+  ]
+  expect(historyProblem(history, archivedCompilerDigests, editedEvidence, edited)).toBe(problem)
 })
