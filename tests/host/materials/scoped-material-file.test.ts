@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  mkdtempDisposable,
+  open,
+  realpath,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -7,8 +15,10 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
-import { acquireConversationFile } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
+import { acquireConversationFile as withConversationFile } from '../../../packages/learn/src/host/materials/tools/scoped-material-file.ts'
 import type { Context } from '../../integration/fixtures/native-store.ts'
+
+vi.mock('node:fs/promises', { spy: true })
 
 const cwd = join('fixture', 'conversation')
 const location = 'lesson.txt'
@@ -19,7 +29,7 @@ const attachmentPath = resolve('fixture', 'objects', 'object.bin')
 const denied = { kind: 'material-unavailable', reason: 'access-denied' }
 const changed = { kind: 'material-unavailable', reason: 'changed-while-reading' }
 
-type Agent = NonNullable<Parameters<typeof acquireConversationFile>[1]['agent']>
+type Agent = NonNullable<Parameters<typeof withConversationFile>[1]['agent']>
 type Session = Agent['session']
 type Events = Awaited<ReturnType<Session['readEvents']>>
 type Message = Extract<Events[number], { type: 'user/message' }>
@@ -63,7 +73,10 @@ function fixture() {
     resolve: vi.fn((path: string) => Promise.resolve({ targetKey: path })),
     contains: vi.fn(() => true),
     stat: vi.fn<() => Promise<Metadata | undefined>>().mockResolvedValue(file),
-    readBytes: vi.fn(() => Promise.resolve(bytes.slice())),
+    readByteRange: vi.fn((_target: unknown, range: { offset: number; length: number }) =>
+      Promise.resolve(bytes.slice(range.offset, range.offset + range.length)),
+    ),
+    processPath: vi.fn(({ targetKey }: { targetKey: string }) => resolve(cwd, targetKey)),
     processPathFromHostPath: vi.fn<(path: string) => string | undefined>((path) => path),
   }
   const workingDirectory = {
@@ -84,31 +97,97 @@ function fixture() {
   return { caller: { agent, signal }, fs, services, workingDirectory, session, attachments }
 }
 
-async function opened(result: Awaited<ReturnType<typeof acquireConversationFile>>) {
-  assert(result.kind === 'acquired')
-  assert(result.source.kind === 'file')
-  assert(result.source.open)
+async function opened(open: () => AsyncIterable<Uint8Array>) {
   const chunks: Uint8Array[] = []
-  for await (const chunk of result.source.open()) chunks.push(chunk)
+  for await (const chunk of open()) chunks.push(chunk)
   return chunks
 }
 
+const acquireConversationFile = (
+  location: string,
+  caller: Parameters<typeof withConversationFile>[1],
+) =>
+  withConversationFile(location, caller, async ({ kind, source: { open, ...metadata } }) => ({
+    kind,
+    source: metadata,
+    chunks: await opened(open),
+  }))
+
 test('hands off the checked byte copy without reopening the workspace file', async () => {
   const { caller, fs } = fixture()
-  const result = await acquireConversationFile(join(cwd, location), caller)
-  expect(result).toMatchObject({
-    kind: 'acquired',
-    source: { kind: 'file', address: 'lesson.txt', mediaType: null },
+  const result = await withConversationFile(location, caller, async ({ source }) => {
+    fs.readByteRange.mockRejectedValue(new Error('Original is no longer available'))
+    const [delivered] = await opened(source.open)
+    delivered?.fill(0)
+    expect(await opened(source.open)).toEqual([new TextEncoder().encode('Original lesson')])
+    return { kind: 'verified', open: source.open }
   })
-  fs.readBytes.mockRejectedValue(new Error('Original is no longer available'))
-  const [delivered] = await opened(result)
-  delivered?.fill(0)
-  expect(await opened(result)).toEqual([new TextEncoder().encode('Original lesson')])
-  expect(fs.readBytes).toHaveBeenCalledExactlyOnceWith(
-    { targetKey: join(cwd, location) },
+  expect(result).toMatchObject({
+    kind: 'verified',
+  })
+  assert('open' in result)
+  await expect(opened(result.open)).rejects.toThrow('Material staging failed')
+  expect(fs.readByteRange).toHaveBeenCalledExactlyOnceWith(
+    { targetKey: location },
+    { offset: 0, length: 15 },
     signal,
-    15,
   )
+})
+
+test('acquires a multi-window file through bounded native reads', async () => {
+  const { caller, fs } = fixture()
+  const size = 2 * 1024 * 1024 + 17
+  fs.stat.mockResolvedValue({ ...file, size })
+  fs.readByteRange.mockImplementation((_target, range) =>
+    Promise.resolve(new Uint8Array(range.length).fill(range.offset === 0 ? 1 : 2)),
+  )
+  const acquired = await acquireConversationFile(location, caller)
+  assert('chunks' in acquired)
+  const copy = Buffer.concat(acquired.chunks)
+  expect(copy.byteLength).toBe(size)
+  expect(copy[0]).toBe(1)
+  expect(copy.at(-1)).toBe(2)
+  expect(fs.readByteRange.mock.calls.length).toBeGreaterThan(1)
+})
+
+/** @returns An owned staging directory whose cleanup can be observed independently. */
+async function observeStaging() {
+  const path = await mkdtemp(join(tmpdir(), 'dsh-learn-material-observed-'))
+  const remove = vi.fn(() => rm(path, { recursive: true, force: true }))
+  vi.mocked(mkdtempDisposable).mockResolvedValueOnce({
+    path,
+    remove,
+    [Symbol.asyncDispose]: remove,
+  })
+  return { path, remove }
+}
+
+test('reports disk exhaustion without releasing bytes and retires private staging', async () => {
+  const { caller } = fixture()
+  const { remove } = await observeStaging()
+  vi.mocked(open).mockImplementationOnce(async (...arguments_) => {
+    const handle = await open(...arguments_)
+    vi.spyOn(handle, 'writeFile').mockRejectedValueOnce(nativeError('ENOSPC'))
+    return handle
+  })
+  const consume = vi.fn()
+  await expect(withConversationFile(location, caller, consume)).resolves.toEqual({
+    kind: 'write-failed',
+    reason: 'disk-full',
+  })
+  expect(consume).not.toHaveBeenCalled()
+  expect(remove).toHaveBeenCalledOnce()
+})
+
+test('does not silently replay a damaged staged copy and retires its directory', async () => {
+  const { caller } = fixture()
+  const { path, remove } = await observeStaging()
+  const outcome = await withConversationFile(location, caller, async ({ source }) => {
+    await truncate(join(path, 'source'), 0)
+    return opened(source.open)
+  })
+  expect(outcome).toEqual({ kind: 'write-failed', reason: 'backend-error' })
+  expect(remove).toHaveBeenCalledOnce()
 })
 
 test.each(['missing-agent', 'missing-fs', 'missing-directory', 'remote-call', 'remote-directory'])(
@@ -124,7 +203,7 @@ test.each(['missing-agent', 'missing-fs', 'missing-directory', 'remote-call', 'r
       host: kind === 'remote-call' ? 'remote' : undefined,
     }
     await expect(acquireConversationFile(location, scopedCaller)).resolves.toEqual(denied)
-    expect(fs.readBytes).not.toHaveBeenCalled()
+    expect(fs.readByteRange).not.toHaveBeenCalled()
   },
 )
 
@@ -142,7 +221,14 @@ test('rejects native containment failure before metadata or content', async () =
   fs.contains.mockReturnValue(false)
   await expect(acquireConversationFile('../outside.txt', caller)).resolves.toEqual(denied)
   expect(fs.stat).not.toHaveBeenCalled()
-  expect(fs.readBytes).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
+})
+
+test('denies a native target without a canonical absolute source location before content', async () => {
+  const { caller, fs } = fixture()
+  fs.processPath.mockReturnValue('relative/lesson.txt')
+  await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
+  expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
 test('denies a failed directory proof even when the native cause says not-found', async () => {
@@ -154,7 +240,7 @@ test('denies a failed directory proof even when the native cause says not-found'
 
 test('does not release staged bytes after the caller changes conversation', async () => {
   const { caller, fs } = fixture()
-  fs.readBytes.mockImplementation(() => {
+  fs.readByteRange.mockImplementation(() => {
     caller.agent.session = fixture().session
     return Promise.resolve(bytes)
   })
@@ -165,14 +251,14 @@ test('refuses workspace content when the directory becomes remote', async () => 
   const { caller, fs, workingDirectory } = fixture()
   workingDirectory.host.mockReturnValueOnce(undefined).mockReturnValue('remote')
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
-  expect(fs.readBytes).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
 test('propagates cancellation after a native read without handing off content', async () => {
   const { caller, fs } = fixture()
   const controller = new AbortController()
   const stopped = new Error('Stopped')
-  fs.readBytes.mockImplementation(() => {
+  fs.readByteRange.mockImplementation(() => {
     controller.abort(stopped)
     return Promise.resolve(bytes)
   })
@@ -195,7 +281,7 @@ test.each<[Metadata | undefined, string]>([
     kind: 'material-unavailable',
     reason,
   })
-  expect(fs.readBytes).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -203,7 +289,7 @@ test.each([
   ['native unavailable', 'access-denied'],
 ])('fails closed without a usable native error code (%j)', async (error, reason) => {
   const { caller, fs } = fixture()
-  fs.readBytes.mockRejectedValue(error)
+  fs.readByteRange.mockRejectedValue(error)
   await expect(acquireConversationFile(location, caller)).resolves.toEqual({
     kind: 'material-unavailable',
     reason,
@@ -224,7 +310,7 @@ test.each([
     kind: 'material-unavailable',
     reason,
   })
-  expect(fs.readBytes).toHaveBeenCalledTimes(1)
+  expect(fs.readByteRange).toHaveBeenCalledTimes(1)
 })
 
 test.each<Metadata | undefined>([undefined, { ...file, version: 'v2' }, { ...file, size: 16 }])(
@@ -238,17 +324,29 @@ test.each<Metadata | undefined>([undefined, { ...file, version: 'v2' }, { ...fil
 
 test('discards short reads without exposing partial bytes', async () => {
   const { caller, fs } = fixture()
-  fs.readBytes.mockResolvedValue(bytes.subarray(0, 3))
+  fs.readByteRange.mockResolvedValue(bytes.subarray(0, 3))
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(changed)
 })
 
-test.each([1, 2, 3, 4, 5])('denies a scope change at checkpoint %i', async (checkpoint) => {
+test('requires a content read even for an empty native file', async () => {
+  const { caller, fs } = fixture()
+  fs.stat.mockResolvedValue({ ...file, size: 0 })
+  fs.readByteRange.mockRejectedValueOnce(nativeError('FS_PERMISSION_DENIED'))
+  await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
+  fs.readByteRange.mockResolvedValue(new Uint8Array(0))
+  await expect(acquireConversationFile(location, caller)).resolves.toMatchObject({
+    kind: 'acquired',
+    chunks: [],
+  })
+})
+
+test.each([1, 2, 3, 4, 5, 6])('denies a scope change at checkpoint %i', async (checkpoint) => {
   const { caller, fs, workingDirectory } = fixture()
   workingDirectory.get.mockImplementation(() =>
     workingDirectory.get.mock.calls.length < checkpoint ? cwd : 'other-conversation',
   )
   await expect(acquireConversationFile(location, caller)).resolves.toEqual(denied)
-  expect(fs.readBytes).toHaveBeenCalledTimes(checkpoint < 4 ? 0 : 1)
+  expect(fs.readByteRange).toHaveBeenCalledTimes(checkpoint < 5 ? 0 : 1)
 })
 
 test.each([
@@ -259,7 +357,7 @@ test.each([
   ['FS_STALE_VERSION', 'changed-while-reading'],
 ])('maps %s during copying without exposing the native error', async (code, reason) => {
   const { caller, fs } = fixture()
-  fs.readBytes.mockRejectedValue(nativeError(code))
+  fs.readByteRange.mockRejectedValue(nativeError(code))
   await expect(acquireConversationFile(location, caller)).resolves.toEqual({
     kind: 'material-unavailable',
     reason,
@@ -288,12 +386,13 @@ test('reads only a file reference proved by the calling conversation', async () 
     kind: 'acquired',
     source: { kind: 'file', address: 'lesson.txt' },
   })
-  expect((await opened(result)).map((chunk) => new TextDecoder().decode(chunk)).join('')).toBe(
+  assert('chunks' in result)
+  expect(result.chunks.map((chunk) => new TextDecoder().decode(chunk)).join('')).toBe(
     'Original lesson',
   )
   expect(session.readEvents).toHaveBeenCalledExactlyOnceWith(3)
   expect(attachments.readFileStream).toHaveBeenCalledExactlyOnceWith(ref, signal)
-  expect(fs.readBytes).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -322,7 +421,7 @@ test.each([
     session.readEvents.mockResolvedValue(events)
     await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(denied)
     expect(attachments.readFileStream).not.toHaveBeenCalled()
-    expect(fs.readBytes).not.toHaveBeenCalled()
+    expect(fs.readByteRange).not.toHaveBeenCalled()
   },
 )
 
@@ -352,7 +451,7 @@ test.each([
     kind: 'material-unavailable',
     reason,
   })
-  expect(fs.readBytes).not.toHaveBeenCalled()
+  expect(fs.readByteRange).not.toHaveBeenCalled()
 })
 
 test.each([14, 16])('refuses an attachment with %i rather than 15 staged bytes', async (length) => {
@@ -363,15 +462,21 @@ test.each([14, 16])('refuses an attachment with %i rather than 15 staged bytes',
   await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(changed)
 })
 
-test('does not release an attachment after its execution mapping changes', async () => {
-  const { caller, attachments, session, services, fs } = fixture()
-  services.attachments = attachments
-  session.readEvents.mockResolvedValue([message])
-  fs.processPathFromHostPath.mockReturnValueOnce(attachmentPath).mockReturnValueOnce(undefined)
-  await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(changed)
-})
+test.each([1, 2])(
+  'does not release an attachment after its execution mapping changes (%i matches)',
+  async (before) => {
+    const { caller, attachments, session, services, fs } = fixture()
+    services.attachments = attachments
+    session.readEvents.mockResolvedValue([message])
+    fs.processPathFromHostPath.mockImplementation(() =>
+      fs.processPathFromHostPath.mock.calls.length <= before ? attachmentPath : undefined,
+    )
+    await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(changed)
+    expect(attachments.readFileStream).toHaveBeenCalledTimes(before - 1)
+  },
+)
 
-test.each([2, 3])(
+test.each([2, 3, 4])(
   'does not release or read an attachment under a changed scope at %i',
   async (at) => {
     const { caller, attachments, session, services, workingDirectory } = fixture()
@@ -381,7 +486,7 @@ test.each([2, 3])(
       workingDirectory.get.mock.calls.length < at ? cwd : '',
     )
     await expect(acquireConversationFile(attachmentPath, caller)).resolves.toEqual(denied)
-    expect(attachments.readFileStream).toHaveBeenCalledTimes(at - 2)
+    expect(attachments.readFileStream).toHaveBeenCalledTimes(at === 4 ? 1 : 0)
   },
 )
 
@@ -417,13 +522,15 @@ test('reads an owned workspace file through the installed native filesystem serv
           name === 'fs' ? nativeFiles : caller.agent.ctx.get(name),
       },
     }
-    const result = await acquireConversationFile(source, { agent, signal })
-    expect(result).toMatchObject({
-      kind: 'acquired',
-      source: { kind: 'file', address: 'lesson.txt' },
+    const result = await withConversationFile(location, { agent, signal }, async (result) => {
+      expect(result).toMatchObject({
+        kind: 'acquired',
+        source: { kind: 'file', address: 'lesson.txt', sourceLocation: await realpath(source) },
+      })
+      await writeFile(source, 'Overwritten after acquisition')
+      return opened(result.source.open)
     })
-    await writeFile(source, 'Overwritten after acquisition')
-    expect(await opened(result)).toEqual([new TextEncoder().encode('Native lesson fixture')])
+    expect(result).toEqual([new TextEncoder().encode('Native lesson fixture')])
   } finally {
     await mount.dispose()
   }

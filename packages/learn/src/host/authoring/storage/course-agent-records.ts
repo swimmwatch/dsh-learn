@@ -270,6 +270,12 @@ export const confirmationContract = {
   verifyOwner(key, _raw, envelope) {
     if (!envelope) return true // A confirmation key alone cannot identify its owner.
     const { owner, v, data } = envelope
+    const subject = ownValue(data, 'subject')
+    if (ownValue(subject, 'kind') === 'gap-decision') {
+      const claimant = formats.recordId.safeParse(ownValue(subject, 'courseId')).data
+      // Neither course can exclude this row from deletion if the subject names another owner.
+      if (claimant !== undefined && claimant !== owner) return false
+    }
     if (v > nativeDomain.tables[CONFIRMATION_TABLE].recordVersion) {
       if (owner === '') return true
       const parsed = formats.recordId.safeParse(owner)

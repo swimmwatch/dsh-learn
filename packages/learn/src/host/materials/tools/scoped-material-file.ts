@@ -2,8 +2,12 @@ import { basename, isAbsolute } from 'node:path'
 
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 
-import { acquiredMaterialFile } from '../service/acquire-material-file.ts'
-import type { MaterialAcquisition } from '../service/material-ports.ts'
+import {
+  materialFileWindow,
+  type ProvedMaterialFile,
+  withAcquiredMaterialFile,
+} from '../service/acquire-material-file.ts'
+import type { AuthorizedMaterialFile, MaterialAcquisition } from '../service/material-ports.ts'
 
 type Session = NonNullable<ToolRunContext['agent']>['session']
 type Conversation = Pick<Session, 'inheritedEventCount' | 'readEvents'>
@@ -21,7 +25,12 @@ interface Files {
   resolve(path: string, options: Resolution): Promise<Target>
   contains(root: Target, target: Target): boolean
   stat(target: Target, signal: AbortSignal): Promise<Metadata | undefined>
-  readBytes(target: Target, signal: AbortSignal, maxBytes: number): Promise<Uint8Array>
+  readByteRange(
+    target: Target,
+    range: { offset: number; length: number },
+    signal: AbortSignal,
+  ): Promise<Uint8Array>
+  processPath(target: Target): string
   processPathFromHostPath(hostPath: string): string | undefined
 }
 
@@ -99,21 +108,25 @@ async function findAttachment(scope: Scope, attachments: Attachments, location: 
  * @param scope Captured conversation and its cancellation signal.
  * @param attachments The per-call attachment store from the trusted Agent context.
  * @param ref Native reference proved by the conversation's own human message.
- * @returns The verified byte snapshot, or a refusal with no partial result.
+ * @param write Sink into the current private staging scope.
+ * @returns A refusal if the native stream has the wrong length.
  */
-async function copyAttachment(scope: Scope, attachments: Attachments, ref: FileRef) {
+async function copyAttachment(
+  scope: Scope,
+  attachments: Attachments,
+  ref: FileRef,
+  write: Parameters<ProvedMaterialFile['copy']>[0],
+) {
   const { signal } = scope.options
-  const chunks: Uint8Array[] = []
   let length = 0
   for await (const chunk of attachments.readFileStream(ref, signal)) {
     signal.throwIfAborted()
     length += chunk.byteLength
     if (length > ref.bytes) return changed()
-    chunks.push(Uint8Array.from(chunk))
+    await write(chunk)
   }
   signal.throwIfAborted()
   if (length !== ref.bytes) return changed()
-  return { chunks }
 }
 
 /**
@@ -143,15 +156,9 @@ async function workspaceTarget(scope: Scope, location: string) {
  * @param scope Captured workspace and execution filesystem.
  * @param location Address to resolve again after the copy.
  * @param before Confirmed target and version.
- * @param bytes Staged bytes, not yet visible to the downstream reader.
  * @returns A refusal if the snapshot's evidence no longer agrees.
  */
-async function recheckWorkspace(
-  scope: Scope,
-  location: string,
-  before: StableFile,
-  bytes: Uint8Array,
-) {
+async function recheckWorkspace(scope: Scope, location: string, before: StableFile) {
   const { fs, options } = scope
   const { cwd, signal } = options
   if (!scope.current()) return denied()
@@ -163,22 +170,46 @@ async function recheckWorkspace(
   signal.throwIfAborted()
   if (!scope.current()) return denied()
   if (after?.type !== 'file' || after.version !== before.version) return changed()
-  if (after.size !== before.size || bytes.byteLength !== before.size) return changed()
+  if (after.size !== before.size) return changed()
 }
 
-async function workspaceFile(scope: Scope, location: string, filename: string) {
+async function copyWorkspace(
+  scope: Scope,
+  before: StableFile,
+  write: Parameters<ProvedMaterialFile['copy']>[0],
+) {
   const { signal } = scope.options
+  let offset = 0
+  do {
+    signal.throwIfAborted()
+    if (!scope.current()) return denied()
+    const length = Math.min(materialFileWindow, before.size - offset)
+    // Even an empty file must pass the native content read, not only stat.
+    const range = { offset, length: Math.max(length, 1) }
+    const chunk = await scope.fs.readByteRange(before.target, range, signal)
+    if (chunk.length !== length) return changed()
+    await write(chunk)
+    offset += length
+  } while (offset < before.size)
+}
+
+async function workspaceFile(
+  scope: Scope,
+  location: string,
+  filename: string,
+): Promise<ProvedMaterialFile | Refusal> {
   const before = await workspaceTarget(scope, location)
   if ('kind' in before) return before
-  signal.throwIfAborted()
-  try {
-    const bytes = await scope.fs.readBytes(before.target, signal, before.size)
-    const refusal = await recheckWorkspace(scope, location, before, bytes)
-    if (refusal) return refusal
-    return acquiredMaterialFile(filename, [Uint8Array.from(bytes)])
-  } catch (error) {
-    signal.throwIfAborted()
-    return nativeFailure(error, true)
+  const sourceLocation = scope.fs.processPath(before.target)
+  if (!isAbsolute(sourceLocation)) return denied()
+  return {
+    address: filename,
+    sourceLocation,
+    async copy(write) {
+      const refusal = await copyWorkspace(scope, before, write)
+      return refusal ?? (await recheckWorkspace(scope, location, before))
+    },
+    onCopyFailure: (error) => nativeFailure(error, true),
   }
 }
 
@@ -196,16 +227,28 @@ async function captureScope(agent: Agent, signal: AbortSignal): Promise<Scope | 
   if (current()) return { fs, session, options: { cwd, signal }, current }
 }
 
-async function attachmentFile(scope: Scope, attachments: Attachments, location: string) {
+async function attachmentFile(
+  scope: Scope,
+  attachments: Attachments,
+  location: string,
+): Promise<ProvedMaterialFile | Refusal | undefined> {
   const ref = await findAttachment(scope, attachments, location)
   if (!ref) return
   if (!scope.current()) return denied()
-  scope.options.signal.throwIfAborted()
-  const copied = await copyAttachment(scope, attachments, ref)
-  if (!scope.current()) return denied()
-  if (mappedPath(scope.fs, attachments, ref) !== location) return changed()
-  if ('kind' in copied) return copied
-  return acquiredMaterialFile(basename(ref.name), copied.chunks)
+  return {
+    address: basename(ref.name),
+    sourceLocation: location,
+    async copy(write) {
+      scope.options.signal.throwIfAborted()
+      if (!scope.current()) return denied()
+      if (mappedPath(scope.fs, attachments, ref) !== location) return changed()
+      const refusal = await copyAttachment(scope, attachments, ref, write)
+      if (!scope.current()) return denied()
+      if (mappedPath(scope.fs, attachments, ref) !== location) return changed()
+      return refusal
+    },
+    onCopyFailure: (error) => nativeFailure(error),
+  }
 }
 
 function localFilename(location: string) {
@@ -223,27 +266,32 @@ function localFilename(location: string) {
  * @param caller.agent Native caller whose Session is the only source of attachment provenance.
  * @param caller.host Set by dispatch for nonlocal execution.
  * @param caller.signal Native cancellation for all source operations.
- * @returns Authorized staged bytes or a classified refusal, without exposing native paths.
+ * @param consume The private parser/stager, which must finish reading before it returns.
+ * @returns The consumer's result or a sanitized acquisition/staging refusal.
  */
-export async function acquireConversationFile(
+export async function acquireConversationFile<T>(
   location: string,
   { agent, host, signal }: { agent?: Agent | undefined; host?: unknown; signal: AbortSignal },
-): Promise<MaterialAcquisition> {
+  consume: (result: { kind: 'acquired'; source: AuthorizedMaterialFile }) => Promise<T>,
+) {
   signal.throwIfAborted()
   const filename = localFilename(location)
   if (!agent || host !== undefined || !filename) return denied()
+  let proved: ProvedMaterialFile | Refusal
   try {
     const scope = await captureScope(agent, signal).catch(() => undefined)
     signal.throwIfAborted()
     if (!scope) return denied()
     const attachments = agent.ctx.get('attachments') as Attachments | undefined
-    if (isAbsolute(location) && attachments) {
-      const result = await attachmentFile(scope, attachments, location)
-      if (result) return result
-    }
-    return await workspaceFile(scope, location, filename)
+    const attachment =
+      isAbsolute(location) && attachments
+        ? await attachmentFile(scope, attachments, location)
+        : undefined
+    proved = attachment ?? (await workspaceFile(scope, location, filename))
   } catch (error) {
     signal.throwIfAborted()
     return nativeFailure(error)
   }
+  if ('kind' in proved) return proved
+  return withAcquiredMaterialFile(proved, signal, consume)
 }

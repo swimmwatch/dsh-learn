@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../../shared/material-gap-decision.ts'
 import type {
   GapChoice,
   GapRef,
@@ -89,11 +90,8 @@ const planChange = {
 const changed = { kind: 'consequences-changed' } as const
 const aborted = { kind: 'ABORTED' } as const
 const noLiveAgent = { kind: 'confirmation-unavailable', reason: 'no-live-agent' } as const
-const allChoices: readonly GapChoice[] = ['continue', 'replace', 'postpone']
 const versionKey = ({ materialId, materialVersion }: VersionRef) =>
   JSON.stringify([materialId, materialVersion])
-const refKey = ({ materialId, materialVersion, resultNumber, gapId }: GapRef) =>
-  JSON.stringify([materialId, materialVersion, resultNumber, gapId])
 
 function bounded<T>(values: readonly T[], path: string, limit: number, key: (value: T) => string) {
   if (values.length < 1) return invalid(path, 'too-small', 1)
@@ -111,7 +109,7 @@ function selection({ gaps, materialIds }: LearnMaterialDecideGapsRequest) {
   if (gaps !== undefined && materialIds !== undefined)
     return invalid('request.materialIds', 'not-allowed-together')
   if (gaps !== undefined) {
-    const problem = bounded(gaps, 'request.gaps', 200, refKey)
+    const problem = bounded(gaps, 'request.gaps', 200, gapReferenceKey)
     return problem ?? { kind: 'gaps' as const, values: structuredClone(gaps) }
   }
   if (materialIds === undefined) return invalid('request.gaps', 'required')
@@ -130,8 +128,8 @@ function defaultVersion(item: Readonly<MaterialView>) {
 
 function requestedGaps(version: GapVersion, value: string | GapRef) {
   if (typeof value === 'string') return version.gaps.filter(({ decision }) => decision === null)
-  const key = refKey(value)
-  return version.gaps.filter(({ ref }) => refKey(ref) === key)
+  const key = gapReferenceKey(value)
+  return version.gaps.filter(({ ref }) => gapReferenceKey(ref) === key)
 }
 
 /**
@@ -201,7 +199,9 @@ function preview(
   const shown = structuredClone({
     gaps: result.chosen.flatMap(({ gaps }) => gaps),
     affectedTopics: snapshot.affectedTopics,
-    choices: blocksContinue ? allChoices.slice(1) : allChoices,
+    choices: blocksContinue
+      ? MATERIAL_GAP_CHOICES.filter((choice) => choice !== 'continue')
+      : MATERIAL_GAP_CHOICES,
     materials: [...materials.values()],
   })
   return { kind: 'preview', shown }

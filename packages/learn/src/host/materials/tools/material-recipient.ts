@@ -19,8 +19,19 @@ const unproved: MaterialOutputEvidence = {
 const refusal = ({ recipient }: MaterialOutputEvidence) =>
   new CourseToolError({ kind: 'consent-required', recipient: recipient.label })
 
-function fitPage({ fragments, offset, total, gaps }: ReturnType<typeof materialPageWindow>) {
+/**
+ * Fit only whole fragments into one authorized data frame; never cache material in the course path.
+ * @param window The authorized fragment window and confirmed stored result identity.
+ * @returns A framed read or an internal handoff to the future guarded continuation owner.
+ */
+function fitPage(window: ReturnType<typeof materialPageWindow>) {
+  const { fragments, offset, total, gaps, materialVersion, resultNumber } = window
   const minimum = Math.min(1, fragments.length)
+  // An empty terminal answer has no fragment carrying the newly confirmed result identity.
+  const endHint =
+    fragments.length === 0
+      ? `compare materialVersion ${String(materialVersion)}, resultNumber ${String(resultNumber)}; restart at offset 0 if either changed`
+      : undefined
   for (let count = fragments.length; count >= minimum; count--) {
     const end = offset + count
     const nextOffset = end < total ? end : null
@@ -33,7 +44,7 @@ function fitPage({ fragments, offset, total, gaps }: ReturnType<typeof materialP
     }
     const next =
       nextOffset === null
-        ? undefined
+        ? endHint
         : `use offset ${nextOffset.toString()} for the same version; restart if resultNumber changes`
     const framed = boundedToolPage('learn_material_read:text', answer, next)
     if (framed) return framed

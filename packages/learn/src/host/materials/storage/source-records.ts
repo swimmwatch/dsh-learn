@@ -80,7 +80,7 @@ const manifest = z.strictObject({
   transcriptFrom: formats.materialVersionRef.nullable(),
 })
 const gap = z.strictObject({
-  gapId: z.string().min(1).max(64),
+  gapId: formats.recordGapId,
   locator,
   reason: z.enum(MATERIAL_GAP_REASONS),
   processingKind: processingKind.nullable(),

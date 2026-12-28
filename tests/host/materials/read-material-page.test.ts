@@ -227,6 +227,40 @@ test('renders a new result number after a fresh authorized offset read', async (
   })
 })
 
+test('identifies a shorter authorized result at a formerly offered terminal offset', async () => {
+  let value: MaterialTextSnapshot = twoFragments
+  let evidence: MaterialOutputEvidence = knownLocal()
+  const read = bindMaterialTextRead(
+    { readPlacement, readSnapshot: () => ({ kind: 'readable', value }) },
+    () => evidence,
+  )
+  await expect(read({ ...request, limit: 1 }, caller)).resolves.toMatchObject({
+    answer: { fragments: [{ resultNumber: 3 }], nextOffset: 1 },
+  })
+  value = { ...snapshot, resultNumber: 9 }
+  const terminal = await read({ ...request, offset: 1 }, caller)
+  expect(terminal).toHaveProperty('answer', {
+    fragments: [],
+    searchMode: null,
+    knowledgeBase: null,
+    nextOffset: null,
+    gaps: [],
+  })
+  expect(terminal).toHaveProperty(
+    'text',
+    expect.stringContaining(
+      'materialVersion 1, resultNumber 9; restart at offset 0 if either changed',
+    ),
+  )
+  evidence = { recipient: { kind: 'unknown', label: null }, consent: null }
+  const refused = read({ ...request, offset: 1 }, caller)
+  await expect(refused).rejects.toMatchObject({
+    code: 'dsh-learn/consent-required',
+    details: { purpose: 'material-processing', recipient: null },
+  })
+  await expect(refused).rejects.not.toThrow('resultNumber')
+})
+
 test('selects latest when no version is current, respects an explicit version, and keeps all gaps', async () => {
   const gap = {
     ref: { materialId: request.materialId, materialVersion: 4, resultNumber: 5, gapId: 'g2' },

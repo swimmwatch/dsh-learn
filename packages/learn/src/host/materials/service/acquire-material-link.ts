@@ -16,6 +16,7 @@ const FIRST_SUCCESS = 200
 const FIRST_REDIRECT = 300
 const PARTIAL_CONTENT = 206
 const UNAUTHORIZED = 401
+const PAYMENT_REQUIRED = 402
 const FORBIDDEN = 403
 const NOT_FOUND = 404
 const MOVED_PERMANENTLY = 301
@@ -33,7 +34,9 @@ const REDIRECTS = new Set([
 const HTML = 'text/html'
 const MAX_FILE_BYTES = 32 * 1024 * 1024
 const MAX_HTML_BYTES = 4 * 1024 * 1024
+const WIRE_WINDOW_BYTES = 64 * 1024
 const FORMAT_PREFIX_LENGTH = 512
+const SIGNATURE_BYTES = '%PDF-1.7\n'.length
 const HTML_OPENING =
   /^(?:<!--|<!doctype\s+html\b|<(?:[abp]|article|body|br|div|footer|form|h[1-6]|head|header|html|iframe|img|input|link|main|meta|nav|ol|script|section|span|style|table|title|ul)(?=[\s/>]))/iu
 const ZIP_SIGNATURES = new Set(['PK\x03\x04', 'PK\x05\x06', 'PK\x07\x08'])
@@ -177,7 +180,7 @@ async function acquiredBody(
   signal: AbortSignal,
 ): Promise<MaterialAcquisition> {
   const { status } = response
-  if (status === UNAUTHORIZED || status === FORBIDDEN) {
+  if ([UNAUTHORIZED, PAYMENT_REQUIRED, FORBIDDEN].includes(status)) {
     return { kind: 'acquired', source: { kind: 'link', address, mediaType: HTML, open: null } }
   }
   if (status === NOT_FOUND) throw new MaterialLinkFailure('not-found')
@@ -208,11 +211,12 @@ function* replayChunks(chunks: readonly Uint8Array[]) {
   for (const chunk of chunks) yield Buffer.from(chunk)
 }
 
-/** Enforce the wire and decoded caps separately; HTML recognition tightens both counters. */
+/** Enforce both caps; only positive file-format evidence can raise the default HTML cap. */
 class LinkByteBudget {
   private wireBytes = 0
   private decodedBytes = 0
   private prefix = ''
+  private signature = Buffer.alloc(0)
   private firstBytes = Buffer.alloc(0)
   private decoder: TextDecoder | null = null
   private detectedType: string | null = null
@@ -231,27 +235,37 @@ class LinkByteBudget {
 
   decoded(chunk: Uint8Array): void {
     this.decodedBytes += chunk.byteLength
-    this.checkSize(this.decodedBytes)
-    if (this.detectedType || this.prefix.length === FORMAT_PREFIX_LENGTH) return
-    this.sniff(chunk)
-    if (this.prefix.length === FORMAT_PREFIX_LENGTH) this.detectedType ??= this.declaredType
+    if (!this.detectedType && this.prefix.length < FORMAT_PREFIX_LENGTH) this.sniff(chunk)
     this.checkSize(Math.max(this.wireBytes, this.decodedBytes))
   }
 
   finish(): string | null {
-    this.detectedType ??= this.declaredType
-    this.checkSize(Math.max(this.wireBytes, this.decodedBytes))
-    return this.detectedType
+    // At EOF MIME can describe a small unresolved source, but never grants the file budget.
+    return this.detectedType ?? this.declaredType
   }
 
   private checkSize(size: number): void {
-    if (this.detectedType === HTML && size > MAX_HTML_BYTES) {
+    const provedFile = this.detectedType !== null && this.detectedType !== HTML
+    if (!provedFile && size > MAX_HTML_BYTES) {
       throw new MaterialLinkFailure('too-large', 'html-bytes')
     }
     if (size > MAX_FILE_BYTES) throw new MaterialLinkFailure('too-large', 'file-bytes')
   }
 
+  /** @param chunk Decoded byte window; binary and markup prefixes use separate evidence. */
   private sniff(chunk: Uint8Array): void {
+    // Text decoding (or trimming a BOM) must not manufacture a binary file signature.
+    const needed = SIGNATURE_BYTES - this.signature.length
+    this.signature = Buffer.concat([this.signature, chunk.subarray(0, needed)])
+    const signature = this.signature.toString('latin1')
+    if (/^%PDF-\d\.\d[\r\n]/u.test(signature)) {
+      this.detectedType = 'application/pdf'
+      return
+    }
+    if (ZIP_SIGNATURES.has(signature.slice(0, 4))) {
+      this.detectedType = 'application/zip'
+      return
+    }
     let bytes = chunk
     if (!this.decoder) {
       bytes = Buffer.concat([this.firstBytes, chunk])
@@ -262,13 +276,12 @@ class LinkByteBudget {
       this.decoder = new TextDecoder(prefixEncoding(bytes))
       this.firstBytes = Buffer.alloc(0)
     }
-    const text = this.decoder.decode(bytes, { stream: true })
-    this.prefix = (this.prefix + text).trimStart().slice(0, FORMAT_PREFIX_LENGTH)
-    if (HTML_OPENING.test(this.prefix)) this.detectedType = HTML
-    else if (this.prefix.startsWith('%PDF-')) this.detectedType = 'application/pdf'
-    else if (ZIP_SIGNATURES.has(this.prefix.slice(0, 4))) {
-      this.detectedType = 'application/zip'
-    }
+    const text = this.decoder.decode(bytes.subarray(0, FORMAT_PREFIX_LENGTH * 2), { stream: true })
+    this.prefix = (this.prefix + text).slice(0, FORMAT_PREFIX_LENGTH)
+    let markup = this.prefix.trimStart()
+    const declarationEnd = markup.startsWith('<?xml ') ? markup.indexOf('?>') : -1
+    if (declarationEnd !== -1) markup = markup.slice(declarationEnd + 2).trimStart()
+    if (HTML_OPENING.test(markup)) this.detectedType = HTML
   }
 }
 
@@ -304,8 +317,12 @@ async function* wireBody(
   signal: AbortSignal,
 ): AsyncIterable<Buffer<ArrayBuffer>> {
   for await (const chunk of body) {
-    signal.throwIfAborted()
-    budget.wire(chunk.byteLength)
-    yield Buffer.from(chunk)
+    // A native chunk may straddle a cap. Let its prefix identify the branch before charging the rest.
+    for (let offset = 0; offset < chunk.byteLength; offset += WIRE_WINDOW_BYTES) {
+      signal.throwIfAborted()
+      const window = chunk.subarray(offset, offset + WIRE_WINDOW_BYTES)
+      budget.wire(window.byteLength)
+      yield Buffer.from(window)
+    }
   }
 }

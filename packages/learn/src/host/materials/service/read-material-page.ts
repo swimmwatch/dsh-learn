@@ -105,6 +105,8 @@ export function materialPageWindow(snapshot: MaterialTextSnapshot, request: Requ
   const { materialId, materialVersion, resultNumber, title, fragments, gaps } = snapshot
   const version = { materialId, materialVersion }
   return {
+    materialVersion,
+    resultNumber,
     fragments: fragments
       .slice(offset, offset + limit)
       .map(({ locator, fragmentKind, recognised, checkOriginal, text }, index) => ({

@@ -34,3 +34,7 @@ Verified the fetched `origin/main` at `5a5547d23215209146aa221188025f54175ede5f`
 | Prior-exact deletion proof must not include a gap decision or its new confirmation variant under the old stamp, even though confirmations remain at v1. | `hasRowsOutsideDeletionInventory` checks both the exact historic native table list and the newly recognized confirmation discriminator. | `refuses generation 9 deletion authority with a new row in %s`; `promotion to generation 10 retires the exact generation 9 proof (damaged: %s)`. |
 
 This ticket does not publish decisions, infer applicability from a stored record, or extend interrupted-operation cleanup. The confirmation-before-decision write and its recovery belong to ticket 13.
+
+| Review correction | Code | Test |
+| --- | --- | --- |
+| D6, `ConfirmationSubject`, generation fence: when the gap subject names a different canonical course, neither claimant can exclude the row from its cleanup scope. The historical digests and prior-exact proof stay unchanged. | `confirmationContract.verifyOwner` classifies the conflicting claimant as unknown ownership before inventory filtering. | Extended `recognizes the gap decision in the common course inventory after reopen`: course B changes from an empty deletion proof to `record-damaged`, A also refuses and the native row is untouched. The generation 9, promotion and digest tests retain their existing expectations. |

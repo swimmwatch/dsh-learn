@@ -294,6 +294,26 @@ test('recognizes the gap decision in the common course inventory after reopen', 
         ],
       },
     })
+
+    const disputedCourseId = 'c17416dd-2dad-41ed-a16d-da3bed82b5df'
+    expect(deletion.capture(disputedCourseId)).toMatchObject({ generation: 10 })
+    const disputed = {
+      ...gapConfirmationRow,
+      data: {
+        ...gapConfirmation,
+        subject: { ...gapConfirmation.subject, courseId: disputedCourseId },
+      },
+    }
+    await reopened.table('confirmations').put(confirmationId, disputed)
+    for (const id of [disputedCourseId, knownCourseId]) {
+      expect(deletion.capture(id)).toStrictEqual({
+        kind: 'content-unavailable',
+        entity: 'course',
+        id,
+        reason: 'record-damaged',
+      })
+    }
+    expect(reopened.table('confirmations').get(confirmationId)).toStrictEqual(disputed)
     await reopened.close()
   })
 })

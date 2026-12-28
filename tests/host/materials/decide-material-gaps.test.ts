@@ -269,6 +269,62 @@ test.each([false, true])(
   },
 )
 
+test.each(['learner', 'agent'] as const)(
+  'explains mixed continuation without bypassing the sole learner guard (%s source)',
+  async (addedBy) => {
+    const snapshot = readable([gap], { none: true })
+    const partialGap = { ...gap, ref: { ...gap.ref, materialId: 'notes' } }
+    const f = fixture({
+      ...snapshot,
+      items: [...snapshot.items, { ...book, materialId: 'notes', title: 'Конспект', addedBy }],
+      versions: [
+        ...snapshot.versions,
+        {
+          materialId: 'notes',
+          materialVersion: 1,
+          completeness: 'partial',
+          inForce: false,
+          gaps: [partialGap],
+        },
+      ],
+    })
+    const outcome = await f.call(
+      'chat-a',
+      {
+        ask({ questions: [question] }) {
+          if (addedBy === 'learner') {
+            expect(question.options[0]?.label).toBe('Продолжить с прочитанным')
+            expect(question.detail).toContain(
+              'Учебник (версия 1)\nПри продолжении материал не используется.',
+            )
+            expect(question.detail).toContain(
+              'Конспект (версия 1)\nПри продолжении используется только прочитанная часть.',
+            )
+          } else {
+            expect(question.options.map(({ label }) => label)).toEqual([
+              'Заменить материал',
+              'Отложить',
+            ])
+            expect(question.detail).toContain(
+              'Продолжить без единственного материала ученика нельзя.',
+            )
+          }
+          return Promise.resolve({
+            answers: [{ id: question.id, selected: ['Продолжить с прочитанным'] }],
+          })
+        },
+      },
+      { ...direct, gaps: [gap.ref, partialGap.ref] },
+    )
+    if (addedBy === 'learner')
+      expect(outcome).toMatchObject({ kind: 'applied', gapChoice: 'continue' })
+    else {
+      expect(outcome).toEqual({ kind: 'no-answer' })
+      expect(f.writes).toEqual([])
+    }
+  },
+)
+
 test('rechecks changed places after a second chat decides while the first waits', async () => {
   const f = fixture()
   const outcome = await f.call(

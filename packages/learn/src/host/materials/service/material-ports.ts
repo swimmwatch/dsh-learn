@@ -21,11 +21,19 @@ const MAX_MATERIAL_TITLE_CHARACTERS = 200
 
 type PastedSource = Readonly<{ kind: 'chat-text'; text: string }>
 type InvalidMaterialInput = Readonly<{ kind: 'invalid-input'; issues: readonly ValidationIssue[] }>
+export type AuthorizedMaterialFile = Readonly<{
+  kind: 'file'
+  address: string
+  sourceLocation: string // Canonical native path, for private metadata only; never reopen it.
+  mediaType: null
+  open: () => AsyncIterable<Uint8Array>
+}>
 // Only acquisition supplies the opener, from a confirmed copy, never a request path or URL.
 export type AuthorizedMaterialSource =
   | PastedSource
+  | AuthorizedMaterialFile
   | Readonly<{
-      kind: Exclude<MaterialSourceInput['kind'], 'chat-text'>
+      kind: Exclude<MaterialSourceInput['kind'], 'chat-text' | 'file'>
       address: string
       mediaType: string | null
       open: (() => AsyncIterable<Uint8Array>) | null

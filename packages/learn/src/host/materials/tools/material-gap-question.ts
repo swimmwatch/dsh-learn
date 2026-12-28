@@ -77,24 +77,36 @@ function renderGroups(gaps: GapQuestionPreview['gaps'], whollyUnread: boolean) {
   )
 }
 
-function renderDetail(preview: GapQuestionPreview) {
+/**
+ * Explain each consequence in its material section so the batch choice cannot imply all are omitted.
+ * @param preview The same metadata-only consequences that will be checked after the answer.
+ * @param mixed Whether the selected versions mix wholly and partly unread materials.
+ * @returns The exact detail shown in the native question.
+ */
+function renderDetail(preview: GapQuestionPreview, mixed: boolean) {
+  const canContinue = preview.choices.includes('continue')
   const sections = preview.materials.map((material) => {
     const gaps = preview.gaps.filter(
       ({ ref }) =>
         ref.materialId === material.materialId && ref.materialVersion === material.materialVersion,
     )
-    return [
-      `${material.title} (версия ${String(material.materialVersion)})`,
-      ...renderGroups(gaps, material.completeness === 'none'),
-    ].join('\n')
+    const section = [`${material.title} (версия ${String(material.materialVersion)})`]
+    const whollyUnread = material.completeness === 'none'
+    if (mixed && canContinue) {
+      section.push(
+        whollyUnread
+          ? 'При продолжении материал не используется.'
+          : 'При продолжении используется только прочитанная часть.',
+      )
+    }
+    return [...section, ...renderGroups(gaps, whollyUnread)].join('\n')
   })
   const topics = preview.affectedTopics.join(', ')
   sections.push(topics ? `Затронутые темы: ${topics}.` : 'Затронутые темы пока не уточнены.')
   sections.push(
     'Можно предоставить другой материал, изменить цель или отдельно согласовать блок из знаний модели.',
   )
-  if (!preview.choices.includes('continue'))
-    sections.push('Продолжить без единственного материала ученика нельзя.')
+  if (!canContinue) sections.push('Продолжить без единственного материала ученика нельзя.')
   return sections.join('\n\n')
 }
 
@@ -153,11 +165,10 @@ export function prepareMaterialGapQuestion<
   if (agent === undefined) return { kind: 'confirmation-unavailable', reason: 'no-live-agent' }
   if (!userQuestions) return { kind: 'confirmation-unavailable', reason: 'no-answerer' }
   const questionId = randomUUID()
-  const omittedMaterial = preview.materials.some(({ completeness }) => completeness === 'none')
-  const offered = new Map(
-    preview.choices.map((choice) => [choiceLabel(choice, omittedMaterial), choice]),
-  )
-  const detail = renderDetail(preview)
+  const allUnread = preview.materials.every(({ completeness }) => completeness === 'none')
+  const mixed = !allUnread && preview.materials.some(({ completeness }) => completeness === 'none')
+  const offered = new Map(preview.choices.map((choice) => [choiceLabel(choice, allUnread), choice]))
+  const detail = renderDetail(preview, mixed)
   const options = [...offered.keys()].map((label) => ({ label }))
   return {
     kind: 'prepared',

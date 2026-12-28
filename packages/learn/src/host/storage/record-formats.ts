@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 
 import { isLanguageTag } from '../../shared/language-tag.ts'
+import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../shared/material-gap-decision.ts'
 import { recordId } from '../../shared/record-id.ts'
 import type { GapChoice, GapRef } from '../types.ts'
 
@@ -119,22 +120,18 @@ export const materialVersionRef = z.strictObject({
   materialVersion: recordVersion,
 })
 
+export const recordGapId = z.string().min(1).max(64)
 const gapRef = z.strictObject({
   ...materialVersionRef.shape,
   resultNumber: recordVersion,
-  gapId: z.string().min(1).max(64),
+  gapId: recordGapId,
 }) satisfies z.ZodType<GapRef>
 
 export const gapRefs = z
   .array(gapRef)
   .min(1)
-  .refine((refs) => {
-    const keys = refs.map(({ materialId, materialVersion, resultNumber, gapId }) =>
-      JSON.stringify([materialId, materialVersion, resultNumber, gapId]),
-    )
-    return new Set(keys).size === refs.length
-  })
+  .refine((refs) => new Set(refs.map(gapReferenceKey)).size === refs.length)
 
-export const gapChoice = z.enum(['continue', 'replace', 'postpone']) satisfies z.ZodType<GapChoice>
+export const gapChoice = z.enum(MATERIAL_GAP_CHOICES) satisfies z.ZodType<GapChoice>
 
 export const recordLanguageTag = z.string().refine(isLanguageTag)

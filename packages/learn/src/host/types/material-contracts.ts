@@ -1,5 +1,8 @@
+import type { GapChoice, GapRef } from '../../shared/material-gap-decision.ts'
 import type { MaterialGapReason } from '../../shared/material-gap-reasons.ts'
 import type { CourseId, SourceLocator, SourceRef } from './references.ts'
+
+export type { GapChoice, GapRef } from '../../shared/material-gap-decision.ts'
 
 type MaterialId = SourceRef['materialId']
 type MaterialKind = 'file' | 'link' | 'chat-text' | 'source-course'
@@ -64,9 +67,6 @@ export interface LearnMaterialReadTextRequest {
   offset?: number
   limit?: number
 }
-
-export type GapChoice = 'continue' | 'replace' | 'postpone'
-export type GapRef = MaterialVersionRef & { resultNumber: number; gapId: string }
 
 export interface LearnMaterialDecideGapsRequest {
   kind: 'gaps'

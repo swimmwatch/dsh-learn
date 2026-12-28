@@ -1,7 +1,8 @@
 import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
-import { createConnection } from 'node:net'
+import { createConnection, type Socket } from 'node:net'
 import { ReadableStream } from 'node:stream/web'
+import { connect as connectTLS } from 'node:tls'
 import { gzipSync } from 'node:zlib'
 
 import { describe, expect, it, vi } from 'vitest'
@@ -15,6 +16,8 @@ import {
   createMaterialLinkTransport,
 } from '../../../packages/learn/src/host/materials/tools/material-link-transport.ts'
 
+vi.mock('node:tls', { spy: true })
+
 const unusedConnection = () => Promise.reject(new Error('Unexpected connection'))
 const FIXTURE_HOST = '127.0.0.1'
 const CHECKED_IP = '192.0.2.10'
@@ -23,6 +26,7 @@ const FILE_BYTES = 32 * 1024 * 1024
 const FOUND = 302
 const TEMPORARY_REDIRECT = 307
 const UNAUTHORIZED = 401
+const PAYMENT_REQUIRED = 402
 const FORBIDDEN = 403
 const NOT_FOUND = 404
 const SUCCESS = 200
@@ -35,13 +39,18 @@ const PARTIAL_CONTENT = 206
  */
 async function withLinkFixture(
   handler: RequestListener,
-  run: (origin: string, transport: MaterialLinkTransport) => Promise<void>,
+  run: (
+    origin: string,
+    transport: MaterialLinkTransport,
+    socket: () => Socket | undefined,
+  ) => Promise<void>,
 ) {
   const server = createServer(handler).listen(0, FIXTURE_HOST)
   try {
     await once(server, 'listening')
     const bound = server.address()
     if (!bound || typeof bound === 'string') throw new Error('Expected an owned fixture port')
+    let connectedSocket: Socket | undefined
     const transport = createMaterialLinkTransport(
       () => Promise.resolve(['::ffff:c000:20a']),
       async (address, port) => {
@@ -50,10 +59,11 @@ async function withLinkFixture(
         await once(socket, 'connect')
         // Only this fixture substitutes the peer fact; the real adapter still verifies the fact.
         Object.defineProperty(socket, 'remoteAddress', { value: CHECKED_IP })
+        connectedSocket = socket
         return socket
       },
     )
-    await run(`http://materials.test:${String(bound.port)}`, transport)
+    await run(`http://materials.test:${String(bound.port)}`, transport, () => connectedSocket)
   } finally {
     server.close()
     server.closeAllConnections()
@@ -225,7 +235,7 @@ describe('supplied material link acquisition', () => {
     )
   })
 
-  it.each([UNAUTHORIZED, FORBIDDEN])(
+  it.each([UNAUTHORIZED, PAYMENT_REQUIRED, FORBIDDEN])(
     'keeps allowed but inaccessible HTTP %i distinct',
     async (status) => {
       await withLinkFixture(
@@ -293,6 +303,12 @@ describe('supplied material link acquisition', () => {
     {
       title: 'XHTML with an XML declaration',
       chunks: [Buffer.from('<?xml version="1.0"?><html></html>')],
+      mediaType: 'application/octet-stream',
+      expectedType: 'text/html',
+    },
+    {
+      title: 'small XHTML with only a MIME hint',
+      chunks: [Buffer.from('<aside>Owned fixture</aside>')],
       mediaType: 'application/xhtml+xml; charset=utf-8',
       expectedType: 'text/html',
     },
@@ -354,15 +370,29 @@ describe('supplied material link acquisition', () => {
       level: 1,
     },
     { title: 'streamed HTML', limit: 'html-bytes', prefix: '<html>', size: HTML_BYTES, level: 0 },
+    {
+      title: 'XML-declared XHTML without a MIME hint',
+      limit: 'html-bytes',
+      prefix: '<?xml version="1.0"?><html>',
+      size: HTML_BYTES + 1,
+    },
+    {
+      title: 'unresolved markup mislabeled as a file',
+      limit: 'html-bytes',
+      prefix: '<aside>Owned fixture',
+      mediaType: 'application/pdf',
+      size: HTML_BYTES + 1,
+    },
     { title: 'streamed file', limit: 'file-bytes', prefix: '%PDF-1.7\n', size: FILE_BYTES + 1 },
   ])(
     'refuses oversized $title without yielding a truncated copy',
-    async ({ limit, prefix, size, level }) => {
+    async ({ limit, prefix, size, level, mediaType }) => {
       const bytes = Buffer.alloc(size, ' ')
       bytes.write(prefix)
       await withLinkFixture(
         (_request, response) => {
           let body = bytes
+          if (mediaType) response.setHeader('content-type', mediaType)
           if (level !== undefined) {
             response.setHeader('content-encoding', 'gzip')
             body = gzipSync(body, { level })
@@ -474,21 +504,29 @@ describe('supplied material link acquisition', () => {
   )
 
   it.each(['materials.test', '192.0.2.10'])(
-    'does not fall back to HTTP after failed HTTPS for %s',
+    'passes the checked socket and URL identity to normal TLS without fallback (%s)',
     async (host) => {
       let requests = 0
+      const observedTLS = vi.mocked(connectTLS).mockClear()
       await withLinkFixture(
         (_request, response) => {
           requests += 1
           response.end('Must not receive a cleartext request')
         },
-        async (origin, transport) => {
+        async (origin, transport, socket) => {
           const url = new URL(origin)
           url.protocol = 'https:'
           url.hostname = host
           await expect(acquireMaterialLink(url.href, transport)).resolves.toEqual({
             kind: 'material-unavailable',
             reason: 'unreachable',
+          })
+          expect(socket()).toBeDefined()
+          expect(observedTLS).toHaveBeenCalledExactlyOnceWith({
+            socket: socket(),
+            host,
+            servername: host === 'materials.test' ? 'materials.test' : undefined,
+            rejectUnauthorized: true,
           })
           expect(requests).toBe(0)
         },
