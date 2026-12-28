@@ -315,12 +315,12 @@ export async function registerCourseTools(
       'Save shared facts the learner stated; erase only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
       courseRequests.learnerWrite,
       signal,
-      async (request, caller) =>
-        answers.profile(
-          caller.agent.session.id,
-          `${LEARNER_WRITE}:${request.kind}`,
-          await operations.learnerWrite(request, caller),
-        ),
+      async (request, caller) => {
+        const profile = await operations.learnerWrite(request, caller)
+        // A late native acknowledgement survives, but a withdrawn mount owns no frames or cursors.
+        if (request.kind === 'facts') signal.throwIfAborted()
+        return answers.profile(caller.agent.session.id, `${LEARNER_WRITE}:${request.kind}`, profile)
+      },
     ),
   )
   ctx.tools.include(additional)

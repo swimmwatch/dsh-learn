@@ -1,3 +1,4 @@
+import type { SavedCoursePreferences } from '../../authoring/index.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
@@ -46,7 +47,7 @@ type AgentReaders = CourseProgramReaders & {
   agentRecords: (store: PublishedCourseStore, report: RecordDiagnosticSink) => ClassifiedAgentTables
   // Only current, acknowledged decisions for this opening; not proposed or merely confirmed answers.
   pendingDeletionCourseIds: () => ReadonlySet<string>
-  inspectLearnerContext?: (report: RecordDiagnosticSink) => void
+  learnerContextDiagnostic?: () => RecordDiagnostic | undefined
 }
 type AgentSnapshot = Extract<AgentCourseListRead, { kind: 'snapshot' }>
 type StorageUnavailable = Extract<CourseListRead, { kind: 'storage-unavailable' }>
@@ -425,11 +426,12 @@ export function bindAgentCourseListSnapshot(
       for (const [key, record] of source.entries())
         addUnreadableProfileRecord(unreadableProfileRecords, table, key, record)
     }
-    readers.inspectLearnerContext?.(({ table, key, problem }) => {
-      const diagnostic = { table, key: safeProfileKey(table, key), problem }
-      unreadableProfileRecords.push(diagnostic)
-      report(diagnostic)
-    })
+    const learnerContext = readers.learnerContextDiagnostic?.()
+    if (learnerContext) {
+      const { table, key, problem } = learnerContext
+      unreadableProfileRecords.push({ table, key: safeProfileKey(table, key), problem })
+      reportAgent(learnerContext)
+    }
     return {
       ...captured,
       kind: 'snapshot',
@@ -438,34 +440,72 @@ export function bindAgentCourseListSnapshot(
   })
 }
 
+type SavedPreferenceReaders = {
+  pendingIds: () => ReadonlySet<string>
+  courseSettled: (id: string) => boolean
+  draftPreferences: (id: string) => SavedCoursePreferences | undefined
+}
+
 /**
- * Read only saved preferences from the same authoritative active-course metadata used by the list.
- * Draft fallbacks, unreadable authorities and deletions cannot prove that a saved value is in use.
+ * A draft can prove only a saved override; an active course needs readable published authority.
+ * @param source Same-opening record access and readers of active dependencies.
+ * @param source.store Access to the current plan and composition rows.
+ * @param source.report Bounded metadata diagnostics for unreadable authority.
+ * @param source.readers The owning features' readers of the active dependencies.
+ * @param id Exact acknowledged address.
+ * @param raw The course row for this address.
+ * @param readDraft Read only the draft's acknowledged overrides, not its effective defaults.
+ * @returns The title and saved preference values, excluding deleting and unreadable courses.
+ */
+function savedPreferences(
+  { store, report, readers }: SnapshotSource,
+  id: string,
+  raw: unknown,
+  readDraft: SavedPreferenceReaders['draftPreferences'],
+) {
+  const row = classifyRecord(id, raw, courseRecordContract)
+  if (row.kind === 'unreadable') {
+    report({ table: 'courses', key: id, problem: row.problem })
+    return
+  }
+  const course = row.data
+  if (course.state === 'deleting') return
+  if (course.state === 'draft') {
+    const preferences = readDraft(id)
+    if (preferences) return { title: course.title, preferences }
+    return
+  }
+  const program = readAgentModules(store, course, readers)
+  if ('problem' in program) {
+    report(program)
+    return
+  }
+  return { title: course.title, preferences: course.preferences }
+}
+
+/**
+ * Pending or unknown puts in this opening cannot supply either a preference or a title.
  * @param store The ready native domain for this profile opening.
  * @param report Metadata-only diagnostics for unreadable courses.
  * @param readers The plan and composition record readers owned by their features.
- * @param pendingIds Excludes deleting or not-yet-acknowledged courses.
- * @returns A synchronous capture for an erase report, never a panel or draft projection.
+ * @param observed The existing deletion/draft decisions and observed preference-bearing puts.
+ * @returns A synchronous capture for an erase report, never a panel or effective draft projection.
  */
 export function bindSavedCoursePreferences(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
   readers: PublishedModuleReaders,
-  pendingIds: () => ReadonlySet<string>,
+  observed: SavedPreferenceReaders,
 ) {
   return () =>
     readConfirmed(() => {
-      const pending = pendingIds()
+      const pending = observed.pendingIds()
+      const source = { store, report, readers }
       const captured = []
-      for (const [id, row] of bindCourseRecords(store, report).entries()) {
-        if (row.kind !== 'readable' || row.data.state !== 'active' || pending.has(id)) continue
-        const course = row.data
-        const program = readAgentModules(store, course, readers)
-        if ('problem' in program) {
-          report(program)
-          continue
-        }
-        captured.push({ title: course.title, preferences: course.preferences })
+      for (const [id, raw] of store.table('courses').entries()) {
+        if (pending.has(id) || !observed.courseSettled(id)) continue
+        const saved = savedPreferences(source, id, raw, observed.draftPreferences)
+        if (saved) captured.push(saved)
       }
       return captured
     })

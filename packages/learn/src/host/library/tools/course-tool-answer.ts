@@ -130,12 +130,7 @@ export class CourseToolAnswers {
   }
 
   course<T extends object>(conversation: string, answer: T) {
-    const lead = outcome(COURSE, NOTHING_REQUIRED)
-    const json = jsonLine(answer)
-    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
-      return this.#result(answer, json, lead, null)
-    }
-    return this.#split(conversation, answer, COURSE, false)
+    return this.#canonical(conversation, COURSE, answer)
   }
 
   list<T extends ListPage>(conversation: string, page: T, notice?: string) {
@@ -189,11 +184,7 @@ export class CourseToolAnswers {
   }
 
   profile(conversation: string, variant: string, answer: ProfileView) {
-    const lead = outcome(variant, NOTHING_REQUIRED)
-    const json = jsonLine(answer)
-    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
-      return this.#result(answer, json, lead, null)
-    return this.#split(conversation, answer, variant, false)
+    return this.#canonical(conversation, variant, answer)
   }
 
   /**
@@ -241,6 +232,14 @@ export class CourseToolAnswers {
 
   dispose(): void {
     this.#snapshots.dispose()
+  }
+
+  #canonical<T extends object>(conversation: string, variant: string, answer: T) {
+    const lead = outcome(variant, NOTHING_REQUIRED)
+    const json = jsonLine(answer)
+    if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER)
+      return this.#result(answer, json, lead, null)
+    return this.#split(conversation, answer, variant, false)
   }
 
   #split(conversation: string, answer: object, variant: string, list: boolean, notice?: string) {

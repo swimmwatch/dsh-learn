@@ -119,8 +119,8 @@ const agentReaders = {
   pendingDeletionCourseIds: () => new Set<string>(),
 }
 
-// Failure changes course-list.ts: the report's source is readable saved authority, not drafts.
-test('captures saved preferences only for readable active authorities without a pending deletion', () => {
+// Failure changes course-list.ts: only readable preferences are evidence, not draft fallbacks.
+test('captures readable active preferences and reads draft overrides only by admitted address', () => {
   const pending = id(41)
   const broken = id(42)
   const draft = id(43)
@@ -158,21 +158,22 @@ test('captures saved preferences only for readable active authorities without a 
       return selected
     },
   }
-  const read = bindSavedCoursePreferences(
-    store,
-    () => {},
-    authority,
-    () => new Set([pending]),
-  )
+  const observed = {
+    pendingIds: () => new Set([pending]),
+    courseSettled: () => true,
+    draftPreferences(id: string) {
+      expect(id).toBe(draft)
+      return undefined
+    },
+  }
+  const read = bindSavedCoursePreferences(store, () => {}, authority, observed)
   expect(read()).toStrictEqual([{ title: 'Geometry', preferences }])
-  const unavailable = bindSavedCoursePreferences(
-    store,
-    () => {},
-    authority,
-    () => {
+  const unavailable = bindSavedCoursePreferences(store, () => {}, authority, {
+    ...observed,
+    pendingIds: () => {
       throw new Error('Pending effects cannot be settled in this opening')
     },
-  )
+  })
   expect(unavailable).toThrow(
     expect.objectContaining({
       outcome: { kind: 'storage-unavailable', reason: 'read-failed' },

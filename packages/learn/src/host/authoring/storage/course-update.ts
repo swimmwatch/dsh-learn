@@ -30,6 +30,23 @@ type Publication = Parameters<Ready['prepare']>[0]
 const unavailable = () =>
   new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
 
+const profiles = 'learner_profiles'
+
+function readDraftProfile(writer: Writer, courseId: string) {
+  const raw = writer.read(profiles, courseId)
+  if (raw !== undefined) return classifyRecord(courseId, raw, learnerProfileContract)
+}
+
+/**
+ * @param writer Guarded record access from the opening that confirmed the draft profile slot.
+ * @param courseId The exact draft address after checking its authority and profile acknowledgement.
+ * @returns Only a readable override row, without shared defaults or profile facts.
+ */
+export function readSavedDraftPreferences(writer: Writer, courseId: string) {
+  const profile = readDraftProfile(writer, courseId)
+  if (profile?.kind === 'readable') return profile.data.ownPreferences
+}
+
 /**
  * An absent override row can be initialized; an unreadable row must not be replaced.
  * @param writer Access through the open profile's record guards.
@@ -40,10 +57,8 @@ function bindDraftPreferences(
   writer: Writer,
   courseId: string,
 ): ReturnType<CourseUpdateRepository['draftPreferences']> {
-  const table = 'learner_profiles'
   const contract = learnerProfileContract
-  const raw = writer.read(table, courseId)
-  const row = raw === undefined ? undefined : classifyRecord(courseId, raw, contract)
+  const row = readDraftProfile(writer, courseId)
   if (row?.kind === 'unreadable') throw dependentRecordError('course', courseId, row)
   const previous = row?.data ?? emptyLearnerProfile(courseId)
   const { language, detail } = previous.ownPreferences
@@ -53,7 +68,7 @@ function bindDraftPreferences(
       const ownPreferences = { ...previous.ownPreferences, ...next }
       const data = { ...previous, ownPreferences, updatedAt }
       return writer.write({
-        table,
+        table: profiles,
         key: courseId,
         courseId,
         value: { v: contract.version, owner: courseId, data },

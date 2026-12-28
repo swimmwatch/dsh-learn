@@ -7,6 +7,7 @@ import { expect, test, vi } from 'vitest'
 import * as deciding from '../../../packages/learn/src/host/authoring/service/decide-course-deletion.ts'
 import * as finishing from '../../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import * as cleanupStore from '../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
+import { emptyLearnerProfile } from '../../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import * as decisionStore from '../../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
 import * as openings from '../../../packages/learn/src/host/authoring/tools/course-opening-message.ts'
 import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
@@ -21,6 +22,7 @@ import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-sto
 import * as startup from '../../../packages/learn/src/host/storage/profile-store-startup.ts'
 import { conversationLinkKey } from '../../../packages/learn/src/host/storage/record-formats.ts'
 import { storageUnavailable } from '../../../packages/learn/src/host/storage/store-error.ts'
+import { publication } from '../../fixtures/storage/course-crash-profile.ts'
 
 type Context = Parameters<typeof apply>[0]
 type Caller = registration.CourseToolCaller
@@ -625,6 +627,16 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
       'conversation_links',
       'courses',
     ])
+    const list = await operations.list({ view: 'list' }, caller)
+    expect(list).toMatchObject({ total: 2, unreadableProfileRecords: [] })
+    expect(JSON.stringify(list)).not.toContain('explanation-language')
+    records('learner_context').set('profile', { v: 2, owner: '', data: 'Synthetic future value' })
+    await expect(operations.list({ view: 'list' }, caller)).resolves.toMatchObject({
+      total: 2,
+      unreadableProfileRecords: [
+        { table: 'learner_context', key: 'profile', problem: 'newer-version' },
+      ],
+    })
     const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
     try {
       expect(await stream.next()).toMatchObject({
@@ -635,6 +647,276 @@ test('a lost practice acknowledgement blocks read and replay but leaves acknowle
     }
   })
 })
+
+// A provisional singleton is irrelevant to listing, but never available through profile reads.
+test.each(['confirmed', 'unknown'] as const)(
+  'lists unrelated courses while the learner context put is visibly pending (later ACK: %s)',
+  (ack) =>
+    fixture(async ({ ctx, operations, caller, records, writeDraft }) => {
+      ctx.provide('sessionQuery', {
+        listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+      })
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      const entered = Promise.withResolvers<undefined>()
+      const confirm = Promise.withResolvers<undefined>()
+      writeDraft.mockImplementationOnce((table, key, value) => {
+        records(table).set(key, value)
+        entered.resolve(undefined)
+        return confirm.promise
+      })
+      const controller = new AbortController()
+      const write = operations.learnerWrite(
+        {
+          kind: 'facts',
+          actions: [
+            { action: 'set', value: { key: 'occupation', text: 'Synthetic private occupation' } },
+          ],
+        },
+        { ...caller, signal: controller.signal },
+      )
+      const settled = Promise.resolve(write).catch((error: unknown) => error)
+      await entered.promise
+      try {
+        const page = await operations.list({ view: 'list' }, caller)
+        expect(page).toMatchObject({
+          total: 1,
+          items: [{ title: 'Geometry' }],
+          unreadableProfileRecords: [],
+        })
+        expect(JSON.stringify(page)).not.toContain('Synthetic private occupation')
+        await expect(operations.profileRead({ view: 'learner' }, caller)).rejects.toMatchObject(
+          code('dsh-learn/storage-unavailable'),
+        )
+      } finally {
+        controller.abort()
+        if (ack === 'unknown')
+          confirm.reject(
+            Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+          )
+        else confirm.resolve(undefined)
+        await settled
+      }
+      if (ack === 'unknown') {
+        expect(await settled).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+        await expect(operations.profileRead({ view: 'learner' }, caller)).rejects.toMatchObject(
+          code('dsh-learn/storage-unavailable'),
+        )
+        await expect(operations.list({ view: 'list' }, caller)).resolves.toMatchObject({
+          total: 1,
+          items: [{ title: 'Geometry' }],
+          unreadableProfileRecords: [],
+        })
+      } else {
+        const confirmed = await settled
+        expect(confirmed).toMatchObject({
+          context: [{ key: 'occupation', text: 'Synthetic private occupation' }],
+        })
+        await expect(operations.profileRead({ view: 'learner' }, caller)).resolves.toEqual(
+          confirmed,
+        )
+      }
+    }),
+)
+
+// Failure changes the facts admission guard, not native queue cancellation.
+test.each(['withdrawn', 'replaced'] as const)(
+  'refuses a %s caller when its queued facts write is admitted',
+  (change) =>
+    fixture(async ({ ctx, operations, caller, queue, records, writeDraft, setLive }) => {
+      ctx.provide('sessionQuery', {
+        listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+      })
+      ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      })
+      const held = Promise.withResolvers<undefined>()
+      const predecessor = queue.withinProfile(() => held.promise, caller.signal)
+      const waiting = Promise.withResolvers<undefined>()
+      const within = queue.within.bind(queue)
+      using admission = vi.spyOn(queue, 'within').mockImplementation((...args) => {
+        const queued = within(...args)
+        waiting.resolve(undefined)
+        return queued
+      })
+      const write = operations.learnerWrite(
+        { kind: 'facts', actions: [{ action: 'set', value: { key: 'age', text: '27' } }] },
+        caller,
+      )
+      await waiting.promise
+      expect(admission).toHaveBeenCalledOnce()
+      setLive(change === 'withdrawn' ? undefined : { ...caller.agent })
+      expect(caller.signal.aborted).toBe(false)
+      held.resolve(undefined)
+      await predecessor
+      await expect(write).rejects.toMatchObject({
+        code: 'dsh-learn/confirmation-unavailable',
+        details: { reason: 'no-live-agent' },
+      })
+      expect(writeDraft).not.toHaveBeenCalled()
+    }),
+)
+
+type CourseRecords = Awaited<ReturnType<typeof mountFixture>>['records']
+
+/**
+ * Seed only the active authority and plan needed to distinguish confirmed preferences from updates.
+ * @param records - The existing Host fixture's addressed tables.
+ * @param id - Stable owner of the seeded authority and plan.
+ * @param title - Independently asserted title, never a learner body.
+ * @param language - The starting saved preference.
+ */
+function seedSavedCourse(records: CourseRecords, id: string, title: string, language: string) {
+  const { plan, preferences } = publication(title, 'Synthetic lesson', 0)
+  const row = course(id)
+  records('courses').set(id, {
+    ...row,
+    data: {
+      ...row.data,
+      state: 'active',
+      title,
+      currentPlanVersion: 1,
+      changeNumber: 1,
+      preferences: { ...preferences, language },
+      rules: plan.rules,
+    },
+  })
+  records('plan_versions').set(`${id}/1`, {
+    v: 1,
+    owner: id,
+    data: { ...plan, courseId: id, planVersion: 1, createdAt: at },
+  })
+}
+
+// Failure changes the same-opening writer observation or the erase report's read scope.
+test.each([
+  ['active', 'confirmed'],
+  ['active', 'unknown'],
+  ['draft', 'confirmed'],
+  ['draft', 'unknown'],
+] as const)('omits pending %s updates and keeps confirmed siblings (later ACK: %s)', (state, ack) =>
+  fixture(async ({ ctx, operations, caller, records, writeDraft }) => {
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+    })
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    if (state === 'active') seedSavedCourse(records, courseId, 'Previous title', 'en')
+    seedSavedCourse(records, otherId, 'Confirmed sibling', 'fr')
+    const targetTable = state === 'active' ? 'courses' : 'learner_profiles'
+    const entered = Promise.withResolvers<undefined>()
+    const decision = Promise.withResolvers<undefined>()
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      if (table !== targetTable) return Promise.resolve()
+      entered.resolve(undefined)
+      return decision.promise
+    })
+    type Request = Parameters<registration.CourseOperations['learnerWrite']>[0]
+    const set: Request = {
+      kind: 'facts',
+      actions: [{ action: 'set', value: { key: 'explanation-language', language: 'fr' } }],
+    }
+    const erase: Request = {
+      kind: 'facts',
+      actions: [{ action: 'erase', key: 'explanation-language' }],
+    }
+    await operations.learnerWrite(set, caller)
+    const title = state === 'active' ? 'Revised title' : 'Geometry'
+    const update = operations.update({ kind: 'update', courseId, title, language: 'fr' }, caller)
+    const settled = Promise.resolve(update).catch((error: unknown) => error)
+    await entered.promise
+    try {
+      await expect(operations.learnerWrite(erase, caller)).resolves.toMatchObject({
+        erasedStillUsedIn: ['Confirmed sibling'],
+      })
+    } finally {
+      if (ack === 'unknown')
+        decision.reject(
+          Object.assign(new Error('Fixture lost acknowledgement'), { code: 'unknown-state' }),
+        )
+      else decision.resolve(undefined)
+      await settled
+    }
+    if (ack === 'unknown') expect(await settled).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    else expect(await settled).toMatchObject({ texts: { title } })
+    await operations.learnerWrite(set, caller)
+    await expect(operations.learnerWrite(erase, caller)).resolves.toMatchObject({
+      erasedStillUsedIn: ack === 'unknown' ? ['Confirmed sibling'] : [title, 'Confirmed sibling'],
+    })
+  }),
+)
+
+// Failure changes the saved preference source, not draft readiness or its live defaults.
+test('reports acknowledged draft overrides but not inherited values or coincident titles', () =>
+  fixture(async ({ ctx, operations, caller, records, writeDraft }) => {
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+    })
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const fallback = course(otherId)
+    records('courses').set(otherId, {
+      ...fallback,
+      data: { ...fallback.data, title: 'Inherited only' },
+    })
+    const titleMatch = course(absentId)
+    records('courses').set(absentId, {
+      ...titleMatch,
+      data: { ...titleMatch.data, title: 'Concise' },
+    })
+    const saved = emptyLearnerProfile(courseId)
+    const ownPreferences = {
+      ...saved.ownPreferences,
+      exampleContext: 'Optics',
+      readingLanguages: ['pt-BR'],
+      formatLimits: { impossible: ['video'], inconvenient: [] },
+    }
+    records('learner_profiles').set(courseId, {
+      v: 1,
+      owner: courseId,
+      data: { ...saved, ownPreferences, updatedAt: at },
+    })
+    records('learner_profiles').set(otherId, {
+      v: 1,
+      owner: otherId,
+      data: { ...emptyLearnerProfile(otherId), updatedAt: at },
+    })
+    records('learner_profiles').set(absentId, { v: 2, owner: absentId, data: { ownPreferences } })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await operations.learnerWrite(
+      {
+        kind: 'facts',
+        actions: [
+          { action: 'set', value: { key: 'explanation-language', language: 'fr' } },
+          { action: 'set', value: { key: 'explanation-detail', text: 'Concise' } },
+          { action: 'set', value: { key: 'example-context', text: 'Optics' } },
+          { action: 'set', value: { key: 'reading-languages', languages: ['pt-br'] } },
+          {
+            action: 'set',
+            value: { key: 'format-limits', limits: { impossible: ['video'], inconvenient: [] } },
+          },
+        ],
+      },
+      caller,
+    )
+    await operations.update({ kind: 'update', courseId, language: 'fr', detail: 'Concise' }, caller)
+    for (const key of [
+      'explanation-language',
+      'explanation-detail',
+      'example-context',
+      'reading-languages',
+      'format-limits',
+    ] as const) {
+      const report = await operations.learnerWrite(
+        { kind: 'facts', actions: [{ action: 'erase', key }] },
+        caller,
+      )
+      expect(report).toMatchObject({ erasedStillUsedIn: ['Geometry'] })
+    }
+  }))
 
 // Failure changes the learner composition and agent-only profile warnings, not native classification.
 test('names an unreadable shared singleton without exposing keys or learner data to the tool or panel', () =>

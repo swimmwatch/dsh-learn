@@ -171,6 +171,32 @@ test('rejects every invalid action before dispatching even the valid prefix', ()
   expect(write).not.toHaveBeenCalled()
 })
 
+// The wire decoder must reject dates before dispatching even the valid prefix.
+test.each(['1st January 2000', 'May 12th, 2001', '2000-01-01T00:00:00Z'])(
+  'refuses a birth date in age before reading or writing: %s',
+  (date) => {
+    const { run, read, write } = substitute()
+    expect(() => run([set('education', 'Geometry'), set('age', date)])).toThrow(
+      expect.objectContaining({
+        code: 'dsh-learn/invalid-input',
+        details: { issues: [{ path: 'request.facts.1.values.0', reason: 'format', limit: null }] },
+      }),
+    )
+    expect(read).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
+  },
+)
+
+test.each(['23', '24–30', 'about 30 years old', 'от 25 до 30 лет', '30+'])(
+  'saves the learner-provided age format unchanged: %s',
+  async (age) => {
+    const { run } = substitute()
+    await expect(run([set('age', age)])).resolves.toMatchObject({
+      view: { context: [{ key: 'age', text: age, updatedAt: at }] },
+    })
+  },
+)
+
 const structuralCases = [
   [undefined, 'request.facts', 'required', null],
   [[], 'request.facts', 'empty', null],

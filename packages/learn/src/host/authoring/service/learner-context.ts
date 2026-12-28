@@ -24,14 +24,14 @@ type WithinProfile = <T>(
   work: (active: AbortSignal) => Promise<T>,
   signal: AbortSignal,
 ) => Promise<T | undefined>
-type CoursePreferences = {
-  language: string
+export type SavedCoursePreferences = {
+  language: string | null
   detail: string | null
-  readingLanguages: string[]
+  readingLanguages: string[] | null
   exampleContext: string | null
   formatLimits: { impossible: string[]; inconvenient: string[] } | null
 }
-type SavedPreference = { title: string; preferences: CoursePreferences }
+type SavedPreference = { title: string; preferences: SavedCoursePreferences }
 
 const view = (context: ContextFact[], erasedStillUsedIn: string[] = []) => ({
   kind: 'view' as const,
@@ -45,20 +45,22 @@ const intersects = (left: readonly string[], right: readonly string[]) =>
 /**
  * Match any retained value in the same preference, not apparent matches in other course text.
  * @param fact The previous shared fact, never a guess based on a missing or damaged record.
- * @returns A matcher only for facts that can be copied into active course preferences.
+ * @returns A matcher only for facts that can be retained as course preferences.
  */
 function savedPreferenceMatch(
   fact: ContextFact,
-): ((saved: CoursePreferences) => boolean) | undefined {
+): ((saved: SavedCoursePreferences) => boolean) | undefined {
   switch (fact.key) {
     case 'explanation-language':
-      return (saved) => foldTag(saved.language) === foldTag(fact.language)
+      return (saved) =>
+        saved.language !== null && foldTag(saved.language) === foldTag(fact.language)
     case 'explanation-detail':
       return (saved) => saved.detail === fact.text
     case 'example-context':
       return (saved) => saved.exampleContext === fact.text
     case 'reading-languages':
-      return (saved) => intersects(saved.readingLanguages.map(foldTag), fact.languages.map(foldTag))
+      return (saved) =>
+        intersects(saved.readingLanguages?.map(foldTag) ?? [], fact.languages.map(foldTag))
     case 'format-limits':
       return ({ formatLimits }) => {
         if (!formatLimits) return false
@@ -117,11 +119,11 @@ function contextChanges(facts: ContextFact[], actions: readonly SharedFactAction
 }
 
 /**
- * Own only profile-wide facts. The course port supplies readable, saved preferences for the
- * erase report; it has no mutation or draft/diagnostic access.
+ * Own only profile-wide facts. The course port supplies saved preferences for the erase report;
+ * it has no mutation, learner-profile body or diagnostic access.
  * @param records The canonical singleton port of the same admitted native opening.
  * @param withinProfile The existing profile ordering, including cancellation.
- * @param readSavedPreferences Capture readable active courses' saved preferences, not live defaults.
+ * @param readSavedPreferences Capture readable saved preferences, never live draft fallbacks.
  * @param now Supply a timestamp only when this operation will change the record.
  * @returns Dated shared readback and acknowledgement-aware writes.
  */
@@ -186,8 +188,18 @@ export function createLearnerContext(
       if (current.kind === 'unreadable') return current
       return view(current.kind === 'readable' ? current.data.facts : [])
     },
-    async write(actions: readonly SharedFactAction[], signal: AbortSignal) {
-      return (await withinProfile((active) => save(actions, active), signal)) ?? cancelled
+    async write(
+      actions: readonly SharedFactAction[],
+      signal: AbortSignal,
+      checkAdmission?: () => void,
+    ) {
+      return (
+        (await withinProfile((active) => {
+          // Identity can change while queued, independently of cancellation.
+          checkAdmission?.()
+          return save(actions, active)
+        }, signal)) ?? cancelled
+      )
     },
   }
 }

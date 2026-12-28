@@ -146,6 +146,15 @@ export function bindProfileRecord<T extends ProfileTable>(
   }
 
   return {
+    /**
+     * An unsettled put proves neither damage nor absence, but cannot block an unrelated list.
+     * @returns Only classified metadata about known damage or newer data.
+     */
+    diagnostic(): RecordDiagnostic | undefined {
+      if (opening.writes.get(table) === 'deciding' || opening.uncertain.has(table)) return
+      const { diagnostic } = inspectSlot(rows, contract)
+      if (diagnostic) return { table, ...diagnostic }
+    },
     read: (projection?: 'draft-learner-facts') => {
       // Draft readiness depends on the shared language, not on the independent practice slot.
       // This projection does not grant mutation authority or admit unacknowledged context.

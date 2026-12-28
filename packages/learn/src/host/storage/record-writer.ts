@@ -2,10 +2,69 @@ import type { CourseRecordScope, createGenerationFence } from './generation-fenc
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
-import { putConfirmed, readConfirmed, refuseNewerCourseWrite } from './store-write-errors.ts'
+import {
+  isUnknownWriteFailure,
+  putConfirmed,
+  readConfirmed,
+  refuseNewerCourseWrite,
+} from './store-write-errors.ts'
 
 type NativeTableName = keyof typeof nativeDomain.tables
 type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
+type CourseTables = Pick<NativeStore, 'table'>
+type PreferenceTable = 'courses' | 'learner_profiles'
+type PreferencePuts = { pending: Set<string>; unknown: Set<string> }
+const preferencePuts = new WeakMap<CourseTables, PreferencePuts>()
+const preferenceSlot = (table: PreferenceTable, key: string) => `${table}/${key}`
+
+function observePreferencePuts(store: CourseTables) {
+  const existing = preferencePuts.get(store)
+  if (existing) return existing
+  const observed: PreferencePuts = { pending: new Set(), unknown: new Set() }
+  preferencePuts.set(store, observed)
+  return observed
+}
+
+/**
+ * @param store The exact ready native opening used by its writers.
+ * @param table The preference-bearing record family.
+ * @param key The record address to check before classifying its contents.
+ * @returns Whether this opening has no unsettled deciding put for that address.
+ */
+export function isPreferenceRecordSettled(
+  store: CourseTables,
+  table: PreferenceTable,
+  key: string,
+) {
+  const { pending, unknown } = observePreferencePuts(store)
+  const slot = preferenceSlot(table, key)
+  return !pending.has(slot) && !unknown.has(slot)
+}
+
+/**
+ * Track the put itself, not the whole operation or its history/staging writes. These slots are
+ * ordered by the existing course queue. An unknown result is not settled by rebinding or retrying.
+ * @param observed Same-opening pending and unknown preference-bearing slots.
+ * @param observed.pending Slots with native writes still in flight.
+ * @param observed.unknown Slots that can only be settled after reopening.
+ * @param slot The exact table and record key, without its value.
+ * @param put The native effect whose table may show provisional bytes.
+ */
+async function putObservedPreference(
+  { pending, unknown }: PreferencePuts,
+  slot: string,
+  put: () => Promise<void>,
+) {
+  pending.add(slot)
+  try {
+    await putConfirmed(put)
+  } catch (error) {
+    if (isUnknownWriteFailure(error)) unknown.add(slot)
+    throw error
+  } finally {
+    pending.delete(slot)
+  }
+}
 interface Write<T> {
   table: Exclude<NativeTableName, 'set_aside_records' | 'store_state'>
   key: string
@@ -31,10 +90,12 @@ function checkedValue<T>({ key, value, contract, courseId }: Write<T>) {
  * @returns Guarded record access within this store opening.
  */
 export function createRecordWriter(
-  store: Pick<NativeStore, 'table'>,
+  store: CourseTables,
   fence: ReturnType<typeof createGenerationFence>,
   inspect: (courseId: string) => CourseRecordScope | undefined,
 ) {
+  const observed = observePreferencePuts(store)
+
   function inspectCourse(courseId: string) {
     const scope = readConfirmed(() => inspect(courseId))
     refuseNewerCourseWrite(courseId, scope, fence.requiredVersion)
@@ -62,7 +123,10 @@ export function createRecordWriter(
       if (at !== undefined && !signal.aborted)
         await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
       if (signal.aborted) return false
-      await putConfirmed(() => rows.put(key, { v, owner, data }))
+      const put = () => rows.put(key, { v, owner, data })
+      if (table === 'courses' || table === 'learner_profiles')
+        await putObservedPreference(observed, preferenceSlot(table, key), put)
+      else await putConfirmed(put)
       return true
     },
   }

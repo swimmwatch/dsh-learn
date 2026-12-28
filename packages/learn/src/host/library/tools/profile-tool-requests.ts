@@ -4,7 +4,6 @@ import { z } from 'zod'
 import { LEARN_INVALID_INPUT_CODE } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import {
-  containsBirthDate,
   CONTEXT_FACT_KEYS,
   MAX_FACT_TEXT,
   MAX_FACT_VALUES,
@@ -13,6 +12,11 @@ import {
 import { PRACTICE_CHOICES } from '../../../shared/practice-choice.ts'
 import type { SharedFactAction } from '../../authoring/index.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
+
+// Admit only an age or range; do not generalize this to detection of dates in arbitrary text.
+// This is an input rule only. Previously stored text still uses the shipped record parser.
+const ageText =
+  /^(?:(?:about|around|approximately|около|примерно)\s+|~\s*)?(?:от\s+\d{1,3}\s+до\s+\d{1,3}|\d{1,3}(?:\s*[-–—]\s*\d{1,3}|\s+to\s+\d{1,3}|\+)?)(?:\s+(?:years?(?: old)?|yrs?\.?|лет|года?))?$/iu
 
 const text = z
   .string()
@@ -116,7 +120,10 @@ function setValue(input: FactInput, issue: FactIssue): UndatedContextFact | unde
   if (key === 'reading-languages') return { key, languages: readingLanguages(values, issue) }
   if (values.length > 1) issue('values', 'too-large', 1)
   if (key === 'explanation-language') return { key, language: explanationLanguage(first, issue) }
-  if (key === 'age' && containsBirthDate(first)) issue('values.0', 'format')
+  if (key === 'age') {
+    const age = first.trim()
+    if (!ageText.test(age)) issue('values.0', 'format')
+  }
   return { key, text: first }
 }
 

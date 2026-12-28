@@ -543,6 +543,48 @@ test('does not frame a practice read after its tool mount is withdrawn', async (
   )
 })
 
+// Mount withdrawal may suppress the frame but cannot undo the already dispatched write.
+test('does not frame or retain a late acknowledged oversized erase after unmount', async () => {
+  const caller = agent('linked')
+  const entered = Promise.withResolvers<AbortSignal>()
+  const reply = Promise.withResolvers<Awaited<ReturnType<Operations['learnerWrite']>>>()
+  const erase = vi.fn<Operations['learnerWrite']>((_request, caller) => {
+    entered.resolve(caller.signal)
+    return reply.promise
+  })
+  await exercise(
+    async (ctx, unmount) => {
+      const result = call(ctx, caller, learnerWrite, {
+        request: { kind: 'facts', facts: [{ key: 'explanation-language', action: 'erase' }] },
+      })
+      const active = await entered.promise
+      await unmount()
+      expect(active.aborted).toBe(true)
+      using timeouts = vi.spyOn(globalThis, 'setTimeout')
+      reply.resolve({
+        context: [],
+        profile: null,
+        preferences: null,
+        ownPreferences: null,
+        erasedStillUsedIn: Array.from(
+          { length: 300 },
+          (_, i) => `${i.toString()} ${'Private title '.repeat(15)}`,
+        ),
+      })
+      const settled = await result
+      // Clean up any timer stranded by the regression before reporting the failure.
+      for (const timeout of timeouts.mock.results)
+        if (timeout.type === 'return') clearTimeout(timeout.value)
+      expect(timeouts.mock.calls.filter(([, delay]) => delay === 3_600_000)).toEqual([])
+      expect(settled).toMatchObject({ isError: true })
+      expect(text(settled)).not.toContain('Private title')
+      expect(erase).toHaveBeenCalledOnce()
+    },
+    [caller],
+    { learnerWrite: erase },
+  )
+})
+
 test('a framed course answer can be continued only in the calling conversation', async () => {
   await exercise(async (ctx, unmount) => {
     const caller = agent('snapshot')

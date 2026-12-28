@@ -29,7 +29,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
-import { bindCourseUpdate } from './authoring/storage/course-update.ts'
+import { bindCourseUpdate, readSavedDraftPreferences } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
 import { bindLearnerContext } from './authoring/storage/learner-context-record.ts'
 import { bindPriorDeletions } from './authoring/storage/pre-material-deletions.ts'
@@ -99,7 +99,7 @@ import { createGenerationFence } from './storage/generation-fence.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
-import { createRecordWriter } from './storage/record-writer.ts'
+import { createRecordWriter, isPreferenceRecordSettled } from './storage/record-writer.ts'
 import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
@@ -333,19 +333,19 @@ function composeCourseAgent(
       }
       const list = bindAgentCourseListSnapshot(store, report, {
         ...listReaders,
-        inspectLearnerContext: (diagnose) => {
-          bindLearnerContext(store, fence, diagnose).read()
-        },
+        learnerContextDiagnostic: () => learnerContext.diagnostic(),
       })
       const context = createLearnerContext(
         learnerContext,
         queue.withinProfile,
-        bindSavedCoursePreferences(
-          store,
-          report,
-          listReaders,
-          listReaders.pendingDeletionCourseIds,
-        ),
+        bindSavedCoursePreferences(store, report, listReaders, {
+          pendingIds: listReaders.pendingDeletionCourseIds,
+          courseSettled: (id) => isPreferenceRecordSettled(store, 'courses', id),
+          draftPreferences: (id) => {
+            if (isPreferenceRecordSettled(store, 'learner_profiles', id))
+              return readSavedDraftPreferences(writer, id)
+          },
+        }),
       )
       const detail = bindAgentCourseReader({
         readSnapshot: bindAgentCourseSnapshot(store, {
