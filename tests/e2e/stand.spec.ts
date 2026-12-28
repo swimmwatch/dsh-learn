@@ -1249,6 +1249,12 @@ function dsl83WorkspaceDirectory(): string {
   return folder
 }
 
+/**
+ * Require the empty-list flow and read back its Open target before adding the owned directory;
+ * a stale directory listing must not register another Workspace.
+ * @param page - Browser already signed in to the owned disposable stand.
+ * @param folder - Canonical, private stand directory verified by the caller.
+ */
 async function registerExistingDsl83Directory(page: Page, folder: string) {
   const picker = workspacePicker(page)
   await expect(picker, 'The disposable workspace picker is not available').toBeVisible()
@@ -1277,6 +1283,12 @@ async function registerExistingDsl83Directory(page: Page, folder: string) {
   await expect(picker).toHaveText('workspace')
 }
 
+/**
+ * Capture the native launcher before opening Learn and the selected chip afterward; panel
+ * readiness alone would not prove the two distinct surfaces.
+ * @param page - Browser for this Task's guarded disposable observation.
+ * @param info - Private destination for the two evidence crops.
+ */
 async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
   const folder = dsl83WorkspaceDirectory()
   await test.step('Sign in once to the verified DSL-83 stand', () =>
@@ -1352,6 +1364,13 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
     : checkReadyLibrary(page, info, mode)
 })
 
+/**
+ * Keep the established library scenario separate from the DSL-83 observation. Continuation modes
+ * reuse the existing workspace and check that native navigation does not add Learn operations.
+ * @param page - Browser for the ordinary disposable library scenario.
+ * @param info - Private destination for the library scenario's evidence.
+ * @param mode - Selects the normal flow, sample edit, or read-only continuation.
+ */
 async function checkReadyLibrary(
   page: Page,
   info: TestInfo,

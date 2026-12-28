@@ -22,6 +22,11 @@ function procStat(pid: number, parent: number, birth: number) {
   return `${String(pid)} (example ) task) S ${String(parent)} 120 120 ${intervening} ${String(birth)} 0`
 }
 
+/**
+ * Model one matched launcher and child listener so each refusal case can replace only the fact
+ * it challenges, without consulting the test host or letting it choose a test outcome.
+ * @returns Synthetic evidence for the owned-stand navigation decision.
+ */
 function observationFixture() {
   return {
     uid: 1000,
