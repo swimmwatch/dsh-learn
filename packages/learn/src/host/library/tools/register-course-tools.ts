@@ -301,11 +301,11 @@ export async function registerCourseTools(
       'Read the saved choice about executable practice. Changes nothing.',
       courseRequests.profileRead,
       signal,
-      async (request, caller) =>
-        answers.practice(
-          'learn_profile_read:practice',
-          await operations.profileRead(request, caller),
-        ),
+      async (request, caller) => {
+        const practice = await operations.profileRead(request, caller)
+        caller.signal.throwIfAborted()
+        return answers.practice('learn_profile_read:practice', practice)
+      },
     ),
   )
   additional.register(

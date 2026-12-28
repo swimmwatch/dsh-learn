@@ -8,6 +8,7 @@ import * as deciding from '../../../packages/learn/src/host/authoring/service/de
 import * as finishing from '../../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import * as cleanupStore from '../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
 import * as decisionStore from '../../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
+import * as openings from '../../../packages/learn/src/host/authoring/tools/course-opening-message.ts'
 import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../../packages/learn/src/host/index.ts'
 import * as registration from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
@@ -343,6 +344,8 @@ async function mountFixture() {
   const unexpectedWrite = () => Promise.reject(new Error('Unexpected native write'))
   const writeLastPlace = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
   const writePractice = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
+  const writeDraft =
+    vi.fn<(table: TableName, key: string, value: unknown) => Promise<void>>(unexpectedWrite)
   const puts: Partial<Record<TableName, typeof writePractice>> = {
     last_places: writeLastPlace,
     practice_choice: writePractice,
@@ -355,7 +358,7 @@ async function mountFixture() {
       entries: current.entries.bind(current),
       keys: current.keys.bind(current),
       size: current.size,
-      put: puts[name] ?? unexpectedWrite,
+      put: puts[name] ?? ((key, value) => writeDraft(name, key, value)),
       delete: () => Promise.reject(new Error('Unexpected native delete')),
       deleteMany: () => Promise.reject(new Error('Unexpected native delete')),
       update: () => Promise.reject(new Error('Unexpected native write')),
@@ -509,6 +512,7 @@ async function mountFixture() {
     reading,
     writeLastPlace,
     writePractice,
+    writeDraft,
     records,
     refusals,
     cleanup,
@@ -541,17 +545,45 @@ function pendingCourse(id: string, lastFailure: string | null = null): Pending {
   }
 }
 
-// Failure changes host/index.ts and its use of 05's admitted practice repository.
-test('a practice write that loses acknowledgement is unknown, not saved or safe to replay', () =>
-  fixture(async ({ ctx, operations, caller, writePractice, learn }) => {
+// Failure changes the opening guard or its use in Host draft readback, not native durability.
+test('a lost practice acknowledgement blocks read and replay but leaves acknowledged draft facts available', async ({
+  onTestFinished,
+}) => {
+  const registerOpening = openings.registerCourseOpeningMessages
+  const opening = vi
+    .spyOn(openings, 'registerCourseOpeningMessages')
+    .mockImplementationOnce((ctx) => ({
+      ...registerOpening(ctx),
+      read: () => Promise.resolve('fixture-opened-draft'),
+    }))
+  onTestFinished(() => {
+    opening.mockRestore()
+  })
+  await fixture(async ({ ctx, operations, caller, records, writePractice, writeDraft, learn }) => {
     ctx.provide('sessionQuery', {
       listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
     })
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    records('learner_context').set('profile', {
+      v: 1,
+      owner: '',
+      data: {
+        updatedAt: at,
+        facts: [{ key: 'explanation-language', language: 'ja', updatedAt: at }],
+      },
+    })
+    const reading = { view: 'course', courseId } as const
+    await expect(operations.course(reading, caller)).resolves.toMatchObject({
+      texts: { title: 'Geometry' },
+      missingForPlan: ['goal'],
+    })
     const nativeFailure = Object.assign(new Error('synthetic write acknowledgement loss'), {
       code: 'unknown-state',
     })
-    writePractice.mockRejectedValueOnce(nativeFailure)
+    writePractice.mockImplementationOnce((key, value) => {
+      records('practice_choice').set(key, value)
+      return Promise.reject(nativeFailure)
+    })
     const request = { kind: 'practice', choice: 'enabled' } as const
     await expect(operations.learnerWrite(request, caller)).rejects.toMatchObject(
       code('TOOL_OUTCOME_UNKNOWN'),
@@ -563,6 +595,27 @@ test('a practice write that loses acknowledgement is unknown, not saved or safe 
       code('dsh-learn/storage-unavailable'),
     )
     expect(writePractice).toHaveBeenCalledOnce()
+    await expect(operations.course(reading, caller)).resolves.toMatchObject({
+      texts: { title: 'Geometry' },
+      missingForPlan: ['goal'],
+    })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await expect(
+      operations.create({ kind: 'create', title: 'Topology' }, caller),
+    ).resolves.toMatchObject({
+      state: 'draft',
+      texts: { title: 'Topology' },
+      conversations: [{ sessionId: 'fixture-caller', role: 'main' }],
+      missingForPlan: ['goal'],
+    })
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_profiles',
+      'conversation_links',
+      'courses',
+    ])
     const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
     try {
       expect(await stream.next()).toMatchObject({
@@ -571,7 +624,8 @@ test('a practice write that loses acknowledgement is unknown, not saved or safe 
     } finally {
       await stream.return?.()
     }
-  }))
+  })
+})
 
 // Failure changes host/index.ts: no operation without ready storage, exact current caller or allowed authority.
 test('composed display and write adapters preserve readiness, typed failures and scoped files', () =>

@@ -125,7 +125,10 @@ const readFields = fields(readBranches)
 const writeFields = fields(writeBranches)
 const containerFields = new Map<string, ReadonlySet<string>>([
   ['', new Set(['request'])],
-  ['request', new Set([...readFields, ...writeFields, ...fields([discard])])],
+  [
+    'request',
+    new Set([...readFields, ...writeFields, ...fields([discard, profileRead, learnerWrite])]),
+  ],
   ['request.description', fields([description])],
 ])
 const childPath = (container: string, field: string) =>
@@ -135,14 +138,13 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
-const profilePath = 'request.choice'
 
 /**
  * @param path The path in a supplied tool validation issue.
  * @returns An allowlisted wire path or the nearest safe container placeholder.
  */
 export function safeCourseFieldPath(path: string): string {
-  if (knownPaths.has(path) || path === profilePath) return path
+  if (knownPaths.has(path)) return path
   if (path.startsWith('request.description.')) return 'request.description.*'
   if (path.startsWith('request.')) return 'request.*'
   return '*'

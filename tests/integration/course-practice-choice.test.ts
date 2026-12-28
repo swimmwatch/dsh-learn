@@ -4,10 +4,7 @@ import { bindCourseToolOperations } from '../../packages/learn/src/host/library/
 import type { CourseToolCaller } from '../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import { createPracticeChoice } from '../../packages/learn/src/host/practice/index.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
-import {
-  isUnknownWriteFailure,
-  writeConfirmed,
-} from '../../packages/learn/src/host/storage/store-write-errors.ts'
+import { writeConfirmed } from '../../packages/learn/src/host/storage/store-write-errors.ts'
 
 type Records = Parameters<typeof createPracticeChoice>[0]
 type State = ReturnType<Records['read']>
@@ -33,7 +30,7 @@ function fixture(initial: State = { kind: 'missing' }) {
     state = { kind: 'readable', data }
     return Promise.resolve({ kind: 'confirmed' })
   }
-  const records = { read: () => state, write: vi.fn(save) }
+  const records = { read: vi.fn(() => state), write: vi.fn(save) }
   const practice = createPracticeChoice(
     records,
     (work, signal) =>
@@ -54,9 +51,10 @@ function fixture(initial: State = { kind: 'missing' }) {
 /**
  * Exercise the production authorization and outcome mapping without mounting another Host.
  * @param practice A practice workflow with a controlled store.
+ * @param lifetime The service lifetime that can withdraw reads independently of the caller.
  * @returns Two admitted callers and controls for withdrawing native profile and live-Agent facts.
  */
-function profileTools(practice: ReturnType<typeof createPracticeChoice>) {
+function profileTools(practice: ReturnType<typeof createPracticeChoice>, lifetime = signal) {
   type Agent = CourseToolCaller['agent']
   const caller = (id: string) =>
     ({ agent: { session: { id } } as Agent, signal }) as CourseToolCaller
@@ -81,7 +79,7 @@ function profileTools(practice: ReturnType<typeof createPracticeChoice>) {
     practice,
     isLive,
     readConversations,
-    lifetime: signal,
+    lifetime,
   })
   return { tools, primary, other, isLive, readConversations }
 }
@@ -171,7 +169,32 @@ test('refuses a withdrawn Agent or a chat without current profile evidence', asy
   expect(records.write).not.toHaveBeenCalled()
 })
 
-test('cancelled, rejected and unknown deciding writes do not publish practice', async () => {
+// Failure changes course-tool-operations.ts: ownership preflight cannot authorize a stale read.
+test.each(['Agent withdrawal', 'Agent replacement', 'caller abort', 'mount abort'] as const)(
+  'does not read practice after %s between profile preflight and dispatch',
+  async (change) => {
+    const { practice, records } = fixture()
+    const mount = new AbortController()
+    const turn = new AbortController()
+    const { tools, primary, isLive, readConversations } = profileTools(practice, mount.signal)
+    const caller = { ...primary, signal: turn.signal }
+    const ownership = Promise.withResolvers<Awaited<ReturnType<typeof readConversations>>>()
+    readConversations.mockReturnValueOnce(ownership.promise)
+    const result = Promise.resolve(tools.profileRead(read, caller))
+    ownership.resolve(new Map([[caller.agent.session.id, { available: true, title: null }]]))
+    // Let the preflight resume before withdrawing it, but run before its awaiter resumes.
+    await Promise.resolve()
+    if (change === 'Agent withdrawal') isLive.mockReturnValue(false)
+    if (change === 'Agent replacement') isLive.mockImplementation((agent) => agent !== caller.agent)
+    if (change === 'caller abort') turn.abort()
+    if (change === 'mount abort') mount.abort()
+    const code = change.startsWith('Agent') ? 'dsh-learn/confirmation-unavailable' : 'ABORTED'
+    await expect(result).rejects.toMatchObject({ code })
+    expect(records.read).not.toHaveBeenCalled()
+  },
+)
+
+test('cancelled and definitively rejected deciding writes do not publish practice', async () => {
   const { practice, records, changed } = fixture()
   const { tools, primary } = profileTools(practice)
   records.write.mockResolvedValueOnce({ kind: 'cancelled' })
@@ -183,9 +206,6 @@ test('cancelled, rejected and unknown deciding writes do not publish practice', 
   await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject({
     outcome: { kind: 'write-failed', reason: 'backend-error' },
   })
-  const unknown = Object.assign(new Error('synthetic unknown write'), { code: 'unknown-state' })
-  records.write.mockImplementationOnce(() => writeConfirmed(() => Promise.reject(unknown)))
-  await expect(tools.learnerWrite(enabled, primary)).rejects.toSatisfy(isUnknownWriteFailure)
   expect(changed).not.toHaveBeenCalled()
 })
 

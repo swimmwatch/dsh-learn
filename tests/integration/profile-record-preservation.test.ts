@@ -308,6 +308,9 @@ test('excludes a second preserve of the same slot and rechecks authority after t
   expect([...preserves.entries()]).toHaveLength(1)
   expect(rows.put).not.toHaveBeenCalled()
   expect(() => profile.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+  expect(() => context.read('draft-learner-facts')).toThrow(
+    expect.objectContaining({ outcome: unavailable }),
+  )
 })
 
 test.each(['preserve', 'replace'] as const)(
@@ -328,10 +331,20 @@ test.each(['preserve', 'replace'] as const)(
     expect(isUnknownWriteFailure(await writing.catch((error: unknown) => error))).toBe(true)
     const sameOpening = bindPracticeChoice(store, current, ignoreDiagnostic)
     expect(() => sameOpening.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    expect(() => sameOpening.read('draft-learner-facts')).toThrow(
+      expect.objectContaining({ outcome: unavailable }),
+    )
     await expect(sameOpening.write(replacement, explicit)).rejects.toHaveProperty(
       'outcome',
       unavailable,
     )
+    const context = bindLearnerContext(store, current, ignoreDiagnostic)
+    expect(() => context.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    await expect(context.write({ updatedAt: at, facts: [] }, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(store.table('learner_context').put).not.toHaveBeenCalled()
     expect(preserves.put).toHaveBeenCalledTimes(1)
     expect(rows.put).toHaveBeenCalledTimes(phase === 'preserve' ? 0 : 1)
     expect([...preserves.entries()]).toHaveLength(1)

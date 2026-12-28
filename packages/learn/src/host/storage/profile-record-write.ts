@@ -33,7 +33,7 @@ type Rows = {
 export type ProfileRecordStore = { table(table: ProfileTable | 'set_aside_records'): Rows }
 type ProfileOpening = {
   writes: Map<ProfileTable, 'preparing' | 'deciding'>
-  uncertain: boolean
+  uncertain: Set<ProfileTable>
 }
 const openings = new WeakMap<ProfileRecordStore, ProfileOpening>()
 
@@ -41,7 +41,7 @@ function profileOpening(store: ProfileRecordStore): ProfileOpening {
   const existing = openings.get(store)
   if (existing) return existing
   // Rebinding a repository is not an authoritative reopen of the native domain.
-  const opening: ProfileOpening = { writes: new Map(), uncertain: false }
+  const opening: ProfileOpening = { writes: new Map(), uncertain: new Set() }
   openings.set(store, opening)
   return opening
 }
@@ -115,7 +115,7 @@ export function bindProfileRecord<T extends ProfileTable>(
   const rows = store.table(table)
   const opening = profileOpening(store)
   function requireAuthoritativeOpening() {
-    if (opening.uncertain) throw unavailableOpening()
+    if (opening.uncertain.size > 0) throw unavailableOpening()
   }
 
   /**
@@ -146,8 +146,14 @@ export function bindProfileRecord<T extends ProfileTable>(
   }
 
   return {
-    read: () => {
-      requireAuthoritativeOpening()
+    read: (projection?: 'draft-learner-facts') => {
+      // Draft readiness depends on the shared language, not on the independent practice slot.
+      // This projection does not grant mutation authority or admit unacknowledged context.
+      if (projection === 'draft-learner-facts' && table === 'learner_context') {
+        if (opening.uncertain.has(table)) throw unavailableOpening()
+      } else {
+        requireAuthoritativeOpening()
+      }
       if (opening.writes.get(table) === 'deciding') throw unavailableOpening()
       const { state, diagnostic } = inspectSlot(rows, contract)
       if (diagnostic) report({ table, ...diagnostic })
@@ -170,7 +176,7 @@ export function bindProfileRecord<T extends ProfileTable>(
       try {
         return await replace(value, options)
       } catch (error) {
-        if (isUnknownWriteFailure(error)) opening.uncertain = true
+        if (isUnknownWriteFailure(error)) opening.uncertain.add(table)
         throw error
       } finally {
         opening.writes.delete(table)

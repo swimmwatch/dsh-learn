@@ -142,6 +142,8 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     },
     async profileRead(_request, caller) {
       await inProfile(caller)
+      // Preflight has its own continuation; recheck the caller at the synchronous read boundary.
+      live(caller)
       return practiceResult(ports.practice.read())
     },
     async learnerWrite({ choice }, caller) {

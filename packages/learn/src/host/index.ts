@@ -334,9 +334,8 @@ function composeCourseAgent(
           readLinks,
           readPendingDeletion: status.readPending,
           captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
-          readDraftFacts: bindDraftLearnerFacts(
-            store.table('learner_profiles'),
-            learnerContext.read,
+          readDraftFacts: bindDraftLearnerFacts(store.table('learner_profiles'), () =>
+            learnerContext.read('draft-learner-facts'),
           ),
         }),
         readConversations: native.read,

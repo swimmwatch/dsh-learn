@@ -434,9 +434,11 @@ test('invalid inputs do not unlock operations and cannot smuggle consent', async
   })
 })
 
-test('the practice write frame names the invalid choice without echoing its value or dispatching', async () => {
+// Failure changes course-requests.ts: preserve known field paths, not attacker-supplied names.
+test('practice validation frames name the choice without echoing values or unknown field names', async () => {
   const caller = agent('linked')
   const save = vi.fn(() => noPractice)
+  const loadPractice = vi.fn(() => noPractice)
   await exercise(
     async (ctx) => {
       const invalid = await call(ctx, caller, learnerWrite, {
@@ -448,11 +450,44 @@ test('the practice write frame names the invalid choice without echoing its valu
         '{"issues":[{"path":"request.choice","reason":"unknown-value","limit":null}]}',
       )
       expect(frame).not.toContain('synthetic-unsupported-reply')
+      const readWithChoice = await call(ctx, caller, profileRead, {
+        request: { view: 'practice', choice: 'enabled', syntheticPrivateField: true },
+      })
+      expect(readWithChoice).toMatchObject(failure('dsh-learn/invalid-input'))
+      const readFrame = text(readWithChoice)
+      expect(readFrame).toContain(
+        '{"issues":[{"path":"request.choice","reason":"unknown-value","limit":null},{"path":"request.*","reason":"unknown-value","limit":null}]}',
+      )
+      expect(readFrame).not.toContain('syntheticPrivateField')
     },
     [caller],
-    { learnerWrite: save },
+    { learnerWrite: save, profileRead: loadPractice },
   )
   expect(save).not.toHaveBeenCalled()
+  expect(loadPractice).not.toHaveBeenCalled()
+})
+
+// Failure changes register-course-tools.ts: a discarded mount cannot frame a late read answer.
+test('does not frame a practice read after its tool mount is withdrawn', async () => {
+  const caller = agent('linked')
+  const entered = Promise.withResolvers<undefined>()
+  const reply = Promise.withResolvers<typeof noPractice>()
+  await exercise(
+    async (ctx, unmount) => {
+      const result = call(ctx, caller, profileRead, { request: { view: 'practice' } })
+      await entered.promise
+      await unmount()
+      reply.resolve(noPractice)
+      expect(await result).toMatchObject({ isError: true })
+    },
+    [caller],
+    {
+      profileRead() {
+        entered.resolve(undefined)
+        return reply.promise
+      },
+    },
+  )
 })
 
 test('a framed course answer can be continued only in the calling conversation', async () => {
