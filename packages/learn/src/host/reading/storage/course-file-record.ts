@@ -50,3 +50,4 @@ export function parseCourseFileRecord(key: string, value: unknown) {
   const { courseId, fileId } = parsed.data
   return key === courseFileKey(courseId, fileId) ? parsed.data : undefined
 }
+parseCourseFileRecord.recordSchema = courseFileRecord
