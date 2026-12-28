@@ -19,10 +19,13 @@ import {
   type PrepareMaterial,
 } from '../../packages/learn/src/host/materials/service/add-material.ts'
 import { gapDecisionContract } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
+import { readConfirmedMaterialGapDecisions } from '../../packages/learn/src/host/materials/storage/material-gap-snapshot.ts'
+import { bindMaterialListSnapshot } from '../../packages/learn/src/host/materials/storage/material-list-snapshot.ts'
 import {
   type AuthorizeMaterialReuse,
   bindMaterialPublication,
 } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
+import { bindMaterialUpdate } from '../../packages/learn/src/host/materials/storage/material-update.ts'
 import {
   bindSourceSnapshot,
   materialsContract,
@@ -50,7 +53,7 @@ import { stageCourseFile } from '../../packages/learn/src/host/storage/stage-cou
 import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
 import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
 import { initializeStoreState } from '../../packages/learn/src/host/storage/store-state.ts'
-import type { LearnMaterialWriteAddRequest } from '../../packages/learn/src/host/types.ts'
+import type { GapRef, LearnMaterialWriteAddRequest } from '../../packages/learn/src/host/types.ts'
 import { publication as planFixture } from '../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
@@ -760,6 +763,43 @@ test('pending material, version and file puts cannot furnish content or deletion
   )
 })
 
+const continuedGap = (ref: GapRef) => ({
+  v: 1,
+  owner: courseId,
+  data: {
+    gapDecisionId: decisionId,
+    courseId,
+    choice: 'continue',
+    confirmationId: materialId,
+    decidedAt: at,
+    gaps: [ref],
+  },
+})
+
+test('list and update refuse the same gap decision without a confirmed receipt', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store, queue, writer }) => {
+    const added = await addMaterial(publication, request, (stage) =>
+      stage(fromFile({ extraction: extractionWithGap })),
+    )
+    assert.equal(added.kind, 'acknowledged')
+    const [gap] = added.value.gaps
+    assert.ok(gap)
+    await store.table('gap_decisions').put(decisionId, continuedGap(gap.ref))
+
+    const read = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
+    expect(await read(courseId)).toEqual({ kind: 'storage-unavailable', reason: 'read-failed' })
+    const update = bindMaterialUpdate(writer, queue, eligible, publication)
+    const run = vi.fn<Parameters<typeof update.within>[2]>()
+    expect(await update.within(courseId, added.value.materialId, run)).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(run).not.toHaveBeenCalled()
+  })
+})
+
 test('projection honors an acting plan, confirmed gap choice and an erased historical version', async ({
   onTestFinished,
 }) => {
@@ -796,26 +836,21 @@ test('projection honors an acting plan, confirmed gap choice and an erased histo
         changeNumber: 1,
       },
     })
-    const seed = {
-      gapDecisionId: decisionId,
-      courseId,
-      choice: 'continue',
-      confirmationId: materialId,
-      decidedAt: at,
-    }
-    await store.table('gap_decisions').put(decisionId, {
+    await store.table('confirmations').put(materialId, {
       v: 1,
       owner: courseId,
       data: {
-        ...seed,
-        gaps: [
-          { ...ref, materialVersion: 2 },
-          { ...ref, resultNumber: 2 },
-          { ...ref, gapId: 'other-place' },
-          ref,
-        ],
+        confirmationId: materialId,
+        courseId,
+        subject: { kind: 'gap-decision', courseId, gaps: [ref] },
+        shown: 'Continue without the unread place?',
+        answers: [{ kind: 'gap-choice', choice: 'continue' }],
+        sessionId: 'fixture-chat',
+        callId: 'fixture-gap-call',
+        answeredAt: at,
       },
     })
+    await store.table('gap_decisions').put(decisionId, continuedGap(ref))
     expect(publication.snapshot(courseId)).toMatchObject({
       kind: 'readable',
       items: [{ state: 'approved', gapsDecided: true, gaps: [{ decision: 'continue' }] }],
@@ -1734,6 +1769,12 @@ test('only independently authorized reuse copies the settled result into another
           purpose: 'fact-check',
         },
       })
+      await store
+        .table('gap_decisions')
+        .put(
+          decisionId,
+          continuedGap({ materialId: id, materialVersion: 1, resultNumber: 1, gapId: 'unrelated' }),
+        )
       const noGrant = await addMaterial(
         publication,
         { ...request, courseId: materialId },

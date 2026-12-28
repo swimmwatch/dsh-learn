@@ -55,6 +55,7 @@ type Changes = Partial<Omit<LearnMaterialWriteUpdateRequest, 'kind'>>
 async function withMaterial(
   exercise: (fixture: {
     update: (changes: Changes, signal?: AbortSignal) => ReturnType<typeof updateMaterial>
+    within: MaterialUpdate['within']
     snapshot: () => ReturnType<ReturnType<typeof bindMaterialPublication>['snapshot']>
     store: Awaited<ReturnType<typeof openNativeDomain>>
     materialId: string
@@ -87,6 +88,7 @@ async function withMaterial(
         await exercise({
           update: (changes, signal) =>
             updateMaterial(ports, { kind: 'update', courseId, materialId, ...changes }, signal),
+          within: ports.within.bind(ports),
           snapshot: () => publication.snapshot(courseId),
           store,
           materialId,
@@ -106,6 +108,20 @@ async function withMaterial(
     await rm(root, { recursive: true, force: true })
   }
 }
+
+test('a live current version without its result cannot admit a metadata update', async () => {
+  await withMaterial(async ({ store, materialId, update }) => {
+    const key = `${courseId}/${materialId}`
+    const before = store.table('materials').get(key)
+    await store.table('processing_results').delete(`${key}/1/1`)
+
+    expect(await update({ title: 'Must not change' })).toEqual({
+      kind: 'storage-unavailable',
+      reason: 'read-failed',
+    })
+    expect(store.table('materials').get(key)).toEqual(before)
+  })
+})
 
 test('ordinary metadata writes return the safe view and preserve omitted fields', async () => {
   await withMaterial(async ({ update, snapshot }) => {
@@ -195,6 +211,67 @@ test('competing updates merge after acknowledgement; equal values and false on a
       await update({ title: 'Last confirmed', packageTransfer: 'allowed', excluded: false }),
     ).toStrictEqual(last)
     expect(writes).toHaveBeenCalledTimes(2)
+  })
+})
+
+test('a metadata write capability cannot dispatch after its callback returns or dispatch twice', async () => {
+  await withMaterial(async ({ store, materialId, within }) => {
+    const puts = vi.spyOn(store.table('materials'), 'put')
+    let escaped: (() => Promise<boolean>) | undefined
+    await within(courseId, materialId, ({ current, write }) => {
+      escaped = () => write({ title: 'Too late' })
+      return Promise.resolve({ kind: 'acknowledged', value: current })
+    })
+    assert.ok(escaped)
+    expect(await escaped()).toBe(false)
+    expect(puts).not.toHaveBeenCalled()
+
+    await within(courseId, materialId, async ({ current, write }) => {
+      expect(await write({ title: 'First write' })).toBe(true)
+      expect(await write({ title: 'Second write' })).toBe(false)
+      return { kind: 'acknowledged', value: current }
+    })
+    expect(puts).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('a dispatched metadata put retains the course queue after the callback returns', async () => {
+  await withMaterial(async ({ store, materialId, within }) => {
+    const rows = store.table('materials')
+    const put = rows.put.bind(rows)
+    const entered = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
+    vi.spyOn(rows, 'put').mockImplementationOnce(async (key, value) => {
+      entered.resolve(undefined)
+      await release.promise
+      return put(key, value)
+    })
+    let pending: Promise<boolean> | undefined
+    const first = within(courseId, materialId, ({ current, write }) => {
+      pending = write({ title: 'First write' })
+      return Promise.resolve({ kind: 'acknowledged', value: current })
+    })
+    await entered.promise
+    const second = within(courseId, materialId, ({ current }) =>
+      Promise.resolve({ kind: 'acknowledged', value: current }),
+    )
+    try {
+      const observed = await Promise.race([
+        first.then(() => 'released'),
+        new Promise((resolve) => {
+          setImmediate(() => {
+            resolve('waiting')
+          })
+        }),
+      ])
+      expect(observed).toBe('waiting')
+    } finally {
+      release.resolve(undefined)
+      await first
+      await pending
+      await second
+    }
+    expect(await second).toMatchObject({ kind: 'acknowledged', value: { title: 'First write' } })
   })
 })
 

@@ -15,10 +15,21 @@ const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const MATH = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 const DRAWING = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 const VML = 'urn:schemas-microsoft-com:vml'
+const CONTENT_TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types'
+const RELATIONSHIPS = 'http://schemas.openxmlformats.org/package/2006/relationships'
+const OFFICE_DOCUMENT =
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument'
+const WORD_MAIN_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
+const DOCUMENT_PART = 'word/document.xml'
+const DOCUMENT_PART_NAME = `/${DOCUMENT_PART}`
 const BODY_LEVEL = 9
 const MAX_STYLE_CHAIN = 64
 const MAX_LABEL_UNITS = 512 * 1_024
 const MAX_PARAGRAPH_UNITS = 128 * 1_024
+const MAX_PROJECTED_BYTES = 8 * 1_024 * 1_024
+const PROJECTED_RECORD_OVERHEAD = 256
+const MAX_JSON_BYTES_PER_UNIT = 6
 
 const OBJECT_GAPS = {
   table: { reason: 'no-recognition', remedy: 'Передайте таблицу текстом.' },
@@ -45,6 +56,44 @@ const attribute = (tag: SaxesTagNS, local: string) =>
 const outline = (tag: SaxesTagNS) => {
   const value = attribute(tag, 'val')
   return value !== undefined && /^\d$/u.test(value) ? Number(value) : undefined
+}
+
+function hasLocalBodyTarget({ attributes }: SaxesTagNS) {
+  const { Target, TargetMode } = attributes
+  const local = TargetMode === undefined || TargetMode.value === 'Internal'
+  const target = Target?.value
+  return local && (target === DOCUMENT_PART || target === DOCUMENT_PART_NAME)
+}
+
+/**
+ * Prove the conventional local DOCX body without following or resolving any relationship.
+ * @param office Bounded reader for the two conventional Office package metadata members.
+ */
+function requirePackageIdentity(office: OpenOffice) {
+  const identity = { contentType: false, localBody: false }
+  office.readXml('[Content_Types].xml', {
+    open(tag, depth) {
+      if (depth === 1 && !is(tag, CONTENT_TYPES, 'Types')) throw new OfficeContainerError('invalid')
+      if (depth !== 2 || !is(tag, CONTENT_TYPES, 'Override')) return
+      if (tag.attributes.PartName?.value !== DOCUMENT_PART_NAME) return
+      if (identity.contentType || tag.attributes.ContentType?.value !== WORD_MAIN_TYPE)
+        throw new OfficeContainerError('invalid')
+      identity.contentType = true
+    },
+  })
+  if (!identity.contentType) throw new OfficeContainerError('invalid')
+
+  office.readXml('_rels/.rels', {
+    open(tag, depth) {
+      if (depth === 1 && !is(tag, RELATIONSHIPS, 'Relationships'))
+        throw new OfficeContainerError('invalid')
+      if (depth !== 2 || !is(tag, RELATIONSHIPS, 'Relationship')) return
+      if (tag.attributes.Type?.value !== OFFICE_DOCUMENT) return
+      if (identity.localBody || !hasLocalBodyTarget(tag)) throw new OfficeContainerError('invalid')
+      identity.localBody = true
+    },
+  })
+  if (!identity.localBody) throw new OfficeContainerError('invalid')
 }
 
 /**
@@ -157,6 +206,7 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
   const titles = new Map<number, string>()
   const labels = new Set([UNKNOWN_PLACE.label])
   let labelUnits = 0
+  let projectedBytes = 0
   let section = 0
   let locator: Location = UNKNOWN_PLACE
   const state: { seenBody: boolean; fragments: MaterialExtraction['fragments'] } = {
@@ -177,8 +227,17 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
     chargeLocation()
     blocks.push({ kind, text, locator })
   }
+  const chargeProjection = (units: number) => {
+    // Account for escapes and record fields without allocating a serialized copy per item.
+    projectedBytes += PROJECTED_RECORD_OVERHEAD + MAX_JSON_BYTES_PER_UNIT * units
+    if (projectedBytes > MAX_PROJECTED_BYTES) throw new OfficeContainerError('limit')
+  }
+  const chargeFragment = ({ text, locator }: Pick<ReadyBlock, 'text' | 'locator'>) => {
+    chargeProjection(text.length + locator.label.length)
+  }
   const addGap = (gap: ObjectGap) => {
     chargeLocation()
+    chargeProjection(locator.label.length + gap.remedy.length)
     gaps.push({ ...gap, locator })
   }
   const finishParagraph = (current: Paragraph) => {
@@ -222,7 +281,7 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
     if (word(tag, 'br') || word(tag, 'cr')) appendRun(paragraph, '\n')
   }
 
-  const found = office.readXml('word/document.xml', {
+  const found = office.readXml(DOCUMENT_PART, {
     open(tag, depth) {
       if (depth === 1) expectRoot(tag, 'document')
       if (depth === 2 && word(tag, 'body')) {
@@ -249,7 +308,9 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
       if (depth === 2) inBody = false
       // Finalize inside the bounded read, before its last deadline/validity check.
       if (depth === 1)
-        state.fragments = fragmentReadyBlocks(blocks).filter(({ text }) => text !== '')
+        state.fragments = fragmentReadyBlocks(blocks, undefined, chargeFragment).filter(
+          ({ text }) => text !== '',
+        )
     },
     text(text) {
       if (textDepth && !hidden && paragraph) appendRun(paragraph, text)
@@ -267,6 +328,7 @@ function readBody(office: OpenOffice, levelOf: (style: Style) => number): Materi
 export function readDocxReadyText(bytes: Uint8Array): MaterialExtraction {
   try {
     const office = openOfficeReadyContainer(bytes)
+    requirePackageIdentity(office)
     const result = readBody(office, readStyles(office))
     if (result.fragments.length > 0 || result.gaps.length > 0) return result
     return unreadTextFile('file-damaged', 'Передайте документ Word с готовым текстом.')

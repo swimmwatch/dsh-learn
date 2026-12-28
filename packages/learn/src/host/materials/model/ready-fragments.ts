@@ -54,13 +54,12 @@ const fragment = (text: string, locator: ReadyFragment['locator']): ReadyFragmen
 const paragraphKey = ({ text, locator }: ReadyBlock) =>
   JSON.stringify([locator.kind, locator.start, locator.end, locator.label, text])
 
-function append(fragments: ReadyFragment[], { kind, text, locator }: ReadyBlock) {
+function append(emit: (fragment: ReadyFragment) => void, { kind, text, locator }: ReadyBlock) {
   if (kind === 'paragraph' && exceedsCharacterLimit(text, MAX_WHOLE_PARAGRAPH_CHARACTERS)) {
     // Sentence boundaries are the only allowed split, even for one oversized sentence.
-    for (const { segment } of sentences.segment(text))
-      fragments.push(fragment(segment.trim(), locator))
+    for (const { segment } of sentences.segment(text)) emit(fragment(segment.trim(), locator))
   } else {
-    fragments.push(fragment(text, locator))
+    emit(fragment(text, locator))
   }
 }
 
@@ -93,24 +92,21 @@ function joinedBlock<Locator extends ReadyFragment['locator']>(
 /**
  * Group whole neighboring blocks; the default requires the same proven location.
  * @param blocks Ready text in source order, with locations supplied by its reader.
- * @returns Verbatim fragments without collapsing repeated paragraphs.
- */
-export function fragmentReadyBlocks(blocks: readonly ReadyBlock[]): readonly ReadyFragment[]
-/**
- * @param blocks Ready text in source order, with locations supplied by its reader.
  * @param joinLocations Rule for neighbors that establish one span, such as timed cues.
+ * @param beforeAppend Optional reader budget check before retaining each emitted fragment.
  * @returns Verbatim fragments without collapsing repeated paragraphs.
  */
-export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
-  blocks: readonly ReadyBlock<Locator>[],
-  joinLocations: JoinLocations<Locator>,
-): readonly ReadyFragment[]
 export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
   blocks: readonly ReadyBlock<Locator>[],
   joinLocations?: JoinLocations<Locator>,
+  beforeAppend?: (fragment: ReadyFragment) => void,
 ): readonly ReadyFragment[] {
   const repeated = repeatedParagraphs(blocks)
   const fragments: ReadyFragment[] = []
+  const emit = (value: ReadyFragment) => {
+    beforeAppend?.(value)
+    fragments.push(value)
+  }
   let pending: ReadyBlock<Locator> | undefined
   for (const block of blocks) {
     const key = paragraphKey(block)
@@ -120,11 +116,11 @@ export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
       pending = joined
       continue
     }
-    if (pending) append(fragments, pending)
-    if (whole) append(fragments, block)
+    if (pending) append(emit, pending)
+    if (whole) append(emit, block)
     pending = whole ? undefined : block
   }
-  if (pending) append(fragments, pending)
+  if (pending) append(emit, pending)
   return fragments
 }
 

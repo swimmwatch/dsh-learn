@@ -17,13 +17,12 @@ import { repeatMaterialState } from '../model/material-view.ts'
 import { isClosedPageGap } from '../model/read-static-page.ts'
 import type { MaterialPublication, PreparedMaterial } from '../service/add-material.ts'
 import type { AuthorizedMaterialSource } from '../service/material-ports.ts'
-import { bindGapDecisionRecords } from './gap-decision-record.ts'
+import { readConfirmedMaterialGapDecisions } from './material-gap-snapshot.ts'
 import {
   captureMaterialAuthority,
   latestMaterialResult,
   type MaterialEntry,
   projectMaterialEntry,
-  readMaterialRows,
 } from './material-list-snapshot.ts'
 import {
   MATERIAL_COPY_UNAVAILABLE,
@@ -87,24 +86,7 @@ const invalid = (field: 'source' | 'transcriptOf') =>
 function capture(store: PublishedCourseStore, writer: Writer, courseId: string) {
   const captured = captureMaterialAuthority(store, courseId, writer.read)
   if (!captured) return
-  const { results } = captured
-  const records = bindGapDecisionRecords(store, () => {}).course(courseId).records
-  const decisions = readMaterialRows(records).sort((left, right) =>
-    left.decidedAt.localeCompare(right.decidedAt),
-  )
-  const choices = decisions.map(({ choice, gaps }) => ({
-    choice,
-    gaps: gaps.flatMap((ref) => {
-      const result = results.find(
-        (r) =>
-          r.materialId === ref.materialId &&
-          r.materialVersion === ref.materialVersion &&
-          r.resultNumber === ref.resultNumber,
-      )
-      const shown = result?.gaps.find((gap) => gap.gapId === ref.gapId)
-      return shown ? [{ ref, locator: shown.locator }] : []
-    }),
-  }))
+  const choices = readConfirmedMaterialGapDecisions(store, courseId)
   return { ...captured, choices }
 }
 
@@ -363,8 +345,11 @@ export function bindMaterialPublication(
     return file.role === ORIGINAL && file.byteSize < fingerprint.byteSize
   }
 
+  // A grant admits reuse of confirmed bytes, not of the source course's choices.
   const entryInCourse = (courseId: string, id: string) =>
-    capture(store, writer, courseId)?.entries.find(({ material }) => material.materialId === id)
+    captureMaterialAuthority(store, courseId, writer.read)?.entries.find(
+      ({ material }) => material.materialId === id,
+    )
 
   function compatibleResult(grant: ReuseGrant) {
     const { courseId, materialId, scope } = grant

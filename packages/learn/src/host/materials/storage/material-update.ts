@@ -60,29 +60,40 @@ export function bindMaterialUpdate(
             const key = materialKey(courseId, materialId)
             const stored = classifyRecord(key, writer.read('materials', key), materialsContract)
             if (stored.kind !== 'readable') return unavailable
-            return await run(
-              {
-                current,
-                write: ({ state, ...metadata }) =>
-                  writer.write({
-                    table: 'materials',
-                    key,
-                    courseId,
-                    signal: active,
-                    contract: materialsContract,
-                    value: {
-                      v: materialsContract.version,
-                      owner: courseId,
-                      data: {
-                        ...stored.data,
-                        ...metadata,
-                        storedState: state ?? stored.data.storedState,
+            let open = true
+            let pending: Promise<boolean> | undefined
+            try {
+              return await run(
+                {
+                  current,
+                  write({ state, ...metadata }) {
+                    if (!open || pending) return Promise.resolve(false)
+                    pending = writer.write({
+                      table: 'materials',
+                      key,
+                      courseId,
+                      signal: active,
+                      contract: materialsContract,
+                      value: {
+                        v: materialsContract.version,
+                        owner: courseId,
+                        data: {
+                          ...stored.data,
+                          ...metadata,
+                          storedState: state ?? stored.data.storedState,
+                        },
                       },
-                    },
-                  }),
-              },
-              active,
-            )
+                    })
+                    return pending
+                  },
+                },
+                active,
+              )
+            } finally {
+              // Retire the capability even when the callback never awaits its dispatched write.
+              open = false
+              await pending
+            }
           } catch (error) {
             return failure(error, active)
           }

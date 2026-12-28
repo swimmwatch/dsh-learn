@@ -21,7 +21,12 @@ function applies(shown: GapPlace, current: GapPlace) {
     shown.ref.materialVersion !== current.ref.materialVersion
   )
     return false
-  return shown.ref.gapId === current.ref.gapId || contains(shown.locator, current.locator)
+  if (shown.ref.resultNumber > current.ref.resultNumber) return false
+  if (shown.ref.gapId === current.ref.gapId) return true
+  // Several unread objects can share a locator; only a later result can have a remainder.
+  return (
+    shown.ref.resultNumber < current.ref.resultNumber && contains(shown.locator, current.locator)
+  )
 }
 
 /**

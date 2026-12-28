@@ -38,7 +38,7 @@ const unavailable = () => storageUnavailable('read-failed', 'Хранилище 
  * @param rows The classified rows in an admitted material course scope.
  * @returns Readable data; an occupied but unreadable slot cannot prove absence.
  */
-export function readMaterialRows<T>(rows: Iterable<[string, OccupiedRecord<T>]>) {
+function readMaterialRows<T>(rows: Iterable<[string, OccupiedRecord<T>]>) {
   return [...rows].map(([, row]) => {
     if (row.kind !== 'readable') throw unavailable()
     return row.data
@@ -79,6 +79,13 @@ export function projectMaterialEntry(entry: MaterialEntry, choices: Choices) {
   )
 }
 
+function liveSelectedVersion(versions: readonly MaterialVersionRecord[], selected: number | null) {
+  const version = versions.find((candidate) => candidate.materialVersion === selected)
+  // An erased selection remains known. An absent selected row cannot establish authority.
+  if (selected !== null && !version) throw unavailable()
+  return version?.storedState === 'erased' ? undefined : version
+}
+
 /**
  * A standalone version or result does not publish a material. Capture its deciding record and
  * course/plan authority from one opening without yielding between those reads.
@@ -117,27 +124,27 @@ export function captureMaterialAuthority(
       changeNumber,
     )
     const owned = versions.filter((version) => version.materialId === materialId)
-    const current = owned.some((v) => v.materialVersion === selected && v.storedState !== 'erased')
-      ? selected
-      : null
+    const live = liveSelectedVersion(owned, selected)
     const previous = new Set(
       acceptedVersions
         .filter((version) => version.changeNumber <= changeNumber)
         .map(({ materialVersion }) => materialVersion),
     )
     if (firstReadVersion !== null) previous.add(firstReadVersion)
-    return {
+    const entry = {
       material,
       planned,
-      current,
+      current: live?.materialVersion ?? null,
       previous,
       versions: owned.sort((left, right) => right.materialVersion - left.materialVersion),
       results: results
         .filter((result) => result.materialId === materialId)
         .sort((left, right) => right.resultNumber - left.resultNumber),
     }
+    if (live && !latestMaterialResult(entry, live)) throw unavailable()
+    return entry
   })
-  return { courseId: course.data.courseId, state, entries, results }
+  return { courseId: course.data.courseId, state, entries }
 }
 
 /**

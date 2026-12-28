@@ -418,6 +418,17 @@ test('refuses unreadable metadata and decision evidence instead of returning fil
   })
 })
 
+test.each<[string, Map<string, unknown>]>([
+  ['selected version is absent', new Map()],
+  ['live selected version lacks a result', new Map([[`${key}/1`, row(storedVersion(1))]])],
+])('refuses a dangling authority when the %s', async (_label, versions) => {
+  const read = bindMaterialListSnapshot(draftStore({ material_versions: versions }), () => [])
+  expect(await listMaterials(read, { ...request, state: 'excluded' })).toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+})
+
 test('uses effective accepted versions and does not promote a future acceptance', async () => {
   const store = draftStore({
     materials: new Map([

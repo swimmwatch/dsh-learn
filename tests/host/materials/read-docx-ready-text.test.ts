@@ -12,6 +12,12 @@ const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships'
 const OFFICE_MIME = 'application/vnd.openxmlformats'
 const WORD_MIME = `${OFFICE_MIME}-officedocument.wordprocessingml`
+const part = 'word/document.xml'
+const contentTypes = 'http://schemas.openxmlformats.org/package/2006/content-types'
+const bodyType = `<Override PartName="/word/document.xml" ContentType="${WORD_MIME}.document.main+xml"/>`
+const packageTypes = (contents = bodyType) => `<Types xmlns="${contentTypes}">${contents}</Types>`
+const relationships = (mode = 'Internal', target = '/word/document.xml') =>
+  `<Relationships xmlns="${PACKAGE_REL}"><Relationship Id="main" Type="${REL}/officeDocument" Target="${target}" TargetMode="${mode}"/></Relationships>`
 const NS = `xmlns:w="${WORD}" xmlns:m="${MATH}" xmlns:a="${DRAWING}" xmlns:r="${REL}"`
 const document = (body: string) => `<w:document ${NS}><w:body>${body}</w:body></w:document>`
 const paragraph = (content: string) => `<w:p><w:r><w:t>${content}</w:t></w:r></w:p>`
@@ -23,9 +29,9 @@ const styleOutline = (level: number) => `<w:pPr><w:outlineLvl w:val="${String(le
  * Write harmless ZIP fixtures with independent offsets, sizes and checksums.
  * @param parts The synthetic XML by local archive member name.
  * @param options Options for stored XML and deliberate metadata mismatches.
- * @param options.declaredSize Substitute length written to both ZIP headers.
+ * @param options.declaredSize Substitute length written to both ZIP headers of the Word body.
  * @param options.stored Write XML without compression instead of deflating it.
- * @param options.flags Substitute ZIP flags for all entries.
+ * @param options.flags Substitute ZIP flags for the Word body.
  * @returns ZIP bytes without any files or network requests.
  */
 function docx(
@@ -37,18 +43,19 @@ function docx(
   const index: Buffer[] = []
   let offset = 0
   let indexSize = 0
-  for (const [part, xml] of Object.entries(parts)) {
-    const name = Buffer.from(part)
+  for (const [member, xml] of Object.entries(parts)) {
+    const name = Buffer.from(member)
     const text = Buffer.from(xml)
     const compressed = stored ? text : deflateRawSync(text)
     const header = Buffer.alloc(30)
     header.writeUInt32LE(0x04034b50)
     header.writeUInt16LE(20, 4)
-    header.writeUInt16LE(flags, 6)
+    header.writeUInt16LE(member === part ? flags : 0, 6)
     header.writeUInt16LE(stored ? 0 : 8, 8)
     header.writeUInt32LE(crc32(text), 14)
     header.writeUInt32LE(compressed.length, 18)
-    header.writeUInt32LE(declaredSize ?? text.length, 22)
+    const size = member === part ? (declaredSize ?? text.length) : text.length
+    header.writeUInt32LE(size, 22)
     header.writeUInt16LE(name.length, 26)
     const entry = Buffer.alloc(46)
     entry.writeUInt32LE(0x02014b50)
@@ -69,7 +76,8 @@ function docx(
   return Buffer.concat([...local, ...index, end])
 }
 
-const part = 'word/document.xml'
+const wordArchive = (parts: Record<string, string>, options?: Parameters<typeof docx>[1]) =>
+  docx({ ...parts, '[Content_Types].xml': packageTypes(), '_rels/.rels': relationships() }, options)
 
 test('reads local Word heading levels and locates each unread object without pages or recognition', () => {
   const bytes = docx({
@@ -149,7 +157,7 @@ test('preserves Word paragraph boundaries and uses explicit outline rather than 
     <w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Actual heading</w:t></w:r></w:p>
     ${paragraph('Duplicate')}${paragraph('Duplicate')}
     ${paragraph('c'.repeat(701))}${paragraph(`${first} ${second}`)}`
-  const result = readDocxReadyText(docx({ [part]: document(body) }, { stored: true }))
+  const result = readDocxReadyText(wordArchive({ [part]: document(body) }, { stored: true }))
 
   expect(result.fragments.map(({ text, locator }) => [text, locator.kind])).toEqual([
     ['Not a heading', 'unknown'],
@@ -181,6 +189,77 @@ const damaged = {
     },
   ],
 }
+
+test.each<[string, Record<string, string>]>([
+  ['a body without Word package metadata', {}],
+  [
+    'a relationship without a Word main content type',
+    {
+      '[Content_Types].xml': packageTypes(''),
+      '_rels/.rels': relationships(),
+    },
+  ],
+  [
+    'a ContentType claim from the wrong metadata namespace',
+    { '[Content_Types].xml': packageTypes().replace(contentTypes, PACKAGE_REL) },
+  ],
+  [
+    'a main content type assigned to a different part',
+    { '[Content_Types].xml': packageTypes(bodyType.replace('document.xml', 'other.xml')) },
+  ],
+  [
+    'a main part with an incompatible document type',
+    { '[Content_Types].xml': packageTypes(bodyType.replace('.document.main', '.template.main')) },
+  ],
+  [
+    'two declarations for the Word part',
+    { '[Content_Types].xml': packageTypes(bodyType.repeat(2)) },
+  ],
+  ['no package root relationships', { '[Content_Types].xml': packageTypes() }],
+  [
+    'a relationship claim from the wrong metadata namespace',
+    {
+      '[Content_Types].xml': packageTypes(),
+      '_rels/.rels': relationships().replace(PACKAGE_REL, contentTypes),
+    },
+  ],
+  [
+    'an unrelated relationship to the Word part',
+    {
+      '[Content_Types].xml': packageTypes(),
+      '_rels/.rels': relationships().replace('/officeDocument"', '/other"'),
+    },
+  ],
+  [
+    'a Word main content type without a local root relationship',
+    {
+      '[Content_Types].xml': packageTypes(),
+      '_rels/.rels': relationships('External'),
+    },
+  ],
+  [
+    'a local root relationship to a different body',
+    {
+      '[Content_Types].xml': packageTypes(),
+      '_rels/.rels': relationships('Internal', 'other.xml'),
+    },
+  ],
+  [
+    'two competing root document relationships',
+    {
+      '[Content_Types].xml': packageTypes(),
+      '_rels/.rels': relationships().replace(
+        '</Relationships>',
+        `<Relationship Id="alternate" Type="${REL}/officeDocument" Target="other.xml"/></Relationships>`,
+      ),
+    },
+  ],
+])('does not present a conventional member name as Word identity: %s', (_label, metadata) => {
+  expect(readDocxReadyText(docx({ ...metadata, [part]: document(paragraph('Not Word')) }))).toEqual(
+    damaged,
+  )
+})
+
 const boundedOut = {
   fragments: [],
   gaps: [
@@ -205,7 +284,7 @@ test('direct outline level overrides the style and repeated headings keep distin
   const heading = `<w:p><w:pPr><w:pStyle w:val="Custom"/></w:pPr><w:r><w:t>Same title</w:t></w:r></w:p>`
   const body = `<w:p><w:pPr><w:pStyle w:val="Custom"/><w:outlineLvl w:val="9"/></w:pPr><w:r><w:t>Body override</w:t></w:r></w:p>`
   const result = readDocxReadyText(
-    docx({
+    wordArchive({
       'word/styles.xml': `<w:styles xmlns:w="${WORD}">${paragraphStyle('Custom', styleOutline(0))}</w:styles>`,
       [part]: document(`${body}${heading}${heading}`),
     }),
@@ -220,7 +299,7 @@ test('direct outline level overrides the style and repeated headings keep distin
 
 test('an image-only document has its actual unread image gap, not invented text or a page', () => {
   const body = '<w:p><w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r></w:p>'
-  expect(readDocxReadyText(docx({ [part]: document(body) }))).toEqual({
+  expect(readDocxReadyText(wordArchive({ [part]: document(body) }))).toEqual({
     fragments: [],
     gaps: [
       { reason: 'image-not-analysed', locator: unknown, remedy: 'Передайте описание изображения.' },
@@ -229,7 +308,7 @@ test('an image-only document has its actual unread image gap, not invented text 
 })
 
 test('an empty Word body suggests supplying ready text', () => {
-  expect(readDocxReadyText(docx({ [part]: document('') }))).toEqual({
+  expect(readDocxReadyText(wordArchive({ [part]: document('') }))).toEqual({
     fragments: [],
     gaps: [
       {
@@ -245,38 +324,38 @@ test.each([
   ['an empty file', new Uint8Array()],
   [
     'an archive missing the Word body part',
-    docx({ 'word/unrelated.xml': document(paragraph('Never extracted')) }),
+    wordArchive({ 'word/unrelated.xml': document(paragraph('Never extracted')) }),
   ],
   [
     'an incomplete XML document',
-    docx({ [part]: document(paragraph('Never extracted')).replace('</w:body>', '') }),
+    wordArchive({ [part]: document(paragraph('Never extracted')).replace('</w:body>', '') }),
   ],
-  ['an XML member with the wrong root', docx({ [part]: '<not-a-word-document/>' })],
+  ['an XML member with the wrong root', wordArchive({ [part]: '<not-a-word-document/>' })],
   [
     'a protected entry marker',
-    docx({ [part]: document(paragraph('Never extracted')) }, { flags: 1 }),
+    wordArchive({ [part]: document(paragraph('Never extracted')) }, { flags: 1 }),
   ],
   [
     'a DTD even without any entity declarations',
-    docx({ [part]: `<!DOCTYPE w:document>${document(paragraph('Never extracted'))}` }),
+    wordArchive({ [part]: `<!DOCTYPE w:document>${document(paragraph('Never extracted'))}` }),
   ],
-  ['an undefined user entity', docx({ [part]: document(paragraph('&lesson;')) })],
+  ['an undefined user entity', wordArchive({ [part]: document(paragraph('&lesson;')) })],
   [
     'an inconsistent XML encoding declaration',
-    docx({
+    wordArchive({
       [part]: `<?xml version="1.0" encoding="UTF-16"?>${document(paragraph('Never extracted'))}`,
     }),
   ],
   [
     'an entry with an inconsistent length',
-    docx({ [part]: document(paragraph('Never extracted')) }, { declaredSize: 1 }),
+    wordArchive({ [part]: document(paragraph('Never extracted')) }, { declaredSize: 1 }),
   ],
 ] as const)('reports %s without returning partial text or using a fallback', (_case, bytes) => {
   expect(readDocxReadyText(bytes)).toEqual(damaged)
 })
 
 test('an incorrect ZIP checksum discards text even when the XML parses', () => {
-  const bytes = docx({ [part]: document(paragraph('Never extracted')) })
+  const bytes = wordArchive({ [part]: document(paragraph('Never extracted')) })
   const headers = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const central = headers.getUint32(bytes.length - 6, true)
   const wrongChecksum = (headers.getUint32(14, true) + 1) >>> 0
@@ -292,15 +371,36 @@ test('a circular style inheritance cannot assign an invented heading level', () 
   </w:styles>`
   const body =
     '<w:p><w:pPr><w:pStyle w:val="First"/></w:pPr><w:r><w:t>Never extracted</w:t></w:r></w:p>'
-  expect(readDocxReadyText(docx({ 'word/styles.xml': styles, [part]: document(body) }))).toEqual(
-    damaged,
+  expect(
+    readDocxReadyText(wordArchive({ 'word/styles.xml': styles, [part]: document(body) })),
+  ).toEqual(damaged)
+})
+
+test('bounds an acyclic chain of paragraph styles before applying its final heading level', () => {
+  const styles = Array.from({ length: 65 }, (_, i) =>
+    paragraphStyle(
+      `Style${String(i)}`,
+      i === 64 ? styleOutline(0) : `<w:basedOn w:val="Style${String(i + 1)}"/>`,
+    ),
   )
+  const body =
+    '<w:p><w:pPr><w:pStyle w:val="Style0"/></w:pPr><w:r><w:t>Never extracted</w:t></w:r></w:p>'
+  const bytes = wordArchive({
+    'word/styles.xml': `<w:styles xmlns:w="${WORD}">${styles.join('')}</w:styles>`,
+    [part]: document(body),
+  })
+  expect(readDocxReadyText(bytes)).toEqual(boundedOut)
+})
+
+test('bounds the text retained for one Word paragraph before splitting it', () => {
+  const text = 'a'.repeat(131_073)
+  expect(readDocxReadyText(wordArchive({ [part]: document(paragraph(text)) }))).toEqual(boundedOut)
 })
 
 test('enforces the expanded part limit on actual bytes despite both ZIP headers claiming the limit', () => {
   const padding = ' '.repeat(4 * 1024 * 1024)
   const body = `${paragraph('Never extracted')}<!--${padding}-->`
-  const bytes = docx({ [part]: document(body) }, { declaredSize: 4 * 1024 * 1024 })
+  const bytes = wordArchive({ [part]: document(body) }, { declaredSize: 4 * 1024 * 1024 })
 
   withoutElapsedTime(() => {
     expect(readDocxReadyText(bytes)).toEqual(boundedOut)
@@ -310,14 +410,49 @@ test('enforces the expanded part limit on actual bytes despite both ZIP headers 
 test('bounds deliberately deep local markup without returning preceding ready text', () => {
   const nested = `${'<w:sdt>'.repeat(65)}${'</w:sdt>'.repeat(65)}`
   expect(
-    readDocxReadyText(docx({ [part]: document(`${paragraph('Never extracted')}${nested}`) })),
+    readDocxReadyText(
+      wordArchive({ [part]: document(`${paragraph('Never extracted')}${nested}`) }),
+    ),
   ).toEqual(boundedOut)
 })
 
 test('bounds expanded labels when many paragraphs share a long heading', () => {
   const heading = `<w:p>${styleOutline(0)}<w:r><w:t>${'Heading '.repeat(130)}</w:t></w:r></w:p>`
   const body = `${heading}${paragraph('Lesson.').repeat(540)}`
-  expect(readDocxReadyText(docx({ [part]: document(body) }))).toEqual(boundedOut)
+  expect(readDocxReadyText(wordArchive({ [part]: document(body) }))).toEqual(boundedOut)
+})
+
+test('bounds emitted labels when a single Word paragraph splits into many sentences', () => {
+  const heading = `<w:p>${styleOutline(0)}<w:r><w:t>${'Heading '.repeat(130)}</w:t></w:r></w:p>`
+  const body = `${heading}${paragraph('Lesson. '.repeat(1_500))}`
+  expect(readDocxReadyText(wordArchive({ [part]: document(body) }))).toEqual(boundedOut)
+})
+
+test.each([
+  [
+    'too many ordinary members',
+    () => Object.fromEntries(Array.from({ length: 4_097 }, (_, i) => [`p${String(i)}`, ''])),
+  ],
+  ['an overly long member name', () => ({ ['p'.repeat(1_025)]: '<part/>' })],
+])('bounds ZIP catalog work with %s even without opening members', (_label, parts) => {
+  const bytes = docx(parts(), { stored: true })
+  withoutElapsedTime(() => {
+    expect(() => openOfficeReadyContainer(bytes)).toThrow(
+      expect.objectContaining({ kind: 'limit' }),
+    )
+  })
+})
+
+test('charges XML attributes as well as opening tags, including ignored ones', () => {
+  const xml = (child: string) => `<root>${child.repeat(100_000)}</root>`
+  const bytes = docx({ 'tags.xml': xml('<p/>'), 'attrs.xml': xml('<p v=""/>') }, { stored: true })
+  withoutElapsedTime(() => {
+    const office = openOfficeReadyContainer(bytes)
+    expect(office.readXml('tags.xml', {})).toBe(true)
+    expect(() => office.readXml('attrs.xml', {})).toThrow(
+      expect.objectContaining({ kind: 'limit' }),
+    )
+  })
 })
 
 test('the Office handoff shares one expanded-byte budget across distinct otherwise valid XML parts', () => {
@@ -334,11 +469,32 @@ test('the Office handoff shares one expanded-byte budget across distinct otherwi
   })
 })
 
-test('checks the monotonic deadline while processing even a small local Word file', () => {
-  const bytes = docx({ [part]: document(paragraph('Never extracted')) })
+test('refuses a Word read whose deadline elapsed during catalog admission', () => {
+  const bytes = wordArchive({ [part]: document(paragraph('Never extracted')) })
   const time = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(2_001)
   try {
     expect(readDocxReadyText(bytes)).toEqual(boundedOut)
+  } finally {
+    time.mockRestore()
+  }
+})
+
+test('checks the same deadline during XML reading after accepting the archive catalog', () => {
+  const xml = `<root><!--${' '.repeat(4_096)}--><never-reached/></root>`
+  const bytes = docx({ 'part.xml': xml }, { stored: true })
+  const time = vi.spyOn(performance, 'now').mockReturnValue(0)
+  const observed: string[] = []
+  try {
+    const office = openOfficeReadyContainer(bytes)
+    expect(() =>
+      office.readXml('part.xml', {
+        open(tag) {
+          observed.push(tag.local)
+          time.mockReturnValue(2_001)
+        },
+      }),
+    ).toThrow(expect.objectContaining({ kind: 'limit' }))
+    expect(observed).toEqual(['root'])
   } finally {
     time.mockRestore()
   }

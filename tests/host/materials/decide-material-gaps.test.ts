@@ -83,7 +83,7 @@ test('only the latest applicable answer covers the same place or its fully conta
     { choice: 'replace' as const, gaps: [{ ...shown, ref: { ...shown.ref, materialVersion: 2 } }] },
   ]
   expect(applicableGapChoice(later, affected)).toBe('postpone')
-  expect(applicableGapChoice(remainder, affected)).toBe('postpone')
+  expect(applicableGapChoice(remainder, affected)).toBe('continue')
   const newPlace: MaterialGapView = {
     ...later,
     ref: { ...later.ref, gapId: 'p8-9' },
@@ -95,6 +95,18 @@ test('only the latest applicable answer covers the same place or its fully conta
   for (const decision of ['replace', 'postpone', null] as const) {
     expect(clearsGapGate([{ decision }])).toBe(false)
   }
+})
+
+test('a choice for a Word image does not cover a distinct formula in the same section and result', () => {
+  const section = { kind: 'section', start: 2, end: 2, label: 'Optics' } as const
+  const image = { locator: section, ref: { ...gap.ref, resultNumber: 2, gapId: 'image' } }
+  const formula = { locator: section, ref: { ...image.ref, gapId: 'formula' } }
+  const answers = [{ choice: 'continue' as const, gaps: [image] }]
+  expect(applicableGapChoice(image, answers)).toBe('continue')
+  expect(applicableGapChoice(formula, answers)).toBeNull()
+  expect(
+    applicableGapChoice({ ...image, ref: { ...image.ref, resultNumber: 1 } }, answers),
+  ).toBeNull()
 })
 
 const request = { kind: 'gaps', courseId: 'course-a' } as const
@@ -523,11 +535,15 @@ test('requires comparable known places before inheriting a choice by containment
   const whole = place({ kind: 'whole', label: 'Весь файл', start: null, end: null })
   const section = place({ kind: 'section', label: 'Раздел 3', start: 3, end: 3 })
   const prior = (shown: MaterialGapView) => [{ choice: 'continue' as const, gaps: [shown] }]
-  expect(applicableGapChoice(gap, prior(whole))).toBe('continue')
-  expect(applicableGapChoice(unknown, prior(whole))).toBeNull()
-  expect(applicableGapChoice(gap, prior(unknown))).toBeNull()
-  expect(applicableGapChoice(whole, prior(gap))).toBeNull()
-  expect(applicableGapChoice(section, prior(gap))).toBeNull()
+  const reprocessed = (place: MaterialGapView) => ({
+    ...place,
+    ref: { ...place.ref, resultNumber: 2 },
+  })
+  expect(applicableGapChoice(reprocessed(gap), prior(whole))).toBe('continue')
+  expect(applicableGapChoice(reprocessed(unknown), prior(whole))).toBeNull()
+  expect(applicableGapChoice(reprocessed(gap), prior(unknown))).toBeNull()
+  expect(applicableGapChoice(reprocessed(whole), prior(gap))).toBeNull()
+  expect(applicableGapChoice(reprocessed(section), prior(gap))).toBeNull()
   expect(applicableGapChoice(unknown, prior(unknown))).toBe('continue')
 })
 
