@@ -46,6 +46,7 @@ import {
   nativeRows,
   projectRussianLibrary,
   responseField,
+  RUSSIAN_COMPLETED_BADGE,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
@@ -2189,8 +2190,6 @@ async function checkRussianCompletedBadge(
     await close()
   }
 }
-
-const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
 
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'

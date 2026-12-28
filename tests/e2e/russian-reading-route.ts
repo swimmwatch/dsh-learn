@@ -5,6 +5,7 @@ import { RUSSIAN_READING_SAMPLE } from '../../scripts/stand/layout.ts'
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
 const origin = 'http://127.0.0.1:43182'
+export const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
 const refusal = {
   ok: false,
   error: {
@@ -93,7 +94,9 @@ async function routeRead(
     const url = new URL(page.url())
     return url.origin === origin && !url.search && !url.hash
   }
-  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_READING_SAMPLE || !ownsPage())
+  const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
+  if ((!badgeProjection && phase !== RUSSIAN_READING_SAMPLE) || !ownsPage())
     throw new Error('Russian reading routing requires the authenticated disposable fixture page')
   const endpoint = `${origin}/api/dsh-learn/${operation}`
   const handler = async (route: Route) => {
