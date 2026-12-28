@@ -84,7 +84,8 @@ function edition(result: unknown) {
 async function openMissingSource(ctx: Context) {
   const { page, panel, info, privateValues } = ctx
   const chip = panel.getByRole('button', { name: new RegExp(`^${sourceTitle} · `, 'u') })
-  const dialog = page.getByRole('dialog', { name: new RegExp(`^${sourceTitle} · `, 'u') })
+  // The button includes the edition in its label; the native dialog is titled by source only.
+  const dialog = page.getByRole('dialog', { name: sourceTitle, exact: true })
   const activate = () => chip.click()
   const original = await observeRead(page, 'getSource', sourceOfStep, activate)
   expect(responseField(original, 'ok')).toBe(true)
