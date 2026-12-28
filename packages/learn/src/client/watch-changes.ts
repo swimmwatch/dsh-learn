@@ -94,6 +94,14 @@ function opening(frame: ReturnType<typeof readFrame>, requested: ChangeCursor | 
   return frame.resumed
 }
 
+/**
+ * Topic recognition is separate from replay: an unknown topic still consumes its sequence.
+ * @param frame - An ordered frame after opening, already checked for a usable cursor.
+ * @param frame.topic - Host topic, possibly from a newer Host than this client.
+ * @param frame.courseId - Scope for targeted refresh; an absent scope must not target a course.
+ * @param frame.stepId - Optional identity for progress scoped to one step.
+ * @returns A window notice only when this client can act on the frame.
+ */
 function noticeFor({
   topic,
   courseId,
@@ -149,6 +157,10 @@ export function startWatchChanges(
     notify({ kind: 'waiting' })
   }
 
+  /**
+   * Capture the resume request inside each carrier opening, not when the logical stream is made.
+   * @returns The logical stream that can restart after the Host rejects a non-null cursor.
+   */
   function createStream(): RemoteStream {
     const stream = remote.$stream({
       name: 'dsh-learn/watchChanges',
@@ -176,6 +188,11 @@ export function startWatchChanges(
     return stream
   }
 
+  /**
+   * Validate and accept each carrier's opening before exposing readiness to the window.
+   * Advance the cursor before dispatch, even if a valid frame has no local notice.
+   * @param stream - Deliveries tagged with their carrier generation and cancellation signal.
+   */
   async function consume(stream: RemoteStream): Promise<void> {
     let generation: number | undefined
     for await (const item of stream) {
@@ -202,6 +219,10 @@ export function startWatchChanges(
     }
   }
 
+  /**
+   * Recover from a possible history overrun by replacing the logical stream. Dispose the old
+   * stream first so it cannot deliver alongside the replacement at the handled cursor.
+   */
   async function run(): Promise<void> {
     while (!disposed) {
       const stream = createStream()

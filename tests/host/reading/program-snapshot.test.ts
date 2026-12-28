@@ -29,6 +29,12 @@ const active = {
   deletion: null,
 } satisfies CourseData
 
+/**
+ * Use a composition from an earlier plan to keep navigation tied to published pointers, not the latest plan number.
+ * @param data - Override the addressed course authority without changing the dependent fixture rows.
+ * @param checkVersion - Optional executable check pinned to the composed step.
+ * @returns Program read seam and spies that reveal which facts it requested or tried to change.
+ */
 function fixture(data: CourseData = active, checkVersion: number | null = null) {
   const [baseModule] = plan.modules
   if (!baseModule) throw new Error('Expected the fixture plan module')

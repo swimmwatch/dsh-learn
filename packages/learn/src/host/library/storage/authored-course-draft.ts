@@ -21,6 +21,17 @@ export function bindAuthoredCourseDrafts(
       if (row.kind !== 'readable') throw dependentRecordError('course', courseId, row)
       return row.data
     },
+    /**
+     * A repeat may reuse the same authority; a different key at that address cannot adopt it.
+     * @param address The admission scope for a new authority.
+     * @param address.courseId Exact guarded record address.
+     * @param address.createdAt Original timestamp for a new draft only.
+     * @param intent The caller's proposed initial state.
+     * @param intent.creationKey Trusted repeat identity, independent of title equality.
+     * @param intent.title Initial title for an unoccupied slot.
+     * @param current Authority already classified at this address.
+     * @returns An admitted existing course or a new candidate whose write is still deferred.
+     */
     draft(
       { courseId, createdAt }: { courseId: string; createdAt: string },
       { creationKey, title }: { creationKey: string; title: string },

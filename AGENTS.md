@@ -71,9 +71,11 @@ Test the code of this repository; take the tools it uses as working (owner, 2026
 
 - Ours: the rules of the Task, the arguments, configuration and records we hand to a tool, our reading of its answers, and our handling of its documented failures.
 - Working as documented: Docker, SQLite, DSH, Cordis, the Exercism Test Runners, Node, the operating system and every library.
-- One integration test per adapter shows that our call reaches the real tool and that we read its normal answer. Every further case uses a substitute at the adapter.
-- Before a test or an experiment, name the file of ours that changes if it fails. Without such a file, leave it out.
+- Keep one ordinary integration path per adapter: our call reaches the real tool and we read its normal answer. Use substitutes at the adapter for further cases. Keep a real lifecycle or restart path when a substitute cannot prove an owned obligation.
+- Before a test or experiment, name the owned file that would change on failure and the rule it proves. Without such a file, leave it out. Use the smallest existing interface that exposes the behavior. Assert independently expected outcomes, including literal wire values and text, rather than deriving them from the code or the substitute's answer.
+- Reject vendor-only, duplicate and self-fulfilling cases. Before removing or merging a case, record why it has no owned obligation or name the surviving independent test for each owned obligation. Keep uncertain cases and distinct boundary, failure and safety cases. A slow test or a timeout is not evidence that a case can be cut. Keep gates unchanged and use no reduction quota.
 - Reading the documentation, the types and the source of a dependency is welcome when it helps to write our code correctly. Testing the dependency itself is not (owner, 2026-12-26). When a real call fails, look for the mistake in our call first.
+- For a focused run or opt-in memory diagnosis, see [Tests](README.md#tests).
 
 ## Code navigation with CodeGraph
 
@@ -103,7 +105,8 @@ codegraph sync .
 - Use small pure functions for MapReduce, filtering and data transformation, with explicit inputs/outputs and immutable results. Keep I/O and mutable business state outside them; a pure transformation needs no class without a business responsibility.
 - Keep vendor identity, wire protocol, authentication, capabilities and billing/access mode separate. Subscription versus API billing does not determine protocol; use explicit metadata and verified contracts rather than model-name heuristics.
 - Reuse host facilities at the smallest integration boundary. Preserve existing behavior, native tools and history. Document and test extension points without promising unimplemented APIs, login flows or hosted tools.
-- Explain why in comments when the code cannot. When naming expressions or callbacks, follow [Expression readability](#expression-readability).
+- **Comments:** Explain invariants, ordering and failure decisions the code cannot show, even in short code. Use JSDoc for callable-level reasons and local comments for branch-specific reasons. See the [JSDoc lint boundary](docs/LINTING.md#jsdoc-presence); review usefulness and preserve behaviour rather than splitting code to fit the threshold.
+- When naming expressions or callbacks, follow [Expression readability](#expression-readability).
 - Before adding a mechanism, check existing project behavior, the standard library, the public DSH SDK and current dependencies. Justify a new dependency by its actual use, maintenance, adoption, licence and transitive size. When changing source shape, imports or gates, follow [Linting and formatting](docs/LINTING.md) rather than adding a parallel check or compressing code to fit a limit.
 
 The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code rules of this file as items to check. Whoever changes a rule here changes its item in the same commit.

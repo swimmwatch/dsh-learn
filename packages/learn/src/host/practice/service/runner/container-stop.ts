@@ -27,6 +27,12 @@ export class ContainerStop {
     return this.deadlineTriggered && !this.exited
   }
 
+  /**
+   * Start the deadline only on observed startup and disarm it on observed exit, not pipe completion.
+   * @param start Reports the container lifecycle independently of attachment settlement.
+   * @param timeMs Wall allowance for the running container.
+   * @returns The first interruption or the settled attachment result.
+   */
   async within<T>(
     start: (onStarted: () => void, onExited: () => void) => Promise<T>,
     timeMs: number,

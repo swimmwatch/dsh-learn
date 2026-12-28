@@ -165,6 +165,11 @@ test('an acknowledged refusal never publishes a decision or reapplies the same t
   })
 })
 
+/**
+ * For stale, cancelled or malformed intents rejected before recording an answer, check separately
+ * that the writer was never entered, no table mutation was attempted and no confirmation was recorded.
+ * @returns The real decision binding over storage that rejects every attempted mutation.
+ */
 function controlledDecisionStore() {
   type TablePort = Store['table']
   type TableName = Parameters<TablePort>[0]

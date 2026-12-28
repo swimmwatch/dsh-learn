@@ -105,6 +105,11 @@ afterEach(async () => {
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
+/**
+ * Confirm a program before starting the first deferred step read. Indexed settlement can then
+ * deliver an obsolete success or failure after a newer target has taken over.
+ * @returns The real window and controls for ordering its remote replies.
+ */
 async function openStepWindow() {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const getStep = vi.fn<StepRemote['getStep']>(() => {

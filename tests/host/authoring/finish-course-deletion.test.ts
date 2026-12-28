@@ -23,6 +23,11 @@ const expectedOrder = [
 type Plan = Extract<ReturnType<DeletionCleanupRepository['prove']>, { kind: 'verified' }>
 const done = () => Promise.resolve(undefined)
 
+/**
+ * Drive the real approval path so the finisher receives an acknowledgement, not a fabricated flag.
+ * @param archiveSessionIds - Account only for chats chosen in this deletion's approval.
+ * @returns The linked approval and cleanup seams with an ordered effects trace.
+ */
 function fixture(archiveSessionIds = ['selected']) {
   const calls: string[] = []
   const step = (name: string) => () => {

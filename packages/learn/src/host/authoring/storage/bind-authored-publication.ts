@@ -37,6 +37,13 @@ export function bindAuthoredPublication(
         recover: (id: string) => recoverCourseChanges(store, generation, id),
       },
     },
+    /**
+     * Recovery supplies eligibility before authoring is exposed; sharing the fenced writer keeps
+     * staged content, the deciding record and readback in the same profile.
+     * @param eligibility Recovery's per-course mutation fence.
+     * @param available Live readiness check, not a value captured at binding time.
+     * @returns Ports sharing one generation and directory proof.
+     */
     ready(
       eligibility: CourseChangeEligibility,
       available: () => boolean,

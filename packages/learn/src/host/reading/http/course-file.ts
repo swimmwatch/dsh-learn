@@ -59,6 +59,15 @@ type Selection = ReturnType<typeof selectCourseFile>
 type SelectedFile = Extract<Selection, { kind: 'file' }>['file']
 type Failure = Exclude<Selection, { kind: 'file' }> | FileAccessFailure
 
+/**
+ * Preserve the public distinction between a gone course, a refused read and unavailable content.
+ * Never propagate the storage failure text for pending cleanup.
+ * @param request Determines whether the error has a body as well as status and headers.
+ * @param failure Classified file or course admission outcome.
+ * @param courseId Address used for errors about the course rather than its file.
+ * @param fileId Requested file identity, not a local path.
+ * @returns The authenticated route's error representation.
+ */
 function accessProblem(request: Request, failure: Failure, courseId: string, fileId: string) {
   const reply = (status: number, code: string, message: string, details: object) =>
     problem(request, status, code, message, details)
@@ -107,6 +116,14 @@ function lostAdmission(request: Request, file: SelectedFile) {
   return accessProblem(request, { kind: 'file-not-found' }, file.courseId, file.fileId)
 }
 
+/**
+ * A material can be erased while reading its bytes: check visibility again before enqueueing.
+ * @param body The selected descriptor's stream, left idle until the consumer pulls.
+ * @param file The admitted placement and its live visibility check, if required.
+ * @param request Lifetime of the response consumer.
+ * @param opening Lifetime of the store that proved the current use.
+ * @returns A stream that stops exposing newly read bytes when material use ends.
+ */
 function protectMaterialBody(
   body: ReadableStream<Uint8Array>,
   file: SelectedFile,
@@ -147,6 +164,15 @@ function protectMaterialBody(
   )
 }
 
+/**
+ * Header and body decisions must use the same verified descriptor. Release it here unless the
+ * response stream has taken ownership.
+ * @param request Supplies the HTTP selection and cancellation boundary.
+ * @param file Already admitted identity and metadata, not proof that its bytes are unchanged.
+ * @param download The validated presentation override.
+ * @param opening Store lifetime to recheck after asynchronous admission steps.
+ * @returns A representation, a header-only response or a classified read failure.
+ */
 async function serve(
   request: Request,
   file: SelectedFile,

@@ -35,6 +35,18 @@ type Qualification = {
   confirmEngine: () => Promise<void>
 }
 
+/**
+ * A matching control result counts only if it is confirmed and the engine still matches admission.
+ * @param qualification Runner and evidence sources for one profile's controls.
+ * @param qualification.runner The scoped check slot used for each control.
+ * @param qualification.profile The admitted pin's language and profile identity.
+ * @param qualification.profile.language Selects the matching fixture family.
+ * @param qualification.profile.languageProfileId Identifies the profile in progress reports.
+ * @param qualification.signal Stops an in-flight control and prevents later dispatch.
+ * @param qualification.report Exposes confirmed controls in qualification order.
+ * @param qualification.confirmEngine Revalidates the admitted platform before recording a result.
+ * @returns The first failed control, or no refusal if all required controls pass.
+ */
 export const qualifyProfile = async ({
   runner,
   profile: { language, languageProfileId },

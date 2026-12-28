@@ -83,6 +83,12 @@ type Writer = Parameters<typeof bindCourseUpdate>[0]
 type Edit = Parameters<ReturnType<typeof updateCourse>>[0]
 type ObservedWrite = Pick<Parameters<Writer['write']>[0], 'table' | 'value'>
 
+/**
+ * Keep admission separate from writer acknowledgement; rows reflect the default acknowledged
+ * write, and a test can replace it without changing what admission sees.
+ * @param directory - Optional placement substitute for exercising an icon update.
+ * @returns The edit boundary and independent admission, write and readback controls.
+ */
 function fixture(directory: Parameters<typeof bindCourseUpdate>[1] = { path: '', verify() {} }) {
   const rows = new Map<string, unknown>([['courses', wrap(courseRecordContract.version, draft)]])
   const acknowledge = (intent: ObservedWrite) => {

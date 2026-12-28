@@ -66,6 +66,13 @@ function sharedLabel(conversation: ArchiveConversation) {
   return conversation.otherCourseTitles.length ? ' (общая беседа)' : ''
 }
 
+/**
+ * Keep archive choices distinct even for equal conversation titles, and never offer the caller.
+ * @param preview Trusted choices and whether the native archive operation is available.
+ * @param sessionId The calling conversation, which must remain available for the reply.
+ * @param questionId Identity shared by the decision and its optional archive choices.
+ * @returns Display questions and the exact label-to-session mapping used to verify an answer.
+ */
 function makeQuestions(preview: CourseDeletionPreview, sessionId: string, questionId: string) {
   const conversations = preview.conversations.filter((entry) => entry.sessionId !== sessionId)
   const archiveLabels = new Map<string, string>()

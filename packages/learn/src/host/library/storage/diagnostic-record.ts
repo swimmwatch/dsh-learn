@@ -100,6 +100,8 @@ export function parseDiagnosticRecord(key: string, value: unknown) {
     : undefined
 }
 
+parseDiagnosticRecord.recordSchema = diagnostic
+
 const contract = {
   version: nativeDomain.tables[table].recordVersion,
   parse: parseDiagnosticRecord,

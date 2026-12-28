@@ -83,6 +83,13 @@ const finishedWithAnswer = (text: string) => ({
   questions: [{ ...question, answer: { ...question.answer, text } }],
 })
 
+/**
+ * Vary raw diagnostic rows without changing the course or plan shape. Trace which tables
+ * were queried and refuse all writes so a projection cannot silently repair its inputs.
+ * @param diagnostics - Raw diagnostic rows, including unreadable cases.
+ * @param courseIds - Courses for which the fixture exposes plan authority.
+ * @returns The read seam, its trace and the mutable diagnostic input rows.
+ */
 function substitute(diagnostics: Iterable<[string, unknown]> = [], courseIds = [courseId]) {
   const rows = new Map(diagnostics)
   const tables = new Map<string, Map<string, unknown>>([

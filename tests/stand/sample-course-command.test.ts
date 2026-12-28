@@ -167,6 +167,12 @@ test.skipIf(process.platform !== 'linux')(
         },
         dshLearn: {
           publishCourseContent,
+          /**
+           * Project the revised text and version only for the selected sample. Keep the other
+           * courses readable and unchanged so command verification cannot accept a broad rewrite.
+           * @param id - Course identity the command asks to read back.
+           * @returns Fixture readback at the observed version, or a missing-course result.
+           */
           readAuthoredCourse: (id) => {
             const course = [sampleCourse, notesCourse, ...pythonCourses].find(
               ({ courseId }) => courseId === id,

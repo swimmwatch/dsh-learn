@@ -67,3 +67,5 @@ export function parseCourseChangeRecord(key: string, value: unknown) {
   const { courseId, changeNumber } = parsed.data
   return key === courseChangeKey.make(courseId, changeNumber) ? parsed.data : undefined
 }
+
+parseCourseChangeRecord.recordSchema = courseChangeRecord

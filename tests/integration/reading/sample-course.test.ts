@@ -24,6 +24,13 @@ type Resource = (
 const OK = 200
 const courseId = 'f5b0d12e-bc67-4a81-b800-000000000100'
 
+/**
+ * Follow the historical pin from a published block to the served PDF; invoke the registered
+ * resource with the ordinary owner principal without running an HTTP server.
+ * @param learn - Published reads from the mounted fixture.
+ * @param resource - Registered file resource from that same mount.
+ * @returns The first published step for further fixture assertions.
+ */
 async function expectReadingCourse(learn: FixtureRead, resource: Resource) {
   const [first, second, anotherLesson, final] = [
     'f5b0d12e-bc67-4a81-b800-000000000107',
@@ -88,7 +95,6 @@ async function expectReadingCourse(learn: FixtureRead, resource: Resource) {
   const pdf = pinned?.files[0]
   assert(pdf)
   expect(pdf).toMatchObject({ fileName: 'field-notes.pdf', downloadable: true })
-  // Captured product resource with the ordinary owner principal; no connection or HTTP server.
   const reply = await resource(new Request(`http://local.invalid${pdf.url}?download=1`), {
     principal: { kind: 'owner' },
     signal: new AbortController().signal,
@@ -111,13 +117,17 @@ type FixtureOpening = {
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>
 }
 
+/**
+ * The native adapter opens SQLite before Host can establish freshness, so prepare only its
+ * owned stamp. Capture the registered resource without listening and dispose before home cleanup.
+ * @param exercise - Assertions against one opening's native reads, rows and file resource.
+ */
 async function withReadingFixture(exercise: (opening: FixtureOpening) => Promise<void>) {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'dsh-fixture-')))
   const dir = join(home, 'profiles', 'fixture')
   try {
     await mkdir(join(dir, 'dsh-learn'), { recursive: true })
     await withNativeStore(join(dir, 'dsh-learn', 'courses.sqlite'), async (facility, ctx) => {
-      // This adapter mounts SQLite before Host can establish freshness. Prepare only its owned stamp.
       const opening = await facility.open(nativeDomain)
       try {
         const stamp = { pluginVersion: '1.0.0', updatedAt: '2026-01-03T00:00:00.000Z' }

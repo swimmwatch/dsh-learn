@@ -43,6 +43,7 @@ const declined = {
   failedSessions: [],
 } as const
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Fixed empty draft DTO apart from the supplied title; no visibility logic.
 const view = (title: string): Awaited<ReturnType<Operations['course']>> => ({
   courseId,
   texts: { title, shortDescription: null, description: null },
@@ -83,6 +84,12 @@ const agent = (id: string, names?: readonly string[]) =>
     session: { id, requestHeader: () => names && { tools: names.map((name) => ({ name })) } },
   }) as Agent
 
+/**
+ * Allow tool registration and the prompt contributor to be withdrawn independently in the same context.
+ * @param callback - Uses the mounted tool and prompt seams before fixture teardown.
+ * @param live - Agent instances visible through the substitute registry.
+ * @param overrides - Service operations replaced for one visibility case.
+ */
 async function exercise(
   callback: (
     ctx: Context,
