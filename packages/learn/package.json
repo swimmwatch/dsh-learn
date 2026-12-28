@@ -71,7 +71,9 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-storage-sqlite": "0.3.0-rc.4",
+    "@mozilla/readability": "0.6.0",
     "fs-native-extensions": "1.6.0",
+    "linkedom": "0.18.12",
     "zod": "4.6.6"
   },
   "devDependencies": {
