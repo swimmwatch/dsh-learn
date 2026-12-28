@@ -4,7 +4,7 @@
 
 **Blocked by:** [09](09-maintain-shared-context.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: `draft`/`active` course profile, own/shared/excluded/cleared value; active preference publication is 11.
 
@@ -53,3 +53,5 @@
 
 - Separate stdout, stderr and exit receipts: `.local/task-runs/dsh-learn-roadmap-14/group-7-fixes/`. `format-red` caught restored inheritance and a changed date; `format-green` passed. `ack-red` first failed when the fixture tried to register the same service twice. `ack-red-rerun` caught the old `fr` value in both cases; `ack-green` passed. `readback-guard` passed both unavailable cases. Initial types/lint/format caught branded test ID and typed DTO issues, format-merge complexity and test layout; the corrected scoped checks are paired with the candidate SHA in the `exact-head` and `candidate-*` receipts.
 - Scope stays at 10: no 11/12, history, generation, parser witness or gate changes. The existing damaged-course deletion ambiguity in `confirmations` was not changed; this correction is not evidence for all deletion types. The coordinator owns the targeted independent rereview and integrated full/package checks.
+
+- 2026-12-28 UTC — Resolved for code in group 7. Both original reviewers closed their two findings on `11743d170b251e042af70f1d9e597cb873ee1724`; the same head passed the required integrated check and archive verification ([outcome](../map.md#group-7-outcome)). Confirmed parts of a mixed write are not rolled back; the course save returns the latest acknowledged shared values and the original erase report. Installed activation, final product verification and credential cleanup are pending. 11/12 are not started.
