@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { globSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdir, mkdtempDisposable, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -15,11 +17,11 @@ import {
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { setAsideV2 } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
-const cutoverGeneration = 8
+const CUTOVER_GENERATION = 8
 // Runtime input v1: SHA-256 of JSON.stringify(sorted export-name:input-JSON-Schema strings).
-// For a new storage generation, append a digest here and in the inventory digests below.
+// For a new storage generation, append the shape digest here before taking its history digest.
 const runtimeInputV1Digests = new Map<number, string>([
-  [8, '919192a18cf5ed499af7fb2ebf39ffcbccfafd291a50830e447cf4be20feccf5'],
+  [CUTOVER_GENERATION, '919192a18cf5ed499af7fb2ebf39ffcbccfafd291a50830e447cf4be20feccf5'],
 ])
 
 // Archived TypeScript return-type digests, frozen at the runtime cutover. Do not append here.
@@ -34,7 +36,8 @@ const archivedCompilerDigests = new Map<number, string>([
   [8, 'e0e314dc137742049f0f5c59f13491a8a111b1841c7435ff865a45c32ffc97d3'],
 ])
 
-const publishedInventoryDigests = [
+// Keep the archived row hashes as-is; later entries bind runtime evidence to the published prefix.
+const publishedHistoryDigests = [
   '2844d65a9d2e8b91f2483771a48023ecb63cf0bd1b342ee2853ec2d590c95d14',
   'd063cb46bd0ee275f6f280f3be90e35d2b6d183688fdc7223a37d6450c0950bf',
   'e0b56f9e2aee8d64d22bef588caba4626cb8c17cc8102a60ba6a6af8df015af2',
@@ -51,9 +54,10 @@ function isStorageModule(value: unknown): value is StorageModule {
   return typeof value === 'object' && value !== null
 }
 
-async function readFeatureStorageModules() {
-  const host = fileURLToPath(new URL('../../packages/learn/src/host/', import.meta.url))
-  const files = globSync('*/storage/*.ts', { cwd: host }).sort()
+async function readFeatureStorageModules(
+  host = fileURLToPath(new URL('../../packages/learn/src/host/', import.meta.url)),
+) {
+  const files = globSync('*/storage/**/*.ts', { cwd: host }).sort()
   return Promise.all(
     files.map(async (file) => {
       const url = pathToFileURL(resolve(host, file))
@@ -125,31 +129,47 @@ function inventoryProblem({ tables, ...inventory }: LiveInventory) {
   if (!isDeepStrictEqual(generationHistory.at(-1), current)) return 'Live storage inventory changed'
 }
 
+function historyEvidenceDigests(
+  history: readonly { generation: number }[],
+  runtimeDigests: ReadonlyMap<number, string>,
+) {
+  const actual: string[] = []
+  for (const row of history) {
+    const evidence =
+      row.generation <= CUTOVER_GENERATION
+        ? row
+        : [actual.at(-1), row, runtimeDigests.get(row.generation)]
+    actual.push(digest(evidence))
+  }
+  return actual
+}
+
 function historyProblem(
   history: readonly { generation: number }[],
   compilerDigests: ReadonlyMap<number, string> = archivedCompilerDigests,
-  inventoryDigests: readonly string[] = publishedInventoryDigests,
+  historyDigests: readonly string[] = publishedHistoryDigests,
+  runtimeDigests: ReadonlyMap<number, string> = runtimeInputV1Digests,
 ) {
   // Verify immutable cutover evidence even if live records and today's row still agree.
   const archive = [
     [...compilerDigests],
-    inventoryDigests.slice(0, cutoverGeneration),
-    runtimeInputV1Digests.get(cutoverGeneration),
+    historyDigests.slice(0, compilerDigests.size),
+    runtimeDigests.get(CUTOVER_GENERATION),
   ]
   if (digest(archive) !== 'fb4f9303d97043d90d64864e06e2bb8fa95b56ed5fcadd99344b2d2f5586c8f0')
     return 'Published cutover digests changed'
   const generations = history.map(({ generation }) => generation)
   if (!generations.every((generation, i) => generation > (generations[i - 1] ?? 0)))
     return 'Published generations are out of order'
-  const legacyGenerations = generations.filter((generation) => generation <= cutoverGeneration)
-  const runtimeGenerations = generations.filter((generation) => generation >= cutoverGeneration)
+  const legacyGenerations = generations.filter((generation) => generation <= CUTOVER_GENERATION)
+  const runtimeGenerations = generations.filter((generation) => generation >= CUTOVER_GENERATION)
   if (!isDeepStrictEqual([...compilerDigests.keys()], legacyGenerations))
     return 'Published compiler generations changed'
-  if (!isDeepStrictEqual([...runtimeInputV1Digests.keys()], runtimeGenerations))
+  if (!isDeepStrictEqual([...runtimeDigests.keys()], runtimeGenerations))
     return 'Runtime generation digests must be append-only'
-  const actual = history.map(digest)
-  if (!isDeepStrictEqual(actual, inventoryDigests))
-    return `Published inventory rows changed (latest digest: ${actual.at(-1) ?? 'none'})`
+  const actual = historyEvidenceDigests(history, runtimeDigests)
+  if (!isDeepStrictEqual(actual, historyDigests))
+    return `Published history evidence changed (latest digest: ${actual.at(-1) ?? 'none'})`
 }
 
 test('requires a new generation for a change to the live storage inventory', () => {
@@ -207,12 +227,21 @@ test('rejects removal of a discovered contract at the same generation', async ()
   expect(runtimeInputProblem(reduced)).toMatch(/^Strict record shapes changed:/)
 })
 
-test('rejects an added contract at the same generation even with an existing shape', async () => {
+test('rejects a contract discovered in nested feature storage even with an existing shape', async () => {
   const modules = await readFeatureStorageModules()
-  const { parseLastPlaceRecord } =
-    await import('../../packages/learn/src/host/reading/storage/last-place-record.ts')
-  const expanded = [...modules, { parseNewRecord: parseLastPlaceRecord }]
-  expect(runtimeInputProblem(expanded)).toMatch(/^Strict record shapes changed:/)
+  await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-learn-generation-'))
+  const nested = join(fixture.path, 'reading', 'storage', 'nested')
+  const original = new URL(
+    '../../packages/learn/src/host/reading/storage/last-place-record.ts',
+    import.meta.url,
+  )
+  await mkdir(nested, { recursive: true })
+  await writeFile(
+    join(nested, 'new-record.ts'),
+    `export { parseLastPlaceRecord as parseNewRecord } from ${JSON.stringify(original.href)}`,
+  )
+  const added = await readFeatureStorageModules(fixture.path)
+  expect(runtimeInputProblem([...modules, ...added])).toMatch(/^Strict record shapes changed:/)
 })
 
 test('rejects a new live record version at the same generation', () => {
@@ -224,7 +253,7 @@ test('rejects a new live record version at the same generation', () => {
 test('rejects edits to an older inventory row even if the latest row is unchanged', () => {
   const [first, ...later] = generationHistory
   const edited = { ...first, retentionReasons: [] }
-  expect(historyProblem([edited, ...later])).toMatch(/^Published inventory rows changed/)
+  expect(historyProblem([edited, ...later])).toMatch(/^Published history evidence changed/)
 })
 
 test('rejects removal of an older inventory row', () => {
@@ -238,8 +267,42 @@ test('rejects changing an archived shape digest without changing any live defini
 })
 
 test('rejects removal of a published inventory digest', () => {
-  const shortened = publishedInventoryDigests.slice(1)
+  const shortened = publishedHistoryDigests.slice(1)
   expect(historyProblem(generationHistory, archivedCompilerDigests, shortened)).toBe(
     'Published cutover digests changed',
   )
+})
+
+test('rejects editing a noncurrent post-cutover runtime digest without changing generation keys', () => {
+  const archiveSize = archivedCompilerDigests.size
+  const history = [
+    ...generationHistory.slice(0, archiveSize),
+    { generation: 9 },
+    { generation: 10 },
+  ]
+  const runtime = new Map(
+    [...runtimeInputV1Digests].filter(([generation]) => generation === CUTOVER_GENERATION),
+  )
+  runtime.set(9, 'a'.repeat(64)).set(10, 'b'.repeat(64))
+
+  const archive = publishedHistoryDigests.slice(0, archiveSize)
+  const latest = 'c31686e241d24723f26c8435a1d42c53f87f02a917d739a8ea349716249e8310'
+  const evidence = [
+    ...archive,
+    '43eb66ba89424225a8c3309848245e52bb6e22d89ce1ad98ecaf15e7e46579ef',
+    latest,
+  ]
+  expect(historyProblem(history, archivedCompilerDigests, evidence, runtime)).toBeUndefined()
+
+  const edited = new Map(runtime).set(9, 'c'.repeat(64))
+  const problem =
+    'Published history evidence changed (latest digest: e9cd0784371ad7e766e6085e20b9a4c9189d538141f81ab5b9f9856ac3c3e155)'
+  expect(historyProblem(history, archivedCompilerDigests, evidence, edited)).toBe(problem)
+
+  const editedEvidence = [
+    ...archive,
+    '3e70eac2610e2dba63c39dd1736a9fa40139b4fb31f145e866a7e999adaaebca',
+    latest,
+  ]
+  expect(historyProblem(history, archivedCompilerDigests, editedEvidence, edited)).toBe(problem)
 })
