@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Pin the comparable baseline](01-pin-test-cost-baseline.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -22,10 +22,10 @@
 
 ## Acceptance criteria
 
-- [ ] Reconcile the current authored suite against Task 71's inventory by ownership group and identify the measured hot group. Do not repeat the audit or reintroduce deleted vendor/root probes and duplicate product pack work.
-- [ ] For each edited case, identify exact test/row, owned file and obligation, measured group cost, reason and surviving independent assertion or replacement. Preserve unique error, safety, lifecycle and recovery cases and ordinary real adapter paths; preserve uncertain cases.
-- [ ] Show the focused comparable result and actual exit status, with counts of retained, merged, replaced and removed cases in the affected group. Change test setup or workers only on attributable evidence, isolating a worker change from other changes.
-- [ ] Retain project selections, gates, coverage floors, timeout limits and existing skip conditions. If no additional change is justified, record the measured lead and limitation with no artificial reduction.
+- [x] Reconcile the current authored suite against Task 71's inventory by ownership group and identify the measured hot group. Do not repeat the audit or reintroduce deleted vendor/root probes and duplicate product pack work.
+- [x] For each edited case, identify exact test/row, owned file and obligation, measured group cost, reason and surviving independent assertion or replacement. Preserve unique error, safety, lifecycle and recovery cases and ordinary real adapter paths; preserve uncertain cases.
+- [x] Show the focused comparable result and actual exit status, with counts of retained, merged, replaced and removed cases in the affected group. Change test setup or workers only on attributable evidence, isolating a worker change from other changes.
+- [x] Retain project selections, gates, coverage floors, timeout limits and existing skip conditions. If no additional change is justified, record the measured lead and limitation with no artificial reduction.
 
 ## Comments
 
@@ -49,3 +49,5 @@
   | Spec lines 48–50, 52, 54 and 65–70; expected change boundaries: no generation, diagnostics, guidance, JSDoc, product or screen work | This ticket’s Comments only; existing offline stand-helper project remains in `check` | No schema, gate, CLI configuration, documentation rule, package, stand, browser or model change; no overlapping ticket hunk |
 
 - 2026-12-27 — **Required check failed; pending review.** Frozen install and CodeGraph initialization both exited `0`. One locked `pnpm run check` with `VITEST_MAX_WORKERS=2` on `81c313fe4775bf46f28878a04b4dc49819691e9b` plus these Comments exited `1`. Typecheck, lint, formatting and build passed; Node/client: 120 files passed, 1 failed; 2,251 cases passed, 1 failed, 3 skipped. The unchanged [strict storage shape case](../../../tests/tooling/storage-generation.test.ts#L72) exceeded the existing 5,000 ms timeout. The offline stand-helper stage did not run. Vitest’s file results in this same gate were generator **7/7** (34.527 s) and fixture pack **1/1** (9.870 s); no file-specific timings are claimed as comparable or attributable changes, and neither file was rerun. Sanitized stdout, stderr, status and checked revision: `.local/task-runs/dsh-learn-roadmap-87/04-check.*`. Reported to the integrator; repeat the required gate on the integrated group containing the separately owned storage-generation change. No standalone archive check: package contents are unchanged.
+
+- 2026-12-28 — Standards and Spec accepted retaining the eight cases unchanged, with no finding for this ticket. Both files passed in the final group gate recorded in [03](03-expose-feature-record-shapes.md#comments). No separate RPC comparison, attribution claim, test pruning or worker default change. Resolved with the documented no-change disposition.

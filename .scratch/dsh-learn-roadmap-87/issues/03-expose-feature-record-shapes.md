@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Pin the comparable baseline](01-pin-test-cost-baseline.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -22,9 +22,9 @@
 
 ## Acceptance criteria
 
-- [ ] Every Authoring, Library and Materials parser counted by the old collector exposes or already provides the actual canonical definition it uses. Keep the correspondence for 06, without manually restating field types or adding a second list of live shapes to maintain.
-- [ ] Existing variants, field optionality, key and owner rules, translations and deletion/preservation behavior are unchanged. Name the existing witnesses for validations outside a shape projection.
-- [ ] The focused existing generation test retains the original digest and inventory at the unchanged pin, or at the exact reconciled pin if DSL-14 has already appended a generation. DSL-87 neither creates the generation nor rewrites any published digest.
+- [x] Every Authoring, Library and Materials parser counted by the old collector exposes or already provides the actual canonical definition it uses. Keep the correspondence for 06, without manually restating field types or adding a second list of live shapes to maintain.
+- [x] Existing variants, field optionality, key and owner rules, translations and deletion/preservation behavior are unchanged. Name the existing witnesses for validations outside a shape projection.
+- [x] The focused existing generation test retains the original digest and inventory at the unchanged pin, or at the exact reconciled pin if DSL-14 has already appended a generation. DSL-87 neither creates the generation nor rewrites any published digest.
 
 ## Comments
 
@@ -56,3 +56,4 @@ Ticket 06 correspondence: each arrow below is the exact schema object consumed b
 - 2026-12-28 — Integrated group check on `4fdea9e0c07a97b9c673a6485c9a7439027dd2b5` with `VITEST_MAX_WORKERS=2` exited `1`: 2,251 passed, 3 skipped, and the unchanged strict shape case timed out at the existing 5,000 ms limit. No offline helper stage. The one targeted run of the existing storage-generation tooling file on that same head exited `0` (3/3, including the exact published digest). This confirms the digest, not a passing full gate or a cost comparison. Receipts: `.local/task-runs/dsh-learn-roadmap-87/group2-integrated.4F5jHn/` and `group2-digest.6s2wbG/`.
 - 2026-12-28 — Published DSL-14/88 diffs now also touch [agent records](../../../packages/learn/src/host/authoring/storage/course-agent-records.ts). At the common base our schema-reference insertions follow lines 73, 126 and 213, DSL-14's new definitions follow line 133, and DSL-88's explanation follows line 35. No shared hunk or behavior decision is needed at this pin. Keep all hunks when Dot serializes the later merges; no new generation is assigned here.
 - 2026-12-28 UTC — Final merge handoff: the schema exposures are internal, but the production bundle includes all 14 assignments from 02 and 03. Keep the required [`check:package`](../../../WORKFLOW.md#required-checks) on the final integrated head and use `changelog: skip` with `Changelog skip reason: Internal schema references for the storage generation verifier; no user-facing behavior changes.` No package probe was repeated for this review fix.
+- 2026-12-28 — Group review against `81c313fe4775bf46f28878a04b4dc49819691e9b`: Standards 2 minor, Spec 2 minor, all closed by their original reviewers after `e7881088a11c5dd81f609180f1ab64041b9593a5`. This ticket's UTC receipt formatting and its deletion-proof witness were corrected; no runtime reader changed. Required final group `pnpm run check` on that correction head, `VITEST_MAX_WORKERS=2`, exited `0`: 2,252 Node/client tests passed, 3 skipped, 121 offline helpers passed. All three original tooling safeguards and all eight generation integration cases passed, with no changed timeout, digest or generation. Receipt: `.local/task-runs/dsh-learn-roadmap-87/group2-final.B0hWFM/`. The prior failed checks remain recorded separately; this was verification, not a performance rerun. Resolved. No overlapping hunk needed a decision at the publication pin.

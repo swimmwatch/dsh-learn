@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Pin the comparable baseline](01-pin-test-cost-baseline.md), so the baseline is captured before diagnostic load or any tooling change.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -16,7 +16,7 @@
 
 ## Expected changes and verification seam
 
-- Add one developer entry point, planned as `scripts/test-memory.ts`, invoked explicitly in the existing Node runtime with its own usage text. No default project registration, new dependency or root script change is needed. Ticket 07 documents its exact invocation.
+- Add one developer entry point, `scripts/test-memory.ts`, invoked explicitly in the existing Node runtime with its own usage text. No default project registration or new dependency. The existing unused-file gate required the one opt-in root command recorded below. Ticket 07 documents its exact invocation.
 - Exercise the command on the named owned path with synthetic callbacks and cleanup in one process. If diagnostics fail on valid input, the script is the owner; if retention is attributable to product code, report the actual owned file and the failed observable lifecycle contract to Dot. Do not make a speculative product edit in this ticket.
 
 ## Acceptance criteria
@@ -65,3 +65,5 @@
   Evidence is local to the ticket worktree under `.local/task-runs/dsh-learn-roadmap-87/`: `05-memory.*`, `05-help-red.*`, `05-help.*`, `05-missing-gc.*`, `05-bad-args.*`, `05-alias-help.*`, `05-knip-*`, `05-style*`, `05-format.*`, `05-install.*`, `05-codegraph.*`, and `05-check*`, with separate stdout, stderr and exit receipts.
 
 - 2026-12-27 — The first `pnpm run check` (same shared lock and environment, substituting `pnpm run check` for the diagnostic) exited `1` at Knip after typecheck and ESLint passed. The required rerun after correcting the alias exited `0`: 2,252 Node/client tests passed, 3 skipped, and 121 offline helpers passed. The earlier focused ESLint failures were corrected; the last fix added braces to the GC callback without changing what it calls, and no memory rerun was performed. No package contents changed. Ticket remains ready for review.
+
+- 2026-12-28 — Standards rechecked and closed the fixed-budget naming minor. The paired-loop judgment was left unchanged because the fixed budget is even and changing it would add no behavior to this diagnostic. Spec accepted the synthetic cleanup witness and limits. Diagnostic settings, samples and result were not rerun or changed. The required final integrated gate passed as recorded in [03](03-expose-feature-record-shapes.md#comments). Resolved with no confirmed project-owned leak, no repair ticket and no default profiling.

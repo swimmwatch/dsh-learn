@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 — Pin the comparable baseline](01-pin-test-cost-baseline.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -21,9 +21,9 @@
 
 ## Acceptance criteria
 
-- [ ] Every Reading parser counted by the old gate has an unambiguous canonical schema input for the verifier. It is the same definition used by that parser, not a parallel declaration. Document the existing shared preservation input in the handoff.
-- [ ] Fields, nested variants, keyed checks, strict parsing, explicit compatibility and preservation behavior stay unchanged. Account for parser checks outside the shape representation and name their existing witnesses.
-- [ ] The focused existing generation test retains its original digest and inventory at the unchanged pin. Record the canonical source and its old parser correspondence for 06 without adding a permanent second gate or history.
+- [x] Every Reading parser counted by the old gate has an unambiguous canonical schema input for the verifier. It is the same definition used by that parser, not a parallel declaration. Document the existing shared preservation input in the handoff.
+- [x] Fields, nested variants, keyed checks, strict parsing, explicit compatibility and preservation behavior stay unchanged. Account for parser checks outside the shape representation and name their existing witnesses.
+- [x] The focused existing generation test retains its original digest and inventory at the unchanged pin. Record the canonical source and its old parser correspondence for 06 without adding a permanent second gate or history.
 
 ## Comments
 
@@ -46,3 +46,5 @@ For ticket 06, each parser-to-schema arrow below gives the old collector name an
 | Expected changes, spec lines 44, 65–75 and [What to test](../../../AGENTS.md#what-to-test): no new seam, tests, second gate, history, public exports, screens or product work; leave DSL-14/88 owned changes untouched | Only the four Reading schema owners and these Comments changed; the diff contains no generation or lint/guidance hunk. | Scope review and the existing offline `check`, no extra compiler pass, vendor probe or product check. |
 
 - 2026-12-27 UTC — Frozen install and the worktree's CodeGraph initialization both exited `0`. The one required `pnpm run check` ran under the group lock with `VITEST_MAX_WORKERS=2` on integration tip `81c313fe4775bf46f28878a04b4dc49819691e9b` and exited `1`. Typecheck, lint, formatting and build passed; Node/client reported 120 files passed, 1 failed, 2,251 tests passed, 3 skipped, 1 failed. The four Reading parser suites passed (83 cases total), as did the listed storage and recovery witness files, live inventory and append-only history. The old live shape case hit `TestTimeoutError: Test timed out in 5000ms.` at [the unchanged assertion](../../../tests/tooling/storage-generation.test.ts#L72) (5,522 ms case wall time). No digest mismatch was reported, but the live digest is not confirmed by this run. The offline helper stage did not run. No retry, timeout change or gate waiver. Receipt: `.local/task-runs/dsh-learn-roadmap-87/ticket02-required.HMsnh0/` in this ticket worktree (`check.stdout.log`, `check.stderr.log`, `check.status`, `integration-tip`). The ticket stays ready for review; a passing integrated gate is still required.
+
+- 2026-12-28 — Spec rechecked and closed the minor preservation-witness correction; no Standards finding for this ticket. The old generation tooling case and Reading witnesses passed in the final group gate recorded in [03](03-expose-feature-record-shapes.md#comments). Resolved; the four canonical references and separate `setAsideV2` input are ready for 06, which was not started.
