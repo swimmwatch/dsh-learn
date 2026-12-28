@@ -22,6 +22,12 @@ const validationCodeOwner = resolve(
 )
 const canonicalValidationCode = {
   meta: { schema: [] },
+  /**
+   * Allow the wire literal only in its owning export; even other literals in that file
+   * would introduce a second source of truth. Check only static template values.
+   * @param context - ESLint context carrying the physical file and diagnostic sink.
+   * @returns Visitors for literals with a statically known value.
+   */
   create(context) {
     const inOwner = relative(validationCodeOwner, context.physicalFilename) === ''
 
@@ -151,7 +157,11 @@ export default tseslint.config(
         tsconfigRootDir: import.meta.dirname,
       },
     },
-    plugins: { 'simple-import-sort': simpleImportSort, 'no-secrets': noSecrets },
+    plugins: {
+      'simple-import-sort': simpleImportSort,
+      'no-secrets': noSecrets,
+      'jsdoc-length': { rules: { 'require-jsdoc': jsdoc.rules['require-jsdoc'] } },
+    },
     rules: {
       complexity: ['error', 10],
       eqeqeq: ['error', 'always'],
@@ -162,7 +172,20 @@ export default tseslint.config(
       'no-secrets/no-secrets': 'error',
       'simple-import-sort/imports': 'error',
       'simple-import-sort/exports': 'error',
-      'jsdoc/require-jsdoc': ['error', { publicOnly: true }],
+      'jsdoc/require-jsdoc': ['error', { publicOnly: true, enableFixer: false }],
+      'jsdoc-length/require-jsdoc': [
+        'error',
+        {
+          enableFixer: false,
+          minLineCount: 24,
+          require: {
+            ArrowFunctionExpression: true,
+            FunctionDeclaration: true,
+            FunctionExpression: true,
+            MethodDefinition: true,
+          },
+        },
+      ],
       'no-restricted-imports': ['error', { paths: portableImports }],
       'no-restricted-properties': ['error', ...restrictedProperties],
       'no-restricted-syntax': ['error', ...restrictedSyntax],

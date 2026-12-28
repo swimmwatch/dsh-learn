@@ -47,6 +47,14 @@ These commands do not create commits or change history. Commit linting is not pa
 - Exclude `.local/`, dependency trees, generated output, coverage reports, package archives and installed `.agents/skills/` bundles from formatting and linting. Exclude generated lockfiles from formatting. Preserve third-party examples and templates rather than rewriting them to satisfy local style.
 - Add tooling regressions when introducing exclusions, browser boundaries or runtime compatibility checks. Keep adversarial-secret fixtures and deliberate invalid inputs scoped to tests.
 
+### JSDoc presence
+
+`jsdoc-length/require-jsdoc` reports a missing block at **24 physical lines inclusive** in maintained JS/TS, including scripts, test helpers and maintained fixtures. It counts LF characters plus one in the selected callable node, including blank lines, comments and multiline signatures inside it. A class method uses its function node, not the class or file span. The rule uses the native visitors for declarations, supported bound, assigned and default-exported arrows and function expressions (including object method values), and class methods. Native accessor and constructor defaults remain in effect. Unbound call and return callbacks, aggregate class/file length and type-only declarations are not checked; existing path exclusions still apply.
+
+The public-only `jsdoc/require-jsdoc` still applies below 24. A long public callable can report both errors; one useful block satisfies both. Neither presence check inserts a placeholder fix. Existing tag checks and the separate cyclomatic complexity limit of 10 still apply.
+
+Review whether an explanation is useful and accurate; length measures neither complexity nor comment quality. Explain a constraint or ordering that matters rather than repeating the implementation or shrinking it to fit. Record any justified exception at the individual callable with its reason; bring a case that cannot be handled narrowly to Dot.
+
 ### Expression readability
 
 Review [expression readability](../AGENTS.md#expression-readability) separately from lint. Name distinct results where they clarify retrieval, parsing, validation, normalization or use. Retain clear guards, dotted properties, a single read-only lookup, short builder chains and deferred callbacks where they read clearly. Keep the original value and evaluation boundaries when naming a result. UI wrapping, formatting and the [soft file-length guide](ARCHITECTURE.md#code-rules-and-enforcement) are separate concerns.

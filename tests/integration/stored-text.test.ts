@@ -39,6 +39,13 @@ function prepareStep(author: ReturnType<typeof createAuthoredStepContent>) {
   }
 }
 
+/**
+ * Use one owned directory and generation fence for both the authored text and its storage readback.
+ * @param profile - Isolated profile to lock for the entire write and read exercise.
+ * @param exercise - Uses the author's and reader's ports before the native store closes.
+ * @param generation - Admission state shared by both ports, including tests of refused mutations.
+ * @returns The exercise result only after store closure and lock release.
+ */
 async function withText<T>(
   profile: Awaited<ReturnType<typeof temporaryProfile>>,
   exercise: (

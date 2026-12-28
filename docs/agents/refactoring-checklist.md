@@ -40,7 +40,7 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 | 15 | Mapping, filtering and transformation are small pure functions with immutable results. I/O and changing state stay outside | A calculation that reads a file, the clock or a store; a class without state |
 | 16 | + Our interfaces have names, values that travel together are one value, and exports have users | `Parameters<…>[3]`, `ReturnType<…>['steps'][6]`, numbered steps; more than four parameters; an export with one user |
 | 17 | [Expression readability](../../AGENTS.md#expression-readability): name meaningful intermediate results and multi-stage callbacks where names clarify their role; keep clear short work inline and preserve the selected value and evaluation boundaries | Retrieval and validation hidden in a decision; blanket extraction of clear guards or builders; coercion, repeated reads or work moved past a guard, cancellation check or callback; a new layer just to name a value |
-| 18 | Comments say why, and are true | A comment that repeats the code, tells history or names a Task |
+| 18 | Explain an invariant, ordering or failure decision where code alone does not. Review truth and usefulness separately from [JSDoc presence](../LINTING.md#jsdoc-presence); simplify only when it clarifies responsibility and preserves behaviour | Prose that repeats names or types, tells history or names a Task; an unexplained non-obvious decision even below the lint threshold; a split made only to avoid the gate |
 | 19 | One word per concept, the one of the [glossary](../../GLOSSARY.md), and the [naming forms](../ARCHITECTURE.md#code-rules-and-enforcement) | Two names for one thing; one name for two |
 
 ## D. Host, protocols and security
@@ -78,9 +78,9 @@ Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a
 
 | # | Requirement | Violation |
 | --- | --- | --- |
-| 36 | Tests check our code: one real path per adapter, substitutes for the rest ([What to test](../../AGENTS.md#what-to-test)) | A test that changes no file of ours when it fails |
-| 37 | A test goes through the interface, names the rule it proves, stands in the group of its source, and keeps its own literal for wire values and texts | It reads source text, counts calls or takes the expected value from the code |
-| 38 | Services are tested with typed fakes, storage with temporary stores, adapters through the composed plugin; credentials and HTTP are fake. + A rule is tested at one level | The same rule at three levels; copied fixtures |
+| 36 | Name the owned file that would change on failure and the rule being tested. Keep one ordinary real path per adapter, from call to normal result; substitute for further adapter cases. Keep a real lifecycle or restart path if a substitute cannot prove the obligation ([What to test](../../AGENTS.md#what-to-test)) | Vendor-only coverage, no owned file, or no real witness for a contract that needs one |
+| 37 | Use the smallest existing interface that exposes the behavior. Group tests by their source owner and assert independent expected results, with literals for wire values and text | Reading source text instead of exercising behavior, counting calls without an observable obligation, or deriving expectations from the implementation or substitute |
+| 38 | Use typed fakes for services, temporary stores for storage and the composed plugin for adapters; credentials and HTTP are fake. + Test each rule at one level. When removing or merging a case, record why it covers nothing owned or name the surviving independent test for each owned obligation. Keep distinct boundary, failure and safety cases and keep uncertain cases | Duplicate coverage or copied fixtures; loss of a distinct witness; speed, a timeout or a quota used to justify lost coverage or a weaker gate |
 | 43 | In milestone refactoring Tasks 71–76, inventory and [prune low-value tests](refactoring.md#prune-low-value-tests) across the whole authored suite. Keep or replace each unique owned requirement and verify surviving evidence independently | Vendor-only, duplicate or self-fulfilling tests kept without an owned obligation; a deletion without an exact case, reason and surviving proof where needed; lost coverage justified by speed, a timeout or a quota |
 
 ## H. Documents and rules

@@ -73,6 +73,13 @@ const cases = [
   { kind: 'missing', generation: { kind: 'missing' } },
 ] as const
 
+/**
+ * Commit the future reference under a valid newer stamp before simulating a missing or damaged stamp.
+ * @param path - Temporary database to reopen under both inventory versions.
+ * @param directory - Verified placement of the file that the future row references.
+ * @param stampKind - The stamp shape the older build should encounter, not the stamp used for seeding.
+ * @returns The stored metadata, reference and stamp expected to survive downgrade.
+ */
 async function seed(
   path: string,
   directory: ReturnType<typeof captureDirectory>,
@@ -122,6 +129,14 @@ async function seed(
   return { file, key, metadata, reference, stamp }
 }
 
+/**
+ * Reopen with the newer inventory to prove the reference hidden from the older build survived.
+ * @param scenario - Defined downgrade view and expected generation interpretation.
+ * @param scenario.kind - Persisted stamp state encountered on disk.
+ * @param scenario.generation - Independent expected interpretation of that stamp state.
+ * @param onTestFinished - Owns removal of the temporary profile after all three opens finish.
+ * @returns Actual and expected future references for the final preservation assertion.
+ */
 async function verifyDowngrade(
   { kind, generation }: (typeof cases)[number],
   onTestFinished: (cleanup: () => Promise<void>) => void,
@@ -141,6 +156,10 @@ async function verifyDowngrade(
     await expect(readFile(filePath, 'utf8')).resolves.toBe(content)
   }
 
+  /**
+   * Readable older data must not grant writes or cleanup when the full inventory cannot be proved.
+   * @param tryChange - Also exercise mutation refusal on the first old-build opening.
+   */
   async function startOlder(tryChange: boolean) {
     await withNativeStore(path, async (facility) => {
       const store = await facility.open(olderBuild.domain)

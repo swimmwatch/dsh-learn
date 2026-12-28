@@ -21,6 +21,18 @@ const actionFor = (line: string, owner: OwnedObject, [lower, upper]: Span) => {
   if (stamp <= lower || stamp > upper) return
   return JSON.stringify(action)
 }
+/**
+ * Separate proof of inactivity from proof the deadline caused it; an exit code alone is ambiguous.
+ * @param command Reads local events for the known object and stop interval.
+ * @param container Exact owned control container, including its run mark.
+ * @param after Observed post-stop state, checked for the fixed deadline fixture.
+ * @param after.stopEvidence Evidence of the fixture and when it exited.
+ * @param after.exitCode Chooses which signal sequence could account for the exit.
+ * @param interval Bounds measured around the native stop dispatch.
+ * @param interval.since Excludes earlier events even for the same object.
+ * @param interval.until Last timestamp that can count toward this stop.
+ * @returns A receipt only if timing and Engine events attribute termination to the stop.
+ */
 export const observeDeadlineStop = async (
   command: typeof runDockerCheckCommand,
   container: OwnedObject & { runId: string },

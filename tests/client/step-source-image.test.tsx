@@ -146,6 +146,14 @@ afterEach(async () => {
 
 type SourceRead = NonNullable<Parameters<typeof mountPlugin>[1]['source']>
 
+/**
+ * Start source assertions only once material is visible. Later fixture notices and visibility
+ * changes use the same mounted copy so tests can see whether the source state survives.
+ * @param source - Optional source lookup for the displayed pin.
+ * @param current - Mutable fixture projection sampled on each step read.
+ * @param onListRead - Optional observation of an unrelated library refresh.
+ * @returns The mounted copy with notice and visibility controls.
+ */
 async function openLesson(
   source?: SourceRead,
   current: () => StepView = () => view,
@@ -458,6 +466,11 @@ test('shows an unavailable image without fetching or dropping its text and sourc
   expect(source).not.toHaveBeenCalled()
 })
 
+/**
+ * Capture the real abort signal without settling a read on abort: a test can return a late reply
+ * after its dialog has closed, or deliver an earlier reply after a retry is already pending.
+ * @returns The source substitute and indexed request/reply controls.
+ */
 function pendingSources() {
   type Reply = Awaited<ReturnType<SourceRead>>
   const reads: {

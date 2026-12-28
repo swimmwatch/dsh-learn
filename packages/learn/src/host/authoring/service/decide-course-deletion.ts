@@ -179,6 +179,16 @@ function answerSelection(
   if (validSelection(ids, preview)) return ids
 }
 
+/**
+ * Copy the question binding before awaiting the answer, so a response cannot redefine what was shown.
+ * @param context Live question provider and invocation lifetime.
+ * @param preview The only set of conversations this answer may authorize.
+ * @param caller Identity of the invocation that presented the preview.
+ * @param caller.sessionId Conversation to which the question must be bound.
+ * @param caller.callId Invocation identity retained with the accepted answer.
+ * @param now Clock read only after accepting the bound answer.
+ * @returns A bound decision intent or a refusal; nothing here grants cleanup authority.
+ */
 async function answerFor(
   context: Invocation,
   preview: Preview,

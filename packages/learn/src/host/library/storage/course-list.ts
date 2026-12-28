@@ -243,6 +243,14 @@ function readActive(
   )
 }
 
+/**
+ * An unreadable row without proved ownership belongs to profile diagnostics, not to an addressed
+ * course result. Read dependent records only for active courses; drafts and deletions need neither.
+ * @param store - Published course records for one inventory snapshot.
+ * @param report - Sink for storage diagnostics during classification.
+ * @param readCourse - Active-course projection after ownership and state have been established.
+ * @returns Courses, per-course failures and unresolved profile-level records kept separately.
+ */
 function capture(
   store: PublishedCourseStore,
   report: RecordDiagnosticSink,
@@ -288,6 +296,13 @@ function bindSnapshot<Args extends unknown[], T>(
   }
 }
 
+/**
+ * Check pending deletion first, including decisions for a damaged row that cannot report its state.
+ * @param source Same-opening record access and readers of active dependencies.
+ * @param courseId Exact address; this read does not enumerate the library.
+ * @param readPending The independent acknowledgement of deletion.
+ * @returns Classified authority or an active projection of its confirmed dependencies.
+ */
 function captureCourse(
   source: SnapshotSource,
   courseId: string,

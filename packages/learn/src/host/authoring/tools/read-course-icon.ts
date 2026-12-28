@@ -56,6 +56,17 @@ function failedRead(address: string, error: unknown) {
   return unavailable(address, reason ?? 'unreachable')
 }
 
+/**
+ * The first permitted lookup is not enough: compare the workspace identity, resolved target key,
+ * and file version observed before and after the read.
+ * @param services The native directory and file services from this call.
+ * @param services.fs Resolves the execution-world address without falling back to the Host.
+ * @param services.workingDirectory Supplies the current conversation workspace identity.
+ * @param agent Trusted caller used to obtain that workspace.
+ * @param address Requested path to resolve again after reading.
+ * @param signal Cancellation for the same caller and read sequence.
+ * @returns Bytes in a supported image format after the rechecks, or the classified refusal.
+ */
 async function scopedRead<Agent extends AgentWithSession, Target extends TargetIdentity>(
   { fs, workingDirectory }: RequiredNative<Agent, Target>,
   agent: Agent,

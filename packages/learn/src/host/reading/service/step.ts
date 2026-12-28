@@ -113,6 +113,21 @@ async function projectBlock<Chip, Link>(
   return { ...image, file, sources: chips }
 }
 
+/**
+ * Only the exact current presentation can advance along the current lesson; opening history takes
+ * the learner back to the program instead of treating old content as the next published step.
+ * @param snapshot Content and program facts captured before any block projection.
+ * @param snapshot.authority Revision used when resolving proved source and file references.
+ * @param snapshot.blocks Ordered content to finish before publishing the response.
+ * @param snapshot.current Current placement, which can be absent for a removed step.
+ * @param snapshot.courseTitle Title from the same authority as the opened step.
+ * @param snapshot.stepVersion The opened content version, which may be historical.
+ * @param snapshot.presentationRevision The opened presentation within that content version.
+ * @param stepId Identity retained even if the step has no current placement.
+ * @param ports Resolves references proved by this snapshot.
+ * @param signal Bounds projection and suppresses a late result on cancellation.
+ * @returns The opened step with navigation appropriate to the exact presentation.
+ */
 async function projectStep<Chip, Link>(
   {
     authority,

@@ -335,6 +335,12 @@ export class LibraryWindow {
     void this.#loadAbout(courseId, pending)
   }
 
+  /**
+   * A unary reply can race both route changes and watch notices. Match the attempt before touching
+   * window state, and close a withdrawn selection before starting the broader list refresh.
+   * @param courseId - Selection addressed at dispatch, not a later panel selection.
+   * @param pending - Attempt identity and its stream-interruption evidence.
+   */
   async #loadAbout(courseId: string, pending: CarrierRead): Promise<void> {
     const result = await loadCourse(this.#readCourse, { courseId }, pending.abort.signal)
     if (this.#aboutRead !== pending) return
@@ -542,6 +548,13 @@ export class LibraryWindow {
     })
   }
 
+  /**
+   * Confirm the successor against the current program rather than following a stale material
+   * link. Tell the initiating copy where to focus before publishing the new route.
+   * @param route - Program accepted for the navigation attempt.
+   * @param step - Shown material, possibly carrying newer navigation than its displayed edition.
+   * @param onAccepted - Prepare the initiating copy for the destination; null means the program.
+   */
   #followNext(
     route: ReadyProgramRoute,
     step: Extract<StepReadState, { kind: 'ready' }>,
@@ -713,6 +726,7 @@ export class LibraryWindow {
   }
 
   #acceptOpening(resumed: boolean): void {
+    // Replay can repair a resumed snapshot; without replay, invalidate reads that may have missed changes.
     this.#watchState = 'opened'
     if (resumed) this.#readAboutIfVisible()
     else if (this.#snapshot.selection.about) this.#invalidateAbout()
@@ -774,6 +788,12 @@ export class LibraryWindow {
     if (this.#snapshot.loadingCopy !== loadingCopy) this.#publish({ loadingCopy })
   }
 
+  /**
+   * Compare effective requests rather than raw controls so an equivalent selection keeps its
+   * read. If the watch has failed, changing selection must not mask that failure as loading.
+   * @param patch - Changed view controls; not all changes affect the Host request.
+   * @param intent - Which action determines the page and the loading message.
+   */
   #select(patch: Partial<Selection>, intent: 'view' | 'search' | 'page'): void {
     const current = this.#snapshot.selection
     const selection = { ...current, ...patch }
@@ -835,6 +855,12 @@ export class LibraryWindow {
     if (this.#snapshot.result.kind !== 'fatal') this.#invalidateContents()
   }
 
+  /**
+   * Close a selected route only when it belongs to the withdrawn course. Cancel its outstanding
+   * reads before publishing the closure so a late reply cannot restore it.
+   * @param courseId - Confirmed withdrawal, which may affect only cached list entries.
+   * @param reason - Distinguishes deletion in progress from a course that is already absent.
+   */
   #forgetRemovedCourse(courseId: string, reason: CourseGoneReason = 'not-found'): void {
     const { selection, rowItems, recentItems, returnedAbout, program, outline } = this.#snapshot
     const keep = (item: CourseItem) => item.courseId !== courseId
@@ -937,6 +963,13 @@ export class LibraryWindow {
     void this.#loadProgram(getProgram, courseId, read)
   }
 
+  /**
+   * A failed outline refresh need not replace readable material. Only confirmed course removal
+   * closes the route; correlate other failures with the watch for possible recovery.
+   * @param getProgram - Read capability captured when the attempt starts.
+   * @param courseId - Course addressed by this attempt, also used for removal cleanup.
+   * @param read - Attempt identity and evidence of a carrier interruption during the read.
+   */
   async #loadProgram(
     getProgram: ProgramRemote['getProgram'],
     courseId: string,
@@ -967,6 +1000,13 @@ export class LibraryWindow {
     this.#recoverProgram()
   }
 
+  /**
+   * Judge navigation only against a non-regressing revision. Keep a removed target attached to
+   * the route so the window can report it without discarding the material already on screen.
+   * @param route - Previous screen and last accepted program revision.
+   * @param program - Candidate revision returned by the current read.
+   * @param intent - A one-shot navigation action detached from the window before publication.
+   */
   #acceptProgram(
     route: ProgramRoute,
     program: ProgramView,
@@ -994,6 +1034,10 @@ export class LibraryWindow {
     intent?.(accepted)
   }
 
+  /**
+   * Resume an empty section's unfinished classification before starting another list read.
+   * Its unfiltered probe belongs to the original attempt and is discarded on revision change.
+   */
   #readIfVisible(): void {
     this.#readAboutIfVisible()
     this.#readStepIfVisible()
@@ -1079,6 +1123,13 @@ export class LibraryWindow {
     } else this.#finish(pending, probe)
   }
 
+  /**
+   * Release the current read even if its answer is superseded, so queued invalidations can run.
+   * Only a reply for the current revision may publish its page and server-adjusted offset.
+   * @param pending - Attempt identity, revision and interruption evidence.
+   * @param outcome - Read answer before carrier errors are classified for the window.
+   * @param libraryEmpty - Unfiltered emptiness confirmed separately from a selected section.
+   */
   #finish(pending: PendingRead, outcome: ReadOutcome, libraryEmpty = false): void {
     if (this.#pending !== pending) return
     this.#pending = undefined

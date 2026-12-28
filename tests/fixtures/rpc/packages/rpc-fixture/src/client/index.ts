@@ -41,6 +41,12 @@ async function safeResult<T>(run: () => Promise<T>): Promise<T | null> {
   }
 }
 
+/**
+ * Resume after the last item handled; retain the old unary binding to test calls after withdrawal.
+ * @param scope - Fixture Client context that owns connection generations and namespace registration.
+ * @param remote - Native proxy retained across carrier changes and namespace withdrawal.
+ * @returns Probe actions and evidence for the installed RPC journey.
+ */
 function createProbe(scope: Context, remote: FixtureRemote) {
   const connection = scope.get('connection') as FixtureConnection
   const retainedEcho = remote.echo.bind(remote)
@@ -73,6 +79,11 @@ function createProbe(scope: Context, remote: FixtureRemote) {
       attempts: attempts.map((attempt) => ({ ...attempt })),
       handled: [...handled],
     }),
+    /**
+     * Exercise both declared rejection and native input refusal; the latter must be rejected
+     * before the fixture handler sees the request.
+     * @returns Wire observations for the native Client scenario, or null before registration.
+     */
     unary: () =>
       safeResult(async () => {
         if (!registered()) return null

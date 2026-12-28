@@ -55,6 +55,12 @@ const description = {
   learningFlow: 'Упражнения и примеры.',
 }
 
+/**
+ * Admit the stream before choosing the row so the callback tests only the ready About view.
+ * Unmount the copy before disposing its plugin, even when the assertion fails.
+ * @param value - About reply independent of the list row used to reach it.
+ * @param verify - Assertions restricted to the selected About region.
+ */
 async function showCourse(
   value: CourseView,
   verify: (about: ReturnType<typeof within<typeof queries>>) => void | Promise<void>,

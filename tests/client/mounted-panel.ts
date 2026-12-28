@@ -38,6 +38,16 @@ export type ProgramRead = (
   signal: AbortSignal,
 ) => ProgramReply | Promise<ProgramReply>
 
+/**
+ * Keep unary replies independent of the frame queue so tests can deliver a publication before
+ * or after a read settles. Each frame links to its successor; disposal releases a blocked reader.
+ * @param reply - Fixed or request-dependent fixture list response.
+ * @param readCourse - About read substitute, including its cancellation signal.
+ * @param program - Outline substitute, or null to leave the read unavailable.
+ * @param step - Material substitute, optionally deferred past a frame delivery.
+ * @param source - Optional source-detail substitute for the displayed pin.
+ * @returns The injected remote, observed calls, and a frame publisher for the test.
+ */
 function standInRemote(
   reply: ListResponse | ((request: ListCoursesRequest) => ListResponse),
   readCourse: ReadCourse,

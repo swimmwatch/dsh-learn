@@ -13,6 +13,14 @@ const validCeiling = (value: number | undefined) =>
 const tmpfs = (path: string, { bytes, inodes }: { bytes: number; inodes: number }) =>
   `--tmpfs=${path}:rw,size=${String(bytes)},nr_inodes=${String(inodes)},mode=1777`
 
+/**
+ * Derive a launch from the shipped profile: per-check ceilings may tighten, never widen, its limits.
+ * @param language Selects the pinned runner profile rather than accepting a caller image.
+ * @param installationId Owner mark required for later reconciliation.
+ * @param runId Mark distinguishing this container from other runs in the same installation.
+ * @param ceilings Optional tighter wall and memory bounds.
+ * @returns A bounded launch or no settings if the request cannot be safely represented.
+ */
 export const containerSettings = (
   language: RunnerLanguage,
   installationId: string,

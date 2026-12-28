@@ -11,6 +11,13 @@ export type ProfileId = (typeof shippedProfileIds)[keyof typeof shippedProfileId
 type Dispatch = (runId: string, send: () => Promise<string>) => Promise<string>
 type Journal = { create: Dispatch; checkProfiles: Map<string, ProfileId> }
 
+/**
+ * Keep the profile link if creation may have dispatched; a lost acknowledgement must not make
+ * profile cleanup guess which runner check it owns.
+ * @param cleanup Inventory that observes or removes exact owned objects.
+ * @param journal Optional persisted link and pre-dispatch writer.
+ * @returns A scoped inventory and creation handoff sharing the same run-to-profile evidence.
+ */
 export const trackCheckProfiles = (cleanup: ObjectInventory, journal?: Journal) => {
   const links = journal?.checkProfiles ?? new Map<string, ProfileId>()
   let selected: ProfileId | undefined

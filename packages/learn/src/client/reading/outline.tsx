@@ -23,6 +23,7 @@ interface OutlineProps {
   onRetry: () => void
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Projects the supplied failure and pending flag; it owns no retry or outline state.
 function FailedOutline({
   t,
   failure,
@@ -48,6 +49,16 @@ function FailedOutline({
   )
 }
 
+/**
+ * Preserve the current module indicator when its lesson list is folded; folding is local
+ * presentation and must not clear the selected lesson in the window.
+ * @param props - Outline projection and window-owned navigation.
+ * @param props.t - Outline labels for the current locale.
+ * @param props.module - Published module and the lessons it can expose.
+ * @param props.target - Current reading target, independent of expansion.
+ * @param props.onLesson - Select a lesson by its module and lesson identity.
+ * @returns The module row, including a disclosure only when there are prepared lessons.
+ */
 function OutlineModule({
   t,
   module,

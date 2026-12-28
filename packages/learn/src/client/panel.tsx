@@ -188,6 +188,11 @@ export function createPanel(
         </p>
       )
     }
+    /**
+     * Keep a ready lesson frame during outline refresh; material has its own pending state.
+     * An already-rendered destination can take focus immediately; otherwise hand focus to its render.
+     * @returns The selected course surface for this panel copy, if any.
+     */
     function coursePane() {
       if (!program) return null
       const { target, result: read, outlineRead, pending } = program
@@ -274,6 +279,11 @@ export function createPanel(
         </>
       )
     }
+    /**
+     * Reuse the original row's metrics only on the no-error path or through About's vetted
+     * summary. Set the destination focus before opening Program so this copy can consume it.
+     * @returns The selected About surface, if any.
+     */
     function aboutPane() {
       if (!about) return null
       const read = aboutReadDisplay(about, panel)

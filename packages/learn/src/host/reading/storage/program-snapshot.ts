@@ -25,6 +25,16 @@ function stepFact({ stepId }: { stepId: string }): StepFact {
   return { stepId, kind: 'text', exerciseType: null, completed: false, score: 0, maxPoints: 0 }
 }
 
+/**
+ * Check the published program before projecting diagnostic state; the outline needs confirmed
+ * pointers and markers, not permission to load the separate step bodies.
+ * @param store Synchronous reads from this profile opening.
+ * @param courseId The addressed authority for all dependent reads.
+ * @param report Metadata-only diagnostics for broken pointers.
+ * @param readers Feature-owned plan and composition classifiers.
+ * @param readPending Separately acknowledged deletion state, if mounted.
+ * @returns Program facts from one confirmed snapshot or the classified refusal.
+ */
 function capture(
   store: PublishedCourseStore,
   courseId: string,

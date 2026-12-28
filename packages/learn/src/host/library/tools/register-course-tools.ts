@@ -111,6 +111,17 @@ function nativeFailure(
   return new HarnessError(failure.message, failure.code)
 }
 
+/**
+ * Keep request failures distinct from dispatch failures. Dispatch only after decoding and
+ * checking invocation lifetime, and let caller cancellation retain its native reason.
+ * @param logger - Sink for safe diagnostics at the tool boundary.
+ * @param name - Native identity used in diagnostics and registration.
+ * @param description - Model-facing purpose of this operation.
+ * @param boundary - Closed request decoder and its matching model schema.
+ * @param mount - Lifetime shared by all invocations of this registration.
+ * @param run - Operation admitted only after the request and caller checks.
+ * @returns The native tool with the same boundary for model parameters and execution.
+ */
 function tool<T>(
   logger: ToolLogger,
   name: typeof READ | typeof WRITE | typeof DISCARD,
