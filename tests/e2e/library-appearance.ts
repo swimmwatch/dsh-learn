@@ -6,10 +6,18 @@ import type { NodeResult, Result } from 'axe-core'
  * @param panel - The installed pane containing the measured controls.
  * @param view - The surface whose paint is being checked.
  * @param assert - The matchers for the current appearance phase.
+ * @returns Named ratios for the current appearance evidence.
  */
 export async function checkContrast(
   panel: Locator,
-  view: 'library' | 'about' | 'program' | 'marker' | 'outline' | 'reading' = 'library',
+  view:
+    | 'library'
+    | 'about'
+    | 'program'
+    | 'marker'
+    | 'outline'
+    | 'reading'
+    | 'populated-progress' = 'library',
   assert = expect,
 ) {
   const ratios = await panel.evaluate(function measureThemeContrast(element, view) {
@@ -77,7 +85,7 @@ export async function checkContrast(
       if (!fill) throw new Error(`Missing contrast sample: ${selector} > span`)
       const adjacent = backgrounds(progress.parentElement)
       const trackCss = getComputedStyle(progress)
-      // At 0%, read the real fill's configured paint without making it visible.
+      // Other contrast modes can check configured paint at zero; only the projected scale proves fill geometry.
       const fillCss = getComputedStyle(fill)
       if (trackCss.backgroundImage !== 'none' || fillCss.backgroundImage !== 'none')
         throw new Error(`Expected solid progress paint: ${selector}`)
@@ -163,6 +171,7 @@ export async function checkContrast(
      * @returns Named paint comparisons with their applicable contrast minima.
      */
     function measureLibrary() {
+      if (view === 'populated-progress') return measureProgress('.dsh-learn-course-progress')
       const field = sample('.dsh-learn-search-input')
       const fieldCss = getComputedStyle(field)
       if (
@@ -202,6 +211,7 @@ export async function checkContrast(
     return measureLibrary()
   }, view)
   for (const { role, ratio, minimum } of ratios) assert(ratio, role).toBeGreaterThanOrEqual(minimum)
+  return ratios
 }
 
 /**
@@ -512,7 +522,7 @@ export async function resizePane(panel: Locator, splitter: Locator, width: numbe
 }
 
 /**
- * Record positions relative to the pane, not the chat or the viewport. The detached probe
+ * Record positions relative to the pane, not the chat or the viewport. The temporary probe
  * measures the browser's scrollbar gutter separately from the Learn pane's reserved gutter.
  * @param panel - The owned, visible Learn pane.
  * @param info - Private browser evidence output.
@@ -538,17 +548,23 @@ export async function transitionFrame(panel: Locator, info: TestInfo, label: str
     const nativeScrollbarGutter = probe.offsetWidth - probe.clientWidth
     probe.remove()
     const active = document.activeElement
+    const paneCss = getComputedStyle(node)
     return {
       width: pane.width,
       nativeScrollbarGutter,
-      paneGutter: node.offsetWidth - node.clientWidth,
+      paneGutter:
+        node.offsetWidth -
+        node.clientWidth -
+        parseFloat(paneCss.borderLeftWidth) -
+        parseFloat(paneCss.borderRightWidth),
       scroll: node.scrollTop,
       header: locate(
         '.dsh-learn-view-header, .dsh-learn-about-header, .dsh-learn-program-main > h2, .dsh-learn-reading-bar',
       ),
       rail: locate(
-        '.dsh-learn-view-nav, .dsh-learn-about-nav, .dsh-learn-program-summary, .dsh-learn-outline-pane',
+        '.dsh-learn-view-nav, .dsh-learn-about-nav, .dsh-learn-program-summary, .dsh-learn-lesson-summary',
       ),
+      outline: locate('.dsh-learn-outline-pane'),
       content: locate(
         '.dsh-learn-view-content, .dsh-learn-about-body, .dsh-learn-program-main, .dsh-learn-step-material',
       ),
