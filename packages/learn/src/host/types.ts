@@ -1,6 +1,21 @@
 import type { LEARN_INVALID_INPUT_CODE } from '../shared/input-limits.ts'
+import type { CourseId, SourceRef } from './types/references.ts'
 
-export type CourseId = string
+export type {
+  GapChoice,
+  GapRef,
+  LearnMaterialDecideGapsRequest,
+  LearnMaterialReadListRequest,
+  LearnMaterialReadTextRequest,
+  LearnMaterialWriteAddRequest,
+  LearnMaterialWriteUpdateRequest,
+  MaterialGapView,
+  MaterialSourceInput,
+  MaterialUnavailableReason,
+  MaterialView,
+} from './types/material-contracts.ts'
+export type { CourseId, SourceLocator, SourceRef } from './types/references.ts'
+
 export type ModuleId = string
 
 export type LibrarySection = 'in-progress' | 'completed'
@@ -27,20 +42,6 @@ export interface GetStepRequest {
   stepId: string
   stepVersion?: number
   presentationRevision?: number
-}
-
-export type SourceLocator = { label: string } & (
-  | { kind: 'page' | 'section' | 'step'; start: number; end: number }
-  | { kind: 'time'; start: number; end: number }
-  | { kind: 'whole' | 'unknown'; start: null; end: null }
-)
-
-export interface SourceRef {
-  materialId: string
-  materialVersion: number
-  resultNumber: number | null
-  locator: SourceLocator
-  fragmentKind: 'verbatim' | 'derived'
 }
 
 export interface GetSourceRequest {
@@ -75,131 +76,6 @@ export interface SourceView {
   originalUrl: string | null
   readAt: string
   noCopyReason: string | null
-}
-
-type MaterialId = SourceRef['materialId']
-type MaterialKind = 'file' | 'link' | 'chat-text' | 'source-course'
-type MaterialAddedBy = 'learner' | 'agent' | 'package-author'
-type MaterialPurpose = 'basis' | 'fact-check'
-type MaterialState = 'candidate' | 'approved' | 'recorded' | 'excluded'
-type Completeness = 'full' | 'partial' | 'none'
-type MaterialVersionRef = Pick<SourceRef, 'materialId' | 'materialVersion'>
-
-export interface MaterialSourceInput {
-  kind: MaterialKind
-  location?: string
-  text?: string
-}
-
-export type MaterialUnavailableReason =
-  | 'not-found'
-  | 'not-a-file'
-  | 'access-denied'
-  | 'scheme-not-allowed'
-  | 'address-not-allowed'
-  | 'too-large'
-  | 'changed-while-reading'
-  | 'unreachable'
-
-export interface LearnMaterialWriteAddRequest {
-  kind: 'add'
-  courseId: CourseId
-  source: MaterialSourceInput
-  title?: string
-  purpose: MaterialPurpose
-  addedBy: Exclude<MaterialAddedBy, 'package-author'>
-  transcriptOf?: MaterialId
-}
-
-export interface LearnMaterialWriteUpdateRequest {
-  kind: 'update'
-  courseId: CourseId
-  materialId: MaterialId
-  title?: string
-  purpose?: MaterialPurpose
-  excluded?: boolean
-  packageTransfer?: 'allowed' | 'forbidden'
-  transcriptOf?: MaterialId
-}
-
-export interface LearnMaterialReadListRequest {
-  view: 'list'
-  courseId: CourseId
-  state?: MaterialState
-  completeness?: Completeness
-  addedBy?: MaterialAddedBy
-  offset?: number
-  limit?: number
-}
-
-export interface LearnMaterialReadTextRequest {
-  view: 'text'
-  courseId: CourseId
-  materialId: MaterialId
-  materialVersion?: number
-  offset?: number
-  limit?: number
-}
-
-export type GapChoice = 'continue' | 'replace' | 'postpone'
-export type GapRef = MaterialVersionRef & { resultNumber: number; gapId: string }
-
-export interface LearnMaterialDecideGapsRequest {
-  kind: 'gaps'
-  courseId: CourseId
-  gaps?: GapRef[]
-  materialIds?: MaterialId[]
-}
-
-export interface MaterialGapView {
-  ref: GapRef
-  locator: SourceLocator
-  reason:
-    | 'no-recognition'
-    | 'no-access'
-    | 'format-unsupported'
-    | 'file-damaged'
-    | 'blank-or-damaged'
-    | 'image-not-analysed'
-    | 'speech-not-analysed'
-    | 'scope-exceeded'
-    | 'no-transfer-consent'
-    | 'processor-failed'
-    | 'processing-stopped'
-    | 'outcome-unknown'
-    | 'not-in-package'
-    | 'source-checks-missing'
-  remedy: string | null
-  decision: GapChoice | null
-}
-
-interface MaterialVersionView {
-  materialVersion: number
-  state: 'received' | 'proposed' | 'current' | 'previous' | 'closed' | 'declined' | 'erased'
-  origin: { address: string; readAt: string }
-  copyState: 'full' | 'partial' | 'none'
-  noCopyReason: string | null
-  volume: { pages: number | null; durationSeconds: number | null; byteSize: number | null } | null
-  completeness: Completeness
-}
-
-export interface MaterialView {
-  materialId: MaterialId
-  title: string
-  kind: MaterialKind
-  addedBy: MaterialAddedBy
-  purpose: MaterialPurpose
-  state: MaterialState
-  completeness: Completeness
-  gaps: MaterialGapView[]
-  checkOriginalPlaces: SourceLocator[]
-  gapsDecided: boolean
-  currentVersion: number | null
-  versions: MaterialVersionView[]
-  packageTransfer: NonNullable<LearnMaterialWriteUpdateRequest['packageTransfer']> | 'undecided'
-  packagedState: 'included' | 'external' | 'provided-by-recipient' | null
-  transcriptOf: MaterialVersionRef | null
-  addedAt: string
 }
 
 export type NextTarget =

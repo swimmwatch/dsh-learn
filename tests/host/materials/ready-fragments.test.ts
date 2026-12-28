@@ -7,12 +7,14 @@ import {
   type GapQuestionOutcome,
   type MaterialAcquisition,
   type MaterialConsentEvidence,
+  type MaterialExtraction,
   type MaterialSnapshot,
   type MaterialTextSnapshot,
   type MaterialWriteOutcome,
   preparePastedText,
   type ShownGapSet,
 } from '../../../packages/learn/src/host/materials/service/material-ports.ts'
+import { processedContent } from '../../../packages/learn/src/host/materials/storage/source-records.ts'
 import type {
   LearnMaterialDecideGapsRequest,
   LearnMaterialReadListRequest,
@@ -40,6 +42,13 @@ type UnknownWrite = Extract<
 >
 type UnknownRecipient = Extract<CurrentMaterialRecipient, { kind: 'local' | 'unknown' }>
 type NoAnswer = Extract<GapQuestionOutcome, { kind: 'no-answer' }>
+type DerivedCheckedFragment = {
+  text: 'Derived caption'
+  locator: { kind: 'page'; label: 'Page 1'; start: 1; end: 1 }
+  fragmentKind: 'derived'
+  recognised: true
+  checkOriginal: true
+}
 
 expectTypeOf<Acquired>().toEqualTypeOf<AuthorizedMaterialSource>()
 expectTypeOf<Pasted>().toEqualTypeOf<Readonly<{ kind: 'chat-text'; text: string }>>()
@@ -51,6 +60,12 @@ expectTypeOf<
 >().toEqualTypeOf<never>()
 expectTypeOf<Extract<'items', keyof Unreadable>>().toEqualTypeOf<never>()
 expectTypeOf<MaterialTextSnapshot['resultNumber']>().toEqualTypeOf<number>()
+expectTypeOf<
+  DerivedCheckedFragment extends MaterialTextSnapshot['fragments'][number] ? true : false
+>().toEqualTypeOf<true>()
+expectTypeOf<
+  Pick<MaterialExtraction['fragments'][number], 'fragmentKind' | 'recognised' | 'checkOriginal'>
+>().toEqualTypeOf<Readonly<{ fragmentKind: 'verbatim'; recognised: false; checkOriginal: false }>>()
 expectTypeOf<Extract<'value', keyof UnknownWrite>>().toEqualTypeOf<never>()
 expectTypeOf<Extract<'modelProvider', keyof UnknownRecipient>>().toEqualTypeOf<never>()
 expectTypeOf<MaterialConsentEvidence['purpose']>().toEqualTypeOf<'material-processing'>()
@@ -105,6 +120,14 @@ test('preserves order, distinct repeated paragraphs and nested heading places', 
     [{ kind: 'section', label: 'First', start: 1, end: 1 }, 'Repeat'],
     [{ kind: 'section', label: 'First › Nested', start: 2, end: 2 }, '## Nested\n- One\n- Two'],
   ])
+})
+
+test('keeps repeated CRLF paragraphs separate without changing the prepared source', () => {
+  const source = { kind: 'chat-text', text: 'One\r\n\r\nOne' } as const
+  const prepared = preparePastedText({ ...request, source })
+  if (prepared.kind !== 'prepared') throw new Error('Expected prepared text')
+  expect(prepared.source).toEqual({ kind: 'chat-text', text: 'One\r\n\r\nOne' })
+  expect(prepared.extraction.fragments.map(({ text }) => text)).toEqual(['One', 'One'])
 })
 
 const fragmentTexts = (text: string) =>
@@ -166,11 +189,46 @@ test('distinguishes complete display math and tables from ordinary punctuation',
   ])
 })
 
+test('requires matching table columns and preserves headings containing pipes', () => {
+  const prose = 'Before\n| A | B |\n| --- |\n| 1 | 2 |'
+  const table = '| One | Two |\n| --- | --- |\n| 1 | 2 |'
+  const text = `${prose}\n\n${table}\n# Next | topic\n--- | ---\nAfter`
+  expect(locationsAndText(text)).toEqual([
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, prose],
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, table],
+    [
+      { kind: 'section', label: 'Next | topic', start: 1, end: 1 },
+      '# Next | topic\n--- | ---\nAfter',
+    ],
+  ])
+})
+
 test('a sibling section replaces the preceding heading at that depth', () => {
   expect(locationsAndText('# Parent\n## First\n## Second\nLeaf')).toEqual([
     [{ kind: 'section', label: 'Parent', start: 1, end: 1 }, '# Parent'],
     [{ kind: 'section', label: 'Parent › First', start: 2, end: 2 }, '## First'],
     [{ kind: 'section', label: 'Parent › Second', start: 3, end: 3 }, '## Second\nLeaf'],
+  ])
+})
+
+test('colliding heading chains keep their locations in stored content', () => {
+  const text = 'Before\n# Topic › Detail (4)\n# Topic\n## Detail\n## Detail\n# unknown'
+  const prepared = preparePastedText({ ...request, source: { kind: 'chat-text', text } })
+  if (prepared.kind !== 'prepared') throw new Error('Expected prepared text')
+  const fragments = prepared.extraction.fragments.map((fragment) => ({
+    ...fragment,
+    processingKind: null,
+    imageFileId: null,
+    area: null,
+  }))
+  expect(processedContent.safeParse({ fragments, frames: [] }).success).toBe(true)
+  expect(fragments.map(({ locator, text: fragmentText }) => [locator, fragmentText])).toEqual([
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, 'Before'],
+    [{ kind: 'section', label: 'Topic › Detail (4)', start: 1, end: 1 }, '# Topic › Detail (4)'],
+    [{ kind: 'section', label: 'Topic', start: 2, end: 2 }, '# Topic'],
+    [{ kind: 'section', label: 'Topic › Detail', start: 3, end: 3 }, '## Detail'],
+    [{ kind: 'section', label: 'Topic › Detail (4) (4)', start: 4, end: 4 }, '## Detail'],
+    [{ kind: 'section', label: 'unknown (5)', start: 5, end: 5 }, '# unknown'],
   ])
 })
 

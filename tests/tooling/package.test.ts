@@ -244,8 +244,12 @@ function verifyPackedLibrary(archive: Map<string, Buffer>, directory: string) {
     `
     import 'dsh-learn/remote'
     import type { TypertClientRemote } from '@deepseek-ai/dsh-typert-protocol'
-    import type { ChangeEvent, CourseListPage, CourseView, GetSourceRequest, GetStepRequest, SourceView, StepView } from 'dsh-learn/types'
+    import type { ChangeEvent, CourseListPage, CourseView, GetSourceRequest, GetStepRequest, LearnMaterialReadTextRequest, MaterialGapView, SourceView, StepView } from 'dsh-learn/types'
     declare const remote: TypertClientRemote
+    const materialRead: LearnMaterialReadTextRequest = { view: 'text', courseId: 'course-a', materialId: 'material-a' }
+    const reason: MaterialGapView['reason'] = 'source-checks-missing'
+    // @ts-expect-error The public reason must remain a closed union in the packed declarations.
+    const unknownReason: MaterialGapView['reason'] = 'not-a-gap-reason'
     async function read(stepRequest: GetStepRequest, sourceRequest: GetSourceRequest) {
       const library = remote['dsh-learn']
       const page = await library.listCourses({ section: 'completed', limit: 1 })
@@ -558,6 +562,9 @@ test('the product declares its Host, public types, Web client and bundle metadat
     'lib/host-types.js',
     'lib/types/host/index.d.ts',
     'lib/types/host/types.d.ts',
+    'lib/types/host/types/material-contracts.d.ts',
+    'lib/types/host/types/references.d.ts',
+    'lib/types/shared/material-gap-reasons.d.ts',
     'lib/typert.host.js',
     'lib/typert.host.d.ts',
     'lib/typert.remote-client.js',

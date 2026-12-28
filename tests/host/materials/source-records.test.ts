@@ -111,6 +111,7 @@ test.each([
     { manifest: { ...result.manifest, coveredParts: [{ ...locator, end: 1 }] } },
   ],
   ['a duplicate gap', { gaps: [gap, gap] }],
+  ['an unknown gap reason', { gaps: [{ ...gap, reason: 'not-a-gap-reason' }] }],
   ['inline text without content', { text: { kind: 'inline', text: 'Content not read.' } }],
   [
     'a surplus text field',

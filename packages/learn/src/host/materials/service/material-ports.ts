@@ -11,6 +11,7 @@ import type {
   ValidationIssue,
 } from '../../types.ts'
 import { pastedFragments, type ReadyFragment } from '../model/ready-fragments.ts'
+import type { SourceFragment } from '../model/source-fragment.ts'
 import type { ResultPin } from './source.ts'
 
 const MAX_PASTED_CHARACTERS = 200_000
@@ -43,10 +44,18 @@ export type MaterialSnapshot =
   | Readonly<{ kind: 'readable'; items: readonly Readonly<MaterialView>[] }>
   | Readonly<{ kind: 'unreadable'; reason: 'missing' | RecordReadReason }>
 
+type StoredTextFragment = Readonly<
+  Omit<SourceFragment, 'locator'> & {
+    locator: Readonly<SourceFragment['locator']>
+    recognised: boolean
+    checkOriginal: boolean
+  }
+>
+
 export type MaterialTextSnapshot = Readonly<
   ResultPin & {
     title: string
-    fragments: MaterialExtraction['fragments']
+    fragments: readonly StoredTextFragment[]
     gaps: readonly MaterialGapView[]
   }
 >

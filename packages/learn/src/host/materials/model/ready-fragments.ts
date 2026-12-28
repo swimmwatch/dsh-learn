@@ -114,17 +114,25 @@ function fenceEnd(lines: readonly string[], index: number, marks: string): numbe
   return end ?? lines.length - 1
 }
 
-function tableEnd(lines: readonly string[], index: number): number | undefined {
-  const separator = lines[index + 1]
-  if (!separator?.includes('|')) return undefined
-  const cells = separator
+const tableCells = (line: string) =>
+  line
     .trim()
     .replace(/^\||\|$/gu, '')
     .split('|')
+
+function tableEnd(lines: readonly string[], index: number, header: string): number | undefined {
+  const separator = lines[index + 1]
+  if (!separator?.includes('|')) return undefined
+  const cells = tableCells(separator)
+  if (cells.length !== tableCells(header).length) return undefined
   if (!cells.every((cell) => tableCell.test(cell.trim()))) return undefined
   let end = index + 1
-  while (lines[end + 1]?.includes('|')) end += 1
-  return end
+  for (;;) {
+    const row = lines[end + 1]
+    if (!row?.includes('|')) return end
+    if (heading.test(row.trimEnd())) return end
+    end += 1
+  }
 }
 
 function standaloneEnd(lines: readonly string[], index: number, line: string): number | undefined {
@@ -133,7 +141,19 @@ function standaloneEnd(lines: readonly string[], index: number, line: string): n
   const trimmed = line.trim()
   if (trimmed === '$$') return closeAfter(lines, index, (item) => item === '$$')
   if (trimmed.startsWith('$$') && trimmed.endsWith('$$')) return index
-  return line.includes('|') ? tableEnd(lines, index) : undefined
+  return line.includes('|') ? tableEnd(lines, index, line) : undefined
+}
+
+function sectionLocator(
+  section: number,
+  titles: Iterable<string>,
+  labels: Set<string>,
+): Readonly<SourceLocator> {
+  let label = [...titles].join(' › ')
+  // The label is a lookup key; a literal heading can also collide with a suffixed label.
+  while (labels.has(label)) label = `${label} (${String(section)})`
+  labels.add(label)
+  return { kind: 'section', start: section, end: section, label }
 }
 
 /**
@@ -144,6 +164,7 @@ function standaloneEnd(lines: readonly string[], index: number, line: string): n
 function pastedBlocks(text: string): ReadyBlock[] {
   const blocks: ReadyBlock[] = []
   const titles = new Map<number, string>()
+  const labels = new Set([UNKNOWN_PLACE.label])
   let section = 0
   let locator = UNKNOWN_PLACE
   let blockEnd = -1
@@ -153,9 +174,20 @@ function pastedBlocks(text: string): ReadyBlock[] {
       blocks.push({ kind: 'paragraph', text: paragraph.join('\n'), locator })
     paragraph = []
   }
-  const lines = text.split('\n')
+  const lines = text.split(/\r\n?|\n/u)
   for (const [index, line] of lines.entries()) {
     if (index <= blockEnd) continue
+    const [, marks, title] = heading.exec(line.trimEnd()) ?? []
+    if (marks && title) {
+      flush()
+      const level = marks.length
+      for (const depth of titles.keys()) if (depth >= level) titles.delete(depth)
+      titles.set(level, title)
+      section += 1
+      locator = sectionLocator(section, titles.values(), labels)
+      blocks.push({ kind: 'heading', text: line, locator })
+      continue
+    }
     const end = standaloneEnd(lines, index, line)
     if (end !== undefined) {
       flush()
@@ -163,22 +195,7 @@ function pastedBlocks(text: string): ReadyBlock[] {
       blockEnd = end
       continue
     }
-    const match = heading.exec(line.trimEnd())
-    const [, marks, title] = match ?? []
-    if (marks && title) {
-      flush()
-      const level = marks.length
-      for (const depth of titles.keys()) if (depth >= level) titles.delete(depth)
-      titles.set(level, title)
-      section += 1
-      locator = {
-        kind: 'section',
-        start: section,
-        end: section,
-        label: [...titles.values()].join(' › '),
-      }
-      blocks.push({ kind: 'heading', text: line, locator })
-    } else if (line.trim() === '') {
+    if (line.trim() === '') {
       flush()
     } else {
       paragraph.push(line)

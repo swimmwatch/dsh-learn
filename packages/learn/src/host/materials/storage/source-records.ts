@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { MATERIAL_GAP_REASONS } from '../../../shared/material-gap-reasons.ts'
 import { sourceRef } from '../../authoring/index.ts'
 import { storedText } from '../../reading/index.ts'
 import * as formats from '../../storage/record-formats.ts'
@@ -81,22 +82,7 @@ const manifest = z.strictObject({
 const gap = z.strictObject({
   gapId: z.string().min(1).max(64),
   locator,
-  reason: z.enum([
-    'no-recognition',
-    'no-access',
-    'format-unsupported',
-    'file-damaged',
-    'blank-or-damaged',
-    'image-not-analysed',
-    'speech-not-analysed',
-    'scope-exceeded',
-    'no-transfer-consent',
-    'processor-failed',
-    'processing-stopped',
-    'outcome-unknown',
-    'not-in-package',
-    'source-checks-missing',
-  ]),
+  reason: z.enum(MATERIAL_GAP_REASONS),
   processingKind: processingKind.nullable(),
   remedy: z.string().nullable(),
 })
