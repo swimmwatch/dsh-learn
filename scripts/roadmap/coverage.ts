@@ -19,7 +19,7 @@ interface ScreenGroup {
 
 interface Milestone {
   tasks: string[]
-  refactoring: string
+  refactoring: string | null
   acceptance: string
 }
 
@@ -178,10 +178,10 @@ function taskProblems(tasks: Task[]): string[] {
  */
 export function parseMilestones(markdown: string): Milestone[] {
   return [
-    ...markdown.matchAll(/^\| \d \| [^|]+ \| (\d\d(?:, \d\d)*) \| (\d\d) \| (\d\d) \|$/gm),
+    ...markdown.matchAll(/^\| \d \| [^|]+ \| (\d\d(?:, \d\d)*) \| (\d\d|—) \| (\d\d) \|$/gm),
   ].map(([, tasks = '', refactoring = '', acceptance = '']) => ({
     tasks: tasks.split(', '),
-    refactoring,
+    refactoring: refactoring === '—' ? null : refactoring,
     acceptance,
   }))
 }
@@ -190,25 +190,25 @@ export function parseMilestones(markdown: string): Milestone[] {
  * List where the roadmap would not stop for the owner between two milestones.
  * @param tasks - parsed Task files.
  * @param milestones - milestones in order.
- * @returns problems; empty when refactoring and acceptance follow their milestone and the
- *   both precede the next.
+ * @returns Problems; only the terminal milestone may omit the refactoring gate.
  */
 export function milestoneProblems(tasks: Task[], milestones: Milestone[]): string[] {
   const blockers = new Map(tasks.map((task) => [task.id, task.blockedBy]))
-  const listed = milestones.flatMap((milestone) => [
-    ...milestone.tasks,
-    milestone.refactoring,
-    milestone.acceptance,
-  ])
+  const gates = ({ refactoring, acceptance }: Milestone) =>
+    refactoring === null ? [acceptance] : [refactoring, acceptance]
+  const listed = milestones.flatMap((milestone) => [...milestone.tasks, ...gates(milestone)])
   return [
     ...tasks
       .filter(({ id }) => listed.filter((other) => other === id).length !== 1)
       .map(({ id }) => `${id} is not in exactly one milestone`),
     ...milestones.flatMap((milestone, index) => {
       const previous = milestones[index - 1]
-      const before = previous ? [previous.acceptance, previous.refactoring] : []
+      const before = previous ? gates(previous).toReversed() : []
       return [
-        ...[milestone.refactoring, milestone.acceptance].flatMap((last) =>
+        ...(milestone.refactoring === null && index < milestones.length - 1
+          ? [`milestone ${String(index + 1)} is missing its refactoring`]
+          : []),
+        ...gates(milestone).flatMap((last) =>
           milestone.tasks
             .filter((id) => !blockers.get(last)?.includes(id))
             .map((id) => `${last} does not wait for ${id}`),
