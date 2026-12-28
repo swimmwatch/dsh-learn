@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,18 +10,35 @@ import { expect, test, vi } from 'vitest'
 import { withAcquiredMaterialFile } from '../../packages/learn/src/host/materials/service/acquire-material-file.ts'
 import {
   addMaterial,
+  type MaterialPublication,
   type PreparedMaterial,
   type PrepareMaterial,
 } from '../../packages/learn/src/host/materials/service/add-material.ts'
 import { gapDecisionContract } from '../../packages/learn/src/host/materials/storage/gap-decision-record.ts'
 import { bindMaterialPublication } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
-import { bindSourceSnapshot } from '../../packages/learn/src/host/materials/storage/source-snapshot.ts'
-import { readCourseFileMetadata } from '../../packages/learn/src/host/reading/index.ts'
+import {
+  bindSourceSnapshot,
+  materialsContract,
+  materialVersionsContract,
+  processingResultsContract,
+} from '../../packages/learn/src/host/materials/storage/source-snapshot.ts'
+import {
+  createCourseFileRepository,
+  readCourseFileMetadata,
+} from '../../packages/learn/src/host/reading/index.ts'
 import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
-import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
+import {
+  nativeDomain,
+  type openNativeDomain,
+} from '../../packages/learn/src/host/storage/native-domain.ts'
 import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
-import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { classifyRecord } from '../../packages/learn/src/host/storage/record-envelope.ts'
+import {
+  createRecordWriter,
+  isCourseHistorySettled,
+} from '../../packages/learn/src/host/storage/record-writer.ts'
+import { StoreError } from '../../packages/learn/src/host/storage/store-error.ts'
 import type { LearnMaterialWriteAddRequest } from '../../packages/learn/src/host/types.ts'
 import { publication as planFixture } from '../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -42,6 +60,45 @@ const request: LearnMaterialWriteAddRequest = {
 }
 const fixtureText = 'Synthetic retained text.'
 const locator = { kind: 'unknown', label: 'unknown', start: null, end: null } as const
+
+test('invalid add fields cannot enter preparation or the course write scope', async () => {
+  const within = vi.fn<MaterialPublication['within']>()
+  const prepare = vi.fn(synthetic())
+  const source = request.source
+  const bad = (fields: object) => Object.assign({}, request, fields)
+  const cases: ReadonlyArray<
+    readonly [LearnMaterialWriteAddRequest, string, string, number | null]
+  > = [
+    [bad({ courseId: 'invalid' }), 'courseId', 'format', null],
+    [bad({ purpose: 'invalid' }), 'purpose', 'unknown-value', null],
+    [bad({ addedBy: 'package-author' }), 'addedBy', 'unknown-value', null],
+    [bad({ transcriptOf: 'invalid' }), 'transcriptOf', 'unknown-value', null],
+    [bad({ source: { kind: 'invalid' } }), 'source.kind', 'unknown-value', null],
+    [
+      bad({ source: { ...source, text: 'Not a location' } }),
+      'source.text',
+      'not-allowed-together',
+      null,
+    ],
+    [bad({ source: { kind: 'file' } }), 'source.location', 'required', null],
+    [bad({ source: { ...source, location: ' ' } }), 'source.location', 'empty', null],
+    [
+      bad({ source: { ...source, location: 'a'.repeat(4097) } }),
+      'source.location',
+      'too-long',
+      4096,
+    ],
+    [bad({ title: 'a'.repeat(201) }), 'title', 'too-long', 200],
+  ]
+  for (const [invalid, field, reason, limit] of cases) {
+    expect(await addMaterial({ within }, invalid, prepare)).toStrictEqual({
+      kind: 'invalid-input',
+      issues: [{ path: `request.${field}`, reason, limit }],
+    })
+  }
+  expect(within).not.toHaveBeenCalled()
+  expect(prepare).not.toHaveBeenCalled()
+})
 
 const draft = {
   courseId,
@@ -80,6 +137,696 @@ const synthetic =
       extraction: { fragments: [fragment(text)], gaps: [] },
       ...extra,
     })
+
+/**
+ * @param onTestFinished Removes only this fixture's retained profile.
+ * @param exercise The real store, queue and adapter for one synthetic course.
+ */
+async function withPublicationFixture(
+  onTestFinished: (cleanup: () => Promise<void>) => void,
+  exercise: (facts: {
+    store: Awaited<ReturnType<typeof openNativeDomain>>
+    writer: ReturnType<typeof createRecordWriter>
+    queue: CourseWriteQueue
+    directory: ReturnType<typeof captureDirectory>
+    publication: ReturnType<typeof bindMaterialPublication>
+  }) => Promise<void>,
+) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-material-boundary-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const directory = captureDirectory(root)
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const queue = new CourseWriteQueue()
+    const writer = createRecordWriter(store, fence, () => [])
+    const publication = bindMaterialPublication(store, writer, directory, queue, eligible)
+    try {
+      await store.table('courses').put(courseId, { v: 1, owner: courseId, data: draft })
+      await exercise({ store, writer, queue, directory, publication })
+    } finally {
+      await queue.dispose()
+      await store.close()
+      vi.restoreAllMocks()
+    }
+  })
+}
+
+function fromFile(
+  prepared: Pick<PreparedMaterial, 'extraction'> & Partial<PreparedMaterial>,
+): PreparedMaterial {
+  return {
+    source: {
+      kind: 'file',
+      address: 'synthetic.txt',
+      sourceLocation: '/private-fixture/synthetic.txt',
+      mediaType: null,
+      open: () => Readable.from([Buffer.from(fixtureText)]),
+    },
+    ...prepared,
+  }
+}
+
+const fileContent = { fragments: [fragment(fixtureText)], gaps: [] }
+const unsafe = { kind: 'storage-unavailable', reason: 'read-failed' }
+const invalidSource = {
+  kind: 'invalid-input',
+  issues: [{ path: 'request.source', reason: 'unknown-value', limit: null }],
+}
+const missingSource = {
+  kind: 'invalid-input',
+  issues: [{ path: 'request.source', reason: 'required', limit: null }],
+}
+
+test('a preparation cannot publish a missing, mismatched, invalid or unstable acquisition', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store, writer }) => {
+    expect(await addMaterial(publication, request)).toStrictEqual(missingSource)
+    expect(
+      await addMaterial(publication, request, () => Promise.resolve({ kind: 'staged' })),
+    ).toStrictEqual(missingSource)
+    const candidate = fromFile({ extraction: fileContent })
+    const refused: ReadonlyArray<PreparedMaterial> = [
+      fromFile({
+        extraction: fileContent,
+        source: { kind: 'link', address: 'fixture.invalid', open: null, mediaType: null },
+      }),
+      fromFile({ extraction: { fragments: [], gaps: [] } }),
+      fromFile({ extraction: { fragments: [fragment(' ')], gaps: [] } }),
+      fromFile({
+        extraction: {
+          fragments: [
+            {
+              ...fragment(fixtureText),
+              locator: { kind: 'page', label: 'Heading', start: 1, end: 1 },
+            },
+            {
+              ...fragment(fixtureText),
+              locator: { kind: 'page', label: 'Heading', start: 2, end: 2 },
+            },
+          ],
+          gaps: [],
+        },
+      }),
+      fromFile({
+        extraction: {
+          fragments: [],
+          gaps: [
+            Object.assign(
+              { locator, reason: 'no-access' as const, remedy: null },
+              { reason: 'invalid' },
+            ),
+          ],
+        },
+      }),
+    ]
+    for (const bad of refused) {
+      expect(await addMaterial(publication, request, (stage) => stage(bad))).toStrictEqual(
+        invalidSource,
+      )
+    }
+    const twice: PrepareMaterial = async (stage) => {
+      expect(await stage(candidate)).toStrictEqual({ kind: 'staged' })
+      return stage(candidate)
+    }
+    expect(await addMaterial(publication, request, twice)).toStrictEqual(invalidSource)
+    assert.equal(candidate.source.kind, 'file')
+    const feed = vi
+      .fn(candidate.source.open)
+      .mockImplementationOnce(() => Readable.from([Buffer.from('Changing input')]))
+    const unstable = { ...candidate, source: { ...candidate.source, open: feed } }
+    expect(await addMaterial(publication, request, (stage) => stage(unstable))).toStrictEqual(
+      unsafe,
+    )
+    const nativeRead = writer.read
+    const occupied = vi
+      .spyOn(writer, 'read')
+      .mockImplementation((table, key) =>
+        table === 'material_versions' ? null : nativeRead(table, key),
+      )
+    expect(await addMaterial(publication, request, synthetic())).toStrictEqual(unsafe)
+    occupied.mockRestore()
+    expect(publication.snapshot(courseId)).toStrictEqual({ kind: 'readable', items: [] })
+    expect([...store.table('course_files').entries()]).toStrictEqual([])
+  })
+})
+
+test('missing, corrupt and ineligible authority or cancellation never trigger preparation', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(
+    onTestFinished,
+    async ({ publication, store, writer, queue, directory }) => {
+      const prepare = vi.fn(synthetic())
+      expect(
+        await addMaterial(publication, { ...request, courseId: decisionId }, prepare),
+      ).toStrictEqual({ kind: 'entity-not-found', entity: 'course', id: decisionId })
+      expect(publication.snapshot(decisionId)).toStrictEqual({
+        kind: 'unreadable',
+        reason: 'missing',
+      })
+      const closed = bindMaterialPublication(store, writer, directory, queue, () => false)
+      expect(await addMaterial(closed, request, prepare)).toStrictEqual(unsafe)
+      const abort = new AbortController()
+      abort.abort()
+      expect(await addMaterial(publication, request, prepare, abort.signal)).toStrictEqual({
+        kind: 'ABORTED',
+      })
+      const put = (data: unknown) =>
+        store.table('courses').put(courseId, { v: 1, owner: courseId, data })
+      const { plan, preferences } = planFixture('Fixture', 'Text', 0)
+      for (const record of [
+        null,
+        {
+          ...draft,
+          state: 'deleting',
+          deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+        },
+        {
+          ...draft,
+          state: 'active',
+          currentPlanVersion: 1,
+          preferences,
+          rules: plan.rules,
+          changeNumber: 1,
+        },
+      ]) {
+        await put(record)
+        expect(await addMaterial(publication, request, prepare)).toStrictEqual(unsafe)
+      }
+      expect(prepare).not.toHaveBeenCalled()
+      await put(draft)
+      const midflight = new AbortController()
+      const stopped: PrepareMaterial = (_stage, signal) => {
+        midflight.abort()
+        signal.throwIfAborted()
+        return Promise.resolve({ kind: 'staged' })
+      }
+      expect(await addMaterial(publication, request, stopped, midflight.signal)).toStrictEqual({
+        kind: 'ABORTED',
+      })
+      const inaccessible: PrepareMaterial = () =>
+        Promise.reject(
+          new StoreError(
+            { kind: 'content-unavailable', reason: 'missing', entity: 'material', id: materialId },
+            'fixture',
+          ),
+        )
+      expect(await addMaterial(publication, request, inaccessible)).toStrictEqual(unsafe)
+      await store
+        .table('materials')
+        .put(`${courseId}/${materialId}`, { v: 1, owner: courseId, data: null })
+      expect(await addMaterial(publication, request, prepare)).toStrictEqual(unsafe)
+      expect([...store.table('course_files').entries()]).toStrictEqual([])
+    },
+  )
+})
+
+const untitled = { kind: 'add', addedBy: 'learner', purpose: 'basis' } as const
+const extractionWithGap = {
+  fragments: [fragment('Partly ready.')],
+  gaps: [{ locator, reason: 'file-damaged', remedy: null }],
+} as const
+
+test('default labels and repeat projections do not reveal protected source locations', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store }) => {
+    const text = {
+      ...untitled,
+      courseId,
+      source: { kind: 'chat-text' as const, text: 'Private pasted fixture.' },
+    }
+    const pasted = await addMaterial(publication, text)
+    assert.equal(pasted.kind, 'acknowledged')
+    expect(pasted.value).toMatchObject({ title: 'Текст из чата', currentVersion: 1 })
+    expect(JSON.stringify(pasted)).not.toContain('Private pasted fixture.')
+    const pastedAlias = fromFile({
+      extraction: fileContent,
+      source: {
+        kind: 'file',
+        address: 'same.txt',
+        sourceLocation: '/private-fixture/same.txt',
+        mediaType: null,
+        open: () => Readable.from([Buffer.from('Private pasted fixture.')]),
+      },
+    })
+    assert.equal(pastedAlias.source.kind, 'file')
+    const same = await addMaterial(publication, request, (stage) => stage(pastedAlias))
+    expect(same).toStrictEqual(pasted)
+    expect(await addMaterial(publication, text)).toStrictEqual(pasted)
+
+    const file = { ...untitled, courseId, source: request.source }
+    const basename = await addMaterial(publication, file, synthetic())
+    expect(basename).toMatchObject({ kind: 'acknowledged', value: { title: 'synthetic.txt' } })
+    const withoutLabel = fromFile({
+      extraction: fileContent,
+      partialCopy: true,
+      source: { ...pastedAlias.source, address: '/private-fixture/same.txt' },
+    })
+    expect(await addMaterial(publication, file, (stage) => stage(withoutLabel))).toMatchObject({
+      kind: 'acknowledged',
+      value: { title: 'Файл', versions: [{ origin: { address: '' } }] },
+    })
+
+    const src = { kind: 'source-course' as const, location: 'https://course.invalid/sample' }
+    const sourceCourse: PrepareMaterial = (stage) =>
+      stage({
+        source: { kind: 'source-course', address: src.location, mediaType: null, open: null },
+        extraction: extractionWithGap,
+        documentTitle: 'A reader-supplied title',
+      })
+    expect(
+      await addMaterial(publication, { ...untitled, courseId, source: src }, sourceCourse),
+    ).toMatchObject({ kind: 'acknowledged', value: { title: 'A reader-supplied title' } })
+
+    const moved = fromFile({ extraction: fileContent })
+    assert.equal(moved.source.kind, 'file')
+    const newPath = {
+      ...moved,
+      source: { ...moved.source, sourceLocation: '/private-fixture/moved.txt' },
+    }
+    expect(await addMaterial(publication, file, (stage) => stage(newPath))).toStrictEqual(basename)
+    expect([...store.table('materials').entries()]).toHaveLength(4)
+
+    const link = {
+      ...untitled,
+      courseId,
+      source: { kind: 'link' as const, location: 'https://fixture.invalid/unread' },
+    }
+    const notText: PrepareMaterial = (stage) =>
+      stage({
+        source: {
+          kind: 'link',
+          address: link.source.location,
+          mediaType: 'application/octet-stream',
+          open: () => Readable.from([Buffer.from('Unread binary')]),
+        },
+        extraction: {
+          fragments: [],
+          gaps: [{ locator, reason: 'format-unsupported', remedy: null }],
+        },
+      })
+    expect(await addMaterial(publication, link, notText)).toMatchObject({
+      kind: 'acknowledged',
+      value: { title: 'Ссылка', currentVersion: null, versions: [{ copyState: 'full' }] },
+    })
+  })
+})
+
+test('cancellation after staging, during file acknowledgement, and on repeat admits no deciding put', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store }) => {
+    const first = await addMaterial(publication, request, synthetic())
+    assert.equal(first.kind, 'acknowledged')
+    for (const addedBy of ['agent', 'learner'] as const) {
+      const requestAbort = new AbortController()
+      const prepare: PrepareMaterial = async (stage, signal) => {
+        const prepared = await synthetic()(stage, signal)
+        requestAbort.abort()
+        return prepared
+      }
+      expect(
+        await addMaterial(publication, { ...request, addedBy }, prepare, requestAbort.signal),
+      ).toStrictEqual({ kind: 'ABORTED' })
+    }
+    const gate = new AbortController()
+    const table = store.table('course_files')
+    const put = table.put.bind(table)
+    const fileWrites = vi.spyOn(table, 'put').mockImplementation(async (key, value) => {
+      await put(key, value)
+      if (fileWrites.mock.calls.length === 2) gate.abort()
+    })
+    const different = fromFile({ extraction: fileContent, partialCopy: true })
+    expect(
+      await addMaterial(publication, request, (stage) => stage(different), gate.signal),
+    ).toStrictEqual({ kind: 'ABORTED' })
+    expect(publication.snapshot(courseId)).toStrictEqual({ kind: 'readable', items: [first.value] })
+    expect([...store.table('material_versions').entries()]).toHaveLength(1)
+  })
+})
+
+test('pending material, version and file puts cannot furnish content or deletion proof', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(
+    onTestFinished,
+    async ({ publication, store, writer, directory }) => {
+      const first = await addMaterial(publication, request, synthetic())
+      assert.equal(first.kind, 'acknowledged')
+      const materialId = first.value.materialId
+      const key = `${courseId}/${materialId}`
+      const tables = store.table('materials')
+      const raw = tables.get(key)
+      const material = classifyRecord(key, raw, materialsContract)
+      assert.equal(material.kind, 'readable')
+      const value = { v: 1, owner: courseId, data: material.data }
+      const snapshot = bindSourceSnapshot(store, () => {}, directory)
+      const basis = { courseId, changeNumber: 0 }
+      const pin = { materialId, materialVersion: 1, resultNumber: 1 }
+      const files = [...store.table('course_files').entries()].map(([key, raw]) =>
+        readCourseFileMetadata(key, raw),
+      )
+      const original = files.find((item) => item?.role === 'material-original')
+      const result = files.find((item) => item?.role === 'material-result')
+      assert.ok(original && result)
+      const read = () => snapshot.readFragments(basis, pin)
+      const hold = Promise.withResolvers<undefined>()
+      const spy = vi.spyOn(tables, 'put').mockImplementationOnce(async () => {
+        await hold.promise
+      })
+      const inFlight = read()
+      const deciding = writer.write({
+        table: 'materials',
+        key,
+        courseId,
+        value,
+        contract: materialsContract,
+      })
+      try {
+        expect(isCourseHistorySettled(store, courseId)).toBe(false)
+        expect(() => snapshot.readMaterial(basis, materialId)).toThrow('Хранилище недоступно.')
+        expect(snapshot.readMaterialFileUse(original)).toBeUndefined()
+        await expect(read()).rejects.toMatchObject({ outcome: unsafe })
+        await expect(inFlight).rejects.toMatchObject({ outcome: unsafe })
+      } finally {
+        hold.resolve(undefined)
+        await deciding
+        spy.mockRestore()
+      }
+      const privateRows = store.table('course_files')
+      const pauseFile = Promise.withResolvers<undefined>()
+      const filePut = vi.spyOn(privateRows, 'put').mockImplementationOnce(async () => {
+        await pauseFile.promise
+      })
+      const changingFile = createCourseFileRepository(directory, writer).confirm(result)
+      try {
+        await expect(read()).rejects.toMatchObject({ outcome: unsafe })
+        expect(snapshot.readMaterialFileUse(result)).toBeUndefined()
+      } finally {
+        pauseFile.resolve(undefined)
+        await changingFile
+        filePut.mockRestore()
+      }
+      const resultKey = `${key}/1/1`
+      const storedResult = classifyRecord(
+        resultKey,
+        store.table('processing_results').get(resultKey),
+        processingResultsContract,
+      )
+      assert.equal(storedResult.kind, 'readable')
+      const imageId = decisionId
+      await store.table('processing_results').put(resultKey, {
+        v: 1,
+        owner: courseId,
+        data: { ...storedResult.data, imageFileIds: [imageId] },
+      })
+      const image = { courseId, fileId: imageId, role: 'material-result' }
+      expect(snapshot.readMaterialFileUse(image)).toMatchObject({
+        kind: 'material-result',
+        erased: false,
+      })
+      const versionKey = `${key}/1`
+      const versions = store.table('material_versions')
+      const version = classifyRecord(versionKey, versions.get(versionKey), materialVersionsContract)
+      assert.equal(version.kind, 'readable')
+      const pauseVersion = Promise.withResolvers<undefined>()
+      const versionPut = vi.spyOn(versions, 'put').mockImplementationOnce(async () => {
+        await pauseVersion.promise
+      })
+      const changingVersion = writer.write({
+        table: 'material_versions',
+        key: versionKey,
+        courseId,
+        value: { v: 1, owner: courseId, data: version.data },
+        contract: materialVersionsContract,
+      })
+      try {
+        expect(snapshot.readMaterialFileUse(image)).toBeUndefined()
+        expect(snapshot.readMaterialFileUse(original)).toBeUndefined()
+      } finally {
+        pauseVersion.resolve(undefined)
+        await changingVersion
+        versionPut.mockRestore()
+      }
+    },
+  )
+})
+
+test('projection honors an acting plan, confirmed gap choice and an erased historical version', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store }) => {
+    const first = await addMaterial(publication, request, (stage) =>
+      stage(fromFile({ extraction: extractionWithGap })),
+    )
+    assert.equal(first.kind, 'acknowledged')
+    const ref = first.value.gaps[0]?.ref
+    assert.ok(ref)
+    const id = first.value.materialId
+    const key = `${courseId}/${id}/1`
+    const { plan, preferences } = planFixture('Fixture', 'Text', 0)
+    await store.table('plan_versions').put(`${courseId}/1`, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...plan,
+        courseId,
+        planVersion: 1,
+        createdAt: at,
+        materials: [{ materialId: id, materialVersion: 1 }],
+      },
+    })
+    await store.table('courses').put(courseId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...draft,
+        state: 'active',
+        currentPlanVersion: 1,
+        preferences,
+        rules: plan.rules,
+        changeNumber: 1,
+      },
+    })
+    const seed = {
+      gapDecisionId: decisionId,
+      courseId,
+      choice: 'continue',
+      confirmationId: materialId,
+      decidedAt: at,
+    }
+    await store.table('gap_decisions').put(decisionId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...seed,
+        gaps: [
+          { ...ref, materialVersion: 2 },
+          { ...ref, resultNumber: 2 },
+          { ...ref, gapId: 'other-place' },
+          ref,
+        ],
+      },
+    })
+    expect(publication.snapshot(courseId)).toMatchObject({
+      kind: 'readable',
+      items: [{ state: 'approved', gapsDecided: true, gaps: [{ decision: 'continue' }] }],
+    })
+    const versions = store.table('material_versions')
+    const original = versions.get(key)
+    assert.ok(
+      original &&
+        typeof original === 'object' &&
+        'data' in original &&
+        original.data &&
+        typeof original.data === 'object',
+    )
+    await versions.put(key, {
+      ...original,
+      data: { ...original.data, storedState: 'erased', erasedResultNumber: 1 },
+    })
+    expect(publication.snapshot(courseId)).toMatchObject({
+      kind: 'readable',
+      items: [{ currentVersion: null, completeness: 'none', versions: [{ state: 'erased' }] }],
+    })
+    const restored = await addMaterial(publication, request, synthetic())
+    expect(restored).toMatchObject({ kind: 'acknowledged', value: { state: 'recorded' } })
+    const stored = classifyRecord(
+      `${courseId}/${id}`,
+      store.table('materials').get(`${courseId}/${id}`),
+      materialsContract,
+    )
+    assert.equal(stored.kind, 'readable')
+    await store.table('materials').put(`${courseId}/${decisionId}`, {
+      v: 1,
+      owner: courseId,
+      data: { ...stored.data, materialId: decisionId, firstReadVersion: null },
+    })
+    const snapshot = publication.snapshot(courseId)
+    assert.equal(snapshot.kind, 'readable')
+    const item = snapshot.items.find(({ materialId }) => materialId === decisionId)
+    expect(item).toStrictEqual({
+      ...first.value,
+      materialId: decisionId,
+      state: 'recorded',
+      completeness: 'none',
+      currentVersion: null,
+      gaps: [],
+      gapsDecided: true,
+      versions: [],
+    })
+  })
+})
+
+test('only an owned video can accompany publication of a received subtitle', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(onTestFinished, async ({ publication }) => {
+    const source = { kind: 'link' as const, location: 'https://fixture.invalid/video' }
+    const open = () => Readable.from([Buffer.from('Video bytes.')])
+    const acquire: PrepareMaterial = (stage) =>
+      stage({
+        source: { kind: 'link', address: source.location, mediaType: 'video/mp4', open },
+        extraction: {
+          fragments: [],
+          gaps: [{ locator, reason: 'speech-not-analysed', remedy: null }],
+        },
+      })
+    const video = await addMaterial(publication, { ...request, source }, acquire)
+    assert.equal(video.kind, 'acknowledged')
+    const transcriptOf = video.value.materialId
+    expect(
+      await addMaterial(publication, { ...request, source, transcriptOf }, acquire),
+    ).toMatchObject({
+      kind: 'invalid-input',
+      issues: [{ path: 'request.transcriptOf', reason: 'unknown-value', limit: null }],
+    })
+    expect(await addMaterial(publication, { ...request, transcriptOf }, synthetic())).toMatchObject(
+      {
+        kind: 'invalid-input',
+        issues: [{ path: 'request.transcriptOf', reason: 'unknown-value', limit: null }],
+      },
+    )
+    const acquireSubtitle: PrepareMaterial = (stage) =>
+      stage(fromFile({ extraction: fileContent, mediaType: 'application/x-subrip' }))
+    expect(
+      await addMaterial(publication, { ...request, transcriptOf }, acquireSubtitle),
+    ).toMatchObject({
+      kind: 'acknowledged',
+      value: { currentVersion: 1, transcriptOf: null },
+    })
+  })
+})
+
+test('a same-profile grant cannot reuse a missing, augmented, corrupt or withdrawn result', async ({
+  onTestFinished,
+}) => {
+  await withPublicationFixture(
+    onTestFinished,
+    async ({ publication, store, directory, writer }) => {
+      const first = await addMaterial(publication, request, synthetic())
+      assert.equal(first.kind, 'acknowledged')
+      const id = first.value.materialId
+      const sourceResult = `${courseId}/${id}/1/1`
+      const rows = store.table('processing_results')
+      const previous = classifyRecord(
+        sourceResult,
+        rows.get(sourceResult),
+        processingResultsContract,
+      )
+      assert.equal(previous.kind, 'readable')
+      const { data } = previous
+      const grant = { courseId, materialId: id }
+      const ready = synthetic('Prepared locally.', { authorizedReuse: grant })
+      const setResult = (change: Partial<typeof data>) =>
+        rows.put(sourceResult, { v: 1, owner: courseId, data: { ...data, ...change } })
+      const snapshot = bindSourceSnapshot(store, () => {}, directory)
+      const next = async (prepare: PrepareMaterial, source = request.source) => {
+        const owner = randomUUID()
+        await store
+          .table('courses')
+          .put(owner, { v: 1, owner, data: { ...draft, courseId: owner } })
+        const result = await addMaterial(
+          publication,
+          { ...request, courseId: owner, source },
+          prepare,
+        )
+        if (result.kind !== 'acknowledged') return result
+        return snapshot.readFragments(
+          { courseId: owner, changeNumber: 0 },
+          {
+            materialId: result.value.materialId,
+            materialVersion: 1,
+            resultNumber: 1,
+          },
+        )
+      }
+      const local = {
+        kind: 'readable',
+        value: [{ locator, fragmentKind: 'verbatim', text: 'Prepared locally.' }],
+      }
+      expect(
+        await next(
+          synthetic('Prepared locally.', { authorizedReuse: { ...grant, materialId: decisionId } }),
+        ),
+      ).toStrictEqual(local)
+      const loc = 'https://fixture.invalid/another-kind'
+      const prepareLink: PrepareMaterial = (stage) =>
+        stage({
+          source: {
+            kind: 'link',
+            address: loc,
+            mediaType: 'text/plain',
+            open: () => Readable.from([Buffer.from(fixtureText)]),
+          },
+          extraction: { fragments: [fragment('Prepared locally.')], gaps: [] },
+          authorizedReuse: grant,
+        })
+      expect(await next(prepareLink, { kind: 'link', location: loc })).toStrictEqual(local)
+      await setResult({ operationId: decisionId })
+      expect(await next(ready)).toStrictEqual(local)
+
+      const original = [...store.table('course_files').entries()]
+        .map(([key, raw]) => readCourseFileMetadata(key, raw))
+        .find((file) => file?.courseId === courseId && file.role === 'material-original')
+      assert.ok(original)
+      await setResult({ contentFileId: original.fileId })
+      expect(await next(ready)).toStrictEqual(unsafe)
+      // The referenced file still has verified bytes but those bytes are not a result payload.
+      const files = createCourseFileRepository(directory, writer)
+      await files.confirm({ ...original, role: 'material-result', audience: 'server' })
+      expect(await next(ready)).toStrictEqual(local)
+
+      await setResult({})
+      const read = writer.read
+      let reads = 0
+      const source = vi.spyOn(writer, 'read').mockImplementation((table, key) => {
+        // The authorized course vanishes between initial authority and the post-I/O check.
+        if (table === 'courses' && key === courseId && ++reads === 2) return undefined
+        return read(table, key)
+      })
+      expect(await next(ready)).toStrictEqual(local)
+      expect(reads).toBe(2)
+      source.mockRestore()
+
+      const otherBytes = fromFile({
+        extraction: { fragments: [fragment('Prepared locally.')], gaps: [] },
+        authorizedReuse: grant,
+      })
+      assert.equal(otherBytes.source.kind, 'file')
+      const notMatching = {
+        ...otherBytes,
+        source: {
+          ...otherBytes.source,
+          open: () => Readable.from([Buffer.from('Different bytes.')]),
+        },
+      }
+      expect(await next((stage) => stage(notMatching))).toStrictEqual(local)
+    },
+  )
+})
 
 test('a checked copy is staged inside its scope but decided after it, with immutable owned bytes', async ({
   onTestFinished,

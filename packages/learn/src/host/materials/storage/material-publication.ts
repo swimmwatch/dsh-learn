@@ -420,35 +420,33 @@ export function bindMaterialPublication(
    * @returns Acknowledgement, cancellation or a sanitized failure.
    */
   const within: MaterialPublication['within'] = async (courseId, operation, signal) => {
-    let activeSignal = signal
-    try {
-      return (
-        (await queue.within(
-          courseId,
-          async (active) => {
-            activeSignal = active
+    return (
+      (await queue.within(
+        courseId,
+        async (active) => {
+          try {
             const captured = capture(store, writer, courseId)
             if (!captured) return missing('course', courseId)
             if (!canChangeCourse(courseId)) throw unavailable()
             writer.requireCourseMutation(courseId)
-            return operation(
+            return await operation(
               {
                 stage: (prepared, transcriptOf) =>
                   stage(courseId, captured, prepared, transcriptOf, active),
               },
               active,
             )
-          },
-          signal,
-        )) ?? aborted
-      )
-    } catch (error) {
-      if (isUnknownWriteFailure(error)) return { kind: 'TOOL_OUTCOME_UNKNOWN' }
-      if (error instanceof StoreError && error.outcome.kind !== 'content-unavailable')
-        return error.outcome
-      if (activeSignal?.aborted) return aborted
-      return { kind: 'storage-unavailable', reason: 'read-failed' }
-    }
+          } catch (error) {
+            if (isUnknownWriteFailure(error)) return { kind: 'TOOL_OUTCOME_UNKNOWN' }
+            if (error instanceof StoreError && error.outcome.kind !== 'content-unavailable')
+              return error.outcome
+            if (active.aborted) return aborted
+            return { kind: 'storage-unavailable', reason: 'read-failed' }
+          }
+        },
+        signal,
+      )) ?? aborted
+    )
   }
 
   /**
@@ -499,7 +497,6 @@ export function bindMaterialPublication(
     metadata: NewMetadata,
     signal: AbortSignal,
   ) {
-    if (signal.aborted) return aborted
     const before = prior.material
     const { courseId, materialId } = before
     const location = before.kind === source.kind ? sourceLocation(source) : null
@@ -522,6 +519,8 @@ export function bindMaterialPublication(
         materialsContract,
       )
       if (!acknowledged) return aborted
+    } else if (signal.aborted) {
+      return aborted
     }
     return { kind: 'acknowledged', value: view({ ...prior, material }, captured.choices) } as const
   }
@@ -575,14 +574,14 @@ export function bindMaterialPublication(
   }
 
   function requireFreeFirstSlots(courseId: string, id: string) {
-    if (writer.read('materials', materialKey(courseId, id)) !== undefined) throw unavailable()
-    if (writer.read('material_versions', materialVersionKey(courseId, id, FIRST)) !== undefined)
-      throw unavailable()
-    if (
-      writer.read('processing_results', processingResultKey(courseId, id, FIRST, FIRST)) !==
-      undefined
-    )
-      throw unavailable()
+    const slots = [
+      ['materials', materialKey(courseId, id)],
+      ['material_versions', materialVersionKey(courseId, id, FIRST)],
+      ['processing_results', processingResultKey(courseId, id, FIRST, FIRST)],
+    ] as const
+    for (const [table, key] of slots) {
+      if (writer.read(table, key) !== undefined) throw unavailable()
+    }
   }
 
   async function stageOriginal(
@@ -651,33 +650,19 @@ export function bindMaterialPublication(
     for (const copy of staged) {
       if (copy && !(await files.confirm(copy.file, signal))) return aborted
     }
-    const versionKey = materialVersionKey(courseId, materialId, FIRST)
-    if (
-      !(await write(
-        writer,
-        signal,
-        'material_versions',
-        versionKey,
-        version,
-        materialVersionsContract,
-      ))
-    )
-      return aborted
-    const resultKey = processingResultKey(courseId, materialId, FIRST, FIRST)
-    if (
-      !(await write(
-        writer,
-        signal,
-        'processing_results',
-        resultKey,
-        result,
-        processingResultsContract,
-      ))
-    )
-      return aborted
     const key = materialKey(courseId, materialId)
-    if (!(await write(writer, signal, 'materials', key, material, materialsContract)))
-      return aborted
+    const versionKey = materialVersionKey(courseId, materialId, FIRST)
+    const resultKey = processingResultKey(courseId, materialId, FIRST, FIRST)
+    const writes = [
+      () =>
+        write(writer, signal, 'material_versions', versionKey, version, materialVersionsContract),
+      () =>
+        write(writer, signal, 'processing_results', resultKey, result, processingResultsContract),
+      () => write(writer, signal, 'materials', key, material, materialsContract),
+    ]
+    for (const put of writes) {
+      if (!(await put())) return aborted
+    }
     for (const copy of staged) copy?.retire()
     return {
       kind: 'acknowledged',
