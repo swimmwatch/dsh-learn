@@ -5,6 +5,7 @@ import { StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure } from '../../storage/store-write-errors.ts'
 import type { MaterialSnapshot } from '../service/material-ports.ts'
 import type { MaterialUpdate } from '../service/update-material.ts'
+import type { bindMaterialTranscripts } from './recover-material-transcripts.ts'
 import { materialKey } from './source-records.ts'
 import { materialsContract } from './source-snapshot.ts'
 
@@ -25,13 +26,17 @@ function failure(error: unknown, signal: AbortSignal) {
  * @param canChangeCourse The existing recovery and deletion admission gate.
  * @param publication The authoritative material snapshot used by publication.
  * @param publication.snapshot Read the settled view and its acting-plan membership together.
+ * @param publication.transcripts Same-queue effects, when subtitle publication is supplied.
  * @returns A metadata update scope without access to files or history writes.
  */
 export function bindMaterialUpdate(
   writer: ReturnType<typeof createRecordWriter>,
   queue: Pick<CourseWriteQueue, 'within'>,
   canChangeCourse: (courseId: string) => boolean,
-  publication: { snapshot(courseId: string): MaterialSnapshot },
+  publication: {
+    snapshot(courseId: string): MaterialSnapshot
+    transcripts?: ReturnType<typeof bindMaterialTranscripts>
+  },
 ): MaterialUpdate {
   return {
     /**
@@ -54,6 +59,8 @@ export function bindMaterialUpdate(
             }
             if (!canChangeCourse(courseId)) return unavailable
             writer.requireCourseMutation(courseId)
+            const { transcripts } = publication
+            transcripts?.requireSettled(courseId)
             const current = snapshot.items.find((item) => item.materialId === materialId)
             if (!current)
               return { kind: 'entity-not-found', entity: 'material', id: materialId } as const
@@ -61,14 +68,28 @@ export function bindMaterialUpdate(
             const stored = classifyRecord(key, writer.read('materials', key), materialsContract)
             if (stored.kind !== 'readable') return unavailable
             let open = true
-            let pending: Promise<boolean> | undefined
+            let pending: Promise<unknown> | undefined
             try {
               return await run(
                 {
                   current,
+                  ...(transcripts && {
+                    updateTranscript(video, changes) {
+                      if (!open || pending) return Promise.resolve(aborted)
+                      const update = transcripts.change(
+                        courseId,
+                        materialId,
+                        video,
+                        changes,
+                        active,
+                      )
+                      pending = update
+                      return update
+                    },
+                  }),
                   write({ state, ...metadata }) {
                     if (!open || pending) return Promise.resolve(false)
-                    pending = writer.write({
+                    const write = writer.write({
                       table: 'materials',
                       key,
                       courseId,
@@ -84,7 +105,8 @@ export function bindMaterialUpdate(
                         },
                       },
                     })
-                    return pending
+                    pending = write
+                    return write
                   },
                 },
                 active,

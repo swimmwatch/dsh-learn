@@ -38,7 +38,7 @@ type MaterialBasis = {
   storedState: MaterialMetadata['storedState']
 }
 type StagedMaterial = {
-  publish(metadata: MaterialBasis): Promise<MaterialWriteOutcome<MaterialView>>
+  publish(metadata: MaterialBasis): Promise<MaterialWriteOutcome<MaterialView> | Failure>
 }
 const staged = { kind: 'staged' } as const
 type Stage = (prepared: PreparedMaterial) => Promise<typeof staged | NotFound | Invalid>
@@ -147,7 +147,7 @@ export async function addMaterial(
   return publication.within(
     request.courseId,
     async (scope, active) => {
-      let publish: (() => Promise<MaterialWriteOutcome<MaterialView>>) | undefined
+      let publish: (() => Promise<MaterialWriteOutcome<MaterialView> | Failure>) | undefined
       let called = false
       async function stage(prepared: PreparedMaterial) {
         if (called) return invalid('source', 'unknown-value')

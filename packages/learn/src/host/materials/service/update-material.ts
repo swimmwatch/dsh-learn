@@ -2,7 +2,10 @@ import { recordId } from '../../../shared/record-id.ts'
 import type { LearnMaterialWriteUpdateRequest, MaterialView, ValidationIssue } from '../../types.ts'
 import { materialTitleIssue, type MaterialWriteOutcome } from './material-ports.ts'
 
-type Changes = Pick<LearnMaterialWriteUpdateRequest, 'title' | 'purpose' | 'packageTransfer'> & {
+export type MaterialChanges = Pick<
+  LearnMaterialWriteUpdateRequest,
+  'title' | 'purpose' | 'packageTransfer'
+> & {
   state?: 'candidate' | 'excluded'
 }
 type Outcome =
@@ -17,9 +20,12 @@ type Outcome =
 
 type Scope = {
   current: Readonly<MaterialView>
-  write: (changes: Changes) => Promise<boolean>
+  write: (changes: MaterialChanges) => Promise<boolean>
   // Ticket 18 binds validation and ordered video/link effects inside this same course scope.
-  updateTranscript?: (video: string | undefined, changes: Readonly<Changes>) => Promise<Outcome>
+  updateTranscript?: (
+    video: string | undefined,
+    changes: Readonly<MaterialChanges>,
+  ) => Promise<Outcome>
 }
 
 export type MaterialUpdate = {
@@ -84,7 +90,7 @@ function participationChange(excluded: boolean | undefined, state: MaterialView[
 
 function changedFields(request: LearnMaterialWriteUpdateRequest, current: Readonly<MaterialView>) {
   const { title, purpose, packageTransfer, excluded } = request
-  const changes: Changes = {}
+  const changes: MaterialChanges = {}
   if (title !== undefined && title !== current.title) changes.title = title
   if (purpose !== undefined && purpose !== current.purpose) changes.purpose = purpose
   if (packageTransfer !== undefined && packageTransfer !== current.packageTransfer)
