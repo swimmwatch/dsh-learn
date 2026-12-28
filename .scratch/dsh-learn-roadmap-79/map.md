@@ -15,6 +15,8 @@
 
 **0/6 resolved; six serial groups.** Although the fixture and the styles use different files, fixture readback must precede all panel code. 02–05 touch overlapping panel, window, layout or style owners and do not write those files in parallel. Each group's implementation/review stops as [WORKFLOW](../../WORKFLOW.md#route-larger-task) requires. The four design decisions are split by behavior, not by an arbitrary file length.
 
+**G1 is not resolved.** [The receipt](issues/01-russian-reading-fixture.md#comments) distinguishes the successful native content/paging readback from unsupported activity and progress, and from opting into the richer data without displacing the legacy stand scenarios. The ticket branch is local, unmerged. 02 remains blocked pending Dot's decision; the ten Penpot comparisons are not this blocker.
+
 ## Evidence paths and board ownership
 
 Use the Task worktree's `.local/task-runs/dsh-learn-roadmap-79/design/board-index.tsv` (exact ID/name/width) and `png-artifacts.tsv` (91 saved files: 88 boards, three sheets). An indexed, viewed row resolves to `.local/task-runs/dsh-learn-roadmap-79/design/<board ID>.png` in that worktree; from any ticket worktree use the owning path, not a second fixture, an archive or a lookalike. Each ticket pins representative IDs and selects all other inputs by named group/state, not an all-file export. Preserve the verified artifacts. Do not put binaries or unredacted diagnostics in Git.
