@@ -36,14 +36,21 @@ function chat(ctx: Context, id: string) {
   const selected = { provider: 'fixture-provider-label' } as NonNullable<
     ReturnType<Agent['model']['current']>
   >
-  const session = {
+  const session: Pick<
+    Session,
+    'id' | 'header' | 'requestHeader' | 'inheritedEventCount' | 'readEvents'
+  > = {
     id: sessionId,
     header: { id: sessionId } as Session['header'],
     requestHeader: () => undefined,
-    inheritedEventCount: 0 as Session['seq'],
+    inheritedEventCount: 0 as Session['inheritedEventCount'],
     readEvents: () => Promise.resolve([]),
-  } as Session
-  return { ctx, model: { current: () => selected } as Agent['model'], session } as Agent
+  }
+  return {
+    ctx,
+    model: { current: () => selected } as Agent['model'],
+    session: session as Session,
+  } as Agent
 }
 
 async function call(ctx: Context, agent: Agent, name: string, request: object) {
