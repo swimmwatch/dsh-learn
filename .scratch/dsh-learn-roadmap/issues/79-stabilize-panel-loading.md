@@ -305,3 +305,13 @@ Preparation notes from the verified states: the three narrow widths keep a share
   and all 91 worktree PNGs against `design/png-artifacts.tsv` (SHA-256
   `1ad65f99faa558b2046461bc22713149cdf6f3b41bfc6e2c42e54fa3afcab1b2`). The recorded owner decision
   closes preparation with ten unchecked states deferred to final design acceptance. No design edits.
+- 2026-12-28 — Dot directly read and accepted spec `7c031c97525419aa3df8100484bc014b66dbc9ba`.
+  [Ticket map](../../dsh-learn-roadmap-79/map.md) orders fixture first, then serial panel changes and browser
+  evidence; 0/6 resolved. The test-local browser read seam is defined, runtime proof remains for the disposable
+  stand. No implementation or export started at this step.
+- 2026-12-28 — Independent guest diagnostics: during the native Viewer attempt window, an export arrived at
+  11:26:36.887 UTC, HTTP 200 in 5.808 s, with renderer B1 ending at 11:26:42.672. Temporary asset issuance
+  was followed by a GET of the asset (HTTP 200 in 0.003 s, 33,790 bytes). The asset was not correlated to
+  the requested board. This confirms service activity, not that our download succeeded or where its delay
+  occurred. For the final check reuse a retained URI only from this Task's own authorized response and only
+  with exact board correlation; no URL, asset identifier or secret is recorded here. Do not retry now.
