@@ -41,12 +41,18 @@ import {
   transitionFrame,
 } from './library-appearance.ts'
 import { confirmSampleChange } from './library-fixture-change.ts'
+import { captureAboutProgramDesign } from './russian-design-about-program.ts'
+import { designCapture } from './russian-design-batch.ts'
+import { captureLibraryPendingDesign } from './russian-design-library-pending.ts'
+import { captureReadingDesign } from './russian-design-reading.ts'
+import { captureReadyDesign } from './russian-design-ready.ts'
 import {
   controlNextRead,
   nativeRows,
   projectRussianLibrary,
   responseField,
   RUSSIAN_COMPLETED_BADGE,
+  RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
 import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
@@ -221,7 +227,7 @@ test.afterEach(({ page }, info) => {
   expect(pageErrors, 'Uncaught page errors').toEqual([])
 })
 
-async function clickIfVisible(scope: Page | Locator, name: string): Promise<void> {
+async function clickIfVisible(scope: Page | Locator, name: string | RegExp): Promise<void> {
   const button = scope.getByRole('button', { name, exact: true })
   const shown = await button.waitFor({ timeout: 2500 }).then(
     () => true,
@@ -231,7 +237,9 @@ async function clickIfVisible(scope: Page | Locator, name: string): Promise<void
 }
 
 const workspacePicker = (page: Page) =>
-  page.getByRole('button', { name: 'Choose workspace', exact: true })
+  page.getByRole('button', {
+    name: /^(Choose workspace|Выберите рабочее пространство|Выбрать рабочее пространство)$/u,
+  })
 
 async function selectWorkspace(page: Page, name: string) {
   await workspacePicker(page).click()
@@ -283,7 +291,7 @@ async function addWorkspace(page: Page, folder: string, title: string, { reuse =
 async function openLibrary(page: Page) {
   const panel = page.locator(`${panelSelector}:visible`)
   if (await panel.isVisible()) return
-  await clickIfVisible(page, 'Open right sidebar')
+  await clickIfVisible(page, /^(Open right sidebar|Открыть правую боковую панель)$/u)
   const entry = page.getByRole('button', { name: /^DSH Learn/ })
   await expect.poll(async () => (await panel.isVisible()) || (await entry.isVisible())).toBe(true)
   if (!(await panel.isVisible())) await entry.click()
@@ -1411,16 +1419,22 @@ function russianJourney(panel: Locator) {
  * later contribute to the separate visual projections.
  * @param panel - The authenticated Learn pane, starting at My Learning.
  * @param info - Private destination for the independent native readback.
+ * @param captureLastPage - Keep the existing product receipt unless taking unrelated design frames.
  * @returns Observed rows in the Host's library order.
  */
-async function observeRussianLibrary(panel: Locator, info: TestInfo) {
-  const { all } = russianJourney(panel)
-  const pager = panel.getByRole('navigation', { name: 'Course pages' })
+async function observeRussianLibrary(panel: Locator, info: TestInfo, captureLastPage = true) {
+  const all = panel.getByRole('button', { name: /^(All Courses|Все курсы)$/u })
+  const pager = panel.getByRole('navigation', { name: /^(Course pages|Страницы курсов)$/u })
+  const next = pager.getByRole('button', { name: /^(Next page|Следующая страница)$/u })
+  const pageButton = (number: number) =>
+    pager.getByRole('button', {
+      name: new RegExp(`^(Page|Страница) ${String(number)}$`, 'u'),
+    })
   const page = panel.page()
   const rows = []
   const pages = []
   for (const offset of [0, 5, 10]) {
-    const advance = offset === 0 ? all : pager.getByRole('button', { name: 'Next page' })
+    const advance = offset === 0 ? all : next
     const value = await observeDuring(
       page,
       'listCourses',
@@ -1442,9 +1456,7 @@ async function observeRussianLibrary(panel: Locator, info: TestInfo) {
       hasMore: typeof hasMore === 'boolean' ? hasMore : null,
     })
     rows.push(...items)
-    await expect(
-      pager.getByRole('button', { name: `Page ${String(offset / 5 + 1)}`, exact: true }),
-    ).toHaveAttribute('aria-current', 'page')
+    await expect(pageButton(offset / 5 + 1)).toHaveAttribute('aria-current', 'page')
   }
   expect(pages).toEqual([
     { offset: 0, limit: 5, total: 13, count: 5, hasMore: true },
@@ -1481,13 +1493,10 @@ async function observeRussianLibrary(panel: Locator, info: TestInfo) {
       passed: false,
     }),
   })
-  await expect(pager.getByRole('button', { name: 'Next page' })).toBeDisabled()
-  await transitionFrame(panel, info, 'russian-native-last-page-next-disabled')
-  await pager.getByRole('button', { name: 'Page 1', exact: true }).click()
-  await expect(pager.getByRole('button', { name: 'Page 1', exact: true })).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
+  await expect(next).toBeDisabled()
+  if (captureLastPage) await transitionFrame(panel, info, 'russian-native-last-page-next-disabled')
+  await pageButton(1).click()
+  await expect(pageButton(1)).toHaveAttribute('aria-current', 'page')
   await expect(russianJourney(panel).course).toBeVisible()
   return rows
 }
@@ -2298,6 +2307,10 @@ async function checkInstalledAppearance(
 }
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
+  test.skip(
+    process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH,
+    'Exact design captures only',
+  )
   const mode = ordinaryMode()
   if (mode === RUSSIAN_ALL_PAGE_TWO) return checkRussianReading(page, info, 'all-page-two')
   if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
@@ -2308,6 +2321,58 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
     ? observeDsl83TabBoundary(page, info)
     : checkReadyLibrary(page, info, mode)
 })
+
+if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
+  const phases = [
+    { name: 'ready library', groups: ['LIB-LIST'], run: captureReadyDesign },
+    { name: 'pending library', groups: ['LIB-LOAD'], run: captureLibraryPendingDesign },
+    {
+      name: 'About and pending program',
+      groups: ['LIB-ABOUT', 'NAV-LOAD'],
+      run: captureAboutProgramDesign,
+    },
+    {
+      name: 'outline and material',
+      groups: ['NAV-PROGRAM', 'TEXT-STEP'],
+      run: captureReadingDesign,
+    },
+  ]
+  test.describe('placeholder Russian design capture batch', () => {
+    test.use({ locale: 'ru-RU' })
+    for (const phase of phases) {
+      test(phase.name, async ({ page }, info) => {
+        test.setTimeout(240_000)
+        const panel = page.locator(`${panelSelector}:visible`)
+        const capture = designCapture(
+          { page, panel, info, readRows: () => observeRussianLibrary(panel, info, false) },
+          phase.groups,
+        )
+        let unfinished = 'The phase did not obtain the exact fixture state'
+        try {
+          expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+          assertProduct2Stand()
+          await signIn(page, 'product-2')
+          await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+          await clickIfVisible(page, /^(Close|Закрыть)$/u)
+          const current = await workspacePicker(page).textContent()
+          if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+          await openLibrary(page)
+          await page.setViewportSize({ width: 2300, height: 900 })
+          await setRussianAppearanceScheme(page, 'light')
+          const nativeActivity = observeLearnActivity(page)
+          await panel.getByRole('button', { name: /^(My Learning|Моё обучение)$/u }).click()
+          await phase.run(capture.ctx)
+          expect(nativeActivity.unexpectedOperations).toBe(0)
+        } catch (error) {
+          unfinished = browserErrorDetail(error, observations.get(page)?.privateValues ?? [])
+          expect(unfinished, 'Design capture phase could not complete').toBe('')
+        } finally {
+          capture.finish(unfinished)
+        }
+      })
+    }
+  })
+}
 
 /**
  * Continuation modes reuse the existing workspace and observe Learn operations from the start;
