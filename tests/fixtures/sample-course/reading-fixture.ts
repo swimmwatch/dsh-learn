@@ -69,15 +69,6 @@ import {
 } from './russian-reading-data.ts'
 import { longText, plannedModule, sampleCourse } from './sample.ts'
 
-export {
-  REREAD_COURSE_ID,
-  REREAD_COURSE_TITLE,
-  REREAD_INITIAL_TEXT,
-  REREAD_NEXT_TEXT,
-  REREAD_SOURCE_TITLE,
-  REREAD_STEP_ID,
-} from './reread-data.ts'
-
 const id = (suffix: string) => `f5b0d12e-bc67-4a81-b800-0000000001${suffix}`
 const courseId = id('00')
 const belongsToCourse = (courseId: string, key: string) =>
@@ -974,8 +965,6 @@ function matchesRereadSeed(store: Store, retired: boolean) {
   owned.delete(`last_places/${REREAD_COURSE_ID}`)
   return [...owned].every((slot) => rereadSlots.has(slot))
 }
-
-export type RereadFixtureReply = 'source-retired' | 'edition-published' | 'refused'
 
 async function withPublicationSignal<T>(
   lifetime: AbortSignal,

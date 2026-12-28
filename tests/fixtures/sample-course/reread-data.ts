@@ -15,10 +15,10 @@ const lessonId = 'f5b0d12e-bc67-4a81-b800-000000790003'
 export const REREAD_STEP_ID = 'f5b0d12e-bc67-4a81-b800-000000790004'
 const materialId = 'f5b0d12e-bc67-4a81-b800-000000790005'
 
-export const REREAD_COURSE_TITLE = 'Reread fixture course'
-export const REREAD_SOURCE_TITLE = 'Reread fixture source'
+const REREAD_COURSE_TITLE = 'Reread fixture course'
+const REREAD_SOURCE_TITLE = 'Reread fixture source'
 export const REREAD_INITIAL_TEXT = 'The confirmed reading fixture edition.'
-export const REREAD_NEXT_TEXT = 'The newly published reading fixture edition.'
+const REREAD_NEXT_TEXT = 'The newly published reading fixture edition.'
 
 export const rereadIdentity = {
   courseId: REREAD_COURSE_ID,
