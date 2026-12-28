@@ -48,6 +48,7 @@ type DiscardAnswer = {
 
 const sampleMarker = '0'.repeat(MARKER_BYTES * 2)
 const sampleCursor = '0'.repeat(CURSOR_LENGTH)
+const randomMarker = () => randomBytes(MARKER_BYTES).toString('hex')
 
 function jsonLine(value: object): string {
   return JSON.stringify(value).replace(
@@ -117,12 +118,46 @@ function splitAnswer(answer: object, firstBudget = fragmentBudget): string[] {
 
 export const renderCourseToolAnswer = ({ text }: { text: string }) => text
 
+function framedResult<T extends object>(
+  answer: T,
+  json: string,
+  lead: string,
+  nextCursor: string | null,
+  nextMarker: () => string,
+) {
+  let marker = nextMarker()
+  while (json.includes(marker)) marker = nextMarker()
+  return {
+    answer: structuredClone(answer),
+    text: frame(lead, marker, json, nextCursor),
+    nextCursor,
+  }
+}
+
+/**
+ * Frame a complete page without ever registering its contents in the course continuation cache.
+ * @param variant The variant named in the model-facing text.
+ * @param answer The complete candidate page, still internal to this call.
+ * @param next The offset read instruction, if there is another page.
+ * @returns The bounded result, or null if its entire frame exceeds the budget.
+ */
+export function boundedToolPage<T extends object>(
+  variant: string,
+  answer: T,
+  next = NOTHING_REQUIRED,
+) {
+  const lead = outcome(variant, next)
+  const json = jsonLine(answer)
+  if (frame(lead, sampleMarker, json, null).length > MAX_ANSWER) return null
+  return framedResult(answer, json, lead, null, randomMarker)
+}
+
 export class CourseToolAnswers {
   readonly #marker: () => string
   readonly #snapshots: CourseAnswerSnapshots
 
   constructor({
-    marker = () => randomBytes(MARKER_BYTES).toString('hex'),
+    marker = randomMarker,
     now = Date.now,
   }: { marker?: () => string; now?: () => number } = {}) {
     this.#marker = marker
@@ -279,12 +314,6 @@ export class CourseToolAnswers {
   }
 
   #result<T extends object>(answer: T, json: string, lead: string, nextCursor: string | null) {
-    let marker = this.#marker()
-    while (json.includes(marker)) marker = this.#marker()
-    return {
-      answer: structuredClone(answer),
-      text: frame(lead, marker, json, nextCursor),
-      nextCursor,
-    }
+    return framedResult(answer, json, lead, nextCursor, this.#marker)
   }
 }

@@ -16,6 +16,8 @@ const MAX_ERROR = 4_000
 const NATIVE_ERROR_PREFIX = 'Error: '
 const REDACTED = '[redacted]'
 const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/u
+const MATERIAL_VERSION_NUMBER = /^[1-9]\d{0,15}$/u
+const MAX_RECIPIENT_LABEL = 200
 const READ_FIRST = 'read authoritative state before retrying'
 const SAFE_VERSION = /^\d{1,8}\.\d{1,8}\.\d{1,8}(?:-(?:alpha|beta|rc)\.\d{1,8})?$/u
 const CLEANUP_FAILURES = new Map(
@@ -59,14 +61,35 @@ type DurabilityFailure =
   | { kind: 'write-failed'; reason: 'disk-full' | 'backend-error' }
   | { kind: 'ABORTED' | 'TOOL_OUTCOME_UNKNOWN' }
 type Failure =
-  DurabilityFailure | CourseFailure | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | DurabilityFailure
+  | CourseFailure
+  | { kind: 'invalid-input'; issues: readonly ValidationIssue[] }
+  | { kind: 'consent-required'; recipient: string | null }
 
 const safeId = (id: string) => (UUID.test(id) ? id : REDACTED)
+
+function safeEntityId(entity: EntityKind, id: string): string {
+  if (entity !== 'material-version') return safeId(id)
+  const separator = id.indexOf('/')
+  if (separator < 0) return REDACTED
+  const materialId = id.slice(0, separator)
+  if (!UUID.test(materialId)) return REDACTED
+  const version = id.slice(separator + 1)
+  if (!MATERIAL_VERSION_NUMBER.test(version)) return REDACTED
+  return Number.isSafeInteger(Number(version)) ? id : REDACTED
+}
+
+function safeRecipient(label: string | null) {
+  if (label === null || label.length > MAX_RECIPIENT_LABEL) return null
+  if (label.trim() === '' || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(label)) return null
+  return label
+}
 
 function safeIssues(issues: readonly ValidationIssue[]) {
   const distinct = new Map<string, ValidationIssue>()
   for (const { path, reason, limit } of issues) {
-    const item = { path: safeCourseFieldPath(path), reason, limit }
+    const safePath = path === 'request.materialVersion' ? path : safeCourseFieldPath(path)
+    const item = { path: safePath, reason, limit }
     distinct.set(JSON.stringify(item), item)
   }
   return [...distinct.values()]
@@ -131,7 +154,7 @@ function unavailableContent(code: string, failure: ContentFailure) {
         'report the saved course answers and the shared readback failure without retrying the write or assuming defaults',
       )
     : errorLine(code, 'The content is unreadable', contentNext(failure))
-  return { prefix, details: { entity, id: safeId(id), reason } }
+  return { prefix, details: { entity, id: safeEntityId(entity, id), reason } }
 }
 
 const practiceChoiceNext = (reason: ContentFailure['reason']) =>
@@ -152,6 +175,8 @@ const ENTITY_NEXT: Partial<Record<EntityKind, string>> = {
   'answer-page':
     'repeat the original read or read the confirmed course by ID; do not repeat a write',
   conversation: 'use an available chat in the current DSH profile',
+  material: 'find the material with learn_material_read:list',
+  'material-version': 'find the material version with learn_material_read:list',
 }
 
 /**
@@ -167,7 +192,7 @@ function courseError(code: string, failure: CourseFailure) {
       const next = ENTITY_NEXT[entity] ?? 'find the item with learn_course_read:course'
       return {
         prefix: errorLine(code, 'The requested item is unavailable', next),
-        details: { entity, id: safeId(id) },
+        details: { entity, id: safeEntityId(entity, id) },
       }
     }
     case 'course-not-found':
@@ -217,8 +242,22 @@ function courseError(code: string, failure: CourseFailure) {
   }
 }
 
+/**
+ * @param code Stable native tool error code.
+ * @param failure Classified error, still subject to the model-facing allowlist.
+ * @returns A safe error line prefix and its typed details.
+ */
 function describe(code: string, failure: Failure) {
   switch (failure.kind) {
+    case 'consent-required':
+      return {
+        prefix: errorLine(
+          code,
+          'Material disclosure is not authorized',
+          'explain the refusal without excerpts and do not retry or switch handlers until it is resolved',
+        ),
+        details: { purpose: 'material-processing', recipient: safeRecipient(failure.recipient) },
+      }
     case 'invalid-input': {
       const issues = safeIssues(failure.issues)
       const count = issues.length
