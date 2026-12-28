@@ -1,4 +1,4 @@
-import { panelPaletteStyles } from '../panel-palette-styles.ts'
+import { panelPaletteStyles } from './panel-palette-styles.ts'
 
 /** One responsive layout: the same controls stay mounted as the sidebar resizes. */
 export const libraryViewStyles = `

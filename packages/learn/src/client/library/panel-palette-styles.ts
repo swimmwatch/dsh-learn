@@ -6,7 +6,7 @@ export const panelPaletteStyles = `
   --dsh-learn-rail: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-1));
   --dsh-learn-strip: color-mix(in srgb, var(--dsw-alias-label-primary) 16%, var(--dsw-alias-bg-layer-1));
   --dsh-learn-summary: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsw-alias-bg-layer-1));
-  --dsh-learn-status: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, var(--dsh-learn-material));
+  --dsh-learn-status: color-mix(in srgb, var(--dsw-alias-label-primary) 8.5%, var(--dsw-alias-bg-layer-2));
 
   /* A middle tone separates the empty scale from both the surrounding surface and the fill. */
   --dsh-learn-progress-track: color-mix(in oklab, var(--dsw-alias-label-primary) 49%, var(--dsh-learn-material));
