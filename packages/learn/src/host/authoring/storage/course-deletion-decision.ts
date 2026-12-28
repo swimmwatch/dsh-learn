@@ -15,11 +15,7 @@ import {
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseDeletionRepository, DeletionIntent } from '../service/decide-course-deletion.ts'
 import type { ProvenCourse } from '../service/preview-course-deletion.ts'
-import {
-  bindCourseAgentRecords,
-  confirmationContract,
-  hasDamagedDeletionHint,
-} from './course-agent-records.ts'
+import { bindCourseAgentRecords, confirmationContract } from './course-agent-records.ts'
 import { bindCourseDeletionInventory } from './course-deletion-inventory.ts'
 
 type Store = Pick<Awaited<ReturnType<typeof openNativeDomain>>, 'table'>
@@ -124,11 +120,11 @@ function* damagedAnswers(records: Iterable<[string, OccupiedRecord<Confirmation>
 }
 
 function* possibleDamagedDecisionIds(store: Store) {
-  const raw = store.table('confirmations')
-  for (const [key, row] of confirmationRecords(store).entries()) {
+  for (const [, row] of confirmationRecords(store).entries()) {
     if (row.kind === 'readable') {
       if (row.data.subject.kind === 'delete-damaged-course') yield row.data.courseId
-    } else if (hasDamagedDeletionHint(raw.get(key))) {
+    } else {
+      // An unreadable subject cannot rule out a deciding record. Keep only classified ownership.
       yield row.problem === 'damaged' ? row.owner : null
     }
   }

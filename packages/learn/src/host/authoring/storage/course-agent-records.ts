@@ -235,16 +235,6 @@ export function parseConfirmationRecord(key: string, data: unknown) {
   return row?.confirmationId === key && validConfirmation(row) ? row : undefined
 }
 
-/**
- * @param raw The original confirmation envelope, even if it cannot be read.
- * @returns Whether its subject can veto an absence claim, never grant cleanup.
- */
-export function hasDamagedDeletionHint(raw: unknown) {
-  const data = ownValue(raw, 'data')
-  const subject = ownValue(data, 'subject')
-  return ownValue(subject, 'kind') === 'delete-damaged-course'
-}
-
 export const confirmationContract = {
   version: nativeDomain.tables[CONFIRMATION_TABLE].recordVersion,
   parse: parseConfirmationRecord,

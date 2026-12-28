@@ -46,7 +46,7 @@ export function bindCourseDraftWrites(
         if (current.state === 'deleting')
           return { kind: 'deleting', courseId, lastFailure: current.deletion.lastFailure }
         existing = { courseId, mainSessionId }
-      } else if (deletions.hasDeletionWithoutCourse((id) => reader.read(id).kind !== 'missing')) {
+      } else if (deletions.hasDeletionWithoutCourse((id) => reader.read(id).kind === 'readable')) {
         throw storageUnavailable('read-failed', 'Хранилище недоступно.')
       }
       return {

@@ -457,15 +457,56 @@ test('does not republish a deleting identity or reserve its former main role', a
   await current.queue.dispose()
 })
 
-test.for([
+const recoveredConfirmations = [
   'valid',
   'conflicting',
   'malformed',
+  'damaged discriminator',
   'foreign-owner',
   'newer',
   'ordinary',
   'malformed ordinary',
-] as const)(
+  'readable owning course',
+] as const
+
+function recoveredAnswer(
+  confirmationId: string,
+  scenario: (typeof recoveredConfirmations)[number],
+) {
+  const ordinary = scenario === 'ordinary' || scenario === 'malformed ordinary'
+  const malformed = scenario === 'malformed' || scenario === 'malformed ordinary'
+  const discriminator =
+    scenario === 'damaged discriminator' || scenario === 'readable owning course'
+      ? null
+      : 'delete-damaged-course'
+  return {
+    v: scenario === 'newer' ? 2 : 1,
+    owner: scenario === 'foreign-owner' ? fourth : first,
+    data: {
+      courseId: first,
+      confirmationId,
+      subject: ordinary
+        ? { kind: 'delete-course', changeNumber: 0, sessionIds: [] }
+        : {
+            kind: discriminator,
+            basis: {
+              courseId: first,
+              generation: 8,
+              authorityChecksum: `sha256:${'b'.repeat(64)}`,
+              inventory: { rows: [], files: [] },
+            },
+            sessionIds: [],
+          },
+      shown: malformed ? '' : 'Fixture damaged deletion',
+      answers: [{ kind: 'decision', part: 'main', approved: true }],
+      sessionId: 'current',
+      callId: 'fixture-call',
+      answeredAt: at,
+    },
+  }
+}
+
+test.for(recoveredConfirmations)(
   'distinguishes a %s recovered confirmation during a missing creation lookup',
   async (scenario) => {
     const { store, intercept } = memoryStore()
@@ -473,34 +514,14 @@ test.for([
     const independent = { ...turn, openingMessageId: 'independent-message' }
     const retained = await initial.create(request, independent)
     await initial.queue.dispose()
-    const confirmationId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
-    const ordinary = scenario === 'ordinary' || scenario === 'malformed ordinary'
-    const malformed = scenario === 'malformed' || scenario === 'malformed ordinary'
-    const answer = {
-      v: scenario === 'newer' ? 2 : 1,
-      owner: scenario === 'foreign-owner' ? fourth : first,
-      data: {
-        courseId: first,
-        confirmationId,
-        subject: ordinary
-          ? { kind: 'delete-course', changeNumber: 0, sessionIds: [] }
-          : {
-              kind: 'delete-damaged-course',
-              basis: {
-                courseId: first,
-                generation: 8,
-                authorityChecksum: `sha256:${'b'.repeat(64)}`,
-                inventory: { rows: [], files: [] },
-              },
-              sessionIds: [],
-            },
-        shown: malformed ? '' : 'Fixture damaged deletion',
-        answers: [{ kind: 'decision', part: 'main', approved: true }],
-        sessionId: 'current',
-        callId: 'fixture-call',
-        answeredAt: at,
-      },
+    const ownerIsReadable = scenario === 'readable owning course'
+    if (ownerIsReadable) {
+      const owner = bind(store, () => first)
+      await owner.create({ title: 'Different course' }, { ...turn, sessionId: 'different-chat' })
+      await owner.queue.dispose()
     }
+    const confirmationId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
+    const answer = recoveredAnswer(confirmationId, scenario)
     await store.table('store_state').put('profile', {
       v: 1,
       owner: '',
@@ -526,7 +547,7 @@ test.for([
     })
 
     await expect(reopened.create(request, independent)).resolves.toStrictEqual(retained)
-    if (ordinary) {
+    if (scenario === 'ordinary' || ownerIsReadable) {
       await expect(reopened.create(request, turn)).resolves.toStrictEqual({
         kind: 'confirmed',
         courseId: third,
