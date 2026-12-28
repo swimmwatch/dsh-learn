@@ -68,6 +68,23 @@ interface ReadyCourse {
   prepare(update: Publication, signal: AbortSignal): Promise<CourseMetadataWrites | undefined>
 }
 
+/**
+ * Both callers already hold the course scope and have admitted the same numbered slot.
+ * @param prepare Existing metadata preparation, including optional staging.
+ * @param update Exact numbered metadata and its direct-request basis.
+ * @param signal Active scope, checked before dispatch but not after the deciding ACK.
+ * @returns Whether the deciding course put confirmed.
+ */
+export async function publishPreparedMetadata(
+  prepare: (update: Publication, signal: AbortSignal) => Promise<CourseMetadataWrites | undefined>,
+  update: Publication,
+  signal: AbortSignal,
+) {
+  if (signal.aborted) return false
+  const writes = await prepare(update, signal)
+  return writes !== undefined && publishCourseMetadata(writes, signal)
+}
+
 export interface CourseUpdateRepository {
   inspect(courseId: string): ReadyCourse | BlockedCourse
   admit(courseId: string, nextNumber: number | undefined): void
@@ -158,9 +175,8 @@ async function saveEdits(facts: {
   // The profile ACK is independent of numbered publication; no compensating write follows it.
   if (draft && !(await draft.save(draft.next, createdAt, signal))) return false
   if (changeNumber === undefined) return true
-  if (signal.aborted) return false
-  const writes = await current.prepare({ ...change, changeNumber, createdAt }, signal)
-  return writes !== undefined && publishCourseMetadata(writes, signal)
+  const prepare = (update: Publication, active: AbortSignal) => current.prepare(update, active)
+  return publishPreparedMetadata(prepare, { ...change, changeNumber, createdAt }, signal)
 }
 
 const activeAcknowledgement = ({ state, courseId }: Course, changeNumber: number | undefined) =>
@@ -185,7 +201,7 @@ async function publishUpdate(facts: {
   current: ReadyCourse
   caller: Caller
   signal: AbortSignal
-  readSharedDetail: () => string | null
+  readSharedDetail: (courseId: string) => string | null
   now: () => string
 }) {
   const { repository, request, current, caller, signal, readSharedDetail, now } = facts
@@ -203,7 +219,7 @@ async function publishUpdate(facts: {
   const fields = exactTexts(request, course)
   const { preferences } = course
   if (preferences !== null) {
-    const next = activePreferences(request, preferences, readSharedDetail)
+    const next = activePreferences(request, preferences, () => readSharedDetail(courseId))
     if (next) fields.preferences = next
   }
   const draft = preferences === null ? draftEdit(request, repository) : undefined
@@ -226,7 +242,7 @@ async function publishUpdate(facts: {
 export function updateCourse(
   repository: CourseUpdateRepository,
   queue: CourseScope,
-  readSharedDetail: () => string | null,
+  readSharedDetail: (courseId: string) => string | null,
   now = () => new Date().toISOString(),
 ) {
   return async (request: Request, caller: Caller, signal?: AbortSignal) => {

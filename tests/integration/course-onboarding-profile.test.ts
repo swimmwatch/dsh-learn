@@ -38,12 +38,18 @@ test.each([
           kind: 'ready',
           course: draft,
           profile: { ...emptyLearnerProfile(courseId), updatedAt: at },
+          prepare: () => Promise.resolve(undefined),
         }),
+        excludedFacts: () => [],
         admit: () => {},
         write: writeCourse,
       },
       queue,
       context,
+      {
+        admit: () => {},
+        confirmed: () => {},
+      },
       () => at,
     )
     await expect(
@@ -51,6 +57,7 @@ test.each([
         [{ action: 'set', value: { key: 'age', text: '30' } }],
         controller.signal,
         () => {},
+        'course-onboarding-agent',
         { courseId, profile: { goal: 'Practice' }, exclusions: [] },
       ),
     ).resolves.toEqual({ kind: 'ABORTED' })

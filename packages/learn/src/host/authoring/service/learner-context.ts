@@ -28,7 +28,8 @@ type WithinProfile = <T>(
   signal: AbortSignal,
 ) => Promise<T | undefined>
 type SavedPreference = { title: string; preferences: SavedCoursePreferences }
-export type DraftPreferencesAfterAck = { courseId: string; preferences: SavedCoursePreferences }
+export type PreferencesAfterAck = { courseId: string; preferences: SavedCoursePreferences }
+type Preflight = (context: readonly UndatedContextFact[]) => PreferencesAfterAck | undefined
 
 const view = (context: ContextFact[], erasedStillUsedIn: string[] = []) => ({
   kind: 'view' as const,
@@ -127,10 +128,10 @@ function contextChanges(facts: ContextFact[], actions: readonly SharedFactAction
 export function createLearnerContext(
   records: LearnerContextRecords,
   withinProfile: WithinProfile,
-  readSavedPreferences: (addressed?: DraftPreferencesAfterAck) => readonly SavedPreference[],
+  readSavedPreferences: (addressed?: PreferencesAfterAck) => readonly SavedPreference[],
   now = () => new Date().toISOString(),
 ) {
-  function erasedUses(erased: ContextFact[], addressed?: DraftPreferencesAfterAck): string[] {
+  function erasedUses(erased: ContextFact[], addressed?: PreferencesAfterAck): string[] {
     const matches = erased.map(savedPreferenceMatch).filter((match) => match !== undefined)
     if (!matches.length) return []
     const courses = readSavedPreferences(addressed)
@@ -145,7 +146,7 @@ export function createLearnerContext(
    * @param actions The validated shared changes, prepared before admission.
    * @param signal The active profile scope's signal.
    * @param repairing Whether the whole request explicitly replaces the damaged singleton.
-   * @param addressed A candidate whose report stays private until the addressed draft put acks.
+   * @param preflight Validate and admit the addressed edit against the proposed shared context.
    * @returns The profile-only view or a refusal that does not expose preserved data.
    */
   async function commit(
@@ -153,9 +154,13 @@ export function createLearnerContext(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
     repairing: boolean,
-    addressed?: DraftPreferencesAfterAck,
+    preflight?: Preflight,
   ) {
     const { values, erased, sets } = contextChanges(facts, actions)
+    // Validate fallbacks against the same snapshot this request will confirm, before any put.
+    const proposed = new Map<ContextFact['key'], UndatedContextFact>(values)
+    for (const value of sets) proposed.set(value.key, value)
+    const addressed = preflight?.([...proposed.values()])
     const changed = erased.length > 0 || sets.length > 0
     if (!repairing && !changed) return view(facts)
 
@@ -173,21 +178,21 @@ export function createLearnerContext(
   async function save(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
-    addressed?: DraftPreferencesAfterAck,
+    preflight?: Preflight,
   ) {
     const previous = records.read()
     if (previous.kind === 'unreadable') {
       // Require a decision for every unique key; neither omission nor damaged bytes fill gaps.
       if (previous.reason === RECORD_READ_REASON.newer) return previous
       if (actions.length !== CONTEXT_FACT_KEYS.length) return previous
-      return commit([], actions, signal, true)
+      return commit([], actions, signal, true, preflight)
     }
     return commit(
       previous.kind === 'readable' ? previous.data.facts : [],
       actions,
       signal,
       false,
-      addressed,
+      preflight,
     )
   }
 
@@ -201,13 +206,13 @@ export function createLearnerContext(
       actions: readonly SharedFactAction[],
       signal: AbortSignal,
       checkAdmission?: () => void,
-      addressed?: DraftPreferencesAfterAck,
+      preflight?: Preflight,
     ) {
       return (
         (await withinProfile((active) => {
           // Identity can change while queued, independently of cancellation.
           checkAdmission?.()
-          return save(actions, active, addressed)
+          return save(actions, active, preflight)
         }, signal)) ?? cancelled
       )
     },

@@ -14,16 +14,24 @@ type NativeTableName = keyof typeof nativeDomain.tables
 type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
 type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
-type PreferencePuts = { pending: Set<string>; unknown: Set<string> }
-const preferencePuts = new WeakMap<CourseTables, PreferencePuts>()
-const preferenceSlot = (table: PreferenceTable, key: string) => `${table}/${key}`
+type ObservedTable = PreferenceTable | 'course_changes'
+type ObservedPuts = { pending: Set<string>; unknown: Set<string> }
+const observedPuts = new WeakMap<CourseTables, ObservedPuts>()
+const recordSlot = (table: ObservedTable, key: string) => `${table}/${key}`
+const tracksPut = (table: NativeTableName): table is ObservedTable =>
+  table === 'courses' || table === 'learner_profiles' || table === 'course_changes'
 
-function observePreferencePuts(store: CourseTables) {
-  const existing = preferencePuts.get(store)
+function observePuts(store: CourseTables) {
+  const existing = observedPuts.get(store)
   if (existing) return existing
-  const observed: PreferencePuts = { pending: new Set(), unknown: new Set() }
-  preferencePuts.set(store, observed)
+  const observed: ObservedPuts = { pending: new Set(), unknown: new Set() }
+  observedPuts.set(store, observed)
   return observed
+}
+
+const isSettled = ({ pending, unknown }: ObservedPuts, table: ObservedTable, key: string) => {
+  const slot = recordSlot(table, key)
+  return !pending.has(slot) && !unknown.has(slot)
 }
 
 /**
@@ -37,22 +45,20 @@ export function isPreferenceRecordSettled(
   table: PreferenceTable,
   key: string,
 ) {
-  const { pending, unknown } = observePreferencePuts(store)
-  const slot = preferenceSlot(table, key)
-  return !pending.has(slot) && !unknown.has(slot)
+  return isSettled(observePuts(store), table, key)
 }
 
 /**
- * Track the put itself, not the whole operation or its history/staging writes. These slots are
- * ordered by the existing course queue. An unknown result is not settled by rebinding or retrying.
- * @param observed Same-opening pending and unknown preference-bearing slots.
+ * Track exact puts, not the whole operation. An unreadable ACK neither confirms authority nor
+ * makes a numbered history slot reusable just because its bytes are not visible yet.
+ * @param observed Same-opening pending and unknown slots for guarded reads and publication.
  * @param observed.pending Slots with native writes still in flight.
  * @param observed.unknown Slots that can only be settled after reopening.
  * @param slot The exact table and record key, without its value.
  * @param put The native effect whose table may show provisional bytes.
  */
-async function putObservedPreference(
-  { pending, unknown }: PreferencePuts,
+async function putObserved(
+  { pending, unknown }: ObservedPuts,
   slot: string,
   put: () => Promise<void>,
 ) {
@@ -95,7 +101,7 @@ export function createRecordWriter(
   fence: ReturnType<typeof createGenerationFence>,
   inspect: (courseId: string) => CourseRecordScope | undefined,
 ) {
-  const observed = observePreferencePuts(store)
+  const observed = observePuts(store)
 
   function inspectCourse(courseId: string) {
     const scope = readConfirmed(() => inspect(courseId))
@@ -109,6 +115,7 @@ export function createRecordWriter(
   }
 
   return {
+    isSettled: (table: ObservedTable, key: string) => isSettled(observed, table, key),
     read: (table: NativeTableName, key: string) => {
       // Course facts and the existing draft update both merge this slot; neither may use bytes
       // exposed by an in-flight put or proceed over its unknown result in this opening.
@@ -136,8 +143,7 @@ export function createRecordWriter(
         await preservation.write(store.table('set_aside_records'), owner, { table, key, raw, at })
       if (signal.aborted) return false
       const put = () => rows.put(key, { v, owner, data })
-      if (table === 'courses' || table === 'learner_profiles')
-        await putObservedPreference(observed, preferenceSlot(table, key), put)
+      if (tracksPut(table)) await putObserved(observed, recordSlot(table, key), put)
       else await putConfirmed(put)
       return true
     },

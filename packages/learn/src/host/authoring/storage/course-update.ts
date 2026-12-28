@@ -158,10 +158,12 @@ export function bindCourseUpdate(
   eligibility: CourseChangeEligibility,
   queue: CourseScope,
   readPendingDeletion: (courseId: string) => { lastFailure: string | null } | undefined,
-): CourseUpdateRepository & CourseScope {
+): CourseUpdateRepository & CourseScope & { prepareCourse(course: Course): Ready['prepare'] } {
   const files = createCourseFileRepository(directory, writer)
   const publication = createCoursePublication(writer, eligibility, () => true)
+  const prepareCourse = (course: Course) => bindPreparation(writer, files, directory, course)
   return {
+    prepareCourse,
     async within(courseId, work, signal) {
       try {
         return await queue.within(courseId, work, signal)
@@ -171,13 +173,14 @@ export function bindCourseUpdate(
       }
     },
     inspect(courseId) {
+      if (!writer.isSettled('courses', courseId)) throw unavailable()
       const pending = readPendingDeletion(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
       const course = readPublicationCourse(writer, courseId)
       if (!course) return { kind: 'course-not-found', courseId }
       if (course.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
-      return { kind: 'ready', course, prepare: bindPreparation(writer, files, directory, course) }
+      return { kind: 'ready', course, prepare: prepareCourse(course) }
     },
     admit(courseId, nextNumber) {
       if (!publication.eligible(courseId)) throw unavailable()

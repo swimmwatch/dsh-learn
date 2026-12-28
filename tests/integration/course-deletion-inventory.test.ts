@@ -257,7 +257,13 @@ test('does not announce an unsettled deletion in an addressed learner read', asy
   const inventory = bindCourseDeletionInventory(store, () => [])
   const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
   const { readPending } = bindPendingCourseDeletion(store, inventory)
-  const learner = bindCourseLearnerRecords(store, writer, readPending, () => true)
+  const learner = bindCourseLearnerRecords(
+    store,
+    writer,
+    readPending,
+    () => true,
+    () => () => Promise.resolve(undefined),
+  )
   const put = writer.write({
     table: 'courses',
     key: courseId,

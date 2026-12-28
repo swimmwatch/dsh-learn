@@ -56,7 +56,7 @@ interface ReadyCoursePorts {
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
   practice: ReturnType<typeof createPracticeChoice>
-  learnerContext: ReturnType<typeof createCourseLearnerProfile>
+  learnerContext: Pick<ReturnType<typeof createCourseLearnerProfile>, 'read' | 'write'>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
@@ -154,7 +154,7 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
         : profileResult(ports.practice.read(), 'practice-choice')
     },
     async learnerWrite(request, caller) {
-      const { signal } = await inProfile(caller)
+      const { signal, agent } = await inProfile(caller)
       return request.kind === 'facts'
         ? profileResult(
             await ports.learnerContext.write(
@@ -163,6 +163,7 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
               () => {
                 live(caller)
               },
+              agent.session.id,
               request.course,
             ),
             'learner-context',

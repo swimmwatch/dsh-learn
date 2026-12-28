@@ -5,13 +5,14 @@ import { storageUnavailable } from '../../storage/store-error.ts'
 import type { CourseLearnerRecords } from '../service/course-learner-profile.ts'
 import { emptyLearnerProfile, learnerProfileContract } from './course-agent-records.ts'
 import { readPublicationCourse } from './course-publication.ts'
+import type { bindCourseUpdate } from './course-update.ts'
 
 const TABLE = 'learner_profiles'
 type Writer = ReturnType<typeof createRecordWriter>
 
-function readProfile(writer: Writer, courseId: string, createdAt: string) {
+function readProfile(writer: Writer, courseId: string) {
   const raw = writer.read(TABLE, courseId)
-  if (raw === undefined) return { ...emptyLearnerProfile(courseId), updatedAt: createdAt }
+  if (raw === undefined) return
   const row = classifyRecord(courseId, raw, learnerProfileContract)
   if (row.kind === 'unreadable') throw dependentRecordError('course', courseId, row)
   return row.data
@@ -25,6 +26,7 @@ function readProfile(writer: Writer, courseId: string, createdAt: string) {
  * @param writer Existing fenced course writer from that opening.
  * @param readPending The ordinary deletion-status gate for the addressed course.
  * @param canChangeCourse Permission granted by current startup recovery.
+ * @param prepareCourse Existing metadata publication bound to this exact course snapshot.
  * @returns The addressed learner workflow's narrow storage port.
  */
 export function bindCourseLearnerRecords(
@@ -32,6 +34,7 @@ export function bindCourseLearnerRecords(
   writer: Writer,
   readPending: (courseId: string) => { lastFailure: string | null } | undefined,
   canChangeCourse: (courseId: string) => boolean,
+  prepareCourse: ReturnType<typeof bindCourseUpdate>['prepareCourse'],
 ): CourseLearnerRecords {
   return {
     read(courseId) {
@@ -44,9 +47,13 @@ export function bindCourseLearnerRecords(
       if (!course) return { kind: 'course-not-found', courseId }
       if (course.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
-      const profile = readProfile(writer, courseId, course.createdAt)
-      return { kind: 'ready', course, profile }
+      const profile = readProfile(writer, courseId) ?? {
+        ...emptyLearnerProfile(courseId),
+        updatedAt: course.createdAt,
+      }
+      return { kind: 'ready', course, profile, prepare: prepareCourse(course) }
     },
+    excludedFacts: (courseId) => readProfile(writer, courseId)?.excludedFacts ?? [],
     admit(courseId) {
       if (!canChangeCourse(courseId))
         throw storageUnavailable('read-failed', 'Хранилище недоступно.')

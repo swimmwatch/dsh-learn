@@ -316,12 +316,7 @@ function composeCourseAgent(
      * @returns The agent operations for this ready store opening.
      */
     operations: (eligibility: CourseChangeEligibility) => {
-      const update = updateCourse(
-        bindCourseUpdate(writer, directory, eligibility, queue, status.readPending),
-        queue,
-        // Shared profile preferences are introduced by onboarding (Task 14).
-        () => null,
-      )
+      const metadata = bindCourseUpdate(writer, directory, eligibility, queue, status.readPending)
       const links = bindCourseConversationLinks(store, writer, queue, {
         readPending: status.readPending,
         canChangeCourse: (id) => eligibility.canChangeCourse(id),
@@ -349,6 +344,24 @@ function composeCourseAgent(
           },
         }),
       )
+      const learner = createCourseLearnerProfile(
+        bindCourseLearnerRecords(
+          store,
+          writer,
+          status.readPending,
+          (id) => eligibility.canChangeCourse(id),
+          (course) => metadata.prepareCourse(course),
+        ),
+        queue,
+        context,
+        {
+          admit: (id, number) => {
+            metadata.admit(id, number)
+          },
+          confirmed: changes.courseUpdated,
+        },
+      )
+      const update = updateCourse(metadata, queue, learner.readSharedDetail)
       const detail = bindAgentCourseReader({
         readSnapshot: bindAgentCourseSnapshot(store, {
           readLinks,
@@ -372,13 +385,7 @@ function composeCourseAgent(
         link: bindCourseLinkTool(link),
         discard,
         practice,
-        learnerContext: createCourseLearnerProfile(
-          bindCourseLearnerRecords(store, writer, status.readPending, (id) =>
-            eligibility.canChangeCourse(id),
-          ),
-          queue,
-          context,
-        ),
+        learnerContext: learner,
         hasCourseLink: (id) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
         isLive,
         lifetime: queue.signal,

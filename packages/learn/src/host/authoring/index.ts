@@ -6,7 +6,7 @@ export { CourseOperationFailure } from './model/course-operation-failure.ts'
 export type { SavedCoursePreferences } from './model/learner-preferences.ts'
 export type { createCourseLearnerProfile } from './service/course-learner-profile.ts'
 export type { createCourseDraft } from './service/create-course-draft.ts'
-export type { DraftPreferencesAfterAck, SharedFactAction } from './service/learner-context.ts'
+export type { PreferencesAfterAck, SharedFactAction } from './service/learner-context.ts'
 export type { CourseConversationFacts } from './service/link-course-conversation.ts'
 export {
   bindCourseChanges,

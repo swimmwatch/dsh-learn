@@ -1,28 +1,47 @@
 import { isDeepStrictEqual } from 'node:util'
 
+import type { UndatedContextFact } from '../../../shared/learner-facts.ts'
 import {
   type CourseFactEdit,
   type LearnerProfile,
   mergeCourseAnswers,
+  mergeFactPreferences,
 } from '../model/course-learner-profile.ts'
+import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import {
   applicableContext,
+  inheritedPreferences,
   resolveDraftPreferences,
-  type SavedCoursePreferences,
 } from '../model/learner-preferences.ts'
 import type { CourseScope } from './course-publication-port.ts'
 import type { createLearnerContext, SharedFactAction } from './learner-context.ts'
+import { type CourseUpdateRepository, publishPreparedMetadata } from './update-course.ts'
 
 type Context = ReturnType<typeof createLearnerContext>
 type SharedView = Extract<ReturnType<Context['read']>, { kind: 'view' }>['view']
+type ReadyUpdate = Extract<ReturnType<CourseUpdateRepository['inspect']>, { kind: 'ready' }>
+type Preferences = NonNullable<ReadyUpdate['course']['preferences']>
 type Course =
-  { state: 'draft'; preferences: null } | { state: 'active'; preferences: SavedCoursePreferences }
-type Addressed = { kind: 'ready'; course: Course; profile: LearnerProfile }
+  | { state: 'draft'; preferences: null }
+  | { state: 'active'; preferences: Preferences; changeNumber: number }
+type Acknowledged = { courseId: string; changeNumber: number }
+type Save = {
+  sessionId: string
+  checkAdmission: () => void
+  acknowledge(change: Acknowledged): void
+}
+type Addressed = {
+  kind: 'ready'
+  course: Course
+  profile: LearnerProfile
+  prepare: ReadyUpdate['prepare']
+}
 type CourseFailure =
   | { kind: 'course-not-found'; courseId: string }
   | { kind: 'course-deleting'; courseId: string; lastFailure: string | null }
 export interface CourseLearnerRecords {
   read(courseId: string): Addressed | CourseFailure
+  excludedFacts(courseId: string): LearnerProfile['excludedFacts']
   admit(courseId: string): void
   write(profile: LearnerProfile, signal: AbortSignal): Promise<boolean>
 }
@@ -44,43 +63,151 @@ function addressedView(course: Course, saved: LearnerProfile, shared: SharedView
   } as const
 }
 
-const draftAfterAck = (course: Course, next: LearnerProfile | undefined) =>
-  course.state === 'draft' && next
-    ? { courseId: next.courseId, preferences: next.ownPreferences }
-    : undefined
+/**
+ * Preflight the numbered edit against the same shared snapshot that supplies a clear. Both queues
+ * still protect that snapshot, and the later publication must not sample a new shared default.
+ * @param admit The numbered write admission also used by the metadata update operation.
+ * @param edit Addressed edits validated by the tool decoder.
+ * @param course Confirmed active preferences and current revision.
+ * @param nextProfile Candidate exclusions, including include/exclude in this request.
+ * @param context Proposed shared data after applying this request's shared actions.
+ * @returns A changed and admitted revision or undefined when the saved preferences are equal.
+ */
+function preparePreferenceEdit(
+  admit: CourseUpdateRepository['admit'],
+  edit: CourseFactEdit,
+  course: Extract<Course, { state: 'active' }>,
+  nextProfile: LearnerProfile,
+  context: readonly UndatedContextFact[],
+) {
+  const fallback = inheritedPreferences(nextProfile, context)
+  const previous = course.preferences
+  const merged = mergeFactPreferences(edit, previous, fallback)
+  if (merged.issues.length)
+    throw new CourseOperationFailure({ kind: 'invalid-input', issues: merged.issues })
+  const preferences = {
+    ...merged.preferences,
+    language: previous.language,
+    readingLanguages: merged.preferences.readingLanguages ?? [],
+  }
+  if (isDeepStrictEqual(previous, preferences)) return
+  const { courseId } = edit
+  const changeNumber = course.changeNumber + 1
+  admit(courseId, changeNumber)
+  return { preferences, changeNumber }
+}
+
+type NumberedEdit = NonNullable<ReturnType<typeof preparePreferenceEdit>>
 
 /**
- * Own the addressed part of a facts request; the profile-wide context service stays the only
- * writer of shared facts. Take the course queue first: nothing in the shared queue waits for a
- * course, including the erase report. This keeps validation against current course state and the
- * later merge under the same course authority, even while the independently acknowledged shared
- * write waits. An interrupted or uncertain write stops here; there is no compensating put.
+ * Own addressed facts without borrowing the profile queue for course effects. Acquire the course
+ * queue first, preflight in profile order, then retain each ACK independently without rollback.
  * @param records Confirmed course-specific records in this native opening.
  * @param queue Existing per-course order shared with updates and deletion.
  * @param context Profile-wide facts and their existing acknowledgement/admission path.
- * @param now Clock consulted only when a course profile actually changes.
+ * @param publication Numbered writes and post-confirmation invalidation for this opening.
+ * @param publication.admit Existing numbered update admission.
+ * @param publication.confirmed Notification after the course scope has released.
+ * @param now Clock consulted only when an addressed record changes.
  * @returns Addressed and profile-only reads and writes for the existing tool adapter.
  */
 export function createCourseLearnerProfile(
   records: CourseLearnerRecords,
   queue: CourseScope,
   context: Context,
+  publication: { admit: CourseUpdateRepository['admit']; confirmed(change: Acknowledged): void },
   now = () => new Date().toISOString(),
 ) {
   /**
-   * Validate state-dependent rules and admit the course put before confirming a shared prefix.
-   * @param edit Addressed edits with their complete transport-level validation already finished.
-   * @param actions The independently validated shared actions of the same request.
-   * @param signal The admitted invocation's combined course and request lifetime.
-   * @param checkAdmission Recheck the live Agent after either queue waits.
-   * @returns Confirmed readback or a refusal leaving any acknowledged shared changes intact.
+   * Use the ordinary history/authority publisher without a second queue or compensation.
+   * @param courseId The course still owned by the invocation.
+   * @param numbered Preflighted preference snapshot and its reserved revision.
+   * @param prepare Existing metadata preparation for the confirmed authority.
+   * @param caller Original direct-request basis and acknowledgement receiver.
+   * @param signal The active course signal, checked only before dispatching effects.
+   * @returns Whether the deciding course put confirmed.
+   */
+  async function publishPreferences(
+    courseId: string,
+    numbered: NumberedEdit,
+    prepare: ReadyUpdate['prepare'],
+    caller: Save,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted) return false
+    caller.checkAdmission()
+    const { preferences, changeNumber } = numbered
+    const confirmed = await publishPreparedMetadata(
+      prepare,
+      {
+        fields: { preferences },
+        icon: undefined,
+        changeNumber,
+        sessionId: caller.sessionId,
+        createdAt: now(),
+      },
+      signal,
+    )
+    if (!confirmed) return false
+    caller.acknowledge({ courseId, changeNumber })
+    return true
+  }
+
+  /**
+   * Confirm the course profile before the numbered change. Readback may use newer shared facts
+   * for display, but neither the saved preferences nor the erase report is recalculated.
+   * @param plan Current authority and just the admitted course writes.
+   * @param plan.current Addressed authority and profile read inside the course scope.
+   * @param plan.profile Replacement profile, absent if its fields and date must remain untouched.
+   * @param plan.numbered Preflighted active preference revision, if any.
+   * @param shared Confirmed shared view, carrying this erase's report.
+   * @param caller Live Agent admission and original session identity.
+   * @param signal Active course scope, not the invalidation lifetime.
+   * @returns Addressed readback or a refusal leaving any confirmed prefix intact.
+   */
+  async function commitAddressed(
+    plan: {
+      current: Addressed
+      profile: LearnerProfile | undefined
+      numbered: NumberedEdit | undefined
+    },
+    shared: SharedView,
+    caller: Save,
+    signal: AbortSignal,
+  ) {
+    const { current, profile, numbered } = plan
+    if (!profile && !numbered) return addressedView(current.course, current.profile, shared)
+    const saved = profile ? { ...profile, updatedAt: now() } : current.profile
+    if (profile && !(await records.write(saved, signal))) return aborted
+    if (
+      numbered &&
+      !(await publishPreferences(saved.courseId, numbered, current.prepare, caller, signal))
+    )
+      return aborted
+    const latest = context.read()
+    if (latest.kind !== 'view') return latest
+    const decided = numbered ? { state: 'active' as const, ...numbered } : current.course
+    return addressedView(decided, saved, {
+      ...latest.view,
+      erasedStillUsedIn: shared.erasedStillUsedIn,
+    })
+  }
+
+  /**
+   * Preflight all affected records before the shared write; use projections only after their ACKs.
+   * @param edit Addressed fields after complete transport validation.
+   * @param actions Independently validated shared actions of the same request.
+   * @param signal Combined course and request lifetime.
+   * @param caller Live Agent admission, session identity and notification receipt.
+   * @returns Confirmed readback or a refusal leaving any acknowledged writes in force.
    */
   async function save(
     edit: CourseFactEdit,
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
-    checkAdmission: () => void,
+    caller: Save,
   ) {
+    const { checkAdmission } = caller
     checkAdmission()
     const current = records.read(edit.courseId)
     if (current.kind !== 'ready') return current
@@ -90,30 +217,38 @@ export function createCourseLearnerProfile(
     const { next } = merged
     const changed = !isDeepStrictEqual(profile, next)
     if (changed) records.admit(edit.courseId)
-    // An empty shared patch does not write. Wait for any in-flight shared put so an independent
-    // course answer is not rejected merely because another authorized chat is editing the context.
-    // The erase report can project the target after this write, but that report cannot escape
-    // until the target ACK. Other courses remain the confirmed pre-erase snapshot.
-    const addressed = draftAfterAck(course, changed ? next : undefined)
-    const shared = await context.write(actions, signal, checkAdmission, addressed)
+    let numbered: NumberedEdit | undefined
+    const shared = await context.write(actions, signal, checkAdmission, (proposed) => {
+      if (course.state === 'draft')
+        return changed ? { courseId: edit.courseId, preferences: next.ownPreferences } : undefined
+      const admit = (id: string, number: number | undefined) => {
+        publication.admit(id, number)
+      }
+      numbered = preparePreferenceEdit(admit, edit, course, next, proposed)
+      return numbered ? { courseId: edit.courseId, preferences: numbered.preferences } : undefined
+    })
     if (shared.kind !== 'view') return shared
     if (signal.aborted) return aborted
     checkAdmission()
-    if (!changed) return addressedView(course, profile, shared.view)
-    const saved = { ...next, updatedAt: now() }
-    if (!(await records.write(saved, signal))) return aborted
-    // Another chat can commit shared facts during the course put. Read through the existing
-    // authority guard; unavailable readback cannot undo the ACK. The original erase report still
-    // describes that erase, not the current preferences of other courses.
-    const latest = context.read()
-    if (latest.kind !== 'view') return latest
-    return addressedView(course, saved, {
-      ...latest.view,
-      erasedStillUsedIn: shared.view.erasedStillUsedIn,
-    })
+    const plan = { current, profile: changed ? next : undefined, numbered }
+    return commitAddressed(plan, shared.view, caller, signal)
   }
 
   return {
+    readSharedDetail: (courseId: string) => {
+      const excludedFacts = records.excludedFacts(courseId)
+      if (excludedFacts.includes('explanation-detail')) return null
+      const shared = context.read()
+      if (shared.kind !== 'view')
+        throw new CourseOperationFailure({
+          kind: 'content-unavailable',
+          entity: 'learner-context',
+          id: '',
+          reason: shared.reason,
+        })
+      const fallback = inheritedPreferences({ excludedFacts }, shared.view.context)
+      return fallback.detail ?? null
+    },
     read(courseId?: string) {
       if (courseId === undefined) return context.read()
       const current = records.read(courseId)
@@ -122,19 +257,44 @@ export function createCourseLearnerProfile(
       if (shared.kind !== 'view') return shared
       return addressedView(current.course, current.profile, shared.view)
     },
+    /**
+     * Keep the deciding ACK independent of readback and turn cancellation. Even an exception
+     * after the put releases the course queue before the existing invalidation is attempted.
+     * @param actions Shared edits or an empty patch for course-only changes.
+     * @param signal Caller lifetime before ordered admission.
+     * @param checkAdmission Recheck live Agent ownership after each queue wait.
+     * @param sessionId Native calling conversation for the numbered change basis.
+     * @param edit Addressed data, absent on a profile-only request.
+     * @returns The write's readback or refusal, not its event delivery status.
+     */
     async write(
       actions: readonly SharedFactAction[],
       signal: AbortSignal,
       checkAdmission: () => void,
+      sessionId: string,
       edit?: CourseFactEdit,
     ) {
       if (edit === undefined) return context.write(actions, signal, checkAdmission)
-      const result = await queue.within(
-        edit.courseId,
-        (active) => save(edit, actions, active, checkAdmission),
-        signal,
-      )
-      return result ?? aborted
+      let acknowledgement: Acknowledged | undefined
+      const acknowledge = (change: Acknowledged) => {
+        acknowledgement = change
+      }
+      try {
+        const result = await queue.within(
+          edit.courseId,
+          (active) => save(edit, actions, active, { sessionId, checkAdmission, acknowledge }),
+          signal,
+        )
+        return result ?? aborted
+      } finally {
+        if (acknowledgement) {
+          try {
+            publication.confirmed(acknowledgement)
+          } catch {
+            // Invalidation cannot reverse the deciding acknowledgement or replace the readback.
+          }
+        }
+      }
     },
   }
 }

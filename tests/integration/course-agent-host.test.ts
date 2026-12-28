@@ -176,7 +176,7 @@ async function deletion(
   expect(archiveSession).not.toHaveBeenCalled()
   const opening = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
   try {
-    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 3 } } })
+    expect(await opening.next()).toMatchObject({ value: { cursor: { sequence: 4 } } })
   } finally {
     await opening.return?.()
   }
@@ -219,10 +219,10 @@ async function deletion(
   expect(archiveSession).toHaveBeenCalledExactlyOnceWith(archiveId)
   expect(workspace.archivedSessionIds).toEqual([archiveId])
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'course-removed', courseId, cursor: { sequence: 4 } },
+    value: { topic: 'course-removed', courseId, cursor: { sequence: 5 } },
   })
   expect(await stream.next()).toMatchObject({
-    value: { topic: 'library', cursor: { sequence: 5 } },
+    value: { topic: 'library', cursor: { sequence: 6 } },
   })
   await expect(learn.getProgram({ courseId })).rejects.toMatchObject({
     code: 'dsh-learn/course-deleting',
@@ -298,7 +298,7 @@ async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn:
   const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
   try {
     expect(await stream.next()).toMatchObject({
-      value: { topic: 'opened', cursor: { sequence: 5 } },
+      value: { topic: 'opened', cursor: { sequence: 6 } },
     })
     const request = { view: 'practice' }
     const view = {
@@ -327,11 +327,11 @@ async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn:
       value: { answer, nextCursor: null },
     })
     expect(await stream.next()).toMatchObject({
-      value: { topic: 'practice', cursor: { sequence: 6 } },
+      value: { topic: 'practice', cursor: { sequence: 7 } },
     })
     const latest = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
     try {
-      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 6 } } })
+      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 7 } } })
     } finally {
       await latest.return?.()
     }
@@ -530,6 +530,27 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             total: 1,
           })
           await linkArchiveCandidates(ctx, agent, sibling)
+          // Failure here changes composition of the numbered learner write or its read/event path.
+          const savedPreferences = await call(ctx, agent, 'learn_learner_write', {
+            kind: 'facts',
+            courseId,
+            profile: { readingLanguages: ['pt-BR'], exampleContext: 'Geometry diagrams' },
+          })
+          const preferences = { readingLanguages: ['pt-BR'], exampleContext: 'Geometry diagrams' }
+          expect(savedPreferences).toMatchObject({
+            isError: false,
+            value: { answer: { preferences, ownPreferences: null }, nextCursor: null },
+          })
+          expect(await stream.next()).toMatchObject({
+            value: { topic: 'course', courseId, changeNumber: 4, cursor: { sequence: 4 } },
+          })
+          expect(await learn.getCourse({ courseId })).toMatchObject({ changeNumber: 4 })
+          expect(
+            await call(ctx, sibling, 'learn_profile_read', { view: 'learner', courseId }),
+          ).toMatchObject({
+            isError: false,
+            value: { answer: { preferences, ownPreferences: null } },
+          })
           // One native mixed save/readback proves both ports are wired to the same opening.
           await saveDraftAnswers(ctx, agent, sibling)
           const answer = {

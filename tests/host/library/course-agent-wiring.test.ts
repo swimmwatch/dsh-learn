@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 
 import { expect, test, vi } from 'vitest'
 
+import type { SavedCoursePreferences } from '../../../packages/learn/src/host/authoring/index.ts'
 import * as deciding from '../../../packages/learn/src/host/authoring/service/decide-course-deletion.ts'
 import * as finishing from '../../../packages/learn/src/host/authoring/service/finish-course-deletion.ts'
 import * as cleanupStore from '../../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
@@ -12,6 +13,7 @@ import * as decisionStore from '../../../packages/learn/src/host/authoring/stora
 import * as openings from '../../../packages/learn/src/host/authoring/tools/course-opening-message.ts'
 import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../../packages/learn/src/host/index.ts'
+import { LibraryChanges } from '../../../packages/learn/src/host/library/events/index.ts'
 import { courseRequests } from '../../../packages/learn/src/host/library/tools/course-requests.ts'
 import * as registration from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import type { createReading } from '../../../packages/learn/src/host/reading/index.ts'
@@ -1228,26 +1230,24 @@ test.each(['newer', 'pending'] as const)(
 )
 
 // Failure changes stateful preflight, not the native table or the shared validator.
-test('refuses active publication, unsafe merges, and unproved courses before any shared put', () =>
+test('refuses unsafe merges and unproved courses before any shared put', () =>
   fixture(async (mounted) => {
     const { pending, records, state, writeDraft } = mounted
     const { write, read } = learnerTools(mounted)
     const prefix = [{ key: 'age', action: 'set', values: ['30'] }]
-    seedSavedCourse(records, otherId, 'Existing active', 'ja')
+    seedSavedCourse(records, otherId, 'Existing active', 'ja', {
+      formatLimits: { impossible: [], inconvenient: ['video'] },
+    })
     await expect(
       write({
         courseId: otherId,
-        facts: prefix,
-        profile: { readingLanguages: ['fr'] },
-        clearProfile: ['exampleContext'],
+        facts: [...prefix, { key: 'format-limits', action: 'set', impossible: ['video'] }],
+        clearProfile: ['impossibleFormats'],
       }),
     ).rejects.toMatchObject({
       code: 'dsh-learn/invalid-input',
       details: {
-        issues: [
-          { path: 'request.profile.readingLanguages', reason: 'not-allowed-together', limit: null },
-          { path: 'request.clearProfile.0', reason: 'not-allowed-together', limit: null },
-        ],
+        issues: [{ path: 'request.clearProfile.0', reason: 'not-allowed-together', limit: null }],
       },
     })
     await expect(write({ courseId: absentId, facts: prefix })).rejects.toMatchObject(
@@ -1344,8 +1344,15 @@ test('refuses active publication, unsafe merges, and unproved courses before any
  * @param id - Stable owner of the seeded authority and plan.
  * @param title - Independently asserted title, never a learner body.
  * @param language - The starting saved preference.
+ * @param overrides - Other explicit preferences when the fixture needs a retained value.
  */
-function seedSavedCourse(records: CourseRecords, id: string, title: string, language: string) {
+function seedSavedCourse(
+  records: CourseRecords,
+  id: string,
+  title: string,
+  language: string,
+  overrides?: Partial<SavedCoursePreferences>,
+) {
   const { plan, preferences } = publication(title, 'Synthetic lesson', 0)
   const row = course(id)
   records('courses').set(id, {
@@ -1356,7 +1363,7 @@ function seedSavedCourse(records: CourseRecords, id: string, title: string, lang
       title,
       currentPlanVersion: 1,
       changeNumber: 1,
-      preferences: { ...preferences, language },
+      preferences: { ...preferences, language, ...overrides },
       rules: plan.rules,
     },
   })
@@ -1366,6 +1373,331 @@ function seedSavedCourse(records: CourseRecords, id: string, title: string, lang
     data: { ...plan, courseId: id, planVersion: 1, createdAt: at },
   })
 }
+
+// Failure changes numbered admission: an unseen history put with an unknown ACK is not absent.
+test('does not repeat an active preference publication after an unseen history ACK is lost', () =>
+  fixture(async (mounted) => {
+    const { learn, records, writeDraft } = mounted
+    const { read, write } = learnerTools(mounted)
+    seedSavedCourse(records, courseId, 'Active course', 'ja')
+    writeDraft.mockRejectedValueOnce(
+      Object.assign(new Error('Lost history ACK'), { code: 'unknown-state' }),
+    )
+    const patch = { courseId, profile: { exampleContext: 'Geometry diagrams' } }
+    await expect(write(patch)).rejects.toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+    await expect(read(courseId)).resolves.toMatchObject({ preferences: { exampleContext: null } })
+    await expect(
+      write({
+        ...patch,
+        facts: [{ key: 'age', action: 'set', values: ['30'] }],
+      }),
+    ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes'])
+    const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await stream.next()).toMatchObject({ value: { cursor: { sequence: 0 } } })
+    } finally {
+      await stream.return?.()
+    }
+  }))
+
+// Failure changes active fallback selection, numbered metadata, or the shared/course ACK order.
+test('snapshots only named clears and retains the original erase report until the numbered ACK', () =>
+  fixture(async (mounted) => {
+    const { learn, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, courseId, 'Active course', 'ja', { exampleContext: 'Old example' })
+    seedSavedCourse(records, otherId, 'Unchanged sibling', 'en', { exampleContext: 'Old example' })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await write({ facts: [{ key: 'example-context', action: 'set', values: ['Old example'] }] })
+    writeDraft.mockClear()
+    const answer = await write({
+      courseId,
+      facts: [
+        { key: 'example-context', action: 'erase' },
+        { key: 'reading-languages', action: 'set', values: ['pt-BR'] },
+        { key: 'format-limits', action: 'set', inconvenient: ['audio'] },
+      ],
+      profile: { goal: 'Read proofs', impossibleFormats: ['video'] },
+      clearProfile: ['readingLanguages', 'exampleContext', 'inconvenientFormats'],
+    })
+    const preferences = {
+      language: 'ja',
+      detail: null,
+      readingLanguages: ['pt-BR'],
+      exampleContext: null,
+      formatLimits: { impossible: ['video'], inconvenient: ['audio'] },
+    }
+    expect(answer).toMatchObject({
+      profile: { goal: 'Read proofs' },
+      preferences,
+      ownPreferences: null,
+      erasedStillUsedIn: ['Unchanged sibling'],
+    })
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_context',
+      'learner_profiles',
+      'course_changes',
+      'courses',
+    ])
+    expect(writeDraft.mock.calls[2]?.[2]).toMatchObject({
+      data: {
+        changeNumber: 2,
+        infoChanges: [{ field: 'preferences', value: preferences }],
+        basis: { kind: 'direct-request', sessionId: 'fixture-caller' },
+        compositions: [],
+        acceptedMaterials: [],
+        regradedSubmissionIds: [],
+      },
+    })
+    await write({ facts: [{ key: 'reading-languages', action: 'set', values: ['fr'] }] })
+    const afterShared = await read(courseId)
+    expect(afterShared).toMatchObject({ preferences, ownPreferences: null })
+    await expect(read(otherId)).resolves.toMatchObject({
+      preferences: { language: 'en', exampleContext: 'Old example', readingLanguages: [] },
+    })
+    await expect(
+      write({ courseId, profile: { readingLanguages: ['pt-br'], goal: 'Read proofs' } }),
+    ).resolves.toEqual(afterShared)
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_context',
+      'learner_profiles',
+      'course_changes',
+      'courses',
+      'learner_context',
+    ])
+    await expect(
+      write({
+        courseId,
+        facts: [{ key: 'reading-languages', action: 'exclude' }],
+        clearProfile: ['readingLanguages'],
+      }),
+    ).resolves.toMatchObject({ preferences: { readingLanguages: [] } })
+    const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await stream.next()).toMatchObject({ value: { cursor: { sequence: 2 } } })
+    } finally {
+      await stream.return?.()
+    }
+  }))
+
+// Failure changes the real shared-detail reader or update's typed validation before publication.
+test('update clears draft detail live and active detail once, but requires active language', () =>
+  fixture(async (mounted) => {
+    const { operations, caller, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, otherId, 'Active course', 'ja', { detail: 'Long' })
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const update = (id: string, patch: { language?: string | null; detail?: string | null }) =>
+      operations.update({ kind: 'update', courseId: id, ...patch }, caller)
+    const defaultDetail = (detail: string) =>
+      write({ facts: [{ key: 'explanation-detail', action: 'set', values: [detail] }] })
+    await defaultDetail('Brief')
+    await update(courseId, { language: 'es', detail: 'Long' })
+    await expect(update(otherId, { language: null, detail: null })).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: { issues: [{ path: 'request.language', reason: 'required', limit: null }] },
+    })
+    await expect(update(courseId, { language: null, detail: null })).resolves.toMatchObject({
+      changeNumber: 0,
+    })
+    await expect(update(otherId, { detail: null })).resolves.toMatchObject({
+      preferences: { language: 'ja', detail: 'Brief' },
+      changeNumber: 2,
+    })
+    await defaultDetail('Worked examples')
+    await expect(read(courseId)).resolves.toMatchObject({
+      ownPreferences: { language: null, detail: null },
+      preferences: { detail: 'Worked examples' },
+    })
+    await expect(read(otherId)).resolves.toMatchObject({
+      ownPreferences: null,
+      preferences: { detail: 'Brief' },
+    })
+    await write({ courseId: otherId, facts: [{ key: 'explanation-detail', action: 'exclude' }] })
+    await expect(update(otherId, { detail: null })).resolves.toMatchObject({
+      preferences: { language: 'ja', detail: null },
+      changeNumber: 3,
+    })
+    await expect(update(otherId, { detail: null })).resolves.toMatchObject({ changeNumber: 3 })
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_context',
+      'learner_profiles',
+      'learner_profiles',
+      'course_changes',
+      'courses',
+      'learner_context',
+      'learner_profiles',
+      'course_changes',
+      'courses',
+    ])
+    await write({
+      courseId: otherId,
+      facts: [
+        { key: 'explanation-detail', action: 'include' },
+        { key: 'age', action: 'set', values: ['30'] },
+      ],
+    })
+    await write({ facts: [{ key: 'explanation-detail', action: 'erase' }] })
+    writeDraft.mockClear()
+    // Missing is an empty fallback, but unreadable is not permission to clear or write title.
+    await expect(update(otherId, { detail: null })).resolves.toMatchObject({ changeNumber: 3 })
+    records('learner_context').set('profile', { v: 2, owner: '', data: {} })
+    await expect(update(otherId, { detail: null })).rejects.toMatchObject({
+      code: 'dsh-learn/content-unavailable',
+      details: { entity: 'learner-context', reason: 'record-newer' },
+    })
+    expect(writeDraft).not.toHaveBeenCalled()
+  }))
+
+// Failure changes use of the deciding ACK: a history row is not a decision, even if it is readable.
+test.each(['rejected', 'unknown'] as const)(
+  'does not publish after a %s active authority put',
+  (failure) =>
+    fixture(async (mounted) => {
+      const { caller, learn, operations, records, writeDraft } = mounted
+      const { write, read } = learnerTools(mounted)
+      seedSavedCourse(records, courseId, 'Active course', 'ja')
+      writeDraft.mockImplementation((table, key, value) => {
+        if (table !== 'courses' || failure === 'unknown') records(table).set(key, value)
+        if (table !== 'courses') return Promise.resolve()
+        return Promise.reject(
+          Object.assign(new Error('Unconfirmed authority'), {
+            code: failure === 'unknown' ? 'unknown-state' : 'ERR_SQLITE_ERROR',
+          }),
+        )
+      })
+      const patch = {
+        courseId,
+        profile: { exampleContext: 'Geometry diagrams', goal: 'Read proofs' },
+        facts: [{ key: 'age', action: 'set', values: ['30'] }],
+      }
+      await expect(write(patch)).rejects.toMatchObject(
+        code(failure === 'unknown' ? 'TOOL_OUTCOME_UNKNOWN' : 'dsh-learn/write-failed'),
+      )
+      await expect(read()).resolves.toMatchObject({ context: [{ key: 'age', text: '30' }] })
+      if (failure === 'unknown') {
+        await expect(read(courseId)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        await expect(
+          operations.update({ kind: 'update', courseId, language: 'es' }, caller),
+        ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+      } else
+        await expect(read(courseId)).resolves.toMatchObject({
+          profile: { goal: 'Read proofs' },
+          preferences: { exampleContext: null },
+        })
+      await expect(write(patch)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+      expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+        'learner_context',
+        'learner_profiles',
+        'course_changes',
+        'courses',
+      ])
+      const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+      try {
+        expect(await stream.next()).toMatchObject({ value: { cursor: { sequence: 0 } } })
+      } finally {
+        await stream.return?.()
+      }
+    }),
+)
+
+// Failure changes effect dispatch after each independently acknowledged prerequisite.
+test.each([
+  ['learner_profiles', ['learner_profiles']],
+  ['course_changes', ['learner_profiles', 'course_changes']],
+] as const)('cancellation after %s ACK cannot decide an active preference', (stopAfter, puts) =>
+  fixture(async (mounted) => {
+    const { caller, learn, records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, courseId, 'Active course', 'ja')
+    const controller = new AbortController()
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      if (table === stopAfter) controller.abort()
+      return Promise.resolve()
+    })
+    const profile = { goal: 'Read proofs', exampleContext: 'Geometry diagrams' }
+    await expect(
+      write({ courseId, profile }, { ...caller, signal: controller.signal }),
+    ).rejects.toMatchObject(code('ABORTED'))
+    await expect(read(courseId)).resolves.toMatchObject({
+      profile: { goal: 'Read proofs' },
+      preferences: { exampleContext: null },
+    })
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(puts)
+    const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await stream.next()).toMatchObject({ value: { cursor: { sequence: 0 } } })
+    } finally {
+      await stream.return?.()
+    }
+  }),
+)
+
+// Failure changes the notification boundary, not the queue or stream's vendor behavior.
+test.each(['late cancellation', 'unreadable readback', 'update observer failure'] as const)(
+  'attempts exactly one invalidation outside the scope after %s',
+  (failure) =>
+    fixture(async (mounted) => {
+      const { caller, operations, queue, records, writeDraft } = mounted
+      const { write, read } = learnerTools(mounted)
+      seedSavedCourse(records, courseId, 'Active course', 'ja')
+      const controller = new AbortController()
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        if (table === 'courses' && failure === 'late cancellation') controller.abort()
+        if (table === 'courses' && failure === 'unreadable readback')
+          records('learner_context').set('profile', { v: 2, owner: '', data: {} })
+        return Promise.resolve()
+      })
+      let courseReleased = false
+      const within = queue.within.bind(queue)
+      const scope = vi.spyOn(queue, 'within').mockImplementation(async (id, work, active) => {
+        const result = await within(id, work, active)
+        if (id === courseId) courseReleased = true
+        return result
+      })
+      const invalidations: unknown[] = []
+      const observer = vi
+        .spyOn(LibraryChanges.prototype, 'publish')
+        .mockImplementation((change) => {
+          invalidations.push({ change, courseReleased })
+          throw new Error('Unavailable invalidation observer')
+        })
+      try {
+        const profile = { exampleContext: 'Geometry diagrams' }
+        if (failure === 'update observer failure')
+          await expect(
+            operations.update({ kind: 'update', courseId, language: 'es' }, caller),
+          ).resolves.toMatchObject({ changeNumber: 2, preferences: { language: 'es' } })
+        else if (failure === 'unreadable readback')
+          await expect(write({ courseId, profile })).rejects.toMatchObject(
+            code('dsh-learn/content-unavailable'),
+          )
+        else
+          await expect(
+            write({ courseId, profile }, { ...caller, signal: controller.signal }),
+          ).resolves.toMatchObject({ preferences: profile })
+        expect(invalidations).toEqual([
+          { change: { topic: 'course', courseId, changeNumber: 2 }, courseReleased: true },
+        ])
+        if (failure === 'unreadable readback') records('learner_context').delete('profile')
+        const preferences = failure === 'update observer failure' ? { language: 'es' } : profile
+        await expect(read(courseId)).resolves.toMatchObject({ preferences })
+        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes', 'courses'])
+      } finally {
+        observer.mockRestore()
+        scope.mockRestore()
+      }
+    }),
+)
 
 // Failure changes the same-opening writer observation or the erase report's read scope.
 test.each([

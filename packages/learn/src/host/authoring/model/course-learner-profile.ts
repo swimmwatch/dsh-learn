@@ -17,7 +17,6 @@ type StudyTime = {
   deadline: string | null
 }
 const formatFields = ['impossibleFormats', 'inconvenientFormats'] as const
-const preferenceFields = ['readingLanguages', 'exampleContext', ...formatFields] as const
 type Preferences = {
   readingLanguages: string[]
   exampleContext: string
@@ -50,25 +49,6 @@ const incompatible = (path: string): ValidationIssue => ({
   limit: null,
 })
 
-/**
- * Active preference publication needs its own numbered deciding write, not a draft override.
- * @param edit A validated request addressed to a confirmed active course.
- * @param edit.profile Fields the learner named.
- * @param edit.clearProfile Preference fields the learner wants to clear.
- * @returns The unsupported fields, before even the shared part may run.
- */
-function activePreferenceIssues({ profile, clearProfile }: CourseFactEdit) {
-  const issues: ValidationIssue[] = []
-  for (const field of preferenceFields) {
-    if (profile?.[field] !== undefined) issues.push(incompatible(`request.profile.${field}`))
-  }
-  clearProfile?.forEach((field, index) => {
-    if (preferenceFields.some((preference) => preference === field))
-      issues.push(incompatible(`request.clearProfile.${index.toString()}`))
-  })
-  return issues
-}
-
 function updateExclusions(previous: FactKey[], actions: CourseFactEdit['exclusions']) {
   const excluded = new Set(previous)
   for (const { action, key } of actions) {
@@ -87,8 +67,9 @@ function valueFor<K extends keyof ProfileFields>(
   edit: CourseFactEdit,
   field: K,
   old: NonNullable<ProfileFields[K]> | null,
+  fallback: NonNullable<ProfileFields[K]> | null = null,
 ) {
-  if (edit.clearProfile?.includes(field)) return null
+  if (edit.clearProfile?.includes(field)) return fallback
   return edit.profile?.[field] ?? old
 }
 
@@ -99,13 +80,20 @@ const countFormats = (limits: NonNullable<SavedCoursePreferences['formatLimits']
  * The stored pair has no per-side presence. Clearing one empty side is a no-op; clearing both
  * sides or the last populated limit restores inheritance unless the edit supplies a replacement.
  * @param edit Supplied values and named clears.
- * @param previous Prior confirmed own limits, not the effective inherited values.
- * @returns Own limits after merging, or null when neither list is overridden.
+ * @param previous Prior confirmed limits, not effective draft inheritance.
+ * @param fallback Applicable shared limits to take once for a named active clear.
+ * @returns Saved limits after merging, or null when neither list remains.
  */
-function mergeFormats(edit: CourseFactEdit, previous: SavedCoursePreferences['formatLimits']) {
+function mergeFormats(
+  edit: CourseFactEdit,
+  previous: SavedCoursePreferences['formatLimits'],
+  fallback?: SavedCoursePreferences['formatLimits'],
+) {
   const before = previous ?? { impossible: [], inconvenient: [] }
-  const impossible = valueFor(edit, 'impossibleFormats', before.impossible) ?? []
-  const inconvenient = valueFor(edit, 'inconvenientFormats', before.inconvenient) ?? []
+  const impossible =
+    valueFor(edit, 'impossibleFormats', before.impossible, fallback?.impossible) ?? []
+  const inconvenient =
+    valueFor(edit, 'inconvenientFormats', before.inconvenient, fallback?.inconvenient) ?? []
   const next = { impossible, inconvenient }
   if (countFormats(next)) return next
   const hasReplacement = formatFields.some((field) => edit.profile?.[field] !== undefined)
@@ -115,21 +103,60 @@ function mergeFormats(edit: CourseFactEdit, previous: SavedCoursePreferences['fo
   return clearsBoth ? null : previous
 }
 
-function formatConflicts(
-  profile: ProfileFields | undefined,
-  limits: SavedCoursePreferences['formatLimits'],
-) {
-  if (!profile || !limits) return []
+function formatConflicts(edit: CourseFactEdit, limits: SavedCoursePreferences['formatLimits']) {
+  if (!limits) return []
   const { impossible, inconvenient } = limits
-  if (profile.impossibleFormats)
-    return overlappingFormatValues(impossible, inconvenient).map((index) =>
-      incompatible(`request.profile.impossibleFormats.${index.toString()}`),
-    )
-  if (profile.inconvenientFormats)
-    return overlappingFormatValues(inconvenient, impossible).map((index) =>
-      incompatible(`request.profile.inconvenientFormats.${index.toString()}`),
-    )
+  for (const [field, values, opposite] of [
+    ['impossibleFormats', impossible, inconvenient],
+    ['inconvenientFormats', inconvenient, impossible],
+  ] as const) {
+    const overlaps = overlappingFormatValues(values, opposite)
+    if (!overlaps.length) continue
+    if (edit.profile?.[field])
+      return overlaps.map((index) => incompatible(`request.profile.${field}.${index.toString()}`))
+    const clear = edit.clearProfile?.indexOf(field) ?? -1
+    if (clear >= 0) return [incompatible(`request.clearProfile.${clear.toString()}`)]
+  }
   return []
+}
+
+/**
+ * Merge only the fields owned by facts. A clear can snapshot an applicable active fallback;
+ * an omitted field always keeps its stored value, even if the shared value changed.
+ * @param edit The addressed fields and indexed clear requests.
+ * @param previous Stored overrides or the active course's preference snapshot.
+ * @param fallback Applicable shared defaults for an active edit, never for a draft merge.
+ * @returns The merged preferences or conflicts with the retained or restored format side.
+ */
+export function mergeFactPreferences(
+  edit: CourseFactEdit,
+  previous: SavedCoursePreferences,
+  fallback?: Partial<SavedCoursePreferences>,
+) {
+  const formatLimits = mergeFormats(edit, previous.formatLimits, fallback?.formatLimits)
+  const issues = formatConflicts(edit, formatLimits)
+  const readingLanguages = valueFor(
+    edit,
+    'readingLanguages',
+    previous.readingLanguages,
+    fallback?.readingLanguages,
+  )
+  return {
+    issues,
+    preferences: {
+      ...previous,
+      readingLanguages: sameLanguages(previous.readingLanguages, readingLanguages)
+        ? previous.readingLanguages
+        : readingLanguages,
+      exampleContext: valueFor(
+        edit,
+        'exampleContext',
+        previous.exampleContext,
+        fallback?.exampleContext,
+      ),
+      formatLimits,
+    },
+  }
 }
 
 function mergeTime(edit: CourseFactEdit, previous: StudyTime | null) {
@@ -158,15 +185,8 @@ export function mergeCourseAnswers(
   edit: CourseFactEdit,
   state: 'draft' | 'active',
 ): { kind: 'merged'; next: LearnerProfile } | { kind: 'invalid'; issues: ValidationIssue[] } {
-  if (state === 'active') {
-    const issues = activePreferenceIssues(edit)
-    if (issues.length) return { kind: 'invalid', issues }
-  }
-  const old = previous.ownPreferences
-  const formatLimits = mergeFormats(edit, old.formatLimits)
-  const issues = formatConflicts(edit.profile, formatLimits)
-  if (issues.length) return { kind: 'invalid', issues }
-  const languages = valueFor(edit, 'readingLanguages', old.readingLanguages)
+  const draft = state === 'draft' ? mergeFactPreferences(edit, previous.ownPreferences) : undefined
+  if (draft?.issues.length) return { kind: 'invalid', issues: draft.issues }
   const next = {
     ...previous,
     goal: valueFor(edit, 'goal', previous.goal),
@@ -175,14 +195,7 @@ export function mergeCourseAnswers(
     subjectExperience: valueFor(edit, 'subjectExperience', previous.subjectExperience),
     difficulties: valueFor(edit, 'difficulties', previous.difficulties),
     time: mergeTime(edit, previous.time),
-    ownPreferences: {
-      ...old,
-      readingLanguages: sameLanguages(old.readingLanguages, languages)
-        ? old.readingLanguages
-        : languages,
-      exampleContext: valueFor(edit, 'exampleContext', old.exampleContext),
-      formatLimits,
-    },
+    ownPreferences: draft?.preferences ?? previous.ownPreferences,
     excludedFacts: updateExclusions(previous.excludedFacts, edit.exclusions),
   }
   return { kind: 'merged', next }

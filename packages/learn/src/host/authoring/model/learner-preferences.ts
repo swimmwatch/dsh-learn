@@ -15,7 +15,9 @@ type DraftLanguageProfile = {
   excludedFacts: readonly string[]
 }
 
-const mayInherit = (profile: DraftLanguageProfile | undefined, key: FactKey) =>
+type Exclusions = Pick<DraftLanguageProfile, 'excludedFacts'>
+
+const mayInherit = (profile: Exclusions | undefined, key: FactKey) =>
   !profile?.excludedFacts.includes(key)
 
 /**
@@ -35,12 +37,14 @@ export function draftExplanationLanguage(
 
 /**
  * Translate only named shared preferences, not other context such as occupation or experience.
- * @param context Already applicable facts at the addressed course.
+ * @param profile The course's exclusions, including any edits in the current request.
+ * @param context Shared facts from its acknowledged or preflighted snapshot.
  * @returns Fallbacks whose omissions mean the learner has not supplied an applicable value.
  */
-function inheritedPreferences(context: DatedContextFact[]) {
+export function inheritedPreferences(profile: Exclusions, context: readonly UndatedContextFact[]) {
   const shared: Partial<SavedCoursePreferences> = {}
   for (const fact of context) {
+    if (!mayInherit(profile, fact.key)) continue
     switch (fact.key) {
       case 'explanation-language':
         shared.language = fact.language
@@ -73,7 +77,7 @@ export function resolveDraftPreferences(
   context: DatedContextFact[],
 ) {
   const applicable = applicableContext(profile, context)
-  const shared = inheritedPreferences(applicable)
+  const shared = inheritedPreferences(profile, context)
   const own = profile.ownPreferences
   return {
     context: applicable,
