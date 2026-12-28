@@ -66,6 +66,83 @@ Use controlled platform facts and independently specified expected route decisio
 
 Installer, runtime downloads, process launch, learner consent, profile state, vendor benchmarks, minimum-memory experiments, onboarding, a course knowledge base, and production readiness claims.
 
+## Preparation
+
+### Facts from the project
+
+- [Task 04](04-material-processing-design.md#scope), lines 34–63 and 188–192, and
+  [technical design §12](../../dsh-learn/technical-design.md#12-обработка-учебных-материалов),
+  lines 470–509, choose separate local Qdrant and Qwen3-Embedding 4B (`Q4_K_M`) via `llama-server`.
+  CPU is the baseline; Linux x64 observations, 5.3 GB peak and the 16 GB proposal do not establish
+  resource minima or support on another platform. [PRD §13](../../dsh-learn/prd.md#13-отложено-в-technical-design),
+  lines 476–486, points to this decision rather than requiring another product choice.
+- [MENV](../../../docs/business-logic/materials.md#среда-обработки-материалов), lines 283–299,
+  and [install contract](../../../docs/contracts/creation-materials.md#learn_environment_changeinstall-processing),
+  lines 2337–2360: plan both parts before consent; native first, compatible container as fallback;
+  name unknown facts; no offer of one part. MAT-142 and MAT-151, lines 200–201 of
+  [material rules](../../../docs/business-logic/materials.md#правила-обработки), retain keyword search
+  without 0.6B or an implicit cloud fallback. Readiness requires real work after installation.
+- [Task 46](46-processing-environment.md#contract), lines 123–138 and 144–148, consumes Task 90's
+  pins and paired route decisions; it owns the offer, consent, verification, installation and live
+  readiness. The older attribution of pin collection in the install contract (line 2360) and
+  [Task 04 release handoff](../../../docs/research/task-04-processing-releases.md#handoff), line 37,
+  predates the [parallel rollout](../../../docs/agents/milestone-2-parallel-plan.md#the-two-starts),
+  lines 11–16 and 40–44. The later Task 90 deliverable reconciles the contract for these two parts only.
+- [Qdrant v1.21.0 assets](https://github.com/qdrant/qdrant/releases/expanded_assets/v1.21.0) and
+  [llama.cpp b13683 assets](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b13683)
+  agree on asset names, download addresses and SHA-256 with the
+  [Qdrant release API](https://api.github.com/repos/qdrant/qdrant/releases/tags/v1.21.0) and
+  [llama.cpp release API](https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/b13683),
+  which also give exact byte counts. Qdrant lists only
+  `qdrant-x86_64-pc-windows-msvc.zip` for Windows; llama.cpp lists `llama-b13683-bin-win-cpu-arm64.zip`
+  (15,593,176 bytes). Conversely, `qdrant-x86_64-apple-darwin.tar.gz` (34,057,266 bytes) exists,
+  but llama.cpp has only `llama-b13683-bin-macos-arm64.tar.gz` for macOS. Neither gap has a native
+  pair. Tagged licences: [Qdrant Apache-2.0](https://github.com/qdrant/qdrant/blob/v1.21.0/LICENSE)
+  and [llama.cpp MIT](https://github.com/ggml-org/llama.cpp/blob/b13683/LICENSE).
+- The [Qdrant release recipe](https://github.com/qdrant/qdrant/blob/v1.21.0/.github/workflows/release-artifacts.yml#L9-L108)
+  gives target triples; the [llama.cpp release recipe](https://github.com/ggml-org/llama.cpp/blob/b13683/.github/workflows/release.yml)
+  gives macOS ARM64 deployment target 13.3 (lines 98–106), Ubuntu CPU runner targets and variant flags
+  (lines 168–225), and Windows CPU variant flags (lines 875–927). A runner OS or `cpu` name is not an
+  exact runtime OS, library or instruction-set (ISA) minimum. No binary was fetched or inspected.
+- [Qwen model metadata](https://huggingface.co/api/models/Qwen/Qwen3-Embedding-4B-GGUF/revision/f4602530db1d980e16da9d7d3a70294cf5c190be?blobs=true)
+  and its [LFS pointer](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/raw/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf)
+  confirm the revision, name, 2,496,703,776 bytes and SHA-256 reported in
+  [Task 04 evidence](../../../docs/research/task-04-processing-releases.md#search-qwen-weights-llamacpp-and-qdrant),
+  line 31. The [pinned card](https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/blob/f4602530db1d980e16da9d7d3a70294cf5c190be/README.md)
+  declares Apache-2.0. These are publisher metadata, not verification of the weight bytes.
+- [Qdrant registry metadata](https://hub.docker.com/v2/repositories/qdrant/qdrant/tags/v1.21.0)
+  publishes an index and Linux amd64/arm64 manifest digests. The
+  [llama.cpp Docker recipe](https://github.com/ggml-org/llama.cpp/blob/b13683/.github/workflows/docker.yml)
+  describes publication but does not prove that `b13683` was pushed: GHCR manifest queries for
+  `server-b13683` and `full-b13683` returned HTTP 404 `MANIFEST_UNKNOWN`. No matching llama.cpp
+  container pin or approved pairing was established. This does not prove that no image exists elsewhere.
+- The [design index](../screens.md#screen-groups), line 98, assigns the later environment interaction
+  to Task 46 in chat. The [design package](../../design-remaining-2084/coding-agent-current/README.md#что-читать),
+  lines 7–13, adds no requirement to Task 90: zero boards, later board pieces or SDK gaps for this slice.
+
+### Decided by Dot
+
+- Use one canonical source-linked pin and decision artifact for the two parts, on the releases above.
+  Prefer the complete eligible native pair. A container can replace a missing native route only if
+  that exact pinned route and its pairing are supported for an already compatible container engine;
+  manifest publication or Docker presence alone is not enough. Do not select GPU, emulation, older
+  releases or a substitute model to fill either native gap. With current evidence, both gap examples
+  yield no offer, not an offer for a single part.
+- Distinguish an unavailable pinned asset, an unsupported route and unknown requirements. A missing
+  fact needed to establish an eligible pair does not count as satisfied; descriptive unknowns stay
+  labelled, not zero. Keep 16 GB as a proposal and leave exact resource thresholds and live checks
+  to Task 46. Planning returns two compatible choices or a reason not to offer, never `ready`.
+- Validate metadata and a fixed decision table with independent expected outcomes: native pair,
+  eligible paired fallback (controlled facts), incomplete pair, unknown required fact and unavailable
+  container. Reuse documentation review and the [roadmap checks](../../../tests/tooling/roadmap.test.ts#L249-L275);
+  add no standalone checker, product export, new dependency or vendor test for this preparation.
+
+### Owner answers
+
+- 2026-12-28 — Keep DSL-90 independent, with no screens or product changes. Task 46 owns live checks;
+  DSL-90 checks only published metadata, without downloads, installation or vendor testing. No new
+  owner decision was needed.
+
 ## Comments
 
 - 2026-12-28 — Claimed DSL-90 on `task-dsh-learn-roadmap-90` from approved `main`
@@ -80,3 +157,6 @@ Installer, runtime downloads, process launch, learner consent, profile state, ve
   implementer `openai-codex/gpt-6.2-sol` high; reviewer `openai-codex/gpt-6.2-sol` xhigh;
   researcher `openai-codex/gpt-6.1-terra` medium; simple `openai-codex/gpt-6-luna` low.
   Next Session model confirmed by the owner: `openai-codex/gpt-6.2-sol` high.
+- 2026-12-28 — Step 2 preparation only. Dot confirmed parent selection `openai-codex/gpt-6.2-sol`
+  xhigh (complex) and `lastUsed` `openai-codex/gpt-6.2-sol` high (ordinary). Researcher requested:
+  `openai-codex/gpt-6.1-terra` medium ×1; simple `openai-codex/gpt-6-luna` low ×0.
