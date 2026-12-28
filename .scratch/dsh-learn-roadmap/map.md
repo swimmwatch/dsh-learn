@@ -17,7 +17,7 @@ The roadmap has six milestones. After each one Dot stops, and the owner tries th
 | Milestone | What the owner can do then | Tasks in order | Refactoring | Acceptance |
 | --- | --- | --- | --- | --- |
 | 1 | Open a sample course and read it in the panel; find, rename and delete a course from the chat | 01, 02, 03, 04, 45, 61, 54, 60, 56, 63, 05, 77, 07, 13, 08, 06, 78 | 71 | 64 |
-| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 89, 90, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
+| 2 | First try the corrected library and reading panel; mark theory as studied, answer choice exercises and return to the same place; start an own course in the chat up to the diagnostic, with materials that can be searched | 79, 80, 81, 82, 83, 87, 88, 89, 90, 91, 11, 14, 12, 48, 46, 21, 47, 15, 84, 85, 86 | 72 | 65 |
 | 3 | Get an own course from own materials: plan, prepared module, study with video, formulas and diagrams, help of the teacher | 16, 49, 17, 18, 10, 20, 09 | 73 | 66 |
 | 4 | Practise with every exercise type, attempts, points and open work; pass a course; change the plan | 24, 22, 19, 27, 25, 23, 26, 28, 30, 29, 58, 36 | 74 | 67 |
 | 5 | Install the environment, write and run code; use books, recordings, slides and new source versions | 31, 38, 53, 32, 57, 33, 40, 55, 39, 50 | 75 | 68 |
@@ -87,6 +87,7 @@ What the panel is built on, in one place; panel Tasks link here and name only wh
 | 88 | 2 | [Explain complex code and enforce useful documentation](issues/88-explain-complex-code.md) | 64, 71 | — | 4 |
 | 89 | 2 | [Reuse confirmed progress calculations in the reading model](issues/89-confirmed-progress-core.md) | 08, 64, 71 | — | 3 |
 | 90 | 2 | [Pin local processing parts and decide eligible installation routes](issues/90-local-processing-plan.md) | 04, 64, 71 | — | 3 |
+| 91 | 2 | [Run focused ticket tests and verify each integrated group once](issues/91-group-test-policy.md) | 64, 71, 87 | — | 3 |
 | 11 | 1 | Mark theory as studied and see progress | 08, 64, 71, 80, 81, 82, 89 | STUDIED, REQ-STATUS, C-13 | 4 |
 | 10 | 1 | Watch a video step and read formulas | 11, 17 | VIDEO-STEP, C-15 | 3–4 |
 | 50 | 1 | See slides and interactive illustrations | 10, 17, 67, 74 | C-15 | 6 |
