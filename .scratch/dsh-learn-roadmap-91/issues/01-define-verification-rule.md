@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** Not applicable. No PRD §11 scenario, screen or state IDs, board paths or board details.
 
@@ -23,10 +23,10 @@
 
 ## Acceptance criteria
 
-- [ ] One normative workflow rule assigns focused checks to ticket/review work, one aggregate to the corrected integrated group after review and targeted rechecks, and the unchanged required final gate to the resolved candidate. Source references distinguish removed repeat instructions from retained obligations.
-- [ ] The worker recipe uses the installed blocking `flock` and the single per-user, per-repo path in the spec around only the complete aggregate for group, final substitute and a required post-merge aggregate. It waits once and releases on exit, including failure, without a new Dot or owner turn. Keep the lock file in place, report inability to use it as blocked, and keep focused checks, package and other final stages and CI outside the lock.
-- [ ] The fresh-base and pushed-head checks, package policy, unconditional package step of the local CI substitute, frozen install, commits, current PR title and changelog checks and post-merge tree verification remain. The reuse example identifies exact head, applicable base, command, scope and inputs and explains why base/head/content or applicable metadata changes invalidate the affected check.
-- [ ] Four concise examples cover a focused ticket, a mixed-seam change, a corrected integrated group and an updated merge candidate. For each focused selection identify the owned behavior, the file that would change on failure, why the selected test file observes it and when a consumer test is warranted. Show exact command and actual attributed output and exit, keep unique safety and failure evidence, and distinguish failed, unrun and superseded results without passing off old evidence as a new run.
+- [x] One normative workflow rule assigns focused checks to ticket/review work, one aggregate to the corrected integrated group after review and targeted rechecks, and the unchanged required final gate to the resolved candidate. Source references distinguish removed repeat instructions from retained obligations.
+- [x] The worker recipe uses the installed blocking `flock` and the single per-user, per-repo path in the spec around only the complete aggregate for group, final substitute and a required post-merge aggregate. It waits once and releases on exit, including failure, without a new Dot or owner turn. Keep the lock file in place, report inability to use it as blocked, and keep focused checks, package and other final stages and CI outside the lock.
+- [x] The fresh-base and pushed-head checks, package policy, unconditional package step of the local CI substitute, frozen install, commits, current PR title and changelog checks and post-merge tree verification remain. The reuse example identifies exact head, applicable base, command, scope and inputs and explains why base/head/content or applicable metadata changes invalidate the affected check.
+- [x] Four concise examples cover a focused ticket, a mixed-seam change, a corrected integrated group and an updated merge candidate. For each focused selection identify the owned behavior, the file that would change on failure, why the selected test file observes it and when a consumer test is warranted. Show exact command and actual attributed output and exit, keep unique safety and failure evidence, and distinguish failed, unrun and superseded results without passing off old evidence as a new run.
 
 ## Comments
 
@@ -59,3 +59,4 @@ Reviewed against `d9af063a3ef39b6b5a13925b172c6a38d741c15d` and the [approved de
 
 - 2026-12-28 — Mixed-seam example receipt: `pnpm exec vitest run --project node tests/integration/storage-generation.test.ts`, one Node-project file, Node 24.22.3/pnpm 11.9.0, checked head `d9af063a3ef39b6b5a13925b172c6a38d741c15d` with local base `b18875e90ac66eb98b6bc4fe695158f318879881`. Frozen install exited `0`. Vitest reported `Test Files 1 passed (1)`, `Tests 9 passed (9)`; empty stderr, exit `0`. No matching standalone receipt was found; ran this selection once, without an aggregate or stand. Command, pin, stdout, stderr and statuses are separate under `.local/task-runs/dsh-learn-roadmap-91/review-fix/` (`install.*`, `mixed-seam.*`). This is example evidence, not the integrated-group or final gate.
 - 2026-12-28 — `python3 .local/task-runs/dsh-learn-roadmap-91/review-fix/validate-docs.py` on the checked head plus the correction diff: 5 owned docs, 61 local references, Bash syntax for 3 recipes and 2 focused selections, matching lock flags/path and ignored receipt directory, exit `0`. `git diff --check`: empty output, exit `0`. Local stdout, stderr and status are kept as `docs.*` and `diff.*` under the same receipt path. The PR, merge and lock recipes were inspected, not executed; no package, aggregate or stand check ran in this worktree.
+- 2026-12-28 — Resolved in group 1. Both review axes closed their findings on `c66c15e28884cd29bee1e8b4fbf6f275cbc2c6ca`. The [Task group receipt](../../dsh-learn-roadmap/issues/91-group-test-policy.md#comments) records the successful locked aggregate after rechecks; the fresh-base final gate is still due at the PR step.

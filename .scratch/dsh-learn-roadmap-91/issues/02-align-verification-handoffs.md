@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** Not applicable. No PRD §11 scenario, screen or state IDs, board paths or board details.
 
@@ -22,10 +22,10 @@
 
 ## Acceptance criteria
 
-- [ ] Each of the implementation-text aggregate calls and the self-check and checklist collisions is explicitly accounted for against its pinned source. The relevant route instructions refer to the central policy, with no default full suite at ticket work, integration handoff, review or finding recheck, including the small-Task handoff before review.
-- [ ] The implementer records the rule-to-test table, smallest relevant owned file/seam and actual focused result; reviewers use matching evidence or targeted rechecks for changed behavior or gaps. Independent expectations and distinct boundary, failure and safety witnesses still apply.
-- [ ] The larger route integrates, reviews once, corrects and rechecks findings before the coordinator's aggregate on the corrected result. No pre-review aggregate or fast-forward exemption remains. The final review, existing review disposition and separate mandatory checks are preserved.
-- [ ] Parallel refactoring still integrates without waves and gets its existing whole-Task review, corrections and targeted recheck before the corrected whole-Task verification. Milestone second pass and refactoring finding gate remain; checklist use does not start its own package gate.
+- [x] Each of the implementation-text aggregate calls and the self-check and checklist collisions is explicitly accounted for against its pinned source. The relevant route instructions refer to the central policy, with no default full suite at ticket work, integration handoff, review or finding recheck, including the small-Task handoff before review.
+- [x] The implementer records the rule-to-test table, smallest relevant owned file/seam and actual focused result; reviewers use matching evidence or targeted rechecks for changed behavior or gaps. Independent expectations and distinct boundary, failure and safety witnesses still apply.
+- [x] The larger route integrates, reviews once, corrects and rechecks findings before the coordinator's aggregate on the corrected result. No pre-review aggregate or fast-forward exemption remains. The final review, existing review disposition and separate mandatory checks are preserved.
+- [x] Parallel refactoring still integrates without waves and gets its existing whole-Task review, corrections and targeted recheck before the corrected whole-Task verification. Milestone second pass and refactoring finding gate remain; checklist use does not start its own package gate.
 
 ## Comments
 
@@ -59,3 +59,4 @@ Focused checks on the ticket worktree at the baseline plus these documentation e
 | [What to test](../../../AGENTS.md#L74): retain the ordinary real adapter path and a real lifecycle when a substitute cannot prove disposal or reopen. | [Self-check selection and cut](../../../.agents/skills/ticket-self-check/SKILL.md#L9-L19), governed by [Required checks](../../../WORKFLOW.md#required-checks). | The ordinary [Host activation case](../../../tests/integration/host-service.test.ts#L726-L750) mounts [native storage through the profile gate](../../../tests/integration/host-service.test.ts#L775-L790), then asserts `ready`, releases the lock on disposal and [reopens the real SQLite store](../../../tests/integration/host-service.test.ts#L883-L940). That lifecycle remains distinct from the gate-conflict refusal. Inspected the existing cases; the wording change does not warrant rerunning Host tests. |
 
 - 2026-12-28 — `python3 .local/task-runs/dsh-learn-roadmap-91/review-fix/validate-docs.py` on `d9af063a3ef39b6b5a13925b172c6a38d741c15d` plus the correction diff checked all 61 local references in the five-file diff, including the self-check example and these Comments; exit `0`. `git diff --check`: empty output, exit `0`. Commands, stdout, stderr and exit statuses are retained under that receipt directory as `docs.*` and `diff.*`. No Host test was repeated for this correction.
+- 2026-12-28 — Resolved in group 1. The Standards recheck closed the self-check example and the lifecycle witness on `c66c15e28884cd29bee1e8b4fbf6f275cbc2c6ca`; Spec had no open findings. The [Task group receipt](../../dsh-learn-roadmap/issues/91-group-test-policy.md#comments) records the successful locked aggregate. The final gate remains separate.
