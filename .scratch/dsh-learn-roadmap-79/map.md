@@ -25,7 +25,7 @@
 
 **G5 complete.** [The receipt](issues/05-semantic-roles-and-controls.md#g5-completion-receipt) records the source palette, state/contrast fixes, separate style and contrast-helper work and green integrated gates. Actual theme/contrast/geometry and ten wide board comparisons remained open at the end of G5.
 
-**G6 implementation complete; live and design gates remain open.** [The source receipt](issues/06-browser-transition-regression.md#g6-completion-receipt--implementation-only) records the reviewed scenario and offline gate. [The live receipt](issues/06-browser-transition-regression.md#first-live-product-and-design-check) records the first browser failure, test-only correction, cleanup refusal, and partial design review. Rerun after supported cleanup; ten exact 1440 px originals and their comparisons are still missing.
+**G6 implementation complete; live and design gates remain open.** [The source receipt](issues/06-browser-transition-regression.md#g6-completion-receipt--implementation-only) records the reviewed scenario and offline gate. After the first browser failure, the [corrected run](issues/06-browser-transition-regression.md#corrected-product-run-on-the-same-disposable-instance) proved ownership and archive continuity and progressed through the native held read and refused step. It stopped on an incomplete axe contrast result before exact Retry and the appearance matrix. Ten exact 1440 px originals and their comparisons are still missing.
 
 ## Evidence paths and board ownership
 
