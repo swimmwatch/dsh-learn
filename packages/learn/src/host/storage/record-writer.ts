@@ -15,7 +15,8 @@ type NativeStore = Awaited<ReturnType<typeof openNativeDomain>>
 type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
 type MaterialTable = 'materials' | 'gap_decisions' | 'material_versions' | 'processing_results'
-type ObservedTable = PreferenceTable | 'course_changes' | 'course_files' | MaterialTable
+type ObservedTable =
+  PreferenceTable | 'course_changes' | 'course_files' | 'confirmations' | MaterialTable
 type MainReservation = { before: string | null; proposed: string | null }
 type ObservedPut = {
   table: ObservedTable
@@ -37,6 +38,7 @@ const tracksPut = (table: NativeTableName): table is ObservedTable =>
   table === 'learner_profiles' ||
   table === 'course_changes' ||
   table === 'course_files' ||
+  table === 'confirmations' ||
   tracksMaterial(table)
 
 function observePuts(store: object) {
@@ -102,7 +104,10 @@ export function isCourseHistorySettled(store: object, courseId: string) {
   return !unsettledPuts(store).some(
     ({ table, courseId: owner, materialPublication }) =>
       owner === courseId &&
-      (materialPublication || table === 'course_files' || table === 'course_changes'),
+      (materialPublication ||
+        table === 'course_files' ||
+        table === 'course_changes' ||
+        table === 'confirmations'),
   )
 }
 
@@ -219,7 +224,10 @@ export function createRecordWriter(
 
   function requireConfirmedSlot(table: NativeTableName, key: string) {
     if (
-      (table === 'learner_profiles' || table === 'course_files' || tracksMaterial(table)) &&
+      (table === 'learner_profiles' ||
+        table === 'course_files' ||
+        table === 'confirmations' ||
+        tracksMaterial(table)) &&
       !isRecordPutSettled(store, table, key)
     )
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
@@ -232,6 +240,9 @@ export function createRecordWriter(
   ) {
     const { table, courseId, key } = intent
     if (!tracksPut(table)) return putConfirmed(put)
+    // A material answer is preservation, not deciding authority. Observe its exact slot
+    // for retries and cleanup, without fencing independent questions or ordinary confirmations.
+    if (table === 'confirmations' && intent.materialPublication !== true) return putConfirmed(put)
     const materialPublication =
       tracksMaterial(table) || (table === 'course_files' && intent.materialPublication === true)
     requireConfirmedSlot(table, key)
