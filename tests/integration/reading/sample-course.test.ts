@@ -13,7 +13,9 @@ import { nativeDomain } from '../../../packages/learn/src/host/storage/native-do
 import { STORE_OPEN } from '../../../packages/learn/src/host/storage/profile-store-lock.ts'
 import { envelopeSchema } from '../../../packages/learn/src/host/storage/record-envelope.ts'
 import { initializeStoreState } from '../../../packages/learn/src/host/storage/store-state.ts'
+import type { Learn } from '../../fixtures/sample-course/publication.ts'
 import { initializeReadingFixture } from '../../fixtures/sample-course/reading-fixture.ts'
+import { russianReadingVisualByCourseId } from '../../fixtures/sample-course/russian-reading-visual.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
 type FixtureRead = Pick<
@@ -115,7 +117,7 @@ type FixtureOpening = {
   dir: string
   home: string
   get: (key: string) => unknown
-  learn: FixtureRead
+  learn: FixtureRead & Learn
   resource: Promise<Resource>
   store: NonNullable<ReturnType<Context['storageDomain']['get']>>
 }
@@ -159,7 +161,7 @@ async function withReadingFixture(exercise: (opening: FixtureOpening) => Promise
           dir,
           home,
           get: (key) => ctx.get(key) as unknown,
-          learn: ctx.get('dshLearn') as FixtureRead,
+          learn: ctx.get('dshLearn') as FixtureRead & Learn,
           resource: captured.promise,
           store,
         })
@@ -191,7 +193,7 @@ test('one owned native opening exposes the complete synthetic reading course and
 // Failure changes the owned Russian sample records or published reading text, not the native adapter.
 test('reads the Russian design sample through the owned list, About, program and Next', async () => {
   await withReadingFixture(async ({ dir, get, learn }) => {
-    await initializeReadingFixture(get, dir, new AbortController().signal, 'russian-reading')
+    await initializeReadingFixture(get, dir, new AbortController().signal, learn)
     const first = await learn.listCourses({})
     const second = await learn.listCourses({ offset: 5 })
     const last = await learn.listCourses({ offset: 10 })
@@ -215,7 +217,7 @@ test('reads the Russian design sample through the owned list, About, program and
     expect(last.items.map(({ title }) => title)).toEqual([
       'Введение в Python: первые программы',
       'Основы командной строки',
-      'Маршрут по кварталу',
+      'Чтение карты',
     ])
 
     const [python] = first.items
@@ -236,6 +238,11 @@ test('reads the Russian design sample through the owned list, About, program and
     const completed = await learn.listCourses({ section: 'completed' })
     expect(recent).toMatchObject({ total: 0, items: [] })
     expect(completed).toMatchObject({ total: 0, items: [] })
+    const designRows = [...first.items, ...second.items, ...last.items.slice(0, 2)]
+    // The later browser override is scoped by these exact IDs, not by titles or by response position.
+    expect(new Set(russianReadingVisualByCourseId.keys())).toEqual(
+      new Set(designRows.map(({ courseId }) => courseId)),
+    )
 
     const address = { courseId: python.courseId }
     const about = await learn.getCourse(address)

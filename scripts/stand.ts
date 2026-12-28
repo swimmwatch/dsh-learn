@@ -1,6 +1,6 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
- * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop |
+ * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading]] | stop |
  * reset [--discard-credentials] | status | change-sample` for the disposable stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
@@ -40,6 +40,7 @@ import {
   installedMismatches,
   lastingUnit,
   parseLaunchUrl,
+  SAMPLE_VARIANT_ENV,
   STAND_PROFILE,
   standEnv,
   standInstances,
@@ -391,6 +392,7 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
   }
   // serve.ts rebuilds the child's environment, so this mark belongs only to the launcher.
   const stopRun = process.platform === 'linux' ? randomUUID() : undefined
+  const variant = sample?.variant
   const child = spawn(
     process.execPath,
     [
@@ -403,7 +405,11 @@ function startProcess(port: number, sample?: SampleCourseArguments, sampleRun?: 
     ],
     {
       cwd: layout.workspace,
-      env: stopRun === undefined ? env : { ...env, [STOP_RUN_ENV]: stopRun },
+      env: {
+        ...env,
+        ...(stopRun === undefined ? {} : { [STOP_RUN_ENV]: stopRun }),
+        ...(variant === undefined ? {} : { [SAMPLE_VARIANT_ENV]: variant }),
+      },
       detached: true,
       stdio: 'ignore',
     },
@@ -1210,6 +1216,10 @@ if (isMain) {
     if (!Number.isInteger(port) || port <= 0)
       throw new StandOperatorError('--port needs a port number')
     const sample = sampleCourseArguments(repo, command, options, instance.resettable)
+    if (sample?.variant !== undefined && process.platform !== 'linux')
+      throw new StandOperatorError(
+        'The selected sample variant requires the Linux disposable stand',
+      )
     if (command === 'start') {
       const withModel = options.includes('--with-model')
       await disposableLifecycle(() => start(port, withModel, sample))
@@ -1233,7 +1243,7 @@ if (isMain) {
       )
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course] | stop | reset [--discard-credentials] | status | change-sample\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading]] | stop | reset [--discard-credentials] | status | change-sample\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {

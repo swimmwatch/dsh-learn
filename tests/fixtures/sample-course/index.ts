@@ -2,7 +2,13 @@ import { realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { SAMPLE_RUN_ENV, STAND_PROFILE, standLayout } from '../../../scripts/stand/layout.ts'
+import {
+  RUSSIAN_READING_SAMPLE,
+  SAMPLE_RUN_ENV,
+  SAMPLE_VARIANT_ENV,
+  STAND_PROFILE,
+  standLayout,
+} from '../../../scripts/stand/layout.ts'
 import {
   assertPrivateSampleRun,
   isSampleRun,
@@ -39,6 +45,37 @@ function commandEndpoint(run: string) {
   return sampleEndpoint(directory, run)
 }
 
+type FixtureProfile = { get: NonNullable<Context['get']>; dir: string }
+
+/**
+ * Preserve legacy publication and change confirmation. The named variant must already have the
+ * same disposable launch and verified profile before it can call either writer.
+ * @param learn The existing authored-course port.
+ * @param signal The fixture lifetime.
+ * @param run The sample's launch identifier, when present.
+ * @param profile The already verified native context, if available.
+ * @returns The state of the map course targeted by change-sample.
+ */
+async function initializeForActivation(
+  learn: Learn,
+  signal: AbortSignal,
+  run?: string,
+  profile?: FixtureProfile,
+) {
+  const variant = process.env[SAMPLE_VARIANT_ENV]
+  if (variant === RUSSIAN_READING_SAMPLE) {
+    if (!profile) throw new Error('Sample variant requires an owned disposable profile')
+    return initializeReadingFixture(profile.get, profile.dir, signal, learn)
+  }
+  if (variant !== undefined) throw new Error('Invalid disposable sample variant')
+  const state = await initializeSample(learn, signal, run !== undefined)
+  if (!signal.aborted && profile) {
+    await initializeReadingFixture(profile.get, profile.dir, signal)
+    signal.throwIfAborted()
+  }
+  return state
+}
+
 /**
  * @param ctx The disposable stand's Host context.
  * @returns Readiness of the sample and any opted-in command listener.
@@ -47,19 +84,14 @@ export async function apply(ctx: Context): Promise<void> {
   const run = process.env[SAMPLE_RUN_ENV]
   // The detached Task 60 handoff test supplies only Learn/IPC, never native services.
   const get = ctx.get?.bind(ctx)
-  const profile = run === undefined || !get ? undefined : verifiedProfile(get)
+  const profile = run === undefined || !get ? undefined : { get, dir: verifiedProfile(get) }
   const endpoint = run === undefined ? undefined : commandEndpoint(run)
   const lifetime = new AbortController()
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  const state = await initializeSample(ctx.dshLearn, lifetime.signal, run !== undefined)
+  const state = await initializeForActivation(ctx.dshLearn, lifetime.signal, run, profile)
   if (lifetime.signal.aborted) return
-  if (get && profile !== undefined) {
-    // Keep staging in the awaited startup of the fixture that injects the gate and ready binding.
-    await initializeReadingFixture(get, profile, lifetime.signal)
-    lifetime.signal.throwIfAborted()
-  }
   process.stdout.write(`dsh-learn sample readback: ${state}\n`)
   if (endpoint !== undefined)
     await listenSampleCommand(endpoint, createSampleChange(ctx.dshLearn), lifetime)

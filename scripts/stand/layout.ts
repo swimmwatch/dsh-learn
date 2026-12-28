@@ -6,6 +6,8 @@ export const BETTER_SIDEBAR_SPEC = 'dsh-better-sidebar@0.36.0'
 export const STAND_PROFILE = 'web'
 export const SAMPLE_RUN_ENV = 'DSH_LEARN_SAMPLE_RUN'
 export const SAMPLE_RUN_FLAG = '--sample-run'
+export const SAMPLE_VARIANT_ENV = 'DSH_LEARN_SAMPLE_VARIANT'
+export const RUSSIAN_READING_SAMPLE = 'russian-reading'
 
 interface StandInstance {
   name: 'disposable' | 'lasting'

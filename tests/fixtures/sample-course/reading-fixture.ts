@@ -33,7 +33,9 @@ import {
 } from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { readStoreGeneration } from '../../../packages/learn/src/host/storage/store-state.ts'
 import type { SourceRef } from '../../../packages/learn/src/host/types.ts'
+import { RUSSIAN_READING_SAMPLE } from '../../../scripts/stand/layout.ts'
 import type { Context as NativeContext } from '../../integration/fixtures/native-store.ts'
+import { initializeSample, type Learn } from './publication.ts'
 import {
   asyncLesson,
   companionCourses,
@@ -41,6 +43,8 @@ import {
   pythonModules,
   pythonShortDescription,
   pythonTitle,
+  READING_COURSE_ID_STRIDE,
+  readingRecordId,
   waitingDiagram,
 } from './russian-reading-data.ts'
 import { longText, plannedModule, sampleCourse } from './sample.ts'
@@ -573,7 +577,6 @@ type FixtureCourse = {
   modules: readonly FixtureModule[]
 }
 
-const designId = (slot: number) => `f5b0d12e-bc67-4a81-b800-0000001${String(slot).padStart(5, '0')}`
 const studyPrompts = [
   'Сформулируйте ключевую идею темы своими словами.',
   'Приведите короткий пример и объясните ожидаемый результат.',
@@ -646,15 +649,15 @@ async function seedDesignModule(
     const lessonSlot = moduleSlot + (lessonIndex + 1) * 10
     const markers = []
     for (const [position, markdown] of steps.entries()) {
-      const stepId = designId(lessonSlot + position + 1)
+      const stepId = readingRecordId(lessonSlot + position + 1)
       markers.push(stepSlot(stepId))
       if (steps === asyncLesson && position === 0)
         await seedAsyncIntro(rows, created, stepId, markdown)
       else await putTextStep(rows.put, created, stepId, markdown)
     }
-    lessons.push({ title, lessonId: designId(lessonSlot), steps: markers })
+    lessons.push({ title, lessonId: readingRecordId(lessonSlot), steps: markers })
   }
-  const moduleId = designId(moduleSlot)
+  const moduleId = readingRecordId(moduleSlot)
   await rows.put(
     'compositions',
     `${created.courseId}/${moduleId}/1`,
@@ -685,8 +688,8 @@ async function seedDesignCourse(
   course: FixtureCourse,
   index: number,
 ) {
-  const slot = index * 1000
-  const courseId = designId(slot)
+  const slot = index * READING_COURSE_ID_STRIDE
+  const courseId = readingRecordId(slot)
   const createdAt = `2026-02-${String(20 - index).padStart(2, '0')}T00:00:00.000Z`
   const created = { courseId, createdAt }
   const { title, shortDescription, description } = course
@@ -694,7 +697,7 @@ async function seedDesignCourse(
   const entries = course.modules.map((module, i) => ({ module, moduleSlot: slot + (i + 1) * 100 }))
   const prepared = entries.filter(({ module }) => module.lessons.length > 0)
   const currentCompositions = prepared.map(({ moduleSlot }) => ({
-    moduleId: designId(moduleSlot),
+    moduleId: readingRecordId(moduleSlot),
     compositionNumber: 1,
   }))
   const rules = { ...sampleCourse.plan.rules, passThreshold: course.passThreshold }
@@ -716,7 +719,7 @@ async function seedDesignCourse(
       rules,
       courseTexts,
       modules: entries.map(({ module, moduleSlot }) => ({
-        ...plannedModule(designId(moduleSlot), module.title, module.weight),
+        ...plannedModule(readingRecordId(moduleSlot), module.title, module.weight),
         maxPoints: module.maxPoints,
       })),
     })
@@ -731,7 +734,7 @@ async function seedDesignCourse(
       regradedSubmissionIds: [],
       acceptedMaterials: [],
       infoChanges: [],
-      basis: { kind: 'package-install', operationId: designId(slot + 1) },
+      basis: { kind: 'package-install', operationId: readingRecordId(slot + 1) },
     })
   })
 }
@@ -801,13 +804,14 @@ function occupiedSlots(store: Store, courseId: string) {
  * @param get The service lookup inside Learn's private group.
  * @param profile The already verified disposable profile directory.
  * @param signal The lifetime of this fixture activation.
- * @param selection Explicit sample selection; ordinary stand starts retain the legacy inventory.
+ * @param russian Explicit authored-course port for the named Russian reading variant, not the legacy fixture.
+ * @returns Map change state for the named variant; the legacy rich sample has no change command.
  */
 export async function initializeReadingFixture(
   get: (key: string) => unknown,
   profile: string,
   signal: AbortSignal,
-  selection: 'legacy' | 'russian-reading' = 'legacy',
+  russian?: Learn,
 ) {
   signal.throwIfAborted()
   const gate = get(PROFILE_GATE) as { directory: OwnedDirectory } | undefined
@@ -831,11 +835,17 @@ export async function initializeReadingFixture(
         directory.verify()
       }
       const ownedDirectory = { path, verify }
-      await seed(store, ownedDirectory, authority, seedLegacy)
-      if (selection === 'russian-reading') await seedRussianCourses(store, ownedDirectory)
-      return verify
+      if (russian === undefined) {
+        await seed(store, ownedDirectory, authority, seedLegacy)
+        return { verify, state: 'initial' as const }
+      }
+      verify()
+      const state = await initializeSample(russian, signal, RUSSIAN_READING_SAMPLE)
+      await seedRussianCourses(store, ownedDirectory)
+      return { verify, state }
     },
   )
   if (ready.kind !== 'ready') throw new Error('Disposable sample native profile is not ready')
-  ready.value()
+  ready.value.verify()
+  return ready.value.state
 }

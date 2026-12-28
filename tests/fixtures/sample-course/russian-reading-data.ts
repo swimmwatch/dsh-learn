@@ -1,3 +1,7 @@
+export const READING_COURSE_ID_STRIDE = 1000
+export const readingRecordId = (slot: number) =>
+  `f5b0d12e-bc67-4a81-b800-0000001${String(slot).padStart(5, '0')}`
+
 export const pythonTitle = 'Python: от основ к практике'
 export const pythonShortDescription =
   'Практический курс Python: от небольших программ к асинхронным операциям.'

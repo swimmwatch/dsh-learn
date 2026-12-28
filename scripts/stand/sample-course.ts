@@ -1,12 +1,16 @@
 import { join } from 'node:path'
 
-import { STAND_PROFILE } from './layout.ts'
+import { RUSSIAN_READING_SAMPLE, STAND_PROFILE } from './layout.ts'
 import { StandOperatorError } from './operator-error.ts'
 
 export interface SampleCourseArguments {
   install: string[]
   patch: string
+  variant?: typeof RUSSIAN_READING_SAMPLE
 }
+
+const sampleOption = '--with-sample-course'
+const russianOption = `${sampleOption}=${RUSSIAN_READING_SAMPLE}`
 
 /**
  * @param repo The stand checkout root.
@@ -21,13 +25,21 @@ export function sampleCourseArguments(
   options: readonly string[],
   disposable: boolean,
 ): SampleCourseArguments | undefined {
-  if (!options.includes('--with-sample-course')) return
+  const selections = new Set(
+    options.filter((option) => option === sampleOption || option.startsWith(`${sampleOption}=`)),
+  )
+  if (selections.size === 0) return
   if (command !== 'start' || !disposable)
-    throw new StandOperatorError('--with-sample-course is only for a disposable start')
+    throw new StandOperatorError(`${sampleOption} is only for a disposable start`)
+  if (selections.size > 1) throw new StandOperatorError('Choose one sample course option')
+  const [selected] = selections
+  if (selected !== sampleOption && selected !== russianOption)
+    throw new StandOperatorError('Unknown sample course variant')
   const fixture = join(repo, 'tests', 'fixtures', 'sample-course')
   return {
     install: [`link:${fixture}`],
     patch: join(fixture, 'enable.patch.yml'),
+    ...(selected === russianOption ? { variant: RUSSIAN_READING_SAMPLE } : {}),
   }
 }
 
