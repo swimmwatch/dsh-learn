@@ -6,12 +6,13 @@ import {
   partMatches,
   PROCESSING_INSTALL_PARTS,
   type ProcessingPartInstallPorts,
-  type ProcessingPartOutcome,
+  type ProcessingPartRecord,
+  type ProcessingPartStage,
 } from './processing-part-install.ts'
 import type { ProcessingStopResult } from './stop-processing.ts'
 
 type StorageFailure = { kind: 'storage-unavailable'; reason: StorageUnavailableReason }
-type Part = ProcessingPartOutcome['part']
+type Part = ProcessingPartRecord['part']
 type InstalledState = 'ready' | 'partially-ready'
 type FinalState = InstalledState | 'stopped'
 type Authorization = Readonly<{ basis: string }>
@@ -24,7 +25,7 @@ export interface ProcessingInstallSnapshot {
   state: 'not-installed' | 'installing' | FinalState | 'unavailable' | 'removing' | 'updating'
   authorization: Authorization | null
   pending: { kind: 'install' | 'restore' | 'update' | 'remove'; operationId: string } | null
-  parts: Readonly<Partial<Record<Part, ProcessingPartOutcome>>>
+  parts: Readonly<Partial<Record<Part, ProcessingPartRecord>>>
 }
 
 const aborted = { kind: 'ABORTED' } as const
@@ -38,9 +39,10 @@ export interface ProcessingInstallPorts {
   read(
     signal: AbortSignal,
   ): Promise<{ kind: 'current'; snapshot: ProcessingInstallSnapshot } | StorageFailure>
-  // Each write compares exact pending operation identity and authorization; store both receipt
-  // and outcome in the same acknowledgement. A non-confirmed result cannot authorize a next part.
-  recordPart(active: Active, outcome: ProcessingPartOutcome, signal: AbortSignal): Promise<Write>
+  // Each write compares exact pending operation identity and authorization. A staging checkpoint
+  // retains owned placement evidence without marking readiness. Keep it until removal or a new
+  // authorized basis, including across a new operation ID for an exact resume.
+  recordPart(active: Active, record: ProcessingPartRecord, signal: AbortSignal): Promise<Write>
   finish(active: Active, state: FinalState, signal: AbortSignal): Promise<Write>
   // The write port fences unknown outcomes before returning; the old opening cannot retry.
   readAfterReopen(change: 'install-processing'): Promise<{ kind: 'read' } | StorageFailure>
@@ -76,6 +78,7 @@ type Work = {
   authority: Active
   cancel: AbortController
   stop?: Stop | undefined
+  unwrittenStage?: ProcessingPartStage | undefined
   stopping?: Promise<ProcessingStopResult> | undefined
 }
 type Job = Work & { done: Promise<Write> }
@@ -102,8 +105,10 @@ async function retire(work: Work): Promise<boolean> {
  * @param effect The acknowledged pair and its lifecycle authority.
  * @param work Holds the in-flight part's stop handle until its check is acknowledged.
  * @param part One exact part in the authorized pair.
+ * @param previous That part's durable record from the ordered profile read.
  * @param ports The ordered acknowledgement seam.
  * @param parts The part staging and protocol/owned-process adapters.
+ * @param opening The ordering lifetime, which still permits acknowledgements after explicit Stop.
  * @param signal Opening and explicit installation cancellation.
  * @returns The acknowledged check state, or the boundary that prevented publication.
  */
@@ -111,19 +116,36 @@ async function runNext(
   effect: ProcessingInstallEffect,
   work: Work,
   part: Part,
+  previous: ProcessingPartRecord | undefined,
   ports: ProcessingInstallPorts,
   parts: ProcessingPartInstallPorts,
+  opening: AbortSignal,
   signal: AbortSignal,
 ) {
+  let stageRefusal: Exclude<Write, { kind: 'confirmed' }> | undefined
   const outcome = await installProcessingPart(
     effect,
     part,
     parts,
+    previous,
+    async (stage) => {
+      work.unwrittenStage = stage
+      const saved = await inOrder(ports, opening, (active) =>
+        ports.recordPart(work.authority, stage, active),
+      )
+      if (saved.kind !== 'confirmed') {
+        stageRefusal = saved
+        return false
+      }
+      work.unwrittenStage = undefined
+      return true
+    },
     (stop) => {
       work.stop = stop
     },
     signal,
   )
+  if (work.unwrittenStage) return stageRefusal ?? unconfirmed
   if (!outcome || signal.aborted) return aborted
   if (outcome.state === 'failed' && !(await retire(work))) return unconfirmed
   const recorded = await inOrder(ports, signal, (active) =>
@@ -162,8 +184,9 @@ export function createProcessingInstall(
     let failed = false
     for (const part of PROCESSING_INSTALL_PARTS) {
       if (signal.aborted) return aborted
-      if (partMatches(part, read.snapshot.parts[part], effect.plan, effect.basis)) continue
-      const recorded = await runNext(effect, work, part, ports, parts, signal)
+      const previous = read.snapshot.parts[part]
+      if (partMatches(part, previous, effect.plan, effect.basis)) continue
+      const recorded = await runNext(effect, work, part, previous, ports, parts, opening, signal)
       if (recorded.kind !== 'recorded') return recorded
       if (recorded.state !== 'ready') failed = true
     }
@@ -179,6 +202,14 @@ export function createProcessingInstall(
     const written = await inOrder(ports, opening, async (active) => {
       const current = await readActive(work.authority, active)
       if (current.kind !== 'current') return current
+      if (work.unwrittenStage) {
+        // Only a proved unwritten checkpoint may be retried in this opening. Do not lose the
+        // published asset by clearing the pending operation first, or retry an unknown write.
+        if (result.kind !== 'write-failed') return unconfirmed
+        const saved = await ports.recordPart(work.authority, work.unwrittenStage, active)
+        if (saved.kind !== 'confirmed') return saved
+        work.unwrittenStage = undefined
+      }
       return ports.finish(work.authority, 'stopped', active)
     })
     return written.kind === 'ABORTED' ? unconfirmed : written

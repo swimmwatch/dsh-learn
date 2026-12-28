@@ -2,8 +2,8 @@ import type { ProcessingChangeKind, ProcessingInteraction } from '../model/proce
 import { bindProcessingInteraction } from './processing-question.ts'
 import type { ProcessingToolRequest } from './processing-tool-requests.ts'
 import {
-  frameProcessingChange,
-  frameProcessingView,
+  prepareProcessingChange,
+  prepareProcessingView,
   type ProcessingChangeResult,
   ProcessingToolError,
   type ProcessingViewResult,
@@ -31,7 +31,7 @@ function fail(
  * Adapt admitted course-tool invocations without taking over native access, registration or lifecycle.
  * @param operations Profile-scoped workflows supplied by the ready facade.
  * @param services The scoped DSH question and approval services used only for changes.
- * @returns The operations for the existing tool wrapper to call after request and caller checks.
+ * @returns Operations that prepare canonical results and metadata for the existing tool wrapper.
  */
 export function bindProcessingToolOperations<
   Agent extends { readonly session: { readonly id: string } },
@@ -49,7 +49,7 @@ export function bindProcessingToolOperations<
       signal.throwIfAborted()
       const result = await operations.read(signal)
       if (result.kind !== 'view') fail(result, signal)
-      return frameProcessingView('read', result.view)
+      return prepareProcessingView('read', result.view)
     },
     async environmentChange(
       { kind }: ProcessingToolRequest<'environmentChange'>,
@@ -60,13 +60,13 @@ export function bindProcessingToolOperations<
       const result = await operations.change(kind, interaction, signal)
       if (result.kind !== 'answer') fail(result, signal)
       // The workflow already owns acknowledged work. A late turn abort cannot undo dispatch.
-      return frameProcessingChange(kind, result.answer)
+      return prepareProcessingChange(kind, result.answer)
     },
     async stop(_request: ProcessingToolRequest<'stop'>, { signal }: Caller) {
       signal.throwIfAborted()
       const result = await operations.stop(signal)
       if (result.kind !== 'view') fail(result, signal)
-      return frameProcessingView('stop', result.view)
+      return prepareProcessingView('stop', result.view)
     },
   }
 }

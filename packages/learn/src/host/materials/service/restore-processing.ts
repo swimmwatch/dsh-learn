@@ -103,7 +103,13 @@ type RestorePlan = { prior: RestorableState; coversAll: boolean; work: readonly 
 type Effect = { operationId: string; plan: RestorePlan }
 type Runner = Pick<ProcessingProcess, 'stop' | 'withProcess'>
 type Terminal = Acknowledgement | typeof stopUnconfirmed
-type LiveRestore = { operationId: string; stop: AbortController; done: Promise<Terminal> }
+type LiveRestore = {
+  operationId: string
+  prior: RestorableState
+  stop: AbortController
+  done: Promise<Terminal>
+  retryable: boolean
+}
 type Authority = typeof confirmed | StoreFailure | typeof stale
 type Attempt = { placements: Placements; runner?: Runner }
 
@@ -327,6 +333,18 @@ export function createProcessingRestore<View>(ports: ProcessingRestorePorts<View
     return pending?.kind === 'restore' && pending.operationId === operationId ? confirmed : stale
   }
 
+  async function settle(operationId: string, state: () => RestorableState): Promise<Terminal> {
+    // Stop cancels repair effects, not their terminal write. Use the existing profile order to
+    // recheck authority and to exclude a different change between that check and settlement.
+    const lifetime = new AbortController().signal
+    const result = await ports.withinProfile(async (active) => {
+      const authority = await ownsPending(operationId, active)
+      if (authority.kind !== 'confirmed') return authority
+      return ports.finish(operationId, state())
+    }, lifetime)
+    return result ?? stopUnconfirmed
+  }
+
   async function check(runner: Runner, part: CheckedProcessingPart, signal: AbortSignal) {
     const result = await runner.withProcess(
       (target, active) => checkProcessingPart(part, target, ports.checks, active),
@@ -446,22 +464,36 @@ export function createProcessingRestore<View>(ports: ProcessingRestorePorts<View
         state = plan.prior
         break
       }
-      if (result.kind === 'write-failed') return ports.finish(operationId, plan.prior)
+      if (result.kind === 'write-failed') return settle(operationId, () => plan.prior)
       if (result.kind !== 'recorded') return result
       if (!result.ready) state = plan.prior
     }
-    return ports.finish(operationId, signal.aborted ? plan.prior : state)
+    return settle(operationId, () => (signal.aborted ? plan.prior : state))
+  }
+
+  function observeSettlement(lifetime: LiveRestore, pending: Promise<Terminal>) {
+    return pending
+      .catch(() => stopUnconfirmed)
+      .then((outcome) => {
+        // The only write-failed result from run is the final write; any failed individual check
+        // already retired its unacknowledged runner. Unknown outcomes never reopen in this scope.
+        lifetime.retryable = outcome.kind === 'write-failed'
+        if (live === lifetime && outcome.kind === 'confirmed') live = undefined
+        return outcome
+      })
   }
 
   function dispatch(effect: Effect) {
     const stop = new AbortController()
-    const done = run(effect, stop.signal)
-      .catch(() => stopUnconfirmed)
-      .then((outcome) => {
-        if (live === lifetime && outcome.kind === 'confirmed') live = undefined
-        return outcome
-      })
-    const lifetime: LiveRestore = { operationId: effect.operationId, stop, done }
+    const pending = run(effect, stop.signal)
+    const lifetime: LiveRestore = {
+      operationId: effect.operationId,
+      prior: effect.plan.prior,
+      stop,
+      done: pending,
+      retryable: false,
+    }
+    lifetime.done = observeSettlement(lifetime, pending)
     live = lifetime
   }
 
@@ -522,6 +554,13 @@ export function createProcessingRestore<View>(ports: ProcessingRestorePorts<View
       const active = live
       if (active?.operationId === operationId) {
         active.stop.abort()
+        if (active.retryable) {
+          active.retryable = false
+          active.done = observeSettlement(
+            active,
+            settle(operationId, () => active.prior),
+          )
+        }
         return active.done
       }
       const snapshot = await ports.read(new AbortController().signal)

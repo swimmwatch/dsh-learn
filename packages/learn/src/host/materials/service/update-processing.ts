@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 import type { StorageUnavailableReason } from '../../types.ts'
 import type { ProcessingEligibility, ProcessingPairPlan } from '../model/processing-eligibility.ts'
 import {
@@ -31,6 +33,7 @@ const notReady = (detail: string) => ({
   failedChecks: [{ code: 'environment-not-ready', detail, moduleIds: [], stepIds: [] }] as const,
 })
 
+export const UPDATE_DISK_SHORTAGE = 'update-disk-shortage'
 const alreadyApplied = { kind: 'already-applied' } as const
 const noProvedRoute = notReady(
   'Для новых закреплённых версий нет подтверждённого способа установки.',
@@ -98,8 +101,11 @@ export function inspectProcessingUpdate(
     footprint.stagedArtifactBytes,
     footprint.currentDataBytes,
   )
-  if (extra !== null && freeDiskBytes !== null && freeDiskBytes < extra)
-    return notReady('Не хватает места для обновления рядом с прежней версией.')
+  if (extra !== null && freeDiskBytes !== null && freeDiskBytes < extra) {
+    const refusal = notReady('Не хватает места для обновления рядом с прежней версией.')
+    const [check] = refusal.failedChecks
+    return { ...refusal, failedChecks: [{ ...check, reason: UPDATE_DISK_SHORTAGE }] }
+  }
   return {
     kind: 'new' as const,
     detail: describeUpdate(previous.versions, successor.versions, footprint, extra),
@@ -163,10 +169,6 @@ async function readOperation(authority: UpdateAuthority, operationId: string) {
   const found = await authority.read(operationId)
   if ('operation' in found && found.operation.operationId !== operationId) return stale
   return found
-}
-
-function sameOperation(a: Operation, b: Operation) {
-  return JSON.stringify(a) === JSON.stringify(b)
 }
 
 const pendingOnly = (found: Authority) => (found.kind === 'switched' ? stale : found)
@@ -239,7 +241,9 @@ export function createProcessingUpdate(ports: UpdatePorts) {
     if (cancelled(signal)) return aborted
     const current = pendingOnly(snapshot)
     if (current.kind !== 'pending') return current
-    if (!sameOperation(current.operation, operation)) return stale
+    // This immutable record may be reconstructed with different field order. Every value,
+    // including the exact pins and placement slots, still has to match the staged authority.
+    if (!isDeepStrictEqual(current.operation, operation)) return stale
     if (staged.kind === 'failed') return rollback(authority, current.operation, staged.failure)
     if (!(await staged.stillOwned())) return unconfirmed
     const ack = await authority.switchTo(current.operation, staged.parts, signal)
@@ -250,7 +254,7 @@ export function createProcessingUpdate(ports: UpdatePorts) {
     const snapshot = await ports.withinProfile((authority) => readOperation(authority, operationId))
     const found = pendingOnly(snapshot)
     if (found.kind !== 'pending') return found
-    const { operation } = found
+    const operation = structuredClone(found.operation)
     const staged = await prepareUpdate(
       ports.staging,
       operation.previous.slot,

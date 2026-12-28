@@ -28,16 +28,16 @@ type Authority = Readonly<{
   // Reprove the exact deciding record and compatible generation in this held opening.
   verify(): void
 }>
-type Admission = ProcessingAdmissionPorts<Candidate, View, Authority>
+type Admission = ProcessingAdmissionPorts<Candidate, View['environment'], Authority>
 type Busy = {
   kind: 'environment-busy'
   environment: 'processing'
   pendingChange: { kind: 'install' | 'restore' | 'update' | 'remove' }
 }
 type StorageFailure = Exclude<Awaited<ReturnType<Admission['readEnvironment']>>, { kind: 'view' }>
-type Blocked =
+export type ProcessingRemovalRefusal =
   | { kind: 'content-unavailable'; reason: 'altered' | 'record-damaged' }
-  | { kind: 'content-unavailable'; reason: 'record-newer'; pluginVersion: string }
+  | { kind: 'content-unavailable'; reason: 'record-newer'; pluginVersion?: string | undefined }
 type Snapshot =
   | { kind: 'absent' }
   | (({ kind: 'new' } | { kind: 'resume' }) & {
@@ -47,7 +47,7 @@ type Snapshot =
     })
   | Busy
   | StorageFailure
-  | Blocked
+  | ProcessingRemovalRefusal
 
 type Completion = Exclude<
   Awaited<ReturnType<Admission['writeConfirmation']>>,
@@ -56,10 +56,14 @@ type Completion = Exclude<
 type Finish = Completion | typeof unknown | typeof interrupted
 
 /** Profile-backed removal ports; none of them may fall back to another profile or installation. */
-export type ProcessingRemovalPorts = Omit<Admission, 'inspect' | 'declineInstall' | 'dispatch'> & {
+export type ProcessingRemovalPorts = Omit<
+  Admission,
+  'inspect' | 'declineInstall' | 'dispatch' | 'readEnvironment'
+> & {
   // Return new/resume only with compatible generation and the complete owner inventory. Resume
   // means the exact approved plan remains in the deciding record, never only a confirmation row.
   readRemoval(signal: AbortSignal): Promise<Snapshot>
+  readEnvironment(): Promise<{ kind: 'view'; view: View } | StorageFailure>
   imageEngine?: {
     inspect(image: Image): Promise<'owned' | 'absent' | 'unproved'>
     // Conditional on current exact profile ownership and identity; no force, tags or pruning.
@@ -75,9 +79,9 @@ export type ProcessingRemovalPorts = Omit<Admission, 'inspect' | 'declineInstall
 }
 
 class RemovalBlocked extends Error {
-  readonly outcome: Blocked
+  readonly outcome: ProcessingRemovalRefusal
 
-  constructor(outcome: Blocked) {
+  constructor(outcome: ProcessingRemovalRefusal) {
     super(outcome.reason)
     this.outcome = outcome
   }
@@ -196,16 +200,20 @@ async function finish(
 /**
  * Compose removal with the common processing question, permission and admission path.
  * @param ports The profile's ordered admission and owned asset lifecycle, not a chat lifetime.
- * @returns Remove and the read-only stop branch for removal or no change.
+ * @returns The remove operation; Stop independently reads the profile view through its own owner.
  */
 export function createProcessingRemoval(ports: ProcessingRemovalPorts) {
   const admit = createProcessingAdmission<
     Candidate,
-    View,
+    View['environment'],
     (signal: AbortSignal) => Promise<Finish>
   >({
     ...ports,
     inspect: (_change, signal) => inspect(ports, signal),
+    async readEnvironment() {
+      const current = await ports.readEnvironment()
+      return current.kind === 'view' ? { kind: 'view', view: current.view.environment } : current
+    },
     declineInstall: () => Promise.resolve({ kind: 'ABORTED' }),
     async decide(intent, signal) {
       const acknowledgement = await ports.decide(intent, signal)
@@ -228,6 +236,5 @@ export function createProcessingRemoval(ports: ProcessingRemovalPorts) {
         throw error
       }
     },
-    stop: () => ports.readEnvironment(),
   }
 }

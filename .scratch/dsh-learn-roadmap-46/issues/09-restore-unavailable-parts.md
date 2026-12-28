@@ -43,3 +43,9 @@
 `createProcessingRestore(ports)` exposes `request(interaction, signal)` and the structural stop callable `compensate(operationId: string): Promise<Terminal>`. Ticket 08 supplies the corresponding pending ID and owns readback after an unknown result. At this service boundary, corruption evidence must come from an owner's in-place attempt; current generic Qdrant start failures alone authorize no move. Host composition, native persisted-record recovery (14), course bases (DSL-47) and real artifact/platform qualification are outside this ticket.
 
 For group review: stop between the last part acknowledgement and the terminal write preserves the previous aggregate by D5; all delivered parts may nevertheless be checked. On explicit repeat, `already-applied` does not write or start anything. The test locks both rules; whether the eventual read view can reflect the checked parts without misrepresenting the preserved aggregate belongs to the group review.
+
+### Group 2 review correction
+
+| Finding and rule | Code | Test |
+| --- | --- | --- |
+| ST09-STOP-RETRY, D5/D6: retry a known unwritten Stop settlement at the same ordered authority, not the repair or compensation. Unknown remains fenced. Keep the prior aggregate and checked parts; later `already-applied` writes nothing. | `settle`, `observeSettlement`, `compensate`; re-read the exact pending ID inside profile order and share any in-flight retry. | `a known unwritten Stop can settle the same repair without repeating checked work`; existing unknown part acknowledgement and prior aggregate cases. |

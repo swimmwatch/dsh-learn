@@ -39,3 +39,13 @@
 | D5 restart and install 2368–2370: reopen reconciliation, downstream preparation/base building and turn narration are outside this ticket. Read/write and compensation ports do not register storage or tools, create bases, publish a panel event, or start a real model. | `createProcessingInstall`, `createProcessingStop`; 14 owns reopen dispatch, DSL-47 downstream bases, and the unchanged tool/skill owners consume the view. | `cannot start bytes for an unacknowledged or different basis and cannot publish an orphan as stopped`; `leaves a lost $boundary acknowledgement to reopen without repeating effects`. |
 
 Evidence is controlled: inert archive bytes, typed process and write results, and the existing profile queue. No supported exact live pair or authorized off-Worker environment is established; live verification and native storage/tool composition are not evidence from this ticket.
+
+### Group 2 review corrections
+
+| Finding and rule | Code | Test |
+| --- | --- | --- |
+| S08-STAGE, D5/D6 and install/Stop: acknowledge each verified publication before further work. Stop preserves executable placement independently of unfinished weights and readiness. Exact resume reuses only the accepted basis, pin, slot and verified physical placement; replaced evidence authorizes no launch or replacement. | `installProcessingPart`, `placementIdentity`, `runNext`; existing `recordPart` and snapshot carry private stage evidence. `finishStop` retains unknown acknowledgement fencing. | `stops between model assets and resumes only a %s verified executable` (new lifecycle over a durable snapshot, retained/replaced); existing check/Stop acknowledgement regressions. |
+| ST08/10-ASSET-PIN: exact digests remain enforced by 02; this correction does not move 02's validation or open Group 1 files. | `imageDigest`, typed `stageProcessingArtifact`; 02 owns alignment of route-to-stage mapping if needed by future composition. | Existing `selects only the immutable digest of the controlled container pin: %s` and ticket 10's controlled exact-digest case. |
+
+Ticket 14 binds the existing typed stage/readiness records to the profile's durable owned-artifact
+evidence. The new checkpoint is not a native schema change or a public `ready` state.

@@ -10,6 +10,7 @@ import {
   createProcessingRemoval,
   type ProcessingRemovalPorts,
 } from '../../../packages/learn/src/host/materials/service/remove-processing.ts'
+import { bindProcessingToolOperations } from '../../../packages/learn/src/host/materials/tools/processing-tool-dispatch.ts'
 import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 
 const view = projectProcessorsView({
@@ -35,29 +36,51 @@ function chat() {
   }
 }
 
-test('removing an absent environment is already applied; stop just reads it', async () => {
+test('composes the real removal reply and compatible-version refusals at the tool adapter', async () => {
   const queue = new CourseWriteQueue()
   const writeConfirmation = vi.fn()
   const dispatch = vi.fn()
+  const readRemoval = vi
+    .fn<ProcessingRemovalPorts['readRemoval']>()
+    .mockResolvedValue({ kind: 'absent' })
+  const read = () => Promise.resolve({ kind: 'view' as const, view })
   const removal = createProcessingRemoval({
     withinProfile: queue.withinProfile,
-    readEnvironment: () => Promise.resolve({ kind: 'view', view }),
-    readRemoval: () => Promise.resolve({ kind: 'absent' }),
+    readEnvironment: read,
+    readRemoval,
     writeConfirmation,
     decide: vi.fn(),
     dispatch,
     complete: vi.fn(),
     readAfterReopen: vi.fn(),
   })
-  const interaction = chat()
-  const result = await removal.remove(interaction, queue.signal)
-  expect(result).toMatchObject({
-    kind: 'answer',
-    answer: { result: 'already-applied', confirmationId: null, processingEnvironment: view },
+  const tools = bindProcessingToolOperations(
+    { read, stop: read, change: (_, interaction, signal) => removal.remove(interaction, signal) },
+    { userQuestions: undefined, approval: undefined },
+  )
+  const caller = { agent: { session: { id: 'tool-chat' } }, callId: 'remove', signal: queue.signal }
+  const remove = () => tools.environmentChange({ kind: 'remove-processing' }, caller)
+  await expect(remove()).resolves.toMatchObject({
+    answer: {
+      result: 'already-applied',
+      confirmationId: null,
+      processingEnvironment: view.environment,
+    },
   })
-  await expect(removal.stop()).resolves.toEqual({ kind: 'view', view })
-  expect(interaction.ask).not.toHaveBeenCalled()
-  expect(interaction.approve).not.toHaveBeenCalled()
+  for (const [pluginVersion, expected] of [
+    ['4.1.0-rc.2', { reason: 'record-newer', pluginVersion: '4.1.0-rc.2' }],
+    ['/private/fixture 127.0.0.1:49021', { reason: 'record-newer' }],
+    [undefined, { reason: 'record-newer' }],
+  ] as const) {
+    readRemoval.mockResolvedValueOnce({
+      kind: 'content-unavailable',
+      reason: 'record-newer',
+      pluginVersion,
+    })
+    const error: unknown = await remove().catch((failure: unknown) => failure)
+    expect(error).toHaveProperty('code', 'dsh-learn/content-unavailable')
+    expect(error).toHaveProperty('details', expected)
+  }
   expect(writeConfirmation).not.toHaveBeenCalled()
   expect(dispatch).not.toHaveBeenCalled()
 })
@@ -165,7 +188,6 @@ function installed(path: string) {
     verified,
     image,
     plan,
-    removal,
     remove,
     finish,
     steps,
@@ -177,12 +199,12 @@ function installed(path: string) {
 
 test('shows unknown space and starts owned removal only after both acknowledgements', async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), 'learn-removal-'))
-  const { interaction, remove, finish, removal, steps, ports, image, exists } = installed(temp.path)
+  const { interaction, remove, finish, steps, ports, image, exists } = installed(temp.path)
   const caller = new AbortController()
   await expect(remove(caller.signal)).resolves.toMatchObject({
     answer: {
       result: 'applied',
-      processingEnvironment: { environment: { state: 'removing', affectedCourses: [] } },
+      processingEnvironment: { state: 'removing', affectedCourses: [] },
     },
   })
   const shown = interaction.ask.mock.lastCall?.[1]
@@ -194,14 +216,11 @@ test('shows unknown space and starts owned removal only after both acknowledgeme
   expect(steps).toEqual(['confirmation', 'decision'])
   expect(exists()).toBe(true)
   caller.abort()
-  await expect(removal.stop()).resolves.toMatchObject({
-    view: { environment: { state: 'removing', pendingChange: { kind: 'remove' } } },
-  })
   await expect(finish()).resolves.toEqual({ kind: 'confirmed' })
   expect(ports.imageEngine.remove).toHaveBeenCalledExactlyOnceWith(image)
   expect(steps).toEqual(['confirmation', 'decision', 'stop', 'orphan', 'image', 'completion'])
   expect(ports.complete.mock.lastCall?.[1]).toEqual({ state: 'not-installed', pendingChange: null })
-  await expect(removal.stop()).resolves.toMatchObject({
+  await expect(ports.readEnvironment()).resolves.toMatchObject({
     view: {
       selections: [{ processingKind: 'documents', processorId: 'chosen', location: 'cloud' }],
       environment: { state: 'not-installed', pendingChange: null, choice: 'accepted' },
@@ -300,9 +319,7 @@ test.each(['live', 'orphan'] as const)(
   'keeps removing on unproved %s process retirement and resumes',
   async (process) => {
     using temp = mkdtempDisposableSync(join(tmpdir(), 'learn-removal-'))
-    const { interaction, ports, stop, retireOrphan, remove, finish, removal, exists } = installed(
-      temp.path,
-    )
+    const { interaction, ports, stop, retireOrphan, remove, finish, exists } = installed(temp.path)
     const retire = process === 'live' ? stop : retireOrphan
     retire.mockResolvedValueOnce(foreignProcess)
     await remove()
@@ -310,7 +327,7 @@ test.each(['live', 'orphan'] as const)(
     expect(ports.imageEngine.remove).not.toHaveBeenCalled()
     expect(ports.complete).not.toHaveBeenCalled()
     expect(exists()).toBe(true)
-    await expect(removal.stop()).resolves.toMatchObject({
+    await expect(ports.readEnvironment()).resolves.toMatchObject({
       view: { environment: { state: 'removing' } },
     })
     await expect(remove()).resolves.toMatchObject({
@@ -341,13 +358,13 @@ test('keeps files after uncertain image removal and completes on confirmed image
 
 test('reopens after losing completion acknowledgement, then resumes only remaining effects', async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), 'learn-removal-'))
-  const { interaction, ports, remove, finish, removal, exists } = installed(temp.path)
+  const { interaction, ports, remove, finish, exists } = installed(temp.path)
   ports.complete.mockResolvedValueOnce({ kind: 'unknown' })
   await remove()
   await expect(finish()).resolves.toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
   expect(ports.readAfterReopen).toHaveBeenCalledExactlyOnceWith('remove-processing')
   expect(exists()).toBe(false)
-  await expect(removal.stop()).resolves.toMatchObject({
+  await expect(ports.readEnvironment()).resolves.toMatchObject({
     view: { environment: { state: 'removing' } },
   })
   ports.imageEngine.inspect.mockResolvedValue('absent')
@@ -360,14 +377,14 @@ test('reopens after losing completion acknowledgement, then resumes only remaini
 
 test('unavailable reopen after unacknowledged completion is not success', async () => {
   using temp = mkdtempDisposableSync(join(tmpdir(), 'learn-removal-'))
-  const { ports, remove, finish, removal } = installed(temp.path)
+  const { ports, remove, finish } = installed(temp.path)
   const unavailable = { kind: 'storage-unavailable', reason: 'not-open' } as const
   ports.complete.mockResolvedValueOnce({ kind: 'unknown' })
   ports.readAfterReopen.mockResolvedValueOnce(unavailable)
   await remove()
   await expect(finish()).resolves.toEqual(unavailable)
   expect(ports.readAfterReopen).toHaveBeenCalledExactlyOnceWith('remove-processing')
-  await expect(removal.stop()).resolves.toMatchObject({
+  await expect(ports.readEnvironment()).resolves.toMatchObject({
     view: { environment: { state: 'removing' } },
   })
 })

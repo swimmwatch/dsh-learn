@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { ProcessingPairPlan } from '../../../packages/learn/src/host/materials/model/processing-eligibility.ts'
+import { createProcessingAdmission } from '../../../packages/learn/src/host/materials/service/admit-processing-change.ts'
 import { ProcessingAssetFailure } from '../../../packages/learn/src/host/materials/service/processing-asset-layout.ts'
 import {
   createProcessingUpdate,
   inspectProcessingUpdate,
 } from '../../../packages/learn/src/host/materials/service/update-processing.ts'
+import { bindProcessingToolOperations } from '../../../packages/learn/src/host/materials/tools/processing-tool-dispatch.ts'
 
 const previous = {
   slot: 'serving',
@@ -183,6 +185,63 @@ function updateFixture() {
 }
 
 describe('update admission inspection', () => {
+  it('explains the disk shortage for two copies without asking to replace the ready pair', async () => {
+    const ready = {
+      state: 'ready' as const,
+      choice: 'accepted' as const,
+      parts: [],
+      pendingChange: null,
+      freeableBytes: null,
+      affectedCourses: [],
+      updateAvailable: true,
+    }
+    const view = { available: [], selections: [], consents: [], environment: ready }
+    const read = () => Promise.resolve({ kind: 'view' as const, view })
+    const refuse = inspectProcessingUpdate({ ...previous, state: 'ready' }, successor, {
+      ...space,
+      freeDiskBytes: 699,
+    })
+    const decide = vi.fn()
+    const change = createProcessingAdmission({
+      inspect: () => Promise.resolve(refuse),
+      withinProfile: (work, signal) => work(signal),
+      writeConfirmation: vi.fn(),
+      declineInstall: vi.fn(),
+      decide,
+      readAfterReopen: vi.fn(),
+      readEnvironment: () => Promise.resolve({ kind: 'view', view: ready }),
+      dispatch: vi.fn(),
+    })
+    const operations = bindProcessingToolOperations(
+      { read, stop: read, change },
+      { userQuestions: undefined, approval: undefined },
+    )
+    await expect(
+      operations.environmentChange(
+        { kind: 'update-processing' },
+        {
+          agent: { session: { id: 'tool-chat' } },
+          callId: 'update',
+          signal: new AbortController().signal,
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: 'dsh-learn/precondition-failed',
+      details: {
+        failedChecks: [
+          {
+            code: 'environment-not-ready',
+            detail:
+              'Free disk space for the new copy while keeping the current version, then retry the update.',
+            moduleIds: [],
+            stepIds: [],
+          },
+        ],
+      },
+    })
+    expect(decide).not.toHaveBeenCalled()
+  })
+
   it('distinguishes no source, no successor, and a newer pin with no proved route', () => {
     expect(inspectProcessingUpdate(null, successor, space)).toMatchObject({
       kind: 'precondition-failed',
@@ -256,6 +315,41 @@ describe('update admission inspection', () => {
 })
 
 describe('acknowledged processing update', () => {
+  it.each(['same', 'different'] as const)(
+    'compares reconstructed update authority by value: %s',
+    async (pinIdentity) => {
+      const { ports, read, switchTo, remove } = updateFixture()
+      const { url, sha256, target, version, byteLength, license } = vectorStorePin
+      const exactPin = pinIdentity === 'same' ? sha256 : '1'.repeat(64)
+      const reconstructed = {
+        nextSlot: 'staged',
+        previous: { versions: { ...previous.versions }, state: previous.state, slot: 'serving' },
+        installation: {
+          ...plan,
+          vectorStore: {
+            requirements: [],
+            pin: { license, byteLength, version, target, sha256: exactPin, url },
+            installation: 'native',
+          },
+        },
+        operationId: 'approved',
+      } as const
+      read
+        .mockResolvedValueOnce({ kind: 'pending', operation })
+        .mockResolvedValueOnce({ kind: 'pending', operation: reconstructed })
+
+      const result = await createProcessingUpdate(ports).run('approved')
+      if (pinIdentity === 'same') {
+        expect(result).toEqual({ kind: 'confirmed', retirement: 'retired' })
+        expect(switchTo).toHaveBeenCalledOnce()
+      } else {
+        expect(result).toEqual({ kind: 'stale' })
+        expect(switchTo).not.toHaveBeenCalled()
+        expect(remove).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   it('only switches after staged checks and copied-data proof, then retires the earlier slot', async () => {
     const { ports, events, locations, stageArtifact, checkModel, switchTo } = updateFixture()
     const update = createProcessingUpdate(ports)

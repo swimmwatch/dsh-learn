@@ -1,4 +1,4 @@
-import { mkdtempDisposable, readFile } from 'node:fs/promises'
+import { mkdir, mkdtempDisposable, readdir, readFile, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -60,7 +60,7 @@ function fixture(path: string) {
   const check = vi.fn<PartRuntime['check']>().mockResolvedValue({ state: 'ready', speed: null })
   const stop = vi.fn<PartRuntime['stop']>().mockResolvedValue({ kind: 'ok', value: undefined })
   const persist: ProcessingInstallPorts['recordPart'] = (_effect, part) => {
-    steps.push(`write:${part.part}:${part.state}`)
+    if (part.state !== 'staged') steps.push(`write:${part.part}:${part.state}`)
     state = { ...state, parts: { ...state.parts, [part.part]: part } }
     return Promise.resolve({ kind: 'confirmed' })
   }
@@ -245,6 +245,75 @@ it('resumes only the exact authorized pair, keeping the checked store and compat
   ])
 })
 
+it.each(['retained', 'replaced'] as const)(
+  'stops between model assets and resumes only a %s verified executable',
+  async (placement) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+    const { owner, state, parts, ports, opening, setSnapshot } = fixture(temp.path)
+    const downloadingWeights = Promise.withResolvers<null>()
+    const release = Promise.withResolvers<null>()
+    const transport = parts.staging.transport
+    transport
+      .mockResolvedValueOnce(new Response('abc'))
+      .mockResolvedValueOnce(new Response('abc'))
+      .mockImplementationOnce(async () => {
+        downloadingWeights.resolve(null)
+        await release.promise
+        return new Response('abc')
+      })
+
+    const working = owner.start(effect)
+    await downloadingWeights.promise
+    const stopping = owner.stop(effect.operationId)
+    release.resolve(null)
+    await expect(working).resolves.toEqual({ kind: 'ABORTED' })
+    await expect(stopping).resolves.toEqual({ kind: 'confirmed' })
+    const slot = join(temp.path, 'processing-environment', 'search-model')
+    const [stage] = (await readdir(slot)).filter((name) => name.startsWith('asset-'))
+    if (!stage) throw new Error('The model executable was not published before the weights')
+    const directory = join(slot, stage, 'files')
+    expect(await readFile(join(directory, 'program'), 'utf8')).toBe('abc')
+    expect(await readdir(join(slot, 'downloads'))).toEqual(['.dsh-learn-owner'])
+    if (placement === 'replaced') {
+      await rename(directory, join(slot, stage, 'displaced'))
+      await mkdir(directory)
+    }
+
+    const settled = structuredClone(state())
+    expect(settled.parts['search-model']).toMatchObject({
+      state: 'staged',
+      stages: { 'search-model': { asset: { directory } } },
+    })
+    expect(resumeProcessingInstall(settled, { plan, basis: effect.basis })?.kind).toBe('resume')
+    setSnapshot({
+      ...settled,
+      state: 'installing',
+      pending: { kind: 'install', operationId: 'install-2' },
+    })
+    const resumed = createProcessingInstall(ports, parts, opening.signal)
+    await expect(resumed.start({ ...effect, operationId: 'install-2' })).resolves.toEqual({
+      kind: 'confirmed',
+    })
+    expect(transport.mock.calls.map(([request]) => new URL(request.url).pathname)).toEqual(
+      placement === 'retained'
+        ? ['/archive', '/model', '/weights', '/weights']
+        : ['/archive', '/model', '/weights'],
+    )
+    if (placement === 'retained') {
+      expect(parts.openProcess.mock.calls.map(([input]) => input.part)).toEqual([
+        'vector-store',
+        'search-model',
+      ])
+      expect(parts.openProcess.mock.lastCall?.[0].artifacts.program.directory).toBe(directory)
+      expect(state().state).toBe('ready')
+    } else {
+      expect(parts.openProcess).toHaveBeenCalledOnce()
+      expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: 'ownership' })
+    }
+    expect((await readdir(slot)).filter((name) => name.startsWith('asset-'))).toEqual([stage])
+  },
+)
+
 it('does not turn a verified transfer or a single checked part into semantic readiness', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
   const { owner, state, check, steps } = fixture(temp.path)
@@ -323,7 +392,7 @@ it('drains an unacknowledged process before Stop and rejects its late readiness'
   checked.resolve({ state: 'ready', speed: null })
   await draining.promise
   expect(ports.finish).not.toHaveBeenCalled()
-  expect(state().parts).toEqual({})
+  expect(state().parts).toMatchObject({ 'vector-store': { state: 'staged' } })
   drained.resolve({ kind: 'ok', value: undefined })
   expect(await working).toEqual({ kind: 'ABORTED' })
   expect(await Promise.all([stopping, repeated])).toEqual([
@@ -343,7 +412,7 @@ it('preserves a check whose in-flight acknowledgement wins, without starting the
   const { owner, state, ports, steps, persist } = fixture(temp.path)
   const entered = Promise.withResolvers<undefined>()
   const release = Promise.withResolvers<undefined>()
-  ports.recordPart.mockImplementationOnce(async (...args) => {
+  ports.recordPart.mockImplementationOnce(persist).mockImplementationOnce(async (...args) => {
     entered.resolve(undefined)
     await release.promise
     return persist(...args)
@@ -368,14 +437,17 @@ it('preserves a check whose in-flight acknowledgement wins, without starting the
 })
 
 it.each([
+  { boundary: 'stage', cannotReopen: false },
   { boundary: 'part', cannotReopen: false },
   { boundary: 'aggregate', cannotReopen: true },
 ] as const)(
   'leaves a lost $boundary acknowledgement to reopen without repeating effects',
   async ({ boundary, cannotReopen }) => {
     await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
-    const { owner, state, ports, parts, stop } = fixture(temp.path)
-    if (boundary === 'part') ports.recordPart.mockResolvedValueOnce({ kind: 'unknown' })
+    const { owner, state, ports, parts, stop, persist } = fixture(temp.path)
+    if (boundary === 'stage') ports.recordPart.mockResolvedValueOnce({ kind: 'unknown' })
+    else if (boundary === 'part')
+      ports.recordPart.mockImplementationOnce(persist).mockResolvedValueOnce({ kind: 'unknown' })
     else ports.finish.mockResolvedValueOnce({ kind: 'unknown' })
     if (cannotReopen)
       ports.readAfterReopen.mockResolvedValueOnce({
@@ -390,12 +462,32 @@ it.each([
     expect(await owner.start(effect)).toEqual({ kind: 'stale' })
     expect(await owner.stop('install-1')).toEqual({ kind: 'stop-unconfirmed' })
     expect(ports.readAfterReopen).toHaveBeenCalledExactlyOnceWith('install-processing')
-    expect(parts.openProcess).toHaveBeenCalledTimes(boundary === 'part' ? 1 : 2)
-    expect(ports.finish).toHaveBeenCalledTimes(boundary === 'part' ? 0 : 1)
+    expect(parts.openProcess).toHaveBeenCalledTimes({ stage: 0, part: 1, aggregate: 2 }[boundary])
+    expect(ports.finish).toHaveBeenCalledTimes(boundary === 'aggregate' ? 1 : 0)
     expect(stop).not.toHaveBeenCalled()
     expect(state().pending).toEqual({ kind: 'install', operationId: 'install-1' })
   },
 )
+
+it('keeps a published asset pending until its known unwritten stage can be acknowledged', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+  const { owner, state, ports, parts } = fixture(temp.path)
+  const unwritten = { kind: 'write-failed', reason: 'disk-full' } as const
+  ports.recordPart.mockResolvedValueOnce(unwritten).mockResolvedValueOnce(unwritten)
+
+  expect(await owner.start(effect)).toEqual(unwritten)
+  expect(await owner.stop(effect.operationId)).toEqual(unwritten)
+  expect(ports.finish).not.toHaveBeenCalled()
+  expect(state().pending).toEqual({ kind: 'install', operationId: 'install-1' })
+  expect(await owner.stop(effect.operationId)).toEqual({ kind: 'confirmed' })
+  expect(state()).toMatchObject({
+    state: 'stopped',
+    pending: null,
+    parts: { 'vector-store': { state: 'staged' } },
+  })
+  expect(parts.staging.transport).toHaveBeenCalledOnce()
+  expect(parts.openProcess).not.toHaveBeenCalled()
+})
 
 it('cannot start bytes for an unacknowledged or different basis and cannot publish an orphan as stopped', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))

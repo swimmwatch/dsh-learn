@@ -632,6 +632,49 @@ test('a reopened marker without a live attempt blocks cleanup and duplicate repa
   expect(ports.openProcess).not.toHaveBeenCalled()
 })
 
+test('a known unwritten Stop can settle the same repair without repeating checked work', async () => {
+  const { restore, ports, interaction, vectorHttp } = fixture({
+    state: 'unavailable',
+    eligibility: pair,
+    parts: { 'vector-store': unavailable, 'search-model': ready },
+  })
+  const entered = Promise.withResolvers<null>()
+  const release = Promise.withResolvers<null>()
+  const record = ports.recordPart.getMockImplementation()
+  ports.recordPart.mockImplementationOnce(async (...args) => {
+    entered.resolve(null)
+    await release.promise
+    if (!record) throw new Error('Part observation writer is absent')
+    return record(...args)
+  })
+  const runner = ownedRunner()
+  ports.openProcess.mockReturnValue(runner)
+  responds(vectorHttp)
+  const failure = { kind: 'write-failed', reason: 'disk-full' } as const
+  ports.finish.mockResolvedValueOnce(failure)
+
+  await restore.request(interaction, caller())
+  await entered.promise
+  const stopping = restore.compensate('approved-restore')
+  release.resolve(null)
+  await expect(stopping).resolves.toEqual(failure)
+  await expect(
+    Promise.all([restore.compensate('approved-restore'), restore.compensate('approved-restore')]),
+  ).resolves.toEqual([{ kind: 'confirmed' }, { kind: 'confirmed' }])
+  await expect(restore.request(interaction, caller())).resolves.toMatchObject({
+    kind: 'answer',
+    answer: { result: 'already-applied', processingEnvironment: { state: 'unavailable' } },
+  })
+  expect(ports.finish.mock.calls).toEqual([
+    ['approved-restore', 'unavailable'],
+    ['approved-restore', 'unavailable'],
+  ])
+  expect(ports.openProcess).toHaveBeenCalledOnce()
+  expect(ports.recordPart).toHaveBeenCalledOnce()
+  expect(interaction.ask).toHaveBeenCalledOnce()
+  expect(runner.stop).not.toHaveBeenCalled()
+})
+
 test.each(['ok', 'failed'] as const)(
   'a known failed part write requires confirmed retirement: %s',
   async (retirement) => {
