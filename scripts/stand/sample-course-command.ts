@@ -3,7 +3,13 @@ import { join } from 'node:path'
 
 import { SAMPLE_RUN_FLAG } from './layout.ts'
 import { StandOperatorError } from './operator-error.ts'
-import { sampleEndpoint, sampleReply, sendSampleRequest } from './sample-course-ipc.ts'
+import {
+  sampleEndpoint,
+  sampleReply,
+  type SampleRequest,
+  sampleRequest,
+  sendSampleRequest,
+} from './sample-course-ipc.ts'
 
 interface StandCommand {
   find(): { pid: number; sampleRun?: string } | undefined
@@ -23,6 +29,21 @@ function ownedSampleRun(stand: StandCommand): string {
   return target.sampleRun
 }
 
+async function requestSampleCommand(
+  command: SampleRequest,
+  disposable: boolean,
+  options: readonly string[],
+  stand: StandCommand,
+) {
+  if (!disposable) throw new StandOperatorError(`${command} is only for the disposable stand`)
+  if (options.length > 0) throw new StandOperatorError(`${command} takes no arguments`)
+  const run = ownedSampleRun(stand)
+  return stand.send(run).catch(() => undefined)
+}
+
+const unconfirmed = () =>
+  new StandOperatorError('No confirmed sample response. Verify the course before another request.')
+
 /**
  * @param disposable Whether this is the disposable stand.
  * @param options Arguments after the command; a target override is not accepted.
@@ -34,10 +55,7 @@ export async function changeSampleCourse(
   options: readonly string[],
   stand: StandCommand,
 ): Promise<string> {
-  if (!disposable) throw new StandOperatorError('change-sample is only for the disposable stand')
-  if (options.length > 0) throw new StandOperatorError('change-sample takes no arguments')
-  const run = ownedSampleRun(stand)
-  const result = await stand.send(run).catch(() => undefined)
+  const result = await requestSampleCommand(sampleRequest.change, disposable, options, stand)
   if (result === sampleReply.changed) return 'Sample course changed.'
   if (result === sampleReply.alreadyChanged)
     return 'Sample course was already changed; no write dispatched.'
@@ -45,9 +63,30 @@ export async function changeSampleCourse(
     throw new StandOperatorError('A sample change was already requested on this start.')
   if (result === sampleReply.refused)
     throw new StandOperatorError('The sample fixture refused the change.')
-  throw new StandOperatorError(
-    'No confirmed sample response. Verify the course before another request.',
-  )
+  throw unconfirmed()
+}
+
+/**
+ * @param command The selected reread writer, with its own positive acknowledgement.
+ * @param disposable Whether this is the disposable stand.
+ * @param options Arguments after the command; a target override is not accepted.
+ * @param stand Ownership checks and private handoff to the already-running fixture.
+ * @returns A fixed operator message for a confirmed result.
+ */
+export async function rereadSampleCourse(
+  command: Exclude<SampleRequest, typeof sampleRequest.change>,
+  disposable: boolean,
+  options: readonly string[],
+  stand: StandCommand,
+): Promise<string> {
+  const result = await requestSampleCommand(command, disposable, options, stand)
+  if (command === sampleRequest.retireSource && result === sampleReply.sourceRetired)
+    return 'Reread source retired.'
+  if (command === sampleRequest.publishEdition && result === sampleReply.editionPublished)
+    return 'Reread edition published.'
+  if (result === sampleReply.refused)
+    throw new StandOperatorError('The sample fixture refused the reread command.')
+  throw unconfirmed()
 }
 
 /**
@@ -170,12 +209,17 @@ export function removeSampleSocket(disposable: boolean, directory: string, run?:
 /**
  * @param directory The private run directory, already verified when reading the state.
  * @param run The run ID bound to the owned runner.
+ * @param request The fixed request frame for this command.
  * @returns The reply from one connection to the recorded fixture.
  */
-export async function deliverSampleRequest(directory: string, run: string): Promise<string> {
+export async function deliverSampleRequest(
+  directory: string,
+  run: string,
+  request: SampleRequest = sampleRequest.change,
+): Promise<string> {
   const path = sampleEndpoint(directory, run)
   const info = lstatSync(path)
   if (!info.isSocket() || info.uid !== process.getuid?.())
     throw new Error('Sample socket not owned')
-  return sendSampleRequest(path)
+  return sendSampleRequest(path, request)
 }

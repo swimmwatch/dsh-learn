@@ -1,7 +1,7 @@
 import { expect, type Page, type Request, type Route } from '@playwright/test'
 
 import { browserErrorDetail } from '../../scripts/stand/browser-safety.ts'
-import { RUSSIAN_READING_SAMPLE } from '../../scripts/stand/layout.ts'
+import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
 import { russianReadingVisualByCourseId } from '../fixtures/sample-course/russian-reading-visual.ts'
 
 const origin = 'http://127.0.0.1:43182'
@@ -46,7 +46,7 @@ export { exact as exactRussianReadAddress }
  * @param operation - An allowlisted Learn unary.
  * @returns The request address and private response correlation field, when valid.
  */
-export function unaryAddress(request: Request, operation: DesignRead) {
+export function unaryAddress(request: Request, operation: DesignRead | 'getSource') {
   if (request.method() !== 'POST' || request.url() !== `${origin}/api/dsh-learn/${operation}`)
     return undefined
   if (request.redirectedFrom() !== null) return undefined
@@ -103,7 +103,10 @@ async function routeRead(
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
   const badgeProjection = phase === RUSSIAN_COMPLETED_BADGE && operation === 'listCourses'
   const designCapture = phase === RUSSIAN_DESIGN_BATCH
-  if ((!badgeProjection && !designCapture && phase !== RUSSIAN_READING_SAMPLE) || !ownsPage())
+  const nativeReread = phase === SOURCE_REREAD_SAMPLE && operation === 'getStep'
+  const fixtureRead =
+    badgeProjection || designCapture || nativeReread || phase === RUSSIAN_READING_SAMPLE
+  if (!fixtureRead || !ownsPage())
     throw new Error('Russian reading routing requires the authenticated disposable fixture page')
   const endpoint = `${origin}/api/dsh-learn/${operation}`
   const handler = async (route: Route) => {
@@ -169,7 +172,10 @@ export async function armRussianDesignRead(
   matches: (input: unknown) => boolean,
   mode: 'hold' | 'refuse',
 ) {
-  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING !== RUSSIAN_DESIGN_BATCH)
+  const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  const sourceRecoveryRead =
+    phase === SOURCE_REREAD_SAMPLE && operation === 'getStep' && mode === 'hold'
+  if (phase !== RUSSIAN_DESIGN_BATCH && !sourceRecoveryRead)
     throw new RouteEvidenceError('Design reads require the explicit capture-only mode')
   const gate = Promise.withResolvers<undefined>()
   let observed = false

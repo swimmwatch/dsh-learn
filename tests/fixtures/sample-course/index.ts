@@ -6,6 +6,7 @@ import {
   RUSSIAN_READING_SAMPLE,
   SAMPLE_RUN_ENV,
   SAMPLE_VARIANT_ENV,
+  SOURCE_REREAD_SAMPLE,
   STAND_PROFILE,
   standLayout,
 } from '../../../scripts/stand/layout.ts'
@@ -13,9 +14,13 @@ import {
   assertPrivateSampleRun,
   isSampleRun,
 } from '../../../scripts/stand/sample-course-command.ts'
-import { listenSampleCommand, sampleEndpoint } from '../../../scripts/stand/sample-course-ipc.ts'
+import {
+  listenSampleCommand,
+  sampleEndpoint,
+  sampleRequest,
+} from '../../../scripts/stand/sample-course-ipc.ts'
 import { createSampleChange, initializeSample, type Learn } from './publication.ts'
-import { initializeReadingFixture } from './reading-fixture.ts'
+import { initializeReadingFixture, initializeRereadFixture } from './reading-fixture.ts'
 
 interface Context {
   dshLearn: Learn
@@ -52,6 +57,7 @@ type FixtureProfile = { get: NonNullable<Context['get']>; dir: string }
  * same disposable launch and verified profile before it can call either writer.
  * @param learn The existing authored-course port.
  * @param signal The fixture lifetime.
+ * @param variant The selected legacy variant, if any.
  * @param run The sample's launch identifier, when present.
  * @param profile The already verified native context, if available.
  * @returns The state of the map course targeted by change-sample.
@@ -59,10 +65,10 @@ type FixtureProfile = { get: NonNullable<Context['get']>; dir: string }
 async function initializeForActivation(
   learn: Learn,
   signal: AbortSignal,
+  variant?: string,
   run?: string,
   profile?: FixtureProfile,
 ) {
-  const variant = process.env[SAMPLE_VARIANT_ENV]
   if (variant === RUSSIAN_READING_SAMPLE) {
     if (!profile) throw new Error('Sample variant requires an owned disposable profile')
     return initializeReadingFixture(profile.get, profile.dir, signal, learn)
@@ -77,11 +83,41 @@ async function initializeForActivation(
 }
 
 /**
+ * Seed the native reread sample before exposing its two writers, never the legacy writer.
+ * @param learn The existing authored-course port.
+ * @param lifetime The fixture activation and socket lifetime.
+ * @param profile The verified native context, required for this variant.
+ * @param endpoint The socket belonging to the verified disposable run.
+ */
+async function activateReread(
+  learn: Learn,
+  lifetime: AbortController,
+  profile: FixtureProfile | undefined,
+  endpoint: string | undefined,
+): Promise<void> {
+  if (!profile || endpoint === undefined)
+    throw new Error('Sample variant requires an owned disposable profile')
+  if (process.platform !== 'linux') throw new Error('Sample variant requires Linux')
+  const { signal } = lifetime
+  const writers = await initializeRereadFixture(profile.get, profile.dir, signal, learn)
+  if (signal.aborted) return
+  await listenSampleCommand(
+    endpoint,
+    {
+      [sampleRequest.retireSource]: (active) => writers.retireSource(active),
+      [sampleRequest.publishEdition]: (active) => writers.publishEdition(active),
+    },
+    lifetime,
+  )
+}
+
+/**
  * @param ctx The disposable stand's Host context.
  * @returns Readiness of the sample and any opted-in command listener.
  */
 export async function apply(ctx: Context): Promise<void> {
   const run = process.env[SAMPLE_RUN_ENV]
+  const variant = process.env[SAMPLE_VARIANT_ENV]
   // The detached Task 60 handoff test supplies only Learn/IPC, never native services.
   const get = ctx.get?.bind(ctx)
   const profile = run === undefined || !get ? undefined : { get, dir: verifiedProfile(get) }
@@ -90,9 +126,18 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.effect(() => () => {
     lifetime.abort()
   })
-  const state = await initializeForActivation(ctx.dshLearn, lifetime.signal, run, profile)
+  if (variant === SOURCE_REREAD_SAMPLE)
+    return activateReread(ctx.dshLearn, lifetime, profile, endpoint)
+  const state = await initializeForActivation(ctx.dshLearn, lifetime.signal, variant, run, profile)
   if (lifetime.signal.aborted) return
   process.stdout.write(`dsh-learn sample readback: ${state}\n`)
-  if (endpoint !== undefined)
-    await listenSampleCommand(endpoint, createSampleChange(ctx.dshLearn), lifetime)
+  if (endpoint !== undefined) {
+    await listenSampleCommand(
+      endpoint,
+      {
+        [sampleRequest.change]: createSampleChange(ctx.dshLearn),
+      },
+      lifetime,
+    )
+  }
 }

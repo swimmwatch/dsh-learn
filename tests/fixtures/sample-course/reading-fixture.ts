@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { isDeepStrictEqual } from 'node:util'
 
 import { parseCourseChangeRecord } from '../../../packages/learn/src/host/authoring/storage/course-change-record.ts'
 import { parsePlanVersionRecord } from '../../../packages/learn/src/host/authoring/storage/plan-version-record.ts'
@@ -32,10 +33,26 @@ import {
   type StoreReadiness,
 } from '../../../packages/learn/src/host/storage/store-readiness.ts'
 import { readStoreGeneration } from '../../../packages/learn/src/host/storage/store-state.ts'
+import { writeConfirmed } from '../../../packages/learn/src/host/storage/store-write-errors.ts'
 import type { SourceRef } from '../../../packages/learn/src/host/types.ts'
 import { RUSSIAN_READING_SAMPLE } from '../../../scripts/stand/layout.ts'
 import type { Context as NativeContext } from '../../integration/fixtures/native-store.ts'
 import { initializeSample, type Learn } from './publication.ts'
+import {
+  REREAD_COURSE_ID,
+  REREAD_INITIAL_TEXT,
+  REREAD_STEP_ID,
+  rereadAuthority,
+  rereadComposition,
+  rereadIdentity,
+  rereadInitialChange,
+  rereadMaterial,
+  rereadMaterialVersion,
+  rereadPlan,
+  rereadPublication,
+  rereadReadback,
+  rereadSource,
+} from './reread-data.ts'
 import {
   asyncLesson,
   companionCourses,
@@ -51,6 +68,15 @@ import {
   waitingDiagram,
 } from './russian-reading-data.ts'
 import { longText, plannedModule, sampleCourse } from './sample.ts'
+
+export {
+  REREAD_COURSE_ID,
+  REREAD_COURSE_TITLE,
+  REREAD_INITIAL_TEXT,
+  REREAD_NEXT_TEXT,
+  REREAD_SOURCE_TITLE,
+  REREAD_STEP_ID,
+} from './reread-data.ts'
 
 const id = (suffix: string) => `f5b0d12e-bc67-4a81-b800-0000000001${suffix}`
 const courseId = id('00')
@@ -457,14 +483,13 @@ async function seedContent({ put, file }: ReturnType<typeof seedRows>) {
     await putTextStep(put, created, stepId, semanticText, blocks)
 }
 
-function putTextStep(
-  put: ReturnType<typeof seedRows>['put'],
+function textStep(
   created: FixtureIdentity,
   stepId: string,
   markdown: string,
   blocks: Block[] = [textBlock('body', markdown)],
-) {
-  return put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, {
+): Step {
+  return {
     ...created,
     stepId,
     kind: 'text',
@@ -475,7 +500,18 @@ function putTextStep(
     exercise: null,
     checksum: authoredTextChecksum(markdown),
     origin: { origin: 'created', source: null, changes: null, checkIsOwn: true, licence: null },
-  })
+  }
+}
+
+function putTextStep(
+  put: ReturnType<typeof seedRows>['put'],
+  created: FixtureIdentity,
+  stepId: string,
+  markdown: string,
+  blocks?: Block[],
+) {
+  const content = textStep(created, stepId, markdown, blocks)
+  return put('step_contents', `${created.courseId}/${stepId}/1/0`, parseStepContentRecord, content)
 }
 
 /**
@@ -813,14 +849,14 @@ function occupiedSlots(store: Store, courseId: string) {
  * @param get The service lookup inside Learn's private group.
  * @param profile The already verified disposable profile directory.
  * @param signal The lifetime of this fixture activation.
- * @param russian Explicit authored-course port for the named Russian reading variant, not the legacy fixture.
- * @returns Map change state for the named variant; the legacy rich sample has no change command.
+ * @param use The fixture scoped to that same native opening.
+ * @returns The fixture output, after the opening has been verified again.
  */
-export async function initializeReadingFixture(
+async function useReadingOpening<T>(
   get: (key: string) => unknown,
   profile: string,
   signal: AbortSignal,
-  russian?: Learn,
+  use: (store: Store, directory: OwnedDirectory) => Promise<T>,
 ) {
   signal.throwIfAborted()
   const gate = get(PROFILE_GATE) as { directory: OwnedDirectory } | undefined
@@ -843,18 +879,193 @@ export async function initializeReadingFixture(
           throw new Error('Disposable sample lost the native profile opening')
         directory.verify()
       }
-      const ownedDirectory = { path, verify }
-      if (russian === undefined) {
-        await seed(store, ownedDirectory, authority, seedLegacy)
-        return { verify, state: 'initial' as const }
-      }
       verify()
-      const state = await initializeSample(russian, signal, RUSSIAN_READING_SAMPLE)
-      await seedRussianCourses(store, ownedDirectory)
-      return { verify, state }
+      const value = await use(store, { path, verify })
+      return { verify, value }
     },
   )
   if (ready.kind !== 'ready') throw new Error('Disposable sample native profile is not ready')
   ready.value.verify()
-  return ready.value.state
+  return ready.value.value
+}
+
+/**
+ * @param get The service lookup inside Learn's private group.
+ * @param profile The already verified disposable profile directory.
+ * @param signal The lifetime of this fixture activation.
+ * @param russian Explicit authored-course port for the named Russian reading variant, not the legacy fixture.
+ * @returns Map change state for the named variant; the legacy rich sample has no change command.
+ */
+export function initializeReadingFixture(
+  get: (key: string) => unknown,
+  profile: string,
+  signal: AbortSignal,
+  russian?: Learn,
+) {
+  return useReadingOpening(get, profile, signal, async (store, directory) => {
+    if (russian === undefined) {
+      await seed(store, directory, authority, seedLegacy)
+      return 'initial' as const
+    }
+    const state = await initializeSample(russian, signal, RUSSIAN_READING_SAMPLE)
+    await seedRussianCourses(store, directory)
+    return state
+  })
+}
+
+function rereadRow<T>(table: Table, key: string, parse: Parser<T>, data: NoInfer<T>) {
+  return {
+    table,
+    key,
+    envelope: fixtureEnvelope(table, key, data),
+    put: ({ put }: ReturnType<typeof seedRows>) => put(table, key, parse, data),
+  }
+}
+
+const rereadMaterialKey = `${REREAD_COURSE_ID}/${rereadSource.materialId}`
+const rereadSeedRows = [
+  rereadRow('materials', rereadMaterialKey, parseMaterialRecord, rereadMaterial),
+  rereadRow(
+    'material_versions',
+    `${rereadMaterialKey}/1`,
+    parseMaterialVersionRecord,
+    rereadMaterialVersion,
+  ),
+  rereadRow(
+    'step_contents',
+    `${REREAD_COURSE_ID}/${REREAD_STEP_ID}/1/0`,
+    parseStepContentRecord,
+    textStep(rereadIdentity, REREAD_STEP_ID, REREAD_INITIAL_TEXT, [
+      textBlock('body', REREAD_INITIAL_TEXT, [rereadSource]),
+    ]),
+  ),
+  rereadRow(
+    'compositions',
+    `${REREAD_COURSE_ID}/${rereadComposition.moduleId}/1`,
+    parseModuleCompositionRecord,
+    rereadComposition,
+  ),
+  rereadRow('plan_versions', `${REREAD_COURSE_ID}/1`, parsePlanVersionRecord, rereadPlan),
+  rereadRow(
+    'course_changes',
+    `${REREAD_COURSE_ID}/1`,
+    parseCourseChangeRecord,
+    rereadInitialChange,
+  ),
+]
+const rereadSeedAuthority = rereadRow(
+  'courses',
+  REREAD_COURSE_ID,
+  parseCourseRecord,
+  rereadAuthority,
+)
+const rereadInitialRows = [...rereadSeedRows, rereadSeedAuthority]
+const rereadSlots = new Set(rereadInitialRows.map(({ table, key }) => `${table}/${key}`))
+
+function matchesRereadSeed(store: Store, retired: boolean) {
+  const generation = readStoreGeneration(store.table('store_state').get(profileKey))
+  if (generation.kind !== 'current') return false
+  for (const { table, key, envelope } of rereadInitialRows) {
+    const expected = retired && table === 'materials' ? undefined : envelope
+    if (!isDeepStrictEqual(store.table(table).get(key), expected)) return false
+  }
+  // Ordinary reading may remember the current position; it must not reserve a publication slot.
+  const owned = occupiedSlots(store, REREAD_COURSE_ID)
+  owned.delete(`last_places/${REREAD_COURSE_ID}`)
+  return [...owned].every((slot) => rereadSlots.has(slot))
+}
+
+export type RereadFixtureReply = 'source-retired' | 'edition-published' | 'refused'
+
+async function withPublicationSignal<T>(
+  lifetime: AbortSignal,
+  command: AbortSignal,
+  publish: (signal: AbortSignal) => Promise<T>,
+) {
+  const active = new AbortController()
+  const cancel = () => {
+    active.abort()
+  }
+  if (lifetime.aborted || command.aborted) cancel()
+  lifetime.addEventListener('abort', cancel, { signal: active.signal })
+  command.addEventListener('abort', cancel, { signal: active.signal })
+  try {
+    return await publish(active.signal)
+  } finally {
+    cancel()
+  }
+}
+
+/**
+ * @param store The originally admitted native opening, not a second connection.
+ * @param directory The same opening's lifetime and ownership recheck.
+ * @param lifetime The activation lifetime, in addition to the individual command signal.
+ * @param learn The existing authored publication and readback port.
+ * @returns Two one-shot commands; publication is gated on acknowledged source retirement.
+ */
+function rereadCommands(
+  store: Store,
+  directory: OwnedDirectory,
+  lifetime: AbortSignal,
+  learn: Learn,
+) {
+  let retireRequested = false
+  let retired = false
+  let publicationRequested = false
+  function canAct(signal: AbortSignal, sourceRetired: boolean) {
+    if (lifetime.aborted || signal.aborted) return false
+    directory.verify()
+    return matchesRereadSeed(store, sourceRetired)
+  }
+  return {
+    async retireSource(command: AbortSignal): Promise<'source-retired' | 'refused'> {
+      if (retireRequested) return 'refused'
+      retireRequested = true
+      if (!canAct(command, false)) return 'refused'
+      // Remove only the exact admitted material row. Keep its version, the step and its authority.
+      const materials = store.table('materials')
+      const deleted = await writeConfirmed(() => materials.delete(rereadMaterialKey))
+      retired = deleted && canAct(command, true)
+      return retired ? 'source-retired' : 'refused'
+    },
+    async publishEdition(command: AbortSignal): Promise<'edition-published' | 'refused'> {
+      if (!retired || publicationRequested) return 'refused'
+      publicationRequested = true
+      if (lifetime.aborted || command.aborted) return 'refused'
+      const current = await learn.readAuthoredCourse(REREAD_COURSE_ID)
+      if (!isDeepStrictEqual(current, rereadReadback(false))) return 'refused'
+      if (!canAct(command, true)) return 'refused'
+      const request = rereadPublication()
+      const result = await withPublicationSignal(lifetime, command, (signal) =>
+        learn.publishCourseContent(request, signal),
+      )
+      if (result.kind !== 'confirmed' || result.changeNumber !== 2) return 'refused'
+      const stored = await learn.readAuthoredCourse(REREAD_COURSE_ID)
+      directory.verify()
+      return isDeepStrictEqual(stored, rereadReadback(true)) ? 'edition-published' : 'refused'
+    },
+  }
+}
+
+/**
+ * @param get The service lookup inside Learn's private group.
+ * @param profile The already verified disposable profile directory.
+ * @param signal The lifetime of this opt-in fixture activation.
+ * @param learn The existing Learn authored publication and readback port.
+ * @returns The separately scoped source-retirement and edition-publication commands.
+ */
+export function initializeRereadFixture(
+  get: (key: string) => unknown,
+  profile: string,
+  signal: AbortSignal,
+  learn: Learn,
+) {
+  return useReadingOpening(get, profile, signal, async (store, directory) => {
+    await seed(store, directory, rereadAuthority, async (rows) => {
+      for (const row of rereadSeedRows) await row.put(rows)
+    })
+    const current = await learn.readAuthoredCourse(REREAD_COURSE_ID)
+    assert.deepEqual(current, rereadReadback(false), 'Unexpected initial reread fixture authority')
+    return rereadCommands(store, directory, signal, learn)
+  })
 }

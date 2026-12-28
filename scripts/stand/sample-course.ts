@@ -1,16 +1,17 @@
 import { join } from 'node:path'
 
-import { RUSSIAN_READING_SAMPLE, STAND_PROFILE } from './layout.ts'
+import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE, STAND_PROFILE } from './layout.ts'
 import { StandOperatorError } from './operator-error.ts'
+
+const sampleVariants = [RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE] as const
 
 export interface SampleCourseArguments {
   install: string[]
   patch: string
-  variant?: typeof RUSSIAN_READING_SAMPLE
+  variant?: (typeof sampleVariants)[number]
 }
 
 const sampleOption = '--with-sample-course'
-const russianOption = `${sampleOption}=${RUSSIAN_READING_SAMPLE}`
 
 /**
  * @param repo The stand checkout root.
@@ -33,13 +34,14 @@ export function sampleCourseArguments(
     throw new StandOperatorError(`${sampleOption} is only for a disposable start`)
   if (selections.size > 1) throw new StandOperatorError('Choose one sample course option')
   const [selected] = selections
-  if (selected !== sampleOption && selected !== russianOption)
+  const variant = sampleVariants.find((name) => selected === `${sampleOption}=${name}`)
+  if (selected !== sampleOption && variant === undefined)
     throw new StandOperatorError('Unknown sample course variant')
   const fixture = join(repo, 'tests', 'fixtures', 'sample-course')
   return {
     install: [`link:${fixture}`],
     patch: join(fixture, 'enable.patch.yml'),
-    ...(selected === russianOption ? { variant: RUSSIAN_READING_SAMPLE } : {}),
+    ...(variant === undefined ? {} : { variant }),
   }
 }
 

@@ -1,7 +1,8 @@
 /**
  * Isolated DSH stands, two instances of one implementation (README "Test stand"):
- * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading]] | stop |
- * reset [--discard-credentials] | status | change-sample` for the disposable stand, and
+ * `node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] |
+ * stop | reset [--discard-credentials] | status | change-sample | retire-reread-source |
+ * publish-reread-edition` for the disposable stand, and
  * `node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]` for the
  * owner's lasting stand under ~/.local/share/dsh-learn-preview. The owner's Harness home is
  * never used, except that `--with-model` reads the Gateway plugin archive and its one key record
@@ -69,8 +70,10 @@ import {
   ownsSampleProcess,
   readSampleState,
   removeSampleSocket,
+  rereadSampleCourse,
   sampleRunArguments,
 } from './stand/sample-course-command.ts'
+import { type SampleRequest, sampleRequest } from './stand/sample-course-ipc.ts'
 import {
   isStopRun,
   readLinuxStat,
@@ -1273,6 +1276,19 @@ function status(): void {
   }
 }
 
+function runSampleCommand(command: SampleRequest, options: readonly string[]): Promise<string> {
+  const stand = {
+    find: () => readSampleState(layout.run, statePath),
+    alive,
+    owns: (pid: number, sampleRun: string) =>
+      ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
+    send: (run: string) => deliverSampleRequest(layout.run, run, command),
+  }
+  return command === sampleRequest.change
+    ? changeSampleCourse(instance.resettable, options, stand)
+    : rereadSampleCourse(command, instance.resettable, options, stand)
+}
+
 if (isMain) {
   const options = lasting ? cli.slice(2) : cli.slice(1)
   const portIndex = options.indexOf('--port')
@@ -1302,19 +1318,15 @@ if (isMain) {
         return Promise.resolve()
       })
     else if (command === 'status') status()
-    else if (command === 'change-sample') {
-      console.log(
-        await changeSampleCourse(instance.resettable, options, {
-          find: () => readSampleState(layout.run, statePath),
-          alive,
-          owns: (pid, sampleRun) =>
-            ownsSampleProcess({ pid, runner: servePath, root: layout.root, sampleRun }),
-          send: (run) => deliverSampleRequest(layout.run, run),
-        }),
-      )
+    else if (
+      command === sampleRequest.change ||
+      command === sampleRequest.retireSource ||
+      command === sampleRequest.publishEdition
+    ) {
+      console.log(await runSampleCommand(command, options))
     } else
       throw new StandOperatorError(
-        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading]] | stop | reset [--discard-credentials] | status | change-sample\n' +
+        'usage: node scripts/stand.ts start [--port N] [--with-model] [--with-sample-course[=russian-reading|=source-reread]] | stop | reset [--discard-credentials] | status | change-sample | retire-reread-source | publish-reread-edition\n' +
           '       node scripts/stand.ts --lasting start | stop | status | update [archive.tgz]',
       )
   } catch (error) {

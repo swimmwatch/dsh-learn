@@ -19,7 +19,7 @@ import {
   redactBrowserDetail,
   redactStandEvidence,
 } from '../../scripts/stand/browser-safety.ts'
-import { RUSSIAN_READING_SAMPLE } from '../../scripts/stand/layout.ts'
+import { RUSSIAN_READING_SAMPLE, SOURCE_REREAD_SAMPLE } from '../../scripts/stand/layout.ts'
 import { ownsSampleProcess, readSampleState } from '../../scripts/stand/sample-course-command.ts'
 import { selectFixtureOrigin } from '../fixtures/rpc/packages/rpc-fixture/src/client/stand-origin.ts'
 import {
@@ -55,6 +55,7 @@ import {
   RUSSIAN_DESIGN_BATCH,
   unaryAddress,
 } from './russian-reading-route.ts'
+import { proveNativeSourceReread } from './russian-source-reread.ts'
 import { checkTextStepAppearance, openReadingSample } from './text-step-appearance.ts'
 
 const stand = resolve('.local', 'stand')
@@ -2342,6 +2343,10 @@ async function checkInstalledAppearance(
 }
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
+  if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === SOURCE_REREAD_SAMPLE) {
+    test.setTimeout(90_000)
+    return checkSourceRecoveryFixture(page, info)
+  }
   test.skip(
     process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH,
     'Exact design captures only',
@@ -2356,6 +2361,30 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
     ? observeDsl83TabBoundary(page, info)
     : checkReadyLibrary(page, info, mode)
 })
+
+/**
+ * @param page - Browser for the explicitly selected one-course fixture.
+ * @param info - Private scoped evidence destination.
+ */
+async function checkSourceRecoveryFixture(page: Page, info: TestInfo) {
+  expect(process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE).not.toBe('1')
+  assertProduct2Stand()
+  await signIn(page, 'product-2')
+  await clickIfVisible(page, /^(Continue|Продолжить)$/u)
+  await clickIfVisible(page, /^(Close|Закрыть)$/u)
+  await addWorkspace(page, join(stand, 'workspace'), 'workspace', { reuse: true })
+  await clickIfVisible(page, /^(Close|Закрыть)$/u)
+  await openLibrary(page)
+  const panel = page.locator(`${panelSelector}:visible`)
+  const activity = observeLearnActivity(page)
+  await proveNativeSourceReread({
+    page,
+    panel,
+    info,
+    privateValues: observations.get(page)?.privateValues ?? [],
+  })
+  expect(activity.unexpectedOperations).toBe(0)
+}
 
 if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
   const phases = [
