@@ -12,13 +12,15 @@
 
 **Totals:** 3 tickets in 3 sequential groups; 0/3 resolved at publication. No pair of tickets is independent. G1 is an external decision, not a fourth ticket. The parent blockers [64](../dsh-learn-roadmap/issues/64-accept-reading.md) and [71](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) are resolved; 79–82 do not block this work.
 
-**Current progress:** 2/3 resolved. [01](issues/01-effective-tab-boundary.md#comments) records the effective Better Sidebar Client and both native Learn surfaces. [02](issues/02-preview-glyph-options.md#comments) delivered all twelve native views and restored the exact baseline. 03 is blocked only on the owner's exact choice at G1 before final code; its later installed verification remains subject to stand safety.
+**Current progress:** 2/3 resolved. [01](issues/01-effective-tab-boundary.md#comments) records the effective Better Sidebar Client and both native Learn surfaces. [02](issues/02-preview-glyph-options.md#comments) delivered all twelve native views and restored the exact baseline. G1 is approved; 03 may implement the source change. Installed verification remains a separate step subject to stand safety.
 
 **Stand safety prerequisite.** Use only DSL-83's existing authorized disposable stand on `43184`. Ticket 01 can inspect the already running stand only after confirming the supported access still reaches the owned stand. The recorded stop refusal is unresolved. Before any fresh start or candidate reload that requires a restart, resolve it with the supported own-stand method and confirm the port is free. Do not bypass the refusal, alter ownership records, reset the stand, or switch to another stand or port. If safe access or candidate loading cannot proceed with the existing method, report the exact blocker to Dot; do not add a seam.
 
 ## G1: Explicit owner approval
 
-**State: pending owner choice.** Ticket 02 delivered all twelve native views. After the owner reviews them, record the dated explicit choice of the exact variant and its four matching native-size views (launcher and open tab, each in base Light and Dark). If an option is revised, show that revision in all four views before recording a choice. Completion of 02, Dot's acceptance of the plan, silence, or a recommendation does not satisfy G1. Do not start 03 or write final glyph code before both 02 and G1 are complete.
+**State: approved — original A, symmetric open pages.** After delivery of all twelve native views, the owner replied on 2026-12-28 at 11:10:22 MSK (08:10:22 UTC) «DSL-83 — открытая книга», then at 11:10:33 MSK (08:10:33 UTC) «A — открытая книга». This is approval of the unchanged A source, not a new or revised option.
+
+**Approved evidence:** private `.local/task-runs/dsh-learn-roadmap-83/preview-index.md`, **G1: Approved original A**. Its four original native-size PNGs are `A-launcher-light.png`, `A-open-tab-light.png`, `A-launcher-dark.png`, and `A-open-tab-dark.png`. All four 16 × 16 CSS px glyph views match the retained SHA-256 manifest. The approved `g2-drafts/A-open-book.svg` has SHA-256 `aab88bc0d9ac7108594000c90d380649c0700107d27e88cd5345273f01c436b9`.
 
 ## Coverage and design acceptance
 
