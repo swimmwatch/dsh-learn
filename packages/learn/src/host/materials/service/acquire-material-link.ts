@@ -81,18 +81,24 @@ export async function acquireMaterialLink(
   cancellation?: AbortSignal,
 ): Promise<MaterialLinkAcquisition> {
   const deadline = new AbortController()
+  const timedOut = new MaterialLinkFailure('unreachable', 'time')
   const timeout = setTimeout(() => {
-    deadline.abort(new MaterialLinkFailure('unreachable', 'time'))
+    deadline.abort(timedOut)
   }, LINK_TIMEOUT_MS)
   const signal = cancellation ? AbortSignal.any([deadline.signal, cancellation]) : deadline.signal
-  const interrupted = Promise.withResolvers<never>()
-  const interrupt = () => {
-    interrupted.reject(signal.reason)
-  }
-  signal.addEventListener('abort', interrupt, { once: true })
+  let removeAbortListener: (() => void) | undefined
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    const interrupt = () => {
+      reject(deadline.signal.aborted ? timedOut : new MaterialLinkFailure('unreachable'))
+    }
+    signal.addEventListener('abort', interrupt, { once: true })
+    removeAbortListener = () => {
+      signal.removeEventListener('abort', interrupt)
+    }
+  })
   try {
     signal.throwIfAborted()
-    return await Promise.race([loadLink(address, transport, signal), interrupted.promise])
+    return await Promise.race([loadLink(address, transport, signal), interrupted])
   } catch (error) {
     const failure = error instanceof MaterialLinkFailure ? error : null
     const reason = failure?.reason ?? 'unreachable'
@@ -100,7 +106,7 @@ export async function acquireMaterialLink(
       ? { kind: 'material-unavailable', reason, limit: failure.limit }
       : { kind: 'material-unavailable', reason }
   } finally {
-    signal.removeEventListener('abort', interrupt)
+    removeAbortListener?.()
     clearTimeout(timeout)
   }
 }
