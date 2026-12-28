@@ -41,8 +41,9 @@ function failure(error: unknown, active: AbortSignal) {
 
 function identical({ shown, choice }: Intent, previous: Decisions) {
   if (!shown.gaps.every((gap) => applicableGapChoice(gap, previous) === choice)) return
-  // When several earlier decisions cover this set, retain its latest applicable receipt.
-  return previous.findLast((decision) =>
+  // Retain the latest applicable receipt without mutating the snapshot or relying on findLast.
+  const newestFirst = [...previous].reverse()
+  return newestFirst.find((decision) =>
     shown.gaps.some((gap) => applicableGapChoice(gap, [decision]) === choice),
   )
 }
