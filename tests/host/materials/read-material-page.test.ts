@@ -1,18 +1,31 @@
-import { expect, test } from 'vitest'
+import { afterAll, expect, test } from 'vitest'
 
+import { CourseToolAnswers } from '../../../packages/learn/src/host/library/tools/course-tool-answer.ts'
 import type { MaterialOutputEvidence } from '../../../packages/learn/src/host/materials/service/authorize-material-output.ts'
 import type {
   MaterialConsentEvidence,
   MaterialTextSnapshot,
 } from '../../../packages/learn/src/host/materials/service/material-ports.ts'
-import { bindMaterialTextRead } from '../../../packages/learn/src/host/materials/tools/material-recipient.ts'
+import { bindMaterialTextRead as bindText } from '../../../packages/learn/src/host/materials/tools/material-recipient.ts'
 
 const request = {
   view: 'text',
   courseId: '5912e4ad-b52a-4a46-801f-cb8efb599b7a',
   materialId: '99eae968-32ae-4d02-9d51-e69eb476b329',
 } as const
-const caller = { signal: new AbortController().signal, providerNotice: 'Local-looking provider' }
+const caller = {
+  conversation: 'chat-one',
+  signal: new AbortController().signal,
+  providerNotice: 'Local-looking provider',
+}
+const answers = new CourseToolAnswers()
+afterAll(() => {
+  answers.dispose()
+})
+const bindMaterialTextRead = (
+  ports: Parameters<typeof bindText>[0],
+  evidence?: (context: typeof caller) => MaterialOutputEvidence,
+) => bindText(ports, evidence, answers)
 const locator = { kind: 'page', label: 'Second page', start: 2, end: 2 } as const
 const storedFragment = {
   locator,
@@ -312,7 +325,7 @@ test('selects latest when no version is current, respects an explicit version, a
   })
 })
 
-test('bounds the framed response including JSON escaping, and never caches an oversized answer', async () => {
+test('bounds a whole-fragment offset page including JSON escaping', async () => {
   const fragment = { ...storedFragment, text: '\u2028'.repeat(4_000) }
   const read = bindMaterialTextRead(
     {
@@ -329,23 +342,8 @@ test('bounds the framed response including JSON escaping, and never caches an ov
     answer: { fragments: [{ position: 0 }], nextOffset: 1 },
     nextCursor: null,
   })
-  if (!('text' in result)) throw new Error('Expected a bounded page')
   expect(result.text.length).toBeLessThanOrEqual(40_000)
   expect(result.text).not.toContain('\u2028')
-  const tooLarge = bindMaterialTextRead(
-    {
-      readPlacement,
-      readSnapshot: () => ({
-        kind: 'readable',
-        value: {
-          ...snapshot,
-          fragments: [{ ...fragment, text: 'Synthetic long data '.repeat(2_500) }],
-        },
-      }),
-    },
-    knownLocal,
-  )
-  await expect(tooLarge(request, caller)).resolves.toEqual({ kind: 'needs-continuation' })
 })
 
 test('keeps canonical missing, erased and mismatched read outcomes at the tool boundary', async () => {

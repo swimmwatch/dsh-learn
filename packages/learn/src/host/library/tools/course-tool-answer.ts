@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import { CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
+import { type AnswerScope, CourseAnswerSnapshots, CURSOR_LENGTH } from './course-answer-cursor.ts'
 import { CourseToolError } from './course-tool-error.ts'
 import type { ProfileView } from './course-tool-operations.ts'
 
@@ -12,6 +12,9 @@ const NOTHING_REQUIRED = 'nothing is required'
 const CONTINUE_READING = 'read the next part of this snapshot with more'
 const COURSE = 'learn_course_read:course'
 const MORE = 'learn_course_read:more'
+export const MATERIAL_TEXT = 'learn_material_read:text'
+const MATERIAL_MORE = 'learn_material_read:more'
+const CONTINUE_MATERIAL = `read the next part of this snapshot with ${MATERIAL_MORE}`
 const LIST = 'learn_course_read:list'
 const MORE_LIST_ITEMS = 'use nextOffset, if present, with the original list filters'
 const WRITE_TOOL = {
@@ -64,8 +67,12 @@ function frame(lead: string, marker: string, json: string, nextCursor: string | 
     : `${data}\n[truncated: true. Continue with {"view":"more","cursor":"${nextCursor}"}]`
 }
 
-const fragmentBudget =
-  MAX_ANSWER - frame(outcome(MORE, CONTINUE_READING), sampleMarker, '', sampleCursor).length
+const availableBudget = (lead: string) =>
+  MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
+const fragmentBudget = availableBudget(outcome(MORE, CONTINUE_READING))
+const materialFragmentBudget = availableBudget(outcome(MATERIAL_MORE, CONTINUE_MATERIAL))
+const missingPage = (id: string) =>
+  new CourseToolError({ kind: 'entity-not-found', entity: 'answer-page', id })
 
 function fragmentFits(fragment: string, budget: number): boolean {
   if (fragment.length > budget) return false
@@ -92,7 +99,18 @@ function listPage<T extends ListPage>(page: T, count: number) {
   return { ...page, items: page.items.slice(0, count), hasMore, nextOffset: hasMore ? end : null }
 }
 
-function splitAnswer(answer: object, firstBudget = fragmentBudget): string[] {
+/**
+ * Preserve data order and measure escaped fragments, since encoding can magnify a short string.
+ * @param answer The complete canonical answer.
+ * @param firstBudget The first frame's available space.
+ * @param nextBudget The space available in any continuation frame.
+ * @returns Serialized fragments whose concatenation restores the answer.
+ */
+function splitAnswer(
+  answer: object,
+  firstBudget = fragmentBudget,
+  nextBudget = fragmentBudget,
+): string[] {
   const parts: string[] = []
   let pending = ''
   let budget = firstBudget
@@ -103,7 +121,7 @@ function splitAnswer(answer: object, firstBudget = fragmentBudget): string[] {
       continue
     }
     parts.push(pending)
-    budget = fragmentBudget
+    budget = nextBudget
     let offset = 0
     while (!fragmentFits(section.slice(offset), budget)) {
       const end = fragmentEnd(section, offset, budget)
@@ -135,7 +153,7 @@ function framedResult<T extends object>(
 }
 
 /**
- * Frame a complete page without ever registering its contents in the course continuation cache.
+ * Frame a complete page without registering it for continuation.
  * @param variant The variant named in the model-facing text.
  * @param answer The complete candidate page, still internal to this call.
  * @param next The offset read instruction, if there is another page.
@@ -264,9 +282,49 @@ export class CourseToolAnswers {
 
   more(conversation: string, cursor: string) {
     const part = this.#snapshots.read(conversation, cursor)
-    if (!part)
-      throw new CourseToolError({ kind: 'entity-not-found', entity: 'answer-page', id: cursor })
-    return this.#fragment(part.fragment, MORE, part.nextCursor, part.list)
+    if (part?.scope.kind !== 'ordinary') throw missingPage(cursor)
+    const next = part.list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
+    return this.#fragment(part.fragment, MORE, part.nextCursor, next)
+  }
+
+  /**
+   * Cache only the exact authorized overflow and its data scope, never authority to replay it.
+   * @param conversation The live conversation of the authorized first call.
+   * @param answer The smallest complete page, still too large for one frame.
+   * @param data The exact scope of the published result that supplied the page.
+   * @param next The trusted reading hint after the last stored part.
+   * @returns The bounded initial frame with its material continuation cursor.
+   */
+  materialTextOverflow(
+    conversation: string,
+    answer: object,
+    data: string,
+    next = NOTHING_REQUIRED,
+  ) {
+    return this.#split(conversation, answer, MATERIAL_TEXT, false, undefined, {
+      kind: 'material-text',
+      data,
+      next,
+    })
+  }
+
+  /**
+   * Only the material adapter provides a fresh synchronous guard for a scoped replay.
+   * @param conversation The current trusted conversation, not part of the tool input.
+   * @param cursor The opaque cursor supplied by the tool caller.
+   * @param refusalFor The fresh check for the exact cached data scope.
+   * @returns A material frame only when currently authorized.
+   */
+  materialMore(
+    conversation: string,
+    cursor: string,
+    refusalFor: (data: string) => CourseToolError | null,
+  ) {
+    const part = this.#snapshots.read(conversation, cursor)
+    if (part?.scope.kind !== 'material-text') throw missingPage(cursor)
+    const refusal = refusalFor(part.scope.data)
+    if (refusal !== null) throw refusal
+    return this.#fragment(part.fragment, MATERIAL_MORE, part.nextCursor, part.scope.next)
   }
 
   dispose(): void {
@@ -292,24 +350,33 @@ export class CourseToolAnswers {
     variant: string,
     list: boolean,
     leadContext?: string,
+    scope?: AnswerScope,
   ) {
-    const lead = outcome(variant, CONTINUE_READING, undefined, leadContext)
-    const firstBudget = MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
-    const [first = '', ...remaining] = splitAnswer(answer, firstBudget)
-    const cursor = this.#snapshots.save(conversation, remaining, list)
-    return this.#fragment(first, variant, cursor, list, leadContext)
+    const material = scope?.kind === 'material-text'
+    const next = material ? CONTINUE_MATERIAL : CONTINUE_READING
+    const lead = outcome(variant, next, undefined, leadContext)
+    const firstBudget = availableBudget(lead)
+    // Reserve room for the terminal read hint as well as a nonterminal cursor.
+    const nextBudget = material
+      ? Math.min(materialFragmentBudget, availableBudget(outcome(MATERIAL_MORE, scope.next)))
+      : fragmentBudget
+    const [first = '', ...remaining] = splitAnswer(answer, firstBudget, nextBudget)
+    const cursor = this.#snapshots.save(conversation, remaining, list, scope)
+    const terminal = material ? scope.next : list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
+    return this.#fragment(first, variant, cursor, terminal, leadContext)
   }
 
   #fragment(
     fragment: string,
     variant: string,
     nextCursor: string | null,
-    list: boolean,
+    next: string,
     leadContext?: string,
   ) {
     const answer = { fragment }
-    const next = list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
-    const lead = outcome(variant, nextCursor ? CONTINUE_READING : next, undefined, leadContext)
+    const continuation =
+      variant === MATERIAL_TEXT || variant === MATERIAL_MORE ? CONTINUE_MATERIAL : CONTINUE_READING
+    const lead = outcome(variant, nextCursor ? continuation : next, undefined, leadContext)
     return this.#result(answer, jsonLine(answer), lead, nextCursor)
   }
 

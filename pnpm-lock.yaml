@@ -155,6 +155,9 @@ importers:
       linkedom:
         specifier: 0.18.12
         version: 0.18.12
+      unpdf:
+        specifier: 3.1.0
+        version: 3.1.0
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -2535,6 +2538,17 @@ packages:
   unicorn-magic@0.4.1:
     resolution: {integrity: sha512-lzlXPoVB0Uy/FvTaUgX39RbixYiSKoc3JSoSf01+0c2B6FR3qdYIPN7Qjo/AV7n6sqLCk0509cT3LRj1oSZ1+A==}
     engines: {node: '>=20'}
+
+  unpdf@3.1.0:
+    resolution: {integrity: sha512-QR8UEfSvfKoj6dJ94p9Ao91ozcyGQlUHwYs3/ev0fYXW++WMBo7KFQYQ9VAvnDzbx+WHeaf/ZsacUaUqnWfhYg==}
+    peerDependencies:
+      '@napi-rs/canvas': ^0.1.69 || ^1.0.0
+      pdfjs-dist: '*'
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      pdfjs-dist:
+        optional: true
 
   update-browserslist-db@1.4.0:
     resolution: {integrity: sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==}
@@ -5114,6 +5128,8 @@ snapshots:
   undici@8.14.1: {}
 
   unicorn-magic@0.4.1: {}
+
+  unpdf@3.1.0: {}
 
   update-browserslist-db@1.4.0(browserslist@4.30.0):
     dependencies:
