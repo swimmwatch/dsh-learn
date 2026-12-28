@@ -11,9 +11,10 @@ type TimeLocator = Extract<SourceLocator, { kind: 'time' }>
 
 const SRT_TIME = /^(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})$/u
 const VTT_TIME = /^(?:(\d{2,}):)?([0-5]\d):([0-5]\d)\.(\d{3})$/u
-const CUE_TIMING = /^(\S+)[\t ]+-->[\t ]+(\S+)(?:[\t ]+.*)?$/u
-const VTT_HEADER = /^WEBVTT(?:[\t ].*)?$/u
-const VTT_SERVICE_BLOCK = /^(?:NOTE(?:[\t ].*)?|STYLE|REGION)$/u
+const CUE_TIMING = /^(\S+)[\t ]+-->[\t ]+(\S+)(?:[\t ].*)?$/u
+const BLOCK_BREAK = /\n(?:[\t ]*\n)+/u
+const VTT_HEADER = /^WEBVTT(?:[\t ][^\n]*)?(?:\n|$)/u
+const VTT_SERVICE_BLOCK = /^(?:NOTE(?:[\t ][^\n]*)?|STYLE|REGION)(?:\n|$)/u
 const CAPTION_ENTITIES = new Map([
   ['&amp;', '&'],
   ['&lt;', '<'],
@@ -41,10 +42,10 @@ const timeLocator = (start: number, end: number): TimeLocator => ({
 })
 
 function readCuePlace(timing: string, format: SubtitleFormat) {
-  const [, from, to] = CUE_TIMING.exec(timing) ?? []
-  if (!from || !to) return undefined
-  const start = cueSeconds(from, format)
-  const end = cueSeconds(to, format)
+  const match = CUE_TIMING.exec(timing)
+  if (!match) return undefined
+  const start = cueSeconds(String(match[1]), format)
+  const end = cueSeconds(String(match[2]), format)
   if (start === undefined || end === undefined || start >= end) return undefined
   return timeLocator(start, end)
 }
@@ -62,15 +63,28 @@ function captionLine(line: string) {
 }
 
 function contentSections(text: string, format: SubtitleFormat): string[] | undefined {
-  const sections = text
-    .replace(/\r\n?/gu, '\n')
-    .trim()
-    .split(/\n(?:[\t ]*\n)+/u)
+  const sections = text.replace(/\r\n?/gu, '\n').trim().split(BLOCK_BREAK)
   if (format === 'srt') return sections
-  const header = sections.shift() ?? ''
-  const [signature = ''] = header.split('\n', 1)
-  if (!VTT_HEADER.test(signature) || header.includes('-->')) return undefined
+  const header = sections.splice(0, 1).join('')
+  if (!VTT_HEADER.test(header) || header.includes('-->')) return undefined
   return sections
+}
+
+function readCue(section: string, format: SubtitleFormat) {
+  const lines = section.split('\n')
+  const first = lines.slice(0, 1).join('').trim()
+  const hasIdentifier = format === 'srt' ? /^\d+$/u.test(first) : !first.includes('-->')
+  const timingIndex = hasIdentifier ? 1 : 0
+  const timing = lines
+    .slice(timingIndex, timingIndex + 1)
+    .join('')
+    .trim()
+  const locator = readCuePlace(timing, format)
+  if (!locator) return undefined
+  const payload = lines.slice(timingIndex + 1)
+  // A second timing line without its own block is not caption text.
+  if (payload.some((line) => CUE_TIMING.test(line.trim()))) return undefined
+  return { locator, captions: payload.map(captionLine).filter(Boolean) }
 }
 
 /**
@@ -85,13 +99,10 @@ function cueBlocks(text: string, format: SubtitleFormat): ReadyBlock<TimeLocator
   const blocks: ReadyBlock<TimeLocator>[] = []
   let previous = new Set<string>()
   for (const section of sections) {
-    const [first = '', ...rest] = section.split('\n').map((line) => line.trim())
-    if (format === 'webvtt' && VTT_SERVICE_BLOCK.test(first)) continue
-    const hasIdentifier = format === 'srt' ? /^\d+$/u.test(first) : !first.includes('-->')
-    const [timing = '', ...payload] = hasIdentifier ? rest : [first, ...rest]
-    const locator = readCuePlace(timing, format)
-    if (!locator) return undefined
-    const captions = payload.map(captionLine).filter(Boolean)
+    if (format === 'webvtt' && VTT_SERVICE_BLOCK.test(section)) continue
+    const cue = readCue(section, format)
+    if (!cue) return undefined
+    const { locator, captions } = cue
     const fresh = captions.filter((line) => !previous.has(line))
     previous = new Set(captions)
     if (fresh.length > 0) blocks.push({ kind: 'paragraph', text: fresh.join('\n'), locator })

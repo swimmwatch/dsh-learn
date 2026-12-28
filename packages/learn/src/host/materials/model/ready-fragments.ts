@@ -79,10 +79,11 @@ function repeatedParagraphs(blocks: readonly ReadyBlock[]): ReadonlySet<string> 
 function joinedBlock<Locator extends ReadyFragment['locator']>(
   pending: ReadyBlock<Locator>,
   block: ReadyBlock<Locator>,
-  joinLocations: JoinLocations<Locator>,
+  joinLocations: JoinLocations<Locator> | undefined,
 ): ReadyBlock<Locator> | undefined {
   if (block.kind !== 'paragraph') return undefined
-  const locator = joinLocations(pending.locator, block.locator)
+  const join = joinLocations ?? joinSamePlace
+  const locator = join(pending.locator, block.locator)
   if (!locator) return undefined
   const separator = pending.kind === 'heading' ? '\n' : '\n\n'
   const text = `${pending.text}${separator}${block.text}`
@@ -97,7 +98,7 @@ function joinedBlock<Locator extends ReadyFragment['locator']>(
 export function fragmentReadyBlocks(blocks: readonly ReadyBlock[]): readonly ReadyFragment[]
 /**
  * @param blocks Ready text in source order, with locations supplied by its reader.
- * @param joinLocations Optional rule for neighbors that establish one span, such as timed cues.
+ * @param joinLocations Rule for neighbors that establish one span, such as timed cues.
  * @returns Verbatim fragments without collapsing repeated paragraphs.
  */
 export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
@@ -106,7 +107,7 @@ export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
 ): readonly ReadyFragment[]
 export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
   blocks: readonly ReadyBlock<Locator>[],
-  joinLocations: JoinLocations<Locator> = joinSamePlace,
+  joinLocations?: JoinLocations<Locator>,
 ): readonly ReadyFragment[] {
   const repeated = repeatedParagraphs(blocks)
   const fragments: ReadyFragment[] = []

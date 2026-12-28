@@ -6,6 +6,7 @@ const BOM_ENCODINGS = [
   { mark: [0xfe, 0xff], encoding: 'utf-16be' },
 ]
 const MIN_LOWERCASE_RUSSIAN_FRACTION = 0.9
+const LOWERCASE_RUSSIAN = 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'
 
 function decodeStrict(bytes: Uint8Array, encoding: string): string | undefined {
   const decoder = new TextDecoder(encoding, { fatal: true })
@@ -23,7 +24,7 @@ function decodeRussianFallback(bytes: Uint8Array): string | undefined {
   for (const character of text) {
     if (character <= '\x7f') continue
     nonAscii += 1
-    if (/[а-яё]/u.test(character)) lowercaseRussian += 1
+    if (LOWERCASE_RUSSIAN.includes(character)) lowercaseRussian += 1
   }
   return lowercaseRussian / nonAscii >= MIN_LOWERCASE_RUSSIAN_FRACTION ? text : undefined
 }
