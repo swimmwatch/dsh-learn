@@ -6,7 +6,7 @@
 
 **Issue:** #151
 
-**Status:** claimed
+**Status:** resolved
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); authored-code linting and behaviour-preserving readability changes, not the milestone-wide refactoring route.
 
@@ -98,3 +98,6 @@ Feature or contract changes, mandatory boilerplate on trivial code, a new parser
 - 2026-12-27 — Workflow model selection: `openai-codex/gpt-6.2-sol` high for ordinary and implementer work, xhigh for complex and reviewer work; `openai-codex/gpt-6.1-terra` medium for research; `openai-codex/gpt-6-luna` low for simple work. Claim effort not reported; no subagents requested in this step. Future child calls must set provider, model and reasoning effort explicitly and be awaited within the turn.
 - 2026-12-27 — No product stand or live model is needed or reserved. Before editing shared ESLint configuration, lint fixtures or guidance, coordinate with Task 87 without changing its scope; serialize merges and retain both Tasks' rules and checks on fresh `main`.
 - 2026-12-27 — Preparation recorded on the claimed base. Complex role effort was not reported; no subagent requested. Source inspection only; no lint inventory, implementation, spec, tickets or stand work in this step.
+- 2026-12-28 — [PR #153](https://github.com/swimmwatch/dsh-learn/pull/153), base `b75f8f541877847bcea6bb70043d7a4bcee1882b` (DSL-87). The new presence error uses the pinned plugin, 24 physical lines inclusive and the existing scope; the public rule and complexity 10 are unchanged. Baseline 438 paths and 264 reports; activated inventory 439 paths and no active diagnostics. All 22 approved single-callable directives target the new rule only, three existing suppressions are unchanged, and the original `liveRecordShapes` report was removed by DSL-87. The complete [ticket 06 record](../../dsh-learn-roadmap-88/issues/06-enforce-and-verify-documentation.md#comments) includes the new peer paths, one new length finding and four virtual-fixture findings and their corrections.
+- 2026-12-28 — Independent Standards and Spec reviewed `c2406dd1edf6a0e8e29da362cf89d0d1426a384d` from fresh main; neither found a critical or major issue. The original reviewers rechecked the relevant lines at `10db1bc0c5c960c79304329010001c2d7fd4fc81`. The remaining minor wording was corrected at `18e6a239b43847f168d2172bd09142795ec0030d` without another full review. The activation commit passed the local aggregate (2,281 passed, 3 existing skips, 121 offline helpers) and package check; targeted corrections passed lint, format, and the focused fixture cases. The final CI-off check receipts for the merge head are recorded in the PR and must pass before merge. macOS and Windows: not run.
+- 2026-12-28 — Nothing changes for the learner. Product acceptance, a live stand, a real model and a lasting-stand update do not apply to a tooling and source-comment change; only the required offline regressions run. DSL-87's testing policy and provenance witness are retained. The owner authorized ordinary merge after the gates on fresh main, not deployment.

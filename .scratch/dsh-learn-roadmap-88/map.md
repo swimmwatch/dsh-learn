@@ -4,7 +4,7 @@
 
 ## Groups and blockers
 
-**Total: 6 tickets, 3 groups, 5 resolved (01–05).** 06 activates the rule on accepted fresh main with [a clean comparable inventory](issues/06-enforce-and-verify-documentation.md#2026-12-28-utc--activated-on-merged-dsl-87-comparable-inventory); ticket status remains open for Dot's checks and review.
+**Total: 6 tickets, 3 groups, 6 resolved.** The active rule and [comparable inventory](issues/06-enforce-and-verify-documentation.md#2026-12-28-utc--activated-on-merged-dsl-87-comparable-inventory) are reviewed in [PR #153](https://github.com/swimmwatch/dsh-learn/pull/153). Final-head CI-off checks and a matching fresh base are required before merge.
 
 | Group | Ticket | Direct blockers | Deliverable |
 | --- | --- | --- | --- |

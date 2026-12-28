@@ -4,7 +4,7 @@
 
 **Blocked by:** [02: Explain Client control flow](02-explain-client-control-flow.md), [03: Explain the private storage lifecycle](03-explain-storage-lifecycle.md), [04: Explain Host feature and shared control flow](04-explain-feature-control-flow.md), [05: Explain maintained tooling and test helpers](05-explain-maintained-tooling.md) (01 transitively).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None; see [spec traceability](../spec.md#prd-and-screen-traceability), lines 63–68.
 
@@ -16,11 +16,11 @@
 
 ## Acceptance criteria
 
-- [ ] Ordinary lint enforces the separate 24-physical-line inclusive presence error on the specified callable scope. Public-only docs still apply below 24, applicable tag checks and complexity 10 are unchanged, and neither presence rule offers placeholder autofix.
-- [ ] First-party virtual-file fixtures cover 23/24/25, the supported forms, an excluded and a maintained fixture path, unbound callbacks/aggregate length, meaningful documentation, both public and new diagnostics as applicable, no fix and independent complexity. Use the existing configuration seam without a new compiler program.
-- [ ] Permanent lint guidance, agent guide and checklist item 18 agree about exactly what is measured and what review must still decide. No arbitrary split, boilerplate, blanket disable or lost DSL-87 rule.
-- [ ] Repeat the 01 inventory over the same authored scope and rule identity/options, record both heads, commands and exit statuses, and reconcile every finding or specific exception. Explain any relevant base or path delta; do not discard either Task's evidence or accept unresolved lint failures.
-- [ ] Required local checks and independent review are clean on the implementation head at the workflow boundary; hand off a reproducible summary with no product stand, vendor check or real model. Dot serializes the later merge and verifies fresh main.
+- [x] Ordinary lint enforces the separate 24-physical-line inclusive presence error on the specified callable scope. Public-only docs still apply below 24, applicable tag checks and complexity 10 are unchanged, and neither presence rule offers placeholder autofix.
+- [x] First-party virtual-file fixtures cover 23/24/25, the supported forms, an excluded and a maintained fixture path, unbound callbacks/aggregate length, meaningful documentation, both public and new diagnostics as applicable, no fix and independent complexity. Use the existing configuration seam without a new compiler program.
+- [x] Permanent lint guidance, agent guide and checklist item 18 agree about exactly what is measured and what review must still decide. No arbitrary split, boilerplate, blanket disable or lost DSL-87 rule.
+- [x] Repeat the 01 inventory over the same authored scope and rule identity/options, record both heads, commands and exit statuses, and reconcile every finding or specific exception. Explain any relevant base or path delta; do not discard either Task's evidence or accept unresolved lint failures.
+- [x] Required local checks and independent review are clean on the implementation head at the workflow boundary; hand off a reproducible summary with no product stand, vendor check or real model. Dot serializes the later merge and verifies fresh main.
 
 ## Comments
 
@@ -229,3 +229,5 @@ All three runs used `pnpm exec eslint . --max-warnings 0 --format json`, the sam
 | D1–D3 and criterion 2: one truthful positive block satisfies both rules at the unchanged boundary. | `documentedDeclaration` describes fixed increments from local state. The same description remains true when the complexity case adds branches; the generated bodies and independent expected outcomes are unchanged. | Existing project JSDoc and complexity fixture checks 23/24/25, both presence rules, the documented pass and the independent complexity finding. |
 
 Only comments and the positive example's JSDoc text changed under 06. No gate, approved exception, assertion, or fixture behaviour changed. Scoped check receipts are in `.local/task-runs/dsh-learn-roadmap-88/06-review-fix-*`; Dot owns the final comparable inventory and mandatory checks on the final merge head.
+
+- 2026-12-28 — Resolved 06 for [PR #153](https://github.com/swimmwatch/dsh-learn/pull/153). The final full review found four minor Standards findings and two minor Spec findings, with two overlaps and no critical or major findings. The same reviewers checked `10db1bc0c5c960c79304329010001c2d7fd4fc81`; Spec closed both, and Standards closed three and identified one wording detail in the shared fixture. `18e6a239b43847f168d2172bd09142795ec0030d` corrected that minor detail without a second review round; only the synthetic JSDoc description changed. The 22 exceptions and authored scope are unchanged. The PR contains the exact final-head CI-off evidence and the fresh-main merge condition.
