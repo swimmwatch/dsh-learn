@@ -332,14 +332,33 @@ test.for([
 )
 
 test.for([
-  { row: { ...gapRow, owner: confirmationId }, reason: 'unknown-ownership' },
   {
+    scenario: 'contradictory ownership',
+    row: { ...gapRow, owner: confirmationId },
+    cleanupReason: 'unknown-ownership',
+    recordReason: 'record-damaged',
+  },
+  {
+    scenario: 'invalid references',
     row: { ...gapRow, data: { ...gapDecision, gaps: [...gaps, ...gaps] } },
-    reason: 'unreadable-course-record',
+    cleanupReason: 'unreadable-course-record',
+    recordReason: 'record-damaged',
+  },
+  {
+    scenario: 'no readable envelope',
+    row: null,
+    cleanupReason: 'unknown-ownership',
+    recordReason: 'record-damaged',
+  },
+  {
+    scenario: 'a newer envelope with opaque data',
+    row: { v: 2, owner: knownCourseId, data: {} },
+    cleanupReason: 'unreadable-course-record',
+    recordReason: 'record-newer',
   },
 ] as const)(
-  'protects an occupied gap slot with $reason',
-  async ({ row, reason }, { onTestFinished }) => {
+  'protects an occupied gap slot with $scenario',
+  async ({ row, cleanupReason, recordReason }, { onTestFinished }) => {
     const root = await mkdtemp(join(tmpdir(), 'dsh-learn-generation-'))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
@@ -349,11 +368,11 @@ test.for([
       await decisions.put(gapDecisionId, row)
       const fence = createGenerationFence({ kind: 'current' })
       const inspect = (id: string) => inspectPublicationInventory(store).course(id).scope
-      expect(fence.cleanupBlock(inspect(knownCourseId))).toBe(reason)
+      expect(fence.cleanupBlock(inspect(knownCourseId))).toBe(cleanupReason)
       const deletion = bindCourseDeletionInventory(store, () => [])
       expect(deletion.capture(knownCourseId)).toMatchObject({
         kind: 'content-unavailable',
-        reason: 'record-damaged',
+        reason: recordReason,
       })
       const writer = createRecordWriter(store, fence, inspect)
       await expect(
@@ -365,7 +384,7 @@ test.for([
           contract: gapDecisionContract,
         }),
       ).rejects.toMatchObject({
-        outcome: { kind: 'content-unavailable', reason: 'record-damaged' },
+        outcome: { kind: 'content-unavailable', reason: recordReason },
       })
       expect(decisions.get(gapDecisionId)).toStrictEqual(row)
       await store.close()
