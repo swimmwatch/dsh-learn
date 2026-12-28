@@ -6,7 +6,7 @@
 
 **Issue:** #161
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); workflow documentation and focused checks of owned tooling where necessary, not a feature or milestone-wide refactoring.
 
@@ -69,3 +69,9 @@ After claim, verify the rule and command examples against the checked-in project
 ## Out of Scope
 
 Implementing this policy in the planning PR, changing active Task files or turns, re-optimizing Task 87's suite or profiling, a new scheduler, a test-count quota, weakened verification, and changes to product behavior, deployment, release, stand or CI configuration.
+
+## Comments
+
+- 2026-12-28 — Claim `task-dsh-learn-roadmap-91` from `b18875e90ac66eb98b6bc4fe695158f318879881` (merged plan #162). Issue #161 was fourth in `Очередь`, blockers 64/71/87 were resolved, the branch was free and 3 of 5 slots were active. The frozen install passed.
+- 2026-12-28 18:21 UTC — The owner explicitly allowed this Task to run in parallel within the normal limit and to merge automatically after the mandatory checks, without asking again. Scope: workflow documentation and necessary focused checks of owned tooling only. No product, CI enablement, stand, releases, or new access or permissions. Use the checked-in rules and exact source references for subsequent steps. No default full suite per ticket; one full check of the integrated group after review fixes, with the final current-base gate and applicable package gate retained.
+- 2026-12-28 — Verified the workflow's routes and their availability in the `openai-codex` catalog: ordinary and implementer `gpt-6.2-sol` / `high`; complex and reviewer `gpt-6.2-sol` / `xhigh`; researcher `gpt-6.1-terra` / `medium`; simple `gpt-6-luna` / `low`. Next ordinary `openai-codex/gpt-6.2-sol` / `high`: confirmed in the handoff. No preparation or implementation before the next prompt.
