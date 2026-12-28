@@ -226,6 +226,19 @@ Each row records a visually inspected live PNG preview, not a local original or 
 | `6355b972-e08b-8059-8008-f1051e895c2c` | Program ready | 640×2917 | `2c83cb252fa8e1b6ccfe29256630e59f00dab1c763ec72082bb3c5305e9fa44a` | Return and metrics align with the pending board; completed and unprepared rows visible. |
 | `6355b972-e08b-8059-8008-f1051e8c06a6` | Outline, lesson 2.1 | 640×1249 | `5c9cc78cb4913e00c09f1448bce558c4fbf82f03071dade53ca83bb79e180776` | Full-width dark outline, distinct progress tones and selected lesson 2.1. |
 
+**2026-12-28, batch 8, 10:41:16–10:53:30 UTC:** 6 new boards, 88/98 viewed; all 24 boards at 640 px viewed. The 10 remaining product boards are at 1440 px; 3/3 sheets remain viewed.
+
+| Board ID | State | Preview | SHA-256 | Observed |
+| --- | --- | --- | --- | --- |
+| `6355b972-e08b-8059-8008-f1051e8c0846` | Outline, lesson 2.2 | 640×1249 | `e2534805dfbaac0bf1283eaa4a2a3c43a9c0be7fc9ee3eb863c81e4c33cfce6b` | Same full-width outline and progress frame with lesson 2.2 selected. |
+| `6355b972-e08b-8059-8008-f1051e88fbad` | Text step ready | 640×2448 | `543064508df41a6cedaf0d479275e8f65b5f9594fa683e406ae1eea563b0f894` | Header and markers precede full prose and code; mark and Next at foot. |
+| `6355b972-e08b-8059-8008-f1051e895be4` | Text step load error | 640×900 | `16497bc3cda17897837b82c4d89448f20c06618f0207626ae44417df8eaa1cd8` | Same header and metrics; retry appears only in the material region. |
+| `f66d7d1d-7e5f-802a-8008-f30aee942922` | Text step pending | 640×686 | `f0ee0ff2e0b000e2984ca7004b09d3ad01fac20d21ee7e85f030bf41096006ff` | Skeleton replaces only the material; the selected marker and metrics are unchanged. |
+| `53b4c305-be1e-8076-8008-f1b318097208` | My learning page 2 | 1440×901 | `4592ba74ab95d8193afc0800d19109311494290770f9f5ad4764717354ecc3f8` | The activity cards sit side by side; rail and list share the wide frame. |
+| `56dfeee2-bda7-806c-8008-f105dc76d30c` | My learning page 1 | 1440×901 | `5faab77f085ce39b8c975e7bf10e33ffc39786f91bfee65d95dd7e9367991295` | Same wide rail, card region and list start as page 2. |
+
+Stopped on the first failure of this pass: `f8154918-27cf-80ee-8008-f1980f3efb7d` (`Courses 1440 / InProgress`, page 1) returned `REQUEST_TIMEOUT: Request timed out` on the one sequential native `export_shape` request without `filePath`, bounded by 10:51:12.899–10:53:30.440 UTC. This was the MCP error, not a received exporter HTTP response; no image was returned or counted. No retry or another board was requested. The editor was released normally. The 69 added previews came with no reachable original file; the independent original-PNG handoff and preparation gate remain open. The next run would resume from the 10 unchecked 1440 px entries only after the connector is confirmed ready.
+
 ### Decided by Dot
 
 - Keep already approved rules where the board is older: the About loading board omits the known summary, but the reading contract preserves it; the program loading board and ready program have different wide insets, but Task 79 requires one shared edge. Use board shapes for composition, not uncorrected pending geometry. Preserve the existing new-edition offer ([material](../../../packages/learn/src/client/reading/step-material.tsx#L192-L215)); there is no separate newer-version board and no new surface to decide for this Task.
@@ -256,3 +269,5 @@ Each row records a visually inspected live PNG preview, not a local original or 
   editor connection was visible. No images, code or specification were added.
 - 2026-12-28 — The supported connector opened the existing editor. One 300 px program loading board was
   exported and visually inspected. No original file was returned; preparation and specification gates remain.
+- 2026-12-28 — Visual pass advanced by 69 boards to 88/98. Stopped on the recorded single-request timeout;
+  no retry, local original, design edit, spec or implementation. The editor was released.
