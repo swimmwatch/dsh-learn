@@ -277,6 +277,7 @@ const fileKey = `${courseId}/${fileId}`
 const linkKey = `${courseId}/YQA`
 const materialId = 'c0d0e35d-6390-4617-9620-48b328448a38'
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Three explicit owned fixture records; no storage or recovery runs here.
 function materialRows(id: string) {
   const key = `${id}/${materialId}`
   const identity = { courseId: id, materialId }

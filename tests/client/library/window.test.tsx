@@ -26,6 +26,7 @@ const empty: CourseListPage = {
   unreadable: [],
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One selected-course fixture literal; the title is its only input.
 function coursePage(title: string): CourseListPage {
   return {
     ...empty,

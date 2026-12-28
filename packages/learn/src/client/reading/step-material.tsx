@@ -37,6 +37,7 @@ type Props = {
   onFocusHeading: (() => void) | undefined
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Maps named refusals to recovery markup; navigation and retry are caller-owned actions.
 function FailedStep({
   t,
   courseTitle,
@@ -78,6 +79,7 @@ function FailedStep({
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders the supplied intent and its accessible skipped-module description without selecting a target.
 function NextStep({
   t,
   next,

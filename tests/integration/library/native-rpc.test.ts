@@ -168,6 +168,7 @@ type StepAndSource = {
   getSource(request: GetSourceRequest): Promise<RemoteResult<SourceView>>
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Two independent literal wire expectations; neither reply drives the other.
 async function expectReading(rpc: StepAndSource) {
   await expect(rpc.getStep({ courseId, stepId })).resolves.toStrictEqual({
     ok: true,

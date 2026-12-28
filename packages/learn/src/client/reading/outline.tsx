@@ -23,6 +23,7 @@ interface OutlineProps {
   onRetry: () => void
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Projects the supplied failure and pending flag; it owns no retry or outline state.
 function FailedOutline({
   t,
   failure,

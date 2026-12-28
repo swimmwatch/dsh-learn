@@ -105,7 +105,8 @@ codegraph sync .
 - Use small pure functions for MapReduce, filtering and data transformation, with explicit inputs/outputs and immutable results. Keep I/O and mutable business state outside them; a pure transformation needs no class without a business responsibility.
 - Keep vendor identity, wire protocol, authentication, capabilities and billing/access mode separate. Subscription versus API billing does not determine protocol; use explicit metadata and verified contracts rather than model-name heuristics.
 - Reuse host facilities at the smallest integration boundary. Preserve existing behavior, native tools and history. Document and test extension points without promising unimplemented APIs, login flows or hosted tools.
-- Explain why in comments when the code cannot. When naming expressions or callbacks, follow [Expression readability](#expression-readability).
+- **Comments:** Explain invariants, ordering and failure decisions the code cannot show, even in short code. Use JSDoc for callable-level reasons and local comments for branch-specific reasons. See the [JSDoc lint boundary](docs/LINTING.md#jsdoc-presence); review usefulness and preserve behaviour rather than splitting code to fit the threshold.
+- When naming expressions or callbacks, follow [Expression readability](#expression-readability).
 - Before adding a mechanism, check existing project behavior, the standard library, the public DSH SDK and current dependencies. Justify a new dependency by its actual use, maintenance, adoption, licence and transitive size. When changing source shape, imports or gates, follow [Linting and formatting](docs/LINTING.md) rather than adding a parallel check or compressing code to fit a limit.
 
 The [refactoring checklist](docs/agents/refactoring-checklist.md) holds the code rules of this file as items to check. Whoever changes a rule here changes its item in the same commit.

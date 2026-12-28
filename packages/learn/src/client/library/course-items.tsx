@@ -100,6 +100,7 @@ function AboutButton({ item, t, onOpenAbout, title = false }: EntryProps & { tit
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Only the layout, heading and decoration vary; the supplied About action is unchanged.
 function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: boolean }) {
   const Title = compact ? 'h4' : 'h3'
   return (
@@ -125,6 +126,7 @@ function CourseRow({ item, compact, t, onOpenAbout }: EntryProps & { compact: bo
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders an already selected lesson with supplied next title or step counts.
 function RecentCard({ item, t, onOpenAbout }: EntryProps) {
   const current = item.currentLesson
   const nextLessonTitle = current?.nextLessonTitle

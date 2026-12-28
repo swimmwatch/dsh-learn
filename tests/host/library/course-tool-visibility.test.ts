@@ -43,6 +43,7 @@ const declined = {
   failedSessions: [],
 } as const
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Fixed empty draft DTO apart from the supplied title; no visibility logic.
 const view = (title: string): Awaited<ReturnType<Operations['course']>> => ({
   courseId,
   texts: { title, shortDescription: null, description: null },

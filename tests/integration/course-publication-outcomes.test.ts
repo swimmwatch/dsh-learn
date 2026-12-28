@@ -188,6 +188,7 @@ test('the injected Learn service reopens the authored course and reads both exac
   }
 })
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One insert of an explicit draft authority row, with no conditional work.
 async function seedDraft(store: Store) {
   await store.table('courses').put(courseId, {
     v: 1,

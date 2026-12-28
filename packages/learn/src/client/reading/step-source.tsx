@@ -139,6 +139,7 @@ function OriginalOnly({ t, detail }: { t: Translate; detail: SourceView }) {
   )
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied availability, locator and excerpt kind without a lookup or retry.
 function SourceContent({
   t,
   detail,

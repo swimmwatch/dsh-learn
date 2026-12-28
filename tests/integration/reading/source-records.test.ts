@@ -130,6 +130,7 @@ async function withSourceStore(
   await opening
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Inserts two explicit fixture records: the active course and its numbered plan.
 async function seedAuthority(
   store: Store,
   planned: { materialId: string; materialVersion: number }[],

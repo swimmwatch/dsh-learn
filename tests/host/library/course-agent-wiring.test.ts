@@ -88,6 +88,7 @@ function course(id: string) {
   }
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One literal reply envelope with caller and source event identities supplied by the test.
 function replyFor(
   rootCallId: Caller['rootCallId'],
   source: Event['seq'],

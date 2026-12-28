@@ -31,6 +31,7 @@ const unreadableHints = {
   [RECORD_READ_REASON.newer]: 'programNewerHint',
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Direct named error-to-copy mapping and retry button; no retry or error conversion here.
 function ProgramFailure({
   t,
   failure,
@@ -63,6 +64,7 @@ function focusNotice(notice: HTMLParagraphElement | null): void {
   notice?.focus()
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied lesson rows and attaches the supplied diagnostic to its addressed lesson.
 function ProgramModule({
   module,
   t,

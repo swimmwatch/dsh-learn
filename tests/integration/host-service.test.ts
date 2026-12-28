@@ -312,6 +312,7 @@ function storeWarnings(ctx: Context) {
 
 type OpenStore = Awaited<ReturnType<Context['storageDomain']['open']>>
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One literal draft row inserted at the supplied course address.
 async function seedCourse(store: OpenStore, id: string) {
   await store.table('courses').put(id, {
     v: 1,
@@ -338,6 +339,7 @@ async function seedCourse(store: OpenStore, id: string) {
   })
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Direct insertion of the fixed draft, inline step and icon facts; no lookup or branching.
 async function seedHealthyReading(store: OpenStore) {
   await seedCourse(store, courseId)
   const text = { kind: 'inline', text: 'Triangle' }
@@ -395,6 +397,7 @@ async function exerciseReading(
   expect(reading.read(courseId)).toEqual({ kind: 'readable', value })
 }
 
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- Asserts keyed and keyless warning literals in the supplied log window.
 function expectDamagedInventory(ctx: Context, since: number) {
   const warnings = ctx.logger.buffer
     .slice(since)

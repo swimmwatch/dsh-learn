@@ -694,6 +694,142 @@ test('ESLint ignores the generated protocol declarations but not maintained code
   }
 })
 
+const jsdocLength = 'jsdoc-length/require-jsdoc'
+const jsdocPublic = 'jsdoc/require-jsdoc'
+const maintainedHelper = 'tests/fixtures/rpc/documentation.ts'
+const generatedHelper = 'packages/protocol-build-only/lib/types/documentation.ts'
+
+function documentationFixture(opening: string, closing: string, additions = 18) {
+  return [
+    opening,
+    '  let count = 0',
+    '',
+    '  // The blank and comment are part of the callable span.',
+    ...Array<string>(additions).fill('  count += 1'),
+    '  return count',
+    closing,
+  ].join('\n')
+}
+
+const longDeclaration = documentationFixture('export function count() {', '}')
+const documentedDeclaration = `/**
+ * Count the reserved slots before a caller allocates the next one.
+ * @returns The occupied range, excluding the next free slot.
+ */\n${longDeclaration}`
+
+test.each([
+  ['23 physical lines', maintainedHelper, documentationFixture('function count() {', '}', 17), []],
+  [
+    '24 physical lines',
+    maintainedHelper,
+    documentationFixture('function count() {', '}'),
+    [jsdocLength],
+  ],
+  [
+    '25 physical lines with a multiline signature',
+    maintainedHelper,
+    documentationFixture('function count(\n  seed = 0,\n) {', '}', 17),
+    [jsdocLength],
+  ],
+  [
+    'bound arrow in a maintained script',
+    'scripts/documentation.ts',
+    documentationFixture('const count = () => {', '}'),
+    [jsdocLength],
+  ],
+  [
+    'assigned function expression',
+    maintainedHelper,
+    documentationFixture('let count: () => number\ncount = function () {', '}'),
+    [jsdocLength],
+  ],
+  [
+    'default-exported arrow',
+    maintainedHelper,
+    documentationFixture('export default () => {', '}'),
+    [jsdocLength],
+  ],
+  [
+    'object method value',
+    maintainedHelper,
+    documentationFixture('const counters = {\n  count() {', '}\n}'),
+    [jsdocLength],
+  ],
+  [
+    'internal class method',
+    maintainedHelper,
+    documentationFixture('class Counter {\n  private count() {', '}\n}'),
+    [jsdocLength],
+  ],
+  [
+    'short public declaration',
+    maintainedHelper,
+    'export function count() { return 1 }',
+    [jsdocPublic],
+  ],
+  ['long public declaration', maintainedHelper, longDeclaration, [jsdocLength, jsdocPublic]],
+  ['one useful block for both rules', maintainedHelper, documentedDeclaration, []],
+  ['generated path', generatedHelper, longDeclaration, []],
+  ['unbound call callback', maintainedHelper, documentationFixture('visit(() => {', '})'), []],
+  [
+    'unbound return callback',
+    maintainedHelper,
+    documentationFixture(
+      '/** @returns A deferred counter so constructing the operation does not allocate slots. */\nfunction init() {\n  return () => {',
+      '}\n}',
+    ),
+    [],
+  ],
+  [
+    'aggregate class size',
+    maintainedHelper,
+    [
+      'class Counter {',
+      ...Array.from({ length: 24 }, (_, i) => `  read${String(i)}() { return ${String(i)} }`),
+      '}',
+    ].join('\n'),
+    [],
+  ],
+  [
+    'type-only declarations',
+    maintainedHelper,
+    [
+      'interface Counter {',
+      ...Array.from({ length: 24 }, (_, i) => `  read${String(i)}(): number`),
+      '}',
+    ].join('\n'),
+    [],
+  ],
+  [
+    'documented long declaration still over the complexity limit',
+    maintainedHelper,
+    documentedDeclaration.replace(
+      '  return count',
+      [
+        ...Array.from({ length: 10 }, (_, i) => `  if (count === ${String(i)}) return 0`),
+        '  return count',
+      ].join('\n'),
+    ),
+    ['complexity'],
+  ],
+] as const)(
+  'applies the project JSDoc and complexity policy: %s',
+  async (_label, filePath, code, rules) => {
+    const [result] = await eslint.lintText(code, { filePath })
+    assert.ok(result, filePath)
+    assert.equal(result.fatalErrorCount, 0, filePath)
+    const findings = result.messages.filter(
+      ({ ruleId }) => ruleId === jsdocLength || ruleId === jsdocPublic || ruleId === 'complexity',
+    )
+    assert.deepEqual(findings.map(({ ruleId }) => ruleId).sort(), [...rules].sort())
+    for (const finding of findings) {
+      assert.equal(finding.severity, 2)
+      assert.equal(finding.fix, undefined)
+      assert.equal(finding.suggestions, undefined)
+    }
+  },
+)
+
 test('Prettier ignores the generated protocol metadata but not maintained files', async () => {
   const options = { ignorePath: resolve(root, '.prettierignore'), resolveConfig: false }
   for (const path of [

@@ -67,6 +67,7 @@ const ref = (materialVersion: number) =>
     locator: { kind: 'page', label: 'page 7', start: 7, end: 7 },
     fragmentKind: 'derived',
   }) as const
+// eslint-disable-next-line jsdoc-length/require-jsdoc -- One versioned text record literal with an explicit version-specific reference.
 const content = (
   stepId: string,
   stepVersion: number,
