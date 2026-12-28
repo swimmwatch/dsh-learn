@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { cleanupReasons } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import {
@@ -69,29 +69,55 @@ async function readFeatureStorageModules(
 }
 
 interface RecordSchema {
+  safeParse(value: unknown): unknown
   toJSONSchema(options: { io: 'input' }): object
 }
 
 function isRecordSchema(value: unknown): value is RecordSchema {
   if (typeof value !== 'object' || value === null) return false
-  return 'toJSONSchema' in value && typeof value.toJSONSchema === 'function'
+  return (
+    'toJSONSchema' in value &&
+    typeof value.toJSONSchema === 'function' &&
+    'safeParse' in value &&
+    typeof value.safeParse === 'function'
+  )
+}
+
+type RecordParser = (key: string, value: unknown) => unknown
+
+function isRecordParser(value: unknown): value is RecordParser {
+  return typeof value === 'function'
+}
+
+function requireRecordSchemaUse(name: string, parser: RecordParser, schema: RecordSchema) {
+  // An unchanged schema reference can outlive a parser change; witness the actual parse call.
+  const probe = {}
+  const safeParse = vi.spyOn(schema, 'safeParse')
+  try {
+    parser('record-schema-probe', probe)
+    if (!safeParse.mock.calls.some(([value]) => value === probe))
+      throw new Error(`Record parser did not use its recordSchema: ${name}`)
+  } finally {
+    safeParse.mockRestore()
+  }
 }
 
 // Match the former export-name scope; schema presence is a requirement, not a discovery filter.
 function strictRecordInputs(modules: readonly StorageModule[]) {
-  const parsers = new Map<string, unknown>()
+  const parsers = new Map<string, RecordParser>()
   const inputs = [
     `set_aside_records/v2:${JSON.stringify(setAsideV2.toJSONSchema({ io: 'input' }))}`,
   ]
   for (const module of modules) {
     for (const [name, parser] of Object.entries(module)) {
       if (!/^parse\w+Record$/.test(name)) continue
-      if (typeof parser !== 'function') throw new Error(`Not a record parser: ${name}`)
+      if (!isRecordParser(parser)) throw new Error(`Not a record parser: ${name}`)
       if (parsers.get(name) === parser) continue // A re-export of the same parser is not another record.
       if (parsers.has(name)) throw new Error(`Duplicate record parser: ${name}`)
       if (!('recordSchema' in parser) || !isRecordSchema(parser.recordSchema))
         throw new Error(`Missing recordSchema: ${name}`)
       parsers.set(name, parser)
+      requireRecordSchemaUse(name, parser, parser.recordSchema)
       const input = parser.recordSchema.toJSONSchema({ io: 'input' })
       inputs.push(`${name}:${JSON.stringify(input)}`)
     }
@@ -106,7 +132,7 @@ function digest(value: unknown) {
 function runtimeInputProblem(modules: readonly StorageModule[]) {
   const actual = digest(strictRecordInputs(modules))
   if (actual !== runtimeInputV1Digests.get(storeGeneration))
-    return `Strict record shapes changed: publish a new storage generation (runtime input v1: ${actual})`
+    return `Strict record shape evidence changed: check the persisted contract (runtime input v1: ${actual})`
 }
 
 const liveInventory = {
@@ -203,18 +229,39 @@ test.each([
   expect(() => runtimeInputProblem(invalid)).toThrow(message)
 })
 
+test('rejects stale metadata when the parser uses a different schema', async () => {
+  const modules = await readFeatureStorageModules()
+  const { parseLastPlaceRecord } =
+    await import('../../packages/learn/src/host/reading/storage/last-place-record.ts')
+  const { recordSchema } = parseLastPlaceRecord
+  const schema = recordSchema.partial({ openedAt: true })
+  const parser = Object.assign(
+    (key: string, value: unknown) => {
+      const { data } = schema.safeParse(value)
+      return data?.courseId === key ? data : undefined
+    },
+    { recordSchema },
+  )
+  const changed = modules.map((module) =>
+    'parseLastPlaceRecord' in module ? { ...module, parseLastPlaceRecord: parser } : module,
+  )
+  expect(() => runtimeInputProblem(changed)).toThrow(
+    'Record parser did not use its recordSchema: parseLastPlaceRecord',
+  )
+})
+
 test('rejects a canonical field change at the same generation', async () => {
   const modules = await readFeatureStorageModules()
   const { parseLastPlaceRecord } =
     await import('../../packages/learn/src/host/reading/storage/last-place-record.ts')
   const schema = parseLastPlaceRecord.recordSchema.partial({ openedAt: true })
-  const parser = Object.assign((data: unknown) => schema.safeParse(data).data, {
+  const parser = Object.assign((_key: string, value: unknown) => schema.safeParse(value).data, {
     recordSchema: schema,
   })
   const changed = modules.map((module) =>
     'parseLastPlaceRecord' in module ? { ...module, parseLastPlaceRecord: parser } : module,
   )
-  expect(runtimeInputProblem(changed)).toMatch(/^Strict record shapes changed:/)
+  expect(runtimeInputProblem(changed)).toMatch(/^Strict record shape evidence changed:/)
 })
 
 test('rejects removal of a discovered contract at the same generation', async () => {
@@ -224,7 +271,7 @@ test('rejects removal of a discovered contract at the same generation', async ()
     delete copy.parseLastPlaceRecord
     return copy
   })
-  expect(runtimeInputProblem(reduced)).toMatch(/^Strict record shapes changed:/)
+  expect(runtimeInputProblem(reduced)).toMatch(/^Strict record shape evidence changed:/)
 })
 
 test('rejects a contract discovered in nested feature storage even with an existing shape', async () => {
@@ -238,10 +285,14 @@ test('rejects a contract discovered in nested feature storage even with an exist
   await mkdir(nested, { recursive: true })
   await writeFile(
     join(nested, 'new-record.ts'),
-    `export { parseLastPlaceRecord as parseNewRecord } from ${JSON.stringify(original.href)}`,
+    `export { parseLastPlaceRecord, parseLastPlaceRecord as parseNewRecord } from ${JSON.stringify(original.href)}`,
   )
   const added = await readFeatureStorageModules(fixture.path)
-  expect(runtimeInputProblem([...modules, ...added])).toMatch(/^Strict record shapes changed:/)
+  const reexports = added.map(({ parseLastPlaceRecord }) => ({ parseLastPlaceRecord }))
+  expect(runtimeInputProblem([...modules, ...reexports])).toBeUndefined()
+  expect(runtimeInputProblem([...modules, ...added])).toMatch(
+    /^Strict record shape evidence changed:/,
+  )
 })
 
 test('rejects a new live record version at the same generation', () => {
