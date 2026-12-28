@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (owned asset evidence), 03 (owned process retirement), 07 (confirmed removal and durable admission). No dependency on install, repair or update orchestration.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Inputs:** [Spec D3/D5](../spec.md#L59-L67), [removal states](../spec.md#L85-L87); [remove contract](../../../docs/contracts/creation-materials.md#L2717-L2729), [stop](../../../docs/contracts/creation-materials.md#L2833-L2859); [generation/ownership](../../../docs/contracts/entities/persistence.md#L55-L69).
 
@@ -24,6 +24,11 @@
 - [ ] Controlled tests observe precise affected files and steps on retry. Do not exercise deletion against a Worker or the lasting stand.
 
 ## Comments
+
+- 2026-12-28 — Group 2 Standards ST11/12-ERROR and Spec S11/12-SEAM closed on targeted recheck.
+  ST11-STOP-SEAM was removed; 08 owns the removal no-op Stop. The initial corrected ticket's
+  full check hit the existing archive-test timeout; its launcher-corrected diagnostic and the
+  subsequent full integration and correction checks passed without a timeout or gate change.
 
 ### Ticket 11 self-check
 

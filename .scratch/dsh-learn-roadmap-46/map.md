@@ -57,6 +57,24 @@ Group 1 can proceed in parallel. In Group 2, 08–12 proceed without waiting for
   authorized compatible disposable environment off the Worker. No owner installation or lasting
   stand migration. Shared storage and generation remain gated on the verified DSL-48 merge.
 
+## Group 2 independent result
+
+- Tickets 08–12 resolved, **12/15** overall. Group base `a05eefdc1653d239179baf5066b8cc5b1892bb9a`;
+  integrated and published for review at `efebefbcbdbb77b15d210f147f247e00c001962d`.
+  Five independent implementers and one correction implementer requested `openai-codex/gpt-6.2-sol`
+  high. Two reviewers requested Sol xhigh and returned only to their own findings. No other roles.
+- Standards: 4 major findings closed, 1 minor removed, and ST08/10-ASSET-PIN deferred with rationale
+  to the existing staging owner. Spec: 3 major findings closed, including the last staged-file,
+  successor-reason and terminal-retry follow-ups across the two axes. No open major or critical.
+- Final checked code `e16a3539bc20f804d3ed3884ffe556b70f14438f`: `pnpm run check`,
+  `pnpm run check:package`, commit message lint and `git diff --check` passed. 3,112 tests passed,
+  3 skipped, 100% branch coverage, and 135 offline stand tests passed. No duplicate full run on the
+  final code; earlier failed outputs are retained. CI off; macOS and Windows not run.
+- No shared storage/registry/Host changes, verified eligible production pair, real installer,
+  vendor/model test or live stand. Nothing new is exposed to learners yet. Ticket 13 was not started:
+  fresh `origin/main` `875b1b728dcb92386e55bde172f01af168e37daa` did not contain DSL-48 as resolved
+  or its shared `gap_decisions` inventory. No new generation allocated; 43181 remains deferred.
+
 ## Not in this Task
 
 - DSL-47: production search port, course knowledge-base collections and rebuilding, affected-course population and course-operation effects. 10 migrates already-owned Qdrant points, not course content or embeddings.

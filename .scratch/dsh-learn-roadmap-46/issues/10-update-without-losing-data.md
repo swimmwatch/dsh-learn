@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (eligible pinned successor), 02 (verified staging), 03 (separate owned process/data directory), 04 and 05 (successor checks), 07 (approved change). Initial-install coordination is not required for this update slice.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Inputs:** [Spec D3](../spec.md#L59-L67), [update lifecycle](../spec.md#L82-L87), [D6](../spec.md#L89-L92); [update contract](../../../docs/contracts/creation-materials.md#L2592-L2604); [stop](../../../docs/contracts/creation-materials.md#L2843-L2855); [ADR 0002](../../../docs/adr/0002-local-material-processing-and-rebuildable-search.md#L7-L11).
 
@@ -24,6 +24,10 @@
 - [ ] Stop, failure and restart before a confirmed switch keep the earlier data/version and discard only verified unfinished staging. Controlled tests cover count/search disagreement and interruption. Course-index rebuilding and operation effects remain DSL-47.
 
 ## Comments
+
+- 2026-12-28 — Group 2 Standards ST10-IDENTITY and the update side of Spec S12-REASON closed on
+  targeted recheck. Exact authority compares by value; the adapter explains both insufficient
+  space and a pinned successor without an approved route. Current data remain untouched on refusal.
 
 ### Implementation self-check
 

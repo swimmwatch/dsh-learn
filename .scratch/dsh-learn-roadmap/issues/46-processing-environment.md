@@ -318,3 +318,7 @@ Building and searching a base belong to [Build the course knowledge base and sea
   [Group 1 outcome](../../dsh-learn-roadmap-46/map.md#group-1-result): 7/15 tickets resolved, both
   review axes clear of major and critical findings, required offline checks passed. Live evidence
   remains blocked; nothing is visible to the learner yet. Group 2 did not start.
+- 2026-12-28 — [Group 2 independent outcome](../../dsh-learn-roadmap-46/map.md#group-2-independent-result):
+  tickets 08–12 resolved, 12/15 total. Both review axes closed their major findings and the final
+  offline checks passed. Ticket 13 still waits for the DSL-48 merge on fresh `main`; no shared
+  generation or runtime/stand changes were made.

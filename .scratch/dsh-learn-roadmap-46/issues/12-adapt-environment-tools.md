@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 (the processors read/result), 07 (authorized change service/outcome).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** Bind concrete lifecycle and public registry only in 14–15. Use the existing tool conventions and controlled feature operations, not a new tool runner.
 
@@ -26,6 +26,10 @@
 - [ ] Controlled course-tool-boundary cases cover literal variants, invalid input and safe outcome framing; no edit to the current registry or course operations in this ticket.
 
 ## Comments
+
+- 2026-12-28 — Group 2 Standards ST11/12-ERROR and ST12-FRAME, and Spec S11/12-SEAM and
+  S12-REASON closed on targeted rechecks. Semantic replies and safe error details are prepared
+  here; the existing native formatter, budgets and registration remain the join in 15.
 
 ### Ticket 12 self-check
 

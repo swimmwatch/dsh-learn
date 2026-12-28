@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (staging for a missing asset), 03 (owned restart and inspection), 04 and 05 (normal checks), 07 (admission of a repair).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** Does not require 08's initial-install coordinator; use these same narrower ports.
 
@@ -26,6 +26,10 @@
 - [ ] An interruption, error, or stop preserves the prior state and acknowledged repairs. A repeat continues with the remaining part, not a second repair of a completed part.
 
 ## Comments
+
+- 2026-12-28 — Group 2 Standards ST09-STOP-RETRY closed on targeted recheck at `e16a3539`.
+  A temporary read failure before a retry does not exhaust it; an unknown write outcome remains
+  fenced. The last part acknowledgement and prior aggregate behavior are unchanged.
 
 ### Implementer self-check
 
