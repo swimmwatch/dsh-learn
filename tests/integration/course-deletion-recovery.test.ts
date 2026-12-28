@@ -999,6 +999,25 @@ test.for([
   },
 )
 
+test('does not recover or stamp a lower generation absent from the published history', async () => {
+  const { store } = controlledStore()
+  const rows = store.table('store_state')
+  const prior = { ...stamp, data: { ...stamp.data, generation: 91 } }
+  await rows.put('profile', prior)
+  const put = vi.spyOn(rows, 'put')
+  const recover = vi.fn(ready)
+
+  const result = await initializeStoreState(rows, stamp.data, false, 92, {
+    signal: active(),
+    recover,
+  })
+
+  expect(result).toStrictEqual({ kind: 'unreadable' })
+  expect(recover).not.toHaveBeenCalled()
+  expect(put).not.toHaveBeenCalled()
+  expect(rows.get('profile')).toStrictEqual(prior)
+})
+
 test('does not report the higher generation confirmed without a native stamp acknowledgement', async () => {
   const { store, intercept } = controlledStore()
   await seedPriorDecision(store, false)
