@@ -13,7 +13,7 @@
 | 5 | [05 — Apply shared semantic roles and control states](issues/05-semantic-roles-and-controls.md) | 04 resolved | **Resolved** — shared native semantic roles, solid muted tracks and distinct Learn control states. | 5–6 files, about 250 lines. |
 | 6 | [06 — Exercise actual panel transitions on the disposable stand](issues/06-browser-transition-regression.md) | 05 resolved; verify the [browser read seam](#browser-read-seam) at product check | **Implementation resolved** — reviewed Playwright scenario in the existing driver. Live evidence is pending. | 3–4 test files, about 250 lines. |
 
-**6/6 implementation tickets resolved; first live check failed on the owned disposable 43182.** The fixture came before panel code. 02–05 shared panel, window or style owners and ran in order. Within a group, disjoint work ran in parallel where useful; the coordinator alone integrated shared code. Implementation and the final source review are complete under [WORKFLOW](../../WORKFLOW.md#route-larger-task), not the live or design gates.
+**6/6 implementation tickets resolved; corrected scoped Playwright passed on 43182.** The fixture came before panel code. 02–05 shared panel, window or style owners and ran in order. Within a group, disjoint work ran in parallel where useful; the coordinator alone integrated shared code. The optional Claude cells, additional candidate pairs, and the final design gate remain open under [WORKFLOW](../../WORKFLOW.md#route-larger-task).
 
 **G1 complete.** [The receipt](issues/01-russian-reading-fixture.md#g1-completion-receipt) distinguishes native content/paging and zero metrics from the shared synthetic appearance map, and records the explicit stand-only selection without changes to the legacy launch. 06 alone wires the Playwright overlay. The ten Penpot comparisons are still open for final design acceptance.
 
@@ -26,6 +26,8 @@
 **G5 complete.** [The receipt](issues/05-semantic-roles-and-controls.md#g5-completion-receipt) records the source palette, state/contrast fixes, separate style and contrast-helper work and green integrated gates. Actual theme/contrast/geometry and ten wide board comparisons remained open at the end of G5.
 
 **G6 implementation complete; live and design gates remain open.** [The source receipt](issues/06-browser-transition-regression.md#g6-completion-receipt--implementation-only) records the reviewed scenario and offline gate. After the first browser failure, the [corrected run](issues/06-browser-transition-regression.md#corrected-product-run-on-the-same-disposable-instance) proved ownership and archive continuity and progressed through the native held read and refused step. It stopped on an incomplete axe contrast result before exact Retry and the appearance matrix. Ten exact 1440 px originals and their comparisons are still missing.
+
+**Scoped product scenario passed.** [The live receipt](issues/06-browser-transition-regression.md#product-scenario-passed-design-acceptance-still-open) records the specific refusal contrast proof, exact Retry, one confirmed fixture change, separate synthetic evidence and actual Base Light/Dark coverage. Do not replay the changed fixture. Seven further exact-original comparisons are viewport-only; no complete design pass and no waived 1440 states.
 
 ## Evidence paths and board ownership
 
