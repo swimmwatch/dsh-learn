@@ -391,8 +391,11 @@ test('does not coalesce oversized raw whitespace with an omitted query', () => {
 // Failure changes library/window.ts: stale read rejection, hidden dirty coalescing.
 test('one visible copy reads; hiding everything retains the subscription and collapses stale reads on show', async () => {
   const { library, requests, opened, reply, setPageHidden, showCopy } = fixture()
-  const closeFirst = showCopy()
+  const firstCopy = {}
+  const closeFirst = library.attachCopy(firstCopy)
   const closeSecond = showCopy()
+  library.setCopyMaterialVisible(firstCopy, true)
+  expect(library.getSnapshot().materialLoadingCopy).toBe(firstCopy)
   library.setView('in-progress')
   opened()
   const initial = { ...empty, items: [chosen], total: 7 }
@@ -401,6 +404,9 @@ test('one visible copy reads; hiding everything retains the subscription and col
     expect(library.getSnapshot().result.kind).toBe('ready')
   })
   closeFirst()
+  // A stale layout report cannot make an already detached copy visible again.
+  library.setCopyMaterialVisible(firstCopy, true)
+  expect(library.getSnapshot().materialLoadingCopy).toBeUndefined()
   library.onChange({ kind: 'invalidated' })
   expect(requests).toHaveLength(2)
   setPageHidden(true)

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
+import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
-import type { CourseSummary } from './library/about-content.tsx'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
-import { LibraryListState, LibrarySkeleton } from './library/list-state.tsx'
+import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
+import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
@@ -17,53 +18,169 @@ import { ProgramPage } from './reading/program-page.tsx'
 import { StepMaterial } from './reading/step-material.tsx'
 
 const panelStyle = {
-  padding: '16px',
   color: 'var(--dsw-alias-label-primary)',
   background: 'var(--dsw-alias-bg-base)',
   height: '100%',
   overflow: 'auto',
   boxSizing: 'border-box',
 } as const
-const readingPanelStyle = { ...panelStyle, padding: 0 }
-const pendingStyle = {
-  margin: '8px 16px',
-  fontSize: '14px',
-  color: 'var(--dsw-alias-label-secondary)',
-} as const
 
 function headingRoute({
   program,
   selection,
 }: Pick<ReturnType<LibraryWindow['getSnapshot']>, 'program' | 'selection'>) {
-  if (selection.about) return 'about'
+  if (selection.about) return `about:${selection.about.header.courseId}`
   if (!program || selection.courseId === null) return 'library'
   return program.target
-    ? `lesson:${program.target.lesson.lessonId}`
+    ? lessonRoute(selection.courseId, program.target.lesson.lessonId)
     : `course:${selection.courseId}`
 }
 
-function panelStyleFor(route: string) {
-  return route === 'about' || route.startsWith('lesson:') ? readingPanelStyle : panelStyle
+function lessonRoute(courseId: string | null, lessonId: string) {
+  return `lesson:${String(courseId)}/${lessonId}`
+}
+
+type ScrollAnchor = { key: string; top: number }
+type RowAnchor = { id: string; offset: number }
+
+function findRow(pane: HTMLElement, id: string) {
+  return Array.from(pane.querySelectorAll<HTMLElement>('[data-dsh-learn-return-row]')).find(
+    (row) => row.dataset.dshLearnReturnRow === id,
+  )
+}
+
+function rowOffset(pane: HTMLElement, row: HTMLElement) {
+  return row.getBoundingClientRect().top - pane.getBoundingClientRect().top
+}
+
+function restoreRow(pane: HTMLElement, { id, offset }: RowAnchor) {
+  const row = findRow(pane, id)
+  pane.scrollTop = row ? pane.scrollTop + rowOffset(pane, row) - offset : 0
+}
+
+function savedTop(anchor: ScrollAnchor | undefined, key: string) {
+  return anchor?.key === key ? anchor.top : 0
+}
+
+/**
+ * Keep positions on this mounted copy. Record them before a route can shrink the shared
+ * scrollport; restoring a position does not move focus or depend on a read completing.
+ * @param route - The current heading destination.
+ * @param surface - The current surface, keyed by course and step rather than the lesson grouping.
+ * @param libraryKey - View, search and page identifying the originating library list.
+ * @param programKey - The addressed program, also present on its lesson route.
+ * @returns The scrollport and a recorder for the current route.
+ */
+function usePanelScroll(route: string, surface: string, libraryKey: string, programKey?: string) {
+  const pane = useRef<HTMLElement>(null)
+  const shown = useRef<{ surface: string; programKey: string | undefined }>(undefined)
+  const libraryScroll = useRef<ScrollAnchor>(undefined)
+  const programScroll = useRef<ScrollAnchor>(undefined)
+  useLayoutEffect(() => {
+    const previous = shown.current
+    shown.current = { surface, programKey }
+    const element = pane.current
+    if (!element || previous?.surface === surface) return
+
+    if (route === 'library') {
+      element.scrollTop = savedTop(libraryScroll.current, libraryKey)
+    } else if (route === programKey) {
+      const anchor = previous?.programKey === programKey ? programScroll.current : undefined
+      const top = savedTop(anchor, programKey)
+      element.scrollTop = top
+      programScroll.current = { key: programKey, top }
+    } else {
+      element.scrollTop = 0
+    }
+  }, [libraryKey, programKey, route, surface])
+
+  function rememberScroll(element: HTMLElement | null) {
+    if (route === 'library' && element) {
+      libraryScroll.current = { key: libraryKey, top: element.scrollTop }
+    }
+    if (route === programKey && element) {
+      programScroll.current = { key: programKey, top: element.scrollTop }
+    }
+  }
+
+  return { pane, rememberScroll }
+}
+
+function arrivalHeading(pane: HTMLElement, requireVisibleHeading: boolean) {
+  const heading = pane.querySelector('h2')
+  if (!requireVisibleHeading || !heading) return heading
+  const viewport = pane.getBoundingClientRect()
+  const bounds = heading.getBoundingClientRect()
+  const outside = bounds.bottom <= viewport.top || bounds.top >= viewport.bottom
+  // An About return without an opener keeps the restored scroll even if it hides the heading.
+  return viewport.height > 0 && outside ? pane : heading
+}
+
+function focusArrival(pane: HTMLElement | null, rowId?: string, requireVisibleHeading = false) {
+  const opener = pane && rowId !== undefined ? findRow(pane, rowId) : undefined
+  const destination = opener ?? (pane && arrivalHeading(pane, requireVisibleHeading))
+  destination?.focus({ preventScroll: true })
 }
 
 type PanelState = ReturnType<typeof useCourseList>
 
-function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
-  const { courseView, aboutError, aboutPending, showAboutLoading, rowItems, recentItems } = state
-  const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
-  let summary: CourseSummary | null = recordUnreadable ? null : courseView
-  if (!recordUnreadable && aboutError !== null && summary === null) {
-    const courseId = about.header.courseId
-    const matches = (item: (typeof rowItems)[number]) => item.courseId === courseId
-    summary = rowItems.find(matches) ?? recentItems?.find(matches) ?? about.row
+function libraryScrollKey({ selection, result, listPage, effectiveQuery }: PanelState) {
+  const displayedQuery = result.kind === 'loading' ? result.previous?.effectiveQuery : undefined
+  const query = courseSearch(displayedQuery ?? effectiveQuery)
+  return JSON.stringify([selection.view, query, listPage?.offset ?? selection.offset])
+}
+
+function panelLocation(panel: PanelState) {
+  const { program, selection } = panel
+  const { courseId } = selection
+  const route = headingRoute(panel)
+  const programKey = program && courseId !== null ? `course:${courseId}` : undefined
+  const stepId = program?.target?.stepId
+  const surface = stepId === undefined ? route : `step:${JSON.stringify([courseId, stepId])}`
+  return {
+    route,
+    programKey,
+    surface,
+    libraryKey: libraryScrollKey(panel),
   }
+}
+
+function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, state: PanelState) {
+  const { courseView, aboutError, aboutPending, aboutWaiting, showAboutLoading } = state
+  const recordUnreadable = aboutError === 'record-damaged' || aboutError === 'record-newer'
   return {
     header: courseView ?? about.header,
-    summary,
+    summary: recordUnreadable ? null : (courseView ?? about.row),
     error: aboutError,
+    waiting: aboutWaiting,
     showLoading: showAboutLoading,
     retrying: aboutPending,
   }
+}
+
+function readStatus(t: Translate, panel: PanelState) {
+  if (panel.program) return null
+  const { result, listPending, aboutPending, showAboutLoading, showLoading } = panel
+  const initialListPending = listPending && result.kind === 'loading' && !result.previous
+  if (!initialListPending && !aboutPending) return null
+  if (showAboutLoading) {
+    return <ReadStatus take={panel.aboutAnnouncement} message={t('libraryAboutLoading')} />
+  }
+  if (initialListPending && showLoading) {
+    return (
+      <ReadStatus take={panel.listAnnouncement} message={listWaitMessage(t, panel.readIntent)} />
+    )
+  }
+  return <ReadStatus message="" />
+}
+
+function regionalRead(shape: 'program' | 'material', message: string, take?: () => boolean) {
+  return (
+    <>
+      <ReadStatus take={take} message={message} />
+      {take !== undefined && <ReadSkeleton message={message} shape={shape} />}
+    </>
+  )
 }
 
 function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
@@ -101,6 +218,7 @@ export function createPanel(
       readIntent,
       effectiveQuery,
       showLoading,
+      listPage,
       libraryEmpty,
       rowItems,
       recentItems,
@@ -108,85 +226,116 @@ export function createPanel(
       goneNotice,
       program,
       programNotice,
-      primaryCopy,
       outline,
       step,
+      stepRetrying,
+      primaryCopy,
+      primaryMaterialCopy,
+      programAnnouncement,
+      stepAnnouncement,
+      setMaterialVisible,
     } = panel
     const { view, search, about } = selection
     const aboutRow = about?.row
+    const { route, programKey, surface, libraryKey } = panelLocation(panel)
+    const { pane, rememberScroll } = usePanelScroll(route, surface, libraryKey, programKey)
     const source = useRef<{
-      button: HTMLButtonElement
+      row: RowAnchor
       about: NonNullable<typeof aboutRow>
       focusOnOpen: boolean
     }>(null)
     const back = useRef<HTMLButtonElement>(null)
-    useEffect(() => {
+    useLayoutEffect(() => {
       const entry = source.current
       if (!entry) return
       if (aboutRow === entry.about) {
-        if (visible && entry.focusOnOpen) back.current?.focus()
+        if (visible && entry.focusOnOpen) back.current?.focus({ preventScroll: true })
         entry.focusOnOpen = false
         return
       }
       source.current = null
-      if (returnedAbout === entry.about && visible && entry.button.isConnected) {
-        entry.button.focus({ preventScroll: true })
-      }
-    }, [aboutRow, returnedAbout, visible])
+      // The window confirms a return, but only the copy handling Back can request focus.
+      const element = pane.current
+      if (returnedAbout === entry.about && element) restoreRow(element, entry.row)
+    }, [aboutRow, pane, returnedAbout, visible])
     const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
-    const pane = useRef<HTMLElement>(null)
-    const focusRoute = useRef<string>(undefined)
-    const route = headingRoute(panel)
-    const listScroll = useRef(0)
-    const visitedAbout = useRef(false)
-    const paneRef = useCallback(
-      (element: HTMLElement | null) => {
-        pane.current = element
-        if (!element) return
-        if (route === 'about') {
-          element.scrollTop = 0
-          visitedAbout.current = true
-        } else if (visitedAbout.current) {
-          if (route === 'library') element.scrollTop = listScroll.current
-          visitedAbout.current = false
-        }
-      },
-      [route],
-    )
-    useEffect(() => {
+    const focusRoute = useRef<{
+      route: string
+      rowId?: string | undefined
+      requireVisibleHeading?: true
+    }>(undefined)
+    const programOpener = useRef<{ route: string; row: RowAnchor }>(undefined)
+    useLayoutEffect(() => {
+      const opener = programOpener.current
+      if (!opener) return
+      const element = pane.current
+      if (route === opener.route && element) restoreRow(element, opener.row)
+      if (opener.route !== programKey || route === programKey) programOpener.current = undefined
+    }, [pane, programKey, route])
+    useLayoutEffect(() => {
       const requested = focusRoute.current
       focusRoute.current = undefined
-      if (visible && requested === route) pane.current?.querySelector('h2')?.focus()
-    }, [route, visible])
+      if (visible && requested?.route === route) {
+        focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
+      }
+    }, [pane, route, surface, visible])
     function focusHeading() {
-      pane.current?.querySelector('h2')?.focus()
+      focusArrival(pane.current)
+    }
+    function focusProgramOnReturn(courseId: string) {
+      const destination = `course:${courseId}`
+      const opener = programOpener.current
+      const rowId = opener?.route === destination ? opener.row.id : undefined
+      focusRoute.current = { route: destination, rowId }
     }
     function returnToLearning(): void {
-      focusRoute.current = 'library'
+      focusRoute.current = { route: 'library' }
       library.returnToLearning()
     }
-    function chooseLesson(moduleId: string, lessonId: string, onDiagnostic?: () => void): void {
+    function rememberProgramOrigin(origin: HTMLElement | null, lessonId: string) {
+      const row = origin && route === programKey && findRow(origin, lessonId)
+      if (origin && pane.current === origin && row) {
+        rememberScroll(origin)
+        programOpener.current = { route, row: { id: lessonId, offset: rowOffset(origin, row) } }
+      }
+    }
+    /**
+     * Capture the row at accepted departure; a delayed refusal does not inherit stale focus.
+     * @param moduleId - Module to use when resolving the lesson.
+     * @param lessonId - Stable identity of the selected lesson row.
+     * @param onDiagnostic - Show refusal copy and use the supplied focus check on commit.
+     */
+    function chooseLesson(
+      moduleId: string,
+      lessonId: string,
+      onDiagnostic?: (canFocus: () => boolean) => void,
+    ): void {
+      const origin = pane.current
+      const active = origin?.ownerDocument.activeElement
       library.selectLesson(moduleId, lessonId, (outcome) => {
-        if (outcome === 'diagnostic-required') onDiagnostic?.()
-        else {
-          const next = `lesson:${lessonId}`
-          if (headingRoute(library.getSnapshot()) !== next) focusRoute.current = next
+        if (outcome === 'diagnostic-required') {
+          onDiagnostic?.(
+            () =>
+              origin?.ownerDocument.activeElement === active &&
+              origin?.contains(origin.ownerDocument.activeElement) === true,
+          )
+          return
+        }
+        rememberProgramOrigin(origin, lessonId)
+        const next = lessonRoute(selection.courseId, lessonId)
+        const destinationIsNew = headingRoute(library.getSnapshot()) !== next
+        if (origin && origin.ownerDocument.activeElement === active && destinationIsNew) {
+          focusRoute.current = { route: next }
         }
       })
     }
-    function materialSkeleton() {
-      return primaryCopy ? <LibrarySkeleton message={t('lessonMaterialLoading')} /> : null
-    }
-    function programLoading(route: NonNullable<PanelState['program']>) {
-      if (!primaryCopy || !route.pending) return null
-      const message = t(route.target ? 'outlineLoading' : 'programLoading')
-      return route.result.kind === 'loading' ? (
-        <LibrarySkeleton message={message} />
-      ) : (
-        <p role="status" style={pendingStyle}>
-          {message}
-        </p>
-      )
+    function returnFromAbout() {
+      const entry = source.current
+      const rowId = entry && entry.about === aboutRow ? entry.row.id : undefined
+      if (rowId !== undefined || back.current === pane.current?.ownerDocument.activeElement) {
+        focusRoute.current = { route: 'library', rowId, requireVisibleHeading: true }
+      }
+      library.returnToLibrary()
     }
     /**
      * Keep a ready lesson frame during outline refresh; material has its own pending state.
@@ -195,8 +344,7 @@ export function createPanel(
      */
     function coursePane() {
       if (!program) return null
-      const { target, result: read, outlineRead, pending } = program
-      const loading = programLoading(program)
+      const { target, result: read, refreshFailure, pending } = program
       if (target && read.kind === 'ready') {
         return (
           <LessonFrame
@@ -204,11 +352,11 @@ export function createPanel(
             program={read.program}
             target={target}
             outline={outline}
-            outlineRead={outlineRead}
-            loading={loading}
+            outlineRead={refreshFailure?.kind}
             pending={pending}
             notice={notice}
-            material={
+            onMaterialVisibility={setMaterialVisible}
+            material={(materialVisible) => (
               <StepMaterial
                 t={t}
                 step={step}
@@ -223,22 +371,35 @@ export function createPanel(
                   target.removed === true && target.stepId === step?.address.stepId
                 }
                 courseTitle={read.program.title}
-                loading={materialSkeleton()}
+                loading={
+                  step?.kind === 'loading' && materialVisible
+                    ? regionalRead(
+                        'material',
+                        t('lessonMaterialLoading'),
+                        primaryMaterialCopy ? stepAnnouncement : undefined,
+                      )
+                    : null
+                }
+                retrying={stepRetrying}
                 onFocusHeading={visible ? focusHeading : undefined}
                 onRetry={() => {
                   focusHeading()
                   library.retryStep()
                 }}
                 onProgram={() => {
-                  focusRoute.current = `course:${read.program.courseId}`
+                  focusProgramOnReturn(read.program.courseId)
                   library.returnToProgram()
                 }}
                 onNext={() => {
+                  const origin = pane.current
+                  const active = origin?.ownerDocument.activeElement
                   library.nextStep((lessonId) => {
-                    const destination =
-                      lessonId === null ? `course:${read.program.courseId}` : `lesson:${lessonId}`
-                    if (headingRoute(library.getSnapshot()) === destination) focusHeading()
-                    else focusRoute.current = destination
+                    if (!origin || origin.ownerDocument.activeElement !== active) return
+                    if (lessonId === null) {
+                      focusProgramOnReturn(read.program.courseId)
+                      return
+                    }
+                    focusRoute.current = { route: lessonRoute(read.program.courseId, lessonId) }
                   })
                 }}
                 onReplace={() => {
@@ -246,7 +407,7 @@ export function createPanel(
                   library.replaceStep()
                 }}
               />
-            }
+            )}
             onOutline={(layout, open) => {
               library.setOutlineOpen(layout, open)
             }}
@@ -268,7 +429,15 @@ export function createPanel(
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
-            loading={loading}
+            loading={
+              pending && read.kind !== 'ready'
+                ? regionalRead(
+                    'program',
+                    t('programLoading'),
+                    primaryCopy ? programAnnouncement : undefined,
+                  )
+                : null
+            }
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {
@@ -280,18 +449,16 @@ export function createPanel(
       )
     }
     /**
-     * Reuse the original row's metrics only on the no-error path or through About's vetted
-     * summary. Set the destination focus before opening Program so this copy can consume it.
+     * Forward only vetted metrics and set destination focus before opening the program.
      * @returns The selected About surface, if any.
      */
     function aboutPane() {
       if (!about) return null
       const read = aboutReadDisplay(about, panel)
       const { courseId, title } = read.header
-      const metrics =
-        read.summary?.metrics ?? (read.error === null ? about.row?.metrics : undefined)
+      const metrics = read.summary?.metrics
       function openProgram() {
-        focusRoute.current = `course:${courseId}`
+        focusRoute.current = { route: `course:${courseId}` }
         library.openProgram({ courseId, title, metrics })
       }
       return (
@@ -299,9 +466,7 @@ export function createPanel(
           {...read}
           t={t}
           back={back}
-          onBack={() => {
-            library.returnToLibrary()
-          }}
+          onBack={returnFromAbout}
           onRetry={() => {
             library.retryAbout()
           }}
@@ -311,17 +476,18 @@ export function createPanel(
     }
     return (
       <section
-        ref={paneRef}
+        ref={pane}
         className="dsh-learn-library"
-        style={panelStyleFor(route)}
+        style={panelStyle}
         aria-label={t('libraryTitle')}
         tabIndex={0}
         onScroll={(event) => {
-          if (route === 'library') listScroll.current = event.currentTarget.scrollTop
+          rememberScroll(event.currentTarget)
         }}
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
+        {readStatus(t, panel)}
         {coursePane() ?? (
           <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>
             <LibraryNavigation
@@ -335,7 +501,7 @@ export function createPanel(
               <LibraryViewHeader
                 t={t}
                 view={view}
-                total={result.kind === 'ready' ? result.page.total : undefined}
+                total={listPage?.total}
                 search={search}
                 onSearch={(query) => {
                   library.setSearch(query)
@@ -343,7 +509,10 @@ export function createPanel(
               />
               {notice}
               <CourseGoneNotice notice={goneNotice} t={t} />
-              <div data-dsh-learn-list={result.kind}>
+              <div
+                data-dsh-learn-list={result.kind}
+                data-dsh-learn-list-unsettled={listPage === undefined}
+              >
                 <LibraryListState
                   t={t}
                   effectiveQuery={effectiveQuery}
@@ -358,22 +527,27 @@ export function createPanel(
                     library.setSearch('')
                   }}
                 >
-                  {result.kind === 'ready' && (
+                  {listPage && (
                     <>
                       <CourseItems
                         t={t}
                         items={rowItems}
-                        unreadable={result.page.unreadable}
-                        onOpenAbout={(item, button) => {
-                          if (library.openAbout(item)) {
-                            source.current = { button, about: item, focusOnOpen: true }
+                        unreadable={listPage.unreadable}
+                        onOpenAbout={(item, button, rowId) => {
+                          const element = pane.current
+                          rememberScroll(element)
+                          const entry = element && {
+                            row: { id: rowId, offset: rowOffset(element, button) },
+                            about: item,
+                            focusOnOpen: true,
                           }
+                          if (entry && library.openAbout(item)) source.current = entry
                         }}
                         {...(view === learningView ? { recentItems: recentItems ?? [] } : {})}
                       />
                       <LibraryPager
                         t={t}
-                        page={result.page}
+                        page={listPage}
                         onPage={(offset) => {
                           library.setOffset(offset)
                         }}

@@ -211,6 +211,38 @@ test('only an opted-in disposable start installs the fixture and sets a launcher
       join(fixture, 'enable.patch.yml'),
       ...web,
     ])
+    expect(sample?.variant).toBeUndefined()
+    expect(sampleCourseArguments(workspace, 'start', [...option, ...option], true)).toEqual(sample)
+    const russian = ['--with-sample-course=russian-reading']
+    expect(sampleCourseArguments(workspace, 'start', russian, true)).toEqual({
+      install: [`link:${fixture}`],
+      patch: join(fixture, 'enable.patch.yml'),
+      variant: 'russian-reading',
+    })
+    expect(() => sampleCourseArguments(workspace, 'stop', russian, true)).toThrow(
+      'disposable start',
+    )
+    expect(() => sampleCourseArguments(workspace, 'start', russian, false)).toThrow(
+      'disposable start',
+    )
+    expect(() => sampleCourseArguments(workspace, 'start', [...option, ...russian], true)).toThrow(
+      'Choose one sample course option',
+    )
+    const reread = ['--with-sample-course=source-reread']
+    expect(sampleCourseArguments(workspace, 'start', reread, true)).toEqual({
+      install: [`link:${fixture}`],
+      patch: join(fixture, 'enable.patch.yml'),
+      variant: 'source-reread',
+    })
+    expect(() => sampleCourseArguments(workspace, 'start', reread, false)).toThrow(
+      'disposable start',
+    )
+    expect(() => sampleCourseArguments(workspace, 'start', [...russian, ...reread], true)).toThrow(
+      'Choose one sample course option',
+    )
+    expect(() =>
+      sampleCourseArguments(workspace, 'start', ['--with-sample-course=other'], true),
+    ).toThrow('Unknown sample course variant')
     const ordinary = sampleCourseArguments(workspace, 'start', [], true)
     expect(ordinary).toBeUndefined()
     expect(standWebArguments(43180, ordinary)).toEqual(['--profile', 'web', ...web])
@@ -224,23 +256,31 @@ test('only an opted-in disposable start installs the fixture and sets a launcher
   }
 })
 
-test('a similarly shaped home cannot opt into the disposable sample', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-other-sample-')))
-  const service = substituteLearn()
-  try {
-    await mkdir(join(root, 'run'), { mode: 0o700 })
-    vi.stubEnv('DSH_HOME', join(root, 'dsh-home'))
-    vi.stubEnv('DSH_LEARN_SAMPLE_RUN', 'f5b0d12e-bc67-4a81-b800-000000000033')
-    await expect(apply({ dshLearn: service, effect: vi.fn(), get: vi.fn() })).rejects.toThrow(
-      'Invalid disposable sample home',
-    )
-    expect(service.readAuthoredCourse).not.toHaveBeenCalled()
-    expect(service.publishCourseContent).not.toHaveBeenCalled()
-  } finally {
-    vi.unstubAllEnvs()
-    await rm(root, { recursive: true, force: true })
-  }
-})
+test.each(['russian-reading', 'source-reread'])(
+  'a similarly shaped home cannot opt into the %s disposable sample',
+  async (variant) => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-other-sample-')))
+    const service = substituteLearn()
+    try {
+      await mkdir(join(root, 'run'), { mode: 0o700 })
+      vi.stubEnv('DSH_HOME', join(root, 'dsh-home'))
+      vi.stubEnv('DSH_LEARN_SAMPLE_RUN', 'f5b0d12e-bc67-4a81-b800-000000000033')
+      vi.stubEnv('DSH_LEARN_SAMPLE_VARIANT', variant)
+      await expect(apply({ dshLearn: service, effect: vi.fn(), get: vi.fn() })).rejects.toThrow(
+        'Invalid disposable sample home',
+      )
+      vi.stubEnv('DSH_LEARN_SAMPLE_RUN', undefined)
+      await expect(apply({ dshLearn: service, effect: vi.fn(), get: vi.fn() })).rejects.toThrow(
+        'Sample variant requires an owned disposable profile',
+      )
+      expect(service.readAuthoredCourse).not.toHaveBeenCalled()
+      expect(service.publishCourseContent).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
 
 const initialReadback = {
   kind: 'readable',

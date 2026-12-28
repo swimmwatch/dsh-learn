@@ -6,10 +6,20 @@ import type { NodeResult, Result } from 'axe-core'
  * @param panel - The installed pane containing the measured controls.
  * @param view - The surface whose paint is being checked.
  * @param assert - The matchers for the current appearance phase.
+ * @returns Named ratios for the current appearance evidence.
  */
 export async function checkContrast(
   panel: Locator,
-  view: 'library' | 'about' | 'program' | 'marker' | 'outline' | 'reading' = 'library',
+  view:
+    | 'library'
+    | 'about'
+    | 'program'
+    | 'marker'
+    | 'outline'
+    | 'reading'
+    | 'refusal-heading'
+    | 'completed-badge'
+    | 'populated-progress' = 'library',
   assert = expect,
 ) {
   const ratios = await panel.evaluate(function measureThemeContrast(element, view) {
@@ -57,7 +67,7 @@ export async function checkContrast(
     }
     function outline(css: CSSStyleDeclaration) {
       if (css.outlineStyle === 'none' || parseFloat(css.outlineWidth) <= 0)
-        throw new Error('Expected a rendered focus or progress outline')
+        throw new Error('Expected a rendered focus outline')
       return css.outlineColor
     }
     function text(role: string, node: Element) {
@@ -73,18 +83,18 @@ export async function checkContrast(
     }
     function measureProgress(selector: string) {
       const progress = sample(selector)
+      const fill = progress.querySelector(':scope > span')
+      if (!fill) throw new Error(`Missing contrast sample: ${selector} > span`)
       const adjacent = backgrounds(progress.parentElement)
-      const css = getComputedStyle(progress)
-      if (parseFloat(css.borderTopWidth) <= 0) throw new Error('Missing progress scale border')
-      const track = [...adjacent, css.backgroundColor]
-      const border = [...track, css.borderTopColor]
-      const fillNode = sample(`${selector} > span`)
-      const fill = getComputedStyle(fillNode).backgroundColor
+      const trackCss = getComputedStyle(progress)
+      // Other contrast modes can check configured paint at zero; only the projected scale proves fill geometry.
+      const fillCss = getComputedStyle(fill)
+      if (trackCss.backgroundImage !== 'none' || fillCss.backgroundImage !== 'none')
+        throw new Error(`Expected solid progress paint: ${selector}`)
+      const track = [...adjacent, trackCss.backgroundColor]
       return [
-        contrast(`${selector} border against surface`, border, adjacent),
-        contrast(`${selector} border against track`, border, track),
-        // The real course has no progress. Sample its configured paint without crediting it.
-        contrast(`${selector} fill`, [...track, fill], track),
+        contrast(`${selector} track against surface`, track, adjacent),
+        contrast(`${selector} fill against track`, [...track, fillCss.backgroundColor], track),
       ]
     }
     function measureReading() {
@@ -106,20 +116,96 @@ export async function checkContrast(
         ),
       ]
     }
+    function refusalLine(heading: Element, cardBox: DOMRect) {
+      const text = [...heading.childNodes].filter(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      )
+      const [label] = text
+      if (text.length !== 1 || !label)
+        throw new Error('Expected the single plain step failure heading')
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const lines = [...range.getClientRects()]
+      const [line] = lines
+      if (
+        lines.length !== 1 ||
+        !line ||
+        line.top < cardBox.top - 2 ||
+        line.top >= cardBox.top ||
+        line.left < cardBox.left ||
+        line.right > cardBox.right ||
+        line.bottom > cardBox.bottom
+      )
+        throw new Error('Expected only the measured top-edge overhang of the failure heading')
+      return line
+    }
+    function verifyFlatPaint(heading: Element) {
+      for (let layer: Element | null = heading; layer; layer = layer.parentElement) {
+        const style = getComputedStyle(layer)
+        if (
+          style.backgroundImage !== 'none' ||
+          style.opacity !== '1' ||
+          style.mixBlendMode !== 'normal'
+        )
+          throw new Error('The step failure heading no longer has simple flat backgrounds')
+      }
+      if (getComputedStyle(heading).textShadow !== 'none')
+        throw new Error('The step failure heading no longer uses plain ink')
+    }
+    function verifyLineExposure(heading: Element, card: Element, line: DOMRect, cardTop: number) {
+      for (const fraction of [0.1, 0.5, 0.9]) {
+        const x = line.left + line.width * fraction
+        // The text box overhangs by a pixel. Test the exposed backing clear of the
+        // fractional boundary, and the glyph area on the card, not the descent box edge.
+        const outer = document.elementFromPoint(x, line.top - 1)
+        const inner = document.elementFromPoint(x, (cardTop + line.bottom) / 2)
+        const exposesOuter = outer?.contains(card) && outer !== card
+        if (!exposesOuter || !heading.contains(inner))
+          throw new Error('The step failure heading is outside the viewport or overlapped')
+      }
+    }
+    /** @returns Text contrast on both sides of the measured refusal card's upper edge. */
+    function measureRefusalHeading() {
+      const card = sample('.dsh-learn-step-failure')
+      const heading = sample('.dsh-learn-step-failure [role="alert"] > h3')
+      const cardBox = card.getBoundingClientRect()
+      const line = refusalLine(heading, cardBox)
+      verifyFlatPaint(heading)
+      verifyLineExposure(heading, card, line, cardBox.top)
+      const outside = backgrounds(card.parentElement)
+      const inside = backgrounds(heading)
+      const { color } = getComputedStyle(heading)
+      return [
+        contrast('Step failure heading outside its card', [...outside, color], outside, 4.5),
+        contrast('Step failure heading on its card', [...inside, color], inside, 4.5),
+      ]
+    }
     if (view === 'reading') return measureReading()
-    if (view === 'about') {
+    if (view === 'refusal-heading') return measureRefusalHeading()
+    /** @returns The About action and selected tab contrast on their actual paint stacks. */
+    function measureAbout() {
       const action = sample('.dsh-learn-about-summary-action:focus-visible')
       const css = getComputedStyle(action)
-      const surface = backgrounds(action)
       if (css.boxShadow === 'none') throw new Error('Expected the About action outline')
-      const border = css.getPropertyValue('--dsh-button-outline-color')
+      const description = sample('.dsh-learn-about-nav [aria-current="page"]')
+      const descriptionCss = getComputedStyle(description)
+      const underline = descriptionCss.textDecorationLine.split(' ').includes('underline')
+      const thickness = parseFloat(descriptionCss.textDecorationThickness)
+      if (!underline || !(thickness > 0))
+        throw new Error('Expected a rendered About selection underline')
+      const descriptionSurface = backgrounds(description)
       return [
-        text('description selection', sample('.dsh-learn-about-nav [aria-current="page"]')),
+        text('description label', description),
+        contrast(
+          'description selection underline',
+          [...descriptionSurface, descriptionCss.textDecorationColor],
+          descriptionSurface,
+        ),
         text('course content action', action),
-        contrast('course content action border', [...surface, border], surface),
         focus(action),
       ]
     }
+    if (view === 'about') return measureAbout()
     if (view === 'program') {
       return [
         text('program metrics', sample('.dsh-learn-program-metrics')),
@@ -150,11 +236,12 @@ export async function checkContrast(
     }
 
     /**
-     * Compare the actual paint stacks, including the border's backing surface. Both courses
-     * are at 0%, so use the configured fill paint without inventing nonzero progress.
+     * Compare the actual paint stacks, including the search border's backing surface.
      * @returns Named paint comparisons with their applicable contrast minima.
      */
     function measureLibrary() {
+      if (view === 'populated-progress') return measureProgress('.dsh-learn-course-progress')
+      if (view === 'completed-badge') return [text('Formally passed label', element)]
       const field = sample('.dsh-learn-search-input')
       const fieldCss = getComputedStyle(field)
       if (
@@ -175,13 +262,6 @@ export async function checkContrast(
       const selectedCss = getComputedStyle(selected)
       if (!selectedCss.textDecorationLine.split(' ').includes('underline'))
         throw new Error('Expected a rendered selection underline')
-      const progress = sample('.dsh-learn-course-progress')
-      const progressCss = getComputedStyle(progress)
-      const progressSurround = backgrounds(progress.parentElement)
-      const track = [...progressSurround, progressCss.backgroundColor]
-      const scale = [...progressSurround, outline(progressCss)]
-      const fillNode = sample('.dsh-learn-course-progress > span')
-      const fill = getComputedStyle(fillNode).backgroundColor
 
       return [
         text('course title action', sample('.dsh-learn-course-title-action')),
@@ -195,14 +275,13 @@ export async function checkContrast(
           selectedInside,
         ),
         contrast('offset focus ring', [...fieldSurround, outline(fieldCss)], fieldSurround),
-        contrast('scale outline against row', scale, progressSurround),
-        contrast('scale outline against track', scale, track),
-        contrast('progress fill against track', [...track, fill], track),
+        ...measureProgress('.dsh-learn-course-progress'),
       ]
     }
     return measureLibrary()
   }, view)
   for (const { role, ratio, minimum } of ratios) assert(ratio, role).toBeGreaterThanOrEqual(minimum)
+  return ratios
 }
 
 /**
@@ -246,228 +325,337 @@ async function checkScrollAndFocus(panel: Locator) {
  * @param options - Opt in to reading-pane diagnostics or appearance-phase matchers.
  * @param options.reading - Whether to report fixed reading-pane regions and contrast details.
  * @param options.assert - The matchers for the current appearance phase.
+ * @param options.refusalDetail - Capture bounded geometry for an inconclusive step-error audit.
+ * @returns The original incomplete summary and passing supplemental measurement, if needed.
  */
-export async function checkAxe(scope: Locator, { reading = false, assert = expect } = {}) {
-  const accessibility = await scope.evaluate(async function auditPane(element, readingPane) {
-    // Transparent, click-through shell overlays obscure axe's contrast sample.
-    const shellNodes = document.querySelectorAll<HTMLElement>('body *')
-    const layers = [...shellNodes].filter(function obscuresContrast(node) {
-      const css = getComputedStyle(node)
-      return (
-        ['fixed', 'absolute'].includes(css.position) &&
-        css.pointerEvents === 'none' &&
-        css.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-        !node.contains(element) &&
-        !element.contains(node)
-      )
-    })
-    const prior = layers.map(function hideLayer({ style }) {
-      const value = style.visibility
-      const priority = style.getPropertyPriority('visibility')
-      style.setProperty('visibility', 'hidden', 'important')
-      return () => {
-        style.setProperty('visibility', value, priority)
-      }
-    })
-    try {
-      const result = await window.axe.run(element, { elementRef: true })
-      const source = '.dsh-learn-source-dialog'
-      const sourceDialog = element.matches(source)
-      const regions = [
-        ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
-        ['.dsh-learn-view-nav', 'view navigation'],
-        ['.dsh-learn-search-input', 'search input'],
-        ['.dsh-learn-search', 'search form'],
-        ['.dsh-learn-view-header', 'view header'],
-        ['.dsh-learn-pager', 'pagination'],
-        ['.dsh-learn-course-title-action', 'course title action'],
-        ['[data-dsh-learn-list]', 'course list'],
-      ] as const
-      const sourceRegions = [
-        ['h2', 'native modal title'],
-        ['button[aria-label]', 'native close control'],
-        ['ol a[download]', 'Learn saved file download'],
-        ['strong:has(+ ol)', 'Learn saved copy label'],
-        ['ol', 'Learn saved copy list'],
-        ['a[target="_blank"]', 'Learn original link'],
-        ['p:has(time)', 'Learn source read time'],
-        ['strong:has(+ .dsh-learn-source-excerpt)', 'Learn excerpt label'],
-        ['.dsh-learn-source-excerpt', 'Learn excerpt text'],
-        ['p:first-child', 'Learn source version'],
-        ['ol + p', 'Learn saved source page'],
-        ['p[id]:has(+ a[target="_blank"])', 'Learn original link warning'],
-        ['p', 'Learn source details'],
-      ] as const
-      const readingRegions = [
-        ['.dsh-learn-step-sources li > :is(button, [title])', 'native source reference chip'],
-        ['.dsh-learn-step-sources li > span', 'Learn source availability'],
-        ['.dsh-learn-step-sources', 'Learn source list'],
-        ['.dsh-learn-safe-markdown a[href]', 'native lesson body link'],
-        ['.dsh-learn-safe-markdown button', 'native lesson body control'],
-        ['.dsh-learn-safe-markdown :is(pre, code)', 'native lesson code'],
-        ['.dsh-learn-safe-markdown', 'native lesson body'],
-        ['.dsh-learn-step-credit', 'Learn model attribution'],
-        ['.dsh-learn-step-image figcaption', 'Learn image caption'],
-        ['.dsh-learn-step-image', 'Learn image or omission'],
-        ['.dsh-learn-step-theory', 'Learn step metadata'],
-        ['.dsh-learn-step-next button', 'native Next button'],
-        ['.dsh-learn-step-next', 'Learn Next details'],
-        ['.dsh-learn-markers [aria-current="step"]', 'native current step marker'],
-        ['.dsh-learn-markers', 'Learn step markers'],
-        ['.dsh-learn-lesson-summary h2', 'Learn lesson heading'],
-        ['.dsh-learn-lesson-summary', 'Learn lesson metadata'],
-        ['.dsh-learn-outline-lesson[aria-current="page"]', 'Learn current outline lesson'],
-        ['.dsh-learn-outline-lesson', 'Learn outline lesson'],
-        ['.dsh-learn-outline-pane', 'Learn outline chrome'],
-        ['.dsh-learn-outline-menu', 'native outline toggle'],
-        ['.dsh-learn-reading-return', 'native library return button'],
-        ['.dsh-learn-reading-bar', 'Learn reading toolbar'],
-      ] as const
-      function auditedElement({ element: ref, target }: Pick<NodeResult, 'element' | 'target'>) {
-        if (ref instanceof Element) return ref
-        const [selector] = target
-        if (target.length !== 1 || typeof selector !== 'string' || selector.length > 512)
-          return null
-        // A same-document target can locate a node when axe does not return a DOM reference.
-        // Never send the selector (or a DOM exception containing it) out of the browser.
-        try {
-          const matches = document.querySelectorAll(selector)
-          return matches.length === 1 ? matches.item(0) : null
-        } catch {
-          return null
+export async function checkAxe(
+  scope: Locator,
+  { reading = false, assert = expect, refusalDetail = false } = {},
+) {
+  const accessibility = await scope.evaluate(
+    async function auditPane(element, options) {
+      const { reading: readingPane, refusalDetail } = options
+      // Transparent, click-through shell overlays obscure axe's contrast sample.
+      const shellNodes = document.querySelectorAll<HTMLElement>('body *')
+      const layers = [...shellNodes].filter(function obscuresContrast(node) {
+        const css = getComputedStyle(node)
+        return (
+          ['fixed', 'absolute'].includes(css.position) &&
+          css.pointerEvents === 'none' &&
+          css.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          !node.contains(element) &&
+          !element.contains(node)
+        )
+      })
+      const prior = layers.map(function hideLayer({ style }) {
+        const value = style.visibility
+        const priority = style.getPropertyPriority('visibility')
+        style.setProperty('visibility', 'hidden', 'important')
+        return () => {
+          style.setProperty('visibility', value, priority)
         }
-      }
-      function sourceRegion(node: Element | null) {
-        if (!node) return 'unresolved node'
-        if (node === element) return 'native modal card'
-        if (node === element.parentElement) return 'native modal portal'
-        if (element.contains(node)) {
+      })
+      try {
+        const result = await window.axe.run(element, { elementRef: true })
+        const source = '.dsh-learn-source-dialog'
+        const sourceDialog = element.matches(source)
+        const regions = [
+          ['.dsh-learn-view-nav [aria-current="page"]', 'selected view'],
+          ['.dsh-learn-view-nav', 'view navigation'],
+          ['.dsh-learn-search-input', 'search input'],
+          ['.dsh-learn-search', 'search form'],
+          ['.dsh-learn-view-header', 'view header'],
+          ['.dsh-learn-pager', 'pagination'],
+          ['.dsh-learn-course-title-action', 'course title action'],
+          ['[data-dsh-learn-list]', 'course list'],
+        ] as const
+        const sourceRegions = [
+          ['h2', 'native modal title'],
+          ['button[aria-label]', 'native close control'],
+          ['ol a[download]', 'Learn saved file download'],
+          ['strong:has(+ ol)', 'Learn saved copy label'],
+          ['ol', 'Learn saved copy list'],
+          ['a[target="_blank"]', 'Learn original link'],
+          ['p:has(time)', 'Learn source read time'],
+          ['strong:has(+ .dsh-learn-source-excerpt)', 'Learn excerpt label'],
+          ['.dsh-learn-source-excerpt', 'Learn excerpt text'],
+          ['p:first-child', 'Learn source version'],
+          ['ol + p', 'Learn saved source page'],
+          ['p[id]:has(+ a[target="_blank"])', 'Learn original link warning'],
+          ['p', 'Learn source details'],
+        ] as const
+        const readingRegions = [
+          ['.dsh-learn-step-failure h3', 'Learn step failure heading'],
+          ['.dsh-learn-step-failure [role="alert"] p', 'Learn step failure explanation'],
+          ['.dsh-learn-step-recovery button', 'Learn step recovery action'],
+          ['.dsh-learn-step-failure [role="alert"]', 'Learn step failure alert'],
+          ['.dsh-learn-step-failure', 'Learn step failure surface'],
+          ['.dsh-learn-step-material', 'Learn step material surface'],
+          ['.dsh-learn-step-sources li > :is(button, [title])', 'native source reference chip'],
+          ['.dsh-learn-step-sources li > span', 'Learn source availability'],
+          ['.dsh-learn-step-sources', 'Learn source list'],
+          ['.dsh-learn-safe-markdown a[href]', 'native lesson body link'],
+          ['.dsh-learn-safe-markdown button', 'native lesson body control'],
+          ['.dsh-learn-safe-markdown :is(pre, code)', 'native lesson code'],
+          ['.dsh-learn-safe-markdown', 'native lesson body'],
+          ['.dsh-learn-step-credit', 'Learn model attribution'],
+          ['.dsh-learn-step-image figcaption', 'Learn image caption'],
+          ['.dsh-learn-step-image', 'Learn image or omission'],
+          ['.dsh-learn-step-theory', 'Learn step metadata'],
+          ['.dsh-learn-step-next button', 'native Next button'],
+          ['.dsh-learn-step-next', 'Learn Next details'],
+          ['.dsh-learn-markers [aria-current="step"]', 'native current step marker'],
+          ['.dsh-learn-markers', 'Learn step markers'],
+          ['.dsh-learn-lesson-summary h2', 'Learn lesson heading'],
+          ['.dsh-learn-lesson-summary', 'Learn lesson metadata'],
+          ['.dsh-learn-outline-lesson[aria-current="page"]', 'Learn current outline lesson'],
+          ['.dsh-learn-outline-lesson', 'Learn outline lesson'],
+          ['.dsh-learn-outline-pane', 'Learn outline chrome'],
+          ['.dsh-learn-outline-menu', 'native outline toggle'],
+          ['.dsh-learn-reading-return', 'native library return button'],
+          ['.dsh-learn-reading-bar', 'Learn reading toolbar'],
+        ] as const
+        function auditedElement({ element: ref, target }: Pick<NodeResult, 'element' | 'target'>) {
+          if (ref instanceof Element) return ref
+          const [selector] = target
+          if (target.length !== 1 || typeof selector !== 'string' || selector.length > 512)
+            return null
+          // A same-document target can locate a node when axe does not return a DOM reference.
+          // Never send the selector (or a DOM exception containing it) out of the browser.
+          try {
+            const matches = document.querySelectorAll(selector)
+            return matches.length === 1 ? matches.item(0) : null
+          } catch {
+            return null
+          }
+        }
+        function sourceRegion(node: Element | null) {
+          if (!node) return 'unresolved node'
+          if (node === element) return 'native modal card'
+          if (node === element.parentElement) return 'native modal portal'
+          if (element.contains(node)) {
+            return (
+              sourceRegions.find(([selector]) => node.closest(selector))?.[1] ??
+              'native modal chrome'
+            )
+          }
+          if (node.parentElement === element.parentElement && node.matches('[aria-hidden="true"]'))
+            return 'native modal backdrop'
+          if (node.closest('[data-dsh-learn-panel]')) return 'Learn pane outside source dialog'
+          return 'native page outside source dialog'
+        }
+        function readingRegion(node: Element | null) {
+          if (!node) return 'unresolved node'
+          if (node === element) return 'Learn pane surface'
+          if (node.contains(element)) return 'native pane ancestor'
+          if (!element.contains(node)) return 'native page outside Learn pane'
           return (
-            sourceRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'native modal chrome'
+            readingRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'Learn pane chrome'
           )
         }
-        if (node.parentElement === element.parentElement && node.matches('[aria-hidden="true"]'))
-          return 'native modal backdrop'
-        if (node.closest('[data-dsh-learn-panel]')) return 'Learn pane outside source dialog'
-        return 'native page outside source dialog'
-      }
-      function readingRegion(node: Element | null) {
-        if (!node) return 'unresolved node'
-        if (node === element) return 'Learn pane surface'
-        if (node.contains(element)) return 'native pane ancestor'
-        if (!element.contains(node)) return 'native page outside Learn pane'
-        return (
-          readingRegions.find(([selector]) => node.closest(selector))?.[1] ?? 'Learn pane chrome'
-        )
-      }
-      const contrastRegion = sourceDialog ? sourceRegion : readingRegion
-      function paint(value: unknown) {
-        if (typeof value !== 'string' || value.length > 55) return null
-        if (/^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(value)) return value
-        if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/u.test(value)) return value
-        if (/^rgba\(\d{1,3}, \d{1,3}, \d{1,3}, (?:0(?:\.\d{1,8})?|1)\)$/u.test(value)) return value
-        return null
-      }
-      const contrastReasons = [
-        'bgImage',
-        'bgGradient',
-        'imgNode',
-        'bgOverlap',
-        'complexTextShadows',
-        'fgAlpha',
-        'elmPartiallyObscured',
-        'elmPartiallyObscuring',
-        'outsideViewport',
-        'equalRatio',
-        'shortTextContent',
-        'emptyValue',
-        'nonBmp',
-        'pseudoContent',
-        'colorParse',
-        'fgOnShadowColor',
-        'shadowOnBgColor',
-      ] as const
-      function contrastData(data: unknown) {
-        const read = (key: string): unknown =>
-          data !== null && typeof data === 'object' ? Reflect.get(data, key) : undefined
-        const ratio = read('contrastRatio')
-        const key = read('messageKey')
-        return {
-          axeForeground: paint(read('fgColor')),
-          axeBackground: paint(read('bgColor')),
-          ratio: typeof ratio === 'number' && ratio >= 1 && ratio <= 21 ? ratio : null,
-          reason: contrastReasons.find((reason) => reason === key) ?? 'not reported',
+        const contrastRegion = sourceDialog ? sourceRegion : readingRegion
+        function paint(value: unknown) {
+          if (typeof value !== 'string' || value.length > 55) return null
+          if (/^#[\da-f]{6}(?:[\da-f]{2})?$/iu.test(value)) return value
+          if (/^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/u.test(value)) return value
+          if (/^rgba\(\d{1,3}, \d{1,3}, \d{1,3}, (?:0(?:\.\d{1,8})?|1)\)$/u.test(value))
+            return value
+          if (refusalDetail && /^color\(srgb [0-9. /-]+\)$/u.test(value)) return value
+          return null
         }
-      }
-      function contrastNode(finding: NodeResult) {
-        const node = auditedElement(finding)
-        const css = node ? getComputedStyle(node) : undefined
-        const check = [...finding.any, ...finding.all, ...finding.none].find(
-          ({ id }) => id === 'color-contrast',
-        )
-        return {
-          region: contrastRegion(node),
-          foreground: paint(css?.color),
-          ownBackground: paint(css?.backgroundColor),
-          ...contrastData(check?.data),
-          related:
-            check?.relatedNodes
-              ?.slice(0, 3)
-              .map((related) => contrastRegion(auditedElement(related))) ?? [],
-        }
-      }
-      function compactReadingContrast(nodes: readonly NodeResult[]) {
-        const counts = new Map<string, number>()
-        for (const node of nodes) {
-          const detail = JSON.stringify(contrastNode(node))
-          counts.set(detail, (counts.get(detail) ?? 0) + 1)
-        }
-        return [...counts].slice(0, 12).map(([detail, count]) => `${String(count)} × ${detail}`)
-      }
-      /**
-       * Emit no raw messages, markup or selectors. Keep the rule and total for contrast even
-       * when the per-node details are capped.
-       * @param findings - Browser audit results that must stay inside the page in raw form.
-       * @returns Diagnostic summaries safe to include in a failure report.
-       */
-      function summarize(findings: readonly Result[]) {
-        return findings.map(({ id, nodes }) => {
-          if ((sourceDialog || readingPane) && id === 'color-contrast') {
-            const css = getComputedStyle(element)
-            const scheme = ['light', 'dark', 'light dark', 'dark light', 'normal'].find(
-              (scheme) => scheme === css.colorScheme,
-            )
-            return {
-              id,
-              theme: document.body.hasAttribute('data-dsh-claude-style') ? 'claude' : 'base',
-              scheme: scheme ?? 'other',
-              darkPreference: matchMedia('(prefers-color-scheme: dark)').matches,
-              [sourceDialog ? 'dialogBackground' : 'paneBackground']: paint(css.backgroundColor),
-              nodeCount: nodes.length,
-              nodes: sourceDialog
-                ? nodes.slice(0, 12).map(contrastNode)
-                : compactReadingContrast(nodes),
-            }
+        const contrastReasons = [
+          'bgImage',
+          'bgGradient',
+          'imgNode',
+          'bgOverlap',
+          'complexTextShadows',
+          'fgAlpha',
+          'elmPartiallyObscured',
+          'elmPartiallyObscuring',
+          'outsideViewport',
+          'equalRatio',
+          'shortTextContent',
+          'emptyValue',
+          'nonBmp',
+          'pseudoContent',
+          'colorParse',
+          'fgOnShadowColor',
+          'shadowOnBgColor',
+        ] as const
+        function contrastData(data: unknown) {
+          const read = (key: string): unknown =>
+            data !== null && typeof data === 'object' ? Reflect.get(data, key) : undefined
+          const ratio = read('contrastRatio')
+          const key = read('messageKey')
+          return {
+            axeForeground: paint(read('fgColor')),
+            axeBackground: paint(read('bgColor')),
+            ratio: typeof ratio === 'number' && ratio >= 1 && ratio <= 21 ? ratio : null,
+            reason: contrastReasons.find((reason) => reason === key) ?? 'not reported',
           }
-          const names =
-            sourceDialog || readingPane
-              ? nodes.map((node) => contrastRegion(auditedElement(node)))
-              : nodes.map(
-                  ({ element: node }) =>
-                    regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
-                )
-          return { id, regions: names }
-        })
+        }
+        /**
+         * Emit geometry and safe classifications only; never text, selectors, or markup.
+         * @param node - Audited element or a related element supplied by axe.
+         * @returns Paint and bounded viewport evidence, or null for an unresolved element.
+         */
+        function refusalGeometry(node: Element | null) {
+          if (!node) return null
+          const css = getComputedStyle(node)
+          const round = (rect: DOMRect) =>
+            [rect.left, rect.top, rect.right, rect.bottom].map(
+              (value) => Math.round(value * 100) / 100,
+            )
+          const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+          const lines: DOMRect[] = []
+          for (
+            let child = walker.nextNode();
+            child && lines.length < 6;
+            child = walker.nextNode()
+          ) {
+            if (!child.textContent?.trim() || child.parentElement?.closest('[aria-hidden="true"]'))
+              continue
+            const range = document.createRange()
+            range.selectNodeContents(child)
+            lines.push(...Array.from(range.getClientRects()).slice(0, 6 - lines.length))
+          }
+          const ancestry: unknown[] = []
+          for (
+            let layer: Element | null = node;
+            layer && ancestry.length < 12;
+            layer = layer.parentElement
+          ) {
+            const style = getComputedStyle(layer)
+            ancestry.push({
+              region: contrastRegion(layer),
+              paint: paint(style.backgroundColor),
+              image: style.backgroundImage !== 'none',
+              opacity: style.opacity,
+            })
+          }
+          return {
+            region: contrastRegion(node),
+            tag: node.localName,
+            box: round(node.getBoundingClientRect()),
+            overflow: css.overflow,
+            fontSize: css.fontSize,
+            fontWeight: css.fontWeight,
+            ancestry,
+            textLines: lines.map((rect) => ({
+              box: round(rect),
+              hits: [0.1, 0.5, 0.9].map((at) => {
+                const x = rect.left + rect.width * at
+                const y = rect.top + rect.height / 2
+                return document.elementsFromPoint(x, y).slice(0, 3).map(contrastRegion)
+              }),
+            })),
+          }
+        }
+        function contrastNode(finding: NodeResult) {
+          const node = auditedElement(finding)
+          const css = node ? getComputedStyle(node) : undefined
+          const check = [...finding.any, ...finding.all, ...finding.none].find(
+            ({ id }) => id === 'color-contrast',
+          )
+          const related = check?.relatedNodes?.slice(0, 3).map(auditedElement) ?? []
+          return {
+            region: contrastRegion(node),
+            foreground: paint(css?.color),
+            ownBackground: paint(css?.backgroundColor),
+            ...contrastData(check?.data),
+            related: related.map(contrastRegion),
+            ...(refusalDetail
+              ? { geometry: refusalGeometry(node), relatedGeometry: related.map(refusalGeometry) }
+              : {}),
+          }
+        }
+        function compactReadingContrast(nodes: readonly NodeResult[]) {
+          const counts = new Map<string, number>()
+          for (const node of nodes) {
+            const detail = JSON.stringify(contrastNode(node))
+            counts.set(detail, (counts.get(detail) ?? 0) + 1)
+          }
+          return [...counts].slice(0, 12).map(([detail, count]) => `${String(count)} × ${detail}`)
+        }
+        /**
+         * Emit no raw messages, markup or selectors. Keep the rule and total for contrast even
+         * when the per-node details are capped.
+         * @param findings - Browser audit results that must stay inside the page in raw form.
+         * @returns Diagnostic summaries safe to include in a failure report.
+         */
+        function summarize(findings: readonly Result[]) {
+          return findings.map(({ id, nodes }) => {
+            if ((sourceDialog || readingPane) && id === 'color-contrast') {
+              const css = getComputedStyle(element)
+              const scheme = ['light', 'dark', 'light dark', 'dark light', 'normal'].find(
+                (scheme) => scheme === css.colorScheme,
+              )
+              return {
+                id,
+                theme: document.body.hasAttribute('data-dsh-claude-style') ? 'claude' : 'base',
+                scheme: scheme ?? 'other',
+                darkPreference: matchMedia('(prefers-color-scheme: dark)').matches,
+                [sourceDialog ? 'dialogBackground' : 'paneBackground']: paint(css.backgroundColor),
+                nodeCount: nodes.length,
+                nodes: sourceDialog
+                  ? nodes.slice(0, 12).map(contrastNode)
+                  : compactReadingContrast(nodes),
+              }
+            }
+            const names =
+              sourceDialog || readingPane
+                ? nodes.map((node) => contrastRegion(auditedElement(node)))
+                : nodes.map(
+                    ({ element: node }) =>
+                      regions.find(([selector]) => node?.closest(selector))?.[1] ?? 'other',
+                  )
+            return { id, regions: names }
+          })
+        }
+        function exactRefusalNode(finding: NodeResult) {
+          const heading = auditedElement(finding)
+          if (!heading?.matches('.dsh-learn-step-failure [role="alert"] > h3')) return false
+          const check = [...finding.any, ...finding.all, ...finding.none].find(
+            ({ id }) => id === 'color-contrast',
+          )
+          const related = check?.relatedNodes?.map(auditedElement) ?? []
+          const exactSurface =
+            related.length === 1 && related[0] === heading.closest('.dsh-learn-step-failure')
+          const { reason } = contrastData(check?.data)
+          return exactSurface && reason === 'elmPartiallyObscured'
+        }
+        /** @returns Whether only the observed heading and its own card need manual measurement. */
+        function matchesObservedRefusal() {
+          const [incomplete] = result.incomplete
+          if (
+            !refusalDetail ||
+            result.incomplete.length !== 1 ||
+            incomplete?.id !== 'color-contrast'
+          )
+            return false
+          const [finding] = incomplete.nodes
+          if (!finding || incomplete.nodes.length !== 1) return false
+          return exactRefusalNode(finding)
+        }
+        return {
+          violations: summarize(result.violations),
+          incomplete: summarize(result.incomplete),
+          matchesObservedRefusal: matchesObservedRefusal(),
+        }
+      } finally {
+        for (const restore of prior) restore()
       }
-      return {
-        violations: summarize(result.violations),
-        incomplete: summarize(result.incomplete),
-      }
-    } finally {
-      for (const restore of prior) restore()
-    }
-  }, reading)
-  assert(accessibility).toEqual({ violations: [], incomplete: [] })
+    },
+    { reading, refusalDetail },
+  )
+  const { violations, incomplete, matchesObservedRefusal } = accessibility
+  if (!matchesObservedRefusal) {
+    assert({ violations, incomplete }).toEqual({ violations: [], incomplete: [] })
+    return
+  }
+  assert(violations).toEqual([])
+  const ratios = await checkContrast(scope, 'refusal-heading', assert)
+  return { incomplete, supplemental: ratios }
 }
 
 function measurePane(panel: Locator) {
@@ -510,6 +698,64 @@ export async function resizePane(panel: Locator, splitter: Locator, width: numbe
     if (actual !== before) return actual
   }
   return before
+}
+
+/**
+ * Record positions relative to the pane, not the chat or the viewport. The temporary probe
+ * measures the browser's scrollbar gutter separately from the Learn pane's reserved gutter.
+ * @param panel - The owned, visible Learn pane.
+ * @param info - Private browser evidence output.
+ * @param label - Stable state and modality name, also used to label the cropped frame.
+ * @param crop - Whether the measured state needs a visual frame.
+ * @returns Measured geometry, scoped focus and scrollbar evidence for the current route.
+ */
+export async function transitionFrame(panel: Locator, info: TestInfo, label: string, crop = true) {
+  const frame = await panel.evaluate((node) => {
+    if (!(node instanceof HTMLElement)) throw new Error('Expected the Learn pane element')
+    const pane = node.getBoundingClientRect()
+    function locate(selector: string) {
+      const region = [...node.querySelectorAll(selector)].find((element) =>
+        element.checkVisibility(),
+      )
+      if (!region) return null
+      const rect = region.getBoundingClientRect()
+      return { x: rect.x - pane.x, y: rect.y - pane.y, width: rect.width }
+    }
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;visibility:hidden;width:64px;height:64px;overflow:scroll'
+    node.append(probe)
+    const nativeScrollbarGutter = probe.offsetWidth - probe.clientWidth
+    probe.remove()
+    const active = document.activeElement
+    const paneCss = getComputedStyle(node)
+    return {
+      width: pane.width,
+      nativeScrollbarGutter,
+      paneGutter:
+        node.offsetWidth -
+        node.clientWidth -
+        parseFloat(paneCss.borderLeftWidth) -
+        parseFloat(paneCss.borderRightWidth),
+      scroll: node.scrollTop,
+      header: locate(
+        '.dsh-learn-view-header, .dsh-learn-about-header, .dsh-learn-program-main > h2, .dsh-learn-reading-bar',
+      ),
+      rail: locate(
+        '.dsh-learn-view-nav, .dsh-learn-about-nav, .dsh-learn-program-summary, .dsh-learn-lesson-summary',
+      ),
+      outline: locate('.dsh-learn-outline-pane'),
+      content: locate(
+        '.dsh-learn-view-content, .dsh-learn-about-body, .dsh-learn-program-main, .dsh-learn-step-material',
+      ),
+      focus: {
+        inside: node.contains(active),
+        visible: node.contains(active) && active?.matches(':focus-visible') === true,
+      },
+    }
+  })
+  await info.attach(label, { body: JSON.stringify(frame), contentType: 'application/json' })
+  if (crop) await panel.screenshot({ path: info.outputPath(`${label}.png`), scale: 'css' })
+  return frame
 }
 
 /**
@@ -574,7 +820,11 @@ export function sampleReading(panel: Locator) {
   }
 }
 
-async function tabTo(panel: Locator, target: Locator) {
+/**
+ * @param panel - The pane whose controls bound the keyboard search.
+ * @param target - Control expected to be reachable by keyboard.
+ */
+export async function tabTo(panel: Locator, target: Locator) {
   const keyboard = panel.page().keyboard
   const controls = await panel.getByRole('button').count()
   for (let step = 0; step < controls; step++) {

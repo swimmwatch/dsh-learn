@@ -102,6 +102,7 @@ const refusal = (code: string) => ({ ok: false, error: { code } }) as const
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
@@ -289,7 +290,17 @@ test('Next revalidates published order, and a read failure retries that same des
     reason: 'content-unavailable',
     address: { stepId: 'second' },
   })
+  const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  getProgram.mockReturnValueOnce(checking.promise)
+  window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
+  const oldAttempt = getStep.mock.lastCall?.[1]
+  expect(oldAttempt?.aborted).toBe(false)
   window.retryStep()
+  window.retryStep()
+  expect(oldAttempt?.aborted).toBe(true)
+  await answer(ready(secondView))
+  expect(snapshot().step).toMatchObject({ kind: 'failed', address: { stepId: 'second' } })
+  checking.resolve(ready(ordered([first, second])))
   await vi.waitFor(() => {
     expect(snapshot().step?.kind).toBe('loading')
   })
@@ -303,6 +314,7 @@ test('Next revalidates published order, and a read failure retries that same des
   expect(snapshot().step).toBeNull()
   expect(getStep.mock.calls.map(([request]) => request.stepId)).toEqual([
     'first',
+    'second',
     'second',
     'second',
   ])
@@ -472,14 +484,14 @@ test('a removed current step blocks Next and a removed failed step blocks retry'
   expect(getStep).toHaveBeenCalledTimes(2)
 })
 
-// Failure changes library/window.ts or reading/step-read.ts: outline refresh and material state have independent lifetimes.
-test('outline retry preserves material and an obsolete retry cannot replace a refreshed step', async () => {
+// Failure changes library/window.ts or reading/step-read.ts: outline retry and diagnostic recovery are separate intents.
+test('outline retry preserves material; a diagnostic refusal waits for the unlock event', async () => {
   const { window, snapshot, getProgram, getStep, answer } = await openStepWindow()
   await answer(ready(firstView))
   getProgram.mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
   window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await vi.waitFor(() => {
-    expect(snapshot().program?.outlineRead).toBe('retryable')
+    expect(snapshot().program?.refreshFailure).toMatchObject({ kind: 'retryable' })
   })
   window.retryProgram()
   expect(snapshot().step).toMatchObject({ kind: 'ready', view: firstView })
@@ -489,14 +501,14 @@ test('outline retry preserves material and an obsolete retry cannot replace a re
   })
   window.selectStep('second')
   await answer(refusal('dsh-learn/diagnostic-required'))
-  const stale = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
   const unlocked = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
-  getProgram.mockReturnValueOnce(stale.promise).mockReturnValueOnce(unlocked.promise)
+  getProgram.mockReturnValueOnce(unlocked.promise)
   window.retryStep()
+  expect(getProgram).toHaveBeenCalledTimes(3)
+  expect(getStep).toHaveBeenCalledTimes(2)
   window.onChange({ kind: 'invalidated', courseId: 'course-a', step: 'selected' })
   await answer(ready(secondView))
   unlocked.resolve(ready(program))
-  stale.resolve(ready(program))
   await vi.waitFor(() => {
     expect(snapshot().program?.pending).toBe(false)
   })
@@ -549,10 +561,11 @@ async function openMountedLesson(container: HTMLElement) {
 // Failure changes client/library/window.ts and client/reading/step-read.ts.
 test('lesson and marker selection read exactly one request per window and abort an obsolete marker', async () => {
   const stalled = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+  const selected = Promise.withResolvers<StepReply>()
   const step = vi
     .fn<StepRemote['getStep']>()
     .mockReturnValueOnce(stalled.promise)
-    .mockResolvedValueOnce(ready(secondView))
+    .mockReturnValueOnce(selected.promise)
   const left = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
   const right = await mountPlugin(apply, {
     language: 'en',
@@ -572,8 +585,12 @@ test('lesson and marker selection read exactly one request per window and abort 
     }
     return Promise.resolve()
   })
+  vi.useFakeTimers()
   for (const pane of [leftTab.container, rightTab]) await openMountedLesson(pane)
-  fireEvent.click(copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  const marker = copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
+  marker.focus()
+  fireEvent.click(marker)
   const otherScope = {
     visible: true,
     scope: { sessionId: 'another-chat', cwd: 'another-workspace' },
@@ -587,13 +604,21 @@ test('lesson and marker selection read exactly one request per window and abort 
   expect(left.rawRequests).toEqual([{ after: null }])
   expect(right.rawRequests).toEqual([{ after: null }])
   expect(step.mock.calls[0]?.[1]).toHaveProperty('aborted', true)
-  await act(() => {
+  await act(async () => {
     stalled.resolve(ready(firstView))
-    return stalled.promise
+    await vi.advanceTimersByTimeAsync(80)
   })
-  const marker = 'Step 2 of 2, text, current, not completed'
-  expect(a.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
-  expect(copy.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
+  const markerName = 'Step 2 of 2, text, current, not completed'
+  expect(a.getByRole('button', { name: markerName })).toHaveProperty('ariaCurrent', 'step')
+  expect(copy.getByRole('button', { name: markerName })).toBe(marker)
+  expect(a.queryByText('First material.')).toBeNull()
+  expect(a.queryByText('Loading material…')).toBeNull()
+  await act(() => {
+    selected.resolve(ready(secondView))
+    return selected.promise
+  })
+  expect(a.getByRole('button', { name: markerName })).toHaveProperty('ariaCurrent', 'step')
+  expect(document.activeElement).toBe(marker)
 })
 
 // Failure changes panel.tsx, reading/step-material.tsx or the window's step recovery intent.
@@ -605,7 +630,8 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     .mockResolvedValueOnce(ready(firstView))
     .mockReturnValueOnce(selected.promise)
     .mockReturnValueOnce(retried.promise)
-  const mounted = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
+  const readProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
+  const mounted = await mountPlugin(apply, { language: 'en', program: readProgram, step })
   disposals.push(mounted.dispose)
   const Copy = mounted.tab.component
   const { container } = render(<Copy visible />)
@@ -616,38 +642,78 @@ test('a failed marker selection keeps lesson navigation and recovers the request
   })
   await openMountedLesson(container)
   await pane.findByText('First material.')
+  vi.useFakeTimers()
   const heading = pane.getByRole('heading', { name: 'The lesson' })
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!(material instanceof HTMLElement)) throw new Error('Missing material region')
+  const region = within(material)
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
   const marker = pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
   marker.focus()
   fireEvent.click(marker)
   const selectedName = 'Step 2 of 2, text, current, not completed'
-  expect(pane.getByRole('status').textContent).toBe('Loading material…')
+  expect(container.querySelector('.dsh-learn-step-material')).toBe(material)
   expect(pane.getByRole('button', { name: selectedName })).toBe(marker)
   expect(pane.queryByText('First material.')).toBeNull()
+  expect(region.queryByRole('button')).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(179))
+  expect(pane.queryByText('Loading material…')).toBeNull()
+  expect(material.querySelector(skeleton)).toBeNull()
 
   await act(() => {
     selected.resolve(refusal('dsh-learn/content-unavailable'))
     return selected.promise
   })
-  const error = within(pane.getByRole('alert'))
+  const error = within(region.getByRole('alert'))
   expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
-  expect(pane.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
   expect(document.activeElement).toBe(marker)
-  const retry = pane.getByRole('button', { name: 'Retry loading' })
+  const retry = region.getByRole('button', { name: 'Retry loading' })
+  expect(region.getAllByRole('button')).toEqual([
+    retry,
+    region.getByRole('button', { name: 'Back to program' }),
+  ])
+  const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  const latest = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+  readProgram.mockReturnValueOnce(checking.promise).mockReturnValueOnce(latest.promise)
   retry.focus()
   fireEvent.click(retry)
+  expect(retry).toHaveProperty('disabled', true)
+  await act(() => {
+    mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'course-a' })
+    return Promise.resolve()
+  })
+  await act(() => {
+    checking.resolve(ready(program))
+    return checking.promise
+  })
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(mounted.stepRequests).toHaveLength(2)
+  expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
+  expect(retry).toHaveProperty('disabled', true)
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => {
+    latest.resolve(ready(program))
+    return latest.promise
+  })
   expect(document.activeElement).toBe(heading)
-  await pane.findByText('Loading material…')
-  expect(pane.getByRole('status').textContent).toBe('Loading material…')
-  expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'second' })
+  const status = pane.getByRole('status')
+  expect(status.textContent).toBe('')
+  await act(() => vi.advanceTimersByTimeAsync(179))
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(pane.getByRole('status')).toBe(status)
+  expect(status.textContent).toBe('Loading material…')
+  expect(material.querySelector(skeleton)).not.toBeNull()
+  expect(region.queryByRole('button')).toBeNull()
 
   const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
   await act(() => {
     retried.resolve(ready({ ...secondView, blocks }))
     return retried.promise
   })
-  expect(pane.getByText('Second material.')).toBeDefined()
+  expect(region.getByText('Second material.')).toBeDefined()
   expect(pane.queryByRole('alert')).toBeNull()
   expect(pane.queryByRole('status')).toBeNull()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
@@ -658,6 +724,100 @@ test('a failed marker selection keeps lesson navigation and recovers the request
     { courseId: 'course-a', stepId: 'second' },
   ])
 })
+
+// Failure changes library/window.ts: retry consumes the latest accepted program without reading past a refusal.
+test.each(['removed', 'diagnostic'] as const)(
+  'a watch superseding marker retry applies the confirmed %s outcome',
+  async (outcome) => {
+    const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    const latest = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    const getProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
+    const getStep = vi
+      .fn<StepRemote['getStep']>()
+      .mockResolvedValueOnce(ready(firstView))
+      .mockResolvedValueOnce(refusal('dsh-learn/content-unavailable'))
+    const mounted = await mountPlugin(apply, { language: 'en', program: getProgram, step: getStep })
+    disposals.push(mounted.dispose)
+    const Copy = mounted.tab.component
+    const { container } = render(<Copy visible />)
+    const pane = within(container)
+    const epoch = 'one'
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch, sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    await openMountedLesson(container)
+    await pane.findByText('First material.')
+    fireEvent.click(pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+    const retry = await pane.findByRole('button', { name: 'Retry loading' })
+    getProgram.mockReturnValueOnce(checking.promise).mockReturnValueOnce(latest.promise)
+    fireEvent.click(retry)
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch, sequence: 1 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    await act(() => {
+      checking.resolve(ready(program))
+      return checking.promise
+    })
+    const initialReads = [
+      { courseId: 'course-a', stepId: 'first' },
+      { courseId: 'course-a', stepId: 'second' },
+    ]
+    expect(mounted.stepRequests).toEqual(initialReads)
+    expect(retry).toHaveProperty('disabled', true)
+    const confirmed: ProgramView = {
+      ...program,
+      changeNumber: 2,
+      awaitingDiagnostic: outcome === 'diagnostic',
+      modules:
+        outcome === 'removed'
+          ? [{ ...module, lessons: [{ ...lesson, totalSteps: 1, steps: [first] }] }]
+          : [module],
+    }
+    await act(() => {
+      latest.resolve(ready(confirmed))
+      return latest.promise
+    })
+    expect(mounted.stepRequests).toEqual(initialReads)
+    expect(mounted.programRequests).toHaveLength(3)
+    expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+    if (outcome === 'removed') {
+      expect(pane.getByText('First material.')).toBeDefined()
+      expect(
+        pane.getByRole('button', { name: 'Step 1 of 1, text, current, not completed' }),
+      ).toBeDefined()
+      expect(pane.getByRole('alert').textContent).toBe(
+        'That lesson or step is no longer available.',
+      )
+    } else {
+      const alert = within(pane.getByRole('alert'))
+      expect(alert.getByRole('heading', { name: 'Waiting for diagnosis' })).toBeDefined()
+      expect(
+        alert.getByText(/Continue the diagnosis for the course Concurrency in Python/u),
+      ).toBeDefined()
+      expect(pane.queryByText('First material.')).toBeNull()
+      expect(pane.queryByRole('button', { name: /mark|quot(e|ing)/iu })).toBeNull()
+      const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
+      getProgram.mockResolvedValue(ready({ ...program, changeNumber: 3 }))
+      getStep.mockResolvedValueOnce(ready({ ...secondView, blocks }))
+      await act(() => {
+        mounted.open({
+          topic: 'lessons-opened',
+          cursor: { epoch, sequence: 2 },
+          courseId: 'course-a',
+        })
+        return Promise.resolve()
+      })
+      expect(pane.getByText('Second material.')).toBeDefined()
+      expect(mounted.stepRequests).toEqual([
+        ...initialReads,
+        { courseId: 'course-a', stepId: 'second' },
+      ])
+      expect(mounted.programRequests).toHaveLength(4)
+    }
+  },
+)
 
 // Failure changes watch-changes.ts or library/window.ts: topics address the shared material, not each copy.
 test('the mounted material ignores unrelated notices, resumes one hidden read, and closes on removal', async () => {

@@ -1,11 +1,13 @@
 export const programStyles = `
-.dsh-learn-program { display: grid; gap: 24px; align-items: start; overflow-wrap: anywhere; }
+.dsh-learn-program { display: grid; align-items: start; overflow-wrap: anywhere; }
 .dsh-learn-program-summary { display: grid; gap: 12px; min-inline-size: 0; }
 .dsh-learn-program-summary .dsh-learn-program-back { justify-self: end; color: var(--dsw-alias-label-secondary); }
 .dsh-learn-program-book { display: grid; place-items: center; inline-size: 56px; block-size: 32px; color: var(--dsw-alias-link); }
 .dsh-learn-program-course-title { margin: 0; font-size: 20px; font-weight: 700; }
 .dsh-learn-program-main { min-inline-size: 0; }
 .dsh-learn-program-main > h2 { margin: 0 0 32px; font-size: 24px; font-weight: 500; }
+.dsh-learn-program-structure[data-unsettled] { min-block-size: 22rem; }
+.dsh-learn-program-structure:not([data-unsettled]) > .dsh-learn-program-failure { margin-block-start: 24px; }
 .dsh-learn-program-metrics, .dsh-learn-program-preparation-hint {
   margin: 0;
   color: var(--dsw-alias-label-secondary);
@@ -15,11 +17,11 @@ export const programStyles = `
   margin: 0 0 24px;
   padding: 12px;
   border-radius: 12px;
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsh-learn-status);
 }
 .dsh-learn-program-note, .dsh-learn-program-preparation-hint { grid-column: 1 / -1; }
 .dsh-learn-program-empty > h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-.dsh-learn-program-failure { --dsh-button-outline-color: var(--dsw-alias-label-secondary); }
+.dsh-learn-program-failure { background: var(--dsh-learn-status); }
 .dsh-learn-program-failure h3 {
   display: flex;
   gap: 12px;
@@ -70,17 +72,15 @@ export const programStyles = `
 }
 .dsh-learn-program-number + span { min-inline-size: 0; padding-block: 2px; }
 @container (min-width: 65rem) {
-  .dsh-learn-program { grid-template-columns: minmax(12rem, 22%) minmax(0, 1fr); gap: clamp(48px, 7cqi, 96px); }
   .dsh-learn-program-summary {
     align-content: start;
-    background: var(--dsw-alias-bg-layer-1);
-    padding: 16px;
+    background: var(--dsh-learn-rail);
+    padding: var(--dsh-learn-frame-inset);
     min-block-size: min(80vh, 52rem);
   }
   .dsh-learn-program-summary .dsh-learn-program-back { order: 1; justify-self: start; }
-  .dsh-learn-program-main { padding-inline-end: 6cqi; }
   .dsh-learn-program-main > h2 { padding-block-end: 16px; border-block-end: 1px solid var(--dsw-alias-border-l3); }
-  .dsh-learn-program-failure { margin-block-start: 9rem; }
+  .dsh-learn-program-structure[data-unsettled] > .dsh-learn-program-failure { margin-block-start: 9rem; }
   .dsh-learn-program-modules { padding: 0; }
   .dsh-learn-program-row { grid-template-columns: minmax(0, 1fr) max-content; gap: 24px; padding-inline: 30px 40px; }
   .dsh-learn-program-lessons .dsh-learn-program-row { padding-inline-start: 56px; }

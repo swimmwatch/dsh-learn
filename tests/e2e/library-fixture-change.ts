@@ -8,9 +8,10 @@ import { redactStandEvidence } from '../../scripts/stand/browser-safety.ts'
 
 /**
  * Collect the result on close so failed commands still leave complete output for redaction.
+ * @param command - One of the scoped disposable fixture commands.
  * @returns Raw process receipts for redaction by the caller, including a failure to spawn.
  */
-function changeSample() {
+function changeSample(command: string) {
   return new Promise<{
     status: number | null
     signal: NodeJS.Signals | null
@@ -21,7 +22,7 @@ function changeSample() {
     let stdout = ''
     let stderr = ''
     let error: string | null = null
-    const child: ChildProcess = spawn('pnpm', ['run', 'stand', 'change-sample'], {
+    const child: ChildProcess = spawn('pnpm', ['run', 'stand', command], {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child.once('error', (failure) => {
@@ -45,17 +46,33 @@ function changeSample() {
  * @param privateValues - Known sensitive values from the same run.
  */
 export async function confirmSampleChange(info: TestInfo, privateValues: readonly string[]) {
-  const { status, signal, error, stdout, stderr } = await changeSample()
+  await confirmFixtureCommand('change-sample', 'Sample course changed.', info, privateValues)
+}
+
+/**
+ * Run only a fixed fixture-owned command and retain its redacted receipt before asserting success.
+ * @param command - The exact disposable command owned by this scenario.
+ * @param acknowledgement - Independently expected final acknowledgement line.
+ * @param info - Private browser output directory.
+ * @param privateValues - Known sensitive values stripped from native output.
+ */
+export async function confirmFixtureCommand(
+  command: 'change-sample' | 'retire-reread-source' | 'publish-reread-edition',
+  acknowledgement: string,
+  info: TestInfo,
+  privateValues: readonly string[],
+) {
+  const { status, signal, error, stdout, stderr } = await changeSample(command)
   function record(name: string, text: string) {
     const path = info.outputPath(name)
     if (realpathSync(dirname(path)) !== dirname(path))
       throw new Error('Sample change evidence directory must be canonical')
     writeFileSync(path, text, { flag: 'wx', mode: 0o600 })
   }
-  record('change-sample.stdout', redactStandEvidence(stdout, privateValues))
-  record('change-sample.stderr', redactStandEvidence(stderr, privateValues))
+  record(`${command}.stdout`, redactStandEvidence(stdout, privateValues))
+  record(`${command}.stderr`, redactStandEvidence(stderr, privateValues))
   record(
-    'change-sample.status.json',
+    `${command}.status.json`,
     JSON.stringify({
       status,
       signal,
@@ -65,8 +82,8 @@ export async function confirmSampleChange(info: TestInfo, privateValues: readonl
 
   if (status !== 0 || signal !== null || error !== null)
     throw new Error(
-      `Owned change-sample CLI failed (status: ${String(status)}, signal: ${String(signal)}); see its artifacts`,
+      `Owned ${command} CLI failed (status: ${String(status)}, signal: ${String(signal)}); see its artifacts`,
     )
-  if (stdout.trimEnd().split(/\r?\n/u).at(-1) !== 'Sample course changed.')
-    throw new Error('Owned change-sample CLI did not confirm a new change; see its artifacts')
+  if (stdout.trimEnd().split(/\r?\n/u).at(-1) !== acknowledgement)
+    throw new Error(`Owned ${command} CLI did not acknowledge the exact fixture operation`)
 }
