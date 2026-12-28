@@ -6,7 +6,7 @@
 
 **Issue:** #25
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §5, §5.1, §5.4; PRD §11 scenarios 11, 22; [materials](../../../docs/business-logic/materials.md): [composition](../../../docs/business-logic/materials.md#состав-материалов), [reading](../../../docs/business-logic/materials.md#чтение-источников), [unread parts](../../../docs/business-logic/materials.md#непрочитанные-части), [list](../../../docs/business-logic/materials.md#список-материалов); contracts [`learn_material_write:add`](../../../docs/contracts/creation-materials.md#learn_material_writeadd), [`learn_material_write:update`](../../../docs/contracts/creation-materials.md#learn_material_writeupdate), [`learn_material_read:list`](../../../docs/contracts/creation-materials.md#learn_material_readlist), [`learn_material_read:text`](../../../docs/contracts/creation-materials.md#learn_material_readtext), [`learn_material_decide:gaps`](../../../docs/contracts/creation-materials.md#learn_material_decidegaps); [reading of ready text](../../../docs/contracts/creation-materials.md#чтение-готового-текста); [files and addresses](../../../docs/contracts/tools.md#файлы-и-адреса-от-агента); [records](../../../docs/contracts/entities/materials.md#записи)
 
@@ -179,3 +179,24 @@ All five are variants of agent tools of [Task 13](13-agent-course-tools.md); the
 ## Out of Scope
 
 The search belongs to Task 47, scans, tables and formulas to 49, recordings to 53, books to 38, new versions and the deletion of private content to 40, the approval of the sources to 16. Cloud processors and their consent belong to [Process materials in a cloud service on request](55-cloud-processing.md).
+
+## Comments
+
+- 2026-12-28T15:00:21Z — Claimed on `task-dsh-learn-roadmap-48`, base
+  `a847c7051fcd299bd8786fa4d493559b2cb87bc9`. Task 04 (#24) and Task 14 (#23) were
+  resolved and closed; this was the first ready card, at queue rank 6 of the 90-card board.
+  Three runs were active before the claim. Repository and board write access were confirmed.
+  The frozen lockfile installed from cache without downloads or dependency changes.
+
+  Scope preflight: the draft course and the ready-text, file and link contracts are
+  available at the approved base. Keep this in chat, with unread parts and the existing
+  disclosure check; no Task 46 runtime, panel screen, recognition or cloud processing.
+  Only the later workflow-authorized disposable-stand model check applies; no extra
+  vendor checks or credential access at claim.
+
+  Run model pairs confirmed against the workflow and model catalogue: ordinary
+  `openai-codex/gpt-6.2-sol` (`high`); complex `openai-codex/gpt-6.2-sol` (`xhigh`);
+  implementer `openai-codex/gpt-6.2-sol` (`high`); reviewer
+  `openai-codex/gpt-6.2-sol` (`xhigh`); researcher `openai-codex/gpt-6.1-terra`
+  (`medium`); simple `openai-codex/gpt-6-luna` (`low`). Next ordinary route
+  `openai-codex/gpt-6.2-sol` (`high`) confirmed.
