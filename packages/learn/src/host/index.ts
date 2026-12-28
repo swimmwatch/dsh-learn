@@ -27,6 +27,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseUpdate } from './authoring/storage/course-update.ts'
+import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
 import { bindLearnerContext } from './authoring/storage/learner-context-record.ts'
 import { bindPriorDeletions } from './authoring/storage/pre-material-deletions.ts'
 import {
@@ -316,6 +317,11 @@ function composeCourseAgent(
           readLinks,
           status.readPending,
           links.captureUnconfirmedCourseIds,
+          bindDraftLearnerFacts(
+            store.table('learner_profiles'),
+            store.table('learner_context'),
+            report,
+          ),
         ),
         readConversations: native.read,
       })
