@@ -64,7 +64,7 @@ function AboutReadAlert({
  * @param props - Deferred read presentation and exact-course retry intent.
  * @param props.error - Failure of the current selection, if one has settled.
  * @param props.waiting - The reserved region now presents waiting instead of failure.
- * @param props.showLoading - This copy owns the shared wait announcement.
+ * @param props.showLoading - This copy owns the visual wait.
  * @param props.t - About translator.
  * @param props.onProgram - Available program navigation, if provided.
  * @param props.retrying - Keep the recovery control unavailable during its read.
@@ -86,7 +86,7 @@ function AboutDescriptionRead({
   const alert = waiting ? null : error
   return (
     <div className="dsh-learn-about-read">
-      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
+      {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" visualOnly />}
       {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
       {error === 'retryable' && (
         <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>

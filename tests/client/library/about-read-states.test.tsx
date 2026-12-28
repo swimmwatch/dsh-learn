@@ -44,8 +44,12 @@ async function ready(mounted: Awaited<ReturnType<typeof mountPlugin>>) {
 }
 
 // Failure changes the About presenter or presentation lifetime in library/window.ts.
-test('shows row facts immediately and hands off one delayed About status without another read', async () => {
+test('announces a delayed About read once and transfers only its visual wait', async () => {
   const read = Promise.withResolvers<CourseReply>()
+  const retry = Promise.withResolvers<CourseReply>()
+  const readCourse = vi.fn<LibraryRemote['getCourse']>()
+  readCourse.mockReturnValueOnce(read.promise).mockReturnValueOnce(retry.promise)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   const listed = {
     ...row,
     counts: { modules: 4, preparedModules: 2, preparedLessons: 7, preparedSteps: 23 },
@@ -55,7 +59,7 @@ test('shows row facts immediately and hands off one delayed About status without
     language: 'en',
     list: (request) =>
       request.hasActivity ? noRecentItems : { ok: true, value: { ...normalPage, items: [listed] } },
-    readCourse: () => read.promise,
+    readCourse,
   })
   const Copy = mounted.tab.component
   const first = render(<Copy visible />)
@@ -80,29 +84,59 @@ test('shows row facts immediately and hands off one delayed About status without
       expect(about.getByText('Materials: 16%')).toBeDefined()
       expect(about.queryByText('No description has been added yet')).toBeNull()
     }
-    expect(screen.queryByRole('status')).toBeNull()
+    const firstStatus = within(first.container).getByRole('status')
+    const peerStatus = within(peer.container).getByRole('status')
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
     await act(() => vi.advanceTimersByTimeAsync(179))
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(firstStatus.textContent).toBe('')
+    hidden.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
     await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
+    hidden.mockReturnValue(false)
+    fireEvent(document, new Event('visibilitychange'))
     const firstAbout = within(first.container).getByRole('region', { name: 'About the Course' })
-    const firstStatus = within(firstAbout).getByRole('status')
-    expect(firstStatus.textContent.trim()).toBe('Loading description')
-    expect(screen.getAllByRole('status')).toEqual([firstStatus])
+    expect(within(first.container).getByRole('status')).toBe(firstStatus)
+    expect(firstStatus.textContent).toBe('Loading description')
+    expect(peerStatus.textContent).toBe('')
+    expect(
+      within(firstAbout).getByText('Loading description').closest('[aria-hidden=true]'),
+    ).not.toBeNull()
     first.rerender(<Copy visible={false} />)
     const peerAbout = within(peer.container).getByRole('region', { name: 'About the Course' })
-    const peerStatus = within(peerAbout).getByRole('status')
-    expect(peerStatus.textContent.trim()).toBe('Loading description')
-    expect(screen.getAllByRole('status')).toEqual([peerStatus])
+    expect(within(peer.container).getByRole('status')).toBe(peerStatus)
+    expect(firstStatus.textContent).toBe('')
+    expect(peerStatus.textContent).toBe('')
+    expect(within(firstAbout).queryByText('Loading description')).toBeNull()
+    expect(
+      within(peerAbout).getByText('Loading description').closest('[aria-hidden=true]'),
+    ).not.toBeNull()
 
     await act(async () => {
-      read.resolve({ ok: true, value: confirmed })
+      read.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
       await read.promise
+    })
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+    fireEvent.click(within(peerAbout).getByRole('button', { name: 'Retry loading' }))
+    const retryStatus = within(peer.container).getByRole('status')
+    expect(retryStatus.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(180))
+    expect(within(peer.container).getByRole('status')).toBe(retryStatus)
+    expect(retryStatus.textContent).toBe('Loading description')
+    expect(within(peerAbout).queryByRole('alert')).toBeNull()
+    await act(async () => {
+      retry.resolve({ ok: true, value: confirmed })
+      await retry.promise
     })
     expect(within(peerAbout).getByRole('heading', { name: 'Confirmed view' })).toBeDefined()
     expect(screen.queryByRole('status')).toBeNull()
-    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }])
+    expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(mounted.rawRequests).toEqual([{ after: null }])
   } finally {
+    hidden.mockRestore()
     vi.useRealTimers()
     await mounted.dispose()
   }
@@ -147,7 +181,7 @@ test('Back and a different About target cannot inherit an old deadline or a late
     expect(about.getByRole('heading', { name: 'Numerical methods' })).toBeDefined()
     expect(about.queryByRole('heading', { name: 'Confirmed view' })).toBeNull()
     expect(about.queryByText('Threads and tasks')).toBeNull()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-b' }])
 
     await act(() => mounted.dispose())
@@ -159,7 +193,7 @@ test('Back and a different About target cannot inherit an old deadline or a late
       })
       await vi.advanceTimersByTimeAsync(1)
     })
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('')
     expect(screen.queryByRole('heading', { name: 'Late course' })).toBeNull()
   } finally {
     vi.useRealTimers()
@@ -209,6 +243,8 @@ test.each([
     expect(document.activeElement).toBe(retry)
     expect(about.getByRole('alert').textContent).toContain('Описание не загрузилось')
     expect(about.getByText('1 модуль')).toBeDefined()
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     await act(async () => {
       fireEvent.click(retry)
@@ -217,7 +253,8 @@ test.each([
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(document.activeElement).toBe(retry)
     await act(() => vi.advanceTimersByTimeAsync(180))
-    expect(about.getByRole('status').textContent.trim()).toBe('Загрузка описания')
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('Загрузка описания')
     expect(about.queryByRole('alert')).toBeNull()
     expect(about.getByRole('button', { name: 'Повторить загрузку' })).toBe(retry)
     expect(retry.getAttribute('aria-disabled')).toBe('true')
@@ -230,7 +267,7 @@ test.each([
     expect(about.getByRole('heading', { name: 'Confirmed view' })).toBeDefined()
     expect(about.getByText('3 модуля')).toBeDefined()
     expect(about.queryByRole('alert')).toBeNull()
-    expect(about.queryByRole('status')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     expect(mounted.courseRequests).toEqual([{ courseId: 'course-a' }, { courseId: 'course-a' }])
     expect(mounted.calls).toEqual(calls)
   } finally {

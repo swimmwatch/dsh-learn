@@ -51,7 +51,12 @@ interface Selection {
 }
 
 type ReadIntent = { readonly kind: 'initial' } | { readonly kind: 'page'; readonly page: number }
-type ConfirmedList = { readonly page: CourseListPage; readonly effectiveQuery: string }
+type ConfirmedList = {
+  readonly page: CourseListPage
+  readonly effectiveQuery: string
+  readonly search: string
+  readonly readIntent: ReadIntent
+}
 type PendingList = { readonly kind: 'loading'; readonly previous?: ConfirmedList | undefined }
 type ListResult = LoadResult | PendingList
 type ReadyProgramRoute = ProgramRoute & {
@@ -69,14 +74,15 @@ type Snapshot = {
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
-  readonly listWaiting: boolean
+  readonly listAnnouncement: ReadDelay['takeAnnouncement']
+  readonly listPending: boolean
   readonly libraryEmpty: boolean
   readonly rowItems: readonly CourseListPage['items'][number][]
   readonly recentItems: readonly CourseListPage['items'][number][] | undefined
   readonly returnedAbout: CourseItem | null
   readonly courseView: CourseView | null
   readonly aboutPending: boolean
-  readonly aboutWaiting: boolean
+  readonly aboutAnnouncement: ReadDelay['takeAnnouncement']
   readonly aboutError: AboutError | null
   readonly goneNotice: CourseGoneReason | null
 }
@@ -137,8 +143,12 @@ function listResult(result: Snapshot['result']): ListResult {
   return result.kind === 'watch-failed' ? result.previous : result
 }
 
-function confirmedList(result: ListResult, effectiveQuery: string): ConfirmedList | undefined {
-  if (result.kind === 'ready') return { page: result.page, effectiveQuery }
+function confirmedList(snapshot: Snapshot): ConfirmedList | undefined {
+  const { effectiveQuery, readIntent, selection } = snapshot
+  const result = listResult(snapshot.result)
+  if (result.kind === 'ready') {
+    return { page: result.page, effectiveQuery, readIntent, search: selection.search }
+  }
   if (result.kind === 'loading') return result.previous
 }
 
@@ -196,20 +206,22 @@ export class LibraryWindow {
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
-    listWaiting: false,
+    listAnnouncement: undefined,
+    listPending: false,
     libraryEmpty: false,
     rowItems: [],
     recentItems: undefined,
     returnedAbout: null,
     courseView: null,
     aboutPending: false,
-    aboutWaiting: false,
+    aboutAnnouncement: undefined,
     aboutError: null,
     goneNotice: null,
   }
   #watchState: 'closed' | 'waiting' | 'opened' = 'closed'
   #pageVisible: boolean
   #dirty = true
+  #contentsDirty = false
   #revision = 0
   #pending: PendingRead | undefined
   #possibleCarrierFailure = false
@@ -306,6 +318,10 @@ export class LibraryWindow {
     this.#selectAbout({ header, row: null })
   }
 
+  /**
+   * Bind the return location and route together, without showing stale rows after a withdrawal.
+   * @param about - Accepted entry, with a row only for explicit library navigation.
+   */
   #selectAbout(about: AboutEntry): void {
     const { selection } = this.#snapshot
     const { courseId } = about.header
@@ -315,8 +331,10 @@ export class LibraryWindow {
     }
     this.#cancelAbout()
     this.#cancelProgramRead()
+    const origin = about.row === null ? undefined : this.#restoreRetainedList()
     this.#publish({
-      selection: { ...selection, about, courseId: null },
+      ...origin,
+      selection: { ...(origin?.selection ?? selection), about, courseId: null },
       program: null,
       step: null,
       programNotice: undefined,
@@ -328,6 +346,25 @@ export class LibraryWindow {
       goneNotice: null,
     })
     this.#invalidateAbout()
+    if (origin && this.#dirty) this.#readIfVisible()
+  }
+
+  #restoreRetainedList():
+    Pick<Snapshot, 'selection' | 'effectiveQuery' | 'readIntent' | 'result'> | undefined {
+    const { result, selection } = this.#snapshot
+    if (result.kind !== 'loading' || !result.previous) return
+
+    // A newer row activation supersedes navigation away from the displayed page. Keep the
+    // filtered rowItems (including any removals) and still honor outstanding watch invalidations.
+    const { page, effectiveQuery, search, readIntent } = result.previous
+    this.#cancelRead()
+    this.#dirty = this.#contentsDirty
+    return {
+      selection: { ...selection, search, offset: page.offset },
+      effectiveQuery,
+      readIntent,
+      result: { kind: 'ready', page },
+    }
   }
 
   #invalidateAbout(): void {
@@ -851,9 +888,7 @@ export class LibraryWindow {
   ): void {
     const { result: displayed, selection: current, rowItems } = this.#snapshot
     const inSameView = selection.view === current.view
-    const previous = inSameView
-      ? confirmedList(listResult(displayed), this.#snapshot.effectiveQuery)
-      : undefined
+    const previous = inSameView ? confirmedList(this.#snapshot) : undefined
     const loading: PendingList = previous ? { kind: 'loading', previous } : { kind: 'loading' }
     this.#publish({
       selection: intent === 'search' ? { ...selection, offset: 0 } : selection,
@@ -876,6 +911,7 @@ export class LibraryWindow {
   }
 
   #invalidateContents(): void {
+    this.#contentsDirty = true
     this.#cancelRecent()
     this.#recentDirty = true
     this.#invalidate()
@@ -1185,6 +1221,7 @@ export class LibraryWindow {
       if (result.kind === 'ready') {
         const { selection, readIntent } = this.#snapshot
         const { offset, limit, items } = result.page
+        this.#contentsDirty = false
         this.#publish({
           selection: { ...selection, offset },
           readIntent: describeRead(readIntent.kind, offset, limit),
@@ -1205,8 +1242,9 @@ export class LibraryWindow {
     this.#snapshot = {
       ...this.#snapshot,
       ...patch,
-      listWaiting: this.#listDelay.elapsed,
-      aboutWaiting: this.#aboutDelay.elapsed,
+      listAnnouncement: this.#listDelay.takeAnnouncement,
+      listPending: this.#pending !== undefined,
+      aboutAnnouncement: this.#aboutDelay.takeAnnouncement,
     }
     this.#listeners.forEach((listener) => {
       listener()

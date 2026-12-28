@@ -148,9 +148,17 @@ export function LibraryListState(props: ListStateProps) {
     )
   }
   if (!showLoading) return null
-  const message =
-    readIntent.kind === 'initial'
-      ? t('libraryLoading')
-      : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
-  return <ReadSkeleton message={message} shape="list" />
+  return <ReadSkeleton message={listWaitMessage(t, readIntent)} shape="list" visualOnly />
+}
+
+/**
+ * Keep the visual label and the live announcement in the same locale and request scope.
+ * @param t - Translator for the current locale.
+ * @param readIntent - Distinguishes initial loading from an exact page request.
+ * @returns The wait label for the requested list.
+ */
+export function listWaitMessage(t: Translate, readIntent: Snapshot['readIntent']): string {
+  return readIntent.kind === 'initial'
+    ? t('libraryLoading')
+    : t('libraryLoadingPage').replace('{page}', String(readIntent.page))
 }

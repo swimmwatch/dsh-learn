@@ -4,9 +4,9 @@ import { courseSearch } from '../shared/course-search.ts'
 import type { LocaleService, SourceRemote, Translate } from './host-types.ts'
 import { AboutPage } from './library/about-page.tsx'
 import { CourseItems, LibraryBookIcon } from './library/course-items.tsx'
-import { LibraryListState } from './library/list-state.tsx'
+import { LibraryListState, listWaitMessage } from './library/list-state.tsx'
 import { LibraryPager } from './library/pager.tsx'
-import { ReadSkeleton } from './library/read-skeleton.tsx'
+import { ReadSkeleton, ReadStatus } from './library/read-skeleton.tsx'
 import { useCourseList } from './library/use-course-list.ts'
 import { learningView } from './library/view-definitions.ts'
 import { libraryViewStyles } from './library/view-styles.ts'
@@ -129,9 +129,15 @@ function focusArrival(pane: HTMLElement | null, rowId?: string, requireVisibleHe
 
 type PanelState = ReturnType<typeof useCourseList>
 
+function libraryScrollKey({ selection, result, listPage, effectiveQuery }: PanelState) {
+  const displayedQuery = result.kind === 'loading' ? result.previous?.effectiveQuery : undefined
+  const query = courseSearch(displayedQuery ?? effectiveQuery)
+  return JSON.stringify([selection.view, query, listPage?.offset ?? selection.offset])
+}
+
 function panelLocation(panel: PanelState) {
-  const { program, selection, effectiveQuery } = panel
-  const { view, offset, courseId } = selection
+  const { program, selection } = panel
+  const { courseId } = selection
   const route = headingRoute(panel)
   const programKey = program && courseId !== null ? `course:${courseId}` : undefined
   const stepId = program?.target?.stepId
@@ -140,7 +146,7 @@ function panelLocation(panel: PanelState) {
     route,
     programKey,
     surface,
-    libraryKey: JSON.stringify([view, courseSearch(effectiveQuery), offset]),
+    libraryKey: libraryScrollKey(panel),
   }
 }
 
@@ -155,6 +161,21 @@ function aboutReadDisplay(about: NonNullable<PanelState['selection']['about']>, 
     showLoading: showAboutLoading,
     retrying: aboutPending,
   }
+}
+
+function readStatus(t: Translate, panel: PanelState) {
+  const { result, listPending, aboutPending, showAboutLoading, showLoading } = panel
+  const initialListPending = listPending && result.kind === 'loading' && !result.previous
+  if (!initialListPending && !aboutPending) return null
+  if (showAboutLoading) {
+    return <ReadStatus take={panel.aboutAnnouncement} message={t('libraryAboutLoading')} />
+  }
+  if (initialListPending && showLoading) {
+    return (
+      <ReadStatus take={panel.listAnnouncement} message={listWaitMessage(t, panel.readIntent)} />
+    )
+  }
+  return <ReadStatus message="" />
 }
 
 function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
@@ -454,6 +475,7 @@ export function createPanel(
         data-dsh-learn-panel=""
       >
         <style>{libraryViewStyles}</style>
+        {readStatus(t, panel)}
         {coursePane() ?? (
           <div className={about ? undefined : 'dsh-learn-layout'} hidden={about !== null}>
             <LibraryNavigation

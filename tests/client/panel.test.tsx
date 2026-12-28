@@ -124,6 +124,8 @@ test('one visible copy shows loading and another takes over without duplicating 
   const second = render(<Copy visible />)
   const firstStatus = () => first.container.querySelector('[role=status]')
   const secondStatus = () => second.container.querySelector('[role=status]')
+  const firstWait = () => within(first.container).queryByText('Loading courses…')
+  const secondWait = () => within(second.container).queryByText('Loading courses…')
   function setHidden(hidden: boolean) {
     act(() => {
       pageHidden.mockReturnValue(hidden)
@@ -133,23 +135,30 @@ test('one visible copy shows loading and another takes over without duplicating 
   try {
     expect(firstStatus()).toBeNull()
     expect(secondStatus()).toBeNull()
+    vi.useFakeTimers()
     await act(() => {
       mounted.open({ topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false })
       return Promise.resolve()
     })
-    expect((await within(first.container).findByRole('status')).textContent).toBe(
-      'Loading courses…',
-    )
+    const channel = firstStatus()
+    expect(channel?.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(180))
+    expect(firstStatus()).toBe(channel)
+    expect(channel?.textContent).toBe('Loading courses…')
+    expect(secondStatus()?.textContent).toBe('')
     first.rerender(<Copy visible={false} />)
-    expect(firstStatus()).toBeNull()
-    expect(secondStatus()).not.toBeNull()
+    expect(channel?.textContent).toBe('')
+    expect(firstWait()).toBeNull()
+    expect(secondWait()).not.toBeNull()
     first.rerender(<Copy visible />)
     setHidden(true)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(secondWait()).toBeNull()
     setHidden(false)
-    expect(secondStatus()).not.toBeNull()
+    expect(secondWait()).not.toBeNull()
+    expect(secondStatus()?.textContent).toBe('')
     second.unmount()
-    expect(firstStatus()).not.toBeNull()
+    expect(firstWait()).not.toBeNull()
+    expect(firstStatus()?.textContent).toBe('')
     expect(mounted.requests).toEqual([{ section: 'in-progress', offset: 0 }])
     await act(() => {
       pending.resolve({ ok: true, value: normalPage })
@@ -158,6 +167,7 @@ test('one visible copy shows loading and another takes over without duplicating 
     expect(screen.getByText('Concurrency in Python')).toBeDefined()
     expect(screen.queryByRole('status')).toBeNull()
   } finally {
+    vi.useRealTimers()
     first.unmount()
     pageHidden.mockRestore()
     await mounted.dispose()

@@ -1,4 +1,14 @@
+import { useEffect, useRef } from 'react'
+
 const lines = ['100%', '84%', '60%']
+const liveRegionStyle = {
+  position: 'absolute',
+  inlineSize: 1,
+  blockSize: 1,
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+} as const
 
 const skeletonStyles = `
 .dsh-learn-skeleton-label { margin: 0; color: var(--dsw-alias-label-secondary); }
@@ -26,23 +36,26 @@ const skeletonStyles = `
 `
 
 /**
- * One accessible wait message with inert decoration shaped to the affected region.
+ * One visual wait message with inert decoration shaped to the affected region.
  * @param props - The localized read message and the contextual shape.
  * @param props.message - Copy supplied by the owning region.
  * @param props.shape - Omitted by the legacy Program and Material callers until their migration.
- * @returns A status with decorative bars, never an additional progress indicator.
+ * @param props.visualOnly - The panel has a separate live channel for this read.
+ * @returns The wait label with decorative bars, never an additional progress indicator.
  */
 export function ReadSkeleton({
   message,
   shape,
+  visualOnly = false,
 }: {
   message: string
   shape?: 'list' | 'about' | 'program' | 'material'
+  visualOnly?: boolean
 }) {
   return (
     <>
       <style>{skeletonStyles}</style>
-      <div role="status">
+      <div role={visualOnly ? undefined : 'status'} aria-hidden={visualOnly || undefined}>
         <p className="dsh-learn-skeleton-label">{message}</p>
         <div aria-hidden="true" className="dsh-learn-skeleton-bars" data-dsh-learn-skeleton={shape}>
           {[1, 2, 3].map((row) => (
@@ -56,4 +69,30 @@ export function ReadSkeleton({
       </div>
     </>
   )
+}
+
+/**
+ * Commit an empty live region before adding a message. The window attempt grants exactly one
+ * insertion even if the visual wait moves between copies or the localized label changes.
+ * @param props - Current eligible announcement, if the copy owns the visual wait.
+ * @param props.take - Shared one-use claim for the current attempt.
+ * @param props.message - Text matching the visual wait label.
+ * @returns An initially empty, AT-only live channel.
+ */
+export function ReadStatus({
+  take,
+  message,
+}: {
+  take?: (() => boolean) | undefined
+  message: string
+}) {
+  const channel = useRef<HTMLDivElement>(null)
+  const previous = useRef<typeof take>(undefined)
+  useEffect(() => {
+    // Re-rendering (including changing locale) must not rewrite this attempt's live text.
+    if (previous.current === take) return
+    previous.current = take
+    channel.current?.replaceChildren(...(take?.() ? [message] : []))
+  }, [message, take])
+  return <div ref={channel} role="status" aria-atomic="true" style={liveRegionStyle} />
 }

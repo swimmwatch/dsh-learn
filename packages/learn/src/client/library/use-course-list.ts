@@ -15,7 +15,7 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
   const primaryCopy = visible && loadingCopy === copy
   const aboutVisible = snapshot.selection.about !== null
   const { result } = snapshot
-  const aboutWaiting = snapshot.aboutWaiting && snapshot.courseView === null
+  const aboutWaiting = snapshot.aboutAnnouncement !== undefined && snapshot.courseView === null
   const listPage =
     result.kind === 'ready'
       ? result.page
@@ -27,7 +27,11 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
     listPage,
     primaryCopy,
     aboutWaiting,
-    showLoading: primaryCopy && !aboutVisible && snapshot.program === null && snapshot.listWaiting,
+    showLoading:
+      primaryCopy &&
+      !aboutVisible &&
+      snapshot.program === null &&
+      snapshot.listAnnouncement !== undefined,
     showAboutLoading: primaryCopy && aboutWaiting,
   }
 }

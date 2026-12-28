@@ -332,6 +332,87 @@ test.each([
   }
 })
 
+// Failure changes window.ts (superseded selection) or panel.tsx (scroll keyed to the visible page).
+test.each([
+  { originPage: 'Page 1', watchInvalidated: false },
+  { originPage: 'Page 2', watchInvalidated: true },
+])(
+  'Back returns to the retained query and $originPage after a superseded list reply',
+  async ({ originPage, watchInvalidated }) => {
+    const pending = Promise.withResolvers<ListReply>()
+    const mounted = await mountPlugin(apply, {
+      language: 'en',
+      list: (request) => {
+        if (request.hasActivity) return noRecentItems
+        if (request.search === 'geometry') return pending.promise
+        const offset = request.offset ?? 0
+        return { ok: true, value: { ...normalPage, items: [row], total: 7, offset } }
+      },
+    })
+    const Copy = mounted.tab.component
+    const main = render(<Copy visible />)
+    const peer = render(<Copy visible />)
+    const panel = within(main.container)
+    const peerPane = within(peer.container).getByRole('region', { name: 'Courses' })
+    try {
+      await ready(mounted)
+      fireEvent.click(panel.getByRole('button', { name: 'All Courses' }))
+      const search = panel.getByRole('textbox', { name: 'Search by course title' })
+      fireEvent.change(search, { target: { value: '  Computing  ' } })
+      await act(async () => {
+        fireEvent.click(panel.getByRole('button', { name: 'Search' }))
+        await Promise.resolve()
+      })
+      if (originPage === 'Page 2') {
+        await act(async () => {
+          fireEvent.click(panel.getByRole('button', { name: 'Page 2' }))
+          await Promise.resolve()
+        })
+      }
+      const opener = panel.getByRole('button', { name: row.title })
+      fireEvent.change(search, { target: { value: 'geometry' } })
+      fireEvent.click(panel.getByRole('button', { name: 'Search' }))
+      expect(mounted.requests.at(-1)).toEqual({ offset: 0, search: 'geometry' })
+      expect(panel.getByRole('button', { name: originPage, current: 'page' })).toBeDefined()
+      expect(panel.getByRole('button', { name: row.title })).toBe(opener)
+      const reads = mounted.requests.length
+      if (watchInvalidated) {
+        await act(async () => {
+          mounted.open({ topic: 'course', cursor: { epoch: 'one', sequence: 1 }, courseId: 'math' })
+          await Promise.resolve()
+        })
+      }
+      const pane = panel.getByRole('region', { name: 'Courses' })
+      pane.scrollTop = 137
+      peerPane.scrollTop = 68
+      fireEvent.scroll(peerPane)
+      fireEvent.click(opener)
+      expect(pane.scrollTop).toBe(0)
+      expect(peerPane.scrollTop).toBe(0)
+      await act(async () => {
+        pending.resolve({ ok: true, value: { ...normalPage, items: [recent] } })
+        await pending.promise
+      })
+      fireEvent.click(panel.getByRole('button', { name: 'Back to Courses' }))
+      expect(panel.getByRole('heading', { name: 'All Courses' })).toBeDefined()
+      expect(search).toHaveProperty('value', '  Computing  ')
+      expect(panel.getByRole('button', { name: originPage, current: 'page' })).toBeDefined()
+      expect(panel.getByRole('button', { name: row.title })).toBe(opener)
+      expect(panel.queryByRole('button', { name: recent.title })).toBeNull()
+      expect(document.activeElement).toBe(opener)
+      expect(pane.scrollTop).toBe(137)
+      expect(peerPane.scrollTop).toBe(68)
+      expect(mounted.requests.slice(reads)).toEqual(
+        watchInvalidated ? [{ offset: 5, search: '  Computing  ' }] : [],
+      )
+    } finally {
+      main.unmount()
+      peer.unmount()
+      await mounted.dispose()
+    }
+  },
+)
+
 // Failures change window.ts (selection shared within, not across windows) or panel.tsx (copy anchors).
 test('preserves the filtered page and copy-local scroll, restoring focus only in the initiating copy', async () => {
   let firstItem = row
