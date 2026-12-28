@@ -41,7 +41,7 @@ type StagedPart =
   | { part: 'vector-store'; artifacts: { program: Asset } }
   | { part: 'search-model'; artifacts: { program: Asset; weights: Asset } }
 
-type PublishedAsset = Readonly<{ asset: Asset; pin: string; identity: string }>
+type PublishedAsset = Readonly<{ asset: Asset; sha256?: string; identity: string }>
 type Stages = Readonly<Partial<Record<ProcessingAssetSlot, PublishedAsset>>>
 export type ProcessingPartStage = PartIdentity & { part: Part; state: 'staged'; stages: Stages }
 
@@ -127,9 +127,8 @@ function placementIdentity(profile: Profile, slot: ProcessingAssetSlot, asset: A
 
 function reuseAsset(profile: Profile, route: AssetRoute, retained: PublishedAsset, pin: string) {
   const { asset } = retained
-  if (retained.pin !== pin || asset.kind !== route.kind)
-    throw new ProcessingAssetFailure('integrity')
-  if (asset.kind === 'container' && asset.imageDigest !== pin)
+  const recordedPin = asset.kind === 'native' ? retained.sha256 : asset.imageDigest
+  if (recordedPin !== pin || asset.kind !== route.kind)
     throw new ProcessingAssetFailure('integrity')
   if (placementIdentity(profile, route.slot, asset) !== retained.identity)
     throw new ProcessingAssetFailure('ownership')
@@ -196,7 +195,11 @@ export async function installProcessingPart(
       return verifyRetained
     }
     const asset = await stageProcessingArtifact(profile, assetRoute, staging, signal)
-    const published = { asset, pin, identity: placementIdentity(profile, slot, asset) }
+    const published = {
+      asset,
+      identity: placementIdentity(profile, slot, asset),
+      ...(assetRoute.kind === 'native' ? { sha256: pin } : {}),
+    }
     stages = { ...stages, [slot]: published }
     // The verified transfer is already published; a concurrent Stop must account for it even
     // when it is too late to begin another transfer or start the runtime check.

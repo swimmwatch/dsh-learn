@@ -245,9 +245,37 @@ it('resumes only the exact authorized pair, keeping the checked store and compat
   ])
 })
 
-it.each(['retained', 'replaced'] as const)(
+const resumedExecutables = {
+  retained: 'ready',
+  replaced: 'ownership',
+  missing: 'ownership',
+  'foreign-path': 'ownership',
+  'different-pin': 'integrity',
+} as const
+
+function resumeSnapshot(
+  settled: ProcessingInstallSnapshot,
+  placement: string,
+  profilePath: string,
+): ProcessingInstallSnapshot {
+  const model = settled.parts['search-model']
+  const receipt = model?.stages['search-model']
+  if (!model || !receipt) throw new Error('Expected the published executable receipt')
+  let stored = receipt
+  if (placement === 'foreign-path')
+    stored = { ...receipt, asset: { ...receipt.asset, directory: join(profilePath, 'foreign') } }
+  if (placement === 'different-pin') stored = { ...receipt, sha256: '1'.repeat(64) }
+  return {
+    ...settled,
+    parts: { ...settled.parts, 'search-model': { ...model, stages: { 'search-model': stored } } },
+    state: 'installing',
+    pending: { kind: 'install', operationId: 'install-2' },
+  }
+}
+
+it.each(Object.entries(resumedExecutables))(
   'stops between model assets and resumes only a %s verified executable',
-  async (placement) => {
+  async (placement, outcome) => {
     await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
     const { owner, state, parts, ports, opening, setSnapshot } = fixture(temp.path)
     const downloadingWeights = Promise.withResolvers<null>()
@@ -274,9 +302,9 @@ it.each(['retained', 'replaced'] as const)(
     const directory = join(slot, stage, 'files')
     expect(await readFile(join(directory, 'program'), 'utf8')).toBe('abc')
     expect(await readdir(join(slot, 'downloads'))).toEqual(['.dsh-learn-owner'])
-    if (placement === 'replaced') {
+    if (placement === 'replaced' || placement === 'missing') {
       await rename(directory, join(slot, stage, 'displaced'))
-      await mkdir(directory)
+      if (placement === 'replaced') await mkdir(directory)
     }
 
     const settled = structuredClone(state())
@@ -285,11 +313,7 @@ it.each(['retained', 'replaced'] as const)(
       stages: { 'search-model': { asset: { directory } } },
     })
     expect(resumeProcessingInstall(settled, { plan, basis: effect.basis })?.kind).toBe('resume')
-    setSnapshot({
-      ...settled,
-      state: 'installing',
-      pending: { kind: 'install', operationId: 'install-2' },
-    })
+    setSnapshot(resumeSnapshot(settled, placement, temp.path))
     const resumed = createProcessingInstall(ports, parts, opening.signal)
     await expect(resumed.start({ ...effect, operationId: 'install-2' })).resolves.toEqual({
       kind: 'confirmed',
@@ -308,7 +332,7 @@ it.each(['retained', 'replaced'] as const)(
       expect(state().state).toBe('ready')
     } else {
       expect(parts.openProcess).toHaveBeenCalledOnce()
-      expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: 'ownership' })
+      expect(state().parts['search-model']).toMatchObject({ state: 'failed', reason: outcome })
     }
     expect((await readdir(slot)).filter((name) => name.startsWith('asset-'))).toEqual([stage])
   },
@@ -437,7 +461,7 @@ it('preserves a check whose in-flight acknowledgement wins, without starting the
 })
 
 it.each([
-  { boundary: 'stage', cannotReopen: false },
+  { boundary: 'weights-stage', cannotReopen: false },
   { boundary: 'part', cannotReopen: false },
   { boundary: 'aggregate', cannotReopen: true },
 ] as const)(
@@ -445,7 +469,12 @@ it.each([
   async ({ boundary, cannotReopen }) => {
     await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
     const { owner, state, ports, parts, stop, persist } = fixture(temp.path)
-    if (boundary === 'stage') ports.recordPart.mockResolvedValueOnce({ kind: 'unknown' })
+    if (boundary === 'weights-stage')
+      ports.recordPart
+        .mockImplementationOnce(persist)
+        .mockImplementationOnce(persist)
+        .mockImplementationOnce(persist)
+        .mockResolvedValueOnce({ kind: 'unknown' })
     else if (boundary === 'part')
       ports.recordPart.mockImplementationOnce(persist).mockResolvedValueOnce({ kind: 'unknown' })
     else ports.finish.mockResolvedValueOnce({ kind: 'unknown' })
@@ -462,7 +491,7 @@ it.each([
     expect(await owner.start(effect)).toEqual({ kind: 'stale' })
     expect(await owner.stop('install-1')).toEqual({ kind: 'stop-unconfirmed' })
     expect(ports.readAfterReopen).toHaveBeenCalledExactlyOnceWith('install-processing')
-    expect(parts.openProcess).toHaveBeenCalledTimes({ stage: 0, part: 1, aggregate: 2 }[boundary])
+    expect(parts.openProcess).toHaveBeenCalledTimes(boundary === 'aggregate' ? 2 : 1)
     expect(ports.finish).toHaveBeenCalledTimes(boundary === 'aggregate' ? 1 : 0)
     expect(stop).not.toHaveBeenCalled()
     expect(state().pending).toEqual({ kind: 'install', operationId: 'install-1' })
@@ -486,6 +515,20 @@ it('keeps a published asset pending until its known unwritten stage can be ackno
     parts: { 'vector-store': { state: 'staged' } },
   })
   expect(parts.staging.transport).toHaveBeenCalledOnce()
+  expect(parts.openProcess).not.toHaveBeenCalled()
+})
+
+it('cannot report stopped when the published stage could not be recorded in its opening', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-pair-'))
+  const { owner, state, ports, parts } = fixture(temp.path)
+  const unavailable = { kind: 'storage-unavailable', reason: 'not-open' } as const
+  ports.recordPart.mockResolvedValueOnce(unavailable)
+
+  expect(await owner.start(effect)).toEqual(unavailable)
+  expect(await owner.stop(effect.operationId)).toEqual({ kind: 'stop-unconfirmed' })
+  expect(state().pending).toEqual({ kind: 'install', operationId: 'install-1' })
+  expect(ports.recordPart).toHaveBeenCalledOnce()
+  expect(ports.finish).not.toHaveBeenCalled()
   expect(parts.openProcess).not.toHaveBeenCalled()
 })
 

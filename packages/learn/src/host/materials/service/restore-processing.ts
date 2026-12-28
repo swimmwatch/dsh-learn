@@ -339,6 +339,7 @@ export function createProcessingRestore<View>(ports: ProcessingRestorePorts<View
     const lifetime = new AbortController().signal
     const result = await ports.withinProfile(async (active) => {
       const authority = await ownsPending(operationId, active)
+      if (active.aborted) return stopUnconfirmed
       if (authority.kind !== 'confirmed') return authority
       return ports.finish(operationId, state())
     }, lifetime)

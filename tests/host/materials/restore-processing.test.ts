@@ -10,6 +10,7 @@ import {
   createProcessingRestore,
   type ProcessingRestorePorts,
 } from '../../../packages/learn/src/host/materials/service/restore-processing.ts'
+import { CourseWriteQueue } from '../../../packages/learn/src/host/storage/course-write-queue.ts'
 
 type Ports = ProcessingRestorePorts<{ state: string }>
 type Snapshot = Extract<Awaited<ReturnType<Ports['read']>>, { kind: 'snapshot' }>
@@ -632,48 +633,80 @@ test('a reopened marker without a live attempt blocks cleanup and duplicate repa
   expect(ports.openProcess).not.toHaveBeenCalled()
 })
 
-test('a known unwritten Stop can settle the same repair without repeating checked work', async () => {
-  const { restore, ports, interaction, vectorHttp } = fixture({
-    state: 'unavailable',
-    eligibility: pair,
-    parts: { 'vector-store': unavailable, 'search-model': ready },
-  })
-  const entered = Promise.withResolvers<null>()
-  const release = Promise.withResolvers<null>()
-  const record = ports.recordPart.getMockImplementation()
-  ports.recordPart.mockImplementationOnce(async (...args) => {
-    entered.resolve(null)
-    await release.promise
-    if (!record) throw new Error('Part observation writer is absent')
-    return record(...args)
-  })
-  const runner = ownedRunner()
-  ports.openProcess.mockReturnValue(runner)
-  responds(vectorHttp)
-  const failure = { kind: 'write-failed', reason: 'disk-full' } as const
-  ports.finish.mockResolvedValueOnce(failure)
+const settlementRetries = {
+  'same pending repair': 'confirmed',
+  'different pending change': 'stale',
+  'opening already closed': 'stop-unconfirmed',
+  'opening closes during recheck': 'stop-unconfirmed',
+} as const
 
-  await restore.request(interaction, caller())
-  await entered.promise
-  const stopping = restore.compensate('approved-restore')
-  release.resolve(null)
-  await expect(stopping).resolves.toEqual(failure)
-  await expect(
-    Promise.all([restore.compensate('approved-restore'), restore.compensate('approved-restore')]),
-  ).resolves.toEqual([{ kind: 'confirmed' }, { kind: 'confirmed' }])
-  await expect(restore.request(interaction, caller())).resolves.toMatchObject({
-    kind: 'answer',
-    answer: { result: 'already-applied', processingEnvironment: { state: 'unavailable' } },
-  })
-  expect(ports.finish.mock.calls).toEqual([
-    ['approved-restore', 'unavailable'],
-    ['approved-restore', 'unavailable'],
-  ])
-  expect(ports.openProcess).toHaveBeenCalledOnce()
-  expect(ports.recordPart).toHaveBeenCalledOnce()
-  expect(interaction.ask).toHaveBeenCalledOnce()
-  expect(runner.stop).not.toHaveBeenCalled()
-})
+test.each(Object.entries(settlementRetries))(
+  'a known unwritten Stop can settle only the exact repair in an open profile: %s',
+  async (condition, outcome) => {
+    const queue = new CourseWriteQueue()
+    const { restore, ports, interaction, vectorHttp, replace } = fixture(
+      {
+        state: 'unavailable',
+        eligibility: pair,
+        parts: { 'vector-store': unavailable, 'search-model': ready },
+      },
+      { withinProfile: queue.withinProfile },
+    )
+    const entered = Promise.withResolvers<null>()
+    const release = Promise.withResolvers<null>()
+    const record = ports.recordPart.getMockImplementation()
+    ports.recordPart.mockImplementationOnce(async (...args) => {
+      entered.resolve(null)
+      await release.promise
+      if (!record) throw new Error('Part observation writer is absent')
+      return record(...args)
+    })
+    const runner = ownedRunner()
+    ports.openProcess.mockReturnValue(runner)
+    responds(vectorHttp)
+    const failure = { kind: 'write-failed', reason: 'disk-full' } as const
+    ports.finish.mockResolvedValueOnce(failure)
+
+    await restore.request(interaction, caller())
+    await entered.promise
+    const stopping = restore.compensate('approved-restore')
+    release.resolve(null)
+    await expect(stopping).resolves.toEqual(failure)
+
+    if (condition === 'different pending change')
+      replace({ pendingChange: { kind: 'remove', operationId: 'other-change' } })
+    if (condition === 'opening already closed') await queue.dispose()
+    let closing: Promise<void> | undefined
+    if (condition === 'opening closes during recheck') {
+      const read = ports.read.getMockImplementation()
+      if (!read) throw new Error('Pending repair reader is absent')
+      ports.read.mockImplementationOnce((signal) => {
+        closing = queue.dispose()
+        return read(signal)
+      })
+    }
+    await expect(
+      Promise.all([restore.compensate('approved-restore'), restore.compensate('approved-restore')]),
+    ).resolves.toEqual([{ kind: outcome }, { kind: outcome }])
+    await closing
+    if (outcome === 'confirmed') {
+      await expect(restore.request(interaction, caller())).resolves.toMatchObject({
+        kind: 'answer',
+        answer: { result: 'already-applied', processingEnvironment: { state: 'unavailable' } },
+      })
+      expect(ports.finish.mock.calls).toEqual([
+        ['approved-restore', 'unavailable'],
+        ['approved-restore', 'unavailable'],
+      ])
+    } else {
+      expect(ports.finish).toHaveBeenCalledExactlyOnceWith('approved-restore', 'unavailable')
+    }
+    expect(ports.openProcess).toHaveBeenCalledOnce()
+    expect(ports.recordPart).toHaveBeenCalledOnce()
+    expect(interaction.ask).toHaveBeenCalledOnce()
+    expect(runner.stop).not.toHaveBeenCalled()
+  },
+)
 
 test.each(['ok', 'failed'] as const)(
   'a known failed part write requires confirmed retirement: %s',

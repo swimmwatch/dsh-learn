@@ -43,7 +43,9 @@ test('composes the real removal reply and compatible-version refusals at the too
   const readRemoval = vi
     .fn<ProcessingRemovalPorts['readRemoval']>()
     .mockResolvedValue({ kind: 'absent' })
-  const read = () => Promise.resolve({ kind: 'view' as const, view })
+  const read = vi.fn<ProcessingRemovalPorts['readEnvironment']>(() =>
+    Promise.resolve({ kind: 'view', view }),
+  )
   const removal = createProcessingRemoval({
     withinProfile: queue.withinProfile,
     readEnvironment: read,
@@ -66,6 +68,11 @@ test('composes the real removal reply and compatible-version refusals at the too
       confirmationId: null,
       processingEnvironment: view.environment,
     },
+  })
+  read.mockResolvedValueOnce({ kind: 'storage-unavailable', reason: 'read-failed' })
+  await expect(remove()).rejects.toMatchObject({
+    code: 'dsh-learn/storage-unavailable',
+    details: { reason: 'read-failed' },
   })
   for (const [pluginVersion, expected] of [
     ['4.1.0-rc.2', { reason: 'record-newer', pluginVersion: '4.1.0-rc.2' }],

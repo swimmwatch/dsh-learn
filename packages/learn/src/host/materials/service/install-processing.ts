@@ -122,7 +122,7 @@ async function runNext(
   opening: AbortSignal,
   signal: AbortSignal,
 ) {
-  let stageRefusal: Exclude<Write, { kind: 'confirmed' }> | undefined
+  let stageRefusal: Exclude<Write, { kind: 'confirmed' }> = unconfirmed
   const outcome = await installProcessingPart(
     effect,
     part,
@@ -145,7 +145,7 @@ async function runNext(
     },
     signal,
   )
-  if (work.unwrittenStage) return stageRefusal ?? unconfirmed
+  if (work.unwrittenStage) return stageRefusal
   if (!outcome || signal.aborted) return aborted
   if (outcome.state === 'failed' && !(await retire(work))) return unconfirmed
   const recorded = await inOrder(ports, signal, (active) =>
