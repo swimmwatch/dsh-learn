@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { nativeDomain, rawSchema } from './native-domain.ts'
 import {
+  classifyRecord,
   envelopeSchema,
   type OccupiedRecord,
   type RecordContract,
@@ -82,6 +83,38 @@ const contract: RecordContract<Preserved> = {
 }
 
 export type PreservationTimeProvider = (previous: UnreadableRecord) => string | undefined
+type PreservationRows = {
+  get(key: string): unknown
+  put(key: string, value: unknown): Promise<void>
+}
+type PreservationSource = { table: string; key: string; raw: unknown; at: string }
+
+/**
+ * Persist the original JSON, not the parser's view of it, under a new preservation key.
+ * @param rows The native preservation table.
+ * @param owner The already-established owner of the source.
+ * @param source The exact occupied native slot and preservation time.
+ * @param v The stored representation for this preservation family.
+ * @param signal The profile request and opening's combined cancellation, when applicable.
+ */
+async function putOriginal(
+  rows: PreservationRows,
+  owner: string,
+  source: PreservationSource,
+  v: number,
+  signal?: AbortSignal,
+) {
+  const setAsideId = globalThis.crypto.randomUUID()
+  const data = { setAsideId, ...source, problem: 'damaged' }
+  const envelope = { v, owner, data }
+  // Validate the actual stored version: v1/v2 cannot carry a profile original.
+  if (classifyRecord(setAsideId, envelope, contract).kind !== 'readable')
+    throw new TypeError('Invalid preserved record')
+  if (readConfirmed(() => rows.get(setAsideId)) !== undefined)
+    throw new TypeError('Cannot overwrite a preserved record')
+  if (signal?.aborted) return
+  await putConfirmed(() => rows.put(setAsideId, envelope))
+}
 
 export const preservation = {
   profileOwner(key: string, raw: unknown) {
@@ -109,19 +142,24 @@ export const preservation = {
     if (newer || at === undefined) throw dependentRecordError('course', courseId, previous)
     return at
   },
-  async write(
-    rows: { get(key: string): unknown; put(key: string, value: unknown): Promise<void> },
-    owner: string,
-    source: { table: string; key: string; raw: unknown; at: string },
-  ) {
-    const setAsideId = globalThis.crypto.randomUUID()
-    const data = { setAsideId, ...source, problem: 'damaged' }
-    const parsed = contract.parse(setAsideId, data)
-    if (!parsed || owner === '' || contract.ownerOf(parsed) !== owner)
-      throw new TypeError('Invalid preserved record')
-    if (readConfirmed(() => rows.get(setAsideId)) !== undefined)
-      throw new TypeError('Cannot overwrite a preserved record')
+  async write(rows: PreservationRows, owner: string, source: PreservationSource) {
     const v = source.table === 'last_places' ? 1 : 2
-    await putConfirmed(() => rows.put(setAsideId, { v, owner, data }))
+    await putOriginal(rows, owner, source, v)
+  },
+  /**
+   * Store only the profile writer's already-proved damaged source under the v3 layout.
+   * @param rows The native preservation table, separate from the replacement table.
+   * @param source The exact opaque original and the approved preservation time.
+   * @param source.table The singleton table already proved to belong to the profile.
+   * @param source.raw The original native JSON, including its envelope.
+   * @param source.at When the learner-approved preservation was prepared.
+   * @param signal Combined request and store-opening cancellation until dispatch.
+   */
+  async writeProfile(
+    rows: PreservationRows,
+    source: { table: (typeof profileRecordTables)[number]; raw: unknown; at: string },
+    signal: AbortSignal,
+  ) {
+    await putOriginal(rows, '', { ...source, key: profileKey }, contract.version, signal)
   },
 }
