@@ -110,3 +110,35 @@ markers in one row on narrow widths, strip/metrics geometry during exact-target 
 Retry, pointer hover/press and keyboard focus separately, and contrast in supported themes. No stand,
 Playwright, new image pair, aggregate, or hosted gate was run in this ticket. The separate
 [12-board current-structure and raster debt](../map.md#current-design-evidence-gate) is unchanged.
+
+### Group 1 review correction
+
+- Code commits `772e3ee69a17b2094723984eefe8f8398095839d` and `35739a1` on Task base
+  `6721fe8bdfd15220e057844adee2f1f713185ff7`; the focused handoff ran on merged code
+  `95c60195d408366ed6394acb6ee0ef8b2be98133`. The local Task tip was already an ancestor.
+  This section corrects the earlier statement that both locales will use compact totals.
+
+| Affected rule | Owner and witness |
+| --- | --- |
+| D1, NAV-18, PRD §8.1: preserve exact English labels and the approved compact Russian totals | `lesson-copy.ts` keeps `{done} of {total} steps completed` and `{score} of {max} points earned` verbatim, but keeps «Шаги»/«Баллы» in Russian. The owned mounted lesson-frame assertions verify nonzero literals in both languages and the preserved English score on outline failure. The unchanged pending/error/Retry mounted consumer passes; the exact shared stand assertion is unchanged and was not executed. The narrow `lesson-styles.ts` grid keeps the two metrics in the same row even when a longer English label wraps inside its cell. |
+| D1/D3: six actual markers and title/metrics hierarchy without disturbing native ready/held/refused states | [Existing Russian phase](../../../tests/e2e/russian-design-reading.ts#L396-L428) uses [the owned geometry check](../../../tests/e2e/text-step-appearance.ts#L84-L140) at each selected 300/480/640 ready, held and refused board; report `russian-strip-<state>-<width>` includes complete marker positions and title/metrics offsets. It checks row fit and non-overlap, not just count. Mounted exact-target Retry recovers the intended material; installed geometry not run. |
+| D6, C-11: keyboard ring paints, is distinct from pointer press, and does not displace a peer | [Installed appearance](../../../tests/e2e/text-step-appearance.ts#L145-L203) checks zero pointer outline, then peer computed outline style, width, color and offset against the preceding marker's validated outside ring on the same backdrop (existing contrast math and 3:1 floor). The Russian ready phase records the focused peer separately and checks unchanged strip geometry. Browser paint, clipping, screenshot and theme results remain unmeasured here. |
+| D1, NAV-45: return glyph and previous route | Retained the existing exact lesson arrow. The pinned public interface has a chevron, not the matching left arrow; extracting the shared glyph would alter the protected standalone DSL-81 page. Keeping the two existing SVG definitions preserves the approved shape and ownership. No route or read lifecycle edit. |
+
+Receipts: ignored `.local/task-runs/dsh-learn-roadmap-82/g1-correction/` in
+`review-dsh-learn-roadmap-82-g1`, with `.command`, `.stdout`, `.stderr`, `.exit` and checked `.head`
+(the base install and index receipts predate source edits). Worker pnpm/DSH binaries were on `PATH`.
+
+| Receipt prefix | Exact scope and actual result |
+| --- | --- |
+| `install`, `codegraph`, `build` | `pnpm install --frozen-lockfile`, `codegraph init . </dev/null`, `pnpm run build`: each 0, at the base; build only prepared generated mounted-test inputs. |
+| `english-red`, `english-green` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-material.test.tsx -t 'lesson results and SVG markers\|material loading preserves lesson controls'`: 1 (both exact English expectations failed before restoring the labels), then 0 (both passed). |
+| `lesson-frame-source`, `handoff-mounted` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-source-image.test.tsx`: 1 (one more owned outline-recovery expectation still used compact English), then 0 after correcting that assertion; 28 passed on handoff. |
+| `handoff-material-retry`, `handoff-marker-retry` | `pnpm exec vitest run --project client tests/client/step-material.test.tsx -t 'material loading preserves lesson controls'` and `pnpm exec vitest run --project client tests/client/step-window.test.tsx -t 'a failed marker selection keeps lesson navigation'`: 0 and 0, one case each. |
+| `handoff-lint`, `handoff-format`, `handoff-types-node`, `handoff-types-client` | ESLint `--max-warnings 0` and Prettier `--check` on the six changed source/test files; `pnpm exec tsc -p tsconfig.json` and `pnpm exec tsc -p tsconfig.client.json`: all 0. File list in `.command`. |
+| `strip-commitlint`, `strip-outline-commitlint`, `handoff-whitespace`, `merge` | `pnpm run lint:commit` on each complete message, `git diff --check 6721fe8…HEAD`, and local `git merge --no-edit task-dsh-learn-roadmap-82`: all 0. |
+| `handoff-browser-collection` | `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'outline and material'`: 0, one collected test; no browser, stand or product activation. |
+
+Context7 returned a quota error; new assertions use existing APIs and the pinned local Playwright
+1.66.1 declarations. Coordinator: recheck the finding, then execute the existing product capture for
+all selected widths and themes. No product or aggregate result is claimed, and the 12-board debt remains.

@@ -106,3 +106,34 @@ aggregate or owner-app check ran. Coordinator: select the exact 640 ready cell i
 Russian `outline and material` phase on the owned disposable build to run T12 and retain the
 attachment, then do remaining product/design checks. Native known-size and live omission are not
 proved by that input; no new board, DTO or route is approved to manufacture them.
+
+### Group 1 review correction
+
+- Code commit and checked merged candidate `95c60195d408366ed6394acb6ee0ef8b2be98133` on Task base
+  `6721fe8bdfd15220e057844adee2f1f713185ff7`; local Task tip already an ancestor. This section
+  supersedes the earlier browser rows about synthetic following prose/source and a projected `getStep`.
+
+| Affected rule | Owner and witness |
+| --- | --- |
+| D5/T12, `getCourseFile`: exact issued native address and safe scope/lifetime | [Russian file handler](../../../tests/e2e/russian-design-reading.ts#L136-L212) accepts only the observed course/file address, same authenticated disposable page/main-frame image GET, no redirect or service worker. It refuses the first, permits the second unchanged, releases both pending decisions and drains active handlers before unregistering the exact route; sanitizes registration, delivery and cleanup errors. Removed the second protected unary interceptor entirely. No common router, fixture, seed, DTO or production transport changes. Ordinary decoded image and controlled file response are separate observations; live execution not run. |
+| STEP-18/25, STEP-21, C-07: caption/alternative, source and other content survive failure/Retry; local Retry does not reread the step | [Mounted image case](../../../tests/client/step-source-image.test.tsx#L344-L463) now locates the source in the figure's block, puts distinct prose after it, verifies ordering and retains the same caption, source and following prose across failure and Retry. Existing exact file address, neighbor, accessible alt, focus, source action, one step read, omitted/unavailable and axe checks stay. Mounted synthetic input is not a native source/geometry witness. |
+| D5/T12: measure the real content below an unknown-size image without replacing the step | [Runtime measurement](../../../tests/e2e/russian-design-reading.ts#L216-L386) retains real caption/alt, earlier material, theory and enabled Next and records shared edges, figure, theory and Next offsets and scroll at ordinary load, held load, refusal, Retry hold and loaded Retry. The `russian-image-t12` attachment separates decoded sizes from pre-load knowledge and reports actual lower displacement. The native fixture has neither an image source nor following authored prose; no combined live evidence for them is claimed. |
+| `ImageBlockView` and D5 pre-load dimensions/absence; unchanged 12-board debt | No image carries trusted advance dimensions in this fixture; the decoded SVG is not pre-load evidence. Live known-size, live omission and combined source evidence remain absent. No new board, material metadata, alternate read transport or synthetic native claim. |
+
+Receipts: ignored `.local/task-runs/dsh-learn-roadmap-82/g1-correction/` in
+`review-dsh-learn-roadmap-82-g1`; separate `.command`, `.stdout`, `.stderr`, `.exit`, and `.head`
+for the focused runs (base install and index predate source edits).
+
+| Receipt prefix | Exact scope and actual result |
+| --- | --- |
+| `install`, `codegraph`, `build` | `pnpm install --frozen-lockfile`, `codegraph init . </dev/null`, `pnpm run build`: each 0, at the base. |
+| `image-mounted-first` | `pnpm exec vitest run --project client tests/client/step-source-image.test.tsx -t 'retries one authorized image'`: 0, one case. Source/prose assertions supplement the existing seam, not a new production behavior. |
+| `lesson-frame-source`, `handoff-mounted` | `pnpm exec vitest run --project client tests/client/lesson-frame.test.tsx tests/client/step-source-image.test.tsx`: first 1 for the remaining Ticket 01 English expectation (all image/source cases passed); handoff 0, 28 tests including 21 image/source suite cases. |
+| `handoff-lint`, `handoff-format`, `handoff-types-node`, `handoff-types-client` | ESLint `--max-warnings 0` and Prettier `--check` on the six changed source/test files; `pnpm exec tsc -p tsconfig.json` and `pnpm exec tsc -p tsconfig.client.json`: all 0. File list in `.command`. |
+| `image-commitlint`, `handoff-whitespace`, `merge` | `pnpm run lint:commit` on the complete commit message, `git diff --check 6721fe8…HEAD`, and local `git merge --no-edit task-dsh-learn-roadmap-82`: all 0. |
+| `handoff-browser-collection` | `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'outline and material'`: 0, one collected test; no runtime observations. |
+
+Context7 returned a quota error; checked the pinned Playwright 1.66.1 local declarations. Coordinator:
+recheck the correction and run the existing Russian phase on the exact 640 ready cell to collect
+native T12 geometry. Record the missing combined live source/prose, known-size and omission witnesses
+as gaps, not passes. No stand, browser or aggregate check was executed in this correction.
