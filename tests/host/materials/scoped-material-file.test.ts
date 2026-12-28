@@ -311,7 +311,7 @@ test.each([
   { kind: 'derived message', events: [{ ...message, sourceEventSeqs: [message.seq] }] },
   {
     kind: 'nonhuman message',
-    events: [{ ...message, data: { ...message.data, source: { kind: 'system-prompt' } } }],
+    events: [{ ...message, data: { ...message.data, source: { kind: 'system-prompt' as const } } }],
   },
 ] satisfies { kind: string; events: Events }[])(
   'never uses $kind as attachment proof',
