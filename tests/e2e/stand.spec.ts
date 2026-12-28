@@ -2349,6 +2349,24 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
             panel,
             info,
             readRows: () => observeRussianLibrary(panel, info, false),
+            observeOrdinaryProgram: async (button, open) => {
+              const timing = await observeOrdinaryRussianProgram(button, open)
+              const observedBrief = timing.elapsedMs !== null && timing.elapsedMs < 170
+              writeFileSync(
+                info.outputPath('design-ordinary-program-timing.json'),
+                JSON.stringify(
+                  {
+                    ...timing,
+                    observedBrief,
+                    minimumDelayMs: 180,
+                  },
+                  null,
+                  2,
+                ),
+                { mode: 0o600, flag: 'wx' },
+              )
+              if (observedBrief) expect(timing.skeletonInsertions).toBe(0)
+            },
             reopenLibrary: async () => {
               // The native reload dialog can cover the splitter and navigation without hiding
               // their DOM. Dismiss its own Close action, not an arbitrary panel control.
@@ -2375,6 +2393,26 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
           await setRussianAppearanceScheme(page, 'light')
           const nativeActivity = observeLearnActivity(page)
           await panel.getByRole('button', { name: /^(My Learning|Моё обучение)$/u }).click()
+          if (capture.ctx.fullHeight && phase.name === 'ready library') {
+            const viewportEvidence = await transitionFrame(
+              panel,
+              info,
+              'design-observed-scrollbar',
+              false,
+            )
+            writeFileSync(
+              info.outputPath('design-observed-scrollbar.json'),
+              JSON.stringify(
+                {
+                  nativeScrollbarGutter: viewportEvidence.nativeScrollbarGutter,
+                  paneGutter: viewportEvidence.paneGutter,
+                },
+                null,
+                2,
+              ),
+              { mode: 0o600, flag: 'wx' },
+            )
+          }
           await phase.run(capture.ctx)
           expect(nativeActivity.unexpectedOperations).toBe(0)
         } catch (error) {

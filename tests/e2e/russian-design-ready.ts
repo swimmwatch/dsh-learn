@@ -1,7 +1,14 @@
 import { expect, type Locator } from '@playwright/test'
 
-import type { DesignContext } from './russian-design-batch.ts'
+import type { DesignCell, DesignContext } from './russian-design-batch.ts'
 import { projectRussianLibrary } from './russian-reading-route.ts'
+
+const nativeAllPageOne = [
+  'cce83b1c-a731-8066-8008-f1042ed81bf4',
+  '6355b972-e08b-8059-8008-f104ef88ada5',
+  '6355b972-e08b-8059-8008-f1051e8ca6d6',
+  'f8154918-27cf-80ee-8008-f1980f3efdee',
+]
 
 const views = {
   'my-learning': {
@@ -9,7 +16,12 @@ const views = {
     list: /^(?:Learning now|Прохожу сейчас)$/u,
     qualifier:
       'Partial: My Learning uses separate materials and points facts before About, not the board’s Continue action followed by combined metrics; the recent cards also lack Continue.',
-    1: ['cce83b1c-a731-8066-8008-f1042ed5ea7f', '6355b972-e08b-8059-8008-f1051e88aca7'],
+    1: [
+      'cce83b1c-a731-8066-8008-f1042ed5ea7f',
+      '6355b972-e08b-8059-8008-f104ef876b9c',
+      '6355b972-e08b-8059-8008-f1051e88aca7',
+      '56dfeee2-bda7-806c-8008-f105dc76d30c',
+    ],
     2: [
       '6694e711-09ae-8097-8008-f1aeeeb5a160',
       '6694e711-09ae-8097-8008-f1a9e3a2ed3e',
@@ -24,6 +36,7 @@ const views = {
       'Partial: In Progress uses the section name as its heading and a generic course count, rather than the board’s Courses heading and section/count line; rows lack the section label and Continue.',
     1: [
       'cce83b1c-a731-8066-8008-f1042ed7c17f',
+      '6355b972-e08b-8059-8008-f104ef884f49',
       '6355b972-e08b-8059-8008-f1051e8c664c',
       'f8154918-27cf-80ee-8008-f1980f3efb7d',
     ],
@@ -101,6 +114,57 @@ async function observeRows(list: Locator, rows: readonly BoardRow[]) {
     ),
   )
   return rows.every(([title], index) => title === actual[index])
+}
+
+/**
+ * Capture the native first page left by the existing witness before installing any projection.
+ * @param ctx - Scoped capture context.
+ * @param cells - Requested originals of All Courses page 1 only.
+ */
+async function captureNativeAllPageOne(ctx: DesignContext, cells: readonly DesignCell[]) {
+  const { panel, capture } = ctx
+  const all = /^(?:All Courses|Все курсы)$/u
+  const entry = viewNavigation(panel).getByRole('button', { name: all })
+  const { pager, button } = pagination(panel)
+  const current = button(1)
+  let mismatch = 'the ready All Courses section was not selected.'
+  try {
+    await expect(entry).toHaveAttribute('aria-current', 'page')
+    await expect(panel.getByRole('heading', { level: 2, name: all })).toBeVisible()
+    await expect(panel.locator('[data-dsh-learn-list]')).toHaveAttribute(
+      'data-dsh-learn-list',
+      'ready',
+    )
+    mismatch =
+      'the native 13-course count, page-1 range, or disabled previous control did not match.'
+    await expect(panel.getByText(/^(?:Courses|Курсов): 13$/u)).toBeVisible()
+    await expect(current).toHaveAttribute('aria-current', 'page')
+    await expect(
+      pager.getByText(/^(?:1–5 of 13 · Page 1 of 3|1–5 из 13 · Страница 1 из 3)$/u),
+    ).toBeVisible()
+    await expect(
+      pager.getByRole('button', { name: /^(?:Previous page|Предыдущая страница)$/u }),
+    ).toBeDisabled()
+    mismatch = 'the five seeded titles, their order, or their native zero metrics did not match.'
+    const list = panel.getByRole('list', { name: /^(?:Courses|Курсы)$/u })
+    const nativeRows = boardRows
+      .slice(0, 5)
+      .map(([title, , , maximum]): BoardRow => [title, 0, 0, maximum])
+    expect(await observeRows(list, nativeRows)).toBe(true)
+  } catch {
+    for (const cell of cells) ctx.block(cell, `All Courses ready p1: ${mismatch}`)
+    return
+  }
+  for (const cell of cells) {
+    await capture(cell, {
+      state: 'all-ready-page-1',
+      source: 'native',
+      qualifier:
+        'Partial: native page 1 has five courses with zero progress and score (1–5 of 13, page 1 of 3); the board shows six with nonzero progress and score, including Git (1–6 of 12, page 1 of 2).',
+    })
+    await expect(entry).toHaveAttribute('aria-current', 'page')
+    await expect(current).toHaveAttribute('aria-current', 'page')
+  }
 }
 
 async function observeRecent(list: Locator) {
@@ -225,6 +289,15 @@ async function openPageTwo(ctx: DesignContext, view: View) {
     blockReadyPage(ctx, view, 2, reason)
     return false
   }
+  // A p2-only supplement can reach the pager before the initial p1 read has finished.
+  try {
+    await expect(ctx.panel.locator('[data-dsh-learn-list]')).toHaveAttribute(
+      'data-dsh-learn-list',
+      'ready',
+    )
+  } catch {
+    return gap('the initial section list did not settle ready before paging.')
+  }
   if (!(await second.isVisible())) return gap('no visible Page 2 button in the ready section.')
   if ((await second.getAttribute('disabled')) !== null)
     return gap('the Page 2 button is disabled on page 1.')
@@ -241,36 +314,46 @@ async function openPageTwo(ctx: DesignContext, view: View) {
   return true
 }
 
+async function captureProjectedView(ctx: DesignContext, view: View) {
+  const entry = viewEntry(ctx.panel, view)
+  // Reopening may already place the learner in My Learning; the selected button is a no-op.
+  try {
+    const selected = await entry.getAttribute('aria-current')
+    if (selected !== 'page') await entry.click()
+    await expect(entry).toHaveAttribute('aria-current', 'page')
+  } catch {
+    const reason = 'the section navigation did not make this view current.'
+    blockReadyPage(ctx, view, 1, reason)
+    blockReadyPage(ctx, view, 2, reason)
+    return
+  }
+  if (readyCells(ctx, view, 1).length > 0) await captureReadyPage(ctx, view, 1)
+  if (readyCells(ctx, view, 2).length === 0) return
+  if (await openPageTwo(ctx, view)) await captureReadyPage(ctx, view, 2)
+}
+
 /**
  * Capture the available ready-list cells using only witnessed native rows and
  * the shared page-local visual projection. Leaving the view between states resets its pager.
  * @param ctx - Authenticated My Learning pane, native readback and neutral capture helper.
  */
 export async function captureReadyDesign(ctx: DesignContext) {
-  const { page, panel, readRows } = ctx
+  const { page, readRows } = ctx
+  const allCells = ctx.cells.filter((cell) => nativeAllPageOne.includes(cell.id))
+  const projectedViews = (['my-learning', 'in-progress'] as const).filter(
+    (view) => readyCells(ctx, view, 1).length + readyCells(ctx, view, 2).length > 0,
+  )
+  if (allCells.length === 0 && projectedViews.length === 0) return
   const rows = await readRows()
+  if (allCells.length > 0) await captureNativeAllPageOne(ctx, allCells)
+  if (projectedViews.length === 0) return
   const { close } = await projectRussianLibrary(page, rows)
   try {
     // The ordinary witness already cached the native empty Recent result. Start a new
     // document on the authenticated origin so that the first Recent read is projected.
     await page.reload({ waitUntil: 'load' })
     await ctx.reopenLibrary()
-    for (const view of ['my-learning', 'in-progress'] as const) {
-      const entry = viewEntry(panel, view)
-      // Reopening may already place the learner in My Learning; the selected button is a no-op.
-      try {
-        const selected = await entry.getAttribute('aria-current')
-        if (selected !== 'page') await entry.click()
-        await expect(entry).toHaveAttribute('aria-current', 'page')
-      } catch {
-        const reason = 'the section navigation did not make this view current.'
-        blockReadyPage(ctx, view, 1, reason)
-        blockReadyPage(ctx, view, 2, reason)
-        continue
-      }
-      await captureReadyPage(ctx, view, 1)
-      if (await openPageTwo(ctx, view)) await captureReadyPage(ctx, view, 2)
-    }
+    for (const view of projectedViews) await captureProjectedView(ctx, view)
   } finally {
     await close()
   }

@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test'
+import { expect, type Locator, type Request } from '@playwright/test'
 
 import {
   readingCourseKeys,
@@ -9,7 +9,11 @@ import {
 } from '../fixtures/sample-course/russian-reading-data.ts'
 import { resizePane } from './library-appearance.ts'
 import type { DesignCell, DesignContext } from './russian-design-batch.ts'
-import { armRussianDesignRead, exactRussianReadAddress } from './russian-reading-route.ts'
+import {
+  armRussianDesignRead,
+  exactRussianReadAddress,
+  unaryAddress,
+} from './russian-reading-route.ts'
 
 const pythonSlot = readingCourseSlot(readingCourseKeys.python)
 const pythonModule = readingModuleSlot(pythonSlot, 2)
@@ -25,6 +29,7 @@ const secondMaterial = 'Основные преимущества asyncio'
 const outlineName = /^(Оглавление курса|Course outline)$/u
 const retryName = /^(Повторить загрузку|Retry loading)$/u
 const wide = 1440
+const wideBesideReady = '01 Normal / S3 — Текстовый шаг / Full content'
 const wideHiddenReady = '01 Normal / S3 — Текстовый шаг — Программа скрыта / Full content'
 const wideHiddenError = `02 Errors / Error / text / load / ${String(wide)} / program hidden / Full content`
 
@@ -182,16 +187,35 @@ async function captureOverlays(ctx: DesignContext, cells: readonly DesignCell[],
   }
 }
 
-async function captureReadyHidden(ctx: DesignContext, cell: DesignCell) {
-  await setOutline(ctx, cell.width, 'closed')
-  await firstStepSelected(ctx.panel)
-  await readyHeading(ctx.panel, firstMaterial)
-  await ctx.capture(cell, {
-    state: '2.1 step 1 material ready, wide outline hidden',
-    source: 'native',
-    qualifier:
-      'Exact published first step with the wide outline closed by its native control. Native lesson facts are unmodified.',
-  })
+/**
+ * Capture the native ready material, with a separate current-marker hover sample at 640 px.
+ * @param ctx - Owned reading pane and capture helpers.
+ * @param cells - Selected boards of the already visible lesson and step.
+ */
+async function captureReadySteps(ctx: DesignContext, cells: readonly DesignCell[]) {
+  for (const cell of cells) {
+    const layout = cell.name === wideBesideReady ? 'beside' : 'closed'
+    await setOutline(ctx, cell.width, layout)
+    await firstStepSelected(ctx.panel)
+    await readyHeading(ctx.panel, firstMaterial)
+    if (layout === 'beside')
+      await selectedOutlineLesson(readingLocators(ctx.panel).outline, firstLesson)
+    await ctx.capture(cell, {
+      state: `2.1 step 1 material ready, outline ${layout}`,
+      source: 'native',
+      qualifier: 'Exact published first step. Native step completions and score are unmodified.',
+    })
+    if (ctx.fullHeight && cell.width === 640) {
+      const { bar, firstMarker } = readingLocators(ctx.panel)
+      await firstMarker.hover()
+      expect(await firstMarker.evaluate((node) => node.matches(':hover'))).toBe(true)
+      await bar.screenshot({
+        path: ctx.info.outputPath('design-current-marker-hover-640.png'),
+        scale: 'css',
+      })
+      await ctx.page.mouse.move(0, 0)
+    }
+  }
 }
 
 /**
@@ -242,6 +266,61 @@ async function captureStepError(ctx: DesignContext, cells: readonly DesignCell[]
 }
 
 /**
+ * Check the outline's own retry, not the failed material's retry or another Next action.
+ * Keep the original material node in view while the exact successful outline reply is held.
+ * @param ctx - Owned page on the captured wide outline-only error.
+ */
+async function retryOutline(ctx: DesignContext) {
+  const { page, panel, info } = ctx
+  const { outline, ready } = readingLocators(panel)
+  const failed = outline.locator('.dsh-learn-outline-failure')
+  const retry = failed.getByRole('button', { name: retryName })
+  const retained = await ready.evaluateHandle(
+    (node) => () => node.isConnected && node.checkVisibility(),
+  )
+  try {
+    const hold = await armRussianDesignRead(
+      page,
+      'getProgram',
+      (input) => exactRussianReadAddress(input, courseAddress),
+      'hold',
+    )
+    let stepRequests = 0
+    const observeStep = (request: Request) => {
+      if (unaryAddress(request, 'getStep')) stepRequests++
+    }
+    page.on('request', observeStep)
+    try {
+      await retry.click()
+      await expect.poll(hold.seen, { message: 'Native outline Retry response was held' }).toBe(true)
+      await expect(retry).toBeDisabled()
+      await firstStepSelected(panel)
+      expect(await retained.evaluate((visible) => visible())).toBe(true)
+      hold.release()
+      await expect(failed).toHaveCount(0)
+      await selectedOutlineLesson(outline, firstLesson)
+      await firstStepSelected(panel)
+      await readyHeading(panel, firstMaterial)
+      expect(await retained.evaluate((visible) => visible())).toBe(true)
+      expect(stepRequests).toBe(0)
+      await info.attach('russian-design-outline-retry', {
+        contentType: 'application/json',
+        body: JSON.stringify({
+          nativeProgramReply: true,
+          stepRequests,
+          retainedMaterialVisible: true,
+        }),
+      })
+    } finally {
+      page.off('request', observeStep)
+      await hold.close()
+    }
+  } finally {
+    await retained.dispose()
+  }
+}
+
+/**
  * Next verifies the program before any step read. A refusal of that refresh must leave the
  * accepted step visible and fail only its adjacent outline, as on the navigation-only original.
  * @param ctx - Capture scope with the verified navigation-only original.
@@ -283,6 +362,7 @@ async function captureNavigationError(ctx: DesignContext, cell: DesignCell) {
   } finally {
     await refusal.close()
   }
+  await retryOutline(ctx)
 }
 
 /**
@@ -313,13 +393,22 @@ function readingCells(ctx: DesignContext) {
       cell.name === `02 Errors / Error / text / load / ${String(cell.width)} / Full content` ||
       cell.name === wideHiddenError,
   )
-  const readyHidden = owned.find((cell) => cell.width === wide && cell.name === wideHiddenReady)
+  const readySteps = owned.filter((cell) =>
+    cell.width === wide
+      ? cell.name === wideHiddenReady || cell.name === wideBesideReady
+      : cell.name === `01 Normal / Sidebar ${String(cell.width)} / 03 text / Full content`,
+  )
   const navigationError = owned.find(
     (cell) =>
       cell.name === `02 Errors / Error / text / navigation-only / ${String(wide)} / Full content`,
   )
-  const matched = new Set([...firstOutline, ...secondOutline, ...pending, ...stepError])
-  if (readyHidden) matched.add(readyHidden)
+  const matched = new Set([
+    ...firstOutline,
+    ...secondOutline,
+    ...pending,
+    ...stepError,
+    ...readySteps,
+  ])
   if (navigationError) matched.add(navigationError)
   for (const cell of owned) {
     if (matched.has(cell)) continue
@@ -333,7 +422,7 @@ function readingCells(ctx: DesignContext) {
     secondOutline,
     pending,
     stepError,
-    readyHidden,
+    readySteps,
     navigationError,
     hasTargets: matched.size > 0,
   }
@@ -352,7 +441,7 @@ export async function captureReadingDesign(ctx: DesignContext) {
     secondOutline,
     pending,
     stepError,
-    readyHidden,
+    readySteps,
     navigationError,
     hasTargets,
   } = readingCells(ctx)
@@ -360,7 +449,7 @@ export async function captureReadingDesign(ctx: DesignContext) {
   const selectFirst = await openPythonProgram(panel)
   await capturePending(ctx, pending, selectFirst)
   await readyHeading(panel, firstMaterial)
-  if (readyHidden) await captureReadyHidden(ctx, readyHidden)
+  await captureReadySteps(ctx, readySteps)
   await captureOverlays(ctx, firstOutline, firstLesson)
   if (secondOutline.length > 0 || stepError.length > 0) {
     const { outline, stepFailure } = readingLocators(panel)

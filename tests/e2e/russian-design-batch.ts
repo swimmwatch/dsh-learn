@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test'
 
 import { resizePane } from './library-appearance.ts'
-import { russianDesignCells } from './russian-design-cells.ts'
+import { russianDesignCells, russianDesignSupplementCells } from './russian-design-cells.ts'
 import type { nativeRows } from './russian-reading-route.ts'
 
 export type DesignCell = Readonly<{
@@ -28,23 +28,53 @@ export type DesignContext = {
   panel: Locator
   info: TestInfo
   cells: readonly DesignCell[]
+  fullHeight: boolean
   readRows: () => Promise<ReturnType<typeof nativeRows>>
   reopenLibrary: () => Promise<void>
+  observeOrdinaryProgram: (button: Locator, open: () => Promise<void>) => Promise<void>
   capture: (cell: DesignCell, evidence: Capture) => Promise<void>
   block: (cell: DesignCell, reason: string) => void
 }
 
-const originals = russianDesignCells.map(([id, group, width, height, name, sha256]) => ({
-  id,
-  group,
-  width,
-  height,
-  name,
-  sha256,
-}))
+const originals = [...russianDesignCells, ...russianDesignSupplementCells].map(
+  ([id, group, width, height, name, sha256]) => ({
+    id,
+    group,
+    width,
+    height,
+    name,
+    sha256,
+  }),
+)
+const normalIds = new Set<string>(russianDesignCells.map(([id]) => id))
 
 function saveReceipt(info: TestInfo, file: string, value: unknown) {
   writeFileSync(info.outputPath(file), JSON.stringify(value, null, 2), { mode: 0o600, flag: 'wx' })
+}
+
+/**
+ * Extend the actual native viewport, not a document style or a stitched screenshot. The bounded
+ * second measurement accounts for the native Host layout settling after a viewport resize.
+ * @param panel - Visible Learn scrollport after applying the exact board width.
+ */
+async function extendPaneViewport(panel: Locator) {
+  const page = panel.page()
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const extent = await panel.evaluate((node) => node.scrollHeight - node.clientHeight)
+    const viewport = page.viewportSize()
+    if (!viewport || extent <= 1) return
+    await page.setViewportSize({ width: viewport.width, height: viewport.height + extent + 2 })
+    await panel.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve()
+            })
+          })
+        }),
+    )
+  }
 }
 
 /**
@@ -55,7 +85,7 @@ function saveReceipt(info: TestInfo, file: string, value: unknown) {
  * @returns Scoped capture driver and final row receipt writer.
  */
 export function designCapture(
-  context: Omit<DesignContext, 'cells' | 'capture' | 'block'>,
+  context: Omit<DesignContext, 'cells' | 'capture' | 'block' | 'fullHeight'>,
   groups: readonly string[],
 ) {
   const { page, panel, info } = context
@@ -63,9 +93,16 @@ export function designCapture(
   const preserved = new Set(
     (process.env.DSH_LEARN_DESIGN_CAPTURED_IDS ?? '').split(',').filter(Boolean),
   )
-  if ([...preserved].some((id) => !originals.some((cell) => cell.id === id)))
-    throw new Error('The previous capture list contains an unindexed board')
-  const cells = originals.filter((cell) => groups.includes(cell.group) && !preserved.has(cell.id))
+  const requested = new Set(
+    (process.env.DSH_LEARN_DESIGN_FULL_IDS ?? '').split(',').filter(Boolean),
+  )
+  const fullHeight = requested.size > 0
+  if ([...preserved, ...requested].some((id) => !originals.some((cell) => cell.id === id)))
+    throw new Error('The design capture selection contains an unindexed board')
+  const selection = fullHeight ? requested : normalIds
+  const cells = originals.filter(
+    (cell) => groups.includes(cell.group) && selection.has(cell.id) && !preserved.has(cell.id),
+  )
   const receipts = new Map<string, unknown>()
   const file = (id: string) => `design-${id}`
   const block = (cell: DesignCell, reason: string) => {
@@ -94,6 +131,7 @@ export function designCapture(
       )
       return
     }
+    if (fullHeight) await extendPaneViewport(panel)
     await page.mouse.move(0, 0)
     const geometry = await panel.evaluate((node, keepFocus) => {
       const active = node.ownerDocument.activeElement
@@ -116,6 +154,7 @@ export function designCapture(
           !node.ownerDocument.body.hasAttribute('data-dsh-claude-style'),
         focusedInPane: node.contains(node.ownerDocument.activeElement),
         pointerOutside: viewport.left > 0 || viewport.top > 0,
+        pane: { client: node.clientHeight, scroll: node.scrollHeight, top: node.scrollTop },
         overflowY: vertical.map((child) => ({
           client: child.clientHeight,
           scroll: child.scrollHeight,
@@ -131,18 +170,27 @@ export function designCapture(
     await panel.screenshot({ path, scale: 'css', animations: 'disabled' })
     const png = readFileSync(path)
     const actual = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) }
+    expect(actual.width).toBe(original.width)
     const candidate = {
       file: name,
       ...actual,
       bytes: png.length,
       sha256: createHash('sha256').update(png).digest('hex'),
     }
-    const value = { id: cell.id, original, status: 'captured', candidate, geometry, evidence }
+    const value = {
+      id: cell.id,
+      original,
+      status: 'captured',
+      fullHeightSupplement: fullHeight,
+      candidate,
+      geometry,
+      evidence,
+    }
     saveReceipt(info, `${file(cell.id)}.json`, value)
     receipts.set(cell.id, value)
   }
   return {
-    ctx: { ...context, cells, capture, block },
+    ctx: { ...context, cells, fullHeight, capture, block },
     finish(reason: string) {
       for (const cell of cells) block(cell, reason)
       saveReceipt(info, 'design-batch-rows.json', [...receipts.values()])
