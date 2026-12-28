@@ -2159,15 +2159,23 @@ async function checkRussianCompletedBadge(
       .getByText('Formally passed', { exact: true })
     await expect(badges).toHaveCount(2)
     expect(projected.completed).toBe(1)
-    for (const [scheme, width] of [
-      ['light', 480],
-      ['light', 1440],
-      ['dark', 640],
+    for (const [scheme, width, viewportHeight] of [
+      ['light', 300, 950],
+      ['light', 480, 938],
+      ['light', 640, 938],
+      ['light', 1440, 938],
+      ['dark', 640, 938],
     ] as const) {
       await setRussianAppearanceScheme(page, scheme)
+      // The 300 px original is 912 px high; the other Completed captures use a 900 px pane.
+      await page.setViewportSize({ width: 2300, height: viewportHeight })
       expect(await resizePane(panel, splitter, width)).toBe(width)
       const capture = `russian-synthetic-completed-badge-base-${scheme}-${String(width)}`
       await page.mouse.move(0, 0)
+      await panel.evaluate((node) => {
+        const active = node.ownerDocument.activeElement
+        if (active instanceof HTMLElement && node.contains(active)) active.blur()
+      })
       await transitionFrame(panel, info, capture)
       const receipts = []
       for (const badge of await badges.all()) {
