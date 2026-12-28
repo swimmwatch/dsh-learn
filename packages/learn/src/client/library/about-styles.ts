@@ -11,7 +11,11 @@ export const aboutStyles = `
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.dsh-learn-about button { min-block-size: 42px; height: auto; white-space: normal; }
+.dsh-learn-about :is(.dsh-learn-about-back, .dsh-learn-about-nav > button, .dsh-learn-about-outline) {
+  min-block-size: 42px;
+  height: auto;
+  white-space: normal;
+}
 .dsh-learn-about-back { grid-area: back; justify-self: start; }
 .dsh-learn-about-header { grid-area: header; }
 .dsh-learn-about-header p { margin: 16px 0 0; }
@@ -30,21 +34,35 @@ export const aboutStyles = `
   place-items: center;
   min-block-size: 42px;
   border-radius: var(--dsw-radius-md);
-  background: color-mix(in srgb, var(--dsh-learn-selection) 12%, var(--dsh-learn-material));
+  background: color-mix(in srgb, var(--dsh-learn-selection) 16%, transparent);
   color: var(--dsh-learn-selection);
   font-weight: 600;
   text-decoration: underline var(--dsh-learn-selection) 2px;
   text-underline-offset: 3px;
 }
 .dsh-learn-about-summary-slot { grid-area: summary; align-self: start; min-block-size: 15rem; }
-.dsh-learn-about [data-dsh-learn-about-summary] { background: var(--dsh-learn-summary); }
+.dsh-learn-about [data-dsh-learn-about-summary] {
+  padding: 16px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsh-learn-summary));
+}
 .dsh-learn-about-summary-action { inline-size: 100%; margin-block-start: 16px; }
+.dsh-learn-about-outline {
+  --dsh-button-outline-color: var(--dsw-alias-border-l2);
+}
+/* Inset outline strokes stay still; supply the active fill used by the native ghost action. */
+.dsh-learn-about .dsh-learn-about-outline:active:not(:disabled, [aria-disabled='true']) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
 .dsh-learn-about-body { grid-area: body; min-inline-size: 0; min-block-size: 22rem; }
-.dsh-learn-about-body h3 { margin: 0 0 16px; font-size: 20px; font-weight: 600; }
+.dsh-learn-about-body :is([data-dsh-learn-about-details] > section, [role='alert']) > h3 {
+  margin: 0 0 16px;
+  font-size: 20px;
+  font-weight: 600;
+}
 .dsh-learn-about-read:not(:empty) { margin-block-end: 24px; }
-.dsh-learn-about [data-dsh-learn-about-details] + .dsh-learn-about-read { margin-block-start: 24px; }
-.dsh-learn-about-read [role='alert'] { background: var(--dsh-learn-status); }
-.dsh-learn-about-read [role='alert'] h3 { display: flex; align-items: baseline; gap: 12px; }
+.dsh-learn-about [data-dsh-learn-about-details] + .dsh-learn-about-read:not(:empty) { margin-block-start: 24px; }
+.dsh-learn-about-read [role='alert'] h3 { display: flex; align-items: start; gap: 12px; }
+.dsh-learn-about-read [role='alert'] h3 > [aria-hidden='true'] { flex: none; margin-block-start: 0.4em; }
 .dsh-learn-about-read [role='alert'] p { margin: 0 0 16px; }
 /* Retry keeps focus during the read; the native button only styles the disabled attribute. */
 .dsh-learn-about .dsh-learn-about-read button[aria-disabled='true'] {
@@ -53,11 +71,11 @@ export const aboutStyles = `
   cursor: not-allowed;
 }
 .dsh-learn-about [data-dsh-learn-about-details] > :first-child { margin-block-start: 0; }
-.dsh-learn-about [data-dsh-learn-about-details] > * { margin-block: 24px 0; }
-.dsh-learn-about [data-dsh-learn-about-details] ol { margin: 0; padding-inline-start: 17px; }
-.dsh-learn-about [data-dsh-learn-about-details] li { margin-block-end: 12px; }
-.dsh-learn-about-caption { color: var(--dsw-alias-label-secondary); }
-.dsh-learn-about-detailed { inline-size: min(100%, 280px); margin-block-start: 12px; }
+.dsh-learn-about [data-dsh-learn-about-details] > * { margin-block: 28px 0; }
+.dsh-learn-about [data-dsh-learn-about-details] > section > ol { margin: 0; padding-inline-start: 1.25em; }
+.dsh-learn-about [data-dsh-learn-about-details] > section > ol > li + li { margin-block-start: 12px; }
+.dsh-learn-about-unprepared { color: var(--dsw-alias-label-secondary); }
+.dsh-learn-about-detailed { inline-size: min(100%, 280px); margin-block-start: 24px; }
 
 /* A rail, a comfortable measure of prose, and the summary need room side by side. */
 @container (min-width: 65rem) {

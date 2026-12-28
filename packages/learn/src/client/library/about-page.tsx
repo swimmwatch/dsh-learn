@@ -45,7 +45,7 @@ function AboutReadAlert({
   return (
     <div role="alert">
       <h3>
-        <StateDot state="error" /> {t(heading)}
+        <StateDot state="error" size={16} /> {t(heading)}
       </h3>
       {retryable && (
         <p>
@@ -89,7 +89,13 @@ function AboutDescriptionRead({
       {showLoading && <ReadSkeleton message={t('libraryAboutLoading')} shape="about" />}
       {alert && <AboutReadAlert error={alert} t={t} hasProgram={onProgram !== undefined} />}
       {error === 'retryable' && (
-        <Button type="button" variant="outline" aria-disabled={retrying} onClick={onRetry}>
+        <Button
+          className="dsh-learn-about-outline"
+          type="button"
+          variant="outline"
+          aria-disabled={retrying}
+          onClick={onRetry}
+        >
           {t('libraryAboutRetry')}
         </Button>
       )}

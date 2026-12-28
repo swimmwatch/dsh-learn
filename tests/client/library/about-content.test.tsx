@@ -91,10 +91,11 @@ async function showCourse(
 test('a confirmed missing description keeps zero prepared counts and ordered topics', async () => {
   await showCourse(confirmed, (about) => {
     expect(about.getByText('Описание пока не добавлено')).toBeDefined()
-    expect(about.getByText('2 модуля')).toBeDefined()
-    expect(about.getByText('0 подготовленных уроков')).toBeDefined()
-    expect(about.getByText('0 подготовленных шагов')).toBeDefined()
-    expect(about.getByText('Подготовлено 0 из 2 модулей')).toBeDefined()
+    const summary = within(about.getByRole('region', { name: 'В курс входят' }))
+    expect(summary.getByText('2 модуля')).toBeDefined()
+    expect(summary.getByText('0 подготовленных уроков')).toBeDefined()
+    expect(summary.getByText('0 подготовленных шагов')).toBeDefined()
+    expect(summary.getByText('Подготовлено 0 из 2 модулей')).toBeDefined()
     expect(about.getByRole('heading', { name: 'Темы курса' })).toBeDefined()
     expect(about.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Потоки — Не подготовлен',
