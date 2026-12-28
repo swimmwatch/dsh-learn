@@ -17,6 +17,7 @@ export async function checkContrast(
     | 'marker'
     | 'outline'
     | 'reading'
+    | 'refusal-heading'
     | 'populated-progress' = 'library',
   assert = expect,
 ) {
@@ -114,8 +115,78 @@ export async function checkContrast(
         ),
       ]
     }
+    function refusalLine(heading: Element, cardBox: DOMRect) {
+      const text = [...heading.childNodes].filter(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+      )
+      const [label] = text
+      if (text.length !== 1 || !label)
+        throw new Error('Expected the single plain step failure heading')
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const lines = [...range.getClientRects()]
+      const [line] = lines
+      if (
+        lines.length !== 1 ||
+        !line ||
+        line.top < cardBox.top - 2 ||
+        line.top >= cardBox.top ||
+        line.left < cardBox.left ||
+        line.right > cardBox.right ||
+        line.bottom > cardBox.bottom
+      )
+        throw new Error('Expected only the measured top-edge overhang of the failure heading')
+      return line
+    }
+    function verifyFlatPaint(heading: Element) {
+      for (let layer: Element | null = heading; layer; layer = layer.parentElement) {
+        const style = getComputedStyle(layer)
+        if (
+          style.backgroundImage !== 'none' ||
+          style.opacity !== '1' ||
+          style.mixBlendMode !== 'normal'
+        )
+          throw new Error('The step failure heading no longer has simple flat backgrounds')
+      }
+      if (getComputedStyle(heading).textShadow !== 'none')
+        throw new Error('The step failure heading no longer uses plain ink')
+    }
+    function verifyLineExposure(heading: Element, card: Element, line: DOMRect, cardTop: number) {
+      for (const fraction of [0.1, 0.5, 0.9]) {
+        const x = line.left + line.width * fraction
+        for (const y of [
+          (line.top + cardTop) / 2,
+          (cardTop + line.bottom) / 2,
+          line.bottom - 0.25,
+        ]) {
+          const hit = document.elementFromPoint(x, y)
+          if (!hit?.contains(heading) && !heading.contains(hit))
+            throw new Error('The step failure heading is outside the viewport or overlapped')
+          if (y < cardTop && card.contains(hit))
+            throw new Error('The heading overhang does not expose the expected outer surface')
+        }
+      }
+    }
+    /** @returns Text contrast on both sides of the measured refusal card's upper edge. */
+    function measureRefusalHeading() {
+      const card = sample('.dsh-learn-step-failure')
+      const heading = sample('.dsh-learn-step-failure [role="alert"] > h3')
+      const cardBox = card.getBoundingClientRect()
+      const line = refusalLine(heading, cardBox)
+      verifyFlatPaint(heading)
+      verifyLineExposure(heading, card, line, cardBox.top)
+      const outside = backgrounds(card.parentElement)
+      const inside = backgrounds(heading)
+      const { color } = getComputedStyle(heading)
+      return [
+        contrast('Step failure heading outside its card', [...outside, color], outside, 4.5),
+        contrast('Step failure heading on its card', [...inside, color], inside, 4.5),
+      ]
+    }
     if (view === 'reading') return measureReading()
-    if (view === 'about') {
+    if (view === 'refusal-heading') return measureRefusalHeading()
+    /** @returns The About action and selected tab contrast on their actual paint stacks. */
+    function measureAbout() {
       const action = sample('.dsh-learn-about-summary-action:focus-visible')
       const css = getComputedStyle(action)
       if (css.boxShadow === 'none') throw new Error('Expected the About action outline')
@@ -137,6 +208,7 @@ export async function checkContrast(
         focus(action),
       ]
     }
+    if (view === 'about') return measureAbout()
     if (view === 'program') {
       return [
         text('program metrics', sample('.dsh-learn-program-metrics')),
@@ -212,6 +284,7 @@ export async function checkContrast(
   }, view)
   for (const { role, ratio, minimum } of ratios) assert(ratio, role).toBeGreaterThanOrEqual(minimum)
   return ratios
+  return ratios
 }
 
 /**
@@ -256,6 +329,7 @@ async function checkScrollAndFocus(panel: Locator) {
  * @param options.reading - Whether to report fixed reading-pane regions and contrast details.
  * @param options.assert - The matchers for the current appearance phase.
  * @param options.refusalDetail - Capture bounded geometry for an inconclusive step-error audit.
+ * @returns The original incomplete summary and passing supplemental measurement, if needed.
  */
 export async function checkAxe(
   scope: Locator,
@@ -541,9 +615,35 @@ export async function checkAxe(
             return { id, regions: names }
           })
         }
+        function exactRefusalNode(finding: NodeResult) {
+          const heading = auditedElement(finding)
+          if (!heading?.matches('.dsh-learn-step-failure [role="alert"] > h3')) return false
+          const check = [...finding.any, ...finding.all, ...finding.none].find(
+            ({ id }) => id === 'color-contrast',
+          )
+          const related = check?.relatedNodes?.map(auditedElement) ?? []
+          const exactSurface =
+            related.length === 1 && related[0] === heading.closest('.dsh-learn-step-failure')
+          const { reason } = contrastData(check?.data)
+          return exactSurface && reason === 'elmPartiallyObscured'
+        }
+        /** @returns Whether only the observed heading and its own card need manual measurement. */
+        function matchesObservedRefusal() {
+          const [incomplete] = result.incomplete
+          if (
+            !refusalDetail ||
+            result.incomplete.length !== 1 ||
+            incomplete?.id !== 'color-contrast'
+          )
+            return false
+          const [finding] = incomplete.nodes
+          if (!finding || incomplete.nodes.length !== 1) return false
+          return exactRefusalNode(finding)
+        }
         return {
           violations: summarize(result.violations),
           incomplete: summarize(result.incomplete),
+          matchesObservedRefusal: matchesObservedRefusal(),
         }
       } finally {
         for (const restore of prior) restore()
@@ -551,7 +651,14 @@ export async function checkAxe(
     },
     { reading, refusalDetail },
   )
-  assert(accessibility).toEqual({ violations: [], incomplete: [] })
+  const { violations, incomplete, matchesObservedRefusal } = accessibility
+  if (!matchesObservedRefusal) {
+    assert({ violations, incomplete }).toEqual({ violations: [], incomplete: [] })
+    return
+  }
+  assert(violations).toEqual([])
+  const ratios = await checkContrast(scope, 'refusal-heading', assert)
+  return { incomplete, supplemental: ratios }
 }
 
 function measurePane(panel: Locator) {

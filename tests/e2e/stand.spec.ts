@@ -1700,7 +1700,13 @@ async function checkRussianNext(panel: Locator, info: TestInfo) {
     const failed = await transitionFrame(panel, info, 'russian-controlled-next-refused')
     expect(russianStepRegions(failed)).toEqual(regions)
     expect(failed.scroll).toBe(pending.scroll)
-    await checkAxe(panel, { reading: true, refusalDetail: true })
+    const contrastSupplement = await checkAxe(panel, { reading: true, refusalDetail: true })
+    if (contrastSupplement) {
+      await info.attach('russian-refusal-axe-incomplete-and-supplemental-contrast', {
+        contentType: 'application/json',
+        body: JSON.stringify(contrastSupplement),
+      })
+    }
     const reply = await observeDuring(
       page,
       'getStep',
