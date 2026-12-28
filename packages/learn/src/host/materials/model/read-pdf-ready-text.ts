@@ -1,5 +1,5 @@
 import { registerImageDecoders } from 'unpdf'
-import { AnnotationMode, getDocument, type PDFPageProxy } from 'unpdf/pdfjs'
+import { AnnotationMode, getDocument, type PDFPageProxy, type TextItem } from 'unpdf/pdfjs'
 
 import type { SourceLocator } from '../../types.ts'
 import {
@@ -55,21 +55,40 @@ function hasReadyLayer(text: string, coverage: number | null): boolean {
   )
 }
 
+function pageObject(page: PDFPageProxy, id: string): Promise<unknown> {
+  const objects = id.startsWith('g_') ? page.commonObjs : page.objs
+  return new Promise<unknown>((resolve, reject) => {
+    objects.get(id, resolve, reject)
+  })
+}
+
+/**
+ * Read the pinned page APIs without annotation appearance or marked-content records.
+ * @param page The current page in the confirmed PDF.
+ * @returns Ready-layer text and evidence in the same page coordinates.
+ */
 async function readPage(page: PDFPageProxy): Promise<PdfPageEvidence> {
   try {
-    const { items } = await page.getTextContent({ disableNormalization: true })
+    const { items } = await page.getTextContent({
+      disableNormalization: true,
+      includeMarkedContent: false,
+    })
     const ops = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE })
-    const [left, bottom, right, top] = page.view
-    if (left === undefined || bottom === undefined || right === undefined || top === undefined)
-      throw new Error('Missing PDF page bounds')
-    const pageBox = [left, bottom, right, top] as const
-    const text = items
-      .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
+    // The pinned declarations widen view to number[] and items to include marked content.
+    const pageBox = page.view as [number, number, number, number]
+    const text = (items as TextItem[])
+      .map(({ str, hasEOL }) => `${str}${hasEOL ? '\n' : ''}`)
       .join('')
+    const visibleRasters = await visibleRasterPlacements(
+      (id) => pageObject(page, id),
+      pageBox,
+      ops.fnArray,
+      ops.argsArray,
+    )
     return {
       text,
       pageBox,
-      visibleRasters: await visibleRasterPlacements(page, pageBox, ops.fnArray, ops.argsArray),
+      visibleRasters,
       empty: ops.fnArray.length === 0 && text.trim() === '',
     }
   } finally {

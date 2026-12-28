@@ -1,7 +1,8 @@
-import { ImageKind, OPS, type PDFPageProxy } from 'unpdf/pdfjs'
+import { ImageKind, OPS } from 'unpdf/pdfjs'
 
 type Rect = readonly [left: number, bottom: number, right: number, top: number]
 type Matrix = readonly [number, number, number, number, number, number]
+type ReadObject = (id: string) => Promise<unknown>
 
 export interface PdfPageEvidence {
   readonly text: string
@@ -178,26 +179,23 @@ function opaque(image: unknown): boolean {
   if (!hasRasterSize(image)) return false
   if (image.kind === ImageKind.GRAYSCALE_1BPP || image.kind === ImageKind.RGB_24BPP) return true
   if (image.kind !== ImageKind.RGBA_32BPP || !('data' in image)) return false
-  return opaqueAlpha(image.data)
+  return opaqueAlpha(image.data, image.width * image.height)
 }
 
-function hasRasterSize(image: object): boolean {
+function hasRasterSize(image: object): image is { width: number; height: number } {
   if (!('width' in image) || !('height' in image)) return false
   return finite(image.width) && image.width > 0 && finite(image.height) && image.height > 0
 }
 
-function opaqueAlpha(data: unknown): boolean {
+function opaqueAlpha(data: unknown, pixels: number): boolean {
   if (!(data instanceof Uint8ClampedArray) && !(data instanceof Uint8Array)) return false
-  return data.length > 0 && data.every((value, index) => index % 4 !== 3 || value === 255)
+  return (
+    data.length === pixels * 4 && data.every((value, index) => index % 4 !== 3 || value === 255)
+  )
 }
 
-async function pageObject(page: PDFPageProxy, reference: unknown): Promise<unknown> {
-  if (typeof reference !== 'string') return undefined
-  const objects = reference.startsWith('g_') ? page.commonObjs : page.objs
-  return new Promise<unknown>((resolve, reject) => {
-    objects.get(reference, resolve, reject)
-  })
-}
+const objectAt = (readObject: ReadObject, reference: unknown) =>
+  typeof reference === 'string' ? readObject(reference) : Promise.resolve(undefined)
 
 function repeatedMatrices(args: readonly unknown[]): Matrix[] | null {
   const [, width, height, places] = args
@@ -213,14 +211,14 @@ function repeatedMatrices(args: readonly unknown[]): Matrix[] | null {
 }
 
 async function placements(
-  page: PDFPageProxy,
+  readObject: ReadObject,
   op: number,
   args: readonly unknown[],
   walk: Walk,
 ): Promise<Rect[] | null> {
   if (walk.state.complex || walk.pendingClip) return null
   const inline = op === OPS.paintInlineImageXObject
-  const image = inline ? args[0] : await pageObject(page, args[0])
+  const image = inline ? args[0] : await objectAt(readObject, args[0])
   if (!opaque(image)) return null
   const transforms = op === OPS.paintImageXObjectRepeat ? repeatedMatrices(args) : [IDENTITY]
   return transforms ? clipPlacements(walk.state, transforms) : null
@@ -246,22 +244,22 @@ const plainRaster = new Set([
 const hiddenRasterPossible = (op: number, tag: unknown) =>
   complexRaster.has(op) || (op === OPS.beginMarkedContentProps && tag === 'OC')
 
-async function isType3(page: PDFPageProxy, reference: unknown): Promise<boolean> {
+async function isType3(readObject: ReadObject, reference: unknown): Promise<boolean> {
   // Glyph procedures can introduce raster paint that is not in the page operator list.
-  const font = await pageObject(page, reference)
+  const font = await objectAt(readObject, reference)
   return Boolean(font && typeof font === 'object' && 'isType3Font' in font && font.isType3Font)
 }
 
 /**
  * Read PDF.js operators without rendering; never use the stock approximate image bounds.
- * @param page Page proxy for resolved image and font object evidence.
+ * @param readObject Resolve image and font evidence for this page only.
  * @param pageBox Initial clip in user-space coordinates.
  * @param fnArray Operator identifiers in paint order.
  * @param argsArray Runtime-checked operands from the same PDF.js operator list.
  * @returns Proven opaque raster placements, or null for unsupported visibility or geometry.
  */
 export async function visibleRasterPlacements(
-  page: PDFPageProxy,
+  readObject: ReadObject,
   pageBox: Rect,
   fnArray: readonly number[],
   argsArray: readonly unknown[],
@@ -276,11 +274,11 @@ export async function visibleRasterPlacements(
     const args = array(argsArray[index])
     const first = args[0]
     if (hiddenRasterPossible(op, first)) return null
-    if (op === OPS.setFont && (await isType3(page, first))) return null
+    if (op === OPS.setFont && (await isType3(readObject, first))) return null
     updateGraphics(walk, op, args)
     updateClipPath(walk, op, args[1])
     if (!plainRaster.has(op)) continue
-    const images = await placements(page, op, args, walk)
+    const images = await placements(readObject, op, args, walk)
     if (!images || result.length + images.length > MAX_EXACT_PLACEMENTS) return null
     result.push(...images)
   }
