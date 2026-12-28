@@ -109,6 +109,10 @@ export const courseItemStyles = `
   font-size: 14px;
   line-height: 1.5;
 }
+.dsh-learn-course-facts > span.dsh-learn-course-passed {
+  /* Keep the success hue while primary ink supplies contrast against the native tint. */
+  color: color-mix(in srgb, var(--dsw-alias-state-success-primary), var(--dsw-alias-label-primary));
+}
 .dsh-learn-course-row:not(.dsh-learn-course-row--compact) > .dsh-learn-course-facts {
   display: grid;
   justify-items: start;

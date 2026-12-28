@@ -70,7 +70,9 @@ function CourseFacts({ item, t }: { item: Item; t: Translate }) {
             .replace('{maximum}', String(maxScore))}
         </span>
         {passed ? (
-          <Tag tone="success">{t('libraryCoursePassed')}</Tag>
+          <Tag tone="success" className="dsh-learn-course-passed">
+            {t('libraryCoursePassed')}
+          </Tag>
         ) : (
           progressPercent === 100 && belowThreshold()
         )}
