@@ -2,7 +2,7 @@
 
 **Spec approval:** 2026-12-28 — Dot read [the specification](spec.md) and accepted it automatically at `3940dfd1ca678dfba05171a7e55155f8bec827e5`. Parent `openai-codex/gpt-6.2-sol` (`xhigh`) confirmed.
 
-**Gate:** 19 tickets; 0 started. Do not start implementation until Dot reads this map and the ticket files. The groups are implementation frontiers, not assignments already launched.
+**Gate:** Dot read and approved this map and all 19 tickets at `b7c1b85f`. Groups 1–2 are recorded, 9/19 resolved. Group 3 is not started; wait for its separate instruction.
 
 ## Groups and blocking edges
 

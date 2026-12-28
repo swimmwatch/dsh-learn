@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Chat `link`; acquired document/static page, `scheme-not-allowed`, `address-not-allowed`, `too-large`, `unreachable`. No screen/state ID or board.
 
@@ -21,6 +21,13 @@
 **Verification:** Existing typed adapter and one owned local fixture path with substituted connection facts where needed; protect the production policy unchanged. Exercise forbidden hop/peer, caps and endless/timeout outcomes without external requests.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2: `799fc3f0`, corrected at `fecdb0a4` and `9cd02cee`.
+  Both original reviewers closed the major byte-limit and TLS argument findings;
+  the Spec reviewer also closed HTTP 402. Known minor compatibility limit: plain
+  text without an unambiguous prefix, some subtitle line endings and unrecognized
+  file signatures still use the 4 MiB cap; offer a direct authorized file instead.
+  No successful live external TLS claim.
 
 | Rule | Code | Test in `material-link.test.ts` |
 | --- | --- | --- |

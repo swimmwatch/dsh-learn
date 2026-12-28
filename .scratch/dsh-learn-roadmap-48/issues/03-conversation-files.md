@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Chat `file`; authorized, `access-denied`, `not-found`, `not-a-file`, `changed-while-reading`. No screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Existing native-file adapter seam from the icon reader, one owned file success and synthetic deny/missing-service/changed-target cases. Do not claim attachment support if the installed native service cannot prove it.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2: `16874cf9`, then `fecdb0a4`. The same Spec reviewer
+  closed server-only source metadata and disk staging. Installed native workspace
+  filesystem verified with an owned fixture; attachment proof used source and substitutes,
+  not a live upload. Ticket 10 consumes the checked copy only within its scoped callback.
 
 Implementer self-check. [Adapter](../../../packages/learn/src/host/materials/tools/scoped-material-file.ts), [G1 handoff](../../../packages/learn/src/host/materials/service/acquire-material-file.ts) and [tests](../../../tests/host/materials/scoped-material-file.test.ts). No screen, registry, persistence or generation change.
 

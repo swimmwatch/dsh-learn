@@ -245,3 +245,37 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   Group 2 changed plugin dependencies, so the existing disposable activation gate
   applies to integrated code `610eb06c`; no browser, live model or lasting update.
   Ordinary `openai-codex/gpt-6.2-sol` (`high`) confirmed by Dot.
+
+- 2026-12-28 — Group 2: 1 → 9/19 resolved ([map](../../dsh-learn-roadmap-48/map.md)).
+  Eight isolated ticket branches were integrated locally at `610eb06c`; no ticket
+  branch was pushed and no registry or Host entry was added. The storage owner verified
+  generation 9 on `origin/main` `5a5547d2`, then appended 10 for `gap_decisions` and
+  preserved earlier inventory digests and deletion proofs. DSL-46 remains barred from
+  shared storage edits until the DSL-48 inventory merges into `main`.
+
+  All eight isolated full checks completed successfully after the recorded failures
+  or interruptions. Integrated `pnpm run check` and `check:package` passed. Final code
+  `9cd02cee`: full check passed with 2,817 tests, 3 existing native opt-ins skipped,
+  100% branch coverage and 135 offline stand tests passed. Final archive gate passed,
+  including the packed gap declaration regression. CI is off; macOS/Windows not run.
+  Evidence is under `.local/task-runs/dsh-learn-roadmap-48/`; checks were not repeated
+  on unchanged fast-forwarded code.
+
+  One full review (`6a53379e...182b4a0f`): Standards 2 major and 2 minor; Spec 4 ticket-level
+  major findings and 2 minor. Both original reviewers checked only their findings on
+  `fecdb0a4` and `9cd02cee`: no open critical/major. Retained minors are the conservative
+  4 MiB cap for ambiguous linked formats and the separate native question refusal
+  mapping. Native recipient proof remains unavailable, so stored-text output refuses
+  without that evidence; the allow tests use trusted synthetic inputs only.
+
+  Disposable package activation at `182b4a0f` passed (one start, HTTP 401). The separate
+  shutdown failed: documented `stop` refused ownership on the original call and on one
+  scoped retry; port 43188 still listens. No workaround, reset or repeat start. Stand
+  cleanup is pending with the host owner; the reservation remains. No browser, live
+  model or lasting update ran. This is not a passing start/stop lifecycle.
+
+  Ordinary parent `openai-codex/gpt-6.2-sol` (`high`) confirmed. Implementer on the same
+  model (`high`): 8 ticket agents and 1 correction agent; stand verification reused
+  the 09 agent. Reviewer on the same model (`xhigh`): 2 distinct agents, reused for
+  targeted checks. Interrupted runs were resumed in their original lanes. Group 3
+  has not started.

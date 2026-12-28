@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Chat `continue`, `replace`, `postpone`, `applied`, `no-answer`, `consequences-changed`, `confirmation-unavailable`. No screen/state ID or board.
 
@@ -22,6 +22,11 @@
 **Verification:** Existing `ctx.userQuestions` substitute and typed snapshot/write seam; verify exact outcomes with two chats and changed places. The real two-record acknowledgement is owned by 13.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2: `b6019592`, corrected at `fecdb0a4` and `9cd02cee`.
+  Same reviewers closed mixed-choice consequences and common gap vocabulary/key.
+  The Standards duplication heuristic for DSH refusal mapping is retained with the
+  note below: extracting it would touch the unrelated course-deletion adapter.
 
 Rule-by-rule self-check at the typed workflow and native question seams. Test names are in [the ticket suite](../../../tests/host/materials/decide-material-gaps.test.ts).
 

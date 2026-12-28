@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `full`/`none`, `unknown`/`section`/`time`, `format-unsupported`; standalone subtitles have no `transcriptOf`. No screen/state ID or board.
 
@@ -21,6 +21,9 @@
 **Verification:** Owned synthetic byte/cue fixtures through the existing model seam. The bound-video lifecycle is verified only by 18.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2 at `17594f99`. Both axes reviewed the shared ready-text
+  extraction/fragment handoff; no review finding for this ticket. Subtitle linking stays in 18.
 
 Implementer self-check. Both entry points take only confirmed bytes; acquisition, lifecycle and the bound-video path are other tickets. No screen or board applies.
 

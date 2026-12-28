@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Known generation upgrade, current/unknown generation, readable/unreadable records. No screen/state ID or board.
 
@@ -21,6 +21,10 @@
 **Verification:** Extend the existing native generation/reopen fixture with a controlled gap row and an unproved inventory case. Ticket 13 tests publication, not this migration again.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2: `9d1831c8`, then `fecdb0a4`. The same Spec reviewer
+  closed disputed confirmation ownership; Standards closed the canonical gap values.
+  Generation 10 and original generations 1–9 passed. The DSL-46 gate remains in force.
 
 Verified the fetched `origin/main` at `5a5547d23215209146aa221188025f54175ede5f`: its generation history blob `018be3f34f31f25a4be3fd4db71769ea55f16cb4` ends at generation **9**, without `gap_decisions`. DSL-48 reserves generation **10**. DSL-46 must not make shared inventory, generation, recovery or deletion-proof changes until the DSL-48 shared changes have merged into `main`; re-read `main` before allocating a subsequent generation.
 

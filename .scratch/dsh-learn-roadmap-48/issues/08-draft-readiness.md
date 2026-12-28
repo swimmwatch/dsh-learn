@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** `draft` versus active, ordered `goal`, `explanation-language`, `materials`, `gap-decision`; unknown provider/unreadable snapshot. No screen/state ID or board.
 
@@ -21,6 +21,9 @@
 **Verification:** Existing course projection and bundled skill tests with supplied snapshot facts; 19 supplies the persisted native facts without duplicating projection rules.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2 at `e0496006`. Both axes reviewed draft facts/onboarding;
+  no finding for this ticket. Native use of the reviewed `readDraftMaterials` seam stays in 19.
 
 Implementer self-check. The existing course projection, snapshot binder and bundled skill are the seams. Ticket 19 supplies native material facts; this ticket adds no material tool registration, separate onboarding, plan flow or screen.
 

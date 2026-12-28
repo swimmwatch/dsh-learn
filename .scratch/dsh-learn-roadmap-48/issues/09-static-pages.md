@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Static main text, `no-access`, `image-not-analysed`, `speech-not-analysed`, `source-checks-missing`. No screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Use saved synthetic page inputs and the existing ready-text seam; preserve Task 04's chosen `linkedom`/Readability pins and do not replay vendor probes.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2 at `402a7059`, sole package/lock writer. Both review axes
+  reported no finding on the parser or its pins. The required mounted-package activation
+  exited 0 with HTTP 401. Stopping the isolated stand was refused by its ownership guard
+  (including a scoped retry); no second start or reset. See the Task record.
 
 Implementer self-check. All inputs in [read-static-page.test.ts](../../../tests/host/materials/read-static-page.test.ts) are saved, owned synthetic fixtures. No integration with acquisition, format dispatch, tool registration or plugin activation is claimed. Ticket 19 must dispatch confirmed binary files to their readers, call the static reader only for confirmed HTML (or `null` for allowed-without-bytes), and append original-course gaps once, after format dispatch.
 

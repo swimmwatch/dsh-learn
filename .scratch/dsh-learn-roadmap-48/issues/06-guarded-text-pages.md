@@ -4,7 +4,7 @@
 
 **Blocked by:** [01](01-ready-text-handoff.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Eligible known-local/matching external, `consent-required`, `entity-not-found`, `content-unavailable`; `nextOffset`/`resultNumber`. No screen/state ID or board.
 
@@ -21,6 +21,11 @@
 **Verification:** Existing typed read/tool seam with synthetic authorized and refused cases, including recipient/consent changes between offsets. If installed trust evidence is absent, keep native refusal and report it; a fake is not proof of native eligibility. Cached `more` is ticket 11.
 
 ## Comments
+
+- 2026-12-28 — Resolved in G2: `f78524d1`, corrected at `fecdb0a4`. The same Spec
+  reviewer closed terminal-page result identity. Installed native APIs did not prove
+  current recipient locality or applicable consent; the default refuses without loading data.
+  Allow cases use trusted synthetic inputs only. `more` remains in 11.
 
 Implementer self-check at the unregistered typed tool seam. Each test below is in
 [read-material-page.test.ts](../../../tests/host/materials/read-material-page.test.ts).
