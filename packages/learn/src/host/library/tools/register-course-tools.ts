@@ -42,6 +42,7 @@ type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'p
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
     Write<'link-conversation'>,
@@ -254,10 +255,12 @@ export async function registerCourseTools(
     tool(
       logger,
       WRITE,
-      'Save exact course details or link a conversation to a course.',
+      'On request, create a draft after looking for a matching course, save exact course details, or link a conversation.',
       courseRequests.write,
       signal,
       async (request, caller) => {
+        if (request.kind === 'create')
+          return answers.write(request.kind, await operations.create(request, caller))
         if (request.kind === 'update')
           return answers.write(request.kind, await operations.update(request, caller))
         const linked = await operations.link(request, caller)

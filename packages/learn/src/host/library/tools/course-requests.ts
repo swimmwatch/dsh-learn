@@ -92,6 +92,7 @@ const update = z
     // The change is required even if another field in this branch has the wrong type.
     when: ({ value }) => typeof value === 'object' && value !== null,
   })
+const create = z.strictObject({ kind: z.literal('create'), title: exactText(MAX_TITLE_CHARACTERS) })
 const link = z.strictObject({
   kind: z.literal('link-conversation'),
   courseId: id,
@@ -100,7 +101,7 @@ const link = z.strictObject({
 })
 const discard = z.strictObject({ kind: z.literal('course'), courseId: id })
 const readBranches = [list, course, more] as const
-const writeBranches = [update, link] as const
+const writeBranches = [update, link, create] as const
 const variants = {
   read: z.discriminatedUnion('view', readBranches),
   write: z.discriminatedUnion('kind', writeBranches),

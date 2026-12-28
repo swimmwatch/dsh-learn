@@ -14,6 +14,7 @@ const MORE = 'learn_course_read:more'
 const LIST = 'learn_course_read:list'
 const MORE_LIST_ITEMS = 'use nextOffset, if present, with the original list filters'
 const WRITE_TOOL = {
+  create: 'learn_course_write:create',
   update: 'learn_course_write:update',
   'link-conversation': 'learn_course_write:link-conversation',
   discard: 'learn_discard:course',
@@ -152,7 +153,7 @@ export class CourseToolAnswers {
     return this.#split(conversation, listPage(page, minimum), LIST, true, notice)
   }
 
-  write<T extends object>(variant: 'update' | 'link-conversation', answer: T) {
+  write<T extends object>(variant: Exclude<keyof typeof WRITE_TOOL, 'discard'>, answer: T) {
     const lead = outcome(WRITE_TOOL[variant], NOTHING_REQUIRED)
     const json = jsonLine(answer)
     if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {

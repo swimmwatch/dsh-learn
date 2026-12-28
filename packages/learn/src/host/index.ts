@@ -8,6 +8,7 @@ import {
   CourseOperationFailure,
   readPlanVersion,
 } from './authoring/index.ts'
+import { createCourseDraft } from './authoring/service/create-course-draft.ts'
 import { decideCourseDeletion } from './authoring/service/decide-course-deletion.ts'
 import {
   type ArchiveCourseConversation,
@@ -26,6 +27,7 @@ import {
 } from './authoring/storage/course-conversation-links.ts'
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
+import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
 import { bindCourseUpdate } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
 import { bindLearnerContext } from './authoring/storage/learner-context-record.ts'
@@ -43,6 +45,10 @@ import {
   registerCourseDeletionReplies,
 } from './authoring/tools/course-deletion-reply.ts'
 import { bindCourseDiscard } from './authoring/tools/course-deletion-tool.ts'
+import {
+  type ReadCourseOpeningMessage,
+  registerCourseOpeningMessages,
+} from './authoring/tools/course-opening-message.ts'
 import { bindCourseLinkTool, bindCourseUpdateTool } from './authoring/tools/course-write-tools.ts'
 import { LIBRARY_CHANGES, LibraryChanges } from './library/events/index.ts'
 import {
@@ -229,6 +235,7 @@ const courseDeletionEffects = (archiveConversation: ArchiveCourseConversation) =
  * @param ctx - Native context for conversation facts and live-agent lookup.
  * @param changes - Publisher for confirmed library invalidation.
  * @param afterReply - Handoff for cleanup that must follow the tool reply.
+ * @param readOpening - Live claim evidence from the calling model step.
  * @param store - Records of the same private opening used by recovery.
  * @param generation - Fence for writes in this opening.
  * @param report - Sink for bounded record diagnostics.
@@ -241,6 +248,7 @@ function composeCourseAgent(
   ctx: Context,
   changes: LibraryChanges,
   afterReply: CourseDeletionReplies,
+  readOpening: ReadCourseOpeningMessage,
   store: StoreAssembly['store'],
   generation: StoreAssembly['generation'],
   report: Parameters<typeof bindCourseSnapshots>[1],
@@ -331,6 +339,9 @@ function composeCourseAgent(
       return bindCourseToolOperations({
         list,
         detail,
+        create: createCourseDraft(bindCourseDraftWrites(store, writer, links, status)),
+        readOpening,
+        readConversations: native.read,
         update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
         link: bindCourseLinkTool(link),
         discard,
@@ -348,10 +359,16 @@ function composeCourseAgent(
  * @param ctx - Native context used by the assembled service.
  * @param changes - Publisher for confirmed library changes.
  * @param afterReply - Deferred deletion handoff shared with the tools.
+ * @param readOpening - Read-only native opening-message correlation.
  * @returns An assembler whose recovery and ready service describe one private opening.
  */
 const assembleStore =
-  (ctx: Context, changes: LibraryChanges, afterReply: CourseDeletionReplies): Assemble =>
+  (
+    ctx: Context,
+    changes: LibraryChanges,
+    afterReply: CourseDeletionReplies,
+    readOpening: ReadCourseOpeningMessage,
+  ): Assemble =>
   (store, generation, logger, scope) => {
     const { directory, queue } = scope
     const readingStorage: ReadingStorage = {
@@ -366,6 +383,7 @@ const assembleStore =
       ctx,
       changes,
       afterReply,
+      readOpening,
       store,
       generation,
       report,
@@ -445,6 +463,7 @@ export async function apply(ctx: Context): Promise<void> {
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
   const replies = registerCourseDeletionReplies(ctx)
+  const opening = registerCourseOpeningMessages(ctx)
   const readReady = async <T>(
     signal: AbortSignal | undefined,
     read: (store: ReadyStore) => Promise<T>,
@@ -514,7 +533,7 @@ export async function apply(ctx: Context): Promise<void> {
   activatePrivateStore(
     ctx,
     readiness,
-    assembleStore(ctx, changes, replies.reserve),
+    assembleStore(ctx, changes, replies.reserve, opening.read),
     (store, { directory, queue }, prior) =>
       finishPreMaterialDeletions(
         bindPriorDeletions(
@@ -542,13 +561,17 @@ export async function apply(ctx: Context): Promise<void> {
     registerCourseTools(scope, {
       list: (...args) => agentCall((agent) => agent.list(...args)),
       course: (...args) => agentCall((agent) => agent.course(...args)),
+      create: (...args) => agentCall((agent) => agent.create(...args)),
       update: (...args) => agentCall((agent) => agent.update(...args)),
       link: (...args) => agentCall((agent) => agent.link(...args)),
       discard: (...args) => agentCall((agent) => agent.discard(...args)),
       hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
       readSidebarAvailability: sidebarAvailability,
       onStoreReady: readiness.onReady,
-      prepareReplyStep: replies.prepareStep,
+      prepareReplyStep(session, step) {
+        replies.prepareStep(session, step)
+        opening.prepare(session, step)
+      },
     }),
   )
   let startup: Promise<void> | undefined

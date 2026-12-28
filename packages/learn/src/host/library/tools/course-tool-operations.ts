@@ -4,6 +4,8 @@ import type {
   bindCourseDiscard,
   bindCourseLinkTool,
   bindCourseUpdateTool,
+  createCourseDraft,
+  ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
@@ -44,6 +46,9 @@ function listLocale(ctx: Scope) {
 interface ReadyCoursePorts {
   list: Parameters<typeof listAgentCourses>[0]
   detail: ReturnType<typeof bindAgentCourseReader>
+  create: ReturnType<typeof createCourseDraft>
+  readOpening: ReadCourseOpeningMessage
+  readConversations: Parameters<typeof bindAgentCourseReader>[0]['readConversations']
   update: ReturnType<typeof bindCourseUpdateTool>
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
@@ -64,6 +69,14 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     if (signal.aborted) throw new CourseToolError({ kind: 'ABORTED' })
     return { ...caller, signal }
   }
+  const detail = async (
+    request: Parameters<ReadyCoursePorts['detail']>[0],
+    { agent, signal }: CourseToolCaller,
+  ) => {
+    const outcome = await ports.detail(request, agent, signal)
+    if (outcome.kind !== 'course') throw new CourseToolError(outcome)
+    return outcome.view
+  }
   return {
     async list(request, caller) {
       const { agent, signal } = live(caller)
@@ -73,11 +86,20 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       if (outcome.kind !== 'page') throw new CourseToolError(outcome)
       return outcome.page
     },
-    async course(request, caller) {
+    course: (request, caller) => detail(request, live(caller)),
+    async create(request, caller) {
       const { agent, signal } = live(caller)
-      const outcome = await ports.detail(request, agent, signal)
-      if (outcome.kind !== 'course') throw new CourseToolError(outcome)
-      return outcome.view
+      const { id: sessionId } = agent.session
+      const conversations = await ports.readConversations([sessionId], signal)
+      // The ownership lookup can suspend while the Agent or its turn is withdrawn.
+      const active = live(caller)
+      if (conversations.get(sessionId)?.available !== true)
+        throw new CourseToolError({ kind: 'confirmation-unavailable', reason: 'no-live-agent' })
+      const openingMessageId = ports.readOpening(active)
+      const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
+      const outcome = await ports.create(request, turn, active.signal)
+      if (outcome.kind !== 'confirmed') throw new CourseToolError(outcome)
+      return detail({ courseId: outcome.courseId }, active)
     },
     async update(request, caller) {
       const outcome = await ports.update(request, live(caller))

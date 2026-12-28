@@ -17,7 +17,9 @@ expectTypeOf<Pick<AddressedRead, 'courseId' | 'moduleId'>>().toEqualTypeOf<{
   courseId: string
   moduleId?: string | undefined
 }>()
-expectTypeOf<CourseRequest<'write'>['courseId']>().toEqualTypeOf<string>()
+type Create = Extract<CourseRequest<'write'>, { kind: 'create' }>
+expectTypeOf<Create>().toEqualTypeOf<{ kind: 'create'; title: string }>()
+expectTypeOf<Exclude<CourseRequest<'write'>, Create>['courseId']>().toEqualTypeOf<string>()
 expectTypeOf<CourseRequest<'discard'>['courseId']>().toEqualTypeOf<string>()
 
 function invocation(tool: Tool, input: unknown) {
@@ -303,7 +305,7 @@ test.each(validRequests)('%s forwards %j intact to its workflow', (tool, request
   expect(result).toStrictEqual(request)
 })
 
-test('advertises only the closed read branches and the scoped set of update fields', () => {
+test('advertises only the closed course read and write branches', () => {
   const reads = courseRequests.read.parameters.properties?.request
   const writes = courseRequests.write.parameters.properties?.request
   const discards = courseRequests.discard.parameters.properties?.request
@@ -343,11 +345,18 @@ test('advertises only the closed read branches and the scoped set of update fiel
       'detail',
     ],
     ['kind', 'courseId', 'sessionId', 'role'],
+    ['kind', 'title'],
   ])
   expect(typeof writes === 'object' && writes.oneOf?.[0]).toMatchObject({
     properties: {
       language: { oneOf: [{ type: 'string' }, { type: 'null' }] },
     },
+  })
+  expect(typeof writes === 'object' && writes.oneOf?.[2]).toEqual({
+    additionalProperties: false,
+    properties: { kind: { const: 'create', type: 'string' }, title: { type: 'string' } },
+    required: ['kind', 'title'],
+    type: 'object',
   })
   expect(discards).toEqual({
     additionalProperties: false,
