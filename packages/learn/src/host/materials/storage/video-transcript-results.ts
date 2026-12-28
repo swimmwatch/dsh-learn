@@ -79,7 +79,13 @@ function derivedGapIds(
   const priorPlaces = latest.gaps.filter(
     ({ reason, gapId }) => reason === speechGap && !reserved.has(gapId),
   )
-  const reusable = Map.groupBy(priorPlaces.reverse(), gapPlaceKey)
+  const reusable = new Map<string, Gap[]>()
+  for (const gap of priorPlaces.reverse()) {
+    const key = gapPlaceKey(gap)
+    const matching = reusable.get(key) ?? []
+    matching.push(gap)
+    reusable.set(key, matching)
+  }
   let index = 0
   return (gap: GapPlace) => {
     const stable = reusable.get(gapPlaceKey(gap))?.pop()

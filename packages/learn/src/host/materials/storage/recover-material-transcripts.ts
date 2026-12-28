@@ -180,10 +180,12 @@ export function bindMaterialTranscripts(
     subtitle: ProcessingResultRecord | undefined,
     current: MaterialEntry['material'],
     next: MaterialEntry['material'],
-  ): Attachment | undefined {
-    if (!video || !subtitle?.includedPartCount || next.storedState === 'excluded') return
-    if (!samePin(current.transcriptOf, next.transcriptOf) || current.storedState === 'excluded')
-      return { video, subtitle }
+  ): Attachment | typeof invalid | undefined {
+    const moved = !samePin(current.transcriptOf, next.transcriptOf)
+    // An excluded subtitle must not gain a pin that falsely implies an earlier cue publication.
+    if (next.storedState === 'excluded') return moved ? invalid : undefined
+    if (!video || !subtitle?.includedPartCount) return
+    if (moved || current.storedState === 'excluded') return { video, subtitle }
   }
   /**
    * Apply result-first publication and deciding-row-first exclusion under the same queue.
@@ -265,6 +267,7 @@ export function bindMaterialTranscripts(
     const plan = planChange(entries, entry, target, changes)
     if ('kind' in plan) return plan
     const { next, attachment } = plan
+    if (attachment && 'kind' in attachment) return attachment
     const choices = readConfirmedMaterialGapDecisions(store, courseId)
     await apply(entries, entry.material, next, attachment, signal)
     return {
