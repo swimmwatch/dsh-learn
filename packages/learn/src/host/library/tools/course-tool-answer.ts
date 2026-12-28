@@ -21,8 +21,8 @@ const WRITE_TOOL = {
 
 type ListPage = { items: readonly object[]; offset: number; total: number; hasMore: boolean }
 
-const outcome = (variant: string, next: string, status = 'done') =>
-  `${variant} ${status}. Next: ${next}.`
+const outcome = (variant: string, next: string, status = 'done', notice?: string) =>
+  `${variant} ${status}.${notice ? ` Notice: ${notice}` : ''} Next: ${next}.`
 const DISCARD_OUTCOME = {
   applied: outcome(WRITE_TOOL.discard, 'report the outcome and any archive failures', 'applied'),
   declined: outcome(WRITE_TOOL.discard, 'respect the decision', 'declined'),
@@ -63,18 +63,18 @@ function frame(lead: string, marker: string, json: string, nextCursor: string | 
 const fragmentBudget =
   MAX_ANSWER - frame(outcome(COURSE, CONTINUE_READING), sampleMarker, '', sampleCursor).length
 
-function fragmentFits(fragment: string): boolean {
-  if (fragment.length > fragmentBudget) return false
+function fragmentFits(fragment: string, budget: number): boolean {
+  if (fragment.length > budget) return false
   const line = jsonLine({ fragment })
-  return line.length <= fragmentBudget
+  return line.length <= budget
 }
 
-function fragmentEnd(section: string, offset: number): number {
+function fragmentEnd(section: string, offset: number, budget: number): number {
   let left = offset + 1
-  let right = Math.min(section.length, offset + fragmentBudget)
+  let right = Math.min(section.length, offset + budget)
   while (left < right) {
     const middle = Math.ceil((left + right) / 2)
-    if (fragmentFits(section.slice(offset, middle))) left = middle
+    if (fragmentFits(section.slice(offset, middle), budget)) left = middle
     else right = middle - 1
   }
   // An isolated high surrogate costs more in JSON than its entire pair, so a
@@ -88,19 +88,21 @@ function listPage<T extends ListPage>(page: T, count: number) {
   return { ...page, items: page.items.slice(0, count), hasMore, nextOffset: hasMore ? end : null }
 }
 
-function splitAnswer(answer: object): string[] {
+function splitAnswer(answer: object, firstBudget = fragmentBudget): string[] {
   const parts: string[] = []
   let pending = ''
+  let budget = firstBudget
   // Pretty JSON makes section and top-level array item boundaries distinguishable from text.
   for (const section of JSON.stringify(answer, null, 1).split(/(?<=\n)(?= {0,2}\S)/u)) {
-    if (fragmentFits(pending + section)) {
+    if (fragmentFits(pending + section, budget)) {
       pending += section
       continue
     }
     parts.push(pending)
+    budget = fragmentBudget
     let offset = 0
-    while (!fragmentFits(section.slice(offset))) {
-      const end = fragmentEnd(section, offset)
+    while (!fragmentFits(section.slice(offset), budget)) {
+      const end = fragmentEnd(section, offset, budget)
       parts.push(section.slice(offset, end))
       offset = end
     }
@@ -133,7 +135,7 @@ export class CourseToolAnswers {
     return this.#split(conversation, answer, COURSE, false)
   }
 
-  list<T extends ListPage>(conversation: string, page: T) {
+  list<T extends ListPage>(conversation: string, page: T, notice?: string) {
     const minimum = Math.min(1, page.items.length)
     for (let count = page.items.length; count >= minimum; count--) {
       const answer = listPage(page, count)
@@ -141,13 +143,13 @@ export class CourseToolAnswers {
         answer.nextOffset === null
           ? NOTHING_REQUIRED
           : `use offset ${answer.nextOffset.toString()} with the original list filters`
-      const lead = outcome(LIST, next)
+      const lead = outcome(LIST, next, undefined, notice)
       const json = jsonLine(answer)
       if (frame(lead, sampleMarker, json, null).length <= MAX_ANSWER) {
         return this.#result(answer, json, lead, null)
       }
     }
-    return this.#split(conversation, listPage(page, minimum), LIST, true)
+    return this.#split(conversation, listPage(page, minimum), LIST, true, notice)
   }
 
   write<T extends object>(variant: 'update' | 'link-conversation', answer: T) {
@@ -202,15 +204,26 @@ export class CourseToolAnswers {
     this.#snapshots.dispose()
   }
 
-  #split(conversation: string, answer: object, variant: string, list: boolean) {
-    const [first = '', ...remaining] = splitAnswer(answer)
-    return this.#fragment(first, variant, this.#snapshots.save(conversation, remaining, list), list)
+  #split(conversation: string, answer: object, variant: string, list: boolean, notice?: string) {
+    const lead = outcome(variant, CONTINUE_READING, undefined, notice)
+    const firstBudget = notice
+      ? MAX_ANSWER - frame(lead, sampleMarker, '', sampleCursor).length
+      : fragmentBudget
+    const [first = '', ...remaining] = splitAnswer(answer, firstBudget)
+    const cursor = this.#snapshots.save(conversation, remaining, list)
+    return this.#fragment(first, variant, cursor, list, notice)
   }
 
-  #fragment(fragment: string, variant: string, nextCursor: string | null, list: boolean) {
+  #fragment(
+    fragment: string,
+    variant: string,
+    nextCursor: string | null,
+    list: boolean,
+    notice?: string,
+  ) {
     const answer = { fragment }
     const next = list ? MORE_LIST_ITEMS : NOTHING_REQUIRED
-    const lead = outcome(variant, nextCursor ? CONTINUE_READING : next)
+    const lead = outcome(variant, nextCursor ? CONTINUE_READING : next, undefined, notice)
     return this.#result(answer, jsonLine(answer), lead, nextCursor)
   }
 

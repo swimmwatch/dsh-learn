@@ -383,6 +383,8 @@ const assembleStore =
 export async function apply(ctx: Context): Promise<void> {
   const readiness = new StoreReadiness()
   const changes = new LibraryChanges()
+  const sidebarAvailability = () =>
+    readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined)
   const useStore = <T>(use: (store: ReadyStore) => Promise<T>) =>
     readiness.useReady(() => ctx.get(STORE_OPEN) as ReadyStore | undefined, use)
   const replies = registerCourseDeletionReplies(ctx)
@@ -444,8 +446,7 @@ export async function apply(ctx: Context): Promise<void> {
         return readReady(signal, (store) => store.getSource(request, signal))
       },
     },
-    readSidebarAvailability: () =>
-      readSidebarAvailability(ctx.get('pluginManager') as BundleInventory | undefined),
+    readSidebarAvailability: sidebarAvailability,
     useStore: async (use) => {
       const result = await useStore(use)
       return result.kind === 'ready' ? result.value : undefined
@@ -488,6 +489,7 @@ export async function apply(ctx: Context): Promise<void> {
       link: (...args) => agentCall((agent) => agent.link(...args)),
       discard: (...args) => agentCall((agent) => agent.discard(...args)),
       hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
+      readSidebarAvailability: sidebarAvailability,
       onStoreReady: readiness.onReady,
       prepareReplyStep: replies.prepareStep,
     }),

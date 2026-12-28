@@ -17,9 +17,11 @@ import {
   type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
 import type { readAgentCourse } from '../../reading/index.ts'
+import type { SidebarAvailability } from '../../sidebar-availability.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
+import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
 
@@ -54,6 +56,7 @@ export interface CourseOperations {
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
+  readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
 }
@@ -197,6 +200,10 @@ export async function registerCourseTools(
     answers.dispose()
   })
   const { signal } = mount
+  const { readSidebarAvailability } = operations
+  const sidebar = readSidebarAvailability
+    ? createCourseSidebarNotices(readSidebarAvailability, signal)
+    : undefined
   const logger = ctx.logger('dsh-learn')
   const read = tool(
     logger,
@@ -205,12 +212,15 @@ export async function registerCourseTools(
     courseRequests.read,
     signal,
     async (request, caller) => {
-      const id = caller.agent.session.id
+      const { session } = caller.agent
+      const { id } = session
       switch (request.view) {
         case 'list': {
+          const notices = sidebar && session.header.origin !== 'subagent' ? sidebar : undefined
+          notices?.probe(id)
           const page = await operations.list(request, caller)
           caller.signal.throwIfAborted()
-          return answers.list(id, page)
+          return answers.list(id, page, notices?.take(id))
         }
         case 'course': {
           const course = await operations.course(request, caller)
