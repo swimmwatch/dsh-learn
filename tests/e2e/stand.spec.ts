@@ -1885,8 +1885,14 @@ async function checkRussianMarker(panel: Locator, info: TestInfo) {
     await mouse.up()
   }
   expect(await marker.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
-  await marker.press('Enter')
+  // Enter on the pointer-focused marker activates it but does not transfer focus modality.
+  // Leave and re-enter with Tab so the contrast check samples the actual keyboard ring.
+  const keyboard = panel.page().keyboard
+  await keyboard.press('Tab')
+  await expect(marker).not.toBeFocused()
+  await keyboard.press('Shift+Tab')
   await expect(marker).toBeFocused()
+  await expect(panel.page().locator('html')).toHaveAttribute('data-input-modality', 'keyboard')
   await checkContrast(panel, 'marker')
   await transitionFrame(panel, info, 'russian-native-marker-keyboard-focus')
 }
