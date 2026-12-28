@@ -568,6 +568,24 @@ test('refuses incomplete, mismatched and malformed baselines before dispatching 
       reason: 'format',
     },
     {
+      baseline: [{ ...goal, value: { kind: 'paired-empty' } }, age],
+      path: 'request.baseline.0.value',
+      reason: 'format',
+    },
+    {
+      baseline: [
+        {
+          scope: 'profile',
+          field: 'impossibleFormats',
+          value: { kind: 'paired-empty', malformedPrivateValue: 'private' },
+        },
+        age,
+      ],
+      profile: { impossibleFormats: ['audio'] },
+      path: 'request.baseline.0.*',
+      reason: 'unknown-value',
+    },
+    {
       baseline: [{ scope: 'profile', field: 'goal' }, age],
       path: 'request.baseline.0.value',
       reason: 'required',
@@ -591,12 +609,18 @@ test('refuses incomplete, mismatched and malformed baselines before dispatching 
   ]
   await exercise(
     async (ctx) => {
-      for (const { baseline, path, reason, limit = null } of examples) {
+      for (const {
+        baseline,
+        path,
+        reason,
+        limit = null,
+        profile = { goal: 'Practice' },
+      } of examples) {
         const result = await call(ctx, caller, learnerWrite, {
           request: {
             kind: 'facts',
             courseId,
-            profile: { goal: 'Practice' },
+            profile,
             facts: [{ key: 'age', action: 'set', values: ['28'] }],
             baseline,
           },

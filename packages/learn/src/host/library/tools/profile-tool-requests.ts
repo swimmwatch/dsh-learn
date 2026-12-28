@@ -16,6 +16,7 @@ import { recordId } from '../../../shared/record-id.ts'
 import {
   type LearnerBaseline,
   MAX_PROFILE_TEXT,
+  PAIRED_EMPTY_FORMAT_SIDE,
   type SharedFactAction,
 } from '../../authoring/index.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
@@ -72,6 +73,8 @@ const profile = z.strictObject({
 const observedText = z.string().max(MAX_FACT_TEXT)
 const observedList = z.array(observedText).max(MAX_FACT_VALUES)
 const observedFormats = z.strictObject({ impossible: observedList, inconvenient: observedList })
+const pairedEmptySide = z.strictObject({ kind: z.literal(PAIRED_EMPTY_FORMAT_SIDE) })
+const observedFormatSide = z.union([observedList, pairedEmptySide])
 const observedLanguages = observedList.refine((tags) => tags.every(isLanguageTag))
 const observedSharedLanguages = observedLanguages.min(1).refine((tags) => {
   const folded = new Set(tags.map((tag) => tag.toLowerCase()))
@@ -91,7 +94,7 @@ const baselineEntry = z.discriminatedUnion('scope', [
   z.strictObject({
     scope: z.literal('profile'),
     field: profile.keyof(),
-    value: z.union([z.null(), boundedProfileText, observedList]),
+    value: z.union([z.null(), boundedProfileText, observedList, pairedEmptySide]),
   }),
   z.strictObject({
     scope: z.literal('exclusion'),
@@ -243,8 +246,8 @@ const baselineValueTypes = new Map<string, z.ZodType>([
   ['shared:reading-languages', observedSharedLanguages],
   ['shared:format-limits', observedSharedFormats],
   ['profile:readingLanguages', observedLanguages],
-  ['profile:impossibleFormats', observedList],
-  ['profile:inconvenientFormats', observedList],
+  ['profile:impossibleFormats', observedFormatSide],
+  ['profile:inconvenientFormats', observedFormatSide],
 ])
 const fieldAddress = (scope: LearnerBaseline['scope'], field: string) => `${scope}:${field}`
 

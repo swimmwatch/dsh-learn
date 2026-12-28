@@ -451,7 +451,22 @@ test('advertises closed facts and learner branches including only supported cour
             {
               additionalProperties: false,
               required: ['scope', 'field', 'value'],
-              properties: { scope: { const: 'profile' } },
+              properties: {
+                scope: { const: 'profile' },
+                value: {
+                  oneOf: [
+                    { type: 'null' },
+                    { type: 'string' },
+                    { type: 'array' },
+                    {
+                      type: 'object',
+                      additionalProperties: false,
+                      required: ['kind'],
+                      properties: { kind: { const: 'paired-empty' } },
+                    },
+                  ],
+                },
+              },
             },
             {
               additionalProperties: false,

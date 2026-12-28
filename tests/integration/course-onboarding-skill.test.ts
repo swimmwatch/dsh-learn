@@ -73,7 +73,7 @@ test.each([
       'For a shared fact, use a profile-wide learner read',
       'use ownPreferences on a draft and saved preferences on an active course',
       'never use a draft’s effective inherited preference as its own value',
-      'send null if the saved pair is absent or if the observed list is empty and its sibling is populated',
+      "send null only if the saved pair is absent. Send {kind: 'paired-empty'} if the observed list is empty and its sibling is populated",
       'Send [] for a side when the saved pair is explicitly empty on both sides',
       'When the acknowledged facts reply lists conflicts, name each affected field and its displaced value and ask which to keep',
       'If a conflict is withheld, name the field but do not disclose or guess its value',

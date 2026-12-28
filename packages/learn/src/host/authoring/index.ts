@@ -5,7 +5,7 @@ import type { bindAuthoredCourseReadback } from './storage/read-authored-course.
 export { courseOnboarding } from './agent/course-onboarding.ts'
 export { MAX_PROFILE_TEXT } from './model/course-learner-profile.ts'
 export { CourseOperationFailure } from './model/course-operation-failure.ts'
-export type { LearnerBaseline } from './model/learner-fact-conflicts.ts'
+export { type LearnerBaseline, PAIRED_EMPTY_FORMAT_SIDE } from './model/learner-fact-conflicts.ts'
 export type { SavedCoursePreferences } from './model/learner-preferences.ts'
 export type { createCourseLearnerProfile } from './service/course-learner-profile.ts'
 export type { createCourseDraft } from './service/create-course-draft.ts'

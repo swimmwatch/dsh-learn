@@ -18,13 +18,16 @@ type ProfileValue = string | string[] | null
 type SharedValue = ProfileValue | FormatLists
 type FieldValue = SharedValue | boolean
 type Field = UndatedContextFact['key'] | CourseProfileField
+export const PAIRED_EMPTY_FORMAT_SIDE = 'paired-empty'
+const pairedEmptySide = { kind: PAIRED_EMPTY_FORMAT_SIDE } as const
+type ObservedValue = FieldValue | typeof pairedEmptySide
 
 type FieldAddress =
   | { scope: 'shared' | 'exclusion'; field: FactKey }
   | { scope: 'profile'; field: CourseProfileField }
 export type LearnerBaseline =
   | { scope: 'shared'; field: FactKey; value: SharedValue }
-  | { scope: 'profile'; field: CourseProfileField; value: ProfileValue }
+  | { scope: 'profile'; field: CourseProfileField; value: ProfileValue | typeof pairedEmptySide }
   | { scope: 'exclusion'; field: FactKey; value: boolean }
 export type LearnerConflict = FieldAddress & ({ value: FieldValue } | { withheld: true })
 
@@ -47,7 +50,7 @@ export function sharedFactValue(fact: UndatedContextFact | undefined) {
   }
 }
 
-function comparable(field: Field, value: FieldValue) {
+function comparable(field: Field, value: ObservedValue) {
   if (field === 'explanation-language' && typeof value === 'string') return value.toLowerCase()
   const isLanguages = field === 'reading-languages' || field === 'readingLanguages'
   return isLanguages && Array.isArray(value) ? value.map((tag) => tag.toLowerCase()) : value
@@ -59,7 +62,7 @@ function comparable(field: Field, value: FieldValue) {
  * @param right The comparison value from the same field and scope.
  * @returns Whether the values agree under the existing write rules.
  */
-export function sameFactValue(field: Field, left: FieldValue, right: FieldValue): boolean {
+export function sameFactValue(field: Field, left: ObservedValue, right: ObservedValue): boolean {
   return isDeepStrictEqual(comparable(field, left), comparable(field, right))
 }
 
@@ -77,32 +80,27 @@ function boundedEvidence(scope: FieldAddress['scope'], value: FieldValue): boole
   return boundedList(value.impossible) && boundedList(value.inconvenient)
 }
 
+function displacedEvidence(address: FieldAddress, value: FieldValue): LearnerConflict {
+  if (!boundedEvidence(address.scope, value)) return { ...address, withheld: true }
+  return { ...address, value }
+}
+
 /**
  * Build an evidence candidate only for a competing value. Callers attach it only after ACK.
  * @param observed The submitted observation of this field.
- * @param values The comparison values and, if projected, the actual displaced value.
- * @param values.previous The confirmed value for comparison.
+ * @param values The two saved values for comparison.
+ * @param values.previous The confirmed value about to be displaced.
  * @param values.desired The admitted result for comparison.
- * @param values.displaced The actual stored value when different from its comparison projection.
  * @returns Only an affected field and its bounded displaced value, never the submitted baseline.
  */
 export function displacedFact(
   observed: LearnerBaseline,
-  {
-    previous,
-    desired,
-    displaced = previous,
-  }: {
-    previous: FieldValue
-    desired: FieldValue
-    displaced?: FieldValue
-  },
+  { previous, desired }: { previous: FieldValue; desired: FieldValue },
 ): LearnerConflict | undefined {
   const { value, ...address } = observed
-  const { scope, field } = address
+  const { field } = address
   if (sameFactValue(field, previous, desired) || sameFactValue(field, value, previous)) return
-  if (!boundedEvidence(scope, displaced)) return { ...address, withheld: true }
-  return { ...address, value: displaced }
+  return displacedEvidence(address, previous)
 }
 
 type AddressedFacts = { profile: LearnerProfile; preferences: SavedCoursePreferences }
@@ -124,8 +122,25 @@ function formatSide(limits: SavedCoursePreferences['formatLimits'], field: Forma
   const { impossible, inconvenient } = limits
   const [saved, sibling] =
     field === 'impossibleFormats' ? [impossible, inconvenient] : [inconvenient, impossible]
-  const comparison = saved.length === 0 && sibling.length > 0 ? null : saved
+  const comparison = saved.length === 0 && sibling.length > 0 ? pairedEmptySide : saved
   return { saved, comparison }
+}
+
+function absentOrEmpty(value: ObservedValue): boolean {
+  return value === null || (Array.isArray(value) && value.length === 0)
+}
+
+/**
+ * A paired-empty observation carries no independent restriction. It bridges absence and an
+ * empty list for side edits only; absence and an explicit empty pair remain unequal to each other.
+ * @param left The calling chat's observation or the currently saved side.
+ * @param right The saved or proposed observation of the same side.
+ * @returns Whether this side agrees without conflating absence with a whole empty pair.
+ */
+function agreesOnFormatSide(left: ObservedValue, right: ObservedValue): boolean {
+  if (isDeepStrictEqual(left, right)) return true
+  if (isDeepStrictEqual(left, pairedEmptySide)) return absentOrEmpty(right)
+  return isDeepStrictEqual(right, pairedEmptySide) && absentOrEmpty(left)
 }
 
 function displacedFormat(
@@ -134,16 +149,12 @@ function displacedFormat(
   before: SavedCoursePreferences['formatLimits'],
   after: SavedCoursePreferences['formatLimits'],
 ) {
+  const { value, ...address } = entry
   const previous = formatSide(before, field)
-  // Populating a sibling after an explicit empty pair does not replace this side's saved list.
-  if (isDeepStrictEqual(previous.saved, entry.value)) return
+  if (agreesOnFormatSide(value, previous.comparison)) return
   const desired = formatSide(after, field)
-  if (isDeepStrictEqual(previous.saved, desired.saved)) return
-  return displacedFact(entry, {
-    previous: previous.comparison,
-    desired: desired.comparison,
-    displaced: previous.saved,
-  })
+  if (agreesOnFormatSide(previous.comparison, desired.comparison)) return
+  return displacedEvidence(address, previous.saved)
 }
 
 function courseFactValues({ profile, preferences }: AddressedFacts) {

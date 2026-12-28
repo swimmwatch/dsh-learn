@@ -454,11 +454,14 @@ interface LearnLearnerWriteFactsRequest {
   clearProfile?: LearnerProfileField[] // Course facts to empty. An emptied preference takes the shared value
   baseline?: LearnerFactObservation[] // One observation per submitted field; no dates or unrelated values
 }
-type LearnerFactObservation =
+type LearnerFactValue =
   | { scope: 'shared'; field: ContextFactKey; value: string | string[] | { impossible: string[]; inconvenient: string[] } | null }
   | { scope: 'profile'; field: LearnerProfileField; value: string | string[] | null }
   | { scope: 'exclusion'; field: ContextFactKey; value: boolean }
-type LearnerFactConflict = LearnerFactObservation | {
+type LearnerFactObservation = LearnerFactValue | {
+  scope: 'profile'; field: 'impossibleFormats' | 'inconvenientFormats'; value: { kind: 'paired-empty' }
+}
+type LearnerFactConflict = LearnerFactValue | {
   scope: LearnerFactObservation['scope']; field: LearnerFactObservation['field']; withheld: true
 }
 type LearnLearnerWriteFactsResult = LearnerView & { conflicts?: LearnerFactConflict[] }

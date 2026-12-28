@@ -1073,6 +1073,64 @@ test('preserves disjoint format edits even when both chats observed an explicit 
     expect(second).not.toHaveProperty('conflicts')
   }))
 
+// Failure changes the observation comparison, not the existing format set/clear workflow.
+test.each(['set', 'clear'] as const)(
+  'does not report a conflict after another chat removes the last populated sibling with %s',
+  (action) =>
+    fixture(async (mounted) => {
+      const { operations, caller, setLive, records, writeDraft } = mounted
+      const agent = {
+        ...caller.agent,
+        session: { ...caller.agent.session, id: linkedId as Agent['session']['id'] },
+      }
+      const other = { ...caller, agent }
+      const { read, write } = learnerTools(mounted, agent)
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      })
+      await write({ courseId, profile: { inconvenientFormats: ['x'] } })
+      const observation = {
+        ownPreferences: { formatLimits: { impossible: [], inconvenient: ['x'] } },
+      }
+      await expect(read(courseId)).resolves.toMatchObject(observation)
+      setLive(agent)
+      await expect(
+        operations.profileRead({ view: 'learner', courseId }, other),
+      ).resolves.toMatchObject(observation)
+      setLive(caller.agent)
+      const edit =
+        action === 'set'
+          ? { profile: { inconvenientFormats: [] } }
+          : { clearProfile: ['inconvenientFormats'] }
+      const first = await write({
+        courseId,
+        ...edit,
+        baseline: [{ scope: 'profile', field: 'inconvenientFormats', value: ['x'] }],
+      })
+      expect(first).toMatchObject({
+        ownPreferences: {
+          formatLimits: action === 'set' ? { impossible: [], inconvenient: [] } : null,
+        },
+      })
+      setLive(agent)
+      const second = await write(
+        {
+          courseId,
+          profile: { impossibleFormats: ['y'] },
+          baseline: [
+            { scope: 'profile', field: 'impossibleFormats', value: { kind: 'paired-empty' } },
+          ],
+        },
+        other,
+      )
+      expect(second).toMatchObject({
+        ownPreferences: { formatLimits: { impossible: ['y'], inconvenient: [] } },
+      })
+      expect(second).not.toHaveProperty('conflicts')
+    }),
+)
+
 // Failure changes stored course field comparison: exclusions and format sides must not borrow a default.
 test('does not treat a format-side edit as changing the other side and reports actual course conflicts', () =>
   fixture(async (mounted) => {
