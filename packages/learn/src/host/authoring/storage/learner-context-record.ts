@@ -27,11 +27,18 @@ const formatLimits = 'format-limits'
 const factKeys = [...textKeys, explanationLanguage, readingLanguages, formatLimits] as const
 export const contextFactKey = z.enum(factKeys)
 
-// Catch numeric dates and common Russian day-month-year wording without interpreting free text.
+// Catch numeric dates and common Russian and English forms, not arbitrary free text.
+const englishMonth =
+  /jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december/
+    .source
 const birthDatePatterns = [
   /\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\b/,
   /\b\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\b/,
-  /\b\d{1,2}\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+\d{4}\b/iu,
+  /\b\d{1,2}\s+(?:янв(?:аря)?|фев|февр|февраля|мар(?:та)?|апр(?:еля)?|мая|июня?|июля?|авг(?:уста)?|сен|сент|сентября|окт(?:ября)?|ноя|нояб|ноября|дек(?:абря)?)\.?\s+\d{4}\b/iu,
+  new RegExp(
+    String.raw`\b(?:\d{1,2}\s+(?:${englishMonth})\.?|(?:${englishMonth})\.?\s+\d{1,2},?)\s+\d{4}\b`,
+    'iu',
+  ),
 ]
 const text = z
   .strictObject({

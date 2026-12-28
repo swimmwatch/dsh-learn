@@ -52,8 +52,8 @@ test('reads versioned profile preserves without exposing them as course data', (
 })
 
 test('keeps a future preservation unreadable and its profile ownership unproved', () => {
-  const data = preservedPayload('practice_choice', 'profile', profileEnvelope({ choice: false }))
-  const value = { v: 4, owner: '', data }
+  const value = { v: 4, owner: '', data: null }
+  expect(parseSetAsideRecord(preserveId, value.data)).toBeUndefined()
   const rows = new Map<string, unknown>([[preserveId, value]])
   const saved = preservation.inspect(rows, () => {})
   expect(saved.read(preserveId)).toStrictEqual({
@@ -67,7 +67,7 @@ test('keeps a future preservation unreadable and its profile ownership unproved'
     records: [],
     unreadableProfileRecords: [preserveId],
   })
-  expect(rows.get(preserveId)).toBe(value)
+  expect(rows.get(preserveId)).toStrictEqual({ v: 4, owner: '', data: null })
 })
 
 test('keeps strict historical forms and rejects mistagged or misowned profile preserves', () => {
@@ -116,6 +116,12 @@ test.each([
   { name: 'birth date', facts: [{ ...text, key: 'age', text: '1997-08-03' }] },
   { name: 'compact birth date', facts: [{ ...text, key: 'age', text: '19970803' }] },
   { name: 'written birth date', facts: [{ ...text, key: 'age', text: '3 августа 1997' }] },
+  { name: 'abbreviated Russian birth date', facts: [{ ...text, key: 'age', text: '3 авг. 1997' }] },
+  {
+    name: 'month-first English birth date',
+    facts: [{ ...text, key: 'age', text: 'August 3, 1997' }],
+  },
+  { name: 'day-first English birth date', facts: [{ ...text, key: 'age', text: '3 August 1997' }] },
   { name: 'missing fact date', facts: [{ key: 'interests', text: 'Geometry' }] },
   { name: 'invalid language tag', facts: [{ ...language, language: 'en_US' }] },
   { name: 'empty reading languages', facts: [{ ...reading, languages: [] }] },
