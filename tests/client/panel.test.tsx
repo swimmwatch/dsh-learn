@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -70,6 +72,44 @@ test('the built Client mounts one generated contribution and reads the visible t
   expect(mounted.calls.slice(-2)).toEqual(['stop', 'unmount'])
   expect(mounted.tabs).toHaveLength(0)
   expect(mounted.dictionaries.size).toBe(0)
+})
+
+// Failure changes client/index.ts or its locale copy: Learn owns the descriptor, not the sidebar.
+test('the built Client registers the approved decorative open book with localized tab labels', async () => {
+  const { plugin } = loadBuiltClient(primitives)
+  const mounted = await mountPlugin(plugin.apply, { language: 'en' })
+  try {
+    const { tab } = mounted
+    expect(mounted.tabs).toHaveLength(1)
+    expect(tab.id).toBe('dsh-learn:panel')
+    expect(tab.single).toBe(true)
+    expect(tab.title()).toBe('DSH Learn')
+    expect(tab.description()).toBe('Course library and lessons')
+    mounted.switchTo('ru')
+    expect(tab.title()).toBe('DSH Learn')
+    expect(tab.description()).toBe('Библиотека курсов и уроки')
+
+    expect(tab.icon).toBeTypeOf('function')
+    const { container } = render(tab.icon?.(23))
+    const glyph = container.querySelector('svg')
+    assert.ok(glyph, 'Learn renders an SVG tab glyph')
+    expect(glyph.getAttribute('width')).toBe('23')
+    expect(glyph.getAttribute('height')).toBe('23')
+    expect(glyph.getAttribute('aria-hidden')).toBe('true')
+    expect(glyph.hasAttribute('tabindex')).toBe(false)
+    expect(glyph.getAttribute('viewBox')).toBe('0 0 16 16')
+    expect(glyph.getAttribute('fill')).toBe('none')
+    expect(glyph.getAttribute('stroke')).toBe('currentColor')
+    expect(glyph.getAttribute('stroke-width')).toBe('1.35')
+    expect(glyph.getAttribute('stroke-linecap')).toBe('round')
+    expect(glyph.getAttribute('stroke-linejoin')).toBe('round')
+    expect(glyph.children).toHaveLength(1)
+    expect(glyph.querySelector('path')?.getAttribute('d')).toBe(
+      'M8 4.65C6.45 3.32 4.44 3.08 2.45 3.7v8.25c2.03-.57 4.02-.25 5.55 1.08 1.53-1.33 3.52-1.65 5.55-1.08V3.7c-1.99-.62-4-.38-5.55.95v8.38',
+    )
+  } finally {
+    await mounted.dispose()
+  }
 })
 
 // Failure changes panel.tsx, use-course-list.ts or window.ts: only the visible owner shows loading.

@@ -8,6 +8,7 @@ import axe from 'axe-core'
 
 import {
   browserErrorDetail,
+  prepareDsl83Observation,
   redactBrowserDetail,
   redactStandEvidence,
 } from '../../scripts/stand/browser-safety.ts'
@@ -70,16 +71,24 @@ declare global {
   }
 }
 
-function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
+const DSL83_OBSERVATION = 'dsl83-tab-boundary'
+
+function readStandLaunchUrl(observeDsl83: boolean): URL {
   const path = join(stand, 'run', 'launch-url')
   const stat = lstatSync(path)
   if (!stat.isFile() || stat.nlink !== 1 || realpathSync(path) !== path)
     throw new Error('Launch file must be a canonical private regular file')
-  const url = new URL(readFileSync(path, 'utf8').trim())
+  const raw = readFileSync(path, 'utf8').trim()
+  if (observeDsl83 && !URL.canParse(raw)) throw new Error('Invalid private launch URL')
+  return new URL(raw)
+}
+
+function standLaunchUrl(taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION): URL {
+  const url = readStandLaunchUrl(taskPort === DSL83_OBSERVATION)
   const allowed =
     taskPort === 'product-2'
       ? url.origin === 'http://127.0.0.1:43182'
-      : taskPort
+      : taskPort === true
         ? url.origin === fixtureOrigin
         : /^http:\/\/127\.0\.0\.1:\d+$/.test(url.origin)
   if (!allowed || ['43181', '3080'].includes(url.port) || url.username || url.password)
@@ -96,17 +105,22 @@ function standLaunchUrl(taskPort: boolean | 'product-2'): URL {
  */
 async function signIn(
   page: Page,
-  taskPort: boolean | 'product-2',
+  taskPort: boolean | 'product-2' | typeof DSL83_OBSERVATION,
   requiredPort?: string,
 ): Promise<void> {
   const diagnostics = observations.get(page)
-  let stage = 'read launch file'
+  const observeDsl83 = taskPort === DSL83_OBSERVATION
+  let stage = 'prove DSL-83 listener'
   let failure: string
   try {
+    const verifyNavigation = observeDsl83 ? prepareDsl83Observation(stand) : undefined
+    stage = 'read launch file'
     const url = standLaunchUrl(taskPort)
     if (requiredPort !== undefined && url.port !== requiredPort)
       throw new Error('The saved profile is not on the continuation port')
     diagnostics?.privateValues.push(...url.searchParams.values(), url.hash.slice(1))
+    stage = 'verify navigation binding'
+    verifyNavigation?.(url)
     stage = 'navigate'
     // The signed URL is a top-level navigation, not a document-initiated cross-site request.
     await page.goto(url.href, { waitUntil: 'load', timeout: 20_000 })
@@ -118,6 +132,7 @@ async function signIn(
         timeout: 20_000,
       },
     )
+    if (observeDsl83) return // Observe only public DOM after sign-in in this mode.
     stage = 'wait for boot graph'
     await page.waitForFunction(() => window.__DSH_BOOT__ !== undefined, undefined, {
       timeout: 12_000,
@@ -1203,9 +1218,125 @@ async function checkReadingJourney(panel: Locator) {
   })
 }
 
+async function closeDsl83GetStarted(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Get started', exact: true })
+  const shown = await dialog.waitFor({ timeout: 3500 }).then(
+    () => true,
+    () => false,
+  )
+  if (!shown) return
+  await expect(
+    dialog.getByText(
+      'Sign in to your DeepSeek account or add an API Key to get started. Your projects and files are stored locally.',
+      { exact: true },
+    ),
+    'Unexpected Get started dialog; it was not closed',
+  ).toBeVisible()
+  const close = dialog.getByRole('button', { name: 'Close', exact: true })
+  await close.click()
+  await expect(dialog).toBeHidden()
+}
+
+function dsl83WorkspaceDirectory(): string {
+  const folder = join(stand, 'workspace')
+  const info = lstatSync(folder)
+  const uid = process.getuid?.()
+  const ownPrivateDirectory = info.isDirectory() && info.uid === uid
+  if (!ownPrivateDirectory || (info.mode & 0o077) !== 0)
+    throw new Error('The exact owned DSL-83 workspace directory could not be verified')
+  if (realpathSync(folder) !== folder)
+    throw new Error('The exact owned DSL-83 workspace directory could not be verified')
+  return folder
+}
+
+/**
+ * Require the empty-list flow and read back its Open target before adding the owned directory;
+ * a stale directory listing must not register another Workspace.
+ * @param page - Browser already signed in to the owned disposable stand.
+ * @param folder - Canonical, private stand directory verified by the caller.
+ */
+async function registerExistingDsl83Directory(page: Page, folder: string) {
+  const picker = workspacePicker(page)
+  await expect(picker, 'The disposable workspace picker is not available').toBeVisible()
+  const directory = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
+  await picker.click() // The native picker opens a directory dialog automatically for an empty list.
+  await expect(
+    directory,
+    'Expected the empty-list picker; no existing entry was selected',
+  ).toBeVisible()
+
+  const editPath = directory.getByRole('button', { name: 'Edit path', exact: true })
+  const input = directory.getByRole('textbox', { name: 'Edit path', exact: true })
+  await editPath.click()
+  await input.fill(folder)
+  await input.press('Enter')
+  await expect(input).toBeHidden()
+  // The native editor seeds from the currently selected Open target, with a trailing slash.
+  await editPath.click()
+  await expect(input, 'The directory picker did not settle on the authorized path').toHaveValue(
+    `${folder}/`,
+  )
+  await input.press('Escape')
+  await expect(input).toBeHidden()
+  await directory.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(directory).toBeHidden()
+  await expect(picker).toHaveText('workspace')
+}
+
+/**
+ * Capture the native launcher before opening Learn and the selected chip afterward; panel
+ * readiness alone would not prove the two distinct surfaces.
+ * @param page - Browser whose sign-in must bind to the verified isolated stand.
+ * @param info - Private destination for the two evidence crops.
+ */
+async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
+  const folder = dsl83WorkspaceDirectory()
+  await test.step('Sign in once to the verified DSL-83 stand', () =>
+    signIn(page, DSL83_OBSERVATION))
+  await test.step('Close only the approved Get started dialog without provider setup', () =>
+    closeDsl83GetStarted(page))
+  await test.step('Register only the exact existing DSL-83 directory', () =>
+    registerExistingDsl83Directory(page, folder))
+  const sidebar = page.locator('[data-sidebar-right-panel]:visible')
+  const entry = sidebar.getByRole('button', { name: /^DSH Learn(?:$|\s)/u })
+  const title = page.locator('[data-dockkit-tab-title]').filter({ hasText: /^DSH Learn$/u })
+  const chip = sidebar.getByRole('tab').filter({ has: title })
+  await test.step('Observe the native Learn launcher before opening its tab', async () => {
+    try {
+      const expand = page.getByRole('button', {
+        name: /^(?:Open right sidebar|Открыть правую боковую панель)$/u,
+      })
+      const collapsed = await expand.waitFor({ timeout: 2500 }).then(
+        () => true,
+        () => false,
+      )
+      if (collapsed) await expand.click()
+      await expect(chip).toHaveCount(0)
+      await expect(entry).toBeVisible()
+      await entry.screenshot({ path: info.outputPath('dsl83-launcher.png'), scale: 'css' })
+    } catch {
+      throw new Error('The native Learn launcher could not be observed with its tab closed')
+    }
+  })
+  await test.step('Open Learn from its launcher and observe the native selected tab', async () => {
+    try {
+      await entry.click()
+      await expect(chip).toBeVisible()
+      await expect(chip).toHaveAttribute('aria-selected', 'true')
+      await chip.screenshot({ path: info.outputPath('dsl83-open-tab.png'), scale: 'css' })
+    } catch {
+      throw new Error('The native Learn tab could not be observed as selected')
+    }
+  })
+}
+
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
+  if (phase === DSL83_OBSERVATION) {
+    if (change) throw new Error('Choose DSL-83 observation without sample change')
+    return DSL83_OBSERVATION
+  }
   const readOnly = phase === '1' || phase === 'appearance'
   if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
@@ -1226,8 +1357,25 @@ async function checkInstalledAppearance(
   if (mode !== 'default') await checkTextStepAppearance(panel, info, theme, mode === 'appearance')
 }
 
-test('replaces the placeholder with the ready DSH Learn library', async ({ page }, info) => {
+test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
   const mode = ordinaryMode()
+  return mode === DSL83_OBSERVATION
+    ? observeDsl83TabBoundary(page, info)
+    : checkReadyLibrary(page, info, mode)
+})
+
+/**
+ * Continuation modes reuse the existing workspace and observe Learn operations from the start;
+ * attaching the observer later could miss an unexpected call during native navigation.
+ * @param page - Browser for the ordinary disposable library scenario.
+ * @param info - Private destination for the library scenario's evidence.
+ * @param mode - Selects the normal flow, sample edit, or read-only continuation.
+ */
+async function checkReadyLibrary(
+  page: Page,
+  info: TestInfo,
+  mode: Exclude<ReturnType<typeof ordinaryMode>, typeof DSL83_OBSERVATION>,
+) {
   const readOnly = ['continue', 'appearance'].includes(mode)
   const continuationActivity = readOnly ? observeLearnActivity(page) : undefined
   const otherWorkspace = 'library-second-chat'
@@ -1330,7 +1478,7 @@ test('replaces the placeholder with the ready DSH Learn library', async ({ page 
     })
   }
   if (continuationActivity) expect(continuationActivity.unexpectedOperations).toBe(0)
-})
+}
 
 /**
  * An advertised entry alone proves nothing: map the script that loaded back to installed bytes.
