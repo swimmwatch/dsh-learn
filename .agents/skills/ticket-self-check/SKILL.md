@@ -10,7 +10,7 @@ Reviews of DSH Learn mostly find a rule that the ticket cited and the code misse
 
    | Rule | Code | Evidence |
    | --- | --- | --- |
-   | COURSE-87, invalid or conflicting profiles must not open a shared store | `storeDirectory` in `packages/learn/src/host/storage/profile-store-lock.ts` | Mounted Host boundary: `the Host remains mounted without a store for invalid or conflicting profiles` in `tests/integration/host-service.test.ts` |
+   | COURSE-87, refuse to open a shared store for an invalid profile or when a conflicting gate already exists | [`storeDirectory`](../../../packages/learn/src/host/storage/profile-store-lock.ts#L20) validates the path; [`attemptProfileStore`](../../../packages/learn/src/host/storage/profile-store-startup.ts#L45) registers the gate. | [Mounted Host boundary](../../../tests/integration/host-service.test.ts#L1006): `the Host remains mounted without a store for invalid or conflicting profiles` checks `not-open`, the unchanged existing gate and release of the lock. |
 
    For code, build missing behaviour test-first and add a focused test for an owned obligation with no existing witness.
 3. **Try the neighbours.** For each input of ours, check the cases its rule names: absent, damaged, newer version, foreign owner, alias, repeated call, late cancellation. Add a row for each one the rule names and the code does not handle.
