@@ -82,8 +82,7 @@ function usePanelScroll(route: string, surface: string, libraryKey: string, prog
     }
   }, [libraryKey, programKey, route, surface])
 
-  function rememberScroll(element: HTMLElement | null) {
-    const top = element?.scrollTop ?? 0
+  function rememberScroll({ scrollTop: top }: HTMLElement) {
     if (route === 'library') libraryScroll.current = { key: libraryKey, top }
     if (route === programKey) programScroll.current = { key: programKey, top }
   }
@@ -94,9 +93,9 @@ function usePanelScroll(route: string, surface: string, libraryKey: string, prog
 function focusArrival(pane: HTMLElement | null, lessonId?: string) {
   const openers = pane?.querySelectorAll<HTMLElement>('[data-dsh-learn-lesson-id]')
   const opener =
-    lessonId === undefined
-      ? undefined
-      : Array.from(openers ?? []).find((row) => row.dataset.dshLearnLessonId === lessonId)
+    openers && lessonId !== undefined
+      ? Array.from(openers).find((row) => row.dataset.dshLearnLessonId === lessonId)
+      : undefined
   if (pane && lessonId !== undefined && !opener) pane.scrollTop = 0
   const destination = opener ?? pane?.querySelector('h2')
   destination?.focus({ preventScroll: true })
@@ -441,7 +440,6 @@ export function createPanel(
                         items={rowItems}
                         unreadable={result.page.unreadable}
                         onOpenAbout={(item, button) => {
-                          rememberScroll(pane.current)
                           if (library.openAbout(item)) {
                             source.current = { button, about: item, focusOnOpen: true }
                           }
