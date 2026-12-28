@@ -43,7 +43,7 @@ export const aboutStyles = `
 .dsh-learn-about-summary-slot { grid-area: summary; align-self: start; min-block-size: 15rem; }
 .dsh-learn-about [data-dsh-learn-about-summary] {
   padding: 16px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, var(--dsh-learn-summary));
+  background: var(--dsh-learn-summary);
 }
 .dsh-learn-about-summary-action { inline-size: 100%; margin-block-start: 16px; }
 .dsh-learn-about-outline {

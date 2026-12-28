@@ -481,7 +481,7 @@ async function captureAboutRetry(ctx: DesignContext) {
 
 async function captureCells(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
   const ordered = family.mode === 'refuse' ? cells.toSorted((a, b) => b.width - a.width) : cells
-  let aboutNarrowError = false
+  let aboutNarrowErrorAttempted = false
   for (const cell of ordered) {
     try {
       await ctx.capture(cell, {
@@ -489,12 +489,14 @@ async function captureCells(ctx: DesignContext, family: Family, cells: readonly 
         source: family.mode === 'native' ? 'native' : 'synthetic',
         qualifier: family.qualifier,
       })
-      if (family.state === 'about-description-error' && cell.width === 300) aboutNarrowError = true
+      // The driver can record a blocked resize and return normally without a still.
+      if (family.state === 'about-description-error' && cell.width === 300)
+        aboutNarrowErrorAttempted = true
     } catch {
       ctx.block(cell, `Could not capture verified ${family.state} at ${String(cell.width)} px`)
     }
   }
-  return aboutNarrowError
+  return aboutNarrowErrorAttempted
 }
 
 async function openNativeState(ctx: DesignContext, open: Locator, operation: Family['operation']) {
@@ -612,14 +614,15 @@ async function observeSameStepTrigger(ctx: DesignContext) {
 /**
  * @param ctx - The visible page after the requested neutral frames.
  * @param family - Its exact captured state.
- * @param aboutNarrowError - Whether the About 300 error frame was captured.
+ * @param aboutNarrowErrorAttempted - Whether the About 300 error capture returned without throwing;
+ *   the Retry path checks its own width and full height independently of the still receipt.
  */
 async function observeRequestedFollowup(
   ctx: DesignContext,
   family: Family,
-  aboutNarrowError: boolean,
+  aboutNarrowErrorAttempted: boolean,
 ) {
-  if (aboutNarrowError && ctx.fullHeight) await captureAboutRetry(ctx)
+  if (aboutNarrowErrorAttempted && ctx.fullHeight) await captureAboutRetry(ctx)
   if (family.state !== 'syllabus-ready') return
   if (process.env.DSH_LEARN_DESIGN_NATIVE_SCROLLBARS !== '1') return
   await observeProgramScrollbar(ctx)
@@ -636,7 +639,7 @@ async function observeRequestedFollowup(
 async function captureFamily(ctx: DesignContext, family: Family, cells: readonly DesignCell[]) {
   const { page, panel } = ctx
   let read: Awaited<ReturnType<typeof armRussianDesignRead>> | undefined
-  let aboutNarrowError = false
+  let aboutNarrowErrorAttempted = false
   let stage = 'Open the first native All Courses page from My Learning'
   try {
     await showLearning(panel)
@@ -659,14 +662,14 @@ async function captureFamily(ctx: DesignContext, family: Family, cells: readonly
     }
     stage = `Verify ${family.state} with the genuine contextual summary`
     await family.verify(panel)
-    aboutNarrowError = await captureCells(ctx, family, cells)
+    aboutNarrowErrorAttempted = await captureCells(ctx, family, cells)
   } catch {
     for (const cell of cells) ctx.block(cell, `${stage}: could not establish the requested state`)
   } finally {
     read?.release()
     await read?.close()
   }
-  await observeRequestedFollowup(ctx, family, aboutNarrowError)
+  await observeRequestedFollowup(ctx, family, aboutNarrowErrorAttempted)
 }
 
 /**

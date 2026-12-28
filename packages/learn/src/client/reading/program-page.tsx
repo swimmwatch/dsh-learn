@@ -56,7 +56,7 @@ function ProgramFailure({
     <div className="dsh-learn-program-failure">
       <div role="alert">
         <h3>
-          <StateDot state="error" /> {t(heading)}
+          <StateDot state="error" size={retained ? undefined : 20} /> {t(heading)}
         </h3>
         {retained && <p>{t('programRefreshHint')}</p>}
         {hint && (!retained || failure.kind === 'unreadable') && <p>{t(hint)}</p>}
@@ -280,7 +280,7 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
           className="dsh-learn-program-structure"
           data-unsettled={result.kind !== 'ready' || undefined}
         >
-          {loading}
+          <div className="dsh-learn-program-placeholder">{loading}</div>
           {result.kind === 'ready' && (
             <ProgramModules t={t} program={result.program} onLesson={onLesson} />
           )}
