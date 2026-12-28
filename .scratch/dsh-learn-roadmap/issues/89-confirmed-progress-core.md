@@ -66,6 +66,69 @@ Use the existing Reading projection test and published fixture integration, with
 
 `markStudied`, table `studied_marks`, migrations, transaction scheduling, events, UI controls and changes to other progress reads. Those belong to Task 11 or its existing consumers.
 
+## Preparation
+
+### Facts from the project
+
+- [`getProgram` contract](../../../docs/contracts/reading.md#L388-L426): one read-only
+  `ProgramView` from a single `changeNumber`. The plan supplies module order, weights and maxima;
+  the published compositions supply ordered lessons and markers. Readiness, caption, typed
+  failures and cancellation stay on the existing path from the [RPC](../../../packages/learn/src/host/rpc.ts#L235-L267)
+  through the [Host binding](../../../packages/learn/src/host/index.ts#L438-L440) to
+  [the program service](../../../packages/learn/src/host/reading/service/program.ts#L160-L179).
+- The [Reading projection](../../../packages/learn/src/host/reading/service/program.ts#L61-L153)
+  counts explicit `completed` markers and adds step counts, not lesson percentages. A module
+  with no steps has 0% and is not complete. An unprepared module retains its plan weight
+  and maximum and contributes zero progress. The course sums exact weighted fractions in
+  `BigInt` and floors once; a floored module percentage is only a display value.
+  [Points and threshold](../../../packages/learn/src/host/library/model.ts#L100-L132) are separate.
+- [PRD §9.5](../../dsh-learn/prd.md#95-формула-прогресса) and
+  [scenario 14](../../dsh-learn/prd.md#11-ключевые-сценарии-приёмки-согласованной-части)
+  separate success from points.
+  The [PROG rules](../../../docs/business-logic/attempts-scores-progress.md#L241-L265) and worked
+  examples give 50% for uneven lessons with a combined 3/6, and 45% for weights 20/50/30 with
+  5/5, 3/6 and an unprepared module ([lines 295–306](../../../docs/business-logic/attempts-scores-progress.md#L295-L306)).
+  The [zero-point and 33% examples](../../../docs/business-logic/attempts-scores-progress.md#L332-L343)
+  show 3/4 at unchanged points and 2/6 rounded down, respectively. [Task 11](11-mark-studied-progress.md#L90-L100)
+  distinguishes a genuinely incomplete 399/400 (99%) from full completion at 84/8/8 (100%,
+  not the erroneous 99% from binary fractions).
+- The existing [projection test](../../../tests/host/reading/program.test.ts#L151-L245) already
+  shows 33% for 1/3 over uneven lessons and 80% for the course (30 × 1/3 + 70), with literal
+  points. The [published sample readback](../../../tests/integration/reading/sample-course.test.ts#L172-L186)
+  checks the committed synthetic data through the native seam. Separately, the existing
+  [native RPC test](../../../tests/integration/library/native-rpc.test.ts#L408-L461) asserts the
+  whole incomplete `ProgramView`, including 0%, an uncompleted marker and counts 0/1.
+  The [current snapshot](../../../packages/learn/src/host/reading/storage/program-snapshot.ts#L22-L26)
+  emits uncompleted text markers; neither native test proves persisted study marks.
+- There are no screens, boards or SDK components for DSL-89. The [screen index](../screens.md#L20-L35)
+  and [Task 11](11-mark-studied-progress.md#L29-L39) place the mark UI, unknown-outcome overlay
+  and progress display there, using the surfaces from Tasks 80–82. The
+  [rollout](../../../docs/agents/milestone-2-parallel-plan.md#L30-L43) keeps mark writes, storage,
+  other reads and fixture changes out of this Task.
+
+### Decided by Dot
+
+- Preserve PROG-06, PROG-13, PROG-16 and PROG-17 as already reflected in this read: use the plan
+  weights as supplied, count steps, keep lesson counts, and floor only after summing exact course
+  contributions. This preserves current behavior; it does not approve a new product rule or add
+  weight validation, an empty-module policy, or a lesson percentage field.
+- Extract one small, pure calculation for the current production projection. Keep the existing
+  `projectModule` entry used by the [agent read](../../../packages/learn/src/host/reading/service/read-agent-course.ts#L71-L98)
+  compatible without changing that read or adding a new consumer. Leave scoring, ordering and
+  transport in their current owners. Do not retain a second calculator or add an unused export.
+- Use literal expected values through the existing program service seam for the calculation
+  cases, including zero-point success supplied as a fact. Keep the existing native readbacks and
+  published fixture unchanged; add no adapter, browser or live stand check for this slice.
+- No glossary or ADR amendment: the [glossary](../../../GLOSSARY.md#language) already separates
+  progress, weight, points and formal passing; [ADR 0001](../../../docs/adr/0001-course-storage-and-recovery.md#L11-L15)
+  already establishes the confirmed snapshot and rules out a separate persisted projection.
+
+### Owner answers
+
+- 2026-12-28 — No new answer needed. The existing direction is to preserve the actual `getProgram`
+  contract and arithmetic, without changes to the fixture, storage, study writes, UI, navigation
+  or other reads. No implementation was started in preparation.
+
 ## Comments
 
 - 2026-12-28T13:35Z — Claim `task-dsh-learn-roadmap-89` from approved `origin/main` at
@@ -80,3 +143,7 @@ Use the existing Reading projection test and published fixture integration, with
   - Researcher: `openai-codex/gpt-6.1-terra`, `medium` (confirmed).
   - Simple: `openai-codex/gpt-6-luna`, `low` (confirmed).
   - Next: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+- 2026-12-28T13:42Z — Preparation. Parent selection: `openai-codex/gpt-6.2-sol`, `xhigh`
+  (confirmed); `lastUsed` ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+  Researcher: `openai-codex/gpt-6.1-terra`, `medium` (requested; 1 completed).
+  Simple: `openai-codex/gpt-6-luna`, `low` (0 used).
