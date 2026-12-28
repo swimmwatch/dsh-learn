@@ -4,7 +4,7 @@
 
 **Blocked by:** [01: Baseline the documentation policy](01-baseline-documentation-policy.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None; see [spec traceability](../spec.md#prd-and-screen-traceability), lines 63–68.
 
@@ -16,12 +16,14 @@
 
 ## Acceptance criteria
 
-- [ ] Each assigned finding is simplified, explained or individually justified; docs give the reason and do not duplicate the type or branch names.
-- [ ] Preserve write acknowledgement and release before any confirmed event, outcomes on refusal/unknown status and cursors/error contracts wherever affected; preserve browser-safe dependency direction.
-- [ ] A necessary test exercises the affected first-party outcome at the existing boundary, not the library or shared runtime in isolation.
-- [ ] Report checked and untouched paths separately; make no changes to Client, common storage or unrelated workflows.
+- [x] Each assigned finding is simplified, explained or individually justified; docs give the reason and do not duplicate the type or branch names.
+- [x] Preserve write acknowledgement and release before any confirmed event, outcomes on refusal/unknown status and cursors/error contracts wherever affected; preserve browser-safe dependency direction.
+- [x] A necessary test exercises the affected first-party outcome at the existing boundary, not the library or shared runtime in isolation.
+- [x] Report checked and untouched paths separately; make no changes to Client, common storage or unrelated workflows.
 
 ## Comments
+
+- 2026-12-28 — Resolved 04's approved scope. The original Standards and Spec reviewers confirmed the five corrected JSDoc blocks in `b8cc7c5e4dc5583537918cd7f19068ec723990ee`. Both required corrected checks passed, including the archive that ships `src/host/rpc.ts`. The nine DSL-14 findings stay held with their original coordinates; see [group 2 handoff](../map.md#group-2-completion-and-handoff).
 
 ### Disposition at the original locations
 

@@ -4,7 +4,7 @@
 
 **Blocked by:** [01: Baseline the documentation policy](01-baseline-documentation-policy.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None; this changes implementation readability, not screens. See [spec traceability](../spec.md#prd-and-screen-traceability), lines 63–68.
 
@@ -16,12 +16,14 @@
 
 ## Acceptance criteria
 
-- [ ] Every assigned finding is closed by a clearer flow, a useful explanation, or a specific evidence-backed disposition; do not add comments that repeat names or split work solely for length.
-- [ ] Preserve opening acceptance and cursor progression, one retry at the handled cursor, stale-result rejection and invalidation/refresh order wherever the touched flow owns them.
-- [ ] When control flow changes, the relevant owned interface regression passes without rewriting its expected contract. For comments alone, add no application tests.
-- [ ] Report locations and outcomes against 01 without changing Host/shared source, lint policy or DSL-87's tests.
+- [x] Every assigned finding is closed by a clearer flow, a useful explanation, or a specific evidence-backed disposition; do not add comments that repeat names or split work solely for length.
+- [x] Preserve opening acceptance and cursor progression, one retry at the handled cursor, stale-result rejection and invalidation/refresh order wherever the touched flow owns them.
+- [x] When control flow changes, the relevant owned interface regression passes without rewriting its expected contract. For comments alone, add no application tests.
+- [x] Report locations and outcomes against 01 without changing Host/shared source, lint policy or DSL-87's tests.
 
 ## Comments
+
+- 2026-12-28 — Resolved 02's comment-only scope. Standards and Spec accepted the checked Client scope and diagnostic ledger; neither required a correction in 02. The 14 proposed exceptions and 4 DSL-79 overlaps are handoff records, not enabled suppressions. The initial check timeout and passing corrected group checks are recorded in the [group 2 handoff](../map.md#group-2-completion-and-handoff).
 
 ### 2026-12-27 UTC — Disposition of the original diagnostics
 

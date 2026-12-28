@@ -4,7 +4,7 @@
 
 **Blocked by:** [01: Baseline the documentation policy](01-baseline-documentation-policy.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None; see [spec traceability](../spec.md#prd-and-screen-traceability), lines 63–68.
 
@@ -16,12 +16,14 @@
 
 ## Acceptance criteria
 
-- [ ] Assigned first-party findings are resolved or individually justified; generated fixtures, vendor source and excluded paths remain excluded.
-- [ ] Preserve command inputs and outcomes, fixture meaning and gate decisions; retain independent expected literals. Add no extra compiler/program creation, benchmark or vendor check.
-- [ ] Existing targeted tooling regressions cover any owned behaviour touched by a simplification; pure comment changes get no new tests.
-- [ ] Report exact dispositions and coordinate any overlap with DSL-87 before changing a shared hunk. No test-value redesign, generation-check redesign, timeout/coverage change or profiling.
+- [x] Assigned first-party findings are resolved or individually justified; generated fixtures, vendor source and excluded paths remain excluded.
+- [x] Preserve command inputs and outcomes, fixture meaning and gate decisions; retain independent expected literals. Add no extra compiler/program creation, benchmark or vendor check.
+- [x] Existing targeted tooling regressions cover any owned behaviour touched by a simplification; pure comment changes get no new tests.
+- [x] Report exact dispositions and coordinate any overlap with DSL-87 before changing a shared hunk. No test-value redesign, generation-check redesign, timeout/coverage change or profiling.
 
 ## Comments
+
+- 2026-12-28 — Resolved 05's approved scope. The original Spec reviewer confirmed the exact DSL-83 adjacency record after correction; no new tests or stand operation. The 57 proposed exceptions and 20 held rows remain available to ticket 06 without changing their dispositions. DSL-87's `liveRecordShapes` remains untouched. See [group 2 handoff and checks](../map.md#group-2-completion-and-handoff).
 
 ### Original diagnostics and dispositions
 

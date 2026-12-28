@@ -4,7 +4,7 @@
 
 **Blocked by:** [01: Baseline the documentation policy](01-baseline-documentation-policy.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, state IDs, boards:** None; see [spec traceability](../spec.md#prd-and-screen-traceability), lines 63–68.
 
@@ -22,6 +22,8 @@
 - [x] Record the disposition per path; do not change storage schemas, DSL-87's generation-check design or its evidence.
 
 ## Comments
+
+- 2026-12-28 — Resolved 03. Standards and Spec accepted the two descriptor/stream explanations with no correction in 03. The initial check timeout and passing corrected group checks are recorded in the [group 2 handoff](../map.md#group-2-completion-and-handoff); no tests or storage rules changed.
 
 Both assignments in [map row 03](../map.md#baseline-assignments-for-dot) received useful JSDoc, with no executable changes and no exceptions. Original locations are for the [01 baseline](01-baseline-documentation-policy.md#baseline-evidence); both reports are `jsdoc-length/require-jsdoc` errors (`missingJsDoc`).
 
