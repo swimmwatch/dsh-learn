@@ -181,7 +181,8 @@ async function acquiredBody(
     return { kind: 'acquired', source: { kind: 'link', address, mediaType: HTML, open: null } }
   }
   if (status === NOT_FOUND) throw new MaterialLinkFailure('not-found')
-  if (status < FIRST_SUCCESS || status >= FIRST_REDIRECT || status === PARTIAL_CONTENT) {
+  const isSuccessful = status >= FIRST_SUCCESS && status < FIRST_REDIRECT
+  if (!isSuccessful || status === PARTIAL_CONTENT) {
     throw new MaterialLinkFailure('unreachable')
   }
   const budget = new LinkByteBudget(response.mediaType)

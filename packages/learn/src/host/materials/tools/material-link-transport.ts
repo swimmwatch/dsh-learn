@@ -69,14 +69,6 @@ function sendRequest(socket: Socket, url: URL, signal: AbortSignal): Promise<Inc
   })
 }
 
-async function* responseBody(response: IncomingMessage): AsyncIterable<Uint8Array> {
-  for await (const chunk of response) {
-    if (!Buffer.isBuffer(chunk)) throw new Error('Expected HTTP bytes')
-    yield chunk
-  }
-  if (!response.complete) throw new Error('HTTP response did not complete')
-}
-
 /**
  * Expose direct TCP peer evidence before starting TLS or HTTP.
  * @param resolve Native use resolves all addresses in a single lookup.
@@ -89,6 +81,13 @@ export function createMaterialLinkTransport(
 ): MaterialLinkTransport {
   return {
     resolve,
+    /**
+     * Keep ownership of the socket from the initial peer proof through HTTP body completion.
+     * @param address The selected canonical IP, never the URL hostname.
+     * @param port The effective URL port.
+     * @param signal The link's common deadline and cancellation signal.
+     * @returns One connection whose request is not sent until its peer is checked.
+     */
     async connect(address, port, signal) {
       const socket = await dial(address, port, signal)
       let active = socket
@@ -99,12 +98,15 @@ export function createMaterialLinkTransport(
             active = await secureConnection(socket, linkHostname(url), readSignal)
           readSignal.throwIfAborted()
           const response = await sendRequest(active, url, readSignal)
+          // No text encoding is set. Node destroys an incomplete message with an error,
+          // so consuming the byte stream to completion never publishes a truncated body.
+          const body: AsyncIterable<Buffer> = response
           return {
-            status: response.statusCode ?? 0,
+            status: Number(response.statusCode),
             location: response.headers.location,
             mediaType: response.headers['content-type'],
             contentEncoding: response.headers['content-encoding'],
-            body: responseBody(response),
+            body,
           }
         },
         close: () => {

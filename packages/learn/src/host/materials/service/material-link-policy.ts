@@ -60,11 +60,11 @@ export function checkedAddress(address: string): string {
 function canonicalIPv6(address: string): string {
   const canonical = linkHostname(new URL(`http://[${address}]/`))
   if (!canonical.startsWith('::ffff:')) return canonical
-  const [high, low] = canonical
-    .slice('::ffff:'.length)
-    .split(':')
-    .map((part) => parseInt(part, 16))
-  if (high === undefined || low === undefined) throw new MaterialLinkFailure('address-not-allowed')
+  // The canonical mapped suffix is exactly two hexadecimal groups.
+  const suffix = canonical.slice('::ffff:'.length)
+  const separator = suffix.indexOf(':')
+  const high = parseInt(suffix.slice(0, separator), 16)
+  const low = parseInt(suffix.slice(separator + 1), 16)
   return [high >> 8, high & 255, low >> 8, low & 255].join('.')
 }
 

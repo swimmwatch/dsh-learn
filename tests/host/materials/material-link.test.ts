@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { createServer, type RequestListener } from 'node:http'
 import { createConnection } from 'node:net'
+import { ReadableStream } from 'node:stream/web'
 import { gzipSync } from 'node:zlib'
 
 import { describe, expect, it, vi } from 'vitest'
@@ -67,6 +68,7 @@ async function collectCopy(bytes: AsyncIterable<Uint8Array>): Promise<Buffer> {
 
 describe('supplied material link acquisition', () => {
   it.each([
+    ['not a URL', 'address-not-allowed'],
     ['ftp://materials.test/file', 'scheme-not-allowed'],
     ['https://learner@materials.test/', 'address-not-allowed'],
     ['http://localhost./', 'address-not-allowed'],
@@ -89,13 +91,17 @@ describe('supplied material link acquisition', () => {
     expect(connect).not.toHaveBeenCalled()
   })
 
-  it('refuses a hop whose complete resolution includes a denied address', async () => {
-    const resolve = vi.fn(() => Promise.resolve(['192.0.2.10', '::FFFF:A9FE:0102']))
+  it.each([
+    { addresses: ['192.0.2.10', '::FFFF:A9FE:0102'], reason: 'address-not-allowed' },
+    { addresses: ['192.0.2.10', 'fe80::1%fixture'], reason: 'address-not-allowed' },
+    { addresses: [], reason: 'unreachable' },
+  ])('does not open a route for DNS result $addresses', async ({ addresses, reason }) => {
+    const resolve = vi.fn(() => Promise.resolve(addresses))
     const connect = vi.fn(unusedConnection)
 
     await expect(
       acquireMaterialLink('http://materials.test/', { resolve, connect }),
-    ).resolves.toEqual({ kind: 'material-unavailable', reason: 'address-not-allowed' })
+    ).resolves.toEqual({ kind: 'material-unavailable', reason })
     expect(connect).not.toHaveBeenCalled()
   })
 
@@ -271,6 +277,76 @@ describe('supplied material link acquisition', () => {
 
   it.each([
     {
+      title: 'HTML with UTF-16LE BOM split across chunks',
+      chunks: [
+        Buffer.from([0xff]),
+        Buffer.from([0xfe, 0x3c, 0x00]),
+        Buffer.from('main>Owned', 'utf16le'),
+      ],
+      expectedType: 'text/html',
+    },
+    {
+      title: 'HTML with UTF-16BE BOM',
+      chunks: [Buffer.from('\uFEFF<article>Owned', 'utf16le').swap16()],
+      expectedType: 'text/html',
+    },
+    {
+      title: 'XHTML with an XML declaration',
+      chunks: [Buffer.from('<?xml version="1.0"?><html></html>')],
+      mediaType: 'application/xhtml+xml; charset=utf-8',
+      expectedType: 'text/html',
+    },
+    {
+      title: 'ZIP mislabeled as HTML',
+      chunks: [Buffer.from('PK\x03\x04fixture')],
+      mediaType: 'text/html',
+      expectedType: 'application/zip',
+    },
+  ])(
+    'recognizes $title from the available format evidence',
+    async ({ chunks, mediaType, expectedType }) => {
+      const transport: MaterialLinkTransport = {
+        resolve: unusedConnection,
+        connect: () =>
+          Promise.resolve({
+            peerAddress: CHECKED_IP,
+            close: vi.fn(),
+            read: () =>
+              Promise.resolve({
+                status: SUCCESS,
+                location: undefined,
+                mediaType,
+                contentEncoding: undefined,
+                body: ReadableStream.from(chunks),
+              }),
+          }),
+      }
+      await expect(
+        acquireMaterialLink('http://192.0.2.10/file.data', transport),
+      ).resolves.toMatchObject({
+        kind: 'acquired',
+        source: { mediaType: expectedType },
+      })
+    },
+  )
+
+  it('does not publish an unsupported encoded body as a document', async () => {
+    await withLinkFixture(
+      (_request, response) => {
+        response.setHeader('content-encoding', 'fixture-unknown-coding')
+        response.end('<main>Not an admitted encoding</main>')
+      },
+      async (origin, transport) => {
+        await expect(acquireMaterialLink(origin, transport)).resolves.toEqual({
+          kind: 'material-unavailable',
+          reason: 'unreachable',
+        })
+      },
+    )
+  })
+
+  it.each([
+    {
       title: 'decoded HTML',
       limit: 'html-bytes',
       prefix: '<html>',
@@ -365,28 +441,60 @@ describe('supplied material link acquisition', () => {
     }
   })
 
-  it('times out DNS without allowing a late result to open a connection', async () => {
-    vi.useFakeTimers()
-    const dns = Promise.withResolvers<readonly string[]>()
-    const connect = vi.fn(unusedConnection)
-    try {
-      const result = acquireMaterialLink('https://materials.test/', {
-        resolve: () => dns.promise,
-        connect,
-      })
-      await vi.advanceTimersByTimeAsync(30_000)
-      await expect(result).resolves.toEqual({
-        kind: 'material-unavailable',
-        reason: 'unreachable',
-        limit: 'time',
-      })
-      dns.resolve(['192.0.2.10'])
-      await vi.advanceTimersByTimeAsync(0)
-      expect(connect).not.toHaveBeenCalled()
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+  it.each(['timeout', 'cancel'])(
+    'handles DNS %s without allowing a late result to open a connection',
+    async (action) => {
+      vi.useFakeTimers()
+      const dns = Promise.withResolvers<readonly string[]>()
+      const connect = vi.fn(unusedConnection)
+      const caller = new AbortController()
+      try {
+        const result = acquireMaterialLink(
+          'https://materials.test/',
+          {
+            resolve: () => dns.promise,
+            connect,
+          },
+          caller.signal,
+        )
+        if (action === 'timeout') await vi.advanceTimersByTimeAsync(30_000)
+        else caller.abort()
+        await expect(result).resolves.toEqual({
+          kind: 'material-unavailable',
+          reason: 'unreachable',
+          ...(action === 'timeout' ? { limit: 'time' } : {}),
+        })
+        dns.resolve(['192.0.2.10'])
+        await vi.advanceTimersByTimeAsync(0)
+        expect(connect).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it.each(['materials.test', '192.0.2.10'])(
+    'does not fall back to HTTP after failed HTTPS for %s',
+    async (host) => {
+      let requests = 0
+      await withLinkFixture(
+        (_request, response) => {
+          requests += 1
+          response.end('Must not receive a cleartext request')
+        },
+        async (origin, transport) => {
+          const url = new URL(origin)
+          url.protocol = 'https:'
+          url.hostname = host
+          await expect(acquireMaterialLink(url.href, transport)).resolves.toEqual({
+            kind: 'material-unavailable',
+            reason: 'unreachable',
+          })
+          expect(requests).toBe(0)
+        },
+      )
+    },
+  )
 
   it('uses the same refusal in the production adapter without contacting the local endpoint', async () => {
     await expect(acquireCheckedMaterialLink('http://127.0.0.1/')).resolves.toEqual({
