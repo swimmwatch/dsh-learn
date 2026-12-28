@@ -41,6 +41,8 @@
 
 **Native reread verified; one new design finding.** [The dedicated fixture receipt](issues/06-browser-transition-regression.md#native-source-recovery-and-edition-guard-verified) closes the real source recovery and edition guard. The independent recheck found a preexisting 84 px text/Next displacement when the edition offer appears above the retained material. This is a D3/T4 Major under the Task's notice placement rule, separate from the passing native read. No final aggregate, PR or merge before disposition.
 
+**Design acceptance closed.** [The targeted runtime correction](issues/06-browser-transition-regression.md#d3t4-edition-offer-no-longer-displaces-retained-material) measured unchanged material/Next bounds and scroll on the corrected archive. The same reviewer closed the last Major, preserving the prior matrix for unchanged states. Only final current-main checks and merge workflow remain.
+
 ## Evidence paths and board ownership
 
 Use the Task worktree's `.local/task-runs/dsh-learn-roadmap-79/design/board-index.tsv` (exact ID/name/width) and `png-artifacts.tsv` (91 saved files: 88 boards, three sheets). An indexed, viewed row resolves to `.local/task-runs/dsh-learn-roadmap-79/design/<board ID>.png` in that worktree; from any ticket worktree use the owning path, not a second fixture, an archive or a lookalike. Each ticket pins representative IDs and selects all other inputs by named group/state, not an all-file export. Preserve the verified artifacts. Do not put binaries or unredacted diagnostics in Git.
