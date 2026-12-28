@@ -24,17 +24,18 @@
 
 ## Context
 
-Existing manuals and contracts are canonical but are not a single navigable site for the final product. The CloakBrowser reference uses Material with suffix-based locales, grouped user and internals pages, a strict build and metadata/translation checks. Its pre-build hook runs the CLI docs generator and renders a metadata-derived `llms.txt`. These are examples to evaluate, not a layout, branding, localisation roster or list of dependencies to copy.
+Existing manuals and contracts are canonical but are not a single navigable site for the final product. The CloakBrowser reference uses Material with suffix-based locales, grouped user and internals pages, a strict build and metadata/translation checks. Its pre-build hook runs the CLI docs generator and renders a metadata-derived `llms.txt`. These are examples to evaluate, not a layout, branding or dependency list to copy. To make the documentation easier to discover, the owner requested its eleven enabled site languages on 2026-12-29; this does not change product localisation.
 
 ## Goal
 
-The owner can browse, search and follow a local MkDocs site that accurately describes the finished DSH Learn build for learners and developers, without exposing internal material or publishing anything.
+The owner can browse and search a local MkDocs site that accurately documents the finished DSH Learn build for learners and developers in all eleven required locales, without exposing internal material or publishing anything.
 
 ## Scope
 
 - **User guide:** installation and supported compatibility, first course, common workflows, local storage and data handling, security and consent, FAQ and troubleshooting. Use accurate screens and instructions for the final accepted and refactored product revision.
 - **Developer guide:** architecture, public and internal contracts as suitable for the intended audience, extension and tool seams, local development, tests, and the owner-controlled release procedure. Cite the canonical inputs rather than maintaining a second incompatible manual. Generate only useful facts with a stable existing source; no duplicate specifications or automatic exposure of internal notes, tools or paths.
-- **MkDocs:** provide a pinned, reproducible local preview and `mkdocs build --strict`. Prefer Material, search, clear navigation, readable code and light/dark responsive layouts. Evaluate suffix-based RU/EN as the recommended minimum and document locale coverage and any justified fallback. Assess macros, metadata/tags, revision dates, privacy, social/SEO and minification, and relevant PyMdown tabs, fences, snippets, diagrams, highlighting and TOC. Enable only what this site needs at implementation time; do not copy all locales, plugins, logos, CSS or branding.
+- **Localisation:** fully translate both guides into exactly the eleven `build: true` locales in the [pinned MkDocs reference](https://github.com/swimmwatch/cloakbrowser-mcp/blob/2f3086fa3e90033ed8367e82c6d2042c6d94a382/mkdocs.yml#L80): `en`, `ru`, `be`, `uk`, `es`, `pt-BR`, `zh` (Simplified Chinese), `ja`, `de`, `fr`, `hi`. Check that list against the then-current reference and report differences; it does not authorise a twelfth language or silently dropping one. Use a shared glossary and one current source for key instructions; do not translate executable code, commands or internal tokens. Require language-appropriate navigation, page and metadata titles/descriptions, links and a working language switcher. Verify actual language-appropriate indexing and query results in the built preview for every locale. Fallback does not count as complete localisation.
+- **MkDocs and discovery:** provide a pinned, reproducible local preview and `mkdocs build --strict`. Prefer Material, suffix-based locales where suitable, clear navigation, readable code and light/dark responsive layouts. Include localised metadata and `hreflang`, canonical URLs and sitemap entries where applicable; check them without exposing the private preview or inventing a public site URL. Evaluate macros, metadata/tags, revision dates, privacy, social/SEO and minification, and useful PyMdown extensions. Enable only what this site needs; do not copy logos, CSS or branding.
 - **Evidence:** use sanitized screenshots of the final build and synthetic examples, with version or revision evidence. Exclude secrets, login URLs, private paths, owner data and unintended internal sources from the built site. Scope generated files and metadata checks to what a future reader needs. No public deployment, CI enablement or publication.
 
 ## Business logic
@@ -47,7 +48,7 @@ Only authored pages, vetted generated documentation, pinned configuration and sa
 
 ## Contract
 
-No product operation. The documented commands produce a local preview and a strict build from the approved sources. Checks cover links, nav, expected locales and metadata, and accidental exposure in the actual build output. A clean site build is not permission to publish it.
+No product operation. The documented commands produce a private preview and a strict build from the approved sources. Verify actual build output for page coverage, translation completeness, navigation, working links, localised metadata and accidental exposure. A clean site build is not permission to publish it.
 
 ## Dependencies
 
@@ -56,10 +57,11 @@ No product operation. The documented commands produce a local preview and a stri
 
 ## Acceptance Criteria
 
-- [ ] A clean isolated install from pinned requirements yields a local preview and a successful `mkdocs build --strict`; links, navigation, metadata, expected locale coverage and output leak checks pass.
+- [ ] A clean isolated install from pinned requirements yields a private preview and a successful `mkdocs build --strict`; link, navigation, output leak and applicable locale metadata, `hreflang`, canonical and sitemap checks pass.
 - [ ] The user guide matches the final build: installation, supported versions, first course, principal workflows, data and consent, FAQ and failures can be followed without inventing steps. Screenshots are current, sanitized and tied to that build.
 - [ ] The developer guide covers architecture, contracts, extension/tooling, development, tests and release with working references to authoritative sources. Any generated content has a clear source, validation and reason to exist.
-- [ ] Search, navigation, narrow and wide layouts, light and dark themes and the intended locales work in the local preview. The rationale for included and excluded plugins is recorded, with original DSH Learn branding and no public deployment or CI changes.
+- [ ] All eleven specified locale builds contain both complete guides, with current key instructions and a consistent glossary. Language-appropriate search returns actual localised pages; navigation, locale links, switcher and localised titles/descriptions work without relying on fallback for completeness.
+- [ ] Narrow and wide layouts and light and dark themes work in the local preview. Plugin choices are justified, with original DSH Learn branding and no public deployment or CI changes.
 
 ## Testing
 
@@ -67,4 +69,4 @@ Verify the actual local site output and the owned build checks on the final cand
 
 ## Out of Scope
 
-Product changes, a new product refactoring, hosting configuration, publishing the site or package, and changes to other projects or the owner's running DSH.
+Product changes or localisation, a new product refactoring, hosting configuration, publishing the site or package, and changes to other projects or the owner's running DSH.
