@@ -42,7 +42,7 @@ export type ProcessingProcessOptions = Readonly<{
   ready(
     target: OwnedProcessEndpoint,
     signal: AbortSignal,
-  ): Promise<'ready' | 'foreign' | 'unavailable'>
+  ): Promise<'ready' | 'loading' | 'foreign' | 'unavailable'>
 }>
 
 export type ProcessingProcessPort = Readonly<{
@@ -234,6 +234,7 @@ export class ProcessingProcess {
     }
     try {
       const candidate = await this.#start(startup)
+      startup.throwIfAborted()
       this.#ready = true
       return candidate
     } catch (error) {
@@ -401,7 +402,7 @@ export class ProcessingProcess {
     return observed.listener
   }
 
-  async #proveReady(candidate: Candidate, signal: AbortSignal): Promise<Candidate | undefined> {
+  async #waitForListener(candidate: Candidate, signal: AbortSignal) {
     let listener: 'owned' | 'pending' | 'foreign' = 'pending'
     while (listener === 'pending') {
       signal.throwIfAborted()
@@ -409,12 +410,28 @@ export class ProcessingProcess {
       if (listener === 'pending') await sleep(POLL_MS, undefined, { signal })
     }
     signal.throwIfAborted()
-    if (listener === 'foreign') return
-    const proof = await this.#options.ready(this.#guardedEndpoint(candidate, signal), signal)
-    signal.throwIfAborted()
-    const finalListener = await this.#listener(candidate, signal)
-    if (proof === 'foreign' || finalListener === 'foreign') return
-    if (proof !== 'ready' || finalListener !== 'owned') throw new StartFailure('unavailable')
-    return candidate
+    return listener
+  }
+
+  async #proveReady(candidate: Candidate, signal: AbortSignal): Promise<Candidate | undefined> {
+    let listener = await this.#waitForListener(candidate, signal)
+    const target = this.#guardedEndpoint(candidate, signal)
+    while (listener === 'owned') {
+      signal.throwIfAborted()
+      const proof = await this.#options.ready(target, signal)
+      signal.throwIfAborted()
+      const finalListener = await this.#listener(candidate, signal)
+      signal.throwIfAborted()
+      if (proof === 'foreign' || finalListener === 'foreign') return
+      if (proof === 'unavailable' || finalListener !== 'owned')
+        throw new StartFailure('unavailable')
+      if (proof === 'ready') return candidate
+      // Only a vendor adapter's recognized loading reply permits another proof on this child.
+      await sleep(POLL_MS, undefined, { signal })
+      const observed = await this.#listener(candidate, signal)
+      signal.throwIfAborted()
+      if (observed === 'pending') throw new StartFailure('unavailable')
+      listener = observed
+    }
   }
 }

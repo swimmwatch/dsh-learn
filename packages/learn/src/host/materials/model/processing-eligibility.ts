@@ -27,6 +27,7 @@ export type LocalSearchPins = Readonly<{
   native: Readonly<Record<SearchPart, readonly SearchNativePin[]>>
   weights: SearchBytePin
   vectorStoreImages: readonly SearchImagePin[]
+  searchModelImages?: readonly SearchImagePin[]
   vectorStoreImageIndex: string
 }>
 
@@ -204,15 +205,33 @@ function checkRoute(
   ]
 }
 
+/**
+ * Refuse an association absent from the pinned inventory before applying its requirements.
+ * @param facts Observed machine requirements for this decision.
+ * @param pins The canonical artifact inventory.
+ * @param pair The supplied approval for the two exact routes.
+ * @param route Whether this is a native or fallback decision.
+ * @returns Why the approved candidate cannot be offered, or no failures.
+ */
 function checkPair(
   facts: ProcessingMachineFacts,
+  pins: LocalSearchPins,
   pair: ProcessingPairPlan,
   route: ReasonScope['route'],
 ): EligibilityReason[] {
   const scope: ReasonScope = { route, part: 'pair' }
+  const vector: ReasonScope = { route, part: 'vector-store' }
+  const model: ReasonScope = { route, part: 'search-model' }
+  const missing: EligibilityReason[] = []
+  if (!hasRoutePin(pins, 'vector-store', pair.vectorStore))
+    missing.push({ ...vector, code: 'artifact-unavailable' })
+  const hasModel = hasRoutePin(pins, 'search-model', pair.searchModel)
+  if (!hasModel || !sameBytePin(pair.searchModel.weights, pins.weights))
+    missing.push({ ...model, code: 'artifact-unavailable' })
+  if (missing.length) return missing
   return [
-    ...checkRoute(facts, pair.vectorStore, { route, part: 'vector-store' }),
-    ...checkRoute(facts, pair.searchModel, { route, part: 'search-model' }),
+    ...checkRoute(facts, pair.vectorStore, vector),
+    ...checkRoute(facts, pair.searchModel, model),
     ...checkRequirement(
       facts,
       { fact: 'totalMemoryBytes', atLeast: pair.minimumTotalMemoryBytes },
@@ -224,6 +243,42 @@ function checkPair(
       scope,
     ),
   ]
+}
+
+function samePinMetadata(a: PinIdentity, b: PinIdentity): boolean {
+  return (
+    a.version === b.version &&
+    a.byteLength === b.byteLength &&
+    a.license.id === b.license.id &&
+    a.license.url === b.license.url
+  )
+}
+
+function sameBytePin(a: SearchBytePin, b: SearchBytePin): boolean {
+  return a.url === b.url && a.sha256 === b.sha256 && samePinMetadata(a, b)
+}
+
+function hasRoutePin(pins: LocalSearchPins, part: SearchPart, route: Route): boolean {
+  if (route.installation === 'native') {
+    const { pin } = route
+    return pins.native[part].some(
+      (candidate) =>
+        sameBytePin(candidate, pin) &&
+        candidate.target.os === pin.target.os &&
+        candidate.target.arch === pin.target.arch &&
+        candidate.target.label === pin.target.label,
+    )
+  }
+  const images = part === 'vector-store' ? pins.vectorStoreImages : pins.searchModelImages
+  const { pin } = route
+  return (
+    images?.some(
+      (candidate) =>
+        candidate.reference === pin.reference &&
+        candidate.target === pin.target &&
+        samePinMetadata(candidate, pin),
+    ) ?? false
+  )
 }
 
 function nativeCandidateReasons(
@@ -254,13 +309,14 @@ function isNative(pair: ProcessingPairPlan): boolean {
 
 function selectPair(
   facts: ProcessingMachineFacts,
+  pins: LocalSearchPins,
   pairs: readonly ProcessingPairPlan[],
   route: ReasonScope['route'],
 ): { pair: ProcessingPairPlan | null; reasons: EligibilityReason[] } {
   const eligible: ProcessingPairPlan[] = []
   const reasons: EligibilityReason[] = []
   for (const candidate of pairs) {
-    const failed = checkPair(facts, candidate, route)
+    const failed = checkPair(facts, pins, candidate, route)
     if (failed.length === 0) eligible.push(candidate)
     else reasons.push(...failed)
   }
@@ -275,7 +331,7 @@ function selectPair(
  * Admission only: matched native pins win; images cannot qualify without an approved association.
  * Unknown production requirements cannot be supplied by archive metadata or a historical trial.
  * @param facts - Machine observations, including any independently qualified engine.
- * @param pins - Canonical artifact candidates, used to explain unapproved native routes.
+ * @param pins - Canonical artifact candidates; an approval does not override this inventory.
  * @param approvedPairs - Exact associations with all applicable requirements established.
  * @returns One eligible association or the reasons both search parts must remain not installed.
  */
@@ -284,7 +340,7 @@ export function planProcessingEligibility(
   pins: LocalSearchPins,
   approvedPairs: readonly ProcessingPairPlan[] = [],
 ): ProcessingEligibility {
-  const native = selectPair(facts, approvedPairs.filter(isNative), 'native')
+  const native = selectPair(facts, pins, approvedPairs.filter(isNative), 'native')
   if (native.pair)
     return { state: 'not-installed', installation: native.pair, missingRequirements: [] }
 
@@ -296,7 +352,7 @@ export function planProcessingEligibility(
         ...checkValue({ route: 'native', part: 'pair' }, 'pairing', undefined),
       ]
   const fallbacks = approvedPairs.filter((pair) => !isNative(pair))
-  const selected = selectPair(facts, fallbacks, 'fallback')
+  const selected = selectPair(facts, pins, fallbacks, 'fallback')
   if (selected.pair)
     return { state: 'not-installed', installation: selected.pair, missingRequirements: [] }
   const fallbackReasons: EligibilityReason[] = fallbacks.length

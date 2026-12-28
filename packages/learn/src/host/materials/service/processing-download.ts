@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto'
-import { type BigIntStats, constants, readdirSync, unlinkSync } from 'node:fs'
+import { type BigIntStats, constants, unlinkSync } from 'node:fs'
 import { type FileHandle, open } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
   assetIdentity,
   ProcessingAssetFailure,
+  processingAssetFailure,
   type ProcessingProfileDirectory,
+  recordAssetOwnership,
+  requireAssetOwnership,
   sameAssetIdentity,
 } from './processing-asset-layout.ts'
 
 export interface NativeProcessingPin {
   readonly url: string
-  readonly byteLength: number
+  readonly byteLength: number | null
   readonly sha256: string
 }
 
@@ -26,14 +29,14 @@ const PARTIAL_CONTENT = 206
 const BYTE_RANGE_UNIT = 'bytes'
 const OPEN_PARTIAL =
   constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK
-const PARTIAL_NAME = /^pin-[a-f0-9]{64}\.part$/u
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 
 /** @param pin The exact native artifact resolved by the caller, with no learner-supplied fields. */
 export function validateNativeProcessingPin(pin: NativeProcessingPin) {
-  if (!Number.isSafeInteger(pin.byteLength) || pin.byteLength <= 0)
-    throw new ProcessingAssetFailure('Invalid artifact pin')
-  if (!SHA256_HEX.test(pin.sha256)) throw new ProcessingAssetFailure('Invalid artifact pin')
+  const { byteLength } = pin
+  if (byteLength !== null && (!Number.isSafeInteger(byteLength) || byteLength <= 0))
+    throw new ProcessingAssetFailure('integrity')
+  if (!SHA256_HEX.test(pin.sha256)) throw new ProcessingAssetFailure('integrity')
   const address = URL.parse(pin.url)
   if (
     !address ||
@@ -42,7 +45,7 @@ export function validateNativeProcessingPin(pin: NativeProcessingPin) {
     address.password ||
     address.hash
   )
-    throw new ProcessingAssetFailure('Invalid artifact pin')
+    throw new ProcessingAssetFailure('integrity')
 }
 
 function partialName(pin: NativeProcessingPin) {
@@ -50,18 +53,11 @@ function partialName(pin: NativeProcessingPin) {
   return `pin-${key.digest('hex')}.part`
 }
 
-function retireStalePartials(directory: ProcessingProfileDirectory, keep: string) {
-  directory.verify()
-  for (const name of readdirSync(directory.path)) {
-    if (name === keep || !PARTIAL_NAME.test(name)) continue
-    const path = join(directory.path, name)
-    const current = assetIdentity(path)
-    // Only the private slot's own pin files are retired; never follow aliases.
-    if (current?.isFile() && current.nlink === 1n) unlinkSync(path)
+class DiscardPartial extends ProcessingAssetFailure {
+  constructor() {
+    super('integrity')
   }
 }
-
-class DiscardPartial extends ProcessingAssetFailure {}
 
 /**
  * @param file A retained descriptor; no later reopen by path is needed.
@@ -73,6 +69,7 @@ export async function* processingBytes(file: FileHandle, signal: AbortSignal) {
   for (let position = 0; ;) {
     signal.throwIfAborted()
     const byteCount = await file.read(buffer, 0, buffer.length, position)
+    signal.throwIfAborted()
     if (byteCount.bytesRead === 0) return
     yield new Uint8Array(buffer.subarray(0, byteCount.bytesRead))
     position += byteCount.bytesRead
@@ -87,17 +84,20 @@ export async function* processingBytes(file: FileHandle, signal: AbortSignal) {
  */
 function partialPlacement(directory: ProcessingProfileDirectory, name: string) {
   const path = join(directory.path, name)
+  const proof = join(directory.path, `${name}.owner`)
   directory.verify()
   const initial = assetIdentity(path)
-  if (initial && (!initial.isFile() || initial.nlink !== 1n))
-    throw new ProcessingAssetFailure('Unowned partial')
+  if (initial) {
+    if (!initial.isFile() || initial.nlink !== 1n) throw new ProcessingAssetFailure('ownership')
+    requireAssetOwnership(directory, name, proof, initial)
+  } else if (assetIdentity(proof)) throw new ProcessingAssetFailure('ownership')
   const verify = (identity: BigIntStats) => {
     directory.verify()
     const current = assetIdentity(path)
-    if (current?.nlink !== 1n) throw new ProcessingAssetFailure('Unowned partial')
+    if (!current?.isFile() || current.nlink !== 1n) throw new ProcessingAssetFailure('ownership')
     const sameOpenedFile = sameAssetIdentity(identity, initial ?? current)
     const sameCurrentFile = sameAssetIdentity(identity, current)
-    if (!sameOpenedFile || !sameCurrentFile) throw new ProcessingAssetFailure('Unowned partial')
+    if (!sameOpenedFile || !sameCurrentFile) throw new ProcessingAssetFailure('ownership')
   }
   return {
     open: () =>
@@ -107,35 +107,113 @@ function partialPlacement(directory: ProcessingProfileDirectory, name: string) {
         0o600,
       ),
     verify,
+    record(identity: BigIntStats) {
+      if (!initial) recordAssetOwnership(directory, name, proof, identity)
+    },
     discard(identity: BigIntStats) {
+      requireAssetOwnership(directory, name, proof, identity)
       verify(identity)
       unlinkSync(path)
+      unlinkSync(proof)
     },
   }
 }
 
 function requestDownload(pin: NativeProcessingPin, offset: number, signal: AbortSignal) {
   const headers = new Headers({ 'Accept-Encoding': 'identity' })
-  if (offset > 0)
+  if (offset > 0 && pin.byteLength !== null)
     headers.set('Range', `${BYTE_RANGE_UNIT}=${String(offset)}-${String(pin.byteLength - 1)}`)
   return new Request(pin.url, { headers, redirect: 'error', signal })
 }
 
-function validResponse(response: Response, size: number, offset: number) {
+function responseLength(response: Response, size: number | null, offset: number): number | null {
+  // HTTP/transport refusal describes this attempt, not the already saved bytes.
+  if (response.status !== OK && response.status !== PARTIAL_CONTENT)
+    throw new ProcessingAssetFailure('transfer-unavailable')
   const range = response.headers.get('Content-Range')
   const encoding = response.headers.get('Content-Encoding')
   const length = response.headers.get('Content-Length')
-  if (encoding !== null && encoding !== 'identity') return false
-  if (length !== null && length !== String(size - offset)) return false
-  if (offset === 0) return response.status === OK && range === null
-  return (
-    response.status === PARTIAL_CONTENT &&
-    range === `${BYTE_RANGE_UNIT} ${String(offset)}-${String(size - 1)}/${String(size)}`
-  )
+  if (encoding !== null && encoding !== 'identity') throw new DiscardPartial()
+  const resumed = size !== null && offset > 0
+  const expectedStatus = resumed ? PARTIAL_CONTENT : OK
+  const expectedRange = resumed
+    ? `${BYTE_RANGE_UNIT} ${String(offset)}-${String(size - 1)}/${String(size)}`
+    : null
+  if (response.status !== expectedStatus || range !== expectedRange) throw new DiscardPartial()
+  return framedLength(length, size, offset)
+}
+
+function framedLength(header: string | null, size: number | null, offset: number) {
+  if (header === null) return size
+  const length = Number(header)
+  if (!/^\d+$/u.test(header) || !Number.isSafeInteger(length)) throw new DiscardPartial()
+  if (size !== null && length !== size - offset) throw new DiscardPartial()
+  return size ?? length
 }
 
 /**
- * An invalid response is discarded without appending; an interruption preserves the prefix.
+ * Abort and transport refusal are checked before classifying a reply's framing.
+ * @param request The exact URL, range and operation abort signal.
+ * @param transfer The controlled transfer port.
+ * @param size The pin's descriptive length, if known.
+ * @param offset The requested start in the representation.
+ * @returns A stream with its independently checked response framing.
+ */
+async function requestBody(
+  request: Request,
+  transfer: ProcessingTransfer,
+  size: number | null,
+  offset: number,
+) {
+  request.signal.throwIfAborted()
+  let reply: Response
+  try {
+    reply = await transfer.transport(request)
+  } catch {
+    throw new ProcessingAssetFailure('transfer-unavailable')
+  }
+  const body = reply.body
+  try {
+    request.signal.throwIfAborted()
+    if (body === null) throw new ProcessingAssetFailure('transfer-unavailable')
+    const expected = responseLength(reply, size, offset)
+    return { body, expected }
+  } catch (error) {
+    void body?.cancel().catch(() => undefined)
+    throw error
+  }
+}
+
+async function* transferChunks(body: ReadableStream<Uint8Array>) {
+  try {
+    yield* body
+  } catch {
+    throw new ProcessingAssetFailure('transfer-unavailable')
+  }
+}
+
+async function prepareTransferFile(
+  body: ReadableStream<Uint8Array>,
+  file: FileHandle,
+  reset: boolean,
+  verify: () => void,
+  signal: AbortSignal,
+) {
+  try {
+    signal.throwIfAborted()
+    if (!reset) return
+    verify()
+    signal.throwIfAborted()
+    await file.truncate(0)
+    signal.throwIfAborted()
+  } catch (error) {
+    void body.cancel().catch(() => undefined)
+    throw error
+  }
+}
+
+/**
+ * Resume a known interval, or restart an unframed prefix only once a full reply is accepted.
  * @param file The owned open append descriptor.
  * @param pin The exact expected complete representation.
  * @param transfer The controlled abort-aware transport and optional progress callback.
@@ -151,37 +229,58 @@ async function appendDownload(
   offset: number,
   verify: () => void,
 ) {
-  const request = requestDownload(pin, offset, signal)
-  const response = await transfer.transport(request)
-  const body = response.body
-  if (!validResponse(response, pin.byteLength, offset) || body === null) {
-    await body?.cancel().catch(() => undefined)
-    throw new DiscardPartial('Invalid artifact response')
-  }
-  let length = offset
-  for await (const chunk of body) {
+  let length = pin.byteLength === null ? 0 : offset
+  const request = requestDownload(pin, length, signal)
+  const { body, expected } = await requestBody(request, transfer, pin.byteLength, length)
+  const reset = length !== offset
+  await prepareTransferFile(body, file, reset, verify, signal)
+  for await (const chunk of transferChunks(body)) {
     signal.throwIfAborted()
     verify()
-    if (chunk.byteLength > pin.byteLength - length) throw new DiscardPartial('Oversized artifact')
+    const after = length + chunk.byteLength
+    if (!Number.isSafeInteger(after)) throw new DiscardPartial()
+    if (expected !== null && after > expected) throw new DiscardPartial()
+    signal.throwIfAborted()
     await file.writeFile(chunk)
-    length += chunk.byteLength
+    signal.throwIfAborted()
+    length = after
     transfer.progress?.(length)
     signal.throwIfAborted()
   }
   signal.throwIfAborted()
-  if (length !== pin.byteLength) throw new ProcessingAssetFailure('Incomplete artifact transfer')
+  if (expected !== null && length !== expected)
+    throw new ProcessingAssetFailure('transfer-unavailable')
 }
 
 async function verifyDownload(file: FileHandle, pin: NativeProcessingPin, signal: AbortSignal) {
   const hash = createHash('sha256')
   let length = 0
+  const { byteLength } = pin
   for await (const chunk of processingBytes(file, signal)) {
     length += chunk.byteLength
-    if (length > pin.byteLength) throw new DiscardPartial('Artifact integrity check failed')
+    if (byteLength !== null && length > byteLength) return false
     hash.update(chunk)
   }
-  if (length !== pin.byteLength || hash.digest('hex') !== pin.sha256)
-    throw new DiscardPartial('Artifact integrity check failed')
+  return (byteLength === null || length === byteLength) && hash.digest('hex') === pin.sha256
+}
+
+async function ensureVerified(
+  file: FileHandle,
+  pin: NativeProcessingPin,
+  transfer: ProcessingTransfer,
+  signal: AbortSignal,
+  offset: number,
+  verify: () => void,
+) {
+  const { byteLength } = pin
+  if (!Number.isSafeInteger(offset)) throw new DiscardPartial()
+  if (byteLength !== null && offset > byteLength) throw new DiscardPartial()
+  // A matching digest proves a complete unknown-size file without a second request.
+  const couldBeComplete = byteLength === null ? offset > 0 : offset === byteLength
+  if (couldBeComplete && (await verifyDownload(file, pin, signal))) return
+  if (offset === byteLength) throw new DiscardPartial()
+  await appendDownload(file, pin, transfer, signal, offset, verify)
+  if (!(await verifyDownload(file, pin, signal))) throw new DiscardPartial()
 }
 
 /**
@@ -190,42 +289,73 @@ async function verifyDownload(file: FileHandle, pin: NativeProcessingPin, signal
  * @param pin Exact validated native pin; never selected by the downloader.
  * @param transfer Abort-aware transport and optional progress callback.
  * @param signal The authorized change's stop signal.
- * @param consume Stage bytes from the verified descriptor, without publishing them yet.
+ * @param publish Stage and publish from the verified descriptor; retain it unless this succeeds.
+ * @returns The acknowledged publication evidence, not readiness.
  */
-export async function withProcessingDownload(
+export async function withProcessingDownload<T>(
   directory: ProcessingProfileDirectory,
   pin: NativeProcessingPin,
   transfer: ProcessingTransfer,
   signal: AbortSignal,
-  consume: (file: FileHandle) => Promise<void>,
-): Promise<void> {
-  const name = partialName(pin)
-  retireStalePartials(directory, name)
-  const placement = partialPlacement(directory, name)
-  let identity: BigIntStats | undefined
-  const transferAndConsume = async () => {
-    await using file = await placement.open()
-    const current = await file.stat({ bigint: true })
-    const verify = () => {
-      placement.verify(current)
-    }
-    verify()
-    identity = current
-    const offset = Number(current.size)
-    transfer.progress?.(offset)
-    signal.throwIfAborted()
-    if (offset < pin.byteLength) await appendDownload(file, pin, transfer, signal, offset, verify)
-    await file.sync()
-    await verifyDownload(file, pin, signal)
-    verify()
-    await consume(file)
-    return current
-  }
+  publish: (file: FileHandle) => Promise<T>,
+): Promise<T> {
   try {
-    const completed = await transferAndConsume()
-    placement.discard(completed)
+    signal.throwIfAborted()
+    // Other pins and unproved entries are not part of this transfer's cleanup authority.
+    const placement = partialPlacement(directory, partialName(pin))
+    const completed = await downloadAndPublish(placement, pin, transfer, signal, publish)
+    try {
+      placement.discard(completed.identity)
+    } catch {
+      // Publication is already known; leave leftover files for owned cleanup, not republishing.
+    }
+    return completed.result
   } catch (error) {
-    if (identity && error instanceof DiscardPartial) placement.discard(identity)
+    throw processingAssetFailure(error, signal)
+  }
+}
+
+/**
+ * Only transfer verification may reject stored bytes as incompatible, never publication.
+ * @param placement The exclusive, pin-specific partial and its ownership proof.
+ * @param pin The authorized transfer identity.
+ * @param transfer Transfer and progress ports.
+ * @param signal The current authorized operation's stop signal.
+ * @param publish The owned staging and promotion effect.
+ * @returns Acknowledged evidence and the exact partial that can now be cleared.
+ */
+async function downloadAndPublish<T>(
+  placement: ReturnType<typeof partialPlacement>,
+  pin: NativeProcessingPin,
+  transfer: ProcessingTransfer,
+  signal: AbortSignal,
+  publish: (file: FileHandle) => Promise<T>,
+) {
+  await using file = await placement.open()
+  const identity = await file.stat({ bigint: true })
+  const verify = () => {
+    placement.verify(identity)
+  }
+  verify()
+  placement.record(identity)
+  const offset = Number(identity.size)
+  signal.throwIfAborted()
+  transfer.progress?.(offset)
+  signal.throwIfAborted()
+  try {
+    await ensureVerified(file, pin, transfer, signal, offset, verify)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof DiscardPartial) {
+      await file.close()
+      signal.throwIfAborted()
+      placement.discard(identity)
+    }
     throw error
   }
+  signal.throwIfAborted()
+  await file.sync()
+  signal.throwIfAborted()
+  verify()
+  return { identity, result: await publish(file) }
 }

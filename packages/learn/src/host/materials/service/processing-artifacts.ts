@@ -2,9 +2,10 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import {
-  managedAssetDirectory,
+  createAssetDirectory,
   portableArchiveParts,
   ProcessingAssetFailure,
+  processingAssetFailure,
   processingAssetLayout,
   type ProcessingAssetSlot,
   type ProcessingProfileDirectory,
@@ -63,17 +64,26 @@ async function stageNativeFiles(
   signal: AbortSignal,
 ) {
   const names = new Map<string, string>()
+  const directories = new Map<string, ProcessingProfileDirectory>()
+  const ensureChild = (parent: ProcessingProfileDirectory, name: string) => {
+    const path = join(parent.path, name)
+    const existing = directories.get(path)
+    if (existing) return existing
+    const created = createAssetDirectory(parent, name)
+    directories.set(path, created)
+    return created
+  }
   let files = 0
   for await (const entry of entries) {
     signal.throwIfAborted()
     if (entry.kind !== 'directory' && entry.kind !== 'file')
-      throw new ProcessingAssetFailure('Unsafe artifact archive entry')
+      throw new ProcessingAssetFailure('integrity')
     const segments = portableArchiveParts(entry.path, names)
     if (entry.kind === 'directory') {
-      segments.reduce(managedAssetDirectory, destination)
+      segments.reduce(ensureChild, destination)
       continue
     }
-    const parent = segments.slice(0, -1).reduce(managedAssetDirectory, destination)
+    const parent = segments.slice(0, -1).reduce(ensureChild, destination)
     const name = segments.slice(-1).join('')
     parent.verify()
     await writeFile(join(parent.path, name), entry.bytes, {
@@ -85,7 +95,7 @@ async function stageNativeFiles(
     parent.verify()
     files += 1
   }
-  if (files === 0) throw new ProcessingAssetFailure('Empty artifact archive')
+  if (files === 0) throw new ProcessingAssetFailure('integrity')
 }
 
 async function* weightsEntry(bytes: AsyncIterable<Uint8Array>): AsyncIterable<ArchiveEntry> {
@@ -97,13 +107,18 @@ async function inOwnedStage(
   signal: AbortSignal,
   fill: (directory: ProcessingProfileDirectory) => Promise<void>,
 ) {
+  signal.throwIfAborted()
   const stage = layout.stage()
   try {
     await fill(stage.pending)
     signal.throwIfAborted()
-    return stage.publish()
+    return stage.publish(signal)
   } catch (error) {
-    stage.discard()
+    try {
+      stage.discard()
+    } catch {
+      // An unknown promotion or lost placement proof cannot authorize cleanup of that path.
+    }
     throw error
   }
 }
@@ -126,20 +141,19 @@ async function stageNative(
   validateNativeProcessingPin(pin)
   const { transport, progress } = ports
   const readArchive = route.slot === 'search-weights' ? weightsEntry : ports.readArchive
-  if (!readArchive || !transport) throw new ProcessingAssetFailure('Artifact adapter unavailable')
+  if (!readArchive || !transport) throw new ProcessingAssetFailure('transfer-unavailable')
   const layout = processingAssetLayout(profile, route.slot)
-  const directory = await inOwnedStage(layout, signal, async (pending) => {
-    await withProcessingDownload(
-      layout.downloads(),
-      pin,
-      { transport, progress },
-      signal,
-      async (file) => {
+  const directory = await withProcessingDownload(
+    layout.downloads(),
+    pin,
+    { transport, progress },
+    signal,
+    (file) =>
+      inOwnedStage(layout, signal, async (pending) => {
         const entries = readArchive(processingBytes(file, signal), signal)
         await stageNativeFiles(pending, entries, signal)
-      },
-    )
-  })
+      }),
+  )
   return { kind: 'native', directory } as const
 }
 
@@ -150,26 +164,16 @@ async function stageContainer(
   signal: AbortSignal,
 ) {
   const { imageDigest } = route
-  if (!IMAGE_DIGEST.test(imageDigest)) throw new ProcessingAssetFailure('Invalid image pin')
+  if (!IMAGE_DIGEST.test(imageDigest)) throw new ProcessingAssetFailure('integrity')
   const { installImage } = ports
-  if (!installImage) throw new ProcessingAssetFailure('Artifact adapter unavailable')
+  if (!installImage) throw new ProcessingAssetFailure('transfer-unavailable')
   const layout = processingAssetLayout(profile, route.slot)
   const directory = await inOwnedStage(layout, signal, async (pending) => {
     pending.verify()
     const installed = await installImage({ imageDigest, directory: pending.path, signal })
-    if (installed.imageDigest !== imageDigest)
-      throw new ProcessingAssetFailure('Image digest check failed')
+    if (installed.imageDigest !== imageDigest) throw new ProcessingAssetFailure('integrity')
   })
   return { kind: 'container', directory, imageDigest } as const
-}
-
-function stagingFailure(error: unknown, signal: AbortSignal) {
-  if (signal.aborted) return new ProcessingAssetFailure('Artifact staging stopped')
-  if (error instanceof ProcessingAssetFailure) return error
-  if (error instanceof Error && 'code' in error && error.code === 'ENOSPC')
-    return new ProcessingAssetFailure('Artifact staging disk full')
-  // Transport, filesystem and installer diagnostics can contain URLs or local paths.
-  return new ProcessingAssetFailure('Artifact staging failed')
 }
 
 /**
@@ -192,6 +196,6 @@ export async function stageProcessingArtifact(
     if (route.kind === 'native') return await stageNative(profile, route, ports, signal)
     return await stageContainer(profile, route, ports, signal)
   } catch (error) {
-    throw stagingFailure(error, signal)
+    throw processingAssetFailure(error, signal)
   }
 }

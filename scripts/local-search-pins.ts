@@ -40,7 +40,8 @@ function rows(section: string): string[][] {
   )
 }
 
-function positiveBytes(value: string | undefined): number {
+function descriptiveBytes(value: string | undefined): number | null {
+  if (value === 'unknown') return null
   if (!value || !/^\d+$/u.test(value)) throw new Error('Invalid local search pin length')
   const bytes = Number(value)
   if (!Number.isSafeInteger(bytes) || bytes <= 0) throw new Error('Invalid local search pin length')
@@ -51,7 +52,7 @@ function bytePin(row: string[], version: string, license: SearchBytePin['license
   const [link, digest, length] = row
   const url = capture(link ?? '', /\]\((https:\/\/[^\s)]+)\)$/u, 'artifact URL')
   const sha256 = capture(digest ?? '', /^`([\da-f]{64})`$/u, 'artifact SHA-256')
-  return { version, url, sha256, byteLength: positiveBytes(length), license }
+  return { version, url, sha256, byteLength: descriptiveBytes(length), license }
 }
 
 function parseWeights(source: string): SearchBytePin {
@@ -91,7 +92,7 @@ function qdrantImages(
     version,
     target: capture(platform ?? '', /^`(linux\/(?:amd64|arm64))`$/u, 'image target'),
     reference: capture(address ?? '', /^`([^`\s]+@sha256:[\da-f]{64})`$/u, 'platform digest'),
-    byteLength: positiveBytes(length),
+    byteLength: descriptiveBytes(length),
     license,
   }))
 }

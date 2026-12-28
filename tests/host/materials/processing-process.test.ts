@@ -193,6 +193,57 @@ test('a live listener without authenticated proof does not grant use', async () 
   expect(slot.clear).toHaveBeenCalledTimes(1)
 })
 
+test('does not grant a lease when the startup deadline expires during the final observation', async () => {
+  const deadline = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal)
+  const { runner, port, ready } = fixture()
+  const use = vi.fn(() => 'unreachable')
+  ready.mockImplementationOnce(() => {
+    port.observe.mockImplementationOnce(() => {
+      deadline.abort()
+      return Promise.resolve({ identity, listener: 'owned' })
+    })
+    return Promise.resolve('ready')
+  })
+  try {
+    await expect(runner.withProcess(use)).resolves.toEqual({
+      kind: 'failed',
+      reason: 'unavailable',
+    })
+    expect(use).not.toHaveBeenCalled()
+    expect(port.terminate).toHaveBeenCalledExactlyOnceWith(identity, 'SIGTERM')
+  } finally {
+    timeout.mockRestore()
+    await runner.stop()
+  }
+})
+
+test('waits for a transient readiness result on the same owned child before granting a lease', async () => {
+  const { runner, port, ready } = fixture()
+  ready.mockResolvedValueOnce('loading')
+  const use = vi.fn(() => 'checked-result')
+  try {
+    await expect(runner.withProcess(use)).resolves.toEqual({ kind: 'ok', value: 'checked-result' })
+    expect(ready).toHaveBeenCalledTimes(2)
+    expect(port.launch).toHaveBeenCalledOnce()
+    expect(use).toHaveBeenCalledOnce()
+  } finally {
+    await runner.stop()
+  }
+})
+
+test('does not retry transient readiness after a late loss of the owned listener', async () => {
+  const { runner, port, ready } = fixture()
+  ready.mockImplementationOnce(() => {
+    port.observe.mockResolvedValueOnce({ identity, listener: 'pending' })
+    return Promise.resolve('loading')
+  })
+  const use = vi.fn()
+  await expect(runner.withProcess(use)).resolves.toEqual({ kind: 'failed', reason: 'unavailable' })
+  expect(ready).toHaveBeenCalledOnce()
+  expect(use).not.toHaveBeenCalled()
+})
+
 test('an illegal-instruction exit between leases is not treated as a restartable loss', async () => {
   const { runner, port } = fixture()
   try {

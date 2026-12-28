@@ -14,6 +14,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isArray = (value: unknown): value is readonly unknown[] => Array.isArray(value)
 
+export const SEARCH_MODEL_LOADING_STATUS = 503
+
+/**
+ * @param body The pinned server's pre-authentication 503 JSON envelope.
+ * @returns Whether this is the documented transient reply, not another 503 failure.
+ */
+export function isSearchModelLoading(body: unknown): boolean {
+  if (!isRecord(body) || !isRecord(body.error)) return false
+  const { code, type, message } = body.error
+  return (
+    code === SEARCH_MODEL_LOADING_STATUS &&
+    type === 'unavailable_error' &&
+    message === 'Loading model'
+  )
+}
+
 function isListEnvelope(
   body: unknown,
 ): body is Record<string, unknown> & { data: readonly unknown[] } {

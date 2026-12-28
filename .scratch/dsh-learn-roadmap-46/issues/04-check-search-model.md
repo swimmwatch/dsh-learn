@@ -43,3 +43,11 @@
 | Spec testing L99, Task testing L165–L166 and the ordinary real adapter criterion: same call against the exact `b13683` + verified Qwen weight with observed platform, version, vector result and timing in an approved disposable off-Worker environment. | `describeSearchModelLaunch` and `checkSearchModelReadiness` are the ordinary composition path; no live-test auto-run or vendor-only probe. | **BLOCKED**: [pin inventory and route decision](../../../docs/contracts/local-search-installation-plan.md#выбор-маршрута-пары) establish no eligible pair, and no compatible approved off-Worker environment is available. The integration fixture proves only Learn's call; no vendor binary or model ran. |
 
 CLI and authenticator details were checked against the exact [b13683 manual](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/README.md) and [listener source](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/server-http.cpp). These are contract sources, not runtime evidence.
+
+### Group 1 review corrections
+
+| Rule / finding | Code | Controlled regression |
+| --- | --- | --- |
+| D4 `/v1/models` proof; S03 model adapter | `probeIdentity` classifies only the pinned anonymous `503` with the exact loading envelope as `loading`, after confirming ownership again. The runner owns retry and deadline. Anonymous `401`, the authenticated exact model listing and the control embeddings are still required; no retry of authentication, arbitrary HTTP failures or inference. | `recognizes the pinned pre-authentication loading reply without sending a key or a batch`; `does not send credentials after an undocumented service failure`; `proves model identity before the authenticated control batch and measures seconds per text`. |
+
+The exact [instance startup source](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/server.cpp) starts HTTP before `load_model` and sets `is_ready` afterward. The [HTTP middleware](https://github.com/ggml-org/llama.cpp/blob/b13683/tools/server/server-http.cpp) checks `is_ready` before the API key. Live evidence remains blocked as above; only controlled replies were used.

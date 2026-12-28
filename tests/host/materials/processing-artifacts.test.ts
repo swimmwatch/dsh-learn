@@ -1,3 +1,4 @@
+import { renameSync } from 'node:fs'
 import {
   mkdir,
   mkdtempDisposable,
@@ -13,6 +14,8 @@ import { dirname, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 
 import { stageProcessingArtifact } from '../../../packages/learn/src/host/materials/service/processing-artifacts.ts'
+
+vi.mock('node:fs', { spy: true })
 
 const route = {
   kind: 'native',
@@ -72,7 +75,7 @@ test('erases a complete bad checksum before the archive reader can see any bytes
   })
   await expect(
     stageProcessingArtifact(profile, route, { transport, readArchive }, signal),
-  ).rejects.toThrow('Artifact integrity check failed')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(readArchive).not.toHaveBeenCalled()
   await stageProcessingArtifact(profile, route, { transport, readArchive }, signal)
   expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
@@ -88,6 +91,66 @@ const executable = {
   bytes: bytes('fixture tool'),
   executable: true,
 } as const
+
+test.each(['stop after extraction', 'promotion failed', 'promotion outcome unknown'])(
+  'reuses verified bytes after %s without another transfer',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    const controller = new AbortController()
+    const transport = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('abc'))
+    const { renameSync: renameDirectory } = await vi.importActual<{
+      renameSync: typeof renameSync
+    }>('node:fs')
+    const promote = vi.mocked(renameSync)
+    promote.mockClear()
+    if (failure !== 'stop after extraction')
+      promote.mockImplementationOnce((from, to) => {
+        if (failure === 'promotion outcome unknown') renameDirectory(from, to)
+        throw new Error('private promotion diagnostic')
+      })
+    try {
+      await expect(
+        stageProcessingArtifact(
+          profile,
+          route,
+          {
+            transport,
+            async *readArchive() {
+              yield await Promise.resolve({ ...executable, bytes: bytes('checked candidate') })
+              if (failure === 'stop after extraction')
+                controller.abort(new Error('private stop diagnostic'))
+            },
+          },
+          controller.signal,
+        ),
+      ).rejects.toMatchObject({
+        code: failure === 'stop after extraction' ? 'cancelled' : 'unavailable',
+      })
+      if (failure === 'stop after extraction') expect(promote).not.toHaveBeenCalled()
+      else expect(promote).toHaveBeenCalledOnce()
+    } finally {
+      promote.mockReset()
+    }
+    const result = await stageProcessingArtifact(
+      profile,
+      route,
+      {
+        transport,
+        async *readArchive() {
+          yield await Promise.resolve({ ...executable, bytes: bytes('restaged candidate') })
+        },
+      },
+      new AbortController().signal,
+    )
+    expect(transport).toHaveBeenCalledOnce()
+    expect(await readFile(join(result.directory, 'program', 'server'), 'utf8')).toBe(
+      'restaged candidate',
+    )
+  },
+)
 const container = {
   kind: 'container',
   slot: 'vector-store',
@@ -139,20 +202,22 @@ test('refuses a tagged image or mismatched installer evidence without publishing
     .fn<() => Promise<{ imageDigest: string }>>()
     .mockResolvedValueOnce({ imageDigest: `sha256:${'b'.repeat(64)}` })
   const tagged = { ...container, imageDigest: 'example/image:latest' }
-  await expect(stageProcessingArtifact(profile, tagged, { installImage }, signal)).rejects.toThrow(
-    'Invalid image pin',
-  )
-  await expect(stageProcessingArtifact(profile, container, {}, signal)).rejects.toThrow(
-    'Artifact adapter unavailable',
-  )
+  await expect(
+    stageProcessingArtifact(profile, tagged, { installImage }, signal),
+  ).rejects.toMatchObject({ code: 'integrity' })
+  await expect(stageProcessingArtifact(profile, container, {}, signal)).rejects.toMatchObject({
+    code: 'transfer-unavailable',
+  })
   expect(installImage).not.toHaveBeenCalled()
   expect(await readdir(profile.path)).toEqual([])
 
   await expect(
     stageProcessingArtifact(profile, container, { installImage }, signal),
-  ).rejects.toThrow('Image digest check failed')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(installImage).toHaveBeenCalledOnce()
-  expect(await readdir(join(profile.path, 'processing-environment', 'vector-store'))).toEqual([])
+  expect(await readdir(join(profile.path, 'processing-environment', 'vector-store'))).toEqual([
+    '.dsh-learn-owner',
+  ])
 })
 
 test('refuses an aliased processing directory before a transfer touches foreign files', async () => {
@@ -172,7 +237,7 @@ test('refuses an aliased processing directory before a transfer touches foreign 
       { transport, readArchive },
       new AbortController().signal,
     ),
-  ).rejects.toThrow('Unowned processing location')
+  ).rejects.toMatchObject({ code: 'ownership' })
   expect(transport).not.toHaveBeenCalled()
   expect(await readdir(foreign.path)).toEqual(['keep'])
   expect(await readFile(join(foreign.path, 'keep'), 'utf8')).toBe('other installation')
@@ -219,7 +284,7 @@ test.each(['disk full', 'stopped'])(
         },
         abort.signal,
       ),
-    ).rejects.toThrow(`Artifact staging ${failure}`)
+    ).rejects.toMatchObject({ code: failure === 'disk full' ? 'disk-full' : 'cancelled' })
 
     expect(await readdir(slot)).toEqual(before)
     expect(await readFile(join(working.directory, 'program', 'server'), 'utf8')).toBe('working')
@@ -244,7 +309,7 @@ test.each(['alias', 'replacement'])(
     })
     await expect(
       stageProcessingArtifact(profile, container, { installImage }, new AbortController().signal),
-    ).rejects.toThrow('Unowned processing location')
+    ).rejects.toMatchObject({ code: 'ownership' })
     const placement = installImage.mock.calls[0]?.[0].directory
     if (!placement) throw new Error('Expected the installer to receive the staged directory')
     expect(await readdir(dirname(placement))).toEqual(['original', 'pending'])
@@ -265,7 +330,7 @@ test('does not replace or clean a foreign publication slot', async () => {
   })
   await expect(
     stageProcessingArtifact(profile, container, { installImage }, new AbortController().signal),
-  ).rejects.toThrow('Unowned processing location')
+  ).rejects.toMatchObject({ code: 'ownership' })
   const placement = installImage.mock.calls[0]?.[0].directory
   if (!placement) throw new Error('Expected the installer to receive the staged directory')
   expect(await readdir(dirname(placement))).toEqual(['files'])
@@ -293,9 +358,9 @@ test('does not treat an empty archive or a missing decoder as an installed asset
   const transport = vi
     .fn<(request: Request) => Promise<Response>>()
     .mockResolvedValueOnce(new Response('abc'))
-  await expect(stageProcessingArtifact(profile, route, { transport }, signal)).rejects.toThrow(
-    'Artifact adapter unavailable',
-  )
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, signal),
+  ).rejects.toMatchObject({ code: 'transfer-unavailable' })
   expect(transport).not.toHaveBeenCalled()
 
   const readArchive = vi.fn(async function* () {
@@ -303,8 +368,9 @@ test('does not treat an empty archive or a missing decoder as an installed asset
   })
   await expect(
     stageProcessingArtifact(profile, route, { transport, readArchive }, signal),
-  ).rejects.toThrow('Empty artifact archive')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(await readdir(join(profile.path, 'processing-environment', 'vector-store'))).toEqual([
+    '.dsh-learn-owner',
     'downloads',
   ])
 })
@@ -344,7 +410,7 @@ test.each(unsafeEntries)(
         },
         signal,
       ),
-    ).rejects.toThrow('Unsafe artifact archive entry')
+    ).rejects.toMatchObject({ code: 'integrity' })
 
     expect(await readdir(join(profile.path, 'processing-environment', 'vector-store'))).toEqual(
       before,

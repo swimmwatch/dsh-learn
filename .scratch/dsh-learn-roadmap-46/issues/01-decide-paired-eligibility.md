@@ -23,3 +23,14 @@
 - [ ] Native precedence ignores Docker. A container or mixed plan requires a documented approved exact pair, compatible engine/target and all requirements; controlled fixtures cover the hypothetical path, but current production pins do not approve it.
 - [ ] Controlled facts cover memory at and below the recorded nominal-16-GB allowance, free disk, incomplete facts, and required instruction failures (including AVX/AVX2/FMA/F16C cases). No archive name, historical speed result or current free RAM substitutes for the required fact.
 - [ ] Tests check independent T2–T5 outcomes including Windows ARM64 and Intel macOS; missing evidence is never reported as support or readiness.
+
+## Comments
+
+### Group 1 review corrections
+
+| Rule / finding | Code | Controlled regression |
+| --- | --- | --- |
+| DSL-90 exact pin membership and T2–T4; ST01-PINS/S01 | `checkPair` and `hasRoutePin` verify the exact native pins, weights and part-specific image reference, including known metadata, against the inventory before applying a pair's requirements. The positive T3 inventory supplies a hypothetical exact image; the canonical build supplies none for the model. | `rejects a … association with a non-inventory … pin`; T2/native priority, T3/mixed, T4 and `production preflight has neither proven requirements nor a Docker substitute`. |
+| DSL-90 T5 descriptive values; S02 parser and planning | `descriptiveBytes` preserves an explicit `unknown` as null, not zero; missing or malformed known values fail parsing. An exact approval with the same unknown field remains eligible when the requirements are satisfied. | `preserves an explicitly unknown descriptive length without changing the exact pin`; `rejects malformed or missing byte evidence instead of dropping a candidate`; `T5: accepts exact release and resource boundaries without a descriptive download size`. |
+
+Canonical DSL-90 pins, disclosure requirements and production routes remain unchanged; no archive, weight or image was fetched.

@@ -1,4 +1,12 @@
-import { link, mkdtempDisposable, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import {
+  link,
+  mkdir,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  rename,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -18,6 +26,10 @@ const remaining = () =>
     status: 206,
     headers: { 'Content-Range': 'bytes 1-2/3', 'Content-Length': '2' },
   })
+
+async function partialFiles(directory: string) {
+  return (await readdir(directory)).filter((name) => name.endsWith('.part'))
+}
 
 async function interrupt(profile: { path: string; verify(): void }) {
   const abort = new AbortController()
@@ -84,13 +96,141 @@ test('resumes saved bytes with the exact remaining interval after explicit stop'
   expect(await readFile(join(evidence.directory, 'weights.gguf'), 'utf8')).toBe('abc')
 })
 
+test('streams an exact pin with no descriptive length and restarts an unframed prefix safely', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  const unknown = { ...route, pin: { ...pin, byteLength: null } }
+  const stop = new AbortController()
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('a'))
+    .mockResolvedValueOnce(new Response('abc'))
+  await expect(
+    stageProcessingArtifact(
+      profile,
+      unknown,
+      {
+        transport,
+        progress(size) {
+          if (size === 1) stop.abort()
+        },
+      },
+      stop.signal,
+    ),
+  ).rejects.toMatchObject({ code: 'cancelled' })
+  const result = await stageProcessingArtifact(
+    profile,
+    unknown,
+    { transport },
+    new AbortController().signal,
+  )
+  expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
+    null,
+    null,
+  ])
+  expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+})
+
+test('requires a valid checksum even when an authorized pin has no length', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const unknown = { ...route, pin: { ...pin, byteLength: null } }
+  await expect(
+    stageProcessingArtifact(
+      { path: temp.path, verify() {} },
+      unknown,
+      {
+        transport: () => Promise.resolve(new Response('wrong')),
+      },
+      new AbortController().signal,
+    ),
+  ).rejects.toMatchObject({ code: 'integrity' })
+})
+
+test.each(['HTTP unavailable', 'missing body', 'stopped while awaiting the reply'])(
+  'retains a proven prefix when a range request is %s',
+  async (failure) => {
+    await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+    const profile = { path: temp.path, verify() {} }
+    await interrupt(profile)
+    const stop = new AbortController()
+    const pending = Promise.withResolvers<Response>()
+    const received = Promise.withResolvers<undefined>()
+    const transport = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockImplementationOnce(() => {
+        received.resolve(undefined)
+        return pending.promise
+      })
+      .mockResolvedValueOnce(remaining())
+    const operation = stageProcessingArtifact(profile, route, { transport }, stop.signal)
+    await received.promise
+    const cancelled = failure === 'stopped while awaiting the reply'
+    if (cancelled) stop.abort(new Error('private cancellation detail'))
+    const reply =
+      failure === 'missing body'
+        ? new Response(null, { status: 206, headers: { 'Content-Range': 'bytes 1-2/3' } })
+        : new Response('private response detail', { status: 503 })
+    pending.resolve(reply)
+    await expect(operation).rejects.toMatchObject({
+      code: cancelled ? 'cancelled' : 'transfer-unavailable',
+    })
+    const result = await stageProcessingArtifact(
+      profile,
+      route,
+      { transport },
+      new AbortController().signal,
+    )
+    expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
+      'bytes=1-2',
+      'bytes=1-2',
+    ])
+    expect(await readFile(join(result.directory, 'weights.gguf'), 'utf8')).toBe('abc')
+  },
+)
+
+test('preserves a regular sentinel at an unproved processing location', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  const downloads = join(temp.path, 'processing-environment', 'search-weights', 'downloads')
+  await mkdir(downloads, { recursive: true })
+  const sentinel = join(downloads, `pin-${'a'.repeat(64)}.part`)
+  await writeFile(sentinel, 'not a Learn download')
+  const transport = vi.fn(() => Promise.resolve(new Response('abc')))
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
+  ).rejects.toMatchObject({ code: 'ownership' })
+  expect(transport).not.toHaveBeenCalled()
+  expect(await readFile(sentinel, 'utf8')).toBe('not a Learn download')
+})
+
+test('preserves an unproved regular file occupying the exact pin in proven downloads', async () => {
+  await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
+  const profile = { path: temp.path, verify() {} }
+  await interrupt(profile)
+  const downloads = join(temp.path, 'processing-environment', 'search-weights', 'downloads')
+  const [name] = await partialFiles(downloads)
+  if (!name) throw new Error('Expected the interrupted download')
+  const sentinel = join(downloads, name)
+  await rename(sentinel, join(temp.path, 'retained-download'))
+  await writeFile(sentinel, 'not a Learn download')
+  const transport = vi.fn(() => Promise.resolve(new Response('abc')))
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
+  ).rejects.toMatchObject({ code: 'ownership' })
+  expect(transport).not.toHaveBeenCalled()
+  const other = { ...route, pin: { ...pin, url: 'https://artifacts.example.invalid/another-pin' } }
+  await stageProcessingArtifact(profile, other, { transport }, new AbortController().signal)
+  expect(await readFile(sentinel, 'utf8')).toBe('not a Learn download')
+})
+
 test('never reuses an older partial after the authorized pin changes', async () => {
   await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
   const profile = { path: temp.path, verify() {} }
   await interrupt(profile)
-  const transport = vi.fn<(request: Request) => Promise<Response>>(() =>
-    Promise.resolve(new Response('abc')),
-  )
+  const transport = vi
+    .fn<(request: Request) => Promise<Response>>()
+    .mockResolvedValueOnce(new Response('abc'))
+    .mockResolvedValueOnce(remaining())
   const changed = { ...route, pin: { ...pin, url: 'https://artifacts.example.invalid/new-pin' } }
   const signal = new AbortController().signal
 
@@ -101,7 +241,7 @@ test('never reuses an older partial after the authorized pin changes', async () 
     transport.mock.calls.map(([request]) => [request.url, request.headers.get('Range')]),
   ).toEqual([
     ['https://artifacts.example.invalid/new-pin', null],
-    ['https://artifacts.example.invalid/pinned', null],
+    ['https://artifacts.example.invalid/pinned', 'bytes=1-2'],
   ])
 })
 
@@ -115,9 +255,9 @@ test('preserves a short but valid prefix when the transport ends early', async (
       new Response('a', { headers: { 'Content-Encoding': 'identity', 'Content-Length': '3' } }),
     )
     .mockResolvedValueOnce(remaining())
-  await expect(stageProcessingArtifact(profile, route, { transport }, signal)).rejects.toThrow(
-    'Incomplete artifact transfer',
-  )
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, signal),
+  ).rejects.toMatchObject({ code: 'transfer-unavailable' })
   const evidence = await stageProcessingArtifact(profile, route, { transport }, signal)
   expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
     null,
@@ -145,7 +285,7 @@ test('checks a complete file kept after stop without downloading it again', asyn
       },
       abort.signal,
     ),
-  ).rejects.toThrow('Artifact staging stopped')
+  ).rejects.toMatchObject({ code: 'cancelled' })
   const evidence = await stageProcessingArtifact(
     profile,
     route,
@@ -162,13 +302,13 @@ test('does not resume or erase a hard-linked partial', async () => {
   const profile = { path: temp.path, verify() {} }
   await interrupt(profile)
   const downloads = join(profile.path, 'processing-environment', 'search-weights', 'downloads')
-  const entries = await readdir(downloads)
+  const entries = await partialFiles(downloads)
   expect(entries).toHaveLength(1)
   await link(join(downloads, entries.join('')), join(foreign.path, 'alias'))
   const transport = vi.fn<(request: Request) => Promise<Response>>()
   await expect(
     stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
-  ).rejects.toThrow('Unowned partial')
+  ).rejects.toMatchObject({ code: 'ownership' })
   expect(transport).not.toHaveBeenCalled()
   transport.mockResolvedValueOnce(new Response('abc'))
   const replacement = {
@@ -176,7 +316,7 @@ test('does not resume or erase a hard-linked partial', async () => {
     pin: { ...pin, url: 'https://artifacts.example.invalid/new-pin' },
   }
   await stageProcessingArtifact(profile, replacement, { transport }, new AbortController().signal)
-  expect(await readdir(downloads)).toEqual(entries)
+  expect(await partialFiles(downloads)).toEqual(entries)
   expect(await readFile(join(foreign.path, 'alias'), 'utf8')).toBe('a')
 })
 
@@ -185,7 +325,7 @@ test('rehashes the saved prefix and never publishes bytes altered between attemp
   const profile = { path: temp.path, verify() {} }
   await interrupt(profile)
   const downloads = join(profile.path, 'processing-environment', 'search-weights', 'downloads')
-  const entries = await readdir(downloads)
+  const entries = await partialFiles(downloads)
   expect(entries).toHaveLength(1)
   await writeFile(join(downloads, entries.join('')), 'z')
   const transport = vi
@@ -194,9 +334,9 @@ test('rehashes the saved prefix and never publishes bytes altered between attemp
 
   await expect(
     stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
-  ).rejects.toThrow('Artifact integrity check failed')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(transport.mock.calls[0]?.[0].headers.get('Range')).toBe('bytes=1-2')
-  expect(await readdir(downloads)).toEqual([])
+  expect(await partialFiles(downloads)).toEqual([])
 })
 
 test.each(['missing', 'replaced'])(
@@ -206,7 +346,7 @@ test.each(['missing', 'replaced'])(
     const profile = { path: temp.path, verify() {} }
     await interrupt(profile)
     const downloads = join(profile.path, 'processing-environment', 'search-weights', 'downloads')
-    const entries = await readdir(downloads)
+    const entries = await partialFiles(downloads)
     expect(entries).toHaveLength(1)
     const original = join(downloads, entries.join(''))
     const moved = join(temp.path, 'keep-old-prefix')
@@ -217,10 +357,10 @@ test.each(['missing', 'replaced'])(
     })
     await expect(
       stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
-    ).rejects.toThrow('Unowned partial')
+    ).rejects.toMatchObject({ code: 'ownership' })
     expect(await readFile(moved, 'utf8')).toBe('a')
     if (change === 'replaced') expect(await readFile(original, 'utf8')).toBe('unowned')
-    else expect(await readdir(downloads)).toEqual([])
+    else expect(await partialFiles(downloads)).toEqual([])
   },
 )
 
@@ -229,15 +369,15 @@ test('discards an overlong saved file without making a request', async () => {
   const profile = { path: temp.path, verify() {} }
   await interrupt(profile)
   const downloads = join(profile.path, 'processing-environment', 'search-weights', 'downloads')
-  const entries = await readdir(downloads)
+  const entries = await partialFiles(downloads)
   expect(entries).toHaveLength(1)
   await writeFile(join(downloads, entries.join('')), 'abcd')
   const transport = vi.fn<(request: Request) => Promise<Response>>()
   await expect(
     stageProcessingArtifact(profile, route, { transport }, new AbortController().signal),
-  ).rejects.toThrow('Artifact integrity check failed')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(transport).not.toHaveBeenCalled()
-  expect(await readdir(downloads)).toEqual([])
+  expect(await partialFiles(downloads)).toEqual([])
 })
 
 test('retains the resumable prefix but does not expose a transport diagnostic', async () => {
@@ -249,9 +389,12 @@ test('retains the resumable prefix but does not expose a transport diagnostic', 
     .fn<(request: Request) => Promise<Response>>()
     .mockRejectedValueOnce(new Error('private transport diagnostic'))
     .mockResolvedValueOnce(remaining())
-  await expect(stageProcessingArtifact(profile, route, { transport }, signal)).rejects.toThrow(
-    /^Artifact staging failed$/u,
-  )
+  await expect(
+    stageProcessingArtifact(profile, route, { transport }, signal),
+  ).rejects.toMatchObject({
+    code: 'transfer-unavailable',
+    message: 'transfer-unavailable',
+  })
   await stageProcessingArtifact(profile, route, { transport }, signal)
   expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([
     'bytes=1-2',
@@ -260,21 +403,18 @@ test('retains the resumable prefix but does not expose a transport diagnostic', 
 })
 
 const badResumes = [
-  ['full instead of partial', () => new Response('abc'), 'Invalid artifact response'],
+  ['full instead of partial', () => new Response('abc')],
   [
     'wrong start',
     () => new Response('bc', { status: 206, headers: { 'Content-Range': 'bytes 0-2/3' } }),
-    'Invalid artifact response',
   ],
   [
     'wrong end',
     () => new Response('bc', { status: 206, headers: { 'Content-Range': 'bytes 1-3/3' } }),
-    'Invalid artifact response',
   ],
   [
     'wrong total',
     () => new Response('bc', { status: 206, headers: { 'Content-Range': 'bytes 1-2/4' } }),
-    'Invalid artifact response',
   ],
   [
     'wrong size header',
@@ -283,7 +423,6 @@ const badResumes = [
         status: 206,
         headers: { 'Content-Range': 'bytes 1-2/3', 'Content-Length': '3' },
       }),
-    'Invalid artifact response',
   ],
   [
     'encoded representation',
@@ -292,17 +431,10 @@ const badResumes = [
         status: 206,
         headers: { 'Content-Range': 'bytes 1-2/3', 'Content-Encoding': 'gzip' },
       }),
-    'Invalid artifact response',
-  ],
-  [
-    'missing body',
-    () => new Response(null, { status: 206, headers: { 'Content-Range': 'bytes 1-2/3' } }),
-    'Invalid artifact response',
   ],
   [
     'too many streamed bytes',
     () => new Response('bcd', { status: 206, headers: { 'Content-Range': 'bytes 1-2/3' } }),
-    'Oversized artifact',
   ],
 ] as const
 
@@ -324,14 +456,14 @@ test.each([
       { transport },
       new AbortController().signal,
     ),
-  ).rejects.toThrow('Invalid artifact pin')
+  ).rejects.toMatchObject({ code: 'integrity' })
   expect(transport).not.toHaveBeenCalled()
   expect(await readdir(profile.path)).toEqual([])
 })
 
 test.each(badResumes)(
   'discards the partial on %s and makes no implicit retry',
-  async (_label, respond, error) => {
+  async (_label, respond) => {
     await using temp = await mkdtempDisposable(join(tmpdir(), 'learn-processing-'))
     const profile = { path: temp.path, verify() {} }
     await interrupt(profile)
@@ -341,9 +473,9 @@ test.each(badResumes)(
       .mockResolvedValueOnce(respond())
       .mockResolvedValueOnce(new Response('abc'))
 
-    await expect(stageProcessingArtifact(profile, route, { transport }, signal)).rejects.toThrow(
-      error,
-    )
+    await expect(
+      stageProcessingArtifact(profile, route, { transport }, signal),
+    ).rejects.toMatchObject({ code: 'integrity' })
     expect(transport).toHaveBeenCalledOnce()
     await stageProcessingArtifact(profile, route, { transport }, signal)
     expect(transport.mock.calls.map(([request]) => request.headers.get('Range'))).toEqual([

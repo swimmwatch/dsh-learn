@@ -70,8 +70,17 @@ test('retains the native availability gaps and the Qdrant platform image digests
   )
 })
 
+test('preserves an explicitly unknown descriptive length without changing the exact pin', () => {
+  const pins = parseLocalSearchPins(source.replace('36010553', 'unknown'))
+  const pin = pins.native['vector-store'][0]
+  assert.equal(pin?.byteLength, null)
+  assert.equal(pin.sha256, '77c84ab3fea38257456df2da6a3d5e0579d4d710310df3fbd2137ff671ec7438')
+})
+
 test('rejects malformed or missing byte evidence instead of dropping a candidate', () => {
-  assert.throws(() => parseLocalSearchPins(source.replace('36010553', 'unknown')), /pin length/u)
+  for (const invalid of ['', '0', '-1', '12 MB', '9007199254740992']) {
+    assert.throws(() => parseLocalSearchPins(source.replace('36010553', invalid)), /pin length/u)
+  }
   assert.throws(() => parseLocalSearchPins(source.replace('77c84ab3', 'wrong')), /SHA-256/u)
 })
 

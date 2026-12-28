@@ -40,7 +40,7 @@ const current: ProcessingMachineFacts = {
   freeDiskBytes: diskLimit,
   engine: { target: 'linux/amd64' },
 }
-const native: ProcessingPairPlan = {
+const native = {
   vectorStore: {
     installation: 'native',
     pin: qdrant,
@@ -60,28 +60,62 @@ const native: ProcessingPairPlan = {
   },
   minimumTotalMemoryBytes: nominalMemoryAllowance,
   minimumFreeDiskBytes: diskLimit,
-}
+} satisfies ProcessingPairPlan
 
+const controlledModelImage = {
+  version: 'fixture',
+  target: 'linux/amd64',
+  reference: `example.test/fixture/model@sha256:${'a'.repeat(64)}`,
+  byteLength: null,
+  license: { id: 'MIT', url: 'https://example.test/fixture/license' },
+}
 const mixed: ProcessingPairPlan = {
   ...native,
   searchModel: {
     installation: 'container',
-    pin: {
-      version: 'fixture',
-      target: 'linux/amd64',
-      reference: `example.test/fixture/model@sha256:${'a'.repeat(64)}`,
-      byteLength: null,
-      license: { id: 'MIT', url: 'https://example.test/fixture/license' },
-    },
+    pin: { ...controlledModelImage },
     requirements: native.searchModel.requirements,
     weights: pins.weights,
   },
 }
-const noNativeModel = { ...pins, native: { ...pins.native, 'search-model': [] } }
+const controlledInventory = { ...pins, searchModelImages: [controlledModelImage] }
+const noNativeModel = { ...controlledInventory, native: { ...pins.native, 'search-model': [] } }
+
+test.each([
+  [
+    'native',
+    'vector-store',
+    {
+      ...native,
+      vectorStore: { ...native.vectorStore, pin: { ...qdrant, sha256: 'a'.repeat(64) } },
+    },
+  ],
+  [
+    'native',
+    'search-model',
+    {
+      ...native,
+      searchModel: { ...native.searchModel, weights: { ...pins.weights, sha256: 'b'.repeat(64) } },
+    },
+  ],
+  ['fallback', 'search-model', mixed],
+] as const)('rejects a %s association with a non-inventory %s pin', (route, part, pair) => {
+  const result = planProcessingEligibility(current, pins, [pair])
+  assert.equal(result.installation, null)
+  assert.ok(
+    result.missingRequirements.some(
+      (reason) =>
+        reason.route === route && reason.part === part && reason.code === 'artifact-unavailable',
+    ),
+  )
+})
 
 test('T2 chooses the same exact native pair regardless of Docker and never reports ready', () => {
   for (const engine of [current.engine, null, undefined]) {
-    const result = planProcessingEligibility({ ...current, engine }, pins, [mixed, native])
+    const result = planProcessingEligibility({ ...current, engine }, controlledInventory, [
+      mixed,
+      native,
+    ])
     assert.equal(result.state, 'not-installed')
     assert.ok(result.installation)
     assert.equal(result.installation.vectorStore.pin.version, 'v1.21.0')
@@ -98,8 +132,26 @@ test('T3 returns exactly the approved mixed pair when the native model pin is ab
   assert.ok(result.installation)
   assert.equal(result.installation.vectorStore.installation, 'native')
   assert.equal(result.installation.searchModel.installation, 'container')
-  assert.equal(result.installation.searchModel.pin.version, 'fixture')
+  assert.equal(
+    result.installation.searchModel.pin.reference,
+    `example.test/fixture/model@sha256:${'a'.repeat(64)}`,
+  )
   assert.deepEqual(result.missingRequirements, [])
+})
+
+test('rejects a stale image digest even when the version and engine target are unchanged', () => {
+  const changed = {
+    ...controlledModelImage,
+    reference: `example.test/fixture/model@sha256:${'b'.repeat(64)}`,
+  }
+  const inventory = { ...noNativeModel, searchModelImages: [changed] }
+  const result = planProcessingEligibility(current, inventory, [mixed])
+  assert.equal(result.installation, null)
+  assert.deepEqual(result.missingRequirements.at(-1), {
+    code: 'artifact-unavailable',
+    part: 'search-model',
+    route: 'fallback',
+  })
 })
 
 test.each([
@@ -218,7 +270,8 @@ test('T5: accepts exact release and resource boundaries without a descriptive do
     ...current,
     osVersion: { kind: 'kernel', value: [6, 8, 0] },
   }
-  const result = planProcessingEligibility(facts, pins, [{ ...native, vectorStore }])
+  const unknownSize = parseLocalSearchPins(source.replace('36010553', 'unknown'))
+  const result = planProcessingEligibility(facts, unknownSize, [{ ...native, vectorStore }])
   assert.equal(result.state, 'not-installed')
   assert.equal(result.installation?.vectorStore.pin.byteLength, null)
   assert.deepEqual(result.missingRequirements, [])

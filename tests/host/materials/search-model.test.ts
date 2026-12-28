@@ -59,13 +59,31 @@ const checkInput = { target: endpoint, key, signal }
 
 test.each([
   ['anonymous access', OK, 'authentication-failed'],
-  ['service still loading', SERVICE_UNAVAILABLE, 'request-failed'],
+  ['an undocumented service failure', SERVICE_UNAVAILABLE, 'request-failed'],
 ] as const)('does not send credentials after %s', async (_case, status, reason) => {
   const request = vi.fn<FixtureRequest>().mockResolvedValueOnce(response(status, models))
   await expect(checkSearchModelReadiness(checkInput, { request, nowMs: clock() })).resolves.toEqual(
     { state: 'unavailable', reason },
   )
   expect(request).toHaveBeenCalledTimes(1)
+})
+
+test('recognizes the pinned pre-authentication loading reply without sending a key or a batch', async () => {
+  const request = vi.fn<FixtureRequest>().mockResolvedValueOnce(
+    response(SERVICE_UNAVAILABLE, {
+      error: { message: 'Loading model', type: 'unavailable_error', code: 503 },
+    }),
+  )
+  const nowMs = clock()
+  await expect(checkSearchModelReadiness(checkInput, { request, nowMs })).resolves.toEqual({
+    state: 'loading',
+  })
+  expect(request).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:43219/v1/models', {
+    method: 'GET',
+    redirect: 'error',
+    signal,
+  })
+  expect(nowMs).not.toHaveBeenCalled()
 })
 
 test.each([

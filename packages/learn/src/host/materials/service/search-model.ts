@@ -1,7 +1,9 @@
 import {
   checkSearchModelIdentity,
   checkSearchModelVectors,
+  isSearchModelLoading,
   MODEL_ALIAS,
+  SEARCH_MODEL_LOADING_STATUS,
   searchModelControlTexts,
   type SearchModelSpeed,
   searchModelSpeed,
@@ -14,7 +16,6 @@ const EMBEDDINGS_PATH = '/v1/embeddings'
 const OK = 200
 const UNAUTHORIZED = 401
 const FORBIDDEN = 403
-const SERVICE_UNAVAILABLE = 503
 const OWNERSHIP_LOST = new Error('Unowned search model process')
 // Owned launch settings, not compatibility requirements or measured limits.
 const MODEL_THREADS = 4
@@ -54,6 +55,7 @@ type FailureReason =
 
 type SearchModelReadiness =
   | { readonly state: 'ready'; readonly speed: SearchModelSpeed | null }
+  | { readonly state: 'loading' }
   | { readonly state: 'unavailable'; readonly reason: FailureReason }
 
 type Request = SearchModelCheckPorts['request']
@@ -126,17 +128,31 @@ async function successBody(reply: Awaited<ReturnType<Request>>): Promise<unknown
 const failedHttpStatus = (status: number): FailureReason =>
   status === UNAUTHORIZED || status === FORBIDDEN ? 'authentication-failed' : 'request-failed'
 
+/**
+ * An anonymous loading reply is the only result eligible for another startup probe.
+ * @param input The current endpoint, live ownership proof and startup signal.
+ * @param request The direct loopback transport.
+ * @param modelsUrl The owned model-list URL.
+ * @param headers Used only after a real anonymous authentication denial.
+ * @returns Loading, a safe failure, or null for a verified identity.
+ */
 async function probeIdentity(
   input: SearchModelCheck,
   request: Request,
   modelsUrl: string,
   headers: AuthHeaders,
-): Promise<FailureReason | null> {
+): Promise<FailureReason | 'loading' | null> {
   const options = { method: 'GET', redirect: 'error', signal: input.signal } as const
   await requireOwned(input)
   const denied = await request(modelsUrl, options)
+  if (denied.status === SEARCH_MODEL_LOADING_STATUS) {
+    // b13683 listens before model load and checks that state before authentication.
+    const body = await denied.json().catch(() => null)
+    await requireOwned(input)
+    return isSearchModelLoading(body) ? 'loading' : 'request-failed'
+  }
   await denied.body?.cancel()
-  if (denied.status === SERVICE_UNAVAILABLE) return 'request-failed'
+  input.signal.throwIfAborted()
   if (denied.status !== UNAUTHORIZED) return 'authentication-failed'
 
   // Never send the key before proving both live ownership and rejection of anonymous access.
@@ -150,7 +166,7 @@ async function probeIdentity(
  * A live owned process is necessary, but only both HTTP proofs establish model readiness.
  * @param input The current live candidate, its private key and operation signal.
  * @param ports Direct loopback HTTP and a local monotonic millisecond clock.
- * @returns Readiness with optional local timing, or only a sanitized failure reason.
+ * @returns Readiness with optional local timing, a startup-only loading result, or a safe failure.
  */
 export async function checkSearchModelReadiness(
   input: SearchModelCheck,
@@ -164,6 +180,8 @@ export async function checkSearchModelReadiness(
   const headers = { authorization: `Bearer ${key}` }
   try {
     const identity = await probeIdentity(input, ports.request, `${origin}${MODELS_PATH}`, headers)
+    signal.throwIfAborted()
+    if (identity === 'loading') return { state: 'loading' }
     if (identity) return unavailable(identity)
     return await checkControlBatch(input, ports, origin, headers)
   } catch (error) {
