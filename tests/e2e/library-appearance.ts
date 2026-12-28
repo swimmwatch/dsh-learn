@@ -207,7 +207,8 @@ export async function checkContrast(
 
 /**
  * Establish keyboard focus before shrinking the viewport so a layout change cannot hide a focus
- * reset. Restore both the size and scroll position even if the constrained check fails.
+ * reset. Restore the original viewport and reset the panel scroll to the top even if the
+ * constrained check fails.
  * @param panel - The library copy whose bounds and internal scroll are under test.
  */
 async function checkScrollAndFocus(panel: Locator) {
@@ -617,6 +618,7 @@ async function checkAboutAppearance(panel: Locator, info: TestInfo, width: numbe
   await checkAxe(panel)
   await panel.screenshot({ path: info.outputPath(`about-${mode}.png`) })
   if (width === 1440) {
+    // A failure resizing the open sample points to About layout or panel composition.
     const page = panel.page()
     const viewport = page.viewportSize()
     if (!viewport) throw new Error('Cannot resize About without a fixed viewport')

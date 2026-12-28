@@ -208,3 +208,11 @@ Changed paths are the E paths above (including the single comment in the publica
 | D3 and criterion 2: document only the observed file checks. | `host/authoring/tools/read-course-icon.ts` (`scopedRead`): compare workspace identity, target key and file version before and after reading, without claiming continuous observation. | `checks target identity as well as native versions`; `refuses bytes if workspace scope changes before confirmation`. |
 
 Only those five JSDoc blocks and the review record changed. The original diagnostic classifications and behaviour remain intact; no tests were added and no baseline was rescanned.
+
+### 2026-12-28 UTC — Final review correction self-check
+
+| Rule | Corrected explanation | Existing evidence |
+| --- | --- | --- |
+| D3 and criteria 1–3: describe the actual runner admission and failure boundary without changing it. | `ContainerRunner.run` holds the slot for a known container until confirmed inactivity, even if removal fails. A rejected create can clear that slot without inactivity proof; `dockerCheckCreate` separately prevents a competing create while dispatch is uncertain. | `preserves the failed check outcome and admits no other check after failed termination`; `admits a fresh check when the exact container stopped but removal failed`; `never resubmits unknown creation even if the scoped list is temporarily empty`. |
+
+Only `container-run.ts` JSDoc changed under 04. No new application test or inventory run; scoped check receipts are in `.local/task-runs/dsh-learn-roadmap-88/06-review-fix-*`. Final aggregate and package gates remain with Dot.

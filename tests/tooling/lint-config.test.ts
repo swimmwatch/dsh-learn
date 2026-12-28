@@ -713,8 +713,8 @@ function documentationFixture(opening: string, closing: string, additions = 18) 
 
 const longDeclaration = documentationFixture('export function count() {', '}')
 const documentedDeclaration = `/**
- * Count the reserved slots before a caller allocates the next one.
- * @returns The occupied range, excluding the next free slot.
+ * Use a straight-line 24-line callable to exercise JSDoc presence without adding branches.
+ * @returns The total after the 18 fixed increments.
  */\n${longDeclaration}`
 
 test.each([

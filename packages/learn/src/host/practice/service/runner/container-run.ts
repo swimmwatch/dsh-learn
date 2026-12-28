@@ -27,7 +27,9 @@ export class ContainerRunner {
   }
 
   /**
-   * A check owns the slot until its exact container is known inactive, even if cleanup reports a failure.
+   * Once the container ID is known, confirmed inactivity releases the slot even if removal fails.
+   * A rejected create can release it without that proof; the Docker creator fences an uncertain
+   * dispatch separately.
    * @param language Selects the shipped image and resource bounds.
    * @param runId Ownership identity shared by creation, stop and cleanup.
    * @param options Tighter caller ceilings and optional deadline-specific evidence reader.
