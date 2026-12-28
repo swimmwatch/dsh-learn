@@ -92,10 +92,24 @@ function joinedBlock<Locator extends ReadyFragment['locator']>(
 /**
  * Group whole neighboring blocks; the default requires the same proven location.
  * @param blocks Ready text in source order, with locations supplied by its reader.
- * @param joinLocations Rule for neighbors that establish one span, such as timed cues.
+ * @param joinLocations Omit to use the default same-place rule.
  * @param beforeAppend Optional reader budget check before retaining each emitted fragment.
  * @returns Verbatim fragments without collapsing repeated paragraphs.
  */
+export function fragmentReadyBlocks(
+  blocks: readonly ReadyBlock[],
+  joinLocations?: undefined,
+  beforeAppend?: (fragment: ReadyFragment) => void,
+): readonly ReadyFragment[]
+/**
+ * @param blocks Ready text in source order, with locations supplied by its reader.
+ * @param joinLocations Rule for neighbors that establish one span, such as timed cues.
+ * @returns Verbatim fragments without collapsing repeated paragraphs.
+ */
+export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
+  blocks: readonly ReadyBlock<Locator>[],
+  joinLocations: JoinLocations<Locator>,
+): readonly ReadyFragment[]
 export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
   blocks: readonly ReadyBlock<Locator>[],
   joinLocations?: JoinLocations<Locator>,
