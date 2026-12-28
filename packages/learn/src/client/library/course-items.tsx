@@ -41,6 +41,14 @@ export function CourseIcon({ icon }: { icon: Item['icon'] }) {
   )
 }
 
+/**
+ * Distinguish finishing the material from passing the course. A diagnostic can still block
+ * continuation independently of either progress or score, so its guidance remains separate.
+ * @param props - Facts and translations supplied by the library surface.
+ * @param props.item - Course metrics and diagnostic status from the same projection.
+ * @param props.t - Course status labels in the current locale.
+ * @returns Textual facts shared by list and recent-course presentations.
+ */
 function CourseFacts({ item, t }: { item: Item; t: Translate }) {
   const { progressPercent, score, maxScore, passed, passThreshold } = item.metrics
   const belowThreshold = () => (

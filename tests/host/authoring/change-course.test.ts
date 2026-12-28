@@ -11,6 +11,11 @@ const request = {
   createdAt: '2026-01-02T03:04:05.000Z',
 }
 
+/**
+ * A candidate number can be occupied without changing the course's authority. Record the
+ * history and authority writes separately so tests can detect publishing in the wrong order.
+ * @returns Publication substitutes, their write trace and the real ordering queue.
+ */
 function fixture() {
   const numbers = new Map<string, number>()
   const candidates = new Set<string>()

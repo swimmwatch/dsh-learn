@@ -165,6 +165,11 @@ test('an acknowledged refusal never publishes a decision or reapplies the same t
   })
 })
 
+/**
+ * Distinguish entering the deciding writer from mutating a table. A refused decision must
+ * do neither and must not leave a confirmation record.
+ * @returns The real decision binding over storage that rejects every attempted mutation.
+ */
 function controlledDecisionStore() {
   type TablePort = Store['table']
   type TableName = Parameters<TablePort>[0]

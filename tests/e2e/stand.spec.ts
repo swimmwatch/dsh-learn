@@ -643,6 +643,14 @@ function numberField(value: unknown, key: string) {
   return typeof field === 'number' ? field : null
 }
 
+/**
+ * Match the original page origin and the operation so other replies cannot satisfy the watch.
+ * Remove private values from observation failures before they reach the scenario report.
+ * @param page - The native copy whose successful read is required.
+ * @param operation - The exact read expected from that copy.
+ * @param signal - Ends the observation when the owning scenario unwinds.
+ * @returns The successful RPC value for the caller's independent assertions.
+ */
 async function observeLearnRead(page: Page, operation: LearnRead, signal: AbortSignal) {
   const origin = new URL(page.url()).origin
   const observed = await page
@@ -711,6 +719,12 @@ async function openAboutWindow(page: Page) {
   return peer
 }
 
+/**
+ * Arm both copies' reads before the confirmed edit, with rejection already captured while
+ * confirmation runs. Then prove About returns to the filtered title rather than resetting it.
+ * @param page - Original reading copy kept visible alongside the About copy.
+ * @param info - Evidence output for the fixture edit.
+ */
 async function checkAboutAndOutlineUpdate(page: Page, info: TestInfo) {
   const peer = await openAboutWindow(page)
   const activity = observeLearnActivity(peer)
@@ -831,6 +845,14 @@ async function trackNativeChat(page: Page) {
   }
 }
 
+/**
+ * Count subsequent reads against the same filtered selection: changing the native chat or
+ * visibility must not reread it, while a confirmed edit refreshes the list without replacing material.
+ * @param page - The native copy that must retain the user's reading position.
+ * @param info - Evidence output for the fixture scenario.
+ * @param otherWorkspace - Distinct workspace used to exercise the scope change.
+ * @returns A selector that restores the original native chat for later cases.
+ */
 async function checkSampleLibrary(page: Page, info: TestInfo, otherWorkspace: string) {
   const panel = page.locator(`${panelSelector}:visible`)
   const { currentChat, originalScope, selectOriginalChat } = await trackNativeChat(page)
@@ -1028,6 +1050,11 @@ async function checkSourceDialogAxe(dialog: Locator) {
   await checkAxe(dialog)
 }
 
+/**
+ * Check policy on the same issued URL: the keyboard-initiated download exposes the artifact
+ * but not its response headers. Attach the download observer before activating the link.
+ * @param dialog - The retained source copy that issued the download link.
+ */
 async function checkSavedPdf(dialog: Locator) {
   const link = dialog.getByRole('link', { name: 'Download: field-notes.pdf', exact: true })
   await expect(link).toHaveAttribute('download', 'field-notes.pdf')
@@ -1040,7 +1067,6 @@ async function checkSavedPdf(dialog: Locator) {
     /^\/dsh-learn\/files\/f5b0d12e-bc67-4a81-b800-000000000100\/[\da-f-]+$/u,
   )
   expect(file.search + file.hash).toBe('')
-  // The download event supplies the artifact, not HTTP headers. Read policy on the same issued URL.
   const response = await page.request.head(file.href, { maxRedirects: 0, timeout: 5000 })
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-security-policy']).toBe(
@@ -1057,6 +1083,11 @@ async function checkSavedPdf(dialog: Locator) {
   expect(bytes).toMatch(/%%EOF\n$/u)
 }
 
+/**
+ * Follow the same copy through pinned-source closure and Next. Check focus at each boundary so
+ * successfully rendering the destination cannot mask a lost keyboard position.
+ * @param panel - The reading copy retained across source dialogs and navigation.
+ */
 async function checkReadingJourney(panel: Locator) {
   const page = panel.page()
   const activity = observeLearnActivity(page)

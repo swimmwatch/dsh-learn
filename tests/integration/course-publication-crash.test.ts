@@ -65,6 +65,13 @@ function rows(store: Store, number: number) {
   }
 }
 
+/**
+ * Follow the reopened revision through its own pointers to the stored bytes. Matching authority
+ * alone would miss a publication that retained the old file or lost its placement.
+ * @param home - Fixture home where the reopened metadata addresses managed files.
+ * @param store - Native store reopened after the failure or recovery.
+ * @param number - Exact revision expected to own the reading view.
+ */
 async function expectView(home: string, store: Store, number: number) {
   const pointers = [{ moduleId: stepId, compositionNumber: number }]
   const view = rows(store, number)

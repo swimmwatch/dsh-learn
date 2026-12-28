@@ -470,6 +470,12 @@ test.skipIf(!engine || removeOnly)(
       inventory: () => ownedContainers(installationId),
       report: record,
       engineVersion: engine.version,
+      /**
+       * Qualification has two receipts: the finished operation's controls and a fresh status
+       * read showing the pinned profile is ready. Save the comparison before an assertion fails.
+       * @param installation - Completed operation receipt returned by the runner.
+       * @param args - Inputs for reading status through the same product boundary.
+       */
       async assertInstallation(installation, args) {
         const status = await client.getStatus(...args)
         const expectedControls = controls.map((solution) => ({

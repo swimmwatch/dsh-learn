@@ -439,6 +439,13 @@ const testReport = (version: number, status: 'pass' | 'fail', message?: string) 
   tests: [{ name: 'probe', status, message }],
 })
 
+/**
+ * Deliver the deadline as a distinct observation instead of encoding a timeout in a runner
+ * report, so the final control can exercise a separately supplied outcome.
+ * @param ts - Choose the TypeScript or Python report vocabulary for this control sequence.
+ * @param last - Caller-controlled final observation after the canned cases.
+ * @returns Ordered observations and the deadline resolved by the timeout case.
+ */
 function controlObservations(ts: boolean, last: Observation) {
   const deadline = Promise.withResolvers<undefined>()
   const version = ts ? 2 : 3

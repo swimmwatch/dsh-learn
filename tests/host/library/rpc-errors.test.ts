@@ -41,6 +41,16 @@ const { Context } = (await import(pathToFileURL(peer.resolve('@deepseek-ai/cordi
   Context: new () => Context
 }
 
+/**
+ * Exercise the mounted adapter with no native store; each read substitute controls its own
+ * failure independently. Dispose the mount even when invoking the adapter fails.
+ * @param listCourses - List outcome supplied to the adapter.
+ * @param watch - Stream outcome independent of the unary reads.
+ * @param use - Assertions through the mounted service entry.
+ * @param getCourse - Optional substitute for the About read.
+ * @param getProgram - Optional substitute for the published outline.
+ * @param reading - Optional substitutes for material and source results.
+ */
 async function withAdapter(
   listCourses: ListCourses,
   watch: WatchChanges,

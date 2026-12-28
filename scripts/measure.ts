@@ -60,6 +60,12 @@ function addMember<Key, Value>(groups: Map<Key, Set<Value>>, key: Key, value: Va
   groups.set(key, members)
 }
 
+/**
+ * Resolve only within measured files so installed packages and generated artifacts cannot
+ * change the source report through ambient declarations or resolution.
+ * @param files - Exact measured texts keyed by absolute path.
+ * @returns A syntax program restricted to that measured source set.
+ */
 function syntaxProgram(files: ReadonlyMap<string, string>) {
   const options: ts.CompilerOptions = {
     allowJs: true,
@@ -80,7 +86,6 @@ function syntaxProgram(files: ReadonlyMap<string, string>) {
       directory = parent
     }
   }
-  // Resolve only within measured files so installed packages and generated artifacts cannot affect the report.
   host.directoryExists = (name) => directories.has(name)
   host.fileExists = (name) => files.has(name)
   host.readFile = (name) => files.get(name)
@@ -335,6 +340,12 @@ function scanPythonAndGo(files: ReturnType<typeof readFiles>, helpers: Map<strin
   return widePython
 }
 
+/**
+ * Keep file-size statistics over the full inventory while limiting syntax analysis to supported
+ * source inputs. Helper-name repetition counts distinct paths, not same-file occurrences.
+ * @param root - Root of the authored source inventory.
+ * @returns Static source and test measurements, not execution or timing observations.
+ */
 function measure(root: string) {
   const files = readFiles(root)
   const testFiles = files.filter(({ role }) => role === 'tests')

@@ -208,6 +208,13 @@ function expectPreservationDiagnostics(ctx: Context) {
   }
 }
 
+/**
+ * Separate the read-only generation fence from a single course's newer records. A bad stamp
+ * must block writes globally; with a current store, newer rows in one course leave another writable.
+ * @param ctx - Mounted Host context for exercising the owned read and replace interface.
+ * @param openedTables - Observed tables from the native opening.
+ * @param stamp - Seeded stamp variant, absent for the preservation row matrix.
+ */
 async function exerciseNativeReading(
   ctx: Context,
   openedTables: string[] | undefined,
@@ -603,6 +610,12 @@ async function exerciseNativePublication(
   })
 }
 
+/**
+ * Follow the persisted authority to its own file after reopen; a successful publication reply
+ * does not prove that the linked text bytes can still be read.
+ * @param store - Reopened native records, independent of the publishing mount.
+ * @param path - Database path locating the corresponding managed files.
+ */
 async function expectReopenedPublication(store: OpenStore, path: string) {
   const current = [{ moduleId: stepId, compositionNumber: 1 }]
   expect(store.table('courses').get(courseId)).toMatchObject({
@@ -1820,6 +1833,14 @@ const unavailableFile = (id: string, reason: string) => ({
   outcome: { kind: 'content-unavailable', entity: 'file', id, reason },
 })
 
+/**
+ * Bind the placement from classified native readback, not the in-memory staging result. This
+ * keeps tests at the persisted file boundary after the storage handle closes.
+ * @param store - Owned directory that the reopened metadata must address.
+ * @param databasePath - Native store containing the fixture metadata.
+ * @param staged - Newly staged facts to persist and read back.
+ * @returns The file placement admitted for the persisted metadata.
+ */
 async function loadOwnedPlacement(
   store: OwnedDirectory,
   databasePath: string,

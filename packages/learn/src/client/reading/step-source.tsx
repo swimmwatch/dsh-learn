@@ -59,6 +59,15 @@ export function StepSources({
   )
 }
 
+/**
+ * Keep the inspected file visible even when it cannot be downloaded. A scoped address identifies
+ * the file but does not replace the server's download permission.
+ * @param props - Retained file evidence and its display context.
+ * @param props.t - Saved-copy labels in the current locale.
+ * @param props.files - Files proved for this source version.
+ * @param props.courseId - Course scope for any projected download URL.
+ * @returns File facts with download links only where both conditions hold.
+ */
 function SavedCopy({
   t,
   files,

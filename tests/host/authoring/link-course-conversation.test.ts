@@ -60,6 +60,11 @@ test('links the calling conversation and writes the main pointer after the link'
   expect(writes).toEqual([{ courseId, sessionId, linkedAt: at }, 'authority'])
 })
 
+/**
+ * Include a side chat, delegated chat and unrelated chat without supplying their bodies;
+ * relation checks must work on headers and the only cached projection requested is title.
+ * @returns Native metadata facts and observations of the fixture's title and archive seams.
+ */
 function nativeMetadata() {
   const archived: string[] = []
   const titleReads: string[] = []

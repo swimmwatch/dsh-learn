@@ -161,6 +161,15 @@ function fixtureEnvelope<T>(table: Table, key: string, data: T) {
   return { v: nativeDomain.tables[table].recordVersion, owner, data }
 }
 
+/**
+ * Require one fixture-owned slot for the display name before opening its bytes; another row
+ * with that name must fail rather than let iteration order pick which placement to verify.
+ * @param store - Store containing the fixture candidate rows.
+ * @param directory - Owned placement root rechecked after the asynchronous read.
+ * @param display - Expected display metadata for the exact artifact.
+ * @param bytes - Independent expected content for the selected file.
+ * @returns The verified file record for the fixture's references.
+ */
 async function verifyFile(
   store: Store,
   directory: OwnedDirectory,
@@ -429,6 +438,12 @@ async function seedContent({ put, file }: ReturnType<typeof seedRows>) {
   }
 }
 
+/**
+ * Put the authority last so ordinary reads cannot see a partially seeded course. With existing
+ * authority, verify the fixture inventory rather than repairing a partial or competing installation.
+ * @param store - Store that must have the current generation before fixture work starts.
+ * @param directory - Verified private directory for fixture material.
+ */
 async function seed(store: Store, directory: OwnedDirectory) {
   directory.verify()
   assert.equal(readStoreGeneration(store.table('store_state').get(profileKey)).kind, 'current')
@@ -490,7 +505,6 @@ async function seed(store: Store, directory: OwnedDirectory) {
     infoChanges: [],
     basis: { kind: 'package-install', operationId: id('14') },
   })
-  // Only the final authority makes the complete fixture visible to ordinary product reads.
   await put('courses', courseId, parseCourseRecord, authority)
   directory.verify()
   if (repeat) assert.equal(repeat.size, 0, 'Disposable reading fixture has unexpected records')

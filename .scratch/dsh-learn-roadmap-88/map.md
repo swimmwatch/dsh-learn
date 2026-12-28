@@ -4,7 +4,7 @@
 
 ## Groups and blockers
 
-**Total: 6 tickets, 3 groups, 5 resolved (01–05).** Dot approved the bounded group 2 assignments; 06 has not started. Before activating the rule, reconcile the exact held overlaps and proposed exceptions in the [group 2 handoff](#group-2-completion-and-handoff).
+**Total: 6 tickets, 3 groups, 5 resolved (01–05).** 06 has an independent preparation record only; the rule remains inactive. Before activation, reconcile the [remaining holds and exact exception proposals](issues/06-enforce-and-verify-documentation.md#comments).
 
 | Group | Ticket | Direct blockers | Deliverable |
 | --- | --- | --- | --- |
@@ -100,6 +100,11 @@ Keep the original named, finding-free regression reservations: `tests/integratio
 - Four serialized two-worker branch runs and the first integrated `pnpm run check` at `9bc6266690e0852c510f974928a40a15b3eda30c` failed with exit 1 only on the unchanged [generation shape test](../../tests/tooling/storage-generation.test.ts) at line 72 (5,000 ms); 2,251 passed and 3 existing skips, offline stage not reached. Prior stages passed. No timeout, selection or coverage setting was changed.
 - Standards and Spec reviewed `9bc6266690e0852c510f974928a40a15b3eda30c` against `f5c9b3cd915d4a0c2b8ea8748fd7f721d55457ed`. Standards required archive verification and five comment corrections; Spec flagged four of those comments and requested precise DSL-83 adjacency evidence. The same reviewers confirmed the scoped corrections in `b8cc7c5e4dc5583537918cd7f19068ec723990ee`; no open finding remains after archive verification. No second full review.
 - Corrected head `b8cc7c5e4dc5583537918cd7f19068ec723990ee`: `VITEST_MAX_WORKERS=2 pnpm run check` exit 0 (2,252 Node/Client tests passed, 3 existing skips; 121 offline stand-helper tests passed), and `pnpm run check:package` exit 0 (the [manifest](../../packages/learn/package.json) includes the changed RPC source). Review, `git diff --check` and commit lint completed. Sanitized receipts are retained under `.local/task-runs/dsh-learn-roadmap-88/`, with prefixes `02-` through `05-`, `group-2-integrated-check` and `g2-fix-check`. No live stand, vendor check or real model was run.
+
+## Group 3 independent preparation
+
+- 2026-12-28 UTC — [06 successor dispositions](issues/06-enforce-and-verify-documentation.md#comments) retain the original locations without changing the historical ledgers. The 14 released DSL-79 rows (4 Client, 10 tooling) have explanations. Of 71 reviewed exception proposals, 49 have explanations and 22 remain exact proposals without suppressions. The revised group-2 balance is **222 explained / 22 proposals / 19 held**. The 19 remain with DSL-14 (17), DSL-83 (1) and DSL-87 (1). The 06-owned `eslint.config.js:25` explanation, rule, virtual fixtures and separate guidance exist only in the replayable local `06-activation.patch`; the active tree does not enable them.
+- Dot must reconcile accepted peer revisions and each exact proposal before activating, then review the comparable final inventory and group-boundary checks. No new baseline scan, changed peer state, or partial activation.
 
 ## Not in this Task
 

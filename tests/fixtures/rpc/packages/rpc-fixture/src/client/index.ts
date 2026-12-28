@@ -79,6 +79,11 @@ function createProbe(scope: Context, remote: FixtureRemote) {
       attempts: attempts.map((attempt) => ({ ...attempt })),
       handled: [...handled],
     }),
+    /**
+     * Exercise both declared rejection and native input refusal; the latter must be rejected
+     * before the fixture handler sees the request.
+     * @returns Wire observations for the native Client scenario, or null before registration.
+     */
     unary: () =>
       safeResult(async () => {
         if (!registered()) return null

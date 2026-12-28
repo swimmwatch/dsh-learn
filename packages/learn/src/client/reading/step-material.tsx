@@ -163,6 +163,20 @@ function StepBody({
   )
 }
 
+/**
+ * Key source state to the displayed edition, not the latest published navigation. On removal, return
+ * focus to the heading only if a disappearing action owned it and the browser dropped it to body.
+ * @param props - Displayed material and controls owned by this panel copy.
+ * @param props.t - Reading copy in the current locale.
+ * @param props.step - Retained edition and any separately accepted navigation.
+ * @param props.getSource - Source read available to the visible copy.
+ * @param props.sourceRecovery - Actions for sources that no longer have a readable context.
+ * @param props.removedFromProgram - Removal known from the selected program target.
+ * @param props.onNext - Follow the current published destination.
+ * @param props.onReplace - Explicitly adopt the offered edition.
+ * @param props.onFocusHeading - Recover focus in the visible copy.
+ * @returns Retained material with the controls still valid for it.
+ */
 function ReadyStep({
   t,
   step,

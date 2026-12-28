@@ -120,6 +120,17 @@ function commandExitFailure(operation: string, status: number | null): StandOper
   return new StandOperatorError(`${operation} failed (${outcome})`)
 }
 
+/**
+ * A spawn exception may carry raw arguments. Expose only the safe operation label and exit
+ * outcome on failure; stdout belongs to the caller only after a successful exit.
+ * @param command - Executable selected by the stand command owner.
+ * @param args - Exact argument list; not suitable for diagnostics.
+ * @param options - Working directory, environment choice and safe diagnostic label.
+ * @param options.cwd - Working directory for the invoked command.
+ * @param options.stand - Whether to use the isolated stand environment.
+ * @param options.operation - Safe operator-facing label for failures.
+ * @returns Stdout from the successful child.
+ */
 function run(
   command: string,
   args: string[],
@@ -135,9 +146,8 @@ function run(
       shell: isWindows,
     })
   } catch {
-    // A thrown spawn error can carry the command and its arguments.
+    // Leave result unset; the sanitized could-not-run branch handles both spawn failures.
   }
-  // Only the stand's operation label and the structured exit result cross the diagnostic boundary.
   if (result === undefined || result.error !== undefined) {
     throw new StandOperatorError(`${options.operation} failed (could not run the command)`)
   }
@@ -1136,6 +1146,11 @@ async function disposableLifecycle(operation: () => Promise<void>): Promise<void
   })
 }
 
+/**
+ * Refuse a lasting or still-running stand before deleting anything. Never read the credentials
+ * file to distinguish a generated signing secret from a saved provider key; require consent.
+ * @param discardCredentials - Explicit permission to discard an existing credentials file.
+ */
 function reset(discardCredentials: boolean): void {
   if (!instance.resettable)
     throw new StandOperatorError("the lasting stand holds the owner's data; it is never reset")
@@ -1145,8 +1160,6 @@ function reset(discardCredentials: boolean): void {
     hasProcesses = processes.length > 0
   }
   if (hasProcesses) throw new StandOperatorError('stop the stand first')
-  // The first boot writes a browser-session signing secret here; a person may also have saved
-  // a provider key. The file is never read, so only an explicit flag may discard it.
   const credentialsPath = join(layout.home, '.credentials.yaml')
   if (existsSync(credentialsPath) && !discardCredentials) {
     throw new StandOperatorError(

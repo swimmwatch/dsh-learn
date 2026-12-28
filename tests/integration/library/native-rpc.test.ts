@@ -108,6 +108,11 @@ const ref = {
   fragmentKind: 'verbatim',
 } as const
 
+/**
+ * The sample writer does not accept refs. Install the source records, then pin them from the
+ * test-owned published step so the native read sees a reference, not just stored material.
+ * @param facility - Open native storage containing the fixture publication.
+ */
 async function seedPublishedSource(facility: Context['storageDomain']) {
   const store = facility.get('dsh_learn')
   assert.ok(store)
@@ -150,7 +155,6 @@ async function seedPublishedSource(facility: Context['storageDomain']) {
       createdAt: at,
     },
   })
-  // The sample writer does not accept refs. Add one to the test-owned published step.
   const owner = `${courseId}/${stepId}`
   const key = `${owner}/1/0`
   const table = store.table('step_contents')

@@ -122,6 +122,14 @@ type Store = Parameters<typeof bindCourseDeletionCleanup>[0]
 type Capture = Parameters<typeof bindCourseDeletionCleanup>[2]
 const active = () => new AbortController().signal
 
+/**
+ * Use the real decision writer for recovery evidence. Keep the shown question and caller
+ * fixed across approve and decline so the answer, not a binding mismatch, drives the result.
+ * @param store - Store in which the deciding record must be acknowledged.
+ * @param capture - Fixture inventory comparison used by the real decision binding.
+ * @param queue - Optional scope shared with the recovery side of the test.
+ * @returns The decision port and a caller that answers the exact shown question.
+ */
 function decisionsFor(store: Store, capture: Capture, queue = new CourseWriteQueue()) {
   const writer = createRecordWriter(
     store,

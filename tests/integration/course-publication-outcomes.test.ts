@@ -214,6 +214,12 @@ async function seedDraft(store: Store) {
   })
 }
 
+/**
+ * Stamp the database the fixture creates before Host can establish freshness. After the exercise,
+ * reopen the native rows directly so startup recovery cannot remove evidence of the write outcome.
+ * @param exercise - Scenario invoked after the original authority is confirmed.
+ * @param expectedAuthority - Revision that must remain visible before recovery.
+ */
 async function withPublication(
   exercise: (publish: Publish, store: FixtureStore, ctx: Context) => Promise<void>,
   expectedAuthority: 1 | 2,
@@ -224,7 +230,6 @@ async function withPublication(
   const path = join(dir, 'dsh-learn', 'courses.sqlite')
   try {
     await mkdir(dirname(path), { recursive: true })
-    // The fixture backend creates the file before Host observes profile freshness.
     await withNativeStore(path, async (facility) => {
       const store = await facility.open(nativeDomain)
       try {
@@ -258,7 +263,6 @@ async function withPublication(
         await mount.dispose()
       }
     })
-    // Read the native authority before startup recovery can touch leftovers.
     await withNativeStore(path, async (facility) => {
       const reopened = await facility.open(nativeDomain)
       try {

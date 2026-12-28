@@ -533,6 +533,12 @@ async function authoredPublicationFixture(
         await queue.dispose()
       }
       const original = read(store)
+      /**
+       * Compare the refused replacement with the reopened original before replaying the same
+       * creation identity. Replay must remain idempotent even when its proposed title differs.
+       * @param reopened - Store reopened after the initial publication.
+       * @param directory - The original owned file placement boundary.
+       */
       checkHistory = async (reopened, directory) => {
         const queue = new CourseWriteQueue()
         try {

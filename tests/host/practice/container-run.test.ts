@@ -15,6 +15,11 @@ it('exposes immutable workspace limits to language profile consumers', () => {
   expect(Object.values(workspace ?? {}).map(Object.isFrozen)).toEqual([true, true, true])
 })
 
+/**
+ * Keep a foreign container beside newly created checks so cleanup must prove ownership
+ * rather than assume that every object in the driver's inventory belongs to this run.
+ * @returns The real runner, its recording driver and test-owned inventory.
+ */
 function fixture() {
   const inventory = new Map<string, InventoryObject>()
   inventory.set('foreign', { ...owned, id: 'foreign', installationId: 'another-installation' })

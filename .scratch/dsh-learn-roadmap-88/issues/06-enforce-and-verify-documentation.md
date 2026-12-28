@@ -21,3 +21,131 @@
 - [ ] Permanent lint guidance, agent guide and checklist item 18 agree about exactly what is measured and what review must still decide. No arbitrary split, boilerplate, blanket disable or lost DSL-87 rule.
 - [ ] Repeat the 01 inventory over the same authored scope and rule identity/options, record both heads, commands and exit statuses, and reconcile every finding or specific exception. Explain any relevant base or path delta; do not discard either Task's evidence or accept unresolved lint failures.
 - [ ] Required local checks and independent review are clean on the implementation head at the workflow boundary; hand off a reproducible summary with no product stand, vendor check or real model. Dot serializes the later merge and verifies fresh main.
+
+## Comments
+
+### 2026-12-28 UTC — Independent preparation only; gate remains inactive
+
+Main base `bb0b42191fd10191d8ac6c5db49563fc12194e18`; independent work starts at `05b6d8a0c5b890d761a21837d72f0a5ed47d2f43`. Coordinates below are original ESLint report starts from [01](01-baseline-documentation-policy.md#baseline-evidence), not current line numbers. All refer to `jsdoc-length/require-jsdoc`. This is a successor to the unchanged [02](02-explain-client-control-flow.md#comments) and [05](05-explain-maintained-tooling.md#comments) ledgers, not a rescan.
+
+All 14 released DSL-79 holds now have a JSDoc explanation (4 Client, 10 tooling). All 71 previous exception proposals were re-read: 49 now have an explanation (4 Client, 45 tooling); 22 remain exact proposed exceptions (10 Client, 12 tooling). Group 2 therefore has **222 explained + 22 exact proposals + 19 held = 263**. The remaining original report, `eslint.config.js:25` (`canonicalValidationCode.create`), is separately addressed in the **unactivated** candidate only. No proposal is a suppression, and no held row is resolved by this record.
+
+#### Released DSL-79 reports — 14 explanations
+
+| Original location | Callable and reason |
+| --- | --- |
+| `packages/learn/src/client/panel.tsx:191` | `coursePane`: ready reading persists through outline refresh; immediate versus deferred heading focus depends on whether the destination has rendered. |
+| `packages/learn/src/client/panel.tsx:277` | `aboutPane`: distinguish fallback row metrics from the accepted About summary; prepare destination focus before opening Program. |
+| `packages/learn/src/client/reading/step-material.tsx:155` | `ReadyStep`: key source state to displayed material, not newer navigation; recover focus only after a removed action leaves it on the document body. |
+| `packages/learn/src/client/reading/step-read.ts:24` | `reconcileStep`: reject an older navigation offer without replacing the material on screen. |
+| `tests/client/lesson-frame.test.tsx:111` | `openLesson`: accept the stream before reaching the lesson through the actual selection flow. |
+| `tests/client/mounted-panel.ts:41` | `standInRemote`: frames and unary replies are independent; disposal unblocks the frame reader. |
+| `tests/client/step-material.test.tsx:91` | `openLesson`: enter with material pending; settle read and frame separately without a timing dependency. |
+| `tests/client/step-window.test.tsx:108` | `openStepWindow`: establish the program first; indexed replies permit late resolution or rejection of an abandoned target. |
+| `tests/e2e/library-appearance.ts:204` | `checkScrollAndFocus`: put focus in place before shrinking and restore viewport and scroll on failure. |
+| `tests/e2e/library-appearance.ts:567` | `checkAboutAppearance`: resize a live About copy to distinguish retained focus from remount focus. |
+| `tests/e2e/library-appearance.ts:614` | `checkSampleProgramAppearance`: test the narrow outline's focus handoff before comparing it with the already-open wide outline. |
+| `tests/e2e/stand.spec.ts:702` | `checkAboutAndOutlineUpdate`: arm both copies' reads before the edit and catch observation failure while confirmation runs. |
+| `tests/e2e/stand.spec.ts:817` | `checkSampleLibrary`: correlate rereads with the same filtered selection and preserve displayed material until replacement. |
+| `tests/e2e/stand.spec.ts:1043` | `checkReadingJourney`: prove the keyboard position at source closure and across Next, not just destination visibility. |
+
+DSL-79 had no code delta at the inspected prep tip `d00b6faa76ee84760d12582f94e9d6ae2206f39b`. Recheck explanations if its later code changes these boundaries. The DSL-83 tip `21951a7269131b2fc10f1f8d22e2079badc54e12` adds code after original `tests/e2e/stand.spec.ts:1150` and changes the separate `:1174–1210` safety region; the `:1043–1149` journey only gets a leading JSDoc block. The independent edits do not change the sign-in or safety regions.
+
+#### Former exception proposals — 49 explanations
+
+| Original location | Callable and reason |
+| --- | --- |
+| `packages/learn/src/client/library/course-items.tsx:44` | `CourseFacts`: finishing material, passing and waiting for a diagnostic are independent facts. |
+| `packages/learn/src/client/reading/lesson-frame.tsx:70` | `LessonMarkers`: when a check mark replaces the kind icon, the accessible name must retain the kind. |
+| `packages/learn/src/client/reading/outline.tsx:51` | `OutlineModule`: folding the list must not conceal the current module or clear the selected lesson. |
+| `packages/learn/src/client/reading/step-source.tsx:62` | `SavedCopy`: retain inspected file facts even when a scoped address or download permission is missing. |
+| `scripts/measure.ts:63,331` | `syntaxProgram`: use the closed measured input set; `measure`: separate full file statistics from language-specific analysis and count helper names by distinct path. |
+| `scripts/stand.ts:123,1122` | `run`: never forward raw spawn arguments in failure diagnostics; `reset`: refuse unsafe state before deletion and require explicit consent without reading the credentials file. |
+| `tests/client/library/about-content.test.tsx:58` | `showCourse`: admit the stream before reading ready About; unmount before disposing. |
+| `tests/client/step-source-image.test.tsx:149,461` | `openLesson`: test source state on the same ready copy across notices and visibility; `pendingSources`: return late replies even after observing cancellation. |
+| `tests/e2e/library-appearance.ts:152,419,501` | `measureLibrary`: compare paint without inventing progress; `summarize`: bound and redact diagnostic detail; `capturePaneWidths`: assert at observed sizes and retain mismatch evidence. |
+| `tests/e2e/text-step-appearance.ts:15` | `checkReadingLayout`: use larger code text to test local overflow without changing the enclosing pane. |
+| `tests/e2e/stand.spec.ts:634,1014` | `observeLearnRead`: match origin and operation, redact failure; `checkSavedPdf`: get headers on the issued URL separately from artifact readback. |
+| `tests/fixtures/rpc/packages/rpc-fixture/src/client/index.ts:76` | `unary`: native input refusal precedes the handler and differs from a declared handler rejection. |
+| `tests/tooling/rpc-fixture-package.test.ts:34,71` | `typecheckClient`: import the packaged generated entry in the consumer; `verifyFixture`: pin the single protocol leaf independently of the archive manifest. |
+| `tests/fixtures/sample-course/reading-fixture.ts:164,413` | `verifyFile`: fail ambiguous metadata before reading placement; `seed`: install authority last, and verify rather than repair an existing installation. |
+| `tests/integration/course-deletion-decision.test.ts:168` | `controlledDecisionStore`: detect entering the writer independently of attempted mutation. |
+| `tests/integration/course-deletion-recovery.test.ts:125` | `decisionsFor`: supply real deciding evidence with a common question binding for approval and refusal. |
+| `tests/integration/course-file-references.test.ts:118` | `candidate`: retire staging, then pin substituted provenance to captured metadata identity. |
+| `tests/host/authoring/change-course.test.ts:14` | `fixture`: an occupied candidate is not the course's authority. |
+| `tests/host/authoring/course-update-store.test.ts:86` | `fixture`: separate admission from the writer acknowledgement and its default persisted state. |
+| `tests/host/authoring/grouped-authored-publication.test.ts:56` | `request`: reverse preparation input across an unprepared gap to distinguish it from plan order. |
+| `tests/host/authoring/update-course.test.ts:38` | `fixture`: put release in the same trace as publication, preference saves and readback. |
+| `tests/host/authoring/link-course-conversation.test.ts:63` | `nativeMetadata`: prove relation using headers and title rather than exposing conversation contents. |
+| `tests/host/library/rpc-errors.test.ts:44` | `withAdapter`: drive independent read outcomes through the mount without a native store. |
+| `tests/integration/library/diagnostic-projection.test.ts:86` | `substitute`: vary diagnostic rows without changing the plan, and detect any attempted repair. |
+| `tests/integration/library/native-rpc.test.ts:111` | `seedPublishedSource`: pin source rows from the test-owned publication because the sample writer cannot accept refs. |
+| `tests/host/practice/container-run.test.ts:18` | `fixture`: put foreign and owned objects together so cleanup must prove ownership. |
+| `tests/host/practice/docker-check-adapter.test.ts:25` | `inspect`: apply the sent identity guard and substitute values without rewriting the requested template. |
+| `tests/integration/practice/runner-install-profile.test.ts:432` | `controlObservations`: supply the deadline independently of runner reports. |
+| `tests/integration/practice/runner-native-product.test.ts:469` | `assertInstallation`: match finished-operation controls and fresh ready status separately; save comparison before failure. |
+| `tests/host/reading/course-file-http.test.ts:53` | `fixture`: declared size can differ from opened bytes; expose prefix, streaming and release separately. |
+| `tests/integration/course-agent-host.test.ts:446` | `verifyLocaleSorting`: keep titles stable across the actual locale comparisons; the separate onboarding mount is untouched. |
+| `tests/integration/course-metadata-publication.test.ts:531` | `checkHistory`: compare refusal with reopened original before checking idempotent same-identity replay. |
+| `tests/integration/course-publication-crash.test.ts:68` | `expectView`: matching authority alone would not prove the reopened revision still points to the right file bytes. |
+| `tests/integration/course-publication-outcomes.test.ts:217` | `withPublication`: stamp before freshness detection; reopen actual authority before recovery touches evidence. |
+| `tests/integration/host-service.test.ts:211,587,1798` | `exerciseNativeReading`: separate the generation fence from a single course's newer rows; `expectReopenedPublication`: verify durable bytes, not just the acknowledgement; `loadOwnedPlacement`: bind from classified native readback, not in-memory staging. |
+| `tests/integration/reading/sample-course.test.ts:27,114` | `expectReadingCourse`: follow the historical pin through the registered resource without a server; `withReadingFixture`: stamp the adapter's pre-opened store and dispose before home cleanup. |
+| `tests/stand/sample-course-command.test.ts:170` | `readAuthoredCourse`: model a revision of just the selected sample, retaining other readback. |
+| `tests/stand/stop-ownership.test.ts:40` | `standFixture`: independent fake stop, port and cleanup receipts expose premature success. |
+
+#### Remaining 22 proposed exceptions — no directives
+
+| Original location | Callable | Concrete reason |
+| --- | --- | --- |
+| `tests/client/library/window.test.tsx:29` | `coursePage` | One literal selected-course result with a substituted title; it does not simulate query, ordering or paging. |
+| `packages/learn/src/client/library/about-page.tsx:24` | `AboutReadError` | Direct typed error-to-copy mapping and retry button; recovery and the read live in the caller, not this markup. |
+| `packages/learn/src/client/library/course-items.tsx:95` | `CourseRow` | The single compact flag switches heading level, CSS and decorative progress; both forms keep the same About action. |
+| `packages/learn/src/client/library/course-items.tsx:120` | `RecentCard` | Projects the already selected lesson and its next title or completed/total fields without choosing the lesson or deriving progress. |
+| `packages/learn/src/client/reading/outline.tsx:26` | `FailedOutline` | Declarative unreadable hint and retryable-only button with a supplied pending flag; neither retry scheduling nor outline state is owned here. |
+| `packages/learn/src/client/reading/program-page.tsx:34` | `ProgramFailure` | Named message maps and a direct retryable guard account for the markup; it has no retry or error conversion policy. |
+| `packages/learn/src/client/reading/program-page.tsx:66` | `ProgramModule` | Renders supplied lesson rows and attaches the supplied diagnostic to its lesson; the owner `ProgramModules` explains the preparation and diagnostic scope. |
+| `packages/learn/src/client/reading/step-material.tsx:40` | `FailedStep` | Two explicitly named refusals select guidance and hide retry; Program is an unconditional supplied action, not a recovery workflow here. |
+| `packages/learn/src/client/reading/step-material.tsx:81` | `NextStep` | Renders the prepared intent and attaches skipped titles to the action's accessible description; it never chooses a destination. |
+| `packages/learn/src/client/reading/step-source.tsx:125` | `SourceContent` | Direct projection of availability, locator and excerpt; fragment kind selects a named description/excerpt heading, with no lookup or retry. |
+| `tests/fixtures/sample-course/sample.ts:106` | `pythonCourse` | Synthetic record variants list planned weights and prepared-module texts with fixed IDs; no publication side effects or hidden selection. |
+| `tests/fixtures/storage/course-crash-profile.ts:23` | `publication` | One literal single-module publication request; title, basis and supplied step location are fixture fields, not storage operations. |
+| `tests/integration/course-deletion-recovery.test.ts:267` | `materialRows` | Three explicit table/key/value records share the supplied owner; no deletion, recovery or storage sequencing occurs here. |
+| `tests/host/library/course-agent-wiring.test.ts:85` | `replyFor` | Literal tool reply carries both caller and source event identities directly; it does not perform correlation or agent readiness. |
+| `tests/host/library/course-tool-visibility.test.ts:46` | `view` | Fixed empty draft DTO apart from title; its span is the shape under test, not permission logic. |
+| `tests/integration/library/native-rpc.test.ts:167` | `expectReading` | Two plain independent expected wire records, with no policy inferred from one reply for use in the other. |
+| `tests/host/reading/step-snapshot.test.ts:70` | `content` | Literal text record with explicit step version, presentation revision and version-specific ref. |
+| `tests/integration/course-publication-outcomes.test.ts:191` | `seedDraft` | One direct insert of the explicit draft authority envelope, with no condition or later effect. |
+| `tests/integration/host-service.test.ts:308` | `seedCourse` | One direct insert of a literal draft envelope keyed by the given course ID. |
+| `tests/integration/host-service.test.ts:334` | `seedHealthyReading` | Direct fixture setup only: the named course, inline step and browser icon metadata; no allocation, lookup or conditional behavior. |
+| `tests/integration/host-service.test.ts:391` | `expectDamagedInventory` | Declarative warning expectation matrix after a supplied log offset; the keyed and keyless forms are spelled out as independent expected diagnostics. |
+| `tests/integration/reading/source-records.test.ts:128` | `seedAuthority` | Directly inserts two explicit fixture records: active course and its numbered plan, with no publication workflow or mutation policy. |
+
+Dot still needs to accept the exact exception set and its treatment at activation. If the agreed gate cannot handle one of these narrowly, bring that callable back to Dot rather than add a path-wide exception, manipulate source shape or accept a failing gate.
+
+#### Unchanged peer holds — 19 reports
+
+| Peer | Original report coordinates and remaining reconciliation |
+| --- | --- |
+| DSL-14 (9 feature) | `packages/learn/src/host/authoring/service/update-course.ts:169`; `packages/learn/src/host/authoring/storage/course-update.ts:98`; `packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts:289`; `packages/learn/src/host/authoring/storage/course-deletion-inventory.ts:255`; `packages/learn/src/host/index.ts:209,296`; `packages/learn/src/host/library/storage/course-list.ts:246`; `packages/learn/src/host/library/tools/register-course-tools.ts:114`; `packages/learn/src/host/reading/storage/agent-course-snapshot.ts:178`. See [04's original hold ranges](04-explain-feature-control-flow.md#disposition-at-the-original-locations). |
+| DSL-14 (8 tooling) | `tests/integration/course-deletion-recovery.test.ts:327,430,442,477`; `tests/host/library/course-agent-wiring.test.ts:59,122,183,222`. See [05's original hold ranges](05-explain-maintained-tooling.md#original-diagnostics-and-dispositions). |
+| DSL-83 (1) | `tests/e2e/stand.spec.ts:90`, `signIn` (`:90–125`); the separate safety region `:1174–1210` has no assigned report and remains untouched. |
+| DSL-87 (1) | `tests/tooling/storage-generation.test.ts:34`, `liveRecordShapes` (`:33–59`); reassess after the peer replacement and keep both tasks' shared configuration, fixture and guidance hunks. |
+
+### Partial ticket self-check
+
+| Rule or criterion | Code or artifact | Evidence and remaining work |
+| --- | --- | --- |
+| D1 and criterion 1: independent error rules, unthresholded public-only semantics; single block satisfies both; no placeholder fix; existing tag and complexity gates retained. | `06-activation.patch`: original candidate options, plus JSDoc on `canonicalValidationCode.create`. | The project-config fixture exercises short public, long public, one block, severity, no fix and independent complexity; the active files still match the prep base. |
+| D2 and criterion 2: 24 physical lines inclusive in the existing authored scope; native visitors and defaults. | Separate `documentationFixture` case table in the patch; no parser, project, ignore or helper setup changes. | Cases cover 23/24/25 including blank, comment and signature lines; assigned, bound and default-exported functions, object and class methods, maintained fixtures/scripts, generated paths, unbound callbacks and aggregate/type-only shapes. |
+| D3 and criterion 3: useful accurate reasons, preserved behavior and evaluation order, no split, blanket disable or new tag policy. | Explanation and exception ledgers above; tracked source edits only explain current behavior. | Ordinary ESLint, formatting, comment-only diff and whitespace evidence; no new application tests for documentation and no dependency tests. |
+| D4 and criterion 4: same-scope comparable inventories, exact errors and dispositions; no unresolved failures at activation. | Original 01 evidence unchanged; 14 released holds, all 71 exception proposals, 19 open overlaps and candidate config finding accounted for above. | **Pending:** accepted peer revisions, exact treatment of all remaining proposals, then one final comparable run and reconciliation of current paths, diagnostics (including old-rule/complexity overlap) and exit statuses. No candidate inventory in this slice. |
+| D5 and criterion 3: guidance agrees while preserving DSL-87's test-value area. | Distinct AGENTS comment rule, checklist item 18 and linting subsection in the patch only. | Replay/equality check shows only separate prepared hunks; Dot serializes and checks on the accepted base, preserving both tasks. |
+| Spec testing, traceability, criterion 5 and workflow: owned fixture, no product changes or stand, final checks and Standards/Spec at the group boundary. | Existing virtual-file project-config seam; scope limited to comments, records and the local candidate. | One focused fixture run; no live stand/model/vendor check, full check, package gate, review, push or merge in this slice. Dot runs the required final checks and review at the actual boundary. |
+
+Receipts in the owned worktree's `.local/task-runs/dsh-learn-roadmap-88/`:
+
+- `06-setup.log`: frozen install and own index both exit 0. `06-input-candidate.patch` is the copied 01 patch; `06-activation.patch` adds the config explanation, fixtures and guidance without changing its options.
+- `06-fixtures.log`: one `pnpm exec vitest run --project node tests/tooling/lint-config.test.ts`, 129 passed in one file, exit 0. `06-activation-replay.log`: tested config and fixture diffs unchanged, active config/fixtures/guides restored byte-for-byte, `git apply --check` passes.
+- `06-current-eslint.log` and `06-source-format.log`: initial ordinary checks on 45 changed source paths exited 1 solely at `scripts/stand.ts` after moving a comment out of the empty catch. Kept a distinct branch-specific reason in the catch. Both current ESLint with zero warnings and Prettier then exited 0 (`06-current-eslint-rerun.log`, `06-source-format-rerun.log`).
+- `06-disposition-scope.log`, `06-peer-paths.log`, `06-dsl14-ranges.log` and `06-commit.log`: exact ledger coverage, unchanged source behavior, scope, peer boundaries, whitespace and commit-message check. The package check belongs to the actual group boundary because Client source comments are in package contents.

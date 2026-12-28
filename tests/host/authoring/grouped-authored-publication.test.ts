@@ -53,6 +53,11 @@ function plannedModule(moduleId: string, title: string, weightPercent: number) {
   }
 }
 
+/**
+ * Supply prepared modules in reverse plan order with an unprepared gap, so the input order
+ * cannot accidentally prove that publication follows the plan.
+ * @returns Synthetic publication input with independently chosen short and long text.
+ */
 function request(): Parameters<ReturnType<typeof createCommitAuthoredCourse>>[0]['input'] {
   return {
     courseId,

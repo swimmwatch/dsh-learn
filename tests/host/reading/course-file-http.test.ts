@@ -50,6 +50,13 @@ type Active = Extract<ReturnType<Ready['readCourse']>, { kind: 'active' }>
 type Candidate = NonNullable<ReturnType<Active['file']>>
 type Opened = Awaited<ReturnType<Candidate['open']>>
 
+/**
+ * Keep declared metadata independent from the opened bytes, so a caller can simulate disagreeing
+ * evidence. Expose prefix, range and disposal separately to observe the handler's admission order.
+ * @param data - Actual bytes behind the opened descriptor substitute.
+ * @param metadata - Overrides to the candidate facts seen before opening.
+ * @returns The resource handler and separately observable file effects.
+ */
 function fixture(data = new TextEncoder().encode('0123456789'), metadata: Partial<Candidate> = {}) {
   const dispose = vi.fn<Opened['dispose']>().mockResolvedValue(undefined)
   const readPrefix = vi.fn<Opened['readPrefix']>((maxBytes) =>

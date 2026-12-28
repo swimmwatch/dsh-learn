@@ -454,6 +454,13 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
   }
 })
 
+/**
+ * Reuse the same titles across locale switches so the order difference comes from collation,
+ * not a different set of courses. A native locale port is needed for the switched comparisons.
+ * @param ctx - Native context used to invoke the agent tools.
+ * @param agent - Agent authorized to list and rename the fixture courses.
+ * @param locale - Optional control over the native language for the same agent.
+ */
 async function verifyLocaleSorting(
   ctx: Context,
   agent: Agent,
