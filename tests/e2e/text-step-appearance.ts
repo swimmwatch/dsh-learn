@@ -75,6 +75,89 @@ async function checkReadingLayout(panel: Locator, width: number) {
 }
 
 /**
+ * Verify the strip's relative geometry without treating Board widths as CSS breakpoints.
+ * The English sample has two markers; the six-marker fit still needs the Russian capture.
+ * @param panel - Installed reading pane at the current matrix width.
+ * @param width - Measured pane width.
+ */
+async function checkLessonStrip(panel: Locator, width: number) {
+  const { pane, bar, menu, back, marker, title, steps, points, triangle } = await panel.evaluate(
+    (root) => {
+      const sample = (selector: string) => {
+        const node = root.querySelector(selector)
+        if (!node) throw new Error(`Missing lesson strip geometry: ${selector}`)
+        return node.getBoundingClientRect()
+      }
+      const current = root.querySelector('.dsh-learn-markers [aria-current="step"]')
+      if (!current) throw new Error('Missing current marker')
+      const cue = getComputedStyle(current, '::after')
+      const { left, width } = sample('.dsh-learn-reading-bar')
+      return {
+        pane: { left: root.getBoundingClientRect().left, width: root.clientWidth },
+        bar: { left, width },
+        menu: sample('.dsh-learn-outline-menu').top,
+        back: sample('.dsh-learn-reading-return').top,
+        marker: current.getBoundingClientRect().top,
+        title: sample('.dsh-learn-lesson-summary h2').bottom,
+        steps: sample('.dsh-learn-lesson-summary > span:nth-child(2)').top,
+        points: sample('.dsh-learn-lesson-summary > span:nth-child(3)').top,
+        triangle: [cue.borderLeftWidth, cue.borderRightWidth, cue.borderBottomWidth].map((side) =>
+          parseFloat(side),
+        ),
+      }
+    },
+  )
+  expect(bar.left).toBeCloseTo(pane.left, 0)
+  expect(bar.width).toBeCloseTo(pane.width, 0)
+  expect(back).toBeCloseTo(menu, 0)
+  expect(steps).toBeCloseTo(points, 0)
+  expect(triangle.every((side) => side > 0)).toBe(true)
+  if (width < 1440) {
+    expect(marker).toBeGreaterThan(menu)
+    expect(steps).toBeGreaterThanOrEqual(title)
+  } else {
+    expect(marker).toBeCloseTo(menu, 0)
+    expect(steps).toBeLessThan(title)
+  }
+}
+
+/**
+ * Observe a peer's response without activating it or starting a read for another step.
+ * @param panel - Installed reading pane with the initial marker still selected.
+ */
+async function checkMarkerResponse(panel: Locator) {
+  const group = panel.getByRole('group', { name: 'Lesson steps' })
+  const current = group.locator('[aria-current="step"]')
+  const peer = group.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
+  const page = panel.page()
+  await expect(peer).toBeEnabled()
+  await page.mouse.move(0, 0)
+  const geometry = () => Promise.all([current.boundingBox(), peer.boundingBox()])
+  const paint = () => peer.evaluate((node) => getComputedStyle(node).backgroundColor)
+  const neutral = await geometry()
+  const rest = await paint()
+  await peer.hover()
+  const hover = await paint()
+  expect(hover).not.toBe(rest)
+  expect(await geometry()).toEqual(neutral)
+  await page.mouse.down()
+  try {
+    expect([rest, hover]).not.toContain(await paint())
+    expect(await peer.evaluate((node) => node.matches(':active:not(:focus-visible)'))).toBe(true)
+    expect(await geometry()).toEqual(neutral)
+  } finally {
+    await page.mouse.move(0, 0)
+    await page.mouse.up()
+  }
+  await current.press('Tab')
+  await expect(peer).toBeFocused()
+  expect(await peer.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  expect(await geometry()).toEqual(neutral)
+  await peer.press('Shift+Tab')
+  await checkContrast(panel, 'marker')
+}
+
+/**
  * @param panel - Actual installed DSH Learn pane.
  * @param info - Private per-run artifact destination.
  * @param theme - The native theme setting already applied by the caller.
@@ -113,13 +196,16 @@ export async function checkTextStepAppearance(
           await panel.evaluate((node) => {
             node.scrollTop = 0
           })
+          await checkLessonStrip(panel, width)
           await panel.screenshot({ path: info.outputPath(`text-step-${suffix}.png`) })
+          if (width === 640) await checkMarkerResponse(panel)
           if (width === 1440) {
             await menu.press('Enter')
             await expect(panel.getByRole('navigation', { name: 'Course outline' })).toBeVisible()
             await expect(
               panel.getByRole('heading', { name: 'Чтение схемы', exact: true }),
             ).toBeVisible()
+            await checkLessonStrip(panel, width)
             await panel.screenshot({ path: info.outputPath(`text-step-outline-${suffix}.png`) })
           }
           const lastSource = panel
