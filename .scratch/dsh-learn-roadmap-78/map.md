@@ -34,7 +34,7 @@ The Task-worktree aggregate at the reviewed commit passed. After the final corre
 ## Verification and handoff
 
 - The approved seam is the written procedure and record, with the existing tooling-test seam only if ticket 04 establishes a concrete gap. Keep checks aimed at our own rules, evidence and diagnostics ([What to test](../../AGENTS.md#what-to-test)); use only synthetic data. Record checks and results in ticket Comments, including the first failure and rerun if applicable. Retain the `ticket-self-check`, fresh review and correction check from the [review route](../../WORKFLOW.md#review).
-- During implementation run `pnpm run check` for each ticket and integrated group as required; no stand startup or product check. Before each push lint full messages and check whitespace. While CI is off, run the [documented local CI substitutes](../../docs/agents/task-runs.md#checks-while-ci-is-off) on the final merge candidate before merge; record actual results and `macOS and Windows: not run`. This planning step does not run later implementation or merge checks.
+- During implementation run `pnpm run check` for each ticket and integrated group as required; no stand startup or product check. Before each push lint full messages and check whitespace. While CI is off, run the [documented local CI substitutes](https://github.com/swimmwatch/dsh-learn/blob/779709de9d49b71c31171606154ed9b720e22c66/docs/agents/task-runs.md#checks-while-ci-is-off) on the final merge candidate before merge; record actual results and `macOS and Windows: not run`. This planning step does not run later implementation or merge checks.
 
 ## Not in this Task
 
