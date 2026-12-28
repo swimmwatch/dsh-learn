@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempDisposable } from 'node:fs/promises'
+import { mkdtempDisposable, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -7,7 +7,8 @@ import { test } from 'vitest'
 
 import type { DisposableProcField, DisposableProcReader, StopEffects } from '../../scripts/stand.ts'
 import {
-  disposableHomePids,
+  observeDisposableHome,
+  requireRetiredDisposableRun,
   stopRecordedStand,
   withDisposableLifecycle,
 } from '../../scripts/stand.ts'
@@ -48,7 +49,7 @@ function standFixture(overrides: Partial<StopEffects> = {}) {
   const effects: StopEffects = {
     inspect: (pid) => (pid === 51234 ? launcher : undefined),
     sessionMembers: () => [],
-    homeProcesses: () => [],
+    homeProcesses: () => ({ pids: [], unreadable: false }),
     requestStop(run) {
       receipts.push(`request-stop:${run}`)
       return Promise.resolve(true)
@@ -145,7 +146,27 @@ test.each([
 })
 
 test('stops only the exact disposable launcher and then clears that run', async () => {
-  const { receipts, effects } = standFixture()
+  let delivered = false
+  const { receipts, effects } = standFixture({
+    sessionMembers: () => (delivered ? [] : [launcher]),
+    homeProcesses: () =>
+      observeDisposableHome(scope.home, 1201, {
+        pids: () => (delivered ? [51238] : [51234, 51238]),
+        open: (pid) =>
+          pid === 51234
+            ? processEntry((field) => {
+                if (field === 'stat') return launcherStat
+                if (field === 'status') return sameUid
+                return 'DSH_HOME=/fixture/checkout/.local/stand/dsh-home\0'
+              })
+            : processEntry(neighboringHome),
+      }),
+    requestStop(run) {
+      receipts.push(`request-stop:${run}`)
+      delivered = true
+      return Promise.resolve(true)
+    },
+  })
   await stop(state, effects)
   assert.deepEqual(receipts, [
     'request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b',
@@ -203,19 +224,31 @@ function missingObservation(): never {
   throw Object.assign(new Error('missing /private/fixture/process'), { code: 'ENOENT' })
 }
 
-const liveStat = '51238 (fixture) S 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
-const zombieStat = '51238 (fixture) Z 1 51238 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
+const launcherStat = '51234 (fixture) S 1 51234 51234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544981'
+const liveStat = '51238 (fixture) S 1 51238 51238 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
+const zombieStat = '51238 (fixture) Z 1 51238 51238 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 544982'
 const sameUid = 'Uid:\t1201\t1201\t1201\t1201\n'
+
+function neighboringHome(field: DisposableProcField): string {
+  if (field === 'stat') return liveStat
+  if (field === 'status') return sameUid
+  return 'DSH_HOME=/fixture/checkout/.local/stand/dsh-home-other\0'
+}
+
+const processEntry = (read: (field: DisposableProcField) => string) => ({
+  read,
+  [Symbol.dispose]() {},
+})
 
 function syntheticProc(read: (field: DisposableProcField) => string): DisposableProcReader {
   return {
     pids: () => [51238],
-    open: () => ({ read, [Symbol.dispose]() {} }),
+    open: () => processEntry(read),
   }
 }
 
 test.each(['before', 'after'])(
-  'unreadable same-UID workload blocks disposable stop %s delivery',
+  'an unreadable same-UID candidate %s delivery allows only the exact stop, not cleanup',
   async (when) => {
     const proc = syntheticProc((field) => {
       if (field === 'stat') return liveStat
@@ -225,13 +258,14 @@ test.each(['before', 'after'])(
     let probes = 0
     const { receipts, effects } = standFixture({
       homeProcesses: () =>
-        when === 'after' && probes++ === 0 ? [] : disposableHomePids(scope.home, 1201, proc),
+        when === 'after' && probes++ === 0
+          ? { pids: [], unreadable: false }
+          : observeDisposableHome(scope.home, 1201, proc),
     })
-    await assert.rejects(stop(state, effects), refused)
-    assert.deepEqual(
-      receipts,
-      when === 'after' ? ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'] : [],
-    )
+    await assert.rejects(stop(state, effects), {
+      message: 'stand launcher stopped; home ownership could not be verified; state preserved',
+    })
+    assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b', 'port:43210'])
   },
 )
 
@@ -256,14 +290,13 @@ test.each([
   },
   {
     name: 'a readable neighboring home',
-    read: (field: DisposableProcField) => {
-      if (field === 'stat') return liveStat
-      if (field === 'status') return sameUid
-      return 'DSH_HOME=/fixture/checkout/.local/stand/dsh-home-other\0'
-    },
+    read: neighboringHome,
   },
 ])('excludes $name from the disposable workload', ({ read }) => {
-  assert.deepEqual(disposableHomePids(scope.home, 1201, syntheticProc(read)), [])
+  assert.deepEqual(observeDisposableHome(scope.home, 1201, syntheticProc(read)), {
+    pids: [],
+    unreadable: false,
+  })
 })
 
 test('only an exact home marks a plausible live candidate', () => {
@@ -273,7 +306,10 @@ test('only an exact home marks a plausible live candidate', () => {
     const home = ['DSH_HOME', '/fixture/checkout/.local/stand/dsh-home'].join('=')
     return ['PATH=/fixture', home].join('\0')
   })
-  assert.deepEqual(disposableHomePids(scope.home, 1201, proc), [51238])
+  assert.deepEqual(observeDisposableHome(scope.home, 1201, proc), {
+    pids: [51238],
+    unreadable: false,
+  })
 })
 
 test('a process that disappears during the bound environment read can be excluded', () => {
@@ -283,7 +319,7 @@ test('a process that disappears during the bound environment read can be exclude
     if (field === 'status') return sameUid
     return missingObservation()
   })
-  assert.deepEqual(disposableHomePids(scope.home, 1201, proc), [])
+  assert.deepEqual(observeDisposableHome(scope.home, 1201, proc), { pids: [], unreadable: false })
 })
 
 test('an unavailable UID or a missing environment on a still-live process is not absence', () => {
@@ -293,23 +329,49 @@ test('an unavailable UID or a missing environment on a still-live process is not
     if (field === 'status') return sameUid
     return missingObservation()
   })
-  assert.throws(() => disposableHomePids(scope.home, 1201, noUid), refused)
-  assert.throws(() => disposableHomePids(scope.home, 1201, noEnvironment), refused)
+  assert.throws(() => observeDisposableHome(scope.home, 1201, noUid), refused)
+  assert.throws(() => observeDisposableHome(scope.home, 1201, noEnvironment), refused)
 })
 
-test.each([{ sessionMembers: () => [sessionMember] }, { homeProcesses: () => [51238] }])(
-  'refuses a workload outside the launch group before requesting stop',
-  async (overrides) => {
-    const { receipts, effects } = standFixture(overrides)
-    await assert.rejects(stop(state, effects), refused)
-    assert.deepEqual(receipts, [])
-  },
-)
+test.each([
+  { sessionMembers: () => [sessionMember] },
+  { homeProcesses: () => ({ pids: [51238], unreadable: true }) },
+])('refuses a workload outside the launch group before requesting stop', async (overrides) => {
+  const { receipts, effects } = standFixture(overrides)
+  await assert.rejects(stop(state, effects), refused)
+  assert.deepEqual(receipts, [])
+})
 
-test('a remaining workload after the bound reply blocks cleanup without fallback', async () => {
-  let observed = 0
+test.each(['state.json', 'launch-url'])('retained %s fences start and reset', async (name) => {
+  await using run = await mkdtempDisposable(join(tmpdir(), 'stand-stop-fence-'))
+  const paths = [join(run.path, 'state.json'), join(run.path, 'launch-url')]
+  requireRetiredDisposableRun(paths)
+  const path = join(run.path, name)
+  await writeFile(path, 'opaque fixture')
+  assert.throws(
+    () => {
+      requireRetiredDisposableRun(paths)
+    },
+    { message: 'stand run state is still present; refusing to reuse this home' },
+  )
+  assert.equal(await readFile(path, 'utf8'), 'opaque fixture')
+})
+
+test('a session member escaping during the final home scan blocks cleanup', async () => {
+  let acknowledged = false
+  let escaped = false
   const { receipts, effects } = standFixture({
-    sessionMembers: () => (observed++ === 0 ? [] : [sessionMember]),
+    sessionMembers: () => (acknowledged && !escaped ? [{ ...sessionMember, group: 51234 }] : []),
+    homeProcesses() {
+      // The member exits after the scan snapshot, leaving a detached child not in that snapshot.
+      if (acknowledged) escaped = true
+      return { pids: [], unreadable: false }
+    },
+    requestStop(run) {
+      receipts.push(`request-stop:${run}`)
+      acknowledged = true
+      return Promise.resolve(true)
+    },
   })
   await assert.rejects(stop(state, effects), refused)
   assert.deepEqual(receipts, ['request-stop:d4961b6f-11fd-4f58-bf55-088f7bb8e03b'])
