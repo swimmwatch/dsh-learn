@@ -4,7 +4,7 @@
 
 **Blocked by:** [04](04-open-learner-record-generation.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Observable outcomes: known damage preserved and replaced; missing, newer, unknown or unconfirmed remain distinct.
 
@@ -69,3 +69,5 @@ Receipts (`.stdout.log`, `.stderr.log`, `.exit`) are in `.local/task-runs/dsh-le
 | Criterion 1 and [D4](../spec.md#d4-existing-storage-and-recovery-boundaries): no caller may pair a native singleton with another table's parser, even when replacing known damage. Supersedes the parser-binding row above. | [Profile I/O](../../../packages/learn/src/host/storage/profile-record-write.ts) takes only a checked native table name, uses its private canonical parser map and the existing native version and ownership, and accepts no descriptor. The [pure shapes](../../../packages/learn/src/host/storage/profile-record-shapes.ts) are shared with the existing feature adapters, which re-export the same `parse*Record` functions and `recordSchema` metadata for the unchanged witness. No schema or generation changes; the 08/09 handoff is unchanged. | The [low-level substitute](../../../tests/integration/profile-record-preservation.test.ts) injects the former structural descriptor with the learner-context parser into practice writes. `spec-low-binding-red` confirmed the wrong value for both the empty and damaged slot. Both now refuse the descriptor and reject the foreign payload when bound by table name, with no deciding put or preservation write and no change to the original slot. |
 
 Same receipt directory: `spec-low-binding-green` passed 49 tests and 52/52 measured branches. `spec-low-binding-record-evidence` passed the 3 unchanged live inventory, runtime shape/witness and published-history cases (12 intentionally filtered). `spec-low-binding-lint`, `spec-low-binding-types` (99.80% and 100%), and `spec-low-binding-format` passed. No wide gate was rerun for this follow-up. Ticket status is unchanged.
+
+- 2026-12-28 UTC — Resolved with group 3. Standards confirmed the same-opening acknowledgement/read fence, strict singleton layout and canonical ports; Spec confirmed the low-level binder no longer accepts a foreign parser or acknowledges a foreign payload on either write path. Both integrated gates passed on `e797c0df10c32be6f69585aad6634f5859e46609` ([outcome](../map.md#group-3-outcome)). No variant write mounted and no live check. The canonical feature ports are the handoff for 08/09.

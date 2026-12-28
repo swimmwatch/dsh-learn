@@ -4,7 +4,7 @@
 
 **Blocked by:** [03](03-explain-panel-availability.md) (Host composition handoff), [04](04-open-learner-record-generation.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Screens, design state IDs and boards:** None. Contract states: `draft`, `active`, `missingForPlan` with `goal` and/or `explanation-language`; no onboarding-state field.
 
@@ -50,3 +50,5 @@ Receipts (`.stdout`, `.stderr`, `.exit`) are under `.local/task-runs/dsh-learn-r
 The former generic selector exposed `.course(id)` on singleton reads. Its absence is intentional; the existing [deletion recovery cases](../../../tests/integration/course-deletion-recovery.test.ts) independently verify that course deletion does not own or remove profile rows. The new singleton getter separately keeps wrong-owner and wrong-key refusal coverage.
 
 Receipts are in `.local/task-runs/dsh-learn-roadmap-14/group-3-fixes/`. The first `layout-red` filter selected no tests; `layout-red-matrix` exited 1 with the missing language marker omitted. `focused-verified` and the [05 static receipts](05-preserve-profile-records.md#group-3-review-corrections-2026-12-28-utc) passed on the corrected sources. No generation evidence or tool registration changed; the coordinator owns the full integrated gate. Ticket status is unchanged.
+
+- 2026-12-28 UTC — Resolved with group 3. Standards rechecked the explicit snapshot ports and same-opening context read, including conflicting singleton addresses and provisional/unresolved writes. Spec found no separate 06 finding. Both integrated gates passed on `e797c0df10c32be6f69585aad6634f5859e46609` ([outcome](../map.md#group-3-outcome)). Ticket 07 reuses the admitted detail read for create readback; it need not recalculate markers in the tool or writer.
