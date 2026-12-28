@@ -7,8 +7,13 @@ import { expect, test } from 'vitest'
 import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
 import { createCourseDraft } from '../../packages/learn/src/host/authoring/service/create-course-draft.ts'
 import { linkCourseConversation } from '../../packages/learn/src/host/authoring/service/link-course-conversation.ts'
+import { bindCourseDeletionCleanup } from '../../packages/learn/src/host/authoring/storage/cleanup-course-deletion.ts'
 import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
-import { bindCourseConversationLinks } from '../../packages/learn/src/host/authoring/storage/course-conversation-links.ts'
+import {
+  bindCourseConversationLinks,
+  bindCourseLinkFacts,
+} from '../../packages/learn/src/host/authoring/storage/course-conversation-links.ts'
+import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from '../../packages/learn/src/host/authoring/storage/course-draft-writes.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
@@ -94,16 +99,24 @@ function bind(
   )
   const pending = options?.pending
   const admission = pending ? { readPending: pending, canChangeCourse: () => true } : undefined
+  const deletions = bindCourseDeletionStatus(
+    bindCourseDeletionCleanup(
+      store,
+      queue,
+      () => [],
+      () => true,
+    ),
+  )
   const links = bindCourseConversationLinks(store, writer, queue, admission)
-  const drafts = bindCourseDraftWrites(store, writer, links)
+  const drafts = bindCourseDraftWrites(store, writer, links, deletions)
   const listAgent = bindAgentCourseListSnapshot(store, report, {
     ...readers,
     agentRecords: bindCourseAgentRecords,
-    pendingDeletionCourseIds: () => new Set(drafts.captureUnconfirmedDraftIds()),
+    pendingDeletionCourseIds: () => new Set(links.captureUnconfirmedCourseIds()),
   })
-  const listLinks = () => bindCourseAgentRecords(store, report).conversationLinks.entries()
-  const detail = bindAgentCourseSnapshot(store, listLinks, () => {
-    drafts.requireConfirmedDraftRead()
+  const { readLinks, hasCourseLink } = bindCourseLinkFacts(store, report, deletions.readPending)
+  const detail = bindAgentCourseSnapshot(store, readLinks, () => {
+    links.requireConfirmedCourseRead()
     return undefined
   })
   return {
@@ -111,6 +124,8 @@ function bind(
     listAgent,
     links,
     detail,
+    deletions,
+    hasCourseLink: (id: string) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
     queue,
   }
 }
@@ -194,8 +209,11 @@ test('publishes one durable draft that the agent can find but the library does n
 
 test('hides an unacknowledged deciding row and blocks retry until an authoritative reopen', async () => {
   const { store, intercept } = memoryStore()
-  const [first, second] = courseIds
-  const before = bind(store, () => first)
+  const [first, second, knownId] = courseIds
+  const ids = [knownId, first].values()
+  const knownTurn = { ...turn, sessionId: 'known-chat' }
+  const before = bind(store, () => ids.next().value ?? first)
+  await before.create(request, knownTurn)
   const written = Promise.withResolvers<undefined>()
   const acknowledgement = Promise.withResolvers<undefined>()
   intercept((table, commit) => {
@@ -208,12 +226,14 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
   await written.promise
   try {
     await expect(listAgentCourses(before.listAgent, {}, 'en')).resolves.toMatchObject({
-      page: { total: 0 },
+      page: { total: 1, items: [{ courseId: knownId }] },
     })
     expect(before.detail({ courseId: first }, turn.sessionId)).toEqual({
       kind: 'storage-unavailable',
       reason: 'read-failed',
     })
+    expect(before.hasCourseLink(turn.sessionId)).toBe(false)
+    expect(before.hasCourseLink(knownTurn.sessionId)).toBe(true)
   } finally {
     acknowledgement.reject({ code: 'unknown-state' })
     await expect(outcome).resolves.toMatchObject({ outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' } })
@@ -222,12 +242,14 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })
+  expect(() => before.hasCourseLink(turn.sessionId)).toThrow()
   await expect(before.create(request, turn)).rejects.toMatchObject({
     outcome: { kind: 'TOOL_OUTCOME_UNKNOWN' },
   })
   await before.queue.dispose()
   intercept(() => Promise.reject(new Error('Repeat must not write')))
   const reopened = bind(store, () => second)
+  expect(reopened.hasCourseLink(turn.sessionId)).toBe(true)
   await expect(reopened.create(request, turn)).resolves.toEqual({
     kind: 'confirmed',
     courseId: first,
@@ -424,6 +446,73 @@ test('does not republish a deleting identity or reserve its former main role', a
   })
   await current.queue.dispose()
 })
+
+test.for([false, true])(
+  'does not create a replacement after recovery leaves a damaged decision (conflicting: %s)',
+  async (conflicting) => {
+    const { store, intercept } = memoryStore()
+    const initial = bind(store, () => second)
+    const independent = { ...turn, openingMessageId: 'independent-message' }
+    const retained = await initial.create(request, independent)
+    await initial.queue.dispose()
+    const confirmationId = '347d9d19-1a73-4306-9fd8-3287bfd59319'
+    const answer = {
+      v: 1,
+      owner: first,
+      data: {
+        courseId: first,
+        confirmationId,
+        subject: {
+          kind: 'delete-damaged-course',
+          basis: {
+            courseId: first,
+            generation: 8,
+            authorityChecksum: `sha256:${'b'.repeat(64)}`,
+            inventory: { rows: [], files: [] },
+          },
+          sessionIds: [],
+        },
+        shown: 'Fixture damaged deletion',
+        answers: [{ kind: 'decision', part: 'main', approved: true }],
+        sessionId: 'current',
+        callId: 'fixture-call',
+        answeredAt: at,
+      },
+    }
+    await store.table('store_state').put('profile', {
+      v: 1,
+      owner: '',
+      data: { generation: 8, pluginVersion: '1.0.0', updatedAt: at },
+    })
+    await store.table('confirmations').put(confirmationId, answer)
+    if (conflicting) {
+      const conflictingId = fourth
+      await store.table('confirmations').put(conflictingId, {
+        ...answer,
+        data: { ...answer.data, confirmationId: conflictingId },
+      })
+    }
+    const reopened = bind(store, () => third)
+    expect(reopened.deletions.capturePendingIds()).toStrictEqual(
+      new Set(conflicting ? [] : [first]),
+    )
+    const writes: Table[] = []
+    intercept((table, commit) => {
+      writes.push(table)
+      commit()
+      return Promise.resolve()
+    })
+
+    await expect(reopened.create(request, independent)).resolves.toStrictEqual(retained)
+    await expect(reopened.create(request, turn)).rejects.toMatchObject({
+      outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+    })
+    expect(writes).toStrictEqual([])
+    expect(store.table('confirmations').get(confirmationId)).toStrictEqual(answer)
+    expect(store.table('courses').get(third)).toBeUndefined()
+    await reopened.queue.dispose()
+  },
+)
 
 test('an unknown explicit main acknowledgement cannot be followed by a draft using that reservation', async () => {
   const { store, intercept } = memoryStore()

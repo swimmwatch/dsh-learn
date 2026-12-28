@@ -1,7 +1,7 @@
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
 import type { createRecordWriter } from '../../storage/record-writer.ts'
-import { StoreError } from '../../storage/store-error.ts'
+import { storageUnavailable, StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseLinkRepository } from '../service/link-course-conversation.ts'
@@ -21,8 +21,9 @@ type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
 type Pending = (id: string) => { lastFailure: string | null } | undefined
 type LinkAdmission = { readPending: Pending; canChangeCourse(courseId: string): boolean }
 type ConversationLinks = CourseLinkRepository & {
-  requireKnownAuthority(): void
-  confirmAuthority(write: () => Promise<boolean>): Promise<boolean>
+  captureUnconfirmedCourseIds: () => readonly string[]
+  requireConfirmedCourseRead: () => void
+  confirmAuthority(write: () => Promise<boolean>, draftId?: string): Promise<boolean>
   readPending: Pending | undefined
   mainTaken(courses: Courses, courseId: string, sessionId: string): boolean
 }
@@ -53,8 +54,11 @@ export function bindCourseLinkFacts(
   }
   return {
     readLinks,
-    hasCourseLink: (id: string) => {
-      for (const { title } of linkedCourses(id)) if (title !== null) return true
+    hasCourseLink: (id: string, captureUnconfirmedCourseIds: () => readonly string[]) => {
+      const unconfirmed = captureUnconfirmedCourseIds()
+      for (const { courseId, title } of linkedCourses(id)) {
+        if (title !== null && !unconfirmed.includes(courseId)) return true
+      }
       return false
     },
     otherCourseTitles: (courseId: string, sessionId: string) =>
@@ -113,15 +117,23 @@ export function bindCourseConversationLinks(
   admission?: LinkAdmission,
 ): ConversationLinks {
   let authorityUnknown = false
+  let decidingDraftId: string | undefined
   function requireKnownAuthority() {
     if (authorityUnknown) throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
   }
-  async function confirmAuthority(write: () => Promise<boolean>) {
+  function captureUnconfirmedCourseIds() {
+    requireKnownAuthority()
+    return decidingDraftId === undefined ? [] : [decidingDraftId]
+  }
+  async function confirmAuthority(write: () => Promise<boolean>, draftId?: string) {
+    decidingDraftId = draftId
     try {
       return await write()
     } catch (error) {
       if (isUnknownWriteFailure(error)) authorityUnknown = true
       throw error
+    } finally {
+      decidingDraftId = undefined
     }
   }
   const repository: CourseLinkRepository = {
@@ -199,7 +211,11 @@ export function bindCourseConversationLinks(
   }
   return {
     ...repository,
-    requireKnownAuthority,
+    captureUnconfirmedCourseIds,
+    requireConfirmedCourseRead() {
+      if (captureUnconfirmedCourseIds().length)
+        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+    },
     confirmAuthority,
     readPending: admission?.readPending,
     mainTaken: (courses: Courses, courseId: string, sessionId: string) =>

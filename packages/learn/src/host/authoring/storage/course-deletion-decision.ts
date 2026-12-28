@@ -246,6 +246,8 @@ async function publishReadable(
  * @returns Pending authority facts accessible to both the writer and startup.
  */
 export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
+  const damagedDecisionIds = () =>
+    [...damagedAnswers(confirmationRecords(store).entries())].map(({ courseId }) => courseId)
   function readPending(courseId: string): PendingCourseDeletion | undefined {
     const candidate = pendingCandidate(store, courseId)
     if (!candidate) return
@@ -258,14 +260,14 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
 
   return {
     readPending,
+    damagedDecisionIds,
     pendingCourseIds() {
       return readConfirmed(() => {
         const candidates = new Set<string>()
         for (const [id, course] of bindCourseRecords(store, ignoreDiagnostic).entries()) {
           if (course.kind === 'readable' && course.data.state === 'deleting') candidates.add(id)
         }
-        for (const answer of damagedAnswers(confirmationRecords(store).entries()))
-          candidates.add(answer.courseId)
+        for (const id of damagedDecisionIds()) candidates.add(id)
         return new Set([...candidates].filter((id) => readPending(id) !== undefined))
       })
     },
@@ -343,6 +345,7 @@ export function bindCourseDeletionDecision(
     return publishReadable(store, inventory, writer, intent, value, signal)
   }
 
+  const pending = bindPendingCourseDeletion(store, inventory)
   return {
     signal: queue.signal,
     within: queue.within.bind(queue),
@@ -356,7 +359,8 @@ export function bindCourseDeletionDecision(
         throw error
       }
     },
-    ...bindPendingCourseDeletion(store, inventory),
+    readPending: pending.readPending,
+    pendingCourseIds: () => pending.pendingCourseIds(),
   } satisfies CourseDeletionRepository & {
     readPending(courseId: string): PendingCourseDeletion | undefined
     pendingCourseIds(): ReadonlySet<string>

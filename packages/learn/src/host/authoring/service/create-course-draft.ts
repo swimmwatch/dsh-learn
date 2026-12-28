@@ -18,15 +18,46 @@ type DraftIntent = {
   creationKey: string
   title: string
   sessionId: string
+  mainSessionId: string | null
   createdAt: string
 }
+type CreationFacts =
+  | { kind: 'deleting'; courseId: string; lastFailure: string | null }
+  | {
+      kind: 'verified'
+      existing: { courseId: string; mainSessionId: string | null } | undefined
+      mainTaken(courseId: string): boolean
+    }
 export interface CourseDraftRepository extends CourseScope {
-  find(creationKey: string, sessionId: string): ConfirmedDraft | DeletingCourse | undefined
-  publish(intent: DraftIntent, signal: AbortSignal): Promise<ConfirmedDraft | undefined>
+  inspect(creationKey: string, sessionId: string): CreationFacts
+  publish(intent: DraftIntent, signal: AbortSignal): Promise<boolean>
 }
 
 const MAX_WORKING_TITLE = 200
 const aborted = { kind: 'ABORTED' } as const
+
+async function settleDraft(
+  repository: CourseDraftRepository,
+  intent: Omit<DraftIntent, 'mainSessionId' | 'createdAt'>,
+  now: () => string,
+  signal: AbortSignal,
+): Promise<Outcome> {
+  const { courseId, creationKey, sessionId } = intent
+  const facts = repository.inspect(creationKey, sessionId)
+  if (facts.kind === 'deleting') {
+    return { kind: 'course-deleting', courseId: facts.courseId, lastFailure: facts.lastFailure }
+  }
+  const { existing } = facts
+  if (existing) {
+    const needsOwnConversation =
+      existing.mainSessionId === null && facts.mainTaken(existing.courseId)
+    return { kind: 'confirmed', courseId: existing.courseId, needsOwnConversation }
+  }
+  const needsOwnConversation = facts.mainTaken(courseId)
+  const mainSessionId = needsOwnConversation ? null : sessionId
+  const saved = await repository.publish({ ...intent, mainSessionId, createdAt: now() }, signal)
+  return saved ? { kind: 'confirmed', courseId, needsOwnConversation } : aborted
+}
 
 /**
  * @param repository The guarded publication scope for the open profile.
@@ -60,14 +91,7 @@ export function createCourseDraft(
     const courseId = nextId()
     const result = await repository.within(
       courseId,
-      async (active) => {
-        const existing = repository.find(creationKey, sessionId)
-        if (existing) return existing
-        return repository.publish(
-          { courseId, creationKey, title, sessionId, createdAt: now() },
-          active,
-        )
-      },
+      (active) => settleDraft(repository, { courseId, creationKey, title, sessionId }, now, active),
       signal,
     )
     return result ?? aborted

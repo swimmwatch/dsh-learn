@@ -30,6 +30,15 @@ export function bindCourseDeletionStatus(cleanup: Cleanup) {
     },
     readPending,
     read,
+    hasDeletionWithoutCourse(hasCourse: (id: string) => boolean) {
+      // Do not discard conflicting damaged decisions just because they cannot grant cleanup.
+      const candidates = [
+        ...cleanup.damagedDecisionIds(),
+        ...uncertain,
+        ...cleanup.uncertainCourseIds(),
+      ]
+      return candidates.some((id) => !hasCourse(id))
+    },
     capturePendingIds: () => {
       const ids = new Set(cleanup.pendingCourseIds())
       for (const id of [...uncertain, ...cleanup.uncertainCourseIds()]) {

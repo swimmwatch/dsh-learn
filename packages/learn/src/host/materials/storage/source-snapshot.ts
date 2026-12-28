@@ -76,6 +76,11 @@ function sourceInventory(
 export function inspectSourceInventory(store: PublishedCourseStore, report: RecordDiagnosticSink) {
   const { materials, versions, results } = sourceInventory(store, report)
   const readers = [materials(), versions(), results()].map((reader) => ({
+    table: reader.table,
+    *entries(): Iterable<[string, OccupiedRecord<undefined>]> {
+      for (const [key, row] of reader.entries())
+        yield [key, row.kind === 'readable' ? { ...row, data: undefined } : row]
+    },
     courseIds: () => reader.courseIds(),
     course(courseId: string) {
       const { table, records, unreadableProfileRecords } = reader.course(courseId)

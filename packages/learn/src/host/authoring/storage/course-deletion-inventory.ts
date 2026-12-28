@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+
 import { COURSE_CLEANUP_FAILURE } from '../../../shared/course-read-errors.ts'
 import { courseRecordContract } from '../../library/index.ts'
 import {
@@ -133,13 +135,37 @@ function rowOwned(
   if (row.kind === 'readable') return true
   // A damaged opaque row cannot independently corroborate its owner's envelope.
   if (table === 'course_files' || courseAtNativeKey(table, key) !== courseId) return false
-  const owner = ownField(raw, 'owner')
+  return agreesWithCourseOwner(raw, row.owner, courseId)
+}
+
+function agreesWithCourseOwner(raw: unknown, owner: string | null, courseId: string) {
+  const stated = ownField(raw, 'owner')
+  if (stated !== undefined && envelopeOwner(raw) !== owner) return false
   const declared = declaredCourse(raw)
-  if (owner !== undefined) {
-    const parsed = recordOwnerSchema.safeParse(owner)
-    if (parsed.data !== row.owner) return false
-  }
   return declared === undefined || declared === courseId
+}
+
+function hasPreservedOwner(raw: unknown, key: string, owner: string, tables: object) {
+  const data = ownField(raw, 'data')
+  const source = ownField(data, 'table')
+  const id = ownField(data, 'setAsideId')
+  if (typeof source !== 'string' || !Object.hasOwn(tables, source)) return false
+  if (id !== undefined && id !== key) return false
+  return preservedAddress(raw) === owner
+}
+
+function hasInventoryOwner(
+  { table, key, raw }: { table: NativeTable; key: string; raw: unknown },
+  row: Registry[number]['records'][number][1],
+  versions: object,
+) {
+  const { owner } = row
+  if (owner === null) return false
+  if (table === 'set_aside_records') return hasPreservedOwner(raw, key, owner, versions)
+  if (row.kind === 'readable') return true
+  const addressed = courseAtNativeKey(table, key)
+  if (addressed === undefined) return recordId.safeParse(declaredCourse(raw)).data === owner
+  return ownerCourse(owner) === addressed && agreesWithCourseOwner(raw, owner, addressed)
 }
 
 function namesFile(value: unknown, ids: ReadonlySet<string>): boolean {
@@ -364,20 +390,35 @@ function previewFromProof(
 /**
  * @param store The open store, still stamped at the prior generation.
  * @param inventory The published table and version inventory of that generation.
- * @returns Whether occupied slots contradict the prior inventory.
+ * @returns Whether an occupied slot lacks prior layout, version or ownership evidence.
  */
 export function hasRowsOutsideDeletionInventory(store: Reader, inventory: StoreInventory) {
   const versions: Partial<Record<NativeTable, number>> = inventory.tables
-  return tables.some((table) => {
-    const records = store.table(table)
+  const unclassified = new Map<string, unknown>()
+  for (const table of tables) {
     const supported = versions[table]
-    if (supported === undefined) return records.size > 0
-    for (const [, raw] of records.entries()) {
+    for (const [key, raw] of store.table(table).entries()) {
+      if (supported === undefined || !isNativeRowKey(nativeDomain.tables, table, key)) return true
       const version = recordVersion.safeParse(ownField(raw, 'v')).data
       if (version !== undefined && version > supported) return true
+      if (table !== 'store_state') unclassified.set(`${table}/${key}`, raw)
     }
-    return false
-  })
+  }
+  return hasUnprovedOwner(store, unclassified, versions)
+}
+
+function hasUnprovedOwner(store: Reader, unclassified: Map<string, unknown>, versions: object) {
+  for (const reader of inspectPublicationInventory(store).readers) {
+    const { table } = reader
+    assert(isTable(table))
+    for (const [key, row] of reader.entries()) {
+      const slot = `${table}/${key}`
+      const raw = unclassified.get(slot)
+      if (!hasInventoryOwner({ table, key, raw }, row, versions)) return true
+      unclassified.delete(slot)
+    }
+  }
+  return unclassified.size !== 0
 }
 
 export type PriorDeletionAuthority =
@@ -385,12 +426,24 @@ export type PriorDeletionAuthority =
   | { basis: 'damaged'; courseId: string; key: string }
   | { basis: 'unproved' }
 
+function mayConcealOrdinaryDecision(
+  courses: ReturnType<Reader['table']>,
+  { courseId, answers }: NonNullable<ReturnType<typeof parseConfirmationRecord>>,
+) {
+  const approved = answers.some((answer) => answer.kind === 'decision' && answer.approved)
+  if (!approved) return false
+  const raw = courses.get(courseId)
+  if (raw === undefined) return false
+  return classifyRecord(courseId, raw, courseRecordContract).kind === 'unreadable'
+}
+
 /**
  * @param store The open store, before promotion.
  * @yields {object} Slots that may contain decisions. These hints can veto promotion, never grant cleanup.
  */
 export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletionAuthority, void> {
-  for (const [key, raw] of store.table('courses').entries()) {
+  const courses = store.table('courses')
+  for (const [key, raw] of courses.entries()) {
     const data = ownField(raw, 'data')
     const deletion = ownField(data, 'deletion')
     const hasDeletion = deletion !== null && deletion !== undefined
@@ -403,6 +456,8 @@ export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletio
     if (row.kind === 'unreadable') yield { basis: 'unproved' }
     else if (row.data.subject.kind === 'delete-damaged-course')
       yield { basis: 'damaged', courseId: row.data.courseId, key }
+    // Consent is not authority, but an occupied unreadable course may conceal the decision.
+    else if (mayConcealOrdinaryDecision(courses, row.data)) yield { basis: 'unproved' }
   }
 }
 
@@ -410,15 +465,15 @@ export function* priorDeletionAuthorities(store: Reader): Generator<PriorDeletio
  * Bind a read-only inventory. The caller supplies the same profile's managed-file evidence port.
  * @param store The open Learn domain.
  * @param captureFiles The locked profile's read-only physical inventory.
- * @param generation The exact live or locked historical inventory.
+ * @param prior The exact original inventory when opening under locked promotion.
  * @returns A preview read and an independent capture for rechecking a known target.
  */
 export function bindCourseDeletionInventory(
   store: Reader,
   captureFiles: Files,
-  generation: DeletionGeneration = storeGeneration,
+  prior?: StoreInventory,
 ) {
-  const prior = generation !== storeGeneration ? inventoryAt(generation) : undefined
+  const generation = prior?.generation ?? storeGeneration
   const included = prior ? tables.filter((table) => Object.hasOwn(prior.tables, table)) : tables
   const includedTable = new Set<string>(included)
   function readState(courseId: string): CourseState | DeletionRefusal {

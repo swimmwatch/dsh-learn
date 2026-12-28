@@ -387,6 +387,7 @@ async function mountFixture() {
       if (state.throwPending) throw new Error('Fixture unavailable pending list')
       return pending.keys()
     },
+    damagedDecisionIds: () => [],
     uncertainCourseIds: () => cleanupUnknown.keys(),
     prove: () => undefined,
   })

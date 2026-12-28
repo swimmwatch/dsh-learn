@@ -376,6 +376,15 @@ test('a remaining generation 7 scope cannot substantiate a newer-family entry in
   expect(isRemainingDeletionScope(mixed, prior)).toBe(false)
 })
 
+test('equal scope receipts cannot authorize cleanup under an unknown inventory', () => {
+  const known = controlledInventory([stampSlot], () => []).capture(courseId)
+  if ('kind' in known) throw new Error('Expected captured evidence')
+  const unknown = { ...known, generation: 99 }
+
+  expect(isRemainingDeletionScope(known, known)).toBe(true)
+  expect(isRemainingDeletionScope(unknown, unknown)).toBe(false)
+})
+
 test('reports acknowledged normal deletion even when remaining cleanup is unsafe', () => {
   const authority: RowSlot = ['courses', courseId, pending]
   const issues: [RowSlot, string][] = [

@@ -253,16 +253,6 @@ function composeCourseAgent(
     confirmed: changes.courseRemoved,
     signal: queue.signal,
   })
-  const list = bindAgentCourseListSnapshot(store, report, {
-    plan: readPlanVersion,
-    composition: readModuleComposition,
-    agentRecords: bindCourseAgentRecords,
-    pendingDeletionCourseIds: status.capturePendingIds,
-  })
-  const detail = bindAgentCourseReader({
-    readSnapshot: bindAgentCourseSnapshot(store, readLinks, status.readPending),
-    readConversations: native.read,
-  })
   return {
     status,
     recover: finish.recover,
@@ -277,6 +267,20 @@ function composeCourseAgent(
         readPending: status.readPending,
         canChangeCourse: (id) => eligibility.canChangeCourse(id),
       })
+      const list = bindAgentCourseListSnapshot(store, report, {
+        plan: readPlanVersion,
+        composition: readModuleComposition,
+        agentRecords: bindCourseAgentRecords,
+        pendingDeletionCourseIds: () =>
+          new Set([...status.capturePendingIds(), ...links.captureUnconfirmedCourseIds()]),
+      })
+      const detail = bindAgentCourseReader({
+        readSnapshot: bindAgentCourseSnapshot(store, readLinks, (id) => {
+          links.requireConfirmedCourseRead()
+          return status.readPending(id)
+        }),
+        readConversations: native.read,
+      })
       const link = linkCourseConversation(links, native.read)
       return bindCourseToolOperations({
         list,
@@ -284,7 +288,7 @@ function composeCourseAgent(
         update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
         link: bindCourseLinkTool(link),
         discard,
-        hasCourseLink,
+        hasCourseLink: (id) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
         isLive,
         lifetime: queue.signal,
       })

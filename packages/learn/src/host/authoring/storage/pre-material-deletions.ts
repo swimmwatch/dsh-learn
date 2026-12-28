@@ -33,18 +33,10 @@ export function bindPriorDeletions(
   removeFiles: CleanupArgs[3],
   prior: StoreInventory,
 ): PreMaterialDeletionRepository {
-  const cleanup = bindCourseDeletionCleanup(
-    store,
-    queue,
-    captureFiles,
-    removeFiles,
-    prior.generation,
-  )
+  const cleanup = bindCourseDeletionCleanup(store, queue, captureFiles, removeFiles, prior)
   return {
     ...cleanup,
     requireEligible() {
-      if (hasRowsOutsideDeletionInventory(store, prior))
-        throw new Error('Rows outside the legacy inventory')
       for (const authority of priorDeletionAuthorities(store)) {
         if (authority.basis === 'unproved' || !identifiesDecision(cleanup.readPending, authority))
           throw new Error('Legacy deletion authority could not be established')
@@ -52,6 +44,8 @@ export function bindPriorDeletions(
         if (proof?.kind !== 'verified')
           throw new Error('Legacy deletion authority could not be established')
       }
+      if (hasRowsOutsideDeletionInventory(store, prior))
+        throw new Error('Rows outside the legacy inventory')
     },
     requireRetired() {
       const uncertain = [...cleanup.uncertainCourseIds()]
