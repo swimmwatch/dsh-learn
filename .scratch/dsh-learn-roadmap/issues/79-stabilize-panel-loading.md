@@ -239,6 +239,10 @@ Each row records a visually inspected live PNG preview, not a local original or 
 
 Stopped on the first failure of this pass: `f8154918-27cf-80ee-8008-f1980f3efb7d` (`Courses 1440 / InProgress`, page 1) returned `REQUEST_TIMEOUT: Request timed out` on the one sequential native `export_shape` request without `filePath`, bounded by 10:51:12.899–10:53:30.440 UTC. This was the MCP error, not a received exporter HTTP response; no image was returned or counted. No retry or another board was requested. The editor was released normally. The 69 added previews came with no reachable original file; the independent original-PNG handoff and preparation gate remain open. The next run would resume from the 10 unchecked 1440 px entries only after the connector is confirmed ready.
 
+**2026-12-28, resumed pass.** The normal connector opened successfully at 10:57:25.952 UTC. One short readback confirmed page `06 Desktop — 1440` and the previously unattempted `Courses 1440 / Completed` board `f8154918-27cf-80ee-8008-f1980f3efd4f`. Its one sequential `export_shape` call without `filePath`, bounded by 10:57:46.558–11:00:02.008 UTC (135.450 s wall-clock bracket), again returned `REQUEST_TIMEOUT: Request timed out`. No upstream HTTP response or PNG was received. This reproduces the MCP export timeout on a different board after a successful metadata read; it does not reproduce or explain the earlier exporter HTTP 500. No retry or further board was requested, including the deferred InProgress board. The editor was released normally.
+
+Coverage stays 88/98 and 3/3 sheets. Existing previews were not re-exported, no original file was named by this attempt, and the evidence directory still has no originals. Dot needs sanitized request/response timing from the native connector and a matching exporter request record, if any, for the new timeout window before repeating the export path. The ten unchecked boards and the separate original-PNG handoff remain open; specification did not start.
+
 ### Decided by Dot
 
 - Keep already approved rules where the board is older: the About loading board omits the known summary, but the reading contract preserves it; the program loading board and ready program have different wide insets, but Task 79 requires one shared edge. Use board shapes for composition, not uncorrected pending geometry. Preserve the existing new-edition offer ([material](../../../packages/learn/src/client/reading/step-material.tsx#L192-L215)); there is no separate newer-version board and no new surface to decide for this Task.
@@ -271,3 +275,5 @@ Stopped on the first failure of this pass: `f8154918-27cf-80ee-8008-f1980f3efb7d
   exported and visually inspected. No original file was returned; preparation and specification gates remain.
 - 2026-12-28 — Visual pass advanced by 69 boards to 88/98. Stopped on the recorded single-request timeout;
   no retry, local original, design edit, spec or implementation. The editor was released.
+- 2026-12-28 — Confirmed the reopened connector by exact readback. A different unchecked 1440 px board reproduced
+  the MCP timeout. Stopped without a retry and released the editor; coverage and original-PNG gate are unchanged.
