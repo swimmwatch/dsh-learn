@@ -191,6 +191,7 @@ test('one owned native opening exposes the complete synthetic reading course and
 })
 
 // Failure changes the owned Russian sample records or published reading text, not the native adapter.
+// The timeout covers opening and seeding 13 courses in native storage, not learner-facing latency.
 test('reads the Russian design sample through the owned list, About, program and Next', async () => {
   await withReadingFixture(async ({ dir, get, learn }) => {
     await initializeReadingFixture(get, dir, new AbortController().signal, learn)
@@ -434,7 +435,7 @@ test('reads the Russian design sample through the owned list, About, program and
     assert(nextText?.kind === 'text')
     expect(nextText.markdown).toContain('# Три независимых ожидания')
   })
-})
+}, 20_000)
 
 // Failure changes reading-fixture.ts's ownership check; the occupied rows must be preserved.
 test.each([
