@@ -162,8 +162,8 @@ export async function checkContrast(
           const hit = document.elementFromPoint(x, y)
           if (!hit?.contains(heading) && !heading.contains(hit))
             throw new Error('The step failure heading is outside the viewport or overlapped')
-          if (y < cardTop && card.contains(hit))
-            throw new Error('The heading overhang does not expose the expected outer surface')
+          if (card.contains(hit) !== y >= cardTop)
+            throw new Error('The heading sample does not expose the expected flat surface')
         }
       }
     }
@@ -283,7 +283,6 @@ export async function checkContrast(
     return measureLibrary()
   }, view)
   for (const { role, ratio, minimum } of ratios) assert(ratio, role).toBeGreaterThanOrEqual(minimum)
-  return ratios
   return ratios
 }
 
