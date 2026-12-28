@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** Use a controlled launcher and HTTP transport, not 03's concrete runner.
 
@@ -26,6 +26,10 @@
 - [ ] The one ordinary real adapter path checks Learn's call on the exact pin and records version, platform and timing only when eligible and authorized in a disposable environment off the Worker; otherwise this required evidence is blocked, not replaced by a fixture pass.
 
 ## Comments
+
+- 2026-12-28 — Group 1: Spec S03 closed on targeted recheck. Controlled results do not replace
+  real exact-pin adapter evidence, which remains blocked pending an eligible pair and an
+  authorized compatible disposable environment off the Worker.
 
 ### Ticket self-check
 

@@ -313,3 +313,8 @@ Building and searching a base belong to [Build the course knowledge base and sea
   Cut uses confirmed `openai-codex/gpt-6.2-sol` xhigh; no subagents. The [ticket map](../../dsh-learn-roadmap-46/map.md)
   separates independent implementation from the post-DSL-48 storage gate. No implementation or live
   verification took place; the plan awaits Dot's readback before implementation.
+- 2026-12-28 — Dot read and approved the map and all 15 tickets at
+  `8c47c57022f372d2be0994c0e0792cbc02778efe`. Confirmed Sol xhigh for Cut and Sol high for Group 1.
+  [Group 1 outcome](../../dsh-learn-roadmap-46/map.md#group-1-result): 7/15 tickets resolved, both
+  review axes clear of major and critical findings, required offline checks passed. Live evidence
+  remains blocked; nothing is visible to the learner yet. Group 2 did not start.

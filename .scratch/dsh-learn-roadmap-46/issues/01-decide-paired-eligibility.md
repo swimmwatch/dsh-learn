@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Inputs:** [Spec D2](../spec.md#L48-L53); [DSL-90 pins and route decisions](../../../docs/contracts/local-search-installation-plan.md#L3-L110), especially T2–T5; [install preflight](../../../docs/contracts/creation-materials.md#L2337-L2360); [Host build](../../../scripts/build.ts#L17-L49).
 
@@ -25,6 +25,10 @@
 - [ ] Tests check independent T2–T5 outcomes including Windows ARM64 and Intel macOS; missing evidence is never reported as support or readiness.
 
 ## Comments
+
+- 2026-12-28 — Group 1: Standards ST01-PINS and Spec S01 closed on targeted recheck. The pin
+  parser preserves unknown descriptive size; S02's transfer follow-through closed in ticket 02.
+  The current DSL-90 inventory still does not establish an eligible production pair.
 
 ### Group 1 review corrections
 

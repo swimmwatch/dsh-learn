@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately). Typed preview, read, write and effect ports cite D3/D6 and can be controlled independently; no shared storage or tool registry edit.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Inputs:** [Spec D3/D6](../spec.md#L55-L67), [deciding record](../spec.md#L89-L92); [common changes](../../../docs/contracts/creation-materials.md#L2300-L2333); [DSH question](../../../docs/contracts/conventions.md#L519-L549); [confirmation shape](../../../docs/contracts/entities/changes.md#L123-L178); [profile write scopes](../../../docs/ARCHITECTURE.md#L178-L182).
 
@@ -24,6 +24,9 @@
 - [ ] Already applied and exactly resumable work do not ask again. Preserve typed `environment-not-ready`, `environment-busy`, `permission-denied` and `confirmation-unavailable` outcomes; the native wire bridge is 12.
 
 ## Comments
+
+- 2026-12-28 — Group 1: No blocking finding. ST07-WIRE remains deferred to the existing native
+  result framing owner in 12; shared storage and Host integration did not change.
 
 ### Ticket 07 self-check
 

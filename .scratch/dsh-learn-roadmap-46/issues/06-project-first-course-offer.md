@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** The projection accepts classified profile and eligibility observations using D1/D2; use controlled values independent of 01 and 13. Only 15 joins the instructions into the shipped onboarding after DSL-48.
 
@@ -26,6 +26,9 @@
 - [ ] Focused projection and instruction assertions use the same style as existing onboarding checks; the live chat check is at 15's existing product gate, not a new stand run here.
 
 ## Comments
+
+- 2026-12-28 — Group 1: No finding in either review axis. The instruction is not installed into
+  the shipped onboarding in this group; native wiring and live chat evidence remain with 15.
 
 ### Ticket self-check
 

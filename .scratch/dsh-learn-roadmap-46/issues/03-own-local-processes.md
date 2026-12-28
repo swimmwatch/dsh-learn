@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** Exercise the runner with controlled launch descriptions and readiness callbacks; 04 and 05 own the vendor-specific calls.
 
@@ -26,6 +26,9 @@
 - [ ] Reuse/start/idle/explicit stop preserve installed assets. Temporary free-memory failure leaves installed work intact; illegal-instruction exit maps to a missing requirement without an offer to repair. Control platform-specific branches without retesting vendor binaries.
 
 ## Comments
+
+- 2026-12-28 — Group 1: Standards ST03-DEADLINE and Spec S03 closed on targeted recheck with
+  the owning startup signal and a bounded polling path for the documented model-loading case.
 
 ### Implementer self-check
 

@@ -38,6 +38,25 @@ Group 1 can proceed in parallel. In Group 2, 08–12 proceed without waiting for
 - The current DSL-90 inventory establishes neither a complete eligible pair nor an approved fallback. Production therefore returns no offer when the required facts are not established; ready text and word search remain. No downloaded, emulated, smaller or cloud substitute. Do not treat Docker availability as approval. No installed owner profile is touched; the permanent stand on 43181 is deferred to acceptance.
 - Coverage: 01/06/07/12/15 cover stories 1–8 and 22; 02–05/08/09 cover 9–15; 10/14 cover 16–17; 11/14 cover 18–19; 02–05/11/13/14 cover 20–21. 13/14 carry D6; the remaining tickets trace D1–D5 in their rule tables. [PRD and screen mapping](spec.md#prd-scenario-and-screen-mapping) is unchanged: contributions to 1, 11 and 13, privacy boundary of 22, no board or SDK component.
 
+## Group 1 result
+
+- Dot read and approved the map and all 15 tickets at `8c47c57022f372d2be0994c0e0792cbc02778efe`.
+  Cut (complex) used confirmed `openai-codex/gpt-6.2-sol` xhigh; Group 1 used confirmed Sol high.
+  Requested `openai-codex/gpt-6.2-sol` high for seven implementers and one correction implementer,
+  and xhigh for two reviewers. Targeted checks reused those reviewers. No researcher or simple role.
+- Tickets 01–07 resolved, **7/15**. Both review axes finished with no open major or critical finding:
+  Standards 4 major findings and one targeted ownership regression closed; 3 minors recorded
+  with rationale (ST02-OWNDRY, ST03–05-ENDPOINT, ST07-WIRE). Spec S01–S05 closed, including the
+  residual S02 replay boundary. Reviews were not rerun in full.
+- Checked integrated code at `692edbafe1a2c3943bd05b976823049042e8f038`: `pnpm run check` and
+  `pnpm run check:package` passed; 2,916 tests passed, 3 skipped, 100% branch coverage, and 135
+  offline stand tests passed. Earlier failures and corrected checks are recorded by ticket.
+  CI off; macOS and Windows not run. No live stand, vendor runtime or real model checks. No change
+  is visible to a learner yet; the native chat and profile-store joins are later tickets.
+- Real adapter and positive live evidence remain blocked: no documented eligible pair and no
+  authorized compatible disposable environment off the Worker. No owner installation or lasting
+  stand migration. Shared storage and generation remain gated on the verified DSL-48 merge.
+
 ## Not in this Task
 
 - DSL-47: production search port, course knowledge-base collections and rebuilding, affected-course population and course-operation effects. 10 migrates already-owned Qdrant points, not course content or embeddings.

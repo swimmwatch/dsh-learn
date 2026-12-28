@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Seam:** Drive owned transfer and staging with exact pin-shaped fixtures; production pin selection belongs to 01.
 
@@ -26,6 +26,10 @@
 - [ ] For an explicitly approved controlled container route use only the exact image digest and owned placement; verify the request with an installer double, not a production container fallback. Return only the owned asset/staging evidence required by callers.
 
 ## Comments
+
+- 2026-12-28 — Group 1: Standards ST02-ERROR and ST02-PUBLISH closed, including the follow-up
+  ownership case. Spec S02, S04 and S05 closed on targeted rechecks; the last checked fix is
+  `692edbafe1a2c3943bd05b976823049042e8f038`. ST02-OWNDRY remains deferred as noted below.
 
 ### Ticket 02 self-check
 

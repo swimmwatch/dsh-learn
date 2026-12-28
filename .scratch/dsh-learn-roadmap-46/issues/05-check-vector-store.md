@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately). Use controlled process, credential and HTTP collaborators at the existing adapter seam.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Inputs:** [Spec D4/testing](../spec.md#L69-L74), [testing decisions](../spec.md#L94-L99); [Qdrant access and trial](../../../docs/contracts/creation-materials.md#L3401-L3415), [readiness/failures](../../../docs/contracts/creation-materials.md#L3465-L3474); [integration credentials](../../../docs/INTEGRATIONS.md#L31-L42).
 
@@ -24,6 +24,9 @@
 - [ ] Keep one ordinary real integration path for Learn's own trial on the exact pin, reporting platform and version only when eligible and authorized off the Worker; otherwise the required evidence is blocked.
 
 ## Comments
+
+- 2026-12-28 — Group 1: No blocking finding. The deferred endpoint minor and the blocked
+  exact-pin real adapter evidence are unchanged; controlled Qdrant tests were not a real run.
 
 ### Implementer self-check
 
