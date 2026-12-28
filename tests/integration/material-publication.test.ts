@@ -931,12 +931,25 @@ test('only an owned video can accompany publication of a received subtitle', asy
       },
     )
     const acquireSubtitle: PrepareMaterial = (stage) =>
-      stage(fromFile({ extraction: fileContent, mediaType: 'application/x-subrip' }))
+      stage(
+        fromFile({
+          extraction: {
+            ...fileContent,
+            fragments: [
+              {
+                ...fragment(fixtureText),
+                locator: { kind: 'time', label: '0–3 с', start: 0, end: 3 },
+              },
+            ],
+          },
+          mediaType: 'application/x-subrip',
+        }),
+      )
     expect(
       await addMaterial(publication, { ...request, transcriptOf }, acquireSubtitle),
     ).toMatchObject({
       kind: 'acknowledged',
-      value: { currentVersion: 1, transcriptOf: null },
+      value: { currentVersion: 1, transcriptOf: { materialId: transcriptOf, materialVersion: 1 } },
     })
   })
 })

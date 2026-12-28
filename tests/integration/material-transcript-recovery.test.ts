@@ -1,0 +1,371 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+
+import { expect, test, vi } from 'vitest'
+
+import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import { readSubtitleCues } from '../../packages/learn/src/host/materials/model/read-subtitle-cues.ts'
+import {
+  addMaterial,
+  type PrepareMaterial,
+} from '../../packages/learn/src/host/materials/service/add-material.ts'
+import { updateMaterial } from '../../packages/learn/src/host/materials/service/update-material.ts'
+import { readConfirmedMaterialGapDecisions } from '../../packages/learn/src/host/materials/storage/material-gap-snapshot.ts'
+import { bindMaterialListSnapshot } from '../../packages/learn/src/host/materials/storage/material-list-snapshot.ts'
+import { bindMaterialPublication } from '../../packages/learn/src/host/materials/storage/material-publication.ts'
+import { bindMaterialUpdate } from '../../packages/learn/src/host/materials/storage/material-update.ts'
+import { bindSourceSnapshot } from '../../packages/learn/src/host/materials/storage/source-snapshot.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
+import {
+  nativeDomain,
+  type openNativeDomain,
+} from '../../packages/learn/src/host/storage/native-domain.ts'
+import { captureDirectory } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { profileKey } from '../../packages/learn/src/host/storage/record-formats.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
+import { prepareStartupRecovery } from '../../packages/learn/src/host/storage/startup-recovery.ts'
+import { readStoreGeneration } from '../../packages/learn/src/host/storage/store-state.ts'
+import { courseId, initializeProfile, stepId } from '../fixtures/storage/course-crash-profile.ts'
+import { withNativeStore } from './fixtures/native-store.ts'
+
+async function profile(onTestFinished: (run: () => Promise<void>) => void) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-transcripts-'))
+  onTestFinished(() => rm(root, { force: true, recursive: true }))
+  await initializeProfile(root)
+  return join(root, 'profiles', 'test-profile', 'dsh-learn')
+}
+
+const eligible = () => true
+const at = (start: number, end: number) =>
+  ({ kind: 'time', label: `${String(start)}–${String(end)} с`, start, end }) as const
+const videoPreparation =
+  (name: string): PrepareMaterial =>
+  (stage) =>
+    stage({
+      source: {
+        kind: 'file',
+        address: name,
+        sourceLocation: name,
+        mediaType: null,
+        open: () => Readable.from([Buffer.from(name)]),
+      },
+      mediaType: 'video/mp4',
+      extraction: {
+        fragments: [],
+        gaps: [
+          { locator: at(0, 3), reason: 'speech-not-analysed', remedy: null },
+          { locator: at(3, 10), reason: 'speech-not-analysed', remedy: null },
+          { locator: at(0, 3), reason: 'image-not-analysed', remedy: null },
+        ],
+      },
+    })
+const captions = Buffer.from('1\n00:00:01,000 --> 00:00:03,000\nSynthetic caption.\n')
+const subtitle: PrepareMaterial = (stage) =>
+  stage({
+    source: {
+      kind: 'file',
+      address: 'captions.srt',
+      sourceLocation: 'captions.srt',
+      mediaType: null,
+      open: () => Readable.from([captions]),
+    },
+    mediaType: 'application/x-subrip',
+    extraction: readSubtitleCues(captions, 'srt'),
+  })
+const request = {
+  kind: 'add',
+  courseId,
+  source: { kind: 'file', location: 'fixture' },
+  addedBy: 'learner',
+  purpose: 'basis',
+} as const
+
+async function add(
+  publication: ReturnType<typeof bindMaterialPublication>,
+  prepare: PrepareMaterial,
+  transcriptOf?: string,
+) {
+  const result = await addMaterial(
+    publication,
+    { ...request, ...(transcriptOf ? { transcriptOf } : {}) },
+    prepare,
+  )
+  assert(result.kind === 'acknowledged', `add failed: ${result.kind}`)
+  return result.value
+}
+
+// Native close/reopen and public workflow projections, never the reader's private transforms.
+async function withOpening(
+  root: string,
+  run: (facts: ReturnType<typeof opening>) => Promise<void>,
+) {
+  await withNativeStore(join(root, 'courses.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const facts = opening(store, root)
+    try {
+      await run(facts)
+    } finally {
+      await facts.queue.dispose()
+      await store.close()
+    }
+  })
+}
+
+function opening(store: Awaited<ReturnType<typeof openNativeDomain>>, root: string) {
+  const directory = captureDirectory(root)
+  const generation = readStoreGeneration(store.table('store_state').get(profileKey))
+  const inventory = inspectPublicationInventory(store)
+  const writer = createRecordWriter(
+    store,
+    createGenerationFence(generation),
+    (id) => inventory.course(id).scope,
+  )
+  const queue = new CourseWriteQueue()
+  const publication = bindMaterialPublication(store, writer, directory, queue, eligible)
+  const updates = bindMaterialUpdate(writer, queue, eligible, publication)
+  const facts = bindSourceSnapshot(store, () => {}, directory)
+  const list = bindMaterialListSnapshot(store, readConfirmedMaterialGapDecisions)
+  return { store, writer, directory, queue, publication, updates, facts, generation, list }
+}
+
+test('add publishes readable subtitle cues then links an immutable video result without closing frame gaps', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, facts }) => {
+    const video = await add(publication, videoPreparation('one.mp4'))
+    const linked = await add(publication, subtitle, video.materialId)
+    expect(linked.transcriptOf).toEqual({ materialId: video.materialId, materialVersion: 1 })
+    const basis = { courseId, changeNumber: 0 }
+    const read = (materialId: string, resultNumber: number) =>
+      facts.readFragments(basis, { materialId, materialVersion: 1, resultNumber })
+    const cues = {
+      kind: 'readable',
+      value: [
+        {
+          locator: { kind: 'time', label: '1–3 с', start: 1, end: 3 },
+          fragmentKind: 'verbatim',
+          text: 'Synthetic caption.',
+        },
+      ],
+    }
+    expect(await read(linked.materialId, 1)).toEqual(cues)
+    expect(await read(video.materialId, 2)).toEqual(cues)
+    expect(await read(video.materialId, 1)).toEqual({ kind: 'readable', value: [] })
+    expect(view(publication, video.materialId)).toMatchObject({
+      currentVersion: 1,
+      gaps: [
+        { reason: 'speech-not-analysed', locator: { start: 3, end: 10 } },
+        { reason: 'image-not-analysed', locator: { start: 0, end: 3 } },
+      ],
+    })
+  })
+})
+
+function view(publication: ReturnType<typeof bindMaterialPublication>, id: string) {
+  const snapshot = publication.snapshot(courseId)
+  assert(snapshot.kind === 'readable')
+  const item = snapshot.items.find(({ materialId }) => materialId === id)
+  assert(item)
+  return item
+}
+
+test('a lost relink result acknowledgement settles on reopen before restoring the old video', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  let first = ''
+  let second = ''
+  let captionsId = ''
+  await withOpening(root, async ({ publication, store, updates, list }) => {
+    first = (await add(publication, videoPreparation('one.mp4'))).materialId
+    second = (await add(publication, videoPreparation('two.mp4'))).materialId
+    captionsId = (await add(publication, subtitle, first)).materialId
+    const table = store.table('processing_results')
+    const put = table.put.bind(table)
+    const injected = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+      await put(key, value)
+      throw Object.assign(new Error('Synthetic loss of acknowledgement'), { code: 'unknown-state' })
+    })
+    try {
+      const request = {
+        kind: 'update',
+        courseId,
+        materialId: captionsId,
+        transcriptOf: second,
+      } as const
+      expect(await updateMaterial(updates, request)).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+      expect(list(courseId)).toMatchObject({ kind: 'storage-unavailable' })
+      expect(await updateMaterial(updates, request)).toMatchObject({ kind: 'storage-unavailable' })
+    } finally {
+      injected.mockRestore()
+    }
+  })
+  await withOpening(root, async ({ publication, facts, queue, store }) => {
+    const state = store.table('store_state')
+    const stamp = state.get(profileKey)
+    await state.put(profileKey, {
+      v: 1,
+      owner: '',
+      data: { generation: 11, pluginVersion: '1.0.0', updatedAt: '2026-01-02T03:04:05.000Z' },
+    })
+    await publication.transcripts.recover(queue.signal)
+    expect(view(publication, captionsId).transcriptOf).toEqual({
+      materialId: first,
+      materialVersion: 1,
+    })
+    await state.put(profileKey, stamp)
+
+    const materials = store.table('materials')
+    const key = `${courseId}/${captionsId}`
+    const confirmed = materials.get(key)
+    assert(confirmed && typeof confirmed === 'object')
+    await materials.put(key, { ...confirmed, owner: stepId })
+    await publication.transcripts.recover(queue.signal)
+    expect(materials.get(key)).toMatchObject({ owner: stepId })
+    expect(
+      await facts.readFragments(
+        { courseId, changeNumber: 0 },
+        { materialId: first, materialVersion: 1, resultNumber: 3 },
+      ),
+    ).toEqual({ kind: 'missing' })
+    await materials.put(key, confirmed)
+  })
+  for (let reopen = 0; reopen < 2; reopen += 1) {
+    await withOpening(root, async ({ publication, facts, generation, queue }) => {
+      await prepareStartupRecovery(
+        { finishTechnicalWrites: publication.transcripts.recover },
+        generation.kind,
+        queue.signal,
+      )
+      expect(view(publication, captionsId).transcriptOf).toEqual({
+        materialId: second,
+        materialVersion: 1,
+      })
+      const read = (materialId: string, resultNumber: number) =>
+        facts.readFragments(
+          { courseId, changeNumber: 0 },
+          { materialId, materialVersion: 1, resultNumber },
+        )
+      expect(await read(first, 2)).toMatchObject({
+        kind: 'readable',
+        value: [{ text: 'Synthetic caption.' }],
+      })
+      expect(await read(first, 3)).toEqual({ kind: 'readable', value: [] })
+      expect(await read(first, 4)).toEqual({ kind: 'missing' })
+      expect(await read(second, 2)).toMatchObject({
+        kind: 'readable',
+        value: [{ text: 'Synthetic caption.' }],
+      })
+      expect(await read(second, 3)).toEqual({ kind: 'missing' })
+    })
+  }
+})
+
+test('exclusion decides first, startup restores speech gaps, and returning does not rewrite a pin', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  let video = ''
+  let captionsId = ''
+  await withOpening(root, async ({ publication, store, updates }) => {
+    video = (await add(publication, videoPreparation('one.mp4'))).materialId
+    captionsId = (await add(publication, subtitle, video)).materialId
+    const table = store.table('materials')
+    const put = table.put.bind(table)
+    const injected = vi.spyOn(table, 'put').mockImplementationOnce(async (key, value) => {
+      await put(key, value)
+      throw Object.assign(new Error('Synthetic loss of exclusion acknowledgement'), {
+        code: 'unknown-state',
+      })
+    })
+    try {
+      expect(
+        await updateMaterial(updates, {
+          kind: 'update',
+          courseId,
+          materialId: captionsId,
+          excluded: true,
+        }),
+      ).toEqual({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+    } finally {
+      injected.mockRestore()
+    }
+  })
+  await withOpening(root, async ({ publication, facts, updates, queue }) => {
+    await publication.transcripts.recover(queue.signal)
+    expect(view(publication, captionsId)).toMatchObject({
+      state: 'excluded',
+      transcriptOf: { materialId: video, materialVersion: 1 },
+    })
+    expect(view(publication, video).gaps).toMatchObject([
+      { reason: 'speech-not-analysed', locator: { start: 0, end: 3 } },
+      { reason: 'speech-not-analysed', locator: { start: 3, end: 10 } },
+      { reason: 'image-not-analysed', locator: { start: 0, end: 3 } },
+    ])
+    const request = { kind: 'update', courseId, materialId: captionsId, excluded: false } as const
+    expect(await updateMaterial(updates, request)).toMatchObject({
+      kind: 'acknowledged',
+      value: { state: 'candidate' },
+    })
+    expect(await updateMaterial(updates, { ...request, transcriptOf: video })).toMatchObject({
+      kind: 'acknowledged',
+      value: { state: 'candidate' },
+    })
+    const read = (resultNumber: number) =>
+      facts.readFragments(
+        { courseId, changeNumber: 0 },
+        { materialId: video, materialVersion: 1, resultNumber },
+      )
+    expect(await read(2)).toMatchObject({
+      kind: 'readable',
+      value: [{ text: 'Synthetic caption.' }],
+    })
+    expect(await read(3)).toEqual({ kind: 'readable', value: [] })
+    expect(await read(4)).toMatchObject({
+      kind: 'readable',
+      value: [{ text: 'Synthetic caption.' }],
+    })
+    expect(await read(5)).toEqual({ kind: 'missing' })
+  })
+})
+
+test('a foreign target or non-video target cannot publish add or update metadata', async ({
+  onTestFinished,
+}) => {
+  const root = await profile(onTestFinished)
+  await withOpening(root, async ({ publication, updates }) => {
+    const foreign = await addMaterial(
+      publication,
+      { ...request, courseId: stepId },
+      videoPreparation('foreign.mp4'),
+    )
+    assert(foreign.kind === 'acknowledged')
+    const target = foreign.value.materialId
+    const missing = { kind: 'entity-not-found', entity: 'material', id: target }
+    expect(await addMaterial(publication, { ...request, transcriptOf: target }, subtitle)).toEqual(
+      missing,
+    )
+    expect(publication.snapshot(courseId)).toMatchObject({ kind: 'readable', items: [] })
+    const source = await add(publication, subtitle)
+    const patch = {
+      kind: 'update',
+      courseId,
+      materialId: source.materialId,
+      title: 'Never stored',
+    } as const
+    expect(await updateMaterial(updates, { ...patch, transcriptOf: target })).toEqual(missing)
+    expect(await updateMaterial(updates, { ...patch, transcriptOf: source.materialId })).toEqual({
+      kind: 'invalid-input',
+      issues: [{ path: 'request.transcriptOf', reason: 'unknown-value', limit: null }],
+    })
+    expect(view(publication, source.materialId)).toMatchObject({
+      title: 'captions.srt',
+      transcriptOf: null,
+    })
+  })
+})
