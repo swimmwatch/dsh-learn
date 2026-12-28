@@ -1286,7 +1286,7 @@ async function registerExistingDsl83Directory(page: Page, folder: string) {
 /**
  * Capture the native launcher before opening Learn and the selected chip afterward; panel
  * readiness alone would not prove the two distinct surfaces.
- * @param page - Browser for this Task's guarded disposable observation.
+ * @param page - Browser whose sign-in must bind to the verified isolated stand.
  * @param info - Private destination for the two evidence crops.
  */
 async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
@@ -1365,8 +1365,8 @@ test('replaces the placeholder with the ready DSH Learn library', ({ page }, inf
 })
 
 /**
- * Keep the established library scenario separate from the DSL-83 observation. Continuation modes
- * reuse the existing workspace and check that native navigation does not add Learn operations.
+ * Continuation modes reuse the existing workspace and observe Learn operations from the start;
+ * attaching the observer later could miss an unexpected call during native navigation.
  * @param page - Browser for the ordinary disposable library scenario.
  * @param info - Private destination for the library scenario's evidence.
  * @param mode - Selects the normal flow, sample edit, or read-only continuation.
