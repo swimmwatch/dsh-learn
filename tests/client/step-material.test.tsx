@@ -614,21 +614,38 @@ test('outline retry keeps the independent step body and controls', async () => {
 
 // Failure changes the panel's presentation of two independent foreground reads.
 test('only the missing material waits while a confirmed outline is reread', async () => {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.closest('[data-narrow]') ? 300 : 1440
+  })
   const checked = Promise.withResolvers<ProgramReply>()
   let reading: ReturnType<ProgramRead> = success(program)
-  const { mounted, Copy, panel, notify, answer } = await openProgram(() => reading)
+  const { mounted, Copy, container, panel, notify, answer } = await openProgram(() => reading)
+  container.setAttribute('data-narrow', '')
   const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
   vi.useFakeTimers()
   fireEvent.click(origin)
-  const peer = within(render(<Copy visible />).container)
+  const outlineToggle = panel.getByRole('button', { name: 'Course outline' })
+  fireEvent.click(outlineToggle)
   reading = checked.promise
   await notify('course', 1)
 
   await act(() => vi.advanceTimersByTimeAsync(180))
-  expect(panel.getByRole('status').textContent).toBe('Loading material…')
-  expect(peer.queryByText('Loading material…')).toBeNull()
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
+  expect(panel.queryByRole('heading', { name: 'Concurrency lesson' })).toBeNull()
+  const peerView = render(<Copy visible />)
+  const peer = within(peerView.container)
+  expect(peer.getByRole('status').textContent).toBe('Loading material…')
+  expect(peerView.container.querySelector(skeleton)).not.toBeNull()
+  expect(container.querySelector(skeleton)).toBeNull()
+  expect(panel.queryByText('Loading material…')).toBeNull()
   expect(panel.queryByText('Loading lessons…')).toBeNull()
+  fireEvent.click(outlineToggle)
+  expect(container.querySelector(skeleton)).not.toBeNull()
+  expect(peerView.container.querySelector(skeleton)).toBeNull()
+  expect(panel.getByRole('status').textContent).toBe('')
+  expect(peer.getByRole('status').textContent).toBe('')
   expect(mounted.programRequests).toHaveLength(2)
   expect(mounted.stepRequests).toHaveLength(2)
   await answer(success(firstView))

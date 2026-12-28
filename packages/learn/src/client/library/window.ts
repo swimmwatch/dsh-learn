@@ -81,6 +81,7 @@ type Snapshot = {
   readonly effectiveQuery: string
   readonly readIntent: ReadIntent
   readonly loadingCopy: object | undefined
+  readonly materialLoadingCopy: object | undefined
   readonly listAnnouncement: ReadDelay['takeAnnouncement']
   readonly listPending: boolean
   readonly libraryEmpty: boolean
@@ -201,7 +202,7 @@ function publishedSuccessor(program: ProgramView, stepId: string) {
 /** Window-local selection and read lifetime, shared by every mounted copy. */
 export class LibraryWindow {
   readonly #listeners = new Set<() => void>()
-  readonly #visibleCopies = new Set<object>()
+  readonly #visibleCopies = new Map<object, boolean>()
   readonly #listDelay = new ReadDelay()
   readonly #aboutDelay = new ReadDelay()
   readonly #programDelay = new ReadDelay()
@@ -218,6 +219,7 @@ export class LibraryWindow {
     effectiveQuery: '',
     readIntent: { kind: 'initial' },
     loadingCopy: undefined,
+    materialLoadingCopy: undefined,
     listAnnouncement: undefined,
     listPending: false,
     libraryEmpty: false,
@@ -290,13 +292,24 @@ export class LibraryWindow {
    * @returns A cleanup for this copy only.
    */
   attachCopy(copy: object): () => void {
-    this.#visibleCopies.add(copy)
+    this.#visibleCopies.set(copy, false)
     this.#updateLoadingCopy()
     this.#readIfVisible()
     return () => {
       this.#visibleCopies.delete(copy)
       this.#updateLoadingCopy()
     }
+  }
+
+  /**
+   * Update indicator eligibility without changing the copy's lifetime or starting a read.
+   * @param copy - The currently attached panel copy.
+   * @param visible - The measured lesson layout exposes the material region.
+   */
+  setCopyMaterialVisible(copy: object, visible: boolean): void {
+    if (!this.#visibleCopies.has(copy)) return
+    this.#visibleCopies.set(copy, visible)
+    this.#updateLoadingCopy()
   }
 
   /** @param view - Library view intent. */
@@ -662,16 +675,34 @@ export class LibraryWindow {
     this.#navigateProgram(
       program,
       true,
-      ({ result }) => {
-        const target = locateStep(result.program, step.address.stepId)
-        if (!target || result.program.awaitingDiagnostic) {
-          this.#reportUnavailableTarget(false)
-          return
-        }
-        this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
+      (verified) => {
+        this.#retryVerifiedStep(verified.result.program, step)
       },
       true,
     )
+  }
+
+  #retryVerifiedStep(program: ProgramView, step: Extract<StepReadState, { kind: 'failed' }>): void {
+    // Admission takes precedence over a missing step, as in the material read itself.
+    if (program.awaitingDiagnostic) {
+      this.#previousStepTarget = null
+      this.#publish({
+        step: settleStep(step, { kind: 'failed', reason: 'diagnostic-required' }),
+        programNotice: undefined,
+      })
+      return
+    }
+    if (!locateStep(program, step.address.stepId)) {
+      const previous = step.previous
+      if (
+        previous?.address.courseId === program.courseId &&
+        locateStep(program, previous.address.stepId) !== null
+      ) {
+        this.#acceptMissingStep(step, previous)
+      } else this.#reportUnavailableTarget(false)
+      return
+    }
+    this.#restartStep({ kind: 'loading', address: step.address, previous: step.previous })
   }
 
   /** @param shown - Material whose source asked for a fresh read, not a replacement. */
@@ -874,8 +905,21 @@ export class LibraryWindow {
   }
 
   #updateLoadingCopy(): void {
-    const loadingCopy = this.#pageVisible ? this.#visibleCopies.values().next().value : undefined
-    if (this.#snapshot.loadingCopy !== loadingCopy) this.#publish({ loadingCopy })
+    const loadingCopy = this.#pageVisible ? this.#visibleCopies.keys().next().value : undefined
+    const materialLoadingCopy = this.#pageVisible ? this.#firstMaterialCopy() : undefined
+    const previous = this.#snapshot
+    if (
+      previous.loadingCopy !== loadingCopy ||
+      previous.materialLoadingCopy !== materialLoadingCopy
+    ) {
+      this.#publish({ loadingCopy, materialLoadingCopy })
+    }
+  }
+
+  #firstMaterialCopy(): object | undefined {
+    for (const [copy, materialVisible] of this.#visibleCopies) {
+      if (materialVisible) return copy
+    }
   }
 
   /**
@@ -1147,7 +1191,7 @@ export class LibraryWindow {
       acceptedChangeNumber: program.changeNumber,
       target: removed ? { ...target, removed: true } : current,
     }
-    if (removed) {
+    if (removed && !intent?.retryStep) {
       this.#publish({ program: accepted, programNotice: 'target-unavailable' })
     } else this.#publish({ program: accepted })
     // Consume before running: an unavailable click can trigger one confirming read, not a loop.

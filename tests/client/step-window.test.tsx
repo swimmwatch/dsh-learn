@@ -725,6 +725,100 @@ test('a failed marker selection keeps lesson navigation and recovers the request
   ])
 })
 
+// Failure changes library/window.ts: retry consumes the latest accepted program without reading past a refusal.
+test.each(['removed', 'diagnostic'] as const)(
+  'a watch superseding marker retry applies the confirmed %s outcome',
+  async (outcome) => {
+    const checking = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    const latest = Promise.withResolvers<Awaited<ReturnType<ProgramRemote['getProgram']>>>()
+    const getProgram = vi.fn<ProgramRemote['getProgram']>().mockResolvedValue(ready(program))
+    const getStep = vi
+      .fn<StepRemote['getStep']>()
+      .mockResolvedValueOnce(ready(firstView))
+      .mockResolvedValueOnce(refusal('dsh-learn/content-unavailable'))
+    const mounted = await mountPlugin(apply, { language: 'en', program: getProgram, step: getStep })
+    disposals.push(mounted.dispose)
+    const Copy = mounted.tab.component
+    const { container } = render(<Copy visible />)
+    const pane = within(container)
+    const epoch = 'one'
+    await act(() => {
+      mounted.open({ topic: 'opened', cursor: { epoch, sequence: 0 }, resumed: false })
+      return Promise.resolve()
+    })
+    await openMountedLesson(container)
+    await pane.findByText('First material.')
+    fireEvent.click(pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+    const retry = await pane.findByRole('button', { name: 'Retry loading' })
+    getProgram.mockReturnValueOnce(checking.promise).mockReturnValueOnce(latest.promise)
+    fireEvent.click(retry)
+    await act(() => {
+      mounted.open({ topic: 'course', cursor: { epoch, sequence: 1 }, courseId: 'course-a' })
+      return Promise.resolve()
+    })
+    await act(() => {
+      checking.resolve(ready(program))
+      return checking.promise
+    })
+    const initialReads = [
+      { courseId: 'course-a', stepId: 'first' },
+      { courseId: 'course-a', stepId: 'second' },
+    ]
+    expect(mounted.stepRequests).toEqual(initialReads)
+    expect(retry).toHaveProperty('disabled', true)
+    const confirmed: ProgramView = {
+      ...program,
+      changeNumber: 2,
+      awaitingDiagnostic: outcome === 'diagnostic',
+      modules:
+        outcome === 'removed'
+          ? [{ ...module, lessons: [{ ...lesson, totalSteps: 1, steps: [first] }] }]
+          : [module],
+    }
+    await act(() => {
+      latest.resolve(ready(confirmed))
+      return latest.promise
+    })
+    expect(mounted.stepRequests).toEqual(initialReads)
+    expect(mounted.programRequests).toHaveLength(3)
+    expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+    if (outcome === 'removed') {
+      expect(pane.getByText('First material.')).toBeDefined()
+      expect(
+        pane.getByRole('button', { name: 'Step 1 of 1, text, current, not completed' }),
+      ).toBeDefined()
+      expect(pane.getByRole('alert').textContent).toBe(
+        'That lesson or step is no longer available.',
+      )
+    } else {
+      const alert = within(pane.getByRole('alert'))
+      expect(alert.getByRole('heading', { name: 'Waiting for diagnosis' })).toBeDefined()
+      expect(
+        alert.getByText(/Continue the diagnosis for the course Concurrency in Python/u),
+      ).toBeDefined()
+      expect(pane.queryByText('First material.')).toBeNull()
+      expect(pane.queryByRole('button', { name: /mark|quot(e|ing)/iu })).toBeNull()
+      const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
+      getProgram.mockResolvedValue(ready({ ...program, changeNumber: 3 }))
+      getStep.mockResolvedValueOnce(ready({ ...secondView, blocks }))
+      await act(() => {
+        mounted.open({
+          topic: 'lessons-opened',
+          cursor: { epoch, sequence: 2 },
+          courseId: 'course-a',
+        })
+        return Promise.resolve()
+      })
+      expect(pane.getByText('Second material.')).toBeDefined()
+      expect(mounted.stepRequests).toEqual([
+        ...initialReads,
+        { courseId: 'course-a', stepId: 'second' },
+      ])
+      expect(mounted.programRequests).toHaveLength(4)
+    }
+  },
+)
+
 // Failure changes watch-changes.ts or library/window.ts: topics address the shared material, not each copy.
 test('the mounted material ignores unrelated notices, resumes one hidden read, and closes on removal', async () => {
   const mounted = await mountPlugin(apply, {

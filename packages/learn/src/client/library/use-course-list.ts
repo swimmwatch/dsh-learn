@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 import type { LibraryWindow } from './window.ts'
 
@@ -10,9 +10,17 @@ import type { LibraryWindow } from './window.ts'
  */
 export function useCourseList(library: LibraryWindow, visible: boolean) {
   const [copy] = useState<object>(() => ({}))
-  useEffect(() => (visible ? library.attachCopy(copy) : undefined), [copy, library, visible])
-  const { loadingCopy, ...snapshot } = useSyncExternalStore(library.subscribe, library.getSnapshot)
-  const primaryCopy = visible && loadingCopy === copy
+  const [materialVisible, setMaterialVisible] = useState(false)
+  useLayoutEffect(() => (visible ? library.attachCopy(copy) : undefined), [copy, library, visible])
+  useLayoutEffect(() => {
+    if (visible) library.setCopyMaterialVisible(copy, materialVisible)
+  }, [copy, library, materialVisible, visible])
+  const { loadingCopy, materialLoadingCopy, ...snapshot } = useSyncExternalStore(
+    library.subscribe,
+    library.getSnapshot,
+  )
+  const activeCopy = visible ? copy : null
+  const primaryCopy = loadingCopy === activeCopy
   const aboutVisible = snapshot.selection.about !== null
   const { result } = snapshot
   const aboutWaiting = snapshot.aboutAnnouncement !== undefined && snapshot.courseView === null
@@ -26,6 +34,8 @@ export function useCourseList(library: LibraryWindow, visible: boolean) {
     ...snapshot,
     listPage,
     primaryCopy,
+    setMaterialVisible,
+    primaryMaterialCopy: materialLoadingCopy === activeCopy,
     aboutWaiting,
     showLoading:
       primaryCopy &&

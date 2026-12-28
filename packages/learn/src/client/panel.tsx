@@ -183,24 +183,6 @@ function regionalRead(shape: 'program' | 'material', message: string, take?: () 
   )
 }
 
-function courseReadPresentation(t: Translate, panel: PanelState) {
-  const { program, step, primaryCopy, programAnnouncement, stepAnnouncement } = panel
-  const awaitingStructure = program?.pending && program.result.kind !== 'ready'
-  return {
-    structure: awaitingStructure
-      ? regionalRead('program', t('programLoading'), primaryCopy ? programAnnouncement : undefined)
-      : null,
-    material:
-      step?.kind === 'loading'
-        ? regionalRead(
-            'material',
-            t('lessonMaterialLoading'),
-            primaryCopy ? stepAnnouncement : undefined,
-          )
-        : null,
-  }
-}
-
 function CourseGoneNotice({ notice, t }: { notice: PanelState['goneNotice']; t: Translate }) {
   if (notice === null) return null
   return (
@@ -247,8 +229,12 @@ export function createPanel(
       outline,
       step,
       stepRetrying,
+      primaryCopy,
+      primaryMaterialCopy,
+      programAnnouncement,
+      stepAnnouncement,
+      setMaterialVisible,
     } = panel
-    const loading = courseReadPresentation(t, panel)
     const { view, search, about } = selection
     const aboutRow = about?.row
     const { route, programKey, surface, libraryKey } = panelLocation(panel)
@@ -369,7 +355,8 @@ export function createPanel(
             outlineRead={refreshFailure?.kind}
             pending={pending}
             notice={notice}
-            material={
+            onMaterialVisibility={setMaterialVisible}
+            material={(materialVisible) => (
               <StepMaterial
                 t={t}
                 step={step}
@@ -384,7 +371,15 @@ export function createPanel(
                   target.removed === true && target.stepId === step?.address.stepId
                 }
                 courseTitle={read.program.title}
-                loading={loading.material}
+                loading={
+                  step?.kind === 'loading' && materialVisible
+                    ? regionalRead(
+                        'material',
+                        t('lessonMaterialLoading'),
+                        primaryMaterialCopy ? stepAnnouncement : undefined,
+                      )
+                    : null
+                }
                 retrying={stepRetrying}
                 onFocusHeading={visible ? focusHeading : undefined}
                 onRetry={() => {
@@ -412,7 +407,7 @@ export function createPanel(
                   library.replaceStep()
                 }}
               />
-            }
+            )}
             onOutline={(layout, open) => {
               library.setOutlineOpen(layout, open)
             }}
@@ -434,7 +429,15 @@ export function createPanel(
             t={t}
             route={program}
             bookIcon={<LibraryBookIcon />}
-            loading={loading.structure}
+            loading={
+              pending && read.kind !== 'ready'
+                ? regionalRead(
+                    'program',
+                    t('programLoading'),
+                    primaryCopy ? programAnnouncement : undefined,
+                  )
+                : null
+            }
             onReturn={returnToLearning}
             onLesson={chooseLesson}
             onRetry={() => {

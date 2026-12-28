@@ -40,8 +40,13 @@ function ProgramFailure({
   t,
   failure,
   pending,
+  retained,
   onRetry,
-}: Pick<Props, 't' | 'onRetry'> & { failure: ProgramReadFailure; pending: boolean }) {
+}: Pick<Props, 't' | 'onRetry'> & {
+  failure: ProgramReadFailure
+  pending: boolean
+  retained: boolean
+}) {
   const { heading, detail } = programErrors[failure.kind]
   const hint =
     failure.kind === 'unreadable' && failure.reason !== null
@@ -53,7 +58,8 @@ function ProgramFailure({
         <h3>
           <StateDot state="error" /> {t(heading)}
         </h3>
-        {hint && <p>{t(hint)}</p>}
+        {retained && <p>{t('programRefreshHint')}</p>}
+        {hint && (!retained || failure.kind === 'unreadable') && <p>{t(hint)}</p>}
       </div>
       {failure.kind === 'retryable' && (
         <Button type="button" variant="outline" disabled={pending} onClick={onRetry}>
@@ -250,7 +256,13 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
             <ProgramModules t={t} program={result.program} onLesson={onLesson} />
           )}
           {failure && failure.kind !== 'loading' && (result.kind === 'ready' || !pending) && (
-            <ProgramFailure t={t} failure={failure} pending={pending} onRetry={onRetry} />
+            <ProgramFailure
+              t={t}
+              failure={failure}
+              pending={pending}
+              retained={result.kind === 'ready'}
+              onRetry={onRetry}
+            />
           )}
         </div>
       </div>

@@ -755,7 +755,22 @@ test('refresh and retry retain confirmed structure without a loading status', as
     programReply.resolve(refusal('dsh-learn/storage-unavailable'))
     return programReply.promise
   })
-  expect(narrow.getByRole('alert')).toBeDefined()
+  expect(
+    within(narrow.getByRole('alert')).getByText(
+      'The course program could not be refreshed. The last loaded lesson structure is still shown.',
+    ),
+  ).toBeDefined()
+  act(() => {
+    mounted.switchTo('ru')
+  })
+  expect(
+    within(narrow.getByRole('alert')).getByText(
+      'Не удалось обновить программу курса. На экране осталась последняя загруженная структура уроков.',
+    ),
+  ).toBeDefined()
+  act(() => {
+    mounted.switchTo('en')
+  })
   expect(narrow.getByRole('button', { name: lessonName })).toBe(row)
   fireEvent.click(narrow.getByRole('button', { name: 'Retry loading' }))
   await act(() => vi.advanceTimersByTimeAsync(180))

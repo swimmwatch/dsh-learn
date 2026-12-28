@@ -11,6 +11,8 @@ export const programDictionaries = {
     programLoadFailed: 'Could not load the course program',
     programLoadFailedHint:
       'The lesson structure is not available yet. This does not mean the program is empty. Known course details are still shown.',
+    programRefreshHint:
+      'The course program could not be refreshed. The last loaded lesson structure is still shown.',
     programUnreadable: 'Course program unavailable',
     programUnreadableHint: 'The program could not be read.',
     programDamagedHint: 'Open the program again after the data is recovered.',
@@ -30,6 +32,8 @@ export const programDictionaries = {
     programLoadFailed: 'Не удалось загрузить программу',
     programLoadFailedHint:
       'Структура уроков пока недоступна. Это не означает, что программа пуста. Известные сведения о курсе остаются на экране.',
+    programRefreshHint:
+      'Не удалось обновить программу курса. На экране осталась последняя загруженная структура уроков.',
     programUnreadable: 'Программа курса недоступна',
     programUnreadableHint: 'Не удалось прочитать программу.',
     programDamagedHint: 'Откройте программу снова после восстановления данных.',

@@ -22,7 +22,8 @@ interface LessonFrameProps {
   outlineRead: NonNullable<ProgramRoute['refreshFailure']>['kind'] | undefined
   pending: boolean
   notice: ReactNode
-  material: ReactNode
+  material: (materialVisible: boolean) => ReactNode
+  onMaterialVisibility: (materialVisible: boolean) => void
   onOutline: (layout: OutlineLayout, open: boolean) => void
   onLesson: (moduleId: string, lessonId: string) => void
   onStep: (stepId: string) => void
@@ -120,6 +121,7 @@ export function LessonFrame(props: LessonFrameProps) {
     pending,
     notice,
     material,
+    onMaterialVisibility,
     onOutline,
     onLesson,
     onStep,
@@ -134,6 +136,12 @@ export function LessonFrame(props: LessonFrameProps) {
   const outlineId = useId()
   const open = outline[layout]
   const overlay = open && layout === 'overlay'
+  useLayoutEffect(() => {
+    onMaterialVisibility(!overlay)
+    return () => {
+      onMaterialVisibility(false)
+    }
+  }, [onMaterialVisibility, overlay])
   const observeWidth = useCallback((frame: HTMLDivElement | null) => {
     if (!frame) return
     let measured: OutlineLayout | undefined
@@ -236,7 +244,7 @@ export function LessonFrame(props: LessonFrameProps) {
             <span>{completed}</span>
             <span>{points}</span>
           </header>
-          {material}
+          {material(!overlay)}
         </div>
         <div id={outlineId} hidden={!open} className="dsh-learn-outline-pane">
           {open && (
