@@ -56,3 +56,53 @@ when a protected lesson image is delayed or fails. Keep any layout effect local 
 - [ ] Local Retry uses only the same authorized image address, with sensible focus and no step reread. Omitted/unavailable files keep their distinct explanation and do not fetch or expose an invalid action.
 - [ ] With trusted dimensions known in advance for that exact image, its slot is reserved before load and later text does not shift. Do not invent dimensions in the DTO or count the decoded/fixture SVG size as pre-load evidence.
 - [ ] Without known dimensions, the local fallback is bounded and the resulting movement is measured, not declared zero. Keep actual file access, retention, layout measurements and synthetic display values separate in the receipt.
+
+## Comments
+
+- 2026-12-28 — Implementer self-check on `0389db3540af66b7d6cf49f835a437c647a45e2a`, with
+  `task-dsh-learn-roadmap-82` merged (already up to date at `96432bb0d7b86838ca7b866c9ad07633ed3dbbe6`).
+  The only behavior owner changed is [StepImage](../../../packages/learn/src/client/reading/step-image.tsx#L11-L74).
+  The mounted seam supplies independent literal names and paths, visible DOM and focus, and counts
+  RPCs; it cannot measure pixels. The scoped [Russian browser scenario](../../../tests/e2e/russian-design-reading.ts#L348-L440)
+  supplies measurements on the installed panel; collection alone does not run it.
+
+| Rule / design detail | Owner and behavior | Smallest witness and result |
+| --- | --- | --- |
+| D5; STEP-18/25: keep caption and visible alternative in pending/error/Retry | `StepImage`: caption and text remain outside the media slot | [`retries one authorized image`](../../../tests/client/step-source-image.test.tsx#L344-L449) checks visible replacement text, caption identity and alert/status locality. Installed visibility in `retainedImageContext` is not run. |
+| STEP-25: one accessible alternative after load | `StepImage`: image supplies its accessible name; visible description is excluded from the accessible caption | Same mounted case verifies exact named image and `aria-hidden` on the retained description; axe result is empty there. |
+| STEP-21; T12: local failure retains the step, neighboring content and Next | `StepImage` is inside the existing [block presentation](../../../packages/learn/src/client/reading/step-material.tsx#L145-L165); no material or navigation replacement | Mounted case keeps the neighboring image and text. `retainedImageContext` checks ready prose, a following paragraph, source, enabled Next and no step failure; live witness not run. |
+| STEP-18; C-07 available source: image error does not remove opening its source | Unchanged block presentation and [source controls](../../../packages/learn/src/client/reading/step-source.tsx#L25-L56), independent of the figure | Mounted image case opens the image's pinned source after another image error; exactly one source read. The live test uses a display-only source and does not claim a native source read. |
+| C-07 earlier version: preserve the pinned source and its label | Unchanged source controls; no URL or version derived from image state | [`reads the exact pinned reference`](../../../tests/client/step-source-image.test.tsx#L204-L245) proves version, source action and focus on return. |
+| C-07 unavailable: display association without inventing an action or another version | Existing non-actionable source chip; synthetic Russian source is explicitly unavailable | Mounted [`keeps unavailable chips`](../../../tests/client/step-source-image.test.tsx#L741-L777) preserves explanation and rejects invalid actions. Browser display-only check is not run. |
+| D5; ImageBlockView: distinguish omission, unavailable file and invalid/foreign address | `StepImage` retains independent unavailable and omitted branches; uses unmodified `stepFileUrl` | Mounted [`shows an unavailable image`](../../../tests/client/step-source-image.test.tsx#L452-L480) has no emitted image or Retry, and the mounted retry case separately includes omitted and non-issued input. No live omitted GET witness from this seed. |
+| D5; protected file read: use the same genuine issued link and keep GET scoped to exact course/file | `StepImage` remounts only the failed image and reuses the issued `src`, with no new request API, schema, persisted data, cache key or step read | Mounted image case asserts exact address, untouched neighbor and one total step request. Browser normal render permits no file interception; scenario only controls that same absolute URL's GETs on the authenticated disposable page/main frame, no redirects into the handler, and removes that handler in `finally`. Actual protected file response not run here. |
+| STEP-18; Retry transition and keyboard focus | `StepImage` transfers focus to its figure without scrolling before removing the button; pending state exposes status | Mounted case checks figure focus, status and media slot reuse. Browser presses Enter, samples scroll before/after, and expects exactly two selected file GETs across the refusal and local Retry; not run. |
+| D5; known dimensions: reserve genuine same-file dimensions if already held, no later-text shift | Neither the current `ImageBlockView` nor the issued `FileLink` or the displayed fixture carries pre-load dimensions. No new size data, trusted-size branch or simulated native proof was added | Input contract inspection. A decoded SVG is not a known-size-before-load witness. This case is not witnessed; obtain genuinely available advance dimensions before claiming it. |
+| D5; unknown dimensions: restrained fallback inside figure, no asserted zero displacement | `StepImage` reserves `6rem` for feedback, lets legible content exceed it if necessary and returns loaded image to its intrinsic layout | Mounted red/green proves the CSS input only. Browser records actual reserved size, pane/strip/summary/prose edges, figure, source, following paragraph, Next and scroll at pending, failed, retry-pending and loaded; checks resulting displacement is local. No browser measurements yet. |
+| Fixture/browser scope; acknowledged ordinary file versus synthetic presentation | `russian-design-reading.ts` only: one exact correlated native fixture `getStep` success is projected for following prose and a display-only source, after the unmodified figure loads; no seed, DTO, shared helper or source read change | [Scenario implementation](../../../tests/e2e/russian-design-reading.ts#L146-L282) and test collection. The `russian-image-t12` attachment separates file access, the synthetic context and positions; not collected live. |
+| Ready `TEXT-STEP` composition, hierarchy and density at 640 and 1440 hidden outline | No change to prose, code, theory or Primary Next. Retain the real diagram and its caption although neither ready original depicts a held image or the fixture's diagram | Compared retained board and DSL-79 candidate PNGs for `6355b972-e08b-8059-8008-f1051e88fbad` and `56dfeee2-bda7-806c-8008-f105dc7728ee`: originals show the full lesson and footer; baselines show the SVG/caption/text alternative above theory and Next. No new pair or theme observation. |
+| C-07 details; T12 accents/states/controls | Available, earlier, and unavailable reference variants stay with their existing owner. The local status, alert and native outline Retry remain separate from page skeleton/error; no animation or new control | Inspected retained C-07 `e24280e9-9035-8039-8008-eaad05658600`; no matching prior product PNG present. Mounted checks above cover meaningful source states and focus. Installed light/dark, focus, hover/pressed, contrast, axe, and live transition checks remain product work. |
+| Design evidence boundary | T12 is runtime only; no fabricated Loading/Error image board; 12 outline board evidence debt unchanged | [Map](../map.md#current-design-evidence-gate); two ready pairs are historical inputs, not new acceptance evidence. |
+
+Receipts are in the ticket worktree's ignored `.local/task-runs/dsh-learn-roadmap-82/`; each stem has
+separate `.stdout`, `.stderr`, and `.exit`. Node `24.22.3`, pnpm `11.9.0`. The pre-fix checks were
+at base `96432bb0d7b86838ca7b866c9ad07633ed3dbbe6` (red checks add only the mounted test); final
+checks used the merged code revision above. The later Comments commit changes no checked code.
+
+| Command and scope | Receipt stem / actual exit and result |
+| --- | --- |
+| `codegraph init . </dev/null`; `pnpm install --frozen-lockfile` in this worktree | `codegraph` 0, `install` 0 |
+| `pnpm exec vitest run --project client tests/client/step-source-image.test.tsx -t 'retries one authorized image'` | `mounted-red` 1 (fresh-worktree `dsh-learn/remote` not yet built); after `pnpm run build` (`prerequisite-build` 0), `mounted-red-after-build` 1 for missing `6rem` reserve |
+| `pnpm exec vitest run --project client tests/client/step-source-image.test.tsx` | `mounted-green` 0 and integrated `final-mounted` 0, 21 tests each |
+| `pnpm exec tsc -p tsconfig.json && pnpm exec tsc -p tsconfig.client.json` | `types-first` 2 (initial type import); `types-second` and `final-types` 0 |
+| `pnpm exec eslint --max-warnings 0 packages/learn/src/client/reading/step-image.tsx tests/client/step-source-image.test.tsx tests/e2e/russian-design-reading.ts` | `lint-first` 1 (complexity, void arrows and JSDoc); `lint-second` and `final-lint` 0 |
+| `pnpm exec prettier --check packages/learn/src/client/reading/step-image.tsx tests/client/step-source-image.test.tsx tests/e2e/russian-design-reading.ts` | `final-format` 0 |
+| `DSH_LEARN_STEP6_CONTINUE_READING=russian-design-batch pnpm exec playwright test --list --grep 'outline and material'` | `final-browser-collect` 0, one collected test; no browser, stand or geometry run |
+| `git diff --check task-dsh-learn-roadmap-82...HEAD` and `git diff --name-status task-dsh-learn-roadmap-82...HEAD` | `final-diff` 0, three authorized code files; `code-commit-lint` 0 for the implementation subject |
+
+Context7 was quota-limited; the Playwright route, frame, response and cleanup APIs were checked in
+the installed Playwright `1.66.1` declarations and the existing owned read helper. No stand, Penpot,
+aggregate or owner-app check ran. Coordinator: select the exact 640 ready cell in the existing
+Russian `outline and material` phase on the owned disposable build to run T12 and retain the
+attachment, then do remaining product/design checks. Native known-size and live omission are not
+proved by that input; no new board, DTO or route is approved to manufacture them.
