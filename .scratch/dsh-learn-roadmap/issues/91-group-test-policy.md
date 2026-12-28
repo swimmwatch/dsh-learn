@@ -10,7 +10,7 @@
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); workflow documentation and focused checks of owned tooling where necessary, not a feature or milestone-wide refactoring.
 
-**Sources:** [WORKFLOW: implementation](../../../WORKFLOW.md#route-larger-task), [required checks](../../../WORKFLOW.md#required-checks) and [merge](../../../WORKFLOW.md#pull-request-and-merge); [What to test](../../../AGENTS.md#what-to-test); [Task run commands](../../../docs/agents/task-runs.md#checks-while-ci-is-off); [implementation text](../../../docs/agents/larger-task-texts.md#implement-spec-step-5); [ticket-self-check](../../../.agents/skills/ticket-self-check/SKILL.md#L18-L19); [refactoring route](../../../docs/agents/refactoring.md#parallel-tasks); [test and check commands](../../../package.json#L20-L28), [runner projects](../../../vitest.config.ts) and their owned scripts.
+**Sources:** [WORKFLOW: implementation](../../../WORKFLOW.md#route-larger-task), [required checks](../../../WORKFLOW.md#required-checks) and [merge](../../../WORKFLOW.md#pull-request-and-merge); [What to test](../../../AGENTS.md#what-to-test); [Task run commands](https://github.com/swimmwatch/dsh-learn/blob/779709de9d49b71c31171606154ed9b720e22c66/docs/agents/task-runs.md#checks-while-ci-is-off); [implementation text](../../../docs/agents/larger-task-texts.md#implement-spec-step-5); [ticket-self-check](../../../.agents/skills/ticket-self-check/SKILL.md#L18-L19); [refactoring route](../../../docs/agents/refactoring.md#parallel-tasks); [test and check commands](../../../package.json#L20-L28), [runner projects](../../../vitest.config.ts) and their owned scripts.
 
 **Designs:** none: this Task has no panel screen.
 

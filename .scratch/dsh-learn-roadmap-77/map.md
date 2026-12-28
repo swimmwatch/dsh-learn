@@ -20,7 +20,7 @@
 ## Verification handoff
 
 - [What to test](../../AGENTS.md#what-to-test): each planned check owns a repository file that could be corrected on failure. Use the existing lint configuration and behavioural seams, not tests of ESLint, TypeScript ESTree or the language runtime. Do not mark an unexecuted check as passed.
-- The [implementation route](../../docs/agents/larger-task-texts.md#implement-spec-step-5) requires review and `pnpm run check` at the applicable ticket and group boundaries. Later use the [local PR gates while CI is off](../../docs/agents/task-runs.md#checks-while-ci-is-off) on the final candidate. This plan neither runs those gates nor authorizes a PR or merge.
+- The [implementation route](../../docs/agents/larger-task-texts.md#implement-spec-step-5) requires review and `pnpm run check` at the applicable ticket and group boundaries. Later use the [local PR gates while CI is off](https://github.com/swimmwatch/dsh-learn/blob/779709de9d49b71c31171606154ed9b720e22c66/docs/agents/task-runs.md#checks-while-ci-is-off) on the final candidate. This plan neither runs those gates nor authorizes a PR or merge.
 
 ## Not in this Task
 

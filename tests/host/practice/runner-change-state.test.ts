@@ -155,6 +155,11 @@ test('distinguishes unreadable records and rejects them as write targets', async
   const nonDirectory = join(home.path, 'not-a-directory')
   await writeFile(nonDirectory, '')
   await expect(open(nonDirectory).read()).resolves.toEqual({ status: 'unreadable' })
+
+  // A non-missing error must not look like an empty store even when the home is a directory.
+  const lookupDenied = Object.assign(new Error('State lookup denied'), { code: 'EACCES' })
+  vi.mocked(lstat).mockRejectedValueOnce(lookupDenied)
+  await expect(open(home.path).read()).resolves.toEqual({ status: 'unreadable' })
 })
 test('does not interpret a missing child lookup under a file as an empty runner store', async () => {
   await using home = await tempHome()
