@@ -53,9 +53,11 @@ No DSH Learn operation, stream or data shape changes. There is one public Better
 
 ## Acceptance Criteria
 
-- [ ] Record the effective installed Better Sidebar version and evidence that its ordinary public `TabDescriptor.icon` is the appropriate contract for both locations; `0.36.0` tagged sources alone are not runtime evidence.
-- [ ] Before final glyph code, the owner saw each actual-size option in both locations in Light and Dark and explicitly approved the exact variant; the record links the images and response.
+- [x] Record the effective installed Better Sidebar version and evidence that its ordinary public `TabDescriptor.icon` is the appropriate contract for both locations; `0.36.0` tagged sources alone are not runtime evidence.
+- [x] Before final glyph code, the owner saw each actual-size option in both locations in Light and Dark and explicitly approved the exact variant; the record links the images and response.
 - [ ] With the candidate installed and loaded on the disposable stand, the approved glyph replaces the cube in the launcher and on the open tab, remains clear in both themes and retains the existing title, focus behavior, open/close behavior and tab identity. No change to the package manifest icon or Better Sidebar itself.
+
+**Limited acceptance:** on 2026-12-28 at 13:07:35 MSK (10:07:35 UTC) the owner chose «Да, принять и перенести замечания». The decision accepts the Learn open-book icon A on the [observed installed evidence](../../dsh-learn-roadmap-83/issues/03-approved-tab-glyph.md#installed-evidence), not the unchecked full design criterion. The four unobserved narrow launcher cells and the measured focus/accessibility findings are handed to [Task 86](86-panel-theme-acceptance.md#task-83-native-sidebar-handoff). No cause has been attributed to Learn or Better Sidebar.
 
 ## Testing
 
