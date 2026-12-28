@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start after Dot's map review).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **States/boards:** Chat input `chat-text`; `verbatim`, `recognised: false`, `unknown` before headings. Screen/state IDs and boards: none (MAT-68).
 
@@ -14,9 +14,9 @@
 
 ## Acceptance criteria
 
-- [ ] Pasted text obeys the contracted input shape and limits and yields read-only prepared ready text, not file or link authorization.
-- [ ] Fragments keep order, heading boundaries and honest places. Tests use literal expected results for equal paragraphs, 701/2,001 characters, standalone blocks and no heading.
-- [ ] The shared handoff names only the values consumed by 02–19 (authorized input/extraction, snapshots/write outcomes, recipient/consent, and shown question facts). Existing types are reused rather than copied. No caller-supplied authorization or a test-only production path is introduced.
+- [x] Pasted text obeys the contracted input shape and limits and yields read-only prepared ready text, not file or link authorization.
+- [x] Fragments keep order, heading boundaries and honest places. Tests use literal expected results for equal paragraphs, 701/2,001 characters, standalone blocks and no heading.
+- [x] The shared handoff names only the values consumed by 02–19 (authorized input/extraction, snapshots/write outcomes, recipient/consent, and shown question facts). Existing types are reused rather than copied. No caller-supplied authorization or a test-only production path is introduced.
 
 **Verification:** Existing typed service/model seam, synthetic strings. Typecheck the shared ports; no standalone runtime or panel.
 
@@ -47,3 +47,23 @@ Implementer self-check. Runtime cases exercise `preparePastedText` and the share
 | D7, recipient and consent: unknown/local facts cannot assert an external provider; chat evidence is scoped to material processing | [`CurrentMaterialRecipient` and `MaterialConsentEvidence`](../../../packages/learn/src/host/materials/service/material-ports.ts) | Unknown recipient and consent purpose type checks |
 | D7, gaps: shown facts exclude source text and no-answer cannot be a choice | [`ShownGapSet` and `GapQuestionOutcome`](../../../packages/learn/src/host/materials/service/material-ports.ts) | Shown gap and native no-answer type checks |
 | D7, gaps: public views and persisted records use the same closed reason vocabulary | [Material gap reasons](../../../packages/learn/src/shared/material-gap-reasons.ts), [`MaterialGapView`](../../../packages/learn/src/host/types/material-contracts.ts), [gap record](../../../packages/learn/src/host/materials/storage/source-records.ts) | `the archive has usable library exports, keeps SQLite private and excludes the sample`; `retains the exact keyed result with null content and one gap`; `rejects a keyed processing result with an unknown gap reason` |
+
+- 2026-12-28 — Group 1 resolved. Dot read and approved the plan at `b7c1b85f` and
+  specification at `3940dfd1`. Implementation was fast-forwarded with no registry,
+  plugin mount, dependency or storage generation change. Pasted input now hands off
+  located ready-text fragments and the typed boundaries used by the next groups.
+  The archive change is limited to the exact declaration files needed by the type entry.
+
+  One full review (`b7c1b85f...a9cf0f75`): Standards 2 major and 2 minor; Spec 3 major
+  and 1 minor, with overlapping findings. The original reviewers closed their findings
+  on `768f3690` and the focused correction `ce811d6b`: distinct location labels, CRLF,
+  table/explicit block boundaries, preservation of stored-fragment flags, declaration
+  ownership and one gap-reason vocabulary. No open findings. No G2 work started.
+
+  The initial `pnpm run check` exited 1 at the 100% branch threshold (99.88% observed);
+  coverage tests fixed it. Final `pnpm run check` on `ce811d6b` exited 0:
+  2,584 passed, 3 existing native opt-ins skipped, 135 offline stand tests passed.
+  Focused ready-fragment tests: 22 passed. `pnpm run check:package` passed on `768f3690`;
+  the last fix's packed inputs were compared and unchanged. No repeated identical
+  full check after fast-forward, CI run, browser, live model or stand startup.
+  Receipts are kept under `.local/task-runs/dsh-learn-roadmap-48/`.

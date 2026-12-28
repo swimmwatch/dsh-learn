@@ -232,3 +232,10 @@ The search belongs to Task 47, scans, tables and formulas to 49, recordings to 5
   confirmed. Researcher `openai-codex/gpt-6.1-terra` (`medium`): 4 requested and 4
   evidence reports received; one execution failed after its report and its storage
   findings were checked directly. Simple `openai-codex/gpt-6-luna` (`low`): 0.
+
+- 2026-12-28 — Group 1: 0 → 1/19 resolved ([ticket 01](../../dsh-learn-roadmap-48/issues/01-ready-text-handoff.md)).
+  Prior complex `openai-codex/gpt-6.2-sol` (`xhigh`) and next ordinary on the same model
+  (`high`) confirmed by Dot. Implementer `openai-codex/gpt-6.2-sol` (`high`): 2 distinct
+  agents, with the correction agent reused for one focused fix. Reviewer
+  `openai-codex/gpt-6.2-sol` (`xhigh`): 2 distinct agents, reused for targeted rechecks.
+  Final checked code is `ce811d6b`; group 2 has not started.
