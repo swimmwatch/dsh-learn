@@ -9,7 +9,7 @@
 | 1 | [01 — Pin the two local search parts](issues/01-local-search-pins.md) | None | Source-linked pin inventory for Qdrant and `llama-server` with Qwen; each recorded pin is independently comparable to its primary source. |
 | 1 | [02 — Decide when the search pair can be offered](issues/02-paired-route-decisions.md) | None | Ready-to-integrate decision table and controlled checks for one eligible pair or a reason not to offer. |
 
-**Totals:** 2 tickets in 1 parallel group; 0/2 resolved. Parent blockers [04](../dsh-learn-roadmap/issues/04-material-processing-design.md), [64](../dsh-learn-roadmap/issues/64-accept-reading.md) and [71](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) are resolved. Neither ticket waits for Task 14 or Task 46. The inputs shared by 01 and 02 are read-only; 02 uses part and route roles and already verified gap evidence, not names or rows assigned by 01.
+**Totals:** 2 tickets in 1 parallel group; 2/2 resolved on the Task branch. Parent blockers [04](../dsh-learn-roadmap/issues/04-material-processing-design.md), [64](../dsh-learn-roadmap/issues/64-accept-reading.md) and [71](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) are resolved. Neither ticket waits for Task 14 or Task 46. The inputs shared by 01 and 02 were read-only; 02 used part and route roles and verified gap evidence, not names or rows assigned by 01.
 
 ## Group integration and handoff
 

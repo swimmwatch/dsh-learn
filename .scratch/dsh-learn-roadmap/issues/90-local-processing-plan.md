@@ -165,3 +165,9 @@ Installer, runtime downloads, process launch, learner consent, profile state, ve
   Complex model `openai-codex/gpt-6.2-sol` xhigh confirmed. The
   [ticket map](../../dsh-learn-roadmap-90/map.md) has two unblocked tickets in one parallel group;
   integration and the Task 46 handoff follow both. Implementation waits for Dot's ticket-plan readback.
+- 2026-12-28 — Dot read and approved group 1 at `56e77912822f62b0c807fdd69d4e35735eeb584f`.
+  Ordinary model `openai-codex/gpt-6.2-sol` high confirmed. Two independent implementers requested
+  `openai-codex/gpt-6.2-sol` high; their commits were integrated and both tickets are resolved.
+  The [canonical plan](../../../docs/contracts/local-search-installation-plan.md) contains the pins
+  and decision table and is linked from the existing Task 46 install contract. No visible change;
+  product check is not applicable to this documentation-only group. No stand or vendor run.
