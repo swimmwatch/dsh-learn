@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
 import { apply } from '../../../packages/learn/src/client/index.ts'
 import { accessibilityViolations } from '../axe.ts'
-import { mountPlugin, normalPage } from '../mounted-panel.ts'
+import { mountPlugin, noRecentItems, normalPage } from '../mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('../native-primitives.ts')
@@ -400,6 +400,100 @@ test('section views use their own requests and native title submission preserves
       'value',
       'Карты',
     )
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts or list-state.tsx: the confirmed page has its own search scope.
+test('a superseding search keeps the prior no-match query until the newest reply settles', async () => {
+  const obsolete = Promise.withResolvers<ListReply>()
+  const latest = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      if (request.search === 'unmatched') {
+        return { ok: true, value: { ...normalPage, items: [], total: 0 } }
+      }
+      if (request.search === 'second') return obsolete.promise
+      if (request.search === 'third') return latest.promise
+      return { ok: true, value: normalPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    for (const value of ['unmatched', 'second', 'third']) {
+      fireEvent.change(field, { target: { value } })
+      await click('Search')
+    }
+    expect(field).toHaveProperty('value', 'third')
+    const previous = screen.getByText('Search: “unmatched”')
+    expect(screen.queryByText('Search: “third”')).toBeNull()
+    await act(async () => {
+      obsolete.resolve({ ok: true, value: normalPage })
+      await obsolete.promise
+    })
+    expect(screen.getByText('Search: “unmatched”')).toBe(previous)
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+    await act(async () => {
+      latest.resolve({ ok: true, value: { ...normalPage, items: [other] } })
+      await latest.promise
+    })
+    expect(screen.getByRole('button', { name: 'Карты' })).toBeDefined()
+    expect(screen.queryByRole('heading', { name: 'No results found' })).toBeNull()
+    expect(mounted.requests.filter((request) => request.search)).toEqual([
+      { search: 'unmatched', offset: 0 },
+      { search: 'second', offset: 0 },
+      { search: 'third', offset: 0 },
+    ])
+  } finally {
+    unmount()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts: search remains available after a failed read in the same view.
+test('a submitted query replaces a failed search without retrying its old parameters', async () => {
+  const recovered = Promise.withResolvers<ListReply>()
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: ({ search, hasActivity }) => {
+      if (hasActivity) return noRecentItems
+      if (search === 'failed')
+        return { ok: false, error: { code: 'dsh-learn/storage-unavailable' } }
+      if (search === 'plants') return recovered.promise
+      return { ok: true, value: normalPage }
+    },
+  })
+  const Copy = mounted.tab.component
+  const { unmount } = render(<Copy visible />)
+  try {
+    await ready(mounted)
+    await click('All Courses')
+    const field = screen.getByRole('textbox', { name: 'Search by course title' })
+    fireEvent.change(field, { target: { value: 'failed' } })
+    await click('Search')
+    expect(screen.getByRole('alert').textContent).toContain('Could not load courses.')
+    expect(screen.queryByText('Courses: 1')).toBeNull()
+    fireEvent.change(field, { target: { value: 'plants' } })
+    await click('Search')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+    await act(async () => {
+      recovered.resolve({ ok: true, value: { ...normalPage, items: [third] } })
+      await recovered.promise
+    })
+    expect(screen.getByRole('button', { name: 'Растения' })).toBeDefined()
+    expect(mounted.requests.filter((request) => request.search)).toEqual([
+      { search: 'failed', offset: 0 },
+      { search: 'plants', offset: 0 },
+    ])
   } finally {
     unmount()
     await mounted.dispose()

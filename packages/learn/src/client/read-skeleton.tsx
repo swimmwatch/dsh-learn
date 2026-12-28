@@ -7,10 +7,13 @@ const skeletonStyles = `
 .dsh-learn-skeleton-bars span { block-size: 14px; background: var(--dsw-alias-bg-layer-2); }
 [data-dsh-learn-skeleton] span {
   background-color: var(--dsw-alias-bg-skeleton);
-  background-image: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--dsw-alias-bg-base) 35%, transparent) 50%, transparent 70%);
+  background-image: linear-gradient(100deg, transparent 30%,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 35%, transparent) 50%, transparent 70%);
   background-size: 250% 100%;
   animation: dsh-learn-skeleton-shimmer 1.8s linear infinite;
 }
+[data-dsh-learn-skeleton='about'] { gap: 40px; }
+[data-dsh-learn-skeleton='about'] > div:not(:first-child) span:first-child { max-inline-size: 72%; }
 [data-dsh-learn-skeleton='program'] span:not(:first-child) { margin-inline-start: 12px; }
 [data-dsh-learn-skeleton='material'] > div:nth-child(even) span:last-child { max-inline-size: 56%; }
 @keyframes dsh-learn-skeleton-shimmer {
