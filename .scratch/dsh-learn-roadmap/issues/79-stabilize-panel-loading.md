@@ -142,6 +142,20 @@ Each row records a visually inspected live PNG preview, not a local original or 
 | `cce83b1c-a731-8066-8008-f1042ed7c17f` | In progress page 1 | 300×2228 | `008483b6fced06609eee3b8e5ab39f79786a34998791649686399a95815c9278` | The header and stacked search precede the cards; page 1 is selected. |
 | `cce83b1c-a731-8066-8008-f1042ed81b95` | Completed | 300×912 | `23139ee83a6a9e61ed03b4e202cdfee1c56fab91a3d887c04cfbe1cd4b7378bb` | Same header and search; two full tracks and no pager. |
 
+**2026-12-28, batch 2, 09:10:41–09:22:24 UTC:** 9 new boards, 37/98 viewed, 61 remaining; 3/3 sheets unchanged. The page-2 boards show older placeholder examples; [LIB-24](../../../docs/business-logic/library-and-navigation.md#L79-L98) keeps a confirmed list during navigation.
+
+| Board ID | State | Preview | SHA-256 | Observed |
+| --- | --- | --- | --- | --- |
+| `f66d7d1d-7e5f-802a-8008-f307f7cc23e8` | My learning pending, page 1 | 300×704 | `6e3f6c0024d475584377480bbfb4f4a80ac6f18b0560a7129d48e79dbe677bb5` | Top menu and title remain, three placeholder groups below. |
+| `f66d7d1d-7e5f-802a-8008-f309319e83b8` | In progress pending, page 1 | 300×876 | `1056f921f311cd3cf7450f8a14bf4136c85389f826f9946495f8055c19cd53e4` | Section, count, input and button remain above the placeholders. |
+| `f66d7d1d-7e5f-802a-8008-f3095dd38259` | Completed pending | 300×876 | `f899e5947d45fb71cd5ba5e68a68658eb8f17d422a6480986d59bad3b57c94be` | Shows the completed count and selected tab in the same frame. |
+| `f66d7d1d-7e5f-802a-8008-f30961994569` | All pending, page 1 | 300×876 | `75a0eedfa0f406ed289c9da3ffe9d0f52f269144d9b61db5ad620f32943a2cb2` | Shows the All count and selected tab in the same frame. |
+| `f66d7d1d-7e5f-802a-8008-f30965efc7ac` | My learning pending, page 2 | 300×704 | `62d125f1ce2e620e1c6eedcee330de79a6dfc9a5afbc0d8b6538e617feaffb0e` | Page-2 status takes the former list-label position; header stays put. |
+| `f66d7d1d-7e5f-802a-8008-f3098971ddbf` | In progress pending, page 2 | 300×876 | `1d6630b9a9ec520d254173b8517d8a2f0e95e57688c5faa6461887496382caee` | Preserves search and count; page-2 label above the placeholder. |
+| `f66d7d1d-7e5f-802a-8008-f3098decd1dd` | All pending, page 2 | 300×876 | `84c61715bd58955dbc1b376cedf79ee3f427668d7a2c36dcb18537649e22782b` | Same structure as page 1, with page-2 label. |
+| `cce83b1c-a731-8066-8008-f1042ed63cac` | Program ready | 300×2999 | `891cd634fdad02e0f91dec1fcfe08f5c40ca41956237694e28ac568230a430eb` | Same return and course metrics as pending; module and lesson rows replace the placeholder. |
+| `cce83b1c-a731-8066-8008-f1042ed7969b` | Outline, lesson 2.1 | 300×1256 | `b5dd6d1cc542af2aa7a8b1a993192025b3b3d4259d779e0a1a672cdf7d3b5033` | Full-width dark outline, visible course progress and highlighted current lesson. |
+
 ### Decided by Dot
 
 - Keep already approved rules where the board is older: the About loading board omits the known summary, but the reading contract preserves it; the program loading board and ready program have different wide insets, but Task 79 requires one shared edge. Use board shapes for composition, not uncorrected pending geometry. Preserve the existing new-edition offer ([material](../../../packages/learn/src/client/reading/step-material.tsx#L192-L215)); there is no separate newer-version board and no new surface to decide for this Task.
