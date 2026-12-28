@@ -13,7 +13,7 @@
 | 5 | [05 — Apply shared semantic roles and control states](issues/05-semantic-roles-and-controls.md) | 04 resolved | **Resolved** — shared native semantic roles, solid muted tracks and distinct Learn control states. | 5–6 files, about 250 lines. |
 | 6 | [06 — Exercise actual panel transitions on the disposable stand](issues/06-browser-transition-regression.md) | 05 resolved; verify the [browser read seam](#browser-read-seam) at product check | **Implementation resolved** — reviewed Playwright scenario in the existing driver. Live evidence is pending. | 3–4 test files, about 250 lines. |
 
-**6/6 implementation tickets resolved; next: product check on the owned disposable 43182.** The fixture came before panel code. 02–05 shared panel, window or style owners and ran in order. Within a group, disjoint work ran in parallel where useful; the coordinator alone integrated shared code. Implementation and the final source review are complete under [WORKFLOW](../../WORKFLOW.md#route-larger-task), not the live or design gates.
+**6/6 implementation tickets resolved; first live check failed on the owned disposable 43182.** The fixture came before panel code. 02–05 shared panel, window or style owners and ran in order. Within a group, disjoint work ran in parallel where useful; the coordinator alone integrated shared code. Implementation and the final source review are complete under [WORKFLOW](../../WORKFLOW.md#route-larger-task), not the live or design gates.
 
 **G1 complete.** [The receipt](issues/01-russian-reading-fixture.md#g1-completion-receipt) distinguishes native content/paging and zero metrics from the shared synthetic appearance map, and records the explicit stand-only selection without changes to the legacy launch. 06 alone wires the Playwright overlay. The ten Penpot comparisons are still open for final design acceptance.
 
@@ -25,7 +25,7 @@
 
 **G5 complete.** [The receipt](issues/05-semantic-roles-and-controls.md#g5-completion-receipt) records the source palette, state/contrast fixes, separate style and contrast-helper work and green integrated gates. Actual theme/contrast/geometry and ten wide board comparisons remained open at the end of G5.
 
-**G6 implementation complete.** [The receipt](issues/06-browser-transition-regression.md#g6-completion-receipt--implementation-only) records the reviewed scenario, both final review axes and the green offline gate. It separates native, synthetic and design evidence. The coordinator's live browser run on 43182 and all ten exact 1440 px comparisons remain pending.
+**G6 implementation complete; live and design gates remain open.** [The source receipt](issues/06-browser-transition-regression.md#g6-completion-receipt--implementation-only) records the reviewed scenario and offline gate. [The live receipt](issues/06-browser-transition-regression.md#first-live-product-and-design-check) records the first browser failure, test-only correction, cleanup refusal, and partial design review. Rerun after supported cleanup; ten exact 1440 px originals and their comparisons are still missing.
 
 ## Evidence paths and board ownership
 
