@@ -2,7 +2,7 @@
 
 Every code rule of [AGENTS.md](../../AGENTS.md) as an item to check, with what a violation looks like. Items marked + were added from what was found in this code. The [refactoring after each milestone](refactoring.md) uses the whole list; the final review of every Task uses groups A to C for its changed files.
 
-**Machine first.** Run `pnpm run check` and `pnpm run check:package`. What they enforce, such as types, imports, style, complexity, portability bans, unused code and floors, needs no reading. The items below are what no tool sees.
+**Machine first.** Use matching machine evidence from the route's [Required checks](../../WORKFLOW.md#required-checks); leave aggregate and package gates to that route. Check review gaps at the smallest relevant seam. Read for what the machine evidence does not establish.
 
 **One pass.** A subagent reads its area once and then answers all items. An answer is `clean` with the place or search that shows it, the numbers of its findings, or `n/a`.
 
