@@ -2,7 +2,7 @@
 
 **Stage:** Stage 2: course creation by the agent
 
-**Blocked by:** 04, 14
+**Blocked by:** 04, 14, 90
 
 **Issue:** #26
 
@@ -131,7 +131,7 @@ All six are variants of agent tools; the panel has none.
 
 **Two answers for one change.** First the learner's consent in a DSH question about `processing-environment-change`, then the permission of DSH through `ctx.approval.request`. Neither replaces the other. Conditions and consequences are checked again after both ([order](../../../docs/contracts/creation-materials.md#изменения-среды-обработки)).
 
-**Downloads.** Programs, models and images come only from addresses that this version of DSH Learn pins together with the version and a SHA-256 checksum, images by their digest. This Task collects the list for its two parts.
+**Downloads.** Programs, models and images come only from the [pins and route decisions of Task 90](90-local-processing-plan.md), with version and SHA-256 checksum, or digest for an image. This Task implements download, verification, installation and the real readiness checks for the two parts; it does not invent fallback pins or treat a planned route as ready.
 
 **Internal contract: the model server** ([section](../../../docs/contracts/creation-materials.md#процесс-модели-поиска)). `llama-server` with the pinned 4B file (`Q4_K_M`, vectors of 2,560 numbers), `--pooling last`, `--offline`, `127.0.0.1`, a free port and a key file that only the owner of the account can read. There is no program of ours around it: the search port of Task 47 calls `POST /v1/embeddings` itself. This Task calls it for the check and the measured speed.
 
@@ -145,6 +145,7 @@ All six are variants of agent tools; the panel has none.
 
 - Blocking: [Decide how books and large materials are processed](04-material-processing-design.md) supplies the way each part is installed on each system and the licence conditions.
 - Blocking: [Onboard a new course in the chat](14-onboarding-profile.md) supplies the onboarding skill, which this Task extends with the offer.
+- Blocking: [Pin local processing parts and decide eligible installation routes](90-local-processing-plan.md) supplies verified source metadata and deterministic paired-part route decisions. The offer, consent, runtime installation, profile state and readiness remain here.
 - Inherited: [Give the agent tools to read and change courses](13-agent-course-tools.md) supplies the agent tools and the DSH question that asks for consent.
 - Related: [Task 31](31-execution-build-consent.md) installs the code practice environment.
 - Consumed by Task [47](47-course-knowledge-base.md), extended by Tasks [49](49-local-documents.md) and [53](53-local-recordings.md).
