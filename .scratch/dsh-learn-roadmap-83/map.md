@@ -12,6 +12,8 @@
 
 **Totals:** 3 tickets in 3 sequential groups; 0/3 resolved at publication. No pair of tickets is independent. G1 is an external decision, not a fourth ticket. The parent blockers [64](../dsh-learn-roadmap/issues/64-accept-reading.md) and [71](../dsh-learn-roadmap/issues/71-refactor-milestone-1.md) are resolved; 79–82 do not block this work.
 
+**Current progress:** 1/3 resolved. [01](issues/01-effective-tab-boundary.md#comments) records the verified Better Sidebar Client and both native Learn surfaces. 02 can prepare candidates; its native captures still require a supported candidate load under the stand safety prerequisite.
+
 **Stand safety prerequisite.** Use only DSL-83's existing authorized disposable stand on `43184`. Ticket 01 can inspect the already running stand only after confirming the supported access still reaches the owned stand. The recorded stop refusal is unresolved. Before any fresh start or candidate reload that requires a restart, resolve it with the supported own-stand method and confirm the port is free. Do not bypass the refusal, alter ownership records, reset the stand, or switch to another stand or port. If safe access or candidate loading cannot proceed with the existing method, report the exact blocker to Dot; do not add a seam.
 
 ## G1: Explicit owner approval

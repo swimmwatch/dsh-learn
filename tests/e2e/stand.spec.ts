@@ -1182,40 +1182,54 @@ async function closeDsl83GetStarted(page: Page) {
   await expect(dialog).toBeHidden()
 }
 
-async function selectExistingDsl83Workspace(page: Page) {
-  const picker = workspacePicker(page)
-  const name = 'workspace'
-  await expect(picker, 'The disposable workspace picker is not available').toBeVisible()
-  if ((await picker.textContent())?.trim() === name) return
+function dsl83WorkspaceDirectory(): string {
+  const folder = join(stand, 'workspace')
+  const info = lstatSync(folder)
+  const uid = process.getuid?.()
+  const ownPrivateDirectory = info.isDirectory() && info.uid === uid
+  if (!ownPrivateDirectory || (info.mode & 0o077) !== 0)
+    throw new Error('The exact owned DSL-83 workspace directory could not be verified')
+  if (realpathSync(folder) !== folder)
+    throw new Error('The exact owned DSL-83 workspace directory could not be verified')
+  return folder
+}
 
-  const entry = page.getByRole('menuitem', { name, exact: true })
-  const add = page.getByRole('menuitem', { name: 'Add workspace…', exact: true })
-  const loading = page.getByText('Loading workspaces…', { exact: true })
+async function registerExistingDsl83Directory(page: Page, folder: string) {
+  const picker = workspacePicker(page)
+  await expect(picker, 'The disposable workspace picker is not available').toBeVisible()
   const directory = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
   await picker.click() // The native picker opens a directory dialog automatically for an empty list.
-  await expect
-    .poll(
-      async () =>
-        (await entry.isVisible()) ||
-        (await directory.isVisible()) ||
-        ((await add.isVisible()) && !(await loading.isVisible())),
-      { message: 'The disposable workspace picker did not expose a settled choice' },
-    )
-    .toBe(true)
-  if (await directory.isVisible())
-    throw new Error('The disposable workspace list is empty; no workspace was created')
-  await expect(entry, 'No unique existing disposable workspace named workspace').toHaveCount(1)
-  await entry.click()
-  await expect(picker).toHaveText(name)
+  await expect(
+    directory,
+    'Expected the empty-list picker; no existing entry was selected',
+  ).toBeVisible()
+
+  const editPath = directory.getByRole('button', { name: 'Edit path', exact: true })
+  const input = directory.getByRole('textbox', { name: 'Edit path', exact: true })
+  await editPath.click()
+  await input.fill(folder)
+  await input.press('Enter')
+  await expect(input).toBeHidden()
+  // The native editor seeds from the currently selected Open target, with a trailing slash.
+  await editPath.click()
+  await expect(input, 'The directory picker did not settle on the authorized path').toHaveValue(
+    `${folder}/`,
+  )
+  await input.press('Escape')
+  await expect(input).toBeHidden()
+  await directory.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(directory).toBeHidden()
+  await expect(picker).toHaveText('workspace')
 }
 
 async function observeDsl83TabBoundary(page: Page, info: TestInfo) {
+  const folder = dsl83WorkspaceDirectory()
   await test.step('Sign in once to the verified DSL-83 stand', () =>
     signIn(page, DSL83_OBSERVATION))
   await test.step('Close only the approved Get started dialog without provider setup', () =>
     closeDsl83GetStarted(page))
-  await test.step('Select only the existing disposable workspace', () =>
-    selectExistingDsl83Workspace(page))
+  await test.step('Register only the exact existing DSL-83 directory', () =>
+    registerExistingDsl83Directory(page, folder))
   const sidebar = page.locator('[data-sidebar-right-panel]:visible')
   const entry = sidebar.getByRole('button', { name: /^DSH Learn(?:$|\s)/u })
   const title = page.locator('[data-dockkit-tab-title]').filter({ hasText: /^DSH Learn$/u })
