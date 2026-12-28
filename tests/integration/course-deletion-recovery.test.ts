@@ -25,6 +25,7 @@ import {
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
 import { hasRowsOutsideDeletionInventory } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
 import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
+import { directCourseChange } from '../../packages/learn/src/host/authoring/storage/course-rename-records.ts'
 import { bindPriorDeletions } from '../../packages/learn/src/host/authoring/storage/pre-material-deletions.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import { apply } from '../../packages/learn/src/host/index.ts'
@@ -1534,6 +1535,37 @@ test('an unreadable authority at admission neither archives nor deletes', async 
   expect(effects.archiveConversation).not.toHaveBeenCalled()
   intercept.read = () => {}
   expect(repository.read(courseId)).toMatchObject({ kind: 'course-deleting' })
+})
+
+// Failure changes the cleanup recapture, even when the unconfirmed history left no visible row.
+test('rechecks the same-opening history ACK before deferred discard cleanup', async () => {
+  const { store, affected, intercept, effects, fileRemoval, open, decide } =
+    await controlledFixture()
+  const approval = await acknowledged(decide)
+  const { finish } = open()
+  const handoff = await finish.live(approval)
+  assert(handoff.kind === 'ready')
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+  effects.stopCourseWork.mockClear()
+  intercept.before = ({ table }) => {
+    if (table === 'course_changes')
+      throw Object.assign(new Error('Lost ACK'), { code: 'unknown-state' })
+  }
+  const change = directCourseChange({ courseId, sessionId: 'current', createdAt: at }, 1, [
+    { field: 'title', value: 'Unconfirmed revise' },
+  ])
+  await expect(writer.write(change)).rejects.toMatchObject({
+    outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+  })
+  expect(store.table('course_changes').get(`${courseId}/1`)).toBeUndefined()
+  affected.length = 0
+  await expect(handoff.cleanup()).resolves.toMatchObject({
+    kind: 'pending',
+    lastFailure: 'scope-unverified',
+  })
+  expect(effects.stopCourseWork).not.toHaveBeenCalled()
+  expect(fileRemoval).not.toHaveBeenCalled()
+  expect(affected).toEqual([])
 })
 
 test.for([

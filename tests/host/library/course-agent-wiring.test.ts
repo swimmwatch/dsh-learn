@@ -1377,7 +1377,7 @@ function seedSavedCourse(
 // Failure changes numbered admission: an unseen history put with an unknown ACK is not absent.
 test('does not repeat an active preference publication after an unseen history ACK is lost', () =>
   fixture(async (mounted) => {
-    const { learn, records, writeDraft } = mounted
+    const { caller, learn, operations, records, writeDraft } = mounted
     const { read, write } = learnerTools(mounted)
     seedSavedCourse(records, courseId, 'Active course', 'ja')
     writeDraft.mockRejectedValueOnce(
@@ -1386,6 +1386,10 @@ test('does not repeat an active preference publication after an unseen history A
     const patch = { courseId, profile: { exampleContext: 'Geometry diagrams' } }
     await expect(write(patch)).rejects.toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
     await expect(read(courseId)).resolves.toMatchObject({ preferences: { exampleContext: null } })
+    await expect(operations.course({ view: 'course', courseId }, caller)).resolves.toMatchObject({
+      changeNumber: 1,
+      preferences: { exampleContext: null },
+    })
     await expect(
       write({
         ...patch,
@@ -1558,7 +1562,7 @@ test('update clears draft detail live and active detail once, but requires activ
 
 // Failure changes use of the deciding ACK: a history row is not a decision, even if it is readable.
 test.each(['rejected', 'unknown'] as const)(
-  'does not publish after a %s active authority put',
+  'does not publish when the active authority put is %s',
   (failure) =>
     fixture(async (mounted) => {
       const { caller, learn, operations, records, writeDraft } = mounted
@@ -1584,9 +1588,16 @@ test.each(['rejected', 'unknown'] as const)(
       await expect(read()).resolves.toMatchObject({ context: [{ key: 'age', text: '30' }] })
       if (failure === 'unknown') {
         await expect(read(courseId)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        await expect(operations.course({ view: 'course', courseId }, caller)).rejects.toMatchObject(
+          code('dsh-learn/storage-unavailable'),
+        )
         await expect(
           operations.update({ kind: 'update', courseId, language: 'es' }, caller),
         ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        await expect(
+          operations.link({ kind: 'link-conversation', role: 'main', courseId }, caller),
+        ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        expect(records('conversation_links').size).toBe(0)
       } else
         await expect(read(courseId)).resolves.toMatchObject({
           profile: { goal: 'Read proofs' },
@@ -1639,6 +1650,50 @@ test.each([
       await stream.return?.()
     }
   }),
+)
+
+// Failure changes the live admission at deciding dispatch, not a separately acknowledged put.
+test.each(['course_changes', 'courses'] as const)(
+  'rechecks the exact learner caller before deciding, not after the %s ACK',
+  (replaceAfter) =>
+    fixture(async (mounted) => {
+      const { caller, learn, operations, records, writeDraft, setLive } = mounted
+      const { write } = learnerTools(mounted)
+      seedSavedCourse(records, courseId, 'Active course', 'ja')
+      writeDraft.mockImplementation((table, key, value) => {
+        records(table).set(key, value)
+        if (table === replaceAfter) setLive({ ...caller.agent })
+        return Promise.resolve()
+      })
+      const profile = { exampleContext: 'Geometry diagrams' }
+      const edit = { courseId, profile }
+      if (replaceAfter === 'course_changes') {
+        await expect(write(edit)).rejects.toMatchObject(code('dsh-learn/confirmation-unavailable'))
+        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['course_changes'])
+      } else await expect(write(edit)).resolves.toMatchObject({ preferences: profile })
+      expect(caller.signal.aborted).toBe(false)
+      expect(records('course_changes').get(`${courseId}/2`)).toMatchObject({
+        data: { changeNumber: 2, infoChanges: [{ field: 'preferences', value: profile }] },
+      })
+      setLive(caller.agent)
+      const changeNumber = replaceAfter === 'courses' ? 2 : 1
+      await expect(operations.course({ view: 'course', courseId }, caller)).resolves.toMatchObject({
+        changeNumber,
+        preferences: { exampleContext: changeNumber === 2 ? 'Geometry diagrams' : null },
+      })
+      if (replaceAfter === 'course_changes') {
+        await expect(write(edit)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        expect(writeDraft).toHaveBeenCalledTimes(1)
+      }
+      const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+      try {
+        expect(await stream.next()).toMatchObject({
+          value: { cursor: { sequence: changeNumber - 1 } },
+        })
+      } finally {
+        await stream.return?.()
+      }
+    }),
 )
 
 // Failure changes the notification boundary, not the queue or stream's vendor behavior.
@@ -1699,6 +1754,38 @@ test.each(['late cancellation', 'unreadable readback', 'update observer failure'
     }),
 )
 
+/**
+ * Provisional authority is not a course view or a related title; the proved sibling still works.
+ * @param mounted The agent and panel surfaces sharing the pending record's native opening.
+ */
+async function expectActiveAuthorityHidden(
+  mounted: Pick<MountedCourseFixture, 'operations' | 'caller' | 'learn'>,
+) {
+  const { operations, caller, learn } = mounted
+  const unavailable = code('dsh-learn/storage-unavailable')
+  await expect(operations.profileRead({ view: 'learner', courseId }, caller)).rejects.toMatchObject(
+    unavailable,
+  )
+  await expect(operations.course({ view: 'course', courseId }, caller)).rejects.toMatchObject(
+    unavailable,
+  )
+  await expect(learn.getCourse({ courseId })).rejects.toMatchObject(unavailable)
+  await expect(learn.getProgram({ courseId })).rejects.toMatchObject(unavailable)
+  await expect(learn.listCourses({})).resolves.toMatchObject({ total: 1 })
+  const list = await operations.list({ view: 'list' }, caller)
+  expect(JSON.stringify(list)).toContain('Confirmed sibling')
+  expect(JSON.stringify(list)).not.toContain('Revised title')
+  await expect(
+    operations.course({ view: 'course', courseId: otherId }, caller),
+  ).resolves.toMatchObject({
+    texts: { title: 'Confirmed sibling' },
+    conversations: [{ otherCourseTitles: [] }],
+  })
+  await expect(
+    operations.link({ kind: 'link-conversation', role: 'additional', courseId: otherId }, caller),
+  ).resolves.toMatchObject({ role: 'additional', otherCourseTitles: [] })
+}
+
 // Failure changes the same-opening writer observation or the erase report's read scope.
 test.each([
   ['active', 'confirmed'],
@@ -1706,12 +1793,21 @@ test.each([
   ['draft', 'confirmed'],
   ['draft', 'unknown'],
 ] as const)('omits pending %s updates and keeps confirmed siblings (later ACK: %s)', (state, ack) =>
-  fixture(async ({ ctx, operations, caller, records, writeDraft }) => {
+  fixture(async ({ ctx, operations, caller, records, writeDraft, learn }) => {
     ctx.provide('sessionQuery', {
       listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
     })
     ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
-    if (state === 'active') seedSavedCourse(records, courseId, 'Previous title', 'en')
+    if (state === 'active') {
+      seedSavedCourse(records, courseId, 'Previous title', 'en')
+      const sessionId = caller.agent.session.id
+      for (const id of [courseId, otherId])
+        records('conversation_links').set(conversationLinkKey(id, sessionId), {
+          v: 1,
+          owner: id,
+          data: { courseId: id, sessionId, linkedAt: at },
+        })
+    }
     seedSavedCourse(records, otherId, 'Confirmed sibling', 'fr')
     const targetTable = state === 'active' ? 'courses' : 'learner_profiles'
     const entered = Promise.withResolvers<undefined>()
@@ -1737,10 +1833,7 @@ test.each([
     const settled = Promise.resolve(update).catch((error: unknown) => error)
     await entered.promise
     try {
-      if (state === 'active')
-        await expect(
-          operations.profileRead({ view: 'learner', courseId }, caller),
-        ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+      if (state === 'active') await expectActiveAuthorityHidden({ operations, caller, learn })
       await expect(operations.learnerWrite(erase, caller)).resolves.toMatchObject({
         erasedStillUsedIn: ['Confirmed sibling'],
       })
@@ -1754,6 +1847,15 @@ test.each([
     }
     if (ack === 'unknown') expect(await settled).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
     else expect(await settled).toMatchObject({ texts: { title } })
+    if (state === 'active') {
+      const afterAckTitles = { unknown: [], confirmed: ['Revised title'] }[ack]
+      await expect(
+        operations.link(
+          { kind: 'link-conversation', role: 'additional', courseId: otherId },
+          caller,
+        ),
+      ).resolves.toMatchObject({ otherCourseTitles: afterAckTitles })
+    }
     await operations.learnerWrite(set, caller)
     await expect(operations.learnerWrite(erase, caller)).resolves.toMatchObject({
       erasedStillUsedIn: ack === 'unknown' ? ['Confirmed sibling'] : [title, 'Confirmed sibling'],

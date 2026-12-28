@@ -147,6 +147,7 @@ export function createCourseLearnerProfile(
         createdAt: now(),
       },
       signal,
+      caller.checkAdmission,
     )
     if (!confirmed) return false
     caller.acknowledge({ courseId, changeNumber })

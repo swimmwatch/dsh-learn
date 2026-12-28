@@ -101,7 +101,7 @@ import { createGenerationFence } from './storage/generation-fence.ts'
 import { activatePrivateStore, type Assemble, type StoreAssembly } from './storage/private-store.ts'
 import { STORE_OPEN } from './storage/profile-store-lock.ts'
 import { attemptProfileStore } from './storage/profile-store-startup.ts'
-import { createRecordWriter, isPreferenceRecordSettled } from './storage/record-writer.ts'
+import { createRecordWriter, isRecordPutSettled } from './storage/record-writer.ts'
 import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
@@ -337,9 +337,9 @@ function composeCourseAgent(
         queue.withinProfile,
         bindSavedCoursePreferences(store, report, listReaders, {
           pendingIds: listReaders.pendingDeletionCourseIds,
-          courseSettled: (id) => isPreferenceRecordSettled(store, 'courses', id),
+          courseSettled: (id) => isRecordPutSettled(store, 'courses', id),
           draftPreferences: (id) => {
-            if (isPreferenceRecordSettled(store, 'learner_profiles', id))
+            if (isRecordPutSettled(store, 'learner_profiles', id))
               return readSavedDraftPreferences(writer, id)
           },
         }),

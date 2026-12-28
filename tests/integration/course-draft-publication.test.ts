@@ -277,7 +277,8 @@ test('hides an unacknowledged deciding row and blocks retry until an authoritati
   })
   await before.queue.dispose()
   intercept(() => Promise.reject(new Error('Repeat must not write')))
-  const reopened = bind(store, () => second)
+  // A new native opening may observe the same durable rows, but not the old ACK state.
+  const reopened = bind({ ...store }, () => second)
   expect(reopened.hasCourseLink(turn.sessionId)).toBe(true)
   await expect(reopened.create(request, turn)).resolves.toEqual({
     kind: 'confirmed',

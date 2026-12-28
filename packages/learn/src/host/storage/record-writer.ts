@@ -16,12 +16,12 @@ type CourseTables = Pick<NativeStore, 'table'>
 type PreferenceTable = 'courses' | 'learner_profiles'
 type ObservedTable = PreferenceTable | 'course_changes'
 type ObservedPuts = { pending: Set<string>; unknown: Set<string> }
-const observedPuts = new WeakMap<CourseTables, ObservedPuts>()
+const observedPuts = new WeakMap<object, ObservedPuts>()
 const recordSlot = (table: ObservedTable, key: string) => `${table}/${key}`
 const tracksPut = (table: NativeTableName): table is ObservedTable =>
   table === 'courses' || table === 'learner_profiles' || table === 'course_changes'
 
-function observePuts(store: CourseTables) {
+function observePuts(store: object) {
   const existing = observedPuts.get(store)
   if (existing) return existing
   const observed: ObservedPuts = { pending: new Set(), unknown: new Set() }
@@ -36,16 +36,35 @@ const isSettled = ({ pending, unknown }: ObservedPuts, table: ObservedTable, key
 
 /**
  * @param store The exact ready native opening used by its writers.
- * @param table The preference-bearing record family.
+ * @param table The observed record family.
  * @param key The record address to check before classifying its contents.
  * @returns Whether this opening has no unsettled deciding put for that address.
  */
-export function isPreferenceRecordSettled(
-  store: CourseTables,
-  table: PreferenceTable,
-  key: string,
-) {
-  return isSettled(observePuts(store), table, key)
+export function isRecordPutSettled(store: object, table: ObservedTable, key: string) {
+  const observed = observedPuts.get(store)
+  return observed === undefined || isSettled(observed, table, key)
+}
+
+/**
+ * @param store The exact ready native opening used by its writers.
+ * @param courseId The addressed deciding record, even if its put is not visible yet.
+ */
+export function requireSettledCourseAuthority(store: object, courseId: string) {
+  if (!isRecordPutSettled(store, 'courses', courseId))
+    throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+}
+
+/**
+ * Deletion proves the whole owned history, including a dispatched slot not yet visible to reads.
+ * @param store The exact ready native opening used by its writers.
+ * @param courseId The owner portion of the numbered record keys.
+ * @returns Whether this opening has no pending or unknown history put for this course.
+ */
+export function isCourseHistorySettled(store: object, courseId: string) {
+  const observed = observedPuts.get(store)
+  if (!observed) return true
+  const prefix = recordSlot('course_changes', `${courseId}/`)
+  return ![...observed.pending, ...observed.unknown].some((slot) => slot.startsWith(prefix))
 }
 
 /**
@@ -104,21 +123,22 @@ export function createRecordWriter(
   const observed = observePuts(store)
 
   function inspectCourse(courseId: string) {
+    requireSettledCourseAuthority(store, courseId)
     const scope = readConfirmed(() => inspect(courseId))
     refuseNewerCourseWrite(courseId, scope, fence.requiredVersion)
     return scope
   }
 
   function requireConfirmedLearnerSlot(table: NativeTableName, key: string) {
-    if (table === 'learner_profiles' && !isPreferenceRecordSettled(store, table, key))
+    if (table === 'learner_profiles' && !isRecordPutSettled(store, table, key))
       throw storageUnavailable('read-failed', 'Хранилище недоступно.')
   }
 
   return {
     isSettled: (table: ObservedTable, key: string) => isSettled(observed, table, key),
     read: (table: NativeTableName, key: string) => {
-      // Course facts and the existing draft update both merge this slot; neither may use bytes
-      // exposed by an in-flight put or proceed over its unknown result in this opening.
+      // Publication and preference writers must not merge provisional deciding or profile bytes.
+      if (table === 'courses') requireSettledCourseAuthority(store, key)
       requireConfirmedLearnerSlot(table, key)
       return readConfirmed(() => store.table(table).get(key))
     },

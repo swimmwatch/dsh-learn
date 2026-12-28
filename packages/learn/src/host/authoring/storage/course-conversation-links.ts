@@ -1,6 +1,10 @@
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
-import type { createRecordWriter } from '../../storage/record-writer.ts'
+import {
+  type createRecordWriter,
+  isRecordPutSettled,
+  requireSettledCourseAuthority,
+} from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
@@ -45,6 +49,7 @@ export function bindCourseLinkFacts(
     for (const [, link] of readLinks()) {
       if (link.kind !== 'readable' || link.data.sessionId !== sessionId) continue
       const { courseId } = link.data
+      if (!isRecordPutSettled(store, 'courses', courseId)) continue
       const course = courses.read(courseId)
       if (course.kind === 'missing' || readPending(courseId)) continue
       if (course.kind === 'readable' && course.data.state === 'deleting') continue
@@ -68,6 +73,7 @@ export function bindCourseLinkFacts(
 }
 
 function mainTaken(
+  store: Store,
   courses: Courses,
   courseId: string,
   sessionId: string,
@@ -75,8 +81,9 @@ function mainTaken(
 ): boolean {
   const records = readConfirmed(() => [...courses.entries()])
   for (const [id, row] of records) {
-    if (id === courseId || row.kind !== 'readable' || row.data.state === 'deleting') continue
-    if (row.data.mainSessionId === sessionId) return true
+    if (id === courseId || row.kind !== 'readable' || row.data.mainSessionId !== sessionId) continue
+    requireSettledCourseAuthority(store, id)
+    if (row.data.state !== 'deleting') return true
   }
   // An unreadable authority could already own the main role. Links alone cannot prove otherwise.
   for (const [id, row] of records) {
@@ -87,6 +94,7 @@ function mainTaken(
 }
 
 function otherCourseTitles(
+  store: Store,
   courses: Courses,
   links: AgentRecords['conversationLinks'],
   courseId: string,
@@ -96,6 +104,7 @@ function otherCourseTitles(
   for (const [, link] of links.entries()) {
     if (link.kind !== 'readable' || link.data.courseId === courseId) continue
     if (link.data.sessionId !== sessionId) continue
+    if (!isRecordPutSettled(store, 'courses', link.data.courseId)) continue
     const other = courses.read(link.data.courseId)
     if (other.kind === 'readable' && other.data.state !== 'deleting') titles.push(other.data.title)
   }
@@ -160,6 +169,7 @@ export function bindCourseConversationLinks(
      * @returns Refusal or bounded link facts and effects based on the current rows.
      */
     inspect(courseId, sessionId) {
+      requireSettledCourseAuthority(store, courseId)
       const pending = admission?.readPending(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
       const [courses, { conversationLinks }] = readConfirmed(
@@ -183,8 +193,14 @@ export function bindCourseConversationLinks(
         kind: 'ready',
         mainSessionId: data.mainSessionId,
         linkedAt: link.kind === 'readable' ? link.data.linkedAt : undefined,
-        otherCourseTitles: otherCourseTitles(courses, conversationLinks, courseId, sessionId),
-        mainTaken: () => mainTaken(courses, courseId, sessionId, admission?.readPending),
+        otherCourseTitles: otherCourseTitles(
+          store,
+          courses,
+          conversationLinks,
+          courseId,
+          sessionId,
+        ),
+        mainTaken: () => mainTaken(store, courses, courseId, sessionId, admission?.readPending),
         writeMain: (signal) =>
           confirmAuthority(() =>
             writer.write({
@@ -220,6 +236,6 @@ export function bindCourseConversationLinks(
     confirmAuthority,
     readPending: admission?.readPending,
     mainTaken: (courses: Courses, courseId: string, sessionId: string) =>
-      mainTaken(courses, courseId, sessionId, admission?.readPending),
+      mainTaken(store, courses, courseId, sessionId, admission?.readPending),
   }
 }

@@ -376,7 +376,8 @@ test.for([
         expect(store.table('confirmations').get(questionId)).toMatchObject({
           data: { subject: { kind: 'delete-course' } },
         })
-        expect(await decide(courseId, invocation())).toStrictEqual({ kind: 'already-applied' })
+        const retry = code === 'unknown-state' ? { kind, reason } : { kind: 'already-applied' }
+        expect(await decide(courseId, invocation())).toStrictEqual(retry)
         expect(put).toHaveBeenCalledOnce()
       }
     })

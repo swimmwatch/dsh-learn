@@ -254,9 +254,9 @@ async function publishReadable(
 ): Promise<DecisionWrite> {
   const { preview, questionId, archiveSessionIds } = intent
   const { courseId } = preview
-  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   const current = inventory.capture(courseId)
   if ('kind' in current) return current
+  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   // Only the exact acknowledged answer is exempt from the original proof.
   const observedAnswer = readConfirmed(() => store.table('confirmations').get(questionId))
   if (!isDeepStrictEqual(answer, observedAnswer)) return changed

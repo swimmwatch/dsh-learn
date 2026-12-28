@@ -73,16 +73,18 @@ interface ReadyCourse {
  * @param prepare Existing metadata preparation, including optional staging.
  * @param update Exact numbered metadata and its direct-request basis.
  * @param signal Active scope, checked before dispatch but not after the deciding ACK.
+ * @param beforeDecision Optional live-caller proof just before deciding dispatch.
  * @returns Whether the deciding course put confirmed.
  */
 export async function publishPreparedMetadata(
   prepare: (update: Publication, signal: AbortSignal) => Promise<CourseMetadataWrites | undefined>,
   update: Publication,
   signal: AbortSignal,
+  beforeDecision?: () => void,
 ) {
   if (signal.aborted) return false
   const writes = await prepare(update, signal)
-  return writes !== undefined && publishCourseMetadata(writes, signal)
+  return writes !== undefined && publishCourseMetadata(writes, signal, beforeDecision)
 }
 
 export interface CourseUpdateRepository {

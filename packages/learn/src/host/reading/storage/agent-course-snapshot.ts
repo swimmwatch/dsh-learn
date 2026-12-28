@@ -11,6 +11,7 @@ import {
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { conversationLinkKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic } from '../../storage/record-reader.ts'
+import { isRecordPutSettled } from '../../storage/record-writer.ts'
 import type {
   AgentCourseReadFailure,
   AgentCourseRequest,
@@ -185,12 +186,8 @@ function changeDiagnostics(store: Store, courseId: string): RecordDiagnostic[] {
   )
 }
 
-function visibleCourse(
-  record: ReturnType<ReturnType<typeof bindCourseRecords>['read']>,
-  unconfirmed: boolean,
-) {
-  if (!unconfirmed && record.kind === 'readable' && record.data.state !== 'deleting')
-    return record.data
+function visibleCourse(record: ReturnType<ReturnType<typeof bindCourseRecords>['read']>) {
+  if (record.kind === 'readable' && record.data.state !== 'deleting') return record.data
 }
 
 /**
@@ -202,7 +199,7 @@ function visibleCourse(
  * @param readLinks Classified links from the same opening.
  * @param readPendingDeletion Confirmed deletion that takes precedence over visible rows.
  * @param unreadable Sink for metadata about links that cannot be read.
- * @param unconfirmed Course IDs captured once before reading related data.
+ * @param courseSettled Proof that this opening can project the related course's authority.
  * @returns Admitted links and whether the caller is already main for another course.
  */
 function captureConversations(
@@ -212,21 +209,21 @@ function captureConversations(
   readLinks: ReadLinks,
   readPendingDeletion: ReadPendingDeletion,
   unreadable: RecordDiagnostic[],
-  unconfirmed: ReadonlySet<string>,
+  courseSettled: (id: string) => boolean,
 ) {
   const links = conversationFacts(
     readLinks,
-    (id) =>
-      readPendingDeletion(id)
-        ? undefined
-        : visibleCourse(courses.read(id), unconfirmed.has(id))?.title,
+    (id) => {
+      if (!courseSettled(id) || readPendingDeletion(id)) return
+      return visibleCourse(courses.read(id))?.title
+    },
     course,
     unreadable,
   )
   if (course.mainSessionId !== null) return { links, callingConversationMainElsewhere: false }
   const callingConversationMainElsewhere = [...courses.entries()].some(([id, record]) => {
-    if (id === course.courseId) return false
-    const other = visibleCourse(record, unconfirmed.has(id))
+    if (id === course.courseId || !courseSettled(id)) return false
+    const other = visibleCourse(record)
     return other?.mainSessionId === callingSessionId && !readPendingDeletion(id)
   })
   return { links, callingConversationMainElsewhere }
@@ -258,7 +255,7 @@ function captureDraftFacts(
  * @param request.courseId - Course whose authority bounds the snapshot.
  * @param request.moduleId - Optional module to read from the active publication.
  * @param callingSessionId - Conversation whose relationship to the course is checked.
- * @param unconfirmed - Authorities excluded while their deciding write awaits acknowledgement.
+ * @param courseSettled - Same-opening proof of acknowledged authority for related courses.
  * @param readDraftFacts - Learner facts read only for an admitted draft in this opening.
  * @returns A snapshot with only admitted detail, or the earlier read refusal.
  */
@@ -268,7 +265,7 @@ function capture(
   readPendingDeletion: ReadPendingDeletion,
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
-  unconfirmed: ReadonlySet<string>,
+  courseSettled: (id: string) => boolean,
   readDraftFacts: ReadDraftFacts,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
@@ -302,7 +299,7 @@ function capture(
     readLinks,
     readPendingDeletion,
     unreadable,
-    unconfirmed,
+    courseSettled,
   )
   return { kind: 'snapshot', course, draftFacts, ...detail, ...conversations, unreadable }
 }
@@ -332,7 +329,9 @@ export function bindAgentCourseSnapshot(
     if (!store) return { kind: 'storage-unavailable', reason: 'not-open' }
     try {
       const unconfirmed = new Set(captureUnconfirmedCourseIds())
-      if (unconfirmed.has(request.courseId))
+      const courseSettled = (id: string) =>
+        !unconfirmed.has(id) && isRecordPutSettled(store, 'courses', id)
+      if (!courseSettled(request.courseId))
         return { kind: 'storage-unavailable', reason: 'read-failed' }
       return capture(
         store,
@@ -340,7 +339,7 @@ export function bindAgentCourseSnapshot(
         readPendingDeletion,
         request,
         callingSessionId,
-        unconfirmed,
+        courseSettled,
         readDraftFacts,
       )
     } catch {

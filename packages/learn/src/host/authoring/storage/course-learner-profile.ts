@@ -1,6 +1,9 @@
 import { classifyRecord } from '../../storage/record-envelope.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
-import { type createRecordWriter, isPreferenceRecordSettled } from '../../storage/record-writer.ts'
+import {
+  type createRecordWriter,
+  requireSettledCourseAuthority,
+} from '../../storage/record-writer.ts'
 import { storageUnavailable } from '../../storage/store-error.ts'
 import type { CourseLearnerRecords } from '../service/course-learner-profile.ts'
 import { emptyLearnerProfile, learnerProfileContract } from './course-agent-records.ts'
@@ -30,7 +33,7 @@ function readProfile(writer: Writer, courseId: string) {
  * @returns The addressed learner workflow's narrow storage port.
  */
 export function bindCourseLearnerRecords(
-  store: Parameters<typeof isPreferenceRecordSettled>[0],
+  store: Parameters<typeof requireSettledCourseAuthority>[0],
   writer: Writer,
   readPending: (courseId: string) => { lastFailure: string | null } | undefined,
   canChangeCourse: (courseId: string) => boolean,
@@ -39,8 +42,7 @@ export function bindCourseLearnerRecords(
   return {
     read(courseId) {
       // The pending reader sees native table rows, which alone cannot prove a deleting authority.
-      if (!isPreferenceRecordSettled(store, 'courses', courseId))
-        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+      requireSettledCourseAuthority(store, courseId)
       const deletion = readPending(courseId)
       if (deletion) return { kind: 'course-deleting', courseId, lastFailure: deletion.lastFailure }
       const course = readPublicationCourse(writer, courseId)

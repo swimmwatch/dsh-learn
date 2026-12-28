@@ -22,7 +22,7 @@ import {
   recordId,
   recordVersion,
 } from '../../storage/record-formats.ts'
-import { isPreferenceRecordSettled } from '../../storage/record-writer.ts'
+import { isCourseHistorySettled, isRecordPutSettled } from '../../storage/record-writer.ts'
 import { preservation, setAsideV2 } from '../../storage/set-aside-record.ts'
 import { readStoreGeneration, type StoreInventory } from '../../storage/store-state.ts'
 import type {
@@ -538,6 +538,7 @@ export function bindCourseDeletionInventory(
       if (status.kind !== 'current') return unavailable(courseId)
       if (!recordId.safeParse(courseId).success)
         return { kind: 'course-not-found', courseId } as const
+      if (!isRecordPutSettled(store, 'courses', courseId)) return readFailed
       const authority = store.table('courses').get(courseId)
       const course =
         authority === undefined
@@ -554,7 +555,7 @@ export function bindCourseDeletionInventory(
   }
   function capture(courseId: string, authority: unknown, scope: Registry) {
     // Visible bytes from an unsettled profile put cannot prove a deletion slot in this opening.
-    if (!isPreferenceRecordSettled(store, 'learner_profiles', courseId)) return readFailed
+    if (!isRecordPutSettled(store, 'learner_profiles', courseId)) return readFailed
     if (prior && hasRowsOutsideDeletionInventory(store, prior)) return unavailable(courseId)
     if (!validRegistry(scope, included)) return unavailable(courseId)
     const problem = rawScopeProblem(store, courseId)
@@ -564,6 +565,7 @@ export function bindCourseDeletionInventory(
   function preview(courseId: string, state: CourseState) {
     try {
       const { course, authority } = state
+      if (!isCourseHistorySettled(store, courseId)) return readFailed
       const scope = inventory(courseId)
       const decision = readDamagedDecision(scope)
       if (decision === 'conflict') return unavailable(courseId)
@@ -587,6 +589,8 @@ export function bindCourseDeletionInventory(
       const state = readState(courseId)
       if ('kind' in state) return state
       try {
+        // The same proof is used again after approval and before cleanup effects.
+        if (!isCourseHistorySettled(store, courseId)) return readFailed
         return capture(courseId, state.authority, inventory(courseId))
       } catch {
         return readFailed

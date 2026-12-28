@@ -15,6 +15,7 @@ import {
   isRemainingDeletionScope,
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
 import { bindCourseLearnerRecords } from '../../packages/learn/src/host/authoring/storage/course-learner-profile.ts'
+import { directCourseChange } from '../../packages/learn/src/host/authoring/storage/course-rename-records.ts'
 import * as registryOwner from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import { courseRecordContract } from '../../packages/learn/src/host/library/index.ts'
 import * as stages from '../../packages/learn/src/host/reading/storage/capture-owned-course-stage.ts'
@@ -244,6 +245,61 @@ test('withholds deletion proof for an unsettled profile slot until a new opening
     inventory: { rows: [{ table: 'learner_profiles', key: courseId }] },
   })
 })
+
+// Failure changes approval and cleanup evidence for the addressed authority or owned history.
+test.each(['visible authority', 'unseen history'] as const)(
+  'withholds discard evidence over pending or unknown %s without blocking a proved sibling',
+  async (slot) => {
+    const sibling = {
+      ...course,
+      owner: otherCourseId,
+      data: { ...course.data, courseId: otherCourseId },
+    }
+    const slots: RowSlot[] = [stampSlot, authoritySlot, ['courses', otherCourseId, sibling]]
+    const ack = Promise.withResolvers<undefined>()
+    const store = controlledStore(slots, undefined, (name, key, raw) => {
+      if (slot === 'visible authority') slots.push([name, key, raw])
+      return ack.promise
+    })
+    const files = vi.fn(() => [])
+    const inventory = bindCourseDeletionInventory(store, files)
+    const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+    const revision = directCourseChange({ courseId, sessionId: 'fixture-chat', createdAt: at }, 8, [
+      { field: 'title', value: 'Unconfirmed revise' },
+    ])
+    const write =
+      slot === 'unseen history'
+        ? writer.write(revision)
+        : writer.write({
+            table: 'courses',
+            key: courseId,
+            courseId,
+            contract: courseRecordContract,
+            value: {
+              ...course,
+              data: { ...course.data, title: 'Unconfirmed revise', changeNumber: 8 },
+            },
+          })
+    const outcome = write.catch((error: unknown) => error)
+    const blocked = { kind: 'storage-unavailable', reason: 'read-failed' }
+    try {
+      expect(inventory.previewEvidence(courseId)).toEqual(blocked)
+      expect(inventory.capture(courseId)).toEqual(blocked)
+      expect(files).not.toHaveBeenCalled()
+    } finally {
+      ack.reject({ code: 'unknown-state' })
+      await outcome
+    }
+    expect(inventory.previewEvidence(courseId)).toEqual(blocked)
+    expect(inventory.capture(courseId)).toEqual(blocked)
+    expect(inventory.previewEvidence(otherCourseId)).toMatchObject({ kind: 'readable' })
+    const reopened = bindCourseDeletionInventory(controlledStore(slots), files)
+    expect(reopened.previewEvidence(courseId)).toMatchObject({
+      kind: 'readable',
+      changeNumber: slot === 'visible authority' ? 8 : 7,
+    })
+  },
+)
 
 // Failure changes addressed admission: the existing deletion classifier can see provisional
 // authority bytes, but a learner read cannot announce their state before the course ACK.

@@ -3,6 +3,7 @@ import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
 import type { RecordDiagnostic, RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import { isRecordPutSettled, requireSettledCourseAuthority } from '../../storage/record-writer.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import {
@@ -264,6 +265,7 @@ function capture(
   const unreadable: UnreadableCourse[] = []
   const unreadableProfileRecords: RecordDiagnostic[] = []
   for (const [courseId, row] of records.entries()) {
+    if (!isRecordPutSettled(store, 'courses', courseId)) continue
     if (row.owner === null) {
       addUnreadableProfileRecord(unreadableProfileRecords, 'courses', courseId, row)
       continue
@@ -311,9 +313,10 @@ function captureCourse(
   courseId: string,
   readPending: ReadPending,
 ): CourseRead {
+  const { store, report } = source
+  requireSettledCourseAuthority(store, courseId)
   const pending = readPending(courseId)
   if (pending) return { kind: 'course-deleting', cleanupFailed: pending.lastFailure !== null }
-  const { store, report } = source
   const raw = store.table('courses').get(courseId)
   if (raw === undefined) return { kind: 'missing' }
   const row = classifyRecord(courseId, raw, courseRecordContract)
