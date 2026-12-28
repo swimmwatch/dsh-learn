@@ -2349,7 +2349,14 @@ if (process.env.DSH_LEARN_STEP6_CONTINUE_READING === RUSSIAN_DESIGN_BATCH) {
             panel,
             info,
             readRows: () => observeRussianLibrary(panel, info, false),
-            reopenLibrary: () => openLibrary(page),
+            reopenLibrary: async () => {
+              // The native reload dialog can cover the splitter and navigation without hiding
+              // their DOM. Dismiss its own Close action, not an arbitrary panel control.
+              const dialog = page.getByRole('dialog')
+              await clickIfVisible(dialog, /^(Close|Закрыть)$/u)
+              await expect(dialog).toHaveCount(0)
+              await openLibrary(page)
+            },
           },
           phase.groups,
         )
