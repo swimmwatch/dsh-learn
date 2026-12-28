@@ -140,7 +140,9 @@ function transform(state: Graphics, values: unknown): void {
 }
 
 const clipping = new Set([OPS.clip, OPS.eoClip])
-const pathFills: ReadonlySet<unknown> = new Set([
+const pathPaints: ReadonlySet<unknown> = new Set([
+  OPS.stroke,
+  OPS.closeStroke,
   OPS.fill,
   OPS.eoFill,
   OPS.fillStroke,
@@ -255,8 +257,8 @@ const plainRaster = new Set([
 ])
 const unknownRaster = { hasImages: true, visibleRasters: null } as const
 function canCoverRaster(op: number, pathEnd: unknown, placements: readonly Rect[]) {
-  const fills = op === OPS.shadingFill || (op === OPS.constructPath && pathFills.has(pathEnd))
-  return fills && placements.some((rect) => area(rect) > 0)
+  const paints = op === OPS.shadingFill || (op === OPS.constructPath && pathPaints.has(pathEnd))
+  return paints && placements.some((rect) => area(rect) > 0)
 }
 
 const hiddenRasterPossible = (op: number, tag: unknown) =>
@@ -294,7 +296,7 @@ export async function visibleRasterPlacements(
     const first = args[0]
     if (hiddenRasterPossible(op, first)) return unknownRaster
     if (op === OPS.setFont && (await isType3(readObject, first))) return unknownRaster
-    // A later fill can cover earlier raster paint. We do not infer overlap or opacity from bounds.
+    // A later fill or stroke can cover raster paint. Bounds do not prove overlap or opacity.
     if (canCoverRaster(op, first, result)) return unknownRaster
     updateGraphics(walk, op, args)
     updateClipPath(walk, op, args[1])

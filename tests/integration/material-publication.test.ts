@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -458,7 +458,7 @@ test('a lost icon acknowledgement keeps its own slot and deletion fenced, not dr
 test('partial copy reuse compares complete received identity, never an equal-looking prefix', async ({
   onTestFinished,
 }) => {
-  await withPublicationFixture(onTestFinished, async ({ publication }) => {
+  await withPublicationFixture(onTestFinished, async ({ publication, store }) => {
     const prepare =
       (copy: string, full?: string): PrepareMaterial =>
       (stage) =>
@@ -488,6 +488,9 @@ test('partial copy reuse compares complete received identity, never an equal-loo
     expect(partial.value.materialId).not.toBe(separate.value.materialId)
     expect(partial.value.versions).toMatchObject([{ copyState: 'partial' }])
     expect(await addMaterial(publication, request, synthetic())).toStrictEqual(partial)
+    expect(
+      await addMaterial(publication, request, prepare('Unrelated', fixtureText)),
+    ).toStrictEqual(unsafe)
     const complete = await addMaterial(publication, request, prepare('Another complete source.'))
     assert.equal(complete.kind, 'acknowledged')
     expect(
@@ -501,6 +504,32 @@ test('partial copy reuse compares complete received identity, never an equal-loo
     assert.equal(third.kind, 'acknowledged')
     expect(third.value.materialId).not.toBe(partial.value.materialId)
     expect(await addMaterial(publication, request, synthetic())).toStrictEqual(partial)
+    const oldPrefix = 'Legacy partial bytes.'
+    const prefixOnly: PrepareMaterial = (stage) =>
+      stage(
+        fromFile({
+          extraction: fileContent,
+          partialCopy: true,
+          source: {
+            kind: 'file',
+            address: 'synthetic.txt',
+            sourceLocation: '/private-fixture/synthetic.txt',
+            mediaType: null,
+            open: () => Readable.from([Buffer.from(oldPrefix)]),
+          },
+        }),
+      )
+    const old = await addMaterial(publication, request, prefixOnly)
+    const reacquired = await addMaterial(publication, request, prepare(oldPrefix))
+    assert.equal(old.kind, 'acknowledged')
+    assert.equal(reacquired.kind, 'acknowledged')
+    expect(reacquired.value.materialId).not.toBe(old.value.materialId)
+    const key = `${courseId}/${old.value.materialId}/1`
+    const rows = store.table('material_versions')
+    const prior = classifyRecord(key, rows.get(key), materialVersionsContract)
+    assert.equal(prior.kind, 'readable')
+    await rows.put(key, { v: 1, owner: courseId, data: { ...prior.data, volume: null } })
+    expect(await addMaterial(publication, request, prepare(oldPrefix))).toStrictEqual(reacquired)
   })
 })
 
@@ -1152,7 +1181,10 @@ test('a provisional opaque gap decision is not authoritative or writable again',
 
 const diskFull = { code: 'ERR_SQLITE_ERROR', errcode: 13 } as const
 const diskFailure = { kind: 'write-failed', reason: 'disk-full' } as const
-type RecoveryRefusal = 'reference' | 'damaged-bytes' | 'unknown-generation' | 'unsupported-decision'
+type RecoveryRefusal =
+  'reference' | 'damaged-bytes' | 'unknown-generation' | 'unsupported-decision' | 'missing-stage'
+const damagesPlacement = (protect: RecoveryRefusal | null) =>
+  protect === 'missing-stage' || protect === 'damaged-bytes'
 /**
  * Change evidence after startup capture to exercise the cleanup owner's second check.
  * @param protect The refusal exercised by this restart case.
@@ -1176,6 +1208,9 @@ async function invalidateRecoveryProof(
   }
   if (protect === 'damaged-bytes') {
     await writeFile(join(root, 'course-files', courseId, file.relativePath), 'Altered bytes')
+  }
+  if (protect === 'missing-stage') {
+    await unlink(join(root, 'course-files', courseId, `${file.fileId}.tmp`))
   }
   if (protect === 'unsupported-decision') {
     const [version] = store.table('material_versions').entries()
@@ -1221,6 +1256,13 @@ for (const { name, committed, error, expected, protect } of [
     error: diskFull,
     expected: diskFailure,
     protect: 'damaged-bytes',
+  },
+  {
+    name: 'one file has no retained staging link',
+    committed: false,
+    error: diskFull,
+    expected: diskFailure,
+    protect: 'missing-stage',
   },
   {
     name: 'the current generation is not established',
@@ -1292,6 +1334,14 @@ for (const { name, committed, error, expected, protect } of [
       }
       const reopened = await facility.open(nativeDomain)
       const nextQueue = new CourseWriteQueue()
+      const files = [...reopened.table('course_files').entries()].map(([key, raw]) =>
+        readCourseFileMetadata(key, raw),
+      )
+      expect(files).toHaveLength(2)
+      const [file] = files
+      assert.ok(file)
+      const damagedPlacement = damagesPlacement(protect)
+      if (damagedPlacement) await invalidateRecoveryProof(protect, reopened, file, root)
       const captureLeftovers = bindCourseLeftovers({
         store: reopened,
         scope: { directory, queue: nextQueue },
@@ -1310,13 +1360,7 @@ for (const { name, committed, error, expected, protect } of [
         eligible,
       )
       try {
-        const files = [...reopened.table('course_files').entries()].map(([key, raw]) =>
-          readCourseFileMetadata(key, raw),
-        )
-        expect(files).toHaveLength(2)
-        const [file] = files
-        assert.ok(file)
-        await invalidateRecoveryProof(protect, reopened, file, root)
+        if (!damagedPlacement) await invalidateRecoveryProof(protect, reopened, file, root)
         const kept = committed || protect !== null
         await recovery.removeLeftovers?.()
         expect([...reopened.table('material_versions').entries()]).toHaveLength(Number(kept))
@@ -1328,28 +1372,300 @@ for (const { name, committed, error, expected, protect } of [
           if (kept) await expect(bytes).resolves.toBeInstanceOf(Uint8Array)
           else await expect(bytes).rejects.toMatchObject({ code: 'ENOENT' })
         }
-        if (protect === 'unsupported-decision') {
-          expect(() => next.snapshot(courseId)).toThrow('Хранилище недоступно.')
-        } else
-          expect(next.snapshot(courseId)).toMatchObject({
-            kind: 'readable',
-            items: committed
-              ? [
-                  {
-                    title: 'The first title',
-                    state: 'recorded',
-                    completeness: 'full',
-                    currentVersion: 1,
-                  },
-                ]
-              : [],
-          })
+        expectRecoveredSnapshot(next, committed, protect === 'unsupported-decision')
       } finally {
         await nextQueue.dispose()
         await reopened.close()
       }
     })
   })
+
+type OpenMaterialStore = Awaited<ReturnType<typeof openNativeDomain>>
+
+function expectRecoveredSnapshot(
+  publication: ReturnType<typeof bindMaterialPublication>,
+  committed: boolean,
+  unsupported: boolean,
+) {
+  if (unsupported) expect(() => publication.snapshot(courseId)).toThrow('Хранилище недоступно.')
+  else
+    expect(publication.snapshot(courseId)).toMatchObject({
+      kind: 'readable',
+      items: committed
+        ? [
+            {
+              title: 'The first title',
+              state: 'recorded',
+              completeness: 'full',
+              currentVersion: 1,
+            },
+          ]
+        : [],
+    })
+}
+
+/**
+ * Supply distinct durable shapes: only recognized first-add rows can become a cleanup exception.
+ * @param store Synthetic reopened profile.
+ * @param seed A real interrupted fileless add, with a known version and result shape.
+ * @returns Retained keys, and a course whose numbered recovery refuses further changes.
+ */
+async function seedFilelessRecoveryEdges(store: OpenMaterialStore, seed: string) {
+  const versions = store.table('material_versions')
+  const results = store.table('processing_results')
+  const version = classifyRecord(`${seed}/1`, versions.get(`${seed}/1`), materialVersionsContract)
+  const result = classifyRecord(
+    `${seed}/1/1`,
+    results.get(`${seed}/1/1`),
+    processingResultsContract,
+  )
+  assert.equal(version.kind, 'readable')
+  assert.equal(result.kind, 'readable')
+  const changedResult = new Map<string, Partial<typeof result.data>>([
+    ['operation-result', { operationId: decisionId }],
+    ['processed-result', { manifest: { ...result.data.manifest, settings: 'processed' } }],
+    ['different-gaps', { gaps: result.data.gaps.map((gap) => ({ ...gap, gapId: 'gap-2' })) }],
+  ])
+  const blockedCourse = randomUUID()
+  const damagedCourse = randomUUID()
+  for (const id of [blockedCourse, damagedCourse]) {
+    await store.table('courses').put(id, { v: 1, owner: id, data: { ...draft, courseId: id } })
+  }
+  const versionKeys: string[] = []
+  const resultKeys: string[] = []
+  for (const [owner, state] of [
+    [courseId, 'before-result'],
+    [courseId, 'closed-version'],
+    [courseId, 'copied-identity'],
+    [courseId, 'operation-result'],
+    [courseId, 'processed-result'],
+    [courseId, 'different-gaps'],
+    [blockedCourse, 'blocked-course'],
+    [damagedCourse, 'damaged-result'],
+    [damagedCourse, 'damaged-version'],
+  ] as const) {
+    const materialId = randomUUID()
+    const address = { courseId: owner, materialId }
+    const key = `${owner}/${materialId}/1`
+    const versionData = {
+      ...version.data,
+      ...address,
+      ...(state === 'closed-version' ? { storedState: 'closed' } : {}),
+      ...(state === 'copied-identity'
+        ? { volume: { byteSize: null, pages: 1, durationSeconds: null } }
+        : {}),
+    }
+    await versions.put(key, { v: 1, owner, data: state === 'damaged-version' ? null : versionData })
+    if (state === 'before-result') continue
+    versionKeys.push(key)
+    const resultData = {
+      ...result.data,
+      ...address,
+      ...changedResult.get(state),
+    }
+    const resultKey = `${key}/1`
+    await results.put(resultKey, {
+      v: 1,
+      owner,
+      data: state === 'damaged-result' ? null : resultData,
+    })
+    resultKeys.push(resultKey)
+  }
+  return { versionKeys, resultKeys, blockedCourse }
+}
+
+/**
+ * @param onTestFinished Removes this fixture's profile after the native handles close.
+ * @param suffixes Distinct acquired closed addresses with no source bytes or retained copy.
+ * @param exercise The reopened store and exact deciding slots that failed during publication.
+ */
+async function withFilelessReopen(
+  onTestFinished: (cleanup: () => Promise<void>) => void,
+  suffixes: readonly string[],
+  exercise: (facts: {
+    reopened: OpenMaterialStore
+    nextQueue: CourseWriteQueue
+    directory: ReturnType<typeof captureDirectory>
+    failedKeys: string[]
+  }) => Promise<void>,
+) {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-learn-fileless-interruption-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const directory = captureDirectory(root)
+  await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
+    const store = await facility.open(nativeDomain)
+    const queue = new CourseWriteQueue()
+    const failedKeys: string[] = []
+    try {
+      await initializeStoreState(
+        store.table('store_state'),
+        { updatedAt: at, pluginVersion: '1' },
+        true,
+      )
+      await store.table('courses').put(courseId, { v: 1, owner: courseId, data: draft })
+      const publication = bindMaterialPublication(
+        store,
+        createRecordWriter(store, fence, () => []),
+        directory,
+        queue,
+        eligible,
+      )
+      vi.spyOn(store.table('materials'), 'put').mockImplementation((key) => {
+        failedKeys.push(key)
+        return Promise.reject(Object.assign(new Error('synthetic disk failure'), diskFull))
+      })
+      for (const suffix of suffixes) {
+        const address = `https://fixture.invalid/${suffix}`
+        const prepare: PrepareMaterial = (stage) =>
+          stage({
+            source: { kind: 'link', address, mediaType: 'text/html', open: null },
+            extraction: readStaticPage(null),
+          })
+        await expect(
+          addMaterial(
+            publication,
+            { ...request, source: { kind: 'link', location: address } },
+            prepare,
+          ),
+        ).resolves.toStrictEqual(diskFailure)
+      }
+      expect([...store.table('course_files').entries()]).toStrictEqual([])
+      expect(failedKeys).toHaveLength(suffixes.length)
+    } finally {
+      await queue.dispose()
+      await store.close()
+      vi.restoreAllMocks()
+    }
+    const reopened = await facility.open(nativeDomain)
+    const nextQueue = new CourseWriteQueue()
+    try {
+      await exercise({ reopened, nextQueue, directory, failedKeys })
+    } finally {
+      vi.restoreAllMocks()
+      await nextQueue.dispose()
+      await reopened.close()
+    }
+  })
+}
+
+const writePlanMaterialLinks = (store: OpenMaterialStore, keys: string[]) => {
+  const { plan } = planFixture('Fixture', 'Text', 0)
+  return store.table('plan_versions').put(`${courseId}/1`, {
+    v: 1,
+    owner: courseId,
+    data: {
+      ...plan,
+      courseId,
+      planVersion: 1,
+      createdAt: at,
+      materials: keys.map((key) => ({
+        materialId: key.slice(courseId.length + 1),
+        materialVersion: 1,
+      })),
+    },
+  })
+}
+
+test('startup reclaims an interrupted fileless add but keeps the ones named by a plan', async ({
+  onTestFinished,
+}) => {
+  await withFilelessReopen(
+    onTestFinished,
+    ['unlinked', 'late-link', 'early-link'],
+    async ({ reopened, nextQueue, directory, failedKeys }) => {
+      const [seed, late, early] = failedKeys
+      assert.ok(seed && late && early)
+      const { versionKeys, resultKeys, blockedCourse } = await seedFilelessRecoveryEdges(
+        reopened,
+        seed,
+      )
+      await writePlanMaterialLinks(reopened, [early])
+      const captureLeftovers = bindCourseLeftovers({
+        store: reopened,
+        scope: { directory, queue: nextQueue },
+        bindCourseInventory: (report) => [...bindPublicationCourseRecords(reopened, report)],
+      })
+      const recovered = await prepareStartupRecovery(
+        {
+          captureLeftovers,
+          recoverNumberedPublications: {
+            courses: () => [blockedCourse],
+            recover: () => Promise.resolve(false),
+          },
+        },
+        'current',
+        nextQueue.signal,
+      )
+      await writePlanMaterialLinks(reopened, [early, late])
+      await recovered.removeLeftovers?.()
+      expect(
+        [...reopened.table('material_versions').entries()].map(([key]) => key).sort(),
+      ).toStrictEqual([...versionKeys, `${early}/1`, `${late}/1`].sort())
+      expect(
+        [...reopened.table('processing_results').entries()].map(([key]) => key).sort(),
+      ).toStrictEqual([...resultKeys, `${early}/1/1`, `${late}/1/1`].sort())
+      expect([...reopened.table('materials').entries()]).toStrictEqual([])
+      expect([...reopened.table('course_files').entries()]).toStrictEqual([])
+    },
+  )
+})
+
+test.for([
+  'unknown deletion',
+  'slot not retired',
+  'new reference after result retirement',
+] as const)(
+  'startup does not retire an unproved material version: %s',
+  async (failure, { onTestFinished }) => {
+    await withFilelessReopen(
+      onTestFinished,
+      ['closed-one', 'closed-two'],
+      async ({ reopened, nextQueue, directory, failedKeys }) => {
+        const captureLeftovers = bindCourseLeftovers({
+          store: reopened,
+          scope: { directory, queue: nextQueue },
+          bindCourseInventory: (report) => [...bindPublicationCourseRecords(reopened, report)],
+        })
+        const recovered = await prepareStartupRecovery(
+          { captureLeftovers },
+          'current',
+          nextQueue.signal,
+        )
+        const results = reopened.table('processing_results')
+        const dispatch = results.delete.bind(results)
+        const removal = vi.spyOn(results, 'delete').mockImplementationOnce(async (key) => {
+          if (failure === 'unknown deletion')
+            throw Object.assign(new Error('synthetic unknown delete'), { code: 'unknown-state' })
+          if (failure === 'slot not retired') return false
+          const retired = await dispatch(key)
+          await writePlanMaterialLinks(reopened, [key.slice(0, -4)])
+          return retired
+        })
+        await recovered.removeLeftovers?.()
+        const [first] = removal.mock.calls
+        assert.ok(first)
+        const [resultKey] = first
+        const versionKey = resultKey.slice(0, -2)
+        expect(reopened.table('material_versions').get(versionKey)).toBeDefined()
+        if (failure === 'unknown deletion') {
+          expect(removal).toHaveBeenCalledOnce()
+          expect(
+            [...reopened.table('material_versions').entries()].map(([key]) => key).sort(),
+          ).toStrictEqual(failedKeys.map((key) => `${key}/1`).sort())
+          expect([...results.entries()]).toHaveLength(2)
+        } else {
+          expect(removal).toHaveBeenCalledTimes(2)
+          expect(
+            [...reopened.table('material_versions').entries()].map(([key]) => key),
+          ).toStrictEqual([versionKey])
+          expect([...results.entries()].map(([key]) => key)).toStrictEqual(
+            failure === 'slot not retired' ? [resultKey] : [],
+          )
+        }
+      },
+    )
+  },
+)
 
 test('only independently authorized reuse copies the settled result into another course', async ({
   onTestFinished,

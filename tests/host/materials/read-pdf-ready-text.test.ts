@@ -251,13 +251,19 @@ describe('readPdfReadyText', () => {
 })
 
 describe('PDF raster evidence', () => {
-  it('does not prove a scan if a later path fill can cover the raster', async () => {
-    const fullPage = [0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 4]
-    const fill = [op.path, [22, [new Float32Array(fullPage)]]] as const
-    const placement = [op.transform, [100, 0, 0, 100, 0, 0]] as const
-    await expect(operatorCoverage(fill, placement, rgb)).resolves.toBe(1)
-    await expect(operatorCoverage(placement, rgb, fill)).resolves.toBeNull()
-  })
+  it.each([
+    ['fill', 22],
+    ['stroke', 20],
+  ] as const)(
+    'does not prove a scan if a later path %s can cover the raster',
+    async (_paint, code) => {
+      const fullPage = [0, 0, 0, 1, 100, 0, 1, 100, 100, 1, 0, 100, 4]
+      const paint = [op.path, [code, [new Float32Array(fullPage)]]] as const
+      const placement = [op.transform, [100, 0, 0, 100, 0, 0]] as const
+      await expect(operatorCoverage(paint, placement, rgb)).resolves.toBe(1)
+      await expect(operatorCoverage(placement, rgb, paint)).resolves.toBeNull()
+    },
+  )
 
   it('projects exact quarter turns, nested forms, repeats, and restored clip state', async () => {
     await expect(

@@ -136,6 +136,7 @@ export const processedContent = z
   })
 
 export const materialKey = (courseId: string, materialId: string) => `${courseId}/${materialId}`
+export const MATERIAL_COPY_UNAVAILABLE = 'Копия недоступна.'
 export const materialVersionKey = (courseId: string, materialId: string, number: number) =>
   `${materialKey(courseId, materialId)}/${String(number)}`
 export const processingResultKey = (

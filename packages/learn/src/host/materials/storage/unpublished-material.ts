@@ -4,6 +4,7 @@ import { classifyRecord } from '../../storage/record-envelope.ts'
 import { isCourseHistorySettled, isRecordPutSettled } from '../../storage/record-writer.ts'
 import { writeConfirmed } from '../../storage/store-write-errors.ts'
 import {
+  MATERIAL_COPY_UNAVAILABLE,
   materialKey,
   type MaterialVersionRecord,
   processingResultKey,
@@ -25,6 +26,12 @@ const firstReceivedCopy = (version: MaterialVersionRecord) =>
   version.erasedResultNumber === null &&
   version.origin.address === '' &&
   version.origin.readAt === version.createdAt
+
+const fileless = (version: MaterialVersionRecord) =>
+  version.copyState === 'none' &&
+  version.checksum === null &&
+  version.volume === null &&
+  version.noCopyReason === MATERIAL_COPY_UNAVAILABLE
 
 function initialResult(data: ProcessingResultRecord, version: MaterialVersionRecord) {
   const { operationId, contentFileId, text, imageFileIds, manifest, gaps, includedPartCount } = data
@@ -69,7 +76,7 @@ function stagedFootprint(store: Store, version: MaterialVersionRecord, slot: Slo
     role: 'material-original',
   }))
   if (result.fileId) files.push({ fileId: result.fileId, role: 'material-result' })
-  if (files.length) return { files, slots }
+  return { files, slots }
 }
 
 function bindFootprint(store: Store, stillUnpublished: () => boolean, slots: Slot[]) {
@@ -95,32 +102,44 @@ function bindFootprint(store: Store, stillUnpublished: () => boolean, slots: Slo
 
 /**
  * Identify only the footprint of an interrupted first add. Calling this does not authorize file
- * removal: the startup owner also needs every staged placement and the full reference fence.
+ * removal: the startup owner also needs the full reference fence and any staged placements.
  * @param store The selected, authoritatively reopened private store.
- * @param courseId Exact course whose staged file was discovered before readiness.
+ * @param admitted Changes admitted by the startup fence in the selected store opening.
  * @yields {object} Exact recoverable first-add row shapes, with a deferred recheck and retirement.
  */
-export function* captureUnpublishedMaterials(store: Store, courseId: string) {
-  const courseIsSettled = () => {
-    if (!isCourseHistorySettled(store, courseId) || !isRecordPutSettled(store, 'courses', courseId))
+export function* captureUnpublishedMaterials(
+  store: Store,
+  admitted: (courseId: string) => boolean,
+) {
+  const courseIsSettled = (courseId: string) => {
+    if (
+      !admitted(courseId) ||
+      !isCourseHistorySettled(store, courseId) ||
+      !isRecordPutSettled(store, 'courses', courseId)
+    )
       return false
     const raw = store.table('courses').get(courseId)
     const row = classifyRecord(courseId, raw, courseRecordContract)
     return row.kind === 'readable' && row.data.state !== 'deleting'
   }
-  if (!courseIsSettled()) return
   for (const [key, raw] of store.table(VERSION_TABLE).entries()) {
-    if (!key.startsWith(`${courseId}/`)) continue
     const version = classifyRecord(key, raw, materialVersionsContract)
     if (version.kind !== 'readable') continue
     if (!firstReceivedCopy(version.data)) continue
-    const { materialId } = version.data
+    const { courseId, materialId, copyFileIds } = version.data
+    if (copyFileIds.length === 0 && !fileless(version.data)) continue
     const decidingKey = materialKey(courseId, materialId)
     const materials = store.table('materials')
-    const stillUnpublished = () => courseIsSettled() && materials.get(decidingKey) === undefined
+    const stillUnpublished = () =>
+      courseIsSettled(courseId) && materials.get(decidingKey) === undefined
     if (!stillUnpublished()) continue
     const stage = stagedFootprint(store, version.data, { table: VERSION_TABLE, key, raw })
     if (!stage) continue
-    yield { materialId, files: stage.files, ...bindFootprint(store, stillUnpublished, stage.slots) }
+    yield {
+      courseId,
+      materialId,
+      files: stage.files,
+      ...bindFootprint(store, stillUnpublished, stage.slots),
+    }
   }
 }

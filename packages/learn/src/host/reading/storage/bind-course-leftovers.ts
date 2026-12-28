@@ -1,7 +1,10 @@
 import { hasStoredCourse } from '../../library/index.ts'
 import { captureUnpublishedMaterials } from '../../materials/index.ts'
 import { bindCourseFilePlacement } from '../../storage/course-file-placement.ts'
-import { courseFileCleanupBlock } from '../../storage/course-file-references.ts'
+import {
+  courseFileCleanupBlock,
+  courseMaterialCleanupBlock,
+} from '../../storage/course-file-references.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import type { StoreAssembly } from '../../storage/private-store.ts'
 import { readCourseFile } from '../../storage/read-course-file.ts'
@@ -52,6 +55,21 @@ export const bindCourseLeftovers =
       staged.set(courseFileKey(courseId, fileId), candidate)
     }
 
+    const courseProof = (courseId: string) => ({
+      ownsCandidate: () =>
+        !signal.aborted &&
+        known(courseId) &&
+        eligibility.canChangeCourse(courseId) &&
+        isCourseHistorySettled(store, courseId),
+      scope: () =>
+        [
+          ...bindCourseInventory(() => {}),
+          bindLastPlaces(store, () => {}),
+          preservation.inspect(store.table('set_aside_records'), () => {}),
+        ].map((reader) => reader.course(courseId)),
+      isLeftover: () => false,
+    })
+
     /**
      * Reuse the identical file/reference gate for ordinary files and a classified material residue.
      * @param candidate An already captured stage pair or resumable receipt, never a new file.
@@ -59,20 +77,7 @@ export const bindCourseLeftovers =
      */
     function inspect(candidate: StageCandidate) {
       const { courseId, fileId } = candidate.file
-      const proof = {
-        ownsCandidate: () =>
-          !signal.aborted &&
-          known(courseId) &&
-          eligibility.canChangeCourse(courseId) &&
-          isCourseHistorySettled(store, courseId),
-        scope: () =>
-          [
-            ...bindCourseInventory(() => {}),
-            bindLastPlaces(store, () => {}),
-            preservation.inspect(store.table('set_aside_records'), () => {}),
-          ].map((reader) => reader.course(courseId)),
-        isLeftover: () => false,
-      }
+      const proof = courseProof(courseId)
       const key = courseFileKey(courseId, fileId)
       const rows = inventory.table('course_files')
       const metadata = rows.get(key)
@@ -111,15 +116,12 @@ export const bindCourseLeftovers =
       }
     }
 
-    const courses = new Set<string>()
     for (const candidate of staged.values()) {
       const { courseId } = candidate.file
       if (!eligibility.canChangeCourse(courseId)) continue
       try {
         const job = inspect(candidate)
-        const blocked = job.check()
-        if (!blocked) jobs.push(async () => queue.within(courseId, job.remove))
-        else if (blocked === 'referenced') courses.add(courseId)
+        if (!job.check()) jobs.push(async () => queue.within(courseId, job.remove))
       } catch {
         // An unavailable candidate has no proof for removal.
       }
@@ -127,45 +129,54 @@ export const bindCourseLeftovers =
 
     /**
      * A material batch needs every file and every reference to be proved before retiring any rows.
-     * @param courseId The same course as the captured candidates and their first material rows.
+     * @param material The captured first-add rows; there may be no associated files at all.
      */
-    function bindMaterialJobs(courseId: string) {
-      for (const material of captureUnpublishedMaterials(store, courseId)) {
-        const placements = material.files.map(({ fileId, role }) => {
-          const key = courseFileKey(courseId, fileId)
-          const candidate = staged.get(key)
-          const data = readCourseFileMetadata(key, inventory.table('course_files').get(key))
-          if (!candidate || !('provenance' in candidate) || data?.role !== role) return
-          const job = inspect(candidate)
-          return { job, data, interrupted: () => candidate.provenance() === 'interrupted' }
-        })
-        const proved = placements.filter((placement) => placement !== undefined)
-        if (proved.length !== placements.length) continue
-        const check = () =>
-          material.unchanged() &&
-          proved.every(({ job, interrupted }) => interrupted() && !job.checkMaterial(material))
-        if (!check()) continue
-        jobs.push(async () =>
-          queue.within(courseId, async () => {
-            if (blockedCourses.has(courseId) || !check()) return
-            try {
-              for (const { job, data } of proved) await job.verifyInterrupted(data)
-              if (!(await material.retireRows(check))) return
-              for (const { job } of proved) await job.remove()
-            } catch (error) {
-              blockedCourses.add(courseId)
-              throw error
-            }
-          }),
-        )
-      }
+    function bindMaterialJobs(material: MaterialRemainder) {
+      const { courseId, materialId } = material
+      const placements = material.files.map(({ fileId, role }) => {
+        const key = courseFileKey(courseId, fileId)
+        const candidate = staged.get(key)
+        const data = readCourseFileMetadata(key, inventory.table('course_files').get(key))
+        if (!candidate || !('provenance' in candidate) || data?.role !== role) return
+        const job = inspect(candidate)
+        return { job, data, interrupted: () => candidate.provenance() === 'interrupted' }
+      })
+      const proved = placements.filter((placement) => placement !== undefined)
+      if (proved.length !== placements.length) return
+      const materialProof = { ...courseProof(courseId), isLeftover: material.isLeftover }
+      const checkReferences =
+        proved.length === 0
+          ? () => !courseMaterialCleanupBlock(inventory, materialId, materialProof)
+          : () =>
+              proved.every(({ job, interrupted }) => interrupted() && !job.checkMaterial(material))
+      const check = () => material.unchanged() && checkReferences()
+      if (!check()) return
+      jobs.push(async () =>
+        queue.within(courseId, async () => {
+          if (blockedCourses.has(courseId) || !check()) return
+          try {
+            for (const { job, data } of proved) await job.verifyInterrupted(data)
+            if (!(await material.retireRows(check))) return
+            for (const { job } of proved) await job.remove()
+          } catch (error) {
+            blockedCourses.add(courseId)
+            throw error
+          }
+        }),
+      )
     }
-    for (const courseId of courses) {
-      try {
-        bindMaterialJobs(courseId)
-      } catch {
-        // Unknown material ownership or placement cannot turn a reference into an orphan.
+    try {
+      for (const material of captureUnpublishedMaterials(store, (courseId) =>
+        eligibility.canChangeCourse(courseId),
+      )) {
+        try {
+          bindMaterialJobs(material)
+        } catch {
+          // Unknown placement cannot turn a reference into an orphan.
+        }
       }
+    } catch {
+      // An unavailable material inventory cannot supply further candidates.
     }
     return Promise.resolve(async () => {
       for (const remove of jobs) await remove().catch(() => undefined)

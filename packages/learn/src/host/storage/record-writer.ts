@@ -83,11 +83,13 @@ export function requireSettledMaterialPublication(store: object, courseId: strin
     throw storageUnavailable('read-failed', 'Хранилище недоступно.')
 }
 
-function isMaterialPublicationSettled(store: object, courseId: string) {
+function unsettledPuts(store: object) {
   const observed = observedPuts.get(store)
-  if (!observed) return true
-  const puts = [...observed.pending.values(), ...observed.unknown.values()]
-  return !puts.some((put) => put.materialPublication && put.courseId === courseId)
+  return observed ? [...observed.pending.values(), ...observed.unknown.values()] : []
+}
+
+function isMaterialPublicationSettled(store: object, courseId: string) {
+  return !unsettledPuts(store).some((put) => put.materialPublication && put.courseId === courseId)
 }
 
 /**
@@ -97,10 +99,7 @@ function isMaterialPublicationSettled(store: object, courseId: string) {
  * @returns Whether this opening has no pending or unknown history put for this course.
  */
 export function isCourseHistorySettled(store: object, courseId: string) {
-  const observed = observedPuts.get(store)
-  if (!observed) return true
-  const puts = [...observed.pending.values(), ...observed.unknown.values()]
-  return !puts.some(
+  return !unsettledPuts(store).some(
     ({ table, courseId: owner, materialPublication }) =>
       owner === courseId &&
       (materialPublication || table === 'course_files' || table === 'course_changes'),

@@ -29,6 +29,7 @@ import type { MaterialPublication, PreparedMaterial } from '../service/add-mater
 import type { AuthorizedMaterialSource } from '../service/material-ports.ts'
 import { bindGapDecisionRecords } from './gap-decision-record.ts'
 import {
+  MATERIAL_COPY_UNAVAILABLE,
   materialKey,
   materialVersionKey,
   type MaterialVersionRecord,
@@ -317,7 +318,7 @@ function portableReadyContent(bytes: Uint8Array) {
 }
 
 const copyStatus = (original: StagedFile | undefined, partial: boolean | undefined) => {
-  if (!original) return { copyState: 'none', noCopyReason: 'Копия недоступна.' } as const
+  if (!original) return { copyState: 'none', noCopyReason: MATERIAL_COPY_UNAVAILABLE } as const
   if (partial)
     return { copyState: 'partial', noCopyReason: 'Копия сохранена не полностью.' } as const
   return { copyState: 'full', noCopyReason: null } as const

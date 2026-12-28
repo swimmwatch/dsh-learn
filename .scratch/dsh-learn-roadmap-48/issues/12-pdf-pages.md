@@ -43,8 +43,8 @@ Ticket 19 handoff: `readPdfReadyText(bytes)` returns canonical `fragments` and `
 | Rule | Code | Test |
 | --- | --- | --- |
 | D2 / PDF §2948: zero visible coverage does not prove that the page has no images. | `visibleRasterPlacements` tracks presence separately; `hasReadyLayer` grants the one-letter exception only without images. | `keeps the short-title exception only when there is no raster placement`: image-free and fully clipped pages have the same title and zero visible coverage but different outcomes. |
-| PDF §2952: later fill paint can obscure an already placed raster. | `canCoverRaster` conservatively makes coverage unknown when overlap may occur; no exact fill geometry or recognition was added. | `does not prove a scan if a later path fill can cover the raster`: the same synthetic paint before the raster still proves full coverage. |
+| PDF §2952: a later fill or stroke can obscure an already placed raster. | `canCoverRaster` conservatively makes coverage unknown when overlap may occur; no exact paint geometry or recognition was added. | `does not prove a scan if a later path %s can cover the raster`: the same synthetic fill or stroke before the raster still proves full coverage. |
 
-Exact fill subtraction is intentionally not attempted. The PDF contract permits unknown coverage
+Exact paint subtraction is intentionally not attempted. The PDF contract permits unknown coverage
 when this reader cannot prove visibility; a later potential occlusion therefore cannot imply a scan
 or a text page. Both correction cases failed on the previous evidence walker.
