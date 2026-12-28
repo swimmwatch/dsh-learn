@@ -6,7 +6,7 @@
 
 **Issue:** #157
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Route:** larger Task ([steps](../../../WORKFLOW.md#route-larger-task)); deterministic, document-led processing input contract with no installer or runtime surface.
 
@@ -65,3 +65,18 @@ Use controlled platform facts and independently specified expected route decisio
 ## Out of Scope
 
 Installer, runtime downloads, process launch, learner consent, profile state, vendor benchmarks, minimum-memory experiments, onboarding, a course knowledge base, and production readiness claims.
+
+## Comments
+
+- 2026-12-28 — Claimed DSL-90 on `task-dsh-learn-roadmap-90` from approved `main`
+  `c7bb32d6ee868fa0a8e5c42c1cdc98ad8627af8b` (PR #155). Blockers 04, 64 and 71 are resolved;
+  the native issue was fifth in the queue, with all three blockers closed and the handoff linked.
+  Confirmed access to project and upstream sources, locked workspace dependencies, and GitHub issue
+  and board. Scope: one source-verified pin and paired route plan for Task 46. No model or runtime
+  download, installer, profile change, new dependency, or live stand is needed for this slice.
+  `pnpm install --frozen-lockfile` passed.
+- 2026-12-28 — Confirmed run model/effort pairs (owner confirmation and catalogue):
+  ordinary `openai-codex/gpt-6.2-sol` high; complex `openai-codex/gpt-6.2-sol` xhigh;
+  implementer `openai-codex/gpt-6.2-sol` high; reviewer `openai-codex/gpt-6.2-sol` xhigh;
+  researcher `openai-codex/gpt-6.1-terra` medium; simple `openai-codex/gpt-6-luna` low.
+  Next Session model confirmed by the owner: `openai-codex/gpt-6.2-sol` high.
