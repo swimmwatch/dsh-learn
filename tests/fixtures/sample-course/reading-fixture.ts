@@ -43,7 +43,10 @@ import {
   pythonModules,
   pythonShortDescription,
   pythonTitle,
-  READING_COURSE_ID_STRIDE,
+  readingCourseKeys,
+  readingCourseSlot,
+  readingLessonSlot,
+  readingModuleSlot,
   readingRecordId,
   waitingDiagram,
 } from './russian-reading-data.ts'
@@ -570,6 +573,7 @@ type FixtureModule = {
   lessons: readonly { title: string; steps: readonly string[] }[]
 }
 type FixtureCourse = {
+  key: number
   title: string
   shortDescription: string | null
   description: Authority['description']
@@ -646,7 +650,7 @@ async function seedDesignModule(
 ) {
   const lessons = []
   for (const [lessonIndex, { title, steps }] of module.lessons.entries()) {
-    const lessonSlot = moduleSlot + (lessonIndex + 1) * 10
+    const lessonSlot = readingLessonSlot(moduleSlot, lessonIndex + 1)
     const markers = []
     for (const [position, markdown] of steps.entries()) {
       const stepId = readingRecordId(lessonSlot + position + 1)
@@ -680,7 +684,7 @@ async function seedDesignModule(
  * @param store The admitted native fixture store.
  * @param directory The private placement root, re-verified during writes.
  * @param course Board-derived course and module facts.
- * @param index The position reserving unique identity slots and stable library order.
+ * @param index The position in the library order, independent of record identity.
  */
 async function seedDesignCourse(
   store: Store,
@@ -688,13 +692,16 @@ async function seedDesignCourse(
   course: FixtureCourse,
   index: number,
 ) {
-  const slot = index * READING_COURSE_ID_STRIDE
+  const { key, title, shortDescription, description } = course
+  const slot = readingCourseSlot(key)
   const courseId = readingRecordId(slot)
   const createdAt = `2026-02-${String(20 - index).padStart(2, '0')}T00:00:00.000Z`
   const created = { courseId, createdAt }
-  const { title, shortDescription, description } = course
   const courseTexts = { title, shortDescription, description }
-  const entries = course.modules.map((module, i) => ({ module, moduleSlot: slot + (i + 1) * 100 }))
+  const entries = course.modules.map((module, i) => ({
+    module,
+    moduleSlot: readingModuleSlot(slot, i + 1),
+  }))
   const prepared = entries.filter(({ module }) => module.lessons.length > 0)
   const currentCompositions = prepared.map(({ moduleSlot }) => ({
     moduleId: readingRecordId(moduleSlot),
@@ -707,7 +714,7 @@ async function seedDesignCourse(
     ...courseTexts,
     currentCompositions,
     rules,
-    creationKey: `disposable-russian-reading-${String(index)}`,
+    creationKey: `disposable-russian-reading-${String(key)}`,
   }
   await seed(store, directory, active, async (rows) => {
     for (const { module, moduleSlot } of prepared)
@@ -747,6 +754,7 @@ async function seedDesignCourse(
  */
 async function seedRussianCourses(store: Store, directory: OwnedDirectory) {
   const python: FixtureCourse = {
+    key: readingCourseKeys.python,
     title: pythonTitle,
     shortDescription: pythonShortDescription,
     description: pythonDescription,
@@ -767,12 +775,13 @@ async function seedRussianCourses(store: Store, directory: OwnedDirectory) {
   await seedDesignCourse(store, directory, python, 0)
   for (const [
     index,
-    [title, maxPoints, passThreshold, topic, text],
+    [key, title, maxPoints, passThreshold, topic, text],
   ] of companionCourses.entries()) {
     await seedDesignCourse(
       store,
       directory,
       {
+        key,
         title,
         shortDescription: null,
         description: null,

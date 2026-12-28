@@ -214,11 +214,12 @@ test('reads the Russian design sample through the owned list, About, program and
       'Проектирование API: REST, контракты и обработка ошибок',
       'Linux: командная строка и автоматизация повседневных задач',
     ])
-    expect(last.items.map(({ title }) => title)).toEqual([
+    const lastTitles = [
       'Введение в Python: первые программы',
       'Основы командной строки',
       'Чтение карты',
-    ])
+    ]
+    expect(last.items.map(({ title }) => title)).toEqual(lastTitles)
 
     const [python] = first.items
     assert(python)
@@ -228,6 +229,16 @@ test('reads the Russian design sample through the owned list, About, program and
       metrics: { score: 0, progressPercent: 0, passThreshold: 60, maxScore: 100 },
       lastActivityAt: null,
       currentLesson: null,
+    })
+    // The two board-only Completed rows must still appear in the native in-progress list.
+    const inProgress = await learn.listCourses({ section: 'in-progress', offset: 10 })
+    expect(inProgress).toMatchObject({
+      total: 13,
+      offset: 10,
+      limit: 5,
+      hasMore: false,
+      unreadable: [],
+      items: lastTitles.map((title) => ({ title, section: 'in-progress' })),
     })
     const recent = await learn.listCourses({
       section: 'in-progress',
@@ -243,6 +254,55 @@ test('reads the Russian design sample through the owned list, About, program and
     expect(new Set(russianReadingVisualByCourseId.keys())).toEqual(
       new Set(designRows.map(({ courseId }) => courseId)),
     )
+    const visualFor = (title: string) => {
+      const row = designRows.find((course) => course.title === title)
+      assert(row)
+      return russianReadingVisualByCourseId.get(row.courseId)
+    }
+    expect(visualFor('Python: от основ к практике')).toMatchObject({
+      section: 'in-progress',
+      progressPercent: 16,
+      score: 18,
+      maxScore: 100,
+      lastActivityAt: '2026-02-20T12:00:00.000Z',
+      currentLesson: {
+        lesson: {
+          moduleId: 'f5b0d12e-bc67-4a81-b800-000000100200',
+          lessonId: 'f5b0d12e-bc67-4a81-b800-000000100210',
+          number: '2.1',
+          title: 'Введение в асинхронность',
+        },
+        completedSteps: 2,
+        totalSteps: 6,
+        nextLessonTitle: null,
+      },
+    })
+    expect(visualFor('SQL: выборка и анализ данных')).toMatchObject({
+      section: 'in-progress',
+      progressPercent: 60,
+      score: 24,
+      maxScore: 40,
+      lastActivityAt: '2026-02-20T11:00:00.000Z',
+      currentLesson: {
+        lesson: {
+          moduleId: 'f5b0d12e-bc67-4a81-b800-000000101100',
+          lessonId: 'f5b0d12e-bc67-4a81-b800-000000101110',
+          number: '',
+          title: 'Группировка данных и агрегатные функции',
+        },
+        nextLessonTitle: 'объединение таблиц',
+      },
+    })
+    expect(visualFor('Введение в Python: первые программы')).toMatchObject({
+      section: 'completed',
+      progressPercent: 100,
+      score: 20,
+    })
+    expect(visualFor('Основы командной строки')).toMatchObject({
+      section: 'completed',
+      progressPercent: 100,
+      score: 18,
+    })
 
     const address = { courseId: python.courseId }
     const about = await learn.getCourse(address)

@@ -1,8 +1,30 @@
-export const READING_COURSE_ID_STRIDE = 1000
+// Stable allocations shared by publication and appearance data, independent of list order.
+export const readingCourseKeys = {
+  python: 0,
+  sql: 1,
+  composition: 2,
+  kubernetes: 3,
+  algorithms: 4,
+  git: 5,
+  english: 6,
+  statistics: 7,
+  rest: 8,
+  linux: 9,
+  pythonIntro: 10,
+  commandLine: 11,
+} as const
+
+export const readingCourseSlot = (key: number) => key * 1000
+export const readingModuleSlot = (courseSlot: number, position: number) =>
+  courseSlot + position * 100
+export const readingLessonSlot = (moduleSlot: number, position: number) =>
+  moduleSlot + position * 10
 export const readingRecordId = (slot: number) =>
   `f5b0d12e-bc67-4a81-b800-0000001${String(slot).padStart(5, '0')}`
 
 export const pythonTitle = 'Python: от основ к практике'
+export const pythonAsyncLessonTitle = 'Введение в асинхронность'
+export const sqlGroupingLessonTitle = 'Группировка данных и агрегатные функции'
 export const pythonShortDescription =
   'Практический курс Python: от небольших программ к асинхронным операциям.'
 export const pythonDescription = {
@@ -29,7 +51,7 @@ export const pythonModules = [
     weight: 25,
     maxPoints: 25,
     lessons: [
-      'Введение в асинхронность',
+      pythonAsyncLessonTitle,
       'Основные преимущества asyncio',
       'IO bound и CPU bound',
       'Когда полезна асинхронность',
@@ -138,13 +160,15 @@ export const waitingDiagram = `<svg xmlns="http://www.w3.org/2000/svg" width="48
 // Plan maxima and thresholds are independent of progress: the current read model has no learning results.
 export const companionCourses = [
   [
+    readingCourseKeys.sql,
     'SQL: выборка и анализ данных',
     40,
     30,
-    'Группировка данных и агрегатные функции',
+    sqlGroupingLessonTitle,
     'Сгруппируйте продажи по месяцу и найдите сумму в каждой группе.',
   ],
   [
+    readingCourseKeys.composition,
     'Основы композиции текста: от замысла до ясного изложения',
     10,
     8,
@@ -152,6 +176,7 @@ export const companionCourses = [
     'Отделите тезис от примеров и поставьте его в начало абзаца.',
   ],
   [
+    readingCourseKeys.kubernetes,
     'Kubernetes и Helm: развёртывание и сопровождение приложений',
     44,
     30,
@@ -159,6 +184,7 @@ export const companionCourses = [
     'Найдите, какой параметр values.yaml задаёт число реплик.',
   ],
   [
+    readingCourseKeys.algorithms,
     'Алгоритмы и структуры данных: решение практических задач',
     50,
     35,
@@ -166,6 +192,7 @@ export const companionCourses = [
     'Уберите повторяющиеся значения, сохранив порядок первого появления.',
   ],
   [
+    readingCourseKeys.git,
     'Git: командная работа, ветвление и разбор конфликтов',
     40,
     32,
@@ -173,6 +200,7 @@ export const companionCourses = [
     'Сопоставьте изменения обеих веток и восстановите общий замысел.',
   ],
   [
+    readingCourseKeys.english,
     'Английский для IT: документация и профессиональное общение',
     40,
     30,
@@ -180,6 +208,7 @@ export const companionCourses = [
     'Напишите краткую последовательность действий для воспроизведения ошибки.',
   ],
   [
+    readingCourseKeys.statistics,
     'Основы статистики: анализ данных и проверка гипотез',
     40,
     30,
@@ -187,6 +216,7 @@ export const companionCourses = [
     'Сравните среднее и медиану одного набора до и после добавления выброса.',
   ],
   [
+    readingCourseKeys.rest,
     'Проектирование API: REST, контракты и обработка ошибок',
     30,
     20,
@@ -194,6 +224,7 @@ export const companionCourses = [
     'Сравните ошибки входных данных и отсутствие запрошенного ресурса.',
   ],
   [
+    readingCourseKeys.linux,
     'Linux: командная строка и автоматизация повседневных задач',
     40,
     32,
@@ -201,6 +232,7 @@ export const companionCourses = [
     'Передайте стандартный вывод одной команды на вход другой.',
   ],
   [
+    readingCourseKeys.pythonIntro,
     'Введение в Python: первые программы',
     20,
     12,
@@ -208,6 +240,7 @@ export const companionCourses = [
     'Выведите разное сообщение для положительного числа и нуля.',
   ],
   [
+    readingCourseKeys.commandLine,
     'Основы командной строки',
     20,
     12,
