@@ -16,7 +16,10 @@ import { initializeStoreState } from '../../../packages/learn/src/host/storage/s
 import { initializeReadingFixture } from '../../fixtures/sample-course/reading-fixture.ts'
 import { type Context, withNativeStore } from '../fixtures/native-store.ts'
 
-type FixtureRead = Pick<DshLearnService, 'getStep' | 'getSource'>
+type FixtureRead = Pick<
+  DshLearnService,
+  'listCourses' | 'getCourse' | 'getProgram' | 'getStep' | 'getSource'
+>
 type Resource = (
   request: Request,
   peer: { principal: { kind: 'owner' }; signal: AbortSignal },
@@ -182,6 +185,187 @@ test('one owned native opening exposes the complete synthetic reading course and
     const intro = await expectReadingCourse(learn, await resource)
     await initializeReadingFixture(get, dir, signal)
     await expect(learn.getStep({ courseId, stepId: intro.stepId })).resolves.toStrictEqual(intro)
+  })
+})
+
+// Failure changes the owned Russian sample records or published reading text, not the native adapter.
+test('reads the Russian design sample through the owned list, About, program and Next', async () => {
+  await withReadingFixture(async ({ dir, get, learn }) => {
+    await initializeReadingFixture(get, dir, new AbortController().signal, 'russian-reading')
+    const first = await learn.listCourses({})
+    const second = await learn.listCourses({ offset: 5 })
+    const last = await learn.listCourses({ offset: 10 })
+    expect(first).toMatchObject({ total: 13, offset: 0, limit: 5, hasMore: true, unreadable: [] })
+    expect(second).toMatchObject({ total: 13, offset: 5, limit: 5, hasMore: true, unreadable: [] })
+    expect(last).toMatchObject({ total: 13, offset: 10, limit: 5, hasMore: false, unreadable: [] })
+    expect(first.items.map(({ title }) => title)).toEqual([
+      'Python: от основ к практике',
+      'SQL: выборка и анализ данных',
+      'Основы композиции текста: от замысла до ясного изложения',
+      'Kubernetes и Helm: развёртывание и сопровождение приложений',
+      'Алгоритмы и структуры данных: решение практических задач',
+    ])
+    expect(second.items.map(({ title }) => title)).toEqual([
+      'Git: командная работа, ветвление и разбор конфликтов',
+      'Английский для IT: документация и профессиональное общение',
+      'Основы статистики: анализ данных и проверка гипотез',
+      'Проектирование API: REST, контракты и обработка ошибок',
+      'Linux: командная строка и автоматизация повседневных задач',
+    ])
+    expect(last.items.map(({ title }) => title)).toEqual([
+      'Введение в Python: первые программы',
+      'Основы командной строки',
+      'Маршрут по кварталу',
+    ])
+
+    const [python] = first.items
+    assert(python)
+    // Native reads have only text markers and no persisted scores, study marks or list activity.
+    expect(python).toMatchObject({
+      section: 'in-progress',
+      metrics: { score: 0, progressPercent: 0, passThreshold: 60, maxScore: 100 },
+      lastActivityAt: null,
+      currentLesson: null,
+    })
+    const recent = await learn.listCourses({
+      section: 'in-progress',
+      hasActivity: true,
+      sort: '-lastActivityAt',
+      limit: 2,
+    })
+    const completed = await learn.listCourses({ section: 'completed' })
+    expect(recent).toMatchObject({ total: 0, items: [] })
+    expect(completed).toMatchObject({ total: 0, items: [] })
+
+    const address = { courseId: python.courseId }
+    const about = await learn.getCourse(address)
+    const program = await learn.getProgram(address)
+    expect(about).toMatchObject({
+      title: 'Python: от основ к практике',
+      shortDescription: 'Практический курс Python: от небольших программ к асинхронным операциям.',
+      counts: { modules: 6, preparedModules: 4, preparedLessons: 18, preparedSteps: 108 },
+      rules: { passThreshold: 60 },
+      metrics: {
+        score: 0,
+        progressPercent: 0,
+        passThreshold: 60,
+        maxScore: 100,
+        preparedMaxScore: 80,
+      },
+    })
+    expect(about.description).toEqual({
+      about:
+        'Курс помогает уверенно работать с Python и понимать, как программы выполняют **несколько операций** без последовательного ожидания каждого результата.\n\nОт коротких примеров мы переходим к работе с **корутинами, задачами и результатами**. Объяснения дополняются видео, вопросами и практикой программирования.',
+      outcomes:
+        '- Читать и изменять небольшие программы на Python.\n- Отличать операции ввода-вывода от вычислений и выбирать подходящий способ выполнения.\n- Создавать корутины и собирать результаты через asyncio.gather.\n- Обрабатывать входные данные и выводить результаты в нужном порядке.',
+      audience:
+        '**Для начинающих разработчиков** и тех, кто уже пишет простые программы на Python, но хочет разобраться в асинхронности и перейти к самостоятельной практике.',
+      prerequisites:
+        'Достаточно базового знакомства с переменными, условиями, циклами и функциями. Для программных заданий используется **Python 3.12**.',
+      learningFlow:
+        'Материалы разбиты на модули, уроки и шаги: текст, видео, вопросы и программирование. Изученные материалы и полученные баллы учитываются отдельно.\n\nКурс дополняется постепенно: сейчас подготовлены 4 из 6 модулей, 18 уроков и 108 шагов. Два последних модуля пока не содержат подготовленных уроков.',
+    })
+    expect(about.topics.map(({ title, caption }) => [title, caption])).toEqual([
+      ['Начало', 'none'],
+      ['Основы асинхронного программирования', 'none'],
+      ['Awaitable объекты', 'none'],
+      ['Основы работы с asyncio', 'none'],
+      ['Практические проекты', 'not-prepared'],
+      ['Итоговый модуль', 'not-prepared'],
+    ])
+    expect(program.title).toBe('Python: от основ к практике')
+    expect(program.metrics).toMatchObject({
+      score: 0,
+      progressPercent: 0,
+      passThreshold: 60,
+      maxScore: 100,
+      preparedMaxScore: 80,
+    })
+    expect(
+      program.modules.map(({ readiness, weightPercent, maxPoints, lessons }) => [
+        readiness,
+        weightPercent,
+        maxPoints,
+        lessons.length,
+      ]),
+    ).toEqual([
+      ['prepared', 10, 10, 1],
+      ['prepared', 25, 25, 6],
+      ['prepared', 25, 25, 7],
+      ['prepared', 20, 20, 4],
+      ['not-prepared', 10, 10, 0],
+      ['not-prepared', 10, 10, 0],
+    ])
+    expect(program.modules.map(({ lessons }) => lessons.map(({ title }) => title))).toEqual([
+      ['Введение'],
+      [
+        'Введение в асинхронность',
+        'Основные преимущества asyncio',
+        'IO bound и CPU bound',
+        'Когда полезна асинхронность',
+        'Когда асинхронность не помогает',
+        'GIL и конкурентное выполнение',
+      ],
+      [
+        'Основные элементы asyncio',
+        'Coroutines / Корутины',
+        'Task / Задачи',
+        'Future / Футуры',
+        'Awaitable объекты',
+        'Ключевое слово await',
+        'Цикл событий / Event loop',
+      ],
+      [
+        'Запуск корутин',
+        'Одновременные операции',
+        'Ограничение параллелизма',
+        'Отмена и завершение',
+      ],
+      [],
+      [],
+    ])
+    const lesson = program.modules[1]?.lessons[0]
+    assert(lesson)
+    expect(lesson).toMatchObject({
+      number: '2.1',
+      title: 'Введение в асинхронность',
+      totalSteps: 6,
+    })
+    expect(lesson.steps.map(({ position }) => position)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(new Set(lesson.steps.map(({ stepId }) => stepId)).size).toBe(6)
+    const [entry, following] = lesson.steps
+    assert(entry && following)
+    const step = await learn.getStep({ ...address, stepId: entry.stepId })
+    expect(step).toMatchObject({
+      courseTitle: 'Python: от основ к практике',
+      lesson: { number: '2.1', title: 'Введение в асинхронность' },
+      position: 1,
+      next: { kind: 'step', stepId: following.stepId, skippedModuleTitles: [] },
+    })
+    const [text, image] = step.blocks
+    assert(text?.kind === 'text')
+    expect(text.markdown).toContain(
+      '# Зачем нужна асинхронность\n\n## Пока одна операция ждёт, другая может работать',
+    )
+    expect(text.markdown).toContain('```python\nimport time\n\ndef fetch(name):')
+    expect(text.markdown).toContain('# Total waiting time: about 3 seconds\n```')
+    expect(text.markdown).toContain('```python\nimport asyncio\n\nasync def fetch(name):')
+    expect(text.markdown).toContain(
+      'asyncio.run(main())\n# Total waiting time: about 1 second\n```',
+    )
+    expect(text.markdown).toContain('CPU-bound задача устроена иначе:')
+    expect(text.markdown).toMatch(/Поможет ли asyncio ускорить долгий расчёт без ввода-вывода\?$/u)
+    expect(image).toMatchObject({
+      kind: 'image',
+      altText: 'Три ожидания последовательно и одновременно',
+      file: { fileName: 'waiting.svg', mediaType: 'image/svg+xml' },
+    })
+    assert(step.next.kind === 'step')
+    const next = await learn.getStep({ ...address, stepId: step.next.stepId })
+    expect(next.position).toBe(2)
+    const [nextText] = next.blocks
+    assert(nextText?.kind === 'text')
+    expect(nextText.markdown).toContain('# Три независимых ожидания')
   })
 })
 
