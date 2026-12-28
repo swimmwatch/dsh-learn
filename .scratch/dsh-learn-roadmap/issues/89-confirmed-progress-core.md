@@ -152,3 +152,16 @@ Use the existing Reading projection test and published fixture integration, with
   approval. Complex model and effort `openai-codex/gpt-6.2-sol`, `xhigh` confirmed. The
   [ticket map](../../dsh-learn-roadmap-89/map.md) has two unblocked tickets in one parallel
   group. No implementation before Dot reads the map and tickets.
+- 2026-12-28T14:44Z — Group 1 implementation complete: 2/2 tickets resolved, 9/9 criteria met.
+  The current `getProgram` uses one pure calculation, and the focused test covers the specified
+  markers, points, and weighted percentages without changing the existing native readbacks.
+  Corrected code and tests at `377143551f21f07a0a5bb2cd9c9142412a6c729b` passed
+  [the combined checks](../../dsh-learn-roadmap-89/map.md#group-1-checks). The same group reviewers
+  verified their corrections. The [final review](../../dsh-learn-roadmap-89/map.md#final-review)
+  recorded no new Standards or Spec findings and no open major or critical issue. Nothing
+  visible changes for learners. No live stand, product check or pull request was started in
+  this step.
+  - Ordinary: `openai-codex/gpt-6.2-sol`, `high` (confirmed).
+  - Implementer: `openai-codex/gpt-6.2-sol`, `high` (requested; 3, including correction).
+  - Reviewer: `openai-codex/gpt-6.2-sol`, `xhigh` (requested; 4, including final review).
+  - Researcher and simple: 0 used in this step.
