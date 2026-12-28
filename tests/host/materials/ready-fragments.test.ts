@@ -203,6 +203,18 @@ test('requires matching table columns and preserves headings containing pipes', 
   ])
 })
 
+test.each([
+  ['code fence', '~~~ text|flag\n# In code\n~~~'],
+  ['display formula', '$$x | y$$'],
+])('a following %s with a pipe stays outside the table', (_block, content) => {
+  const table = '| One | Two |\n| --- | --- |\n| 1 | 2 |'
+  expect(locationsAndText(`${table}\n${content}\nAfter`)).toEqual([
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, table],
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, content],
+    [{ kind: 'unknown', label: 'unknown', start: null, end: null }, 'After'],
+  ])
+})
+
 test('a sibling section replaces the preceding heading at that depth', () => {
   expect(locationsAndText('# Parent\n## First\n## Second\nLeaf')).toEqual([
     [{ kind: 'section', label: 'Parent', start: 1, end: 1 }, '# Parent'],

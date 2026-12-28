@@ -114,6 +114,15 @@ function fenceEnd(lines: readonly string[], index: number, marks: string): numbe
   return end ?? lines.length - 1
 }
 
+function fenceOrFormulaEnd(lines: readonly string[], index: number, line: string) {
+  const marks = fence.exec(line)?.[1]
+  if (marks) return fenceEnd(lines, index, marks)
+  const trimmed = line.trim()
+  if (trimmed === '$$') return closeAfter(lines, index, (item) => item === '$$')
+  if (trimmed.startsWith('$$') && trimmed.endsWith('$$')) return index
+  return undefined
+}
+
 const tableCells = (line: string) =>
   line
     .trim()
@@ -128,19 +137,19 @@ function tableEnd(lines: readonly string[], index: number, header: string): numb
   if (!cells.every((cell) => tableCell.test(cell.trim()))) return undefined
   let end = index + 1
   for (;;) {
-    const row = lines[end + 1]
+    const next = end + 1
+    const row = lines[next]
     if (!row?.includes('|')) return end
+    // A pipe in an explicit block opener does not turn it into a table row.
     if (heading.test(row.trimEnd())) return end
-    end += 1
+    if (fenceOrFormulaEnd(lines, next, row) !== undefined) return end
+    end = next
   }
 }
 
 function standaloneEnd(lines: readonly string[], index: number, line: string): number | undefined {
-  const marks = fence.exec(line)?.[1]
-  if (marks) return fenceEnd(lines, index, marks)
-  const trimmed = line.trim()
-  if (trimmed === '$$') return closeAfter(lines, index, (item) => item === '$$')
-  if (trimmed.startsWith('$$') && trimmed.endsWith('$$')) return index
+  const explicitEnd = fenceOrFormulaEnd(lines, index, line)
+  if (explicitEnd !== undefined) return explicitEnd
   return line.includes('|') ? tableEnd(lines, index, line) : undefined
 }
 
