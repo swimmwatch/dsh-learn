@@ -26,7 +26,7 @@ const skeletonStyles = `
 `
 
 /**
- * One accessible wait message, with inert decoration shaped to the affected region.
+ * One accessible wait message with inert decoration shaped to the affected region.
  * @param props - The localized read message and the contextual shape.
  * @param props.message - Copy supplied by the owning region.
  * @param props.shape - Omitted by the legacy Program and Material callers until their migration.

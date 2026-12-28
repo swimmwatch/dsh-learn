@@ -1,6 +1,6 @@
 const SKELETON_DELAY_MS = 180
 
-/** A window read slot owns its delay; mounting, hiding or translating its view does not. */
+/** A window read slot owns its delay, not the component that renders it. */
 export class ReadDelay {
   #timer: ReturnType<typeof setTimeout> | undefined
   elapsed = false

@@ -2,10 +2,10 @@ import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { Ref } from 'react'
 
 import type { CourseHeader, Translate } from '../host-types.ts'
-import { ReadSkeleton } from '../read-skeleton.tsx'
 import { AboutDetails, AboutSummary, type CourseSummary } from './about-content.tsx'
 import { aboutStyles } from './about-styles.ts'
 import { CourseIcon } from './course-items.tsx'
+import { ReadSkeleton } from './read-skeleton.tsx'
 import type { AboutError } from './window.ts'
 
 interface AboutPageProps {

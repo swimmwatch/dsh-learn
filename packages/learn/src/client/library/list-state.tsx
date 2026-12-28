@@ -2,8 +2,8 @@ import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ReactNode } from 'react'
 
 import type { Translate } from '../host-types.ts'
-import { ReadSkeleton } from '../read-skeleton.tsx'
 import { listStateStyles as styles } from './list-state-styles.ts'
+import { ReadSkeleton } from './read-skeleton.tsx'
 import type { LibraryWindow } from './window.ts'
 
 type Snapshot = ReturnType<LibraryWindow['getSnapshot']>

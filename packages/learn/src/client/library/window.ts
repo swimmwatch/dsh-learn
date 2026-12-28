@@ -3,7 +3,6 @@ import type { CourseListPage, CourseView, ListCoursesRequest, ProgramView } from
 import { courseSearch } from '../../shared/course-search.ts'
 import { exceedsRequestByteLimit } from '../../shared/input-limits.ts'
 import type { CourseHeader, LibraryRemote, ProgramRemote, StepRemote } from '../host-types.ts'
-import { ReadDelay } from '../read-delay.ts'
 import {
   type CourseSummary,
   loadProgram,
@@ -24,6 +23,7 @@ import {
   type ReadOutcome,
 } from './api.ts'
 import { coursePageNumber } from './course-paging.ts'
+import { ReadDelay } from './read-delay.ts'
 import { learningView, type LibraryView, viewDefinitions } from './view-definitions.ts'
 
 export type { AboutError } from './api.ts'
