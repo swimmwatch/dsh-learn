@@ -6,7 +6,7 @@
 
 **Issue:** #26
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD](../../dsh-learn/prd.md) §13; [processing environment](../../../docs/business-logic/materials.md#среда-обработки-материалов): rules MENV, its [states](../../../docs/business-logic/materials.md#состояния-среды-обработки) and [local processing](../../../docs/business-logic/materials.md#локальная-среда-обработки); contracts [`learn_profile_read:processors`](../../../docs/contracts/creation-materials.md#learn_profile_readprocessors), [environment changes](../../../docs/contracts/creation-materials.md#изменения-среды-обработки), [`learn_stop:processing-environment`](../../../docs/contracts/creation-materials.md#learn_stopprocessing-environment), [worker](../../../docs/contracts/creation-materials.md#рабочий-процесс-обработки) and [knowledge base store](../../../docs/contracts/creation-materials.md#хранилище-базы-знаний); [records of the environment](../../../docs/contracts/entities/materials.md#среда-обработки-материалов); [document ingestion](../../../docs/research/document-ingestion-design.md); [trial of the search](../../../docs/research/knowledge-base-search.md)
 
@@ -169,3 +169,27 @@ All six are variants of agent tools; the panel has none.
 ## Out of Scope
 
 Building and searching a base belong to [Build the course knowledge base and search it](47-course-knowledge-base.md), MinerU to [Read documents and scans on this computer](49-local-documents.md), faster-whisper with FFmpeg to [Read audio and video on this computer](53-local-recordings.md). Choosing a cloud processor and its consent belong to [Process materials in a cloud service on request](55-cloud-processing.md), the environment that runs code to [Choose and install the optional execution build](31-execution-build-consent.md).
+
+## Comments
+
+- 2026-12-28 — Claimed DSL-46 on `task-dsh-learn-roadmap-46` from approved `main`
+  `5a5547d23215209146aa221188025f54175ede5f` (PR #160). Issue #26 was first ready, sixth in the
+  queue. DSL-04, DSL-14 and DSL-90 were resolved and their issues closed. No duplicate branch;
+  two active runs before the claim.
+- 2026-12-28 — Scope preflight: project sources, GitHub repository and board permissions, and the
+  public release and weight metadata were accessible. `pnpm install --frozen-lockfile` passed.
+  DSL-46 consumes the [exact DSL-90 pins and paired route contract](../../../docs/contracts/local-search-installation-plan.md)
+  for the onboarding offer, consent and local Qdrant/Qwen pair lifecycle through stop, recovery,
+  update and removal. Unknown required facts rule out an offer; DSL-90 approves no container pair.
+  The workflow already authorizes later disposable-stand checks with `dt-gateway/gpt-6.1-terra`
+  through `pnpm run stand start --with-model`. No weight download, vendor or stand run, new paid
+  access, or deployment is needed for Claim; live access and runtime readiness were not exercised.
+- 2026-12-28 — DSL-48 owns `gap_decisions`, the next storage generation and shared inventory,
+  including `native-domain.ts` and `generation-history.ts`. DSL-46 may prepare and implement
+  disjoint work, but defers shared edits and generation allocation until DSL-48 merges. Use the
+  next fresh generation then; do not rewrite published history.
+- 2026-12-28 — Model and effort pairs confirmed against the workflow and available catalogue:
+  ordinary `openai-codex/gpt-6.2-sol` high; complex `openai-codex/gpt-6.2-sol` xhigh;
+  implementer `openai-codex/gpt-6.2-sol` high; reviewer `openai-codex/gpt-6.2-sol` xhigh;
+  researcher `openai-codex/gpt-6.1-terra` medium; simple `openai-codex/gpt-6-luna` low.
+  The owner confirmed `openai-codex/gpt-6.2-sol` high for the next Session.
