@@ -109,6 +109,10 @@ export const courseItemStyles = `
   font-size: 14px;
   line-height: 1.5;
 }
+.dsh-learn-course-facts > span.dsh-learn-course-passed {
+  /* Keep the success hue while primary ink supplies contrast against the native tint. */
+  color: color-mix(in srgb, var(--dsw-alias-state-success-primary), var(--dsw-alias-label-primary));
+}
 .dsh-learn-course-row:not(.dsh-learn-course-row--compact) > .dsh-learn-course-facts {
   display: grid;
   justify-items: start;
@@ -130,12 +134,11 @@ export const courseItemStyles = `
 }
 .dsh-learn-course-progress {
   height: 8px;
-  outline: 1px solid var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-bg-module-platform);
+  background: var(--dsh-learn-progress-track);
 }
 .dsh-learn-course-progress > span {
   display: block;
   height: 100%;
-  background: var(--dsw-alias-link);
+  background: var(--dsh-learn-progress-fill);
 }
 `

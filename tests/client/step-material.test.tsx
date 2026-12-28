@@ -84,17 +84,18 @@ const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
 /**
- * Enter a real lesson with its material read still pending. Tests can deliver a frame
- * independently, then settle the latest material request without relying on timers.
+ * Open the program with a deferred read for any lesson the test chooses. Tests can deliver
+ * a frame independently, then settle the latest material request without relying on timers.
  * @param readProgram - Outline read seam, independent of the deferred material.
  * @returns The panel with explicit frame and material reply controls.
  */
-async function openLesson(readProgram: ProgramRead = () => success(program)) {
+async function openProgram(readProgram: ProgramRead = () => success(program)) {
   const pending: PromiseWithResolvers<StepReply>[] = []
   const mounted = await mountPlugin(apply, {
     language: 'en',
@@ -131,8 +132,13 @@ async function openLesson(readProgram: ProgramRead = () => success(program)) {
   await notify('opened', 0)
   fireEvent.click(panel.getByRole('button', { name: 'Concurrency in Python' }))
   fireEvent.click(panel.getByRole('button', { name: 'Content' }))
-  fireEvent.click(await panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
   return { mounted, Copy, container, panel, notify, answer }
+}
+
+async function openLesson(readProgram?: ProgramRead) {
+  const opened = await openProgram(readProgram)
+  fireEvent.click(await opened.panel.findByRole('button', { name: '1.1 Concurrency lesson' }))
+  return opened
 }
 
 // Failure changes the step area's use of our shared safe Markdown and its block attribution.
@@ -226,12 +232,26 @@ test('shows native lesson Markdown and code with block-level attribution and saf
   expect(mounted.stepRequests).toEqual([{ courseId: 'course-a', stepId: 'first' }])
 })
 
-// Failure changes panel.tsx or the step area, not the SDK or LibraryWindow's request lifecycle.
-test('one material skeleton preserves lesson controls; retry reads the same target', async () => {
-  const { mounted, Copy, panel, answer, container } = await openLesson()
+// Failure changes panel.tsx, the program row or the step area, not the request lifecycle.
+test('material loading preserves lesson controls; retry and Back keep the program origin', async () => {
+  const { mounted, Copy, panel, answer, container } = await openProgram()
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  pane.scrollTop = 137
+  vi.spyOn(pane, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 20 }))
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this === origin) return DOMRect.fromRect({ y: 55 })
+    if (this.classList.contains('dsh-learn-program-lesson')) {
+      return DOMRect.fromRect({ y: 244 - pane.scrollTop })
+    }
+    return DOMRect.fromRect()
+  })
+  origin.focus()
+  fireEvent.click(origin, { detail: 0 })
+  const lessonEntryScroll = pane.scrollTop
   const peer = within(render(<Copy visible />).container)
-  expect(panel.getByRole('status').textContent).toBe('Loading material…')
-  expect(peer.queryByRole('status')).toBeNull()
   for (const copy of [panel, peer]) {
     expect(copy.getByRole('heading', { name: 'Concurrency lesson' })).toBeDefined()
     expect(copy.getByRole('button', { name: 'Course outline' })).toBeDefined()
@@ -249,13 +269,22 @@ test('one material skeleton preserves lesson controls; retry reads the same targ
   expect(await accessibilityViolations(container)).toEqual([])
   const retry = panel.getByRole('button', { name: 'Retry loading' })
   retry.focus()
-  fireEvent.click(retry)
+  await act(() => {
+    fireEvent.click(retry)
+    return Promise.resolve()
+  })
   expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
-  await panel.findByRole('status')
   await answer({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
-  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }))
-  const programHeading = panel.getByRole('heading', { name: 'Course program' })
-  expect(document.activeElement).toBe(programHeading)
+  pane.scrollTop = 245
+  fireEvent.scroll(pane)
+  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }), { detail: 0 })
+  const returnedRow = panel.getByRole('button', { name: '1.1 Concurrency lesson' })
+  expect(returnedRow).not.toBe(origin)
+  expect({
+    lessonEntryScroll,
+    programReturnScroll: pane.scrollTop,
+    focusedOrigin: document.activeElement === returnedRow,
+  }).toEqual({ lessonEntryScroll: 0, programReturnScroll: 189, focusedOrigin: true })
   expect(mounted.stepRequests).toEqual([
     { courseId: 'course-a', stepId: 'first' },
     { courseId: 'course-a', stepId: 'first' },
@@ -295,8 +324,14 @@ test('Next describes skips from the published navigation and returns to the prog
   next.focus()
   expect(document.activeElement).toBe(next)
   expect(await accessibilityViolations(container)).toEqual([])
-  fireEvent.click(next)
-  expect(await panel.findByRole('status', { name: '' })).toBeDefined()
+  vi.useFakeTimers()
+  await act(() => {
+    fireEvent.click(next)
+    return Promise.resolve()
+  })
+  expect(panel.queryByText('Loading material…')).toBeNull()
+  expect(panel.queryByText('Foundations.')).toBeNull()
+  expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
   expect(mounted.stepRequests).toEqual([
     { courseId: 'course-a', stepId: 'first' },
@@ -305,26 +340,41 @@ test('Next describes skips from the published navigation and returns to the prog
   ])
   await answer(success({ ...firstView, stepId: 'second', position: 2, next: { kind: 'program' } }))
   expect(panel.queryByText(/Skipped unprepared modules:/)).toBeNull()
-  fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
-  const heading = await panel.findByRole('heading', { name: 'Course program' })
-  expect(document.activeElement).toBe(heading)
+  await act(() => {
+    fireEvent.click(panel.getByRole('button', { name: 'Next step' }))
+    return Promise.resolve()
+  })
+  const origin = panel.getByRole('button', { name: '1.1 Concurrency lesson' })
+  expect(document.activeElement).toBe(origin)
   expect(mounted.stepRequests).toHaveLength(3)
 })
 
 // Failure changes which owner outcome the initiating copy uses for focus and action eligibility.
-test.each([true, false])(
-  'Next focuses only a confirmed destination (agreed: %s)',
-  async (agreed) => {
+test.each([
+  { agreed: true, focusLeft: false },
+  { agreed: false, focusLeft: false },
+  { agreed: true, focusLeft: true },
+])(
+  'Next respects the confirmed route and later focus (agreed: $agreed, left: $focusLeft)',
+  async ({ agreed, focusLeft }) => {
     const checked = Promise.withResolvers<ProgramReply>()
     let reading: ReturnType<ProgramRead> = success(program)
     const { mounted, Copy, panel, notify, answer } = await openLesson(() => reading)
-    const peer = within(render(<Copy visible />).container)
+    const peer = within(
+      render(
+        <>
+          <button type="button">Chat</button>
+          <Copy visible />
+        </>,
+      ).container,
+    )
+    const chat = peer.getByRole('button', { name: 'Chat' })
     await answer(success(firstView))
     reading = checked.promise
     await notify('course', 1)
     const next = peer.getByRole('button', { name: 'Next step' })
     next.focus()
-    fireEvent.click(next)
+    fireEvent.click(next, { detail: 0 })
     expect(document.activeElement).toBe(next)
     await answer(
       success({
@@ -334,6 +384,7 @@ test.each([true, false])(
       }),
     )
 
+    if (focusLeft) chat.focus()
     await act(async () => {
       checked.resolve(
         success({
@@ -350,7 +401,7 @@ test.each([true, false])(
     if (agreed) {
       const heading = peer.getByRole('heading', { name: 'Course program' })
       expect(panel.getByRole('heading', { name: 'Course program' })).not.toBe(heading)
-      expect(document.activeElement).toBe(heading)
+      expect(document.activeElement).toBe(focusLeft ? chat : heading)
     } else {
       expect(peer.getByRole('alert').textContent).toBe(
         'That lesson or step is no longer available.',
@@ -367,17 +418,24 @@ test.each([true, false])(
   },
 )
 
-// Failure changes the step area's freshness notices and the panel's replacement action.
+// Failure changes the step area's freshness placement and the panel's replacement focus.
 test.each([
   { edition: { presentationRevision: 1 }, notice: 'A new presentation of this step is available.' },
   { edition: { stepVersion: 2 }, notice: 'A new version of this step is available.' },
 ])('offers explicit replacement: $notice', async ({ edition, notice }) => {
-  const { mounted, panel, notify, answer } = await openLesson()
+  const { mounted, panel, container, notify, answer } = await openLesson()
   await answer(success(firstView))
   const shown = panel.getByText('Foundations.')
   const next = panel.getByRole('button', { name: 'Next step' })
+  const liveNotice = container.querySelector('p[aria-live="polite"]')
   next.focus()
+  vi.useFakeTimers()
   await notify('course', 1)
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  expect(panel.queryByText('Loading material…')).toBeNull()
+  expect(panel.getByText('Foundations.')).toBe(shown)
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
+  expect(document.activeElement).toBe(next)
   const replacement: StepView = {
     ...firstView,
     ...edition,
@@ -392,20 +450,28 @@ test.each([
     ],
   }
   await answer(success(replacement))
-  expect(panel.getByRole('status').textContent).toBe(notice)
+  const offered = panel.getByText(notice)
+  expect(shown.compareDocumentPosition(offered)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(next.compareDocumentPosition(offered)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(offered).toBe(liveNotice)
   expect(panel.getByText('Foundations.')).toBe(shown)
+  expect(panel.getByRole('button', { name: 'Next step' })).toBe(next)
   expect(panel.queryByText('Updated material.')).toBeNull()
   expect(document.activeElement).toBe(next)
   expect(mounted.stepRequests).toHaveLength(2)
 
-  fireEvent.click(panel.getByRole('button', { name: 'Show updated step' }))
-  expect(panel.getByRole('status').textContent).toBe('Loading material…')
+  const replace = panel.getByRole('button', { name: 'Show updated step', description: notice })
+  expect(offered.compareDocumentPosition(replace)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  replace.focus()
+  fireEvent.click(replace, { detail: 0 })
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Concurrency lesson' }))
+  expect(panel.queryByText('Loading material…')).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(panel.queryByText('Foundations.')).toBeNull()
   expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'first' })
   expect(mounted.stepRequests).toHaveLength(3)
   await answer(success(replacement))
-  expect(panel.queryByRole('status')).toBeNull()
+  expect(panel.queryByText(notice)).toBeNull()
   expect(panel.queryByRole('button', { name: 'Show updated step' })).toBeNull()
   expect(panel.getByRole('button', { name: 'Next step' })).toBeDefined()
   expect(panel.getByText('Updated material.')).toBeDefined()
@@ -424,17 +490,44 @@ test('diagnostic refusal uses the course explanation and has no retry or step ac
   expect(panel.getByRole('button', { name: 'Back to program' })).toBeDefined()
 })
 
-// Failure changes the step refusal message and actions, not the Host's preparation gate.
-test('explains how to prepare an unprepared module without offering retry', async () => {
-  const { mounted, panel, answer } = await openLesson()
+// Failure changes the step refusal or panel.tsx's fallback for a withdrawn program row.
+test('Back from a preparation refusal focuses the program heading if the origin disappears', async () => {
+  let published = program
+  const { mounted, panel, notify, answer } = await openProgram(() => success(published))
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  const pane = panel.getByRole('region', { name: 'Courses' })
+  pane.scrollTop = 137
+  fireEvent.scroll(pane)
+  fireEvent.click(origin)
   await answer({ ok: false, error: { code: 'dsh-learn/module-not-prepared' } })
   expect(panel.getByRole('heading', { name: 'Module not prepared' })).toBeDefined()
   expect(panel.getByText('Start preparing lessons in the DSH chat.')).toBeDefined()
   expect(panel.queryByRole('button', { name: 'Retry loading' })).toBeNull()
   expect(panel.queryByRole('button', { name: 'Next step' })).toBeNull()
-  fireEvent.click(panel.getByRole('button', { name: 'Back to program' }))
-  expect(panel.getByRole('heading', { name: 'Course program' })).toBeDefined()
-  expect(mounted.stepRequests).toHaveLength(1)
+
+  published = {
+    ...program,
+    changeNumber: 2,
+    modules: program.modules.map((module) => ({
+      ...module,
+      readiness: 'not-prepared',
+      caption: 'not-prepared',
+      score: 0,
+      lessons: [],
+    })),
+  }
+  await notify('course', 1)
+  await answer({ ok: false, error: { code: 'dsh-learn/module-not-prepared' } })
+  expect(panel.getByText('That lesson or step is no longer available.')).toBeDefined()
+  pane.scrollTop = 245
+  fireEvent.scroll(pane)
+  const back = panel.getByRole('button', { name: 'Back to program' })
+  back.focus()
+  fireEvent.click(back, { detail: 0 })
+  expect(panel.queryByRole('button', { name: '1.1 Concurrency lesson' })).toBeNull()
+  expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Course program' }))
+  expect(pane.scrollTop).toBe(0)
+  expect(mounted.stepRequests).toHaveLength(2)
 })
 
 // Failure changes how the panel presents a retained read after removal.
@@ -529,23 +622,43 @@ test('outline retry keeps the independent step body and controls', async () => {
 })
 
 // Failure changes the panel's presentation of two independent foreground reads.
-test('one material status and one outline status coexist while their own reads wait', async () => {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1440)
+test('only the missing material waits while a confirmed outline is reread', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.closest('[data-narrow]') ? 300 : 1440
+  })
   const checked = Promise.withResolvers<ProgramReply>()
   let reading: ReturnType<ProgramRead> = success(program)
-  const { mounted, Copy, panel, notify, answer } = await openLesson(() => reading)
-  const peer = within(render(<Copy visible />).container)
-  const statuses = () => panel.getAllByRole('status').map((status) => status.textContent)
-  expect(statuses()).toEqual(['Loading material…'])
+  const { mounted, Copy, container, panel, notify, answer } = await openProgram(() => reading)
+  container.setAttribute('data-narrow', '')
+  const origin = await panel.findByRole('button', { name: '1.1 Concurrency lesson' })
+  vi.useFakeTimers()
+  fireEvent.click(origin)
+  const outlineToggle = panel.getByRole('button', { name: 'Course outline' })
+  fireEvent.click(outlineToggle)
   reading = checked.promise
   await notify('course', 1)
 
-  expect(statuses()).toEqual(['Loading lessons…', 'Loading material…'])
-  expect(peer.queryByRole('status')).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(180))
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
+  expect(panel.queryByRole('heading', { name: 'Concurrency lesson' })).toBeNull()
+  const peerView = render(<Copy visible />)
+  const peer = within(peerView.container)
+  expect(peer.getByRole('status').textContent).toBe('Loading material…')
+  expect(peerView.container.querySelector(skeleton)).not.toBeNull()
+  expect(container.querySelector(skeleton)).toBeNull()
+  expect(panel.queryByText('Loading material…')).toBeNull()
+  expect(panel.queryByText('Loading lessons…')).toBeNull()
+  fireEvent.click(outlineToggle)
+  expect(container.querySelector(skeleton)).not.toBeNull()
+  expect(peerView.container.querySelector(skeleton)).toBeNull()
+  expect(panel.getByRole('status').textContent).toBe('')
+  expect(peer.getByRole('status').textContent).toBe('')
   expect(mounted.programRequests).toHaveLength(2)
   expect(mounted.stepRequests).toHaveLength(2)
   await answer(success(firstView))
-  expect(statuses()).toEqual(['Loading lessons…'])
+  expect(panel.queryByRole('status')).toBeNull()
   expect(panel.getByText('Foundations.')).toBeDefined()
   await act(async () => {
     checked.resolve(success(program))

@@ -1,14 +1,19 @@
 import { isDeepStrictEqual } from 'node:util'
 
 import type { DshLearnService } from '../../../packages/learn/src/host/rpc.ts'
+import { RUSSIAN_READING_SAMPLE } from '../../../scripts/stand/layout.ts'
 import { sampleReply } from '../../../scripts/stand/sample-course-ipc.ts'
 import { notesCourse, pythonCourses, sampleCourse } from './sample.ts'
 
 export type Learn = Pick<DshLearnService, 'publishCourseContent' | 'readAuthoredCourse'>
 type Readback = Awaited<ReturnType<Learn['readAuthoredCourse']>>
 const sampleCourses = [sampleCourse, notesCourse] as const
-const fixtureCourses = (includePython: boolean) =>
-  includePython ? [...sampleCourses, ...pythonCourses] : sampleCourses
+type Selection = boolean | typeof RUSSIAN_READING_SAMPLE
+function fixtureCourses(selection: Selection) {
+  // The named design data need the change command's original map course, but not the other legacy rows.
+  if (selection === RUSSIAN_READING_SAMPLE) return [sampleCourse]
+  return selection ? [...sampleCourses, ...pythonCourses] : sampleCourses
+}
 
 type FixtureCourse = (typeof sampleCourses)[number] | (typeof pythonCourses)[number]
 const initialReadback = (course: FixtureCourse) =>
@@ -72,18 +77,18 @@ function isChanged(current: Readback): boolean {
 /**
  * @param dshLearn The in-process Learn service owned by the disposable fixture.
  * @param signal The lifetime of this fixture activation.
- * @param includePython Whether this owned run includes the product-check courses.
+ * @param selection Whether the legacy run includes its Python courses, or only the shared change target for the named variant.
  * @returns The first sample's state, after exact readback of the entire set.
  */
 export async function initializeSample(
   dshLearn: Learn,
   signal: AbortSignal,
-  includePython = false,
+  selection: Selection = false,
 ): Promise<'initial' | 'changed'> {
   signal.throwIfAborted()
   let state: 'initial' | 'changed' = 'initial'
   // Publications are independent. A later start can reuse a course confirmed before an interruption.
-  for (const course of fixtureCourses(includePython)) {
+  for (const course of fixtureCourses(selection)) {
     const expected = initialReadback(course)
     const current = await dshLearn.readAuthoredCourse(course.courseId)
     signal.throwIfAborted()

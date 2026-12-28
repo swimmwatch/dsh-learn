@@ -21,10 +21,15 @@ import {
   type StepRemote,
 } from '../host-types.ts'
 
+export type ProgramRefreshFailure =
+  | { readonly kind: 'unreadable'; readonly reason: RecordReadReason | null }
+  | { readonly kind: 'retryable' | 'failed' }
+
 export type ProgramLoadResult =
   | { readonly kind: 'ready'; readonly program: ProgramView }
-  | { readonly kind: 'unreadable'; readonly reason: RecordReadReason | null }
-  | { readonly kind: 'retryable' | 'missing' | 'deleting' | 'failed' }
+  | ProgramRefreshFailure
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'deleting' }
 
 /**
  * @param remote - Scoped program read.

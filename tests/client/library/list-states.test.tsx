@@ -1,11 +1,14 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import type { ListReply } from '../../../packages/learn/src/client/host-types.ts'
+import { apply } from '../../../packages/learn/src/client/index.ts'
 import { LibraryListState } from '../../../packages/learn/src/client/library/list-state.tsx'
 import { libraryListStateDictionaries } from '../../../packages/learn/src/client/library/list-state-locale.ts'
 import type { CourseListPage } from '../../../packages/learn/src/host/types.ts'
 import { accessibilityViolations } from '../axe.ts'
+import { mountPlugin, noRecentItems, normalPage } from '../mounted-panel.ts'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importActual) => {
   const { loadNativePrimitives } = await import('../native-primitives.ts')
@@ -51,21 +54,22 @@ test('only the list has one loading indicator and the page read names the reques
   const { rerender } = render(view())
   const menu = screen.getByRole('button', { name: 'View menu' })
   menu.focus()
-  const status = screen.getByRole('status')
-  expect(status.textContent.trim()).toBe('Loading courses…')
-  expect(status.querySelector('[aria-hidden="true"]')?.childElementCount).toBe(3)
-  expect(status.querySelector('[data-state=ongoing]')).toBeNull()
+  const label = screen.getByText('Loading courses…')
+  const visual = label.closest('[aria-hidden="true"]')
+  expect(visual?.querySelector('[data-dsh-learn-skeleton]')?.childElementCount).toBe(3)
+  expect(visual?.querySelector('[data-state=ongoing]')).toBeNull()
+  expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByText('Ready list content')).toBeNull()
 
   rerender(view({ readIntent: { kind: 'page', page: 3 } }))
-  expect(screen.getByRole('status').textContent.trim()).toBe('Loading page 3…')
+  expect(screen.getByText('Loading page 3…')).toBeDefined()
   rerender(view({ readIntent: { kind: 'page', page: 1 } }))
-  expect(screen.getByRole('status').textContent.trim()).toBe('Loading page 1…')
+  expect(screen.getByText('Loading page 1…')).toBeDefined()
   expect(document.activeElement).toBe(menu)
   expect(screen.getByRole('heading', { name: 'Courses' })).toBeDefined()
 
   rerender(view({ readIntent: { kind: 'page', page: 3 }, showLoading: false }))
-  expect(screen.queryByRole('status')).toBeNull()
+  expect(screen.queryByText('Loading page 3…')).toBeNull()
   expect(screen.queryByText('Ready list content')).toBeNull()
 })
 
@@ -200,4 +204,132 @@ test('unreadable courses stay visible and are never called a wholly empty librar
   rerender(view({ result, effectiveQuery: 'algebra' }))
   expect(screen.getByRole('heading', { name: 'No results found' })).toBeDefined()
   expect(screen.getByText('Ready list content')).toBeDefined()
+})
+
+const opened = { topic: 'opened', cursor: { epoch: 'one', sequence: 0 }, resumed: false } as const
+
+// Failure changes the list presentation in panel.tsx, library/list-state.tsx or library/window.ts.
+test('a late first list failure is not empty and a quick exact retry never shows a status', async () => {
+  const first = Promise.withResolvers<ListReply>()
+  const retry = Promise.withResolvers<ListReply>()
+  const read = vi.fn<() => Promise<ListReply>>()
+  read.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => (request.hasActivity ? noRecentItems : read()),
+  })
+  const Copy = mounted.tab.component
+  try {
+    vi.useFakeTimers()
+    render(<Copy visible />)
+    await act(async () => {
+      mounted.open(opened)
+      await Promise.resolve()
+    })
+    const library = within(screen.getByRole('region', { name: 'Courses' }))
+    const heading = library.getByRole('heading', { name: 'My Learning' })
+    const menu = library.getByRole('navigation', { name: 'Library views' })
+    expect(mounted.requests[0]).toEqual({ section: 'in-progress', offset: 0 })
+    const status = library.getByRole('status')
+    expect(status.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(179))
+    expect(status.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(library.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('Loading courses…')
+    expect(within(menu).queryByRole('status')).toBeNull()
+
+    await act(async () => {
+      first.resolve({ ok: false, error: { code: 'dsh-learn/storage-unavailable' } })
+      await first.promise
+    })
+    const alert = within(library.getByRole('alert'))
+    expect(alert.getByRole('heading', { name: 'Could not load courses.' })).toBeDefined()
+    expect(
+      alert.getByText('The list is unavailable. This does not mean your courses are gone.'),
+    ).toBeDefined()
+    expect(library.queryByRole('heading', { name: /no courses/i })).toBeNull()
+    expect(library.queryByRole('status')).toBeNull()
+
+    fireEvent.click(library.getByRole('button', { name: 'Retry loading' }))
+    const retryStatus = library.getByRole('status')
+    expect(retryStatus.textContent).toBe('')
+    await act(() => vi.advanceTimersByTimeAsync(179))
+    expect(retryStatus.textContent).toBe('')
+    await act(async () => {
+      retry.resolve({ ok: true, value: normalPage })
+      await retry.promise
+    })
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(library.getByRole('button', { name: 'Concurrency in Python' })).toBeDefined()
+    expect(library.getByRole('heading', { name: 'My Learning' })).toBe(heading)
+    expect(library.getByRole('navigation', { name: 'Library views' })).toBe(menu)
+    expect(library.queryByRole('status')).toBeNull()
+    expect(library.queryByRole('alert')).toBeNull()
+    expect(mounted.requests.filter((request) => !request.hasActivity)).toEqual([
+      { section: 'in-progress', offset: 0 },
+      { section: 'in-progress', offset: 0 },
+    ])
+  } finally {
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
+})
+
+// Failure changes library/window.ts or panel.tsx: the confirmed page and controls survive reread.
+test('keeps the confirmed list with its original controls for a slow read of another page', async () => {
+  const pending = Promise.withResolvers<ListReply>()
+  const first = { ...normalPage, total: 6, hasMore: true }
+  const mounted = await mountPlugin(apply, {
+    language: 'en',
+    list: (request) => {
+      if (request.hasActivity) return noRecentItems
+      return request.offset === 5 ? pending.promise : { ok: true, value: first }
+    },
+  })
+  const Copy = mounted.tab.component
+  render(<Copy visible />)
+  try {
+    await act(async () => {
+      mounted.open(opened)
+      await Promise.resolve()
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'All Courses' }))
+      await Promise.resolve()
+    })
+    const menu = screen.getByRole('navigation', { name: 'Library views' })
+    const heading = screen.getByRole('heading', { name: 'All Courses' })
+    const search = screen.getByRole('textbox', { name: 'Search by course title' })
+    const pager = screen.getByRole('navigation', { name: 'Course pages' })
+    const row = screen.getByRole('button', { name: 'Concurrency in Python' })
+    const target = within(pager).getByRole('button', { name: 'Page 2' })
+    vi.useFakeTimers()
+    target.focus()
+    fireEvent.click(target)
+    expect(mounted.requests.at(-1)).toEqual({ offset: 5 })
+    await act(() => vi.advanceTimersByTimeAsync(180))
+    expect(screen.getByRole('button', { name: 'Concurrency in Python' })).toBe(row)
+    expect(screen.getByText('Courses: 6')).toBeDefined()
+    expect(screen.getByRole('navigation', { name: 'Library views' })).toBe(menu)
+    expect(screen.getByRole('heading', { name: 'All Courses' })).toBe(heading)
+    expect(screen.getByRole('textbox', { name: 'Search by course title' })).toBe(search)
+    expect(screen.getByRole('navigation', { name: 'Course pages' })).toBe(pager)
+    expect(within(pager).getByRole('button', { name: 'Page 1', current: 'page' })).toBeDefined()
+    expect(document.activeElement).toBe(target)
+    expect(screen.queryByRole('status')).toBeNull()
+
+    const items = normalPage.items.map((item) => ({ ...item, title: 'Numerical methods' }))
+    await act(async () => {
+      pending.resolve({ ok: true, value: { ...first, offset: 5, hasMore: false, items } })
+      await pending.promise
+    })
+    expect(screen.queryByRole('button', { name: 'Concurrency in Python' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Numerical methods' })).toBeDefined()
+    expect(within(pager).getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
+    expect(mounted.requests.filter((request) => request.offset === 5)).toEqual([{ offset: 5 }])
+  } finally {
+    vi.useRealTimers()
+    await mounted.dispose()
+  }
 })

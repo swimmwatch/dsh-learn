@@ -21,6 +21,15 @@ export type StepReadState =
       ({ readonly kind: 'loading' } | { readonly kind: 'failed'; readonly reason: StepFailure }))
 
 /**
+ * Diagnostic and preparation refusals need a course change, not another step request.
+ * @param reason - Failure of the addressed material read.
+ * @returns Whether to offer manual retry and accept the corresponding intent.
+ */
+export function canRetryStep(reason: StepFailure): boolean {
+  return reason !== 'diagnostic-required' && reason !== 'not-prepared'
+}
+
+/**
  * Compare against the newest accepted navigation, not just the material on screen, so a late
  * reread cannot roll back an offer. Accept newer navigation without silently replacing material.
  * @param shown - Displayed material and any newer navigation already accepted.

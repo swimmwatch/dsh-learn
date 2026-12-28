@@ -14,7 +14,11 @@ interface Props {
   bookIcon: ReactNode
   loading: ReactNode
   onReturn: () => void
-  onLesson: (moduleId: string, lessonId: string, onDiagnostic: () => void) => void
+  onLesson: (
+    moduleId: string,
+    lessonId: string,
+    onDiagnostic: (canFocus: () => boolean) => void,
+  ) => void
   onRetry: () => void
 }
 
@@ -36,8 +40,13 @@ function ProgramFailure({
   t,
   failure,
   pending,
+  retained,
   onRetry,
-}: Pick<Props, 't' | 'onRetry'> & { failure: ProgramReadFailure; pending: boolean }) {
+}: Pick<Props, 't' | 'onRetry'> & {
+  failure: ProgramReadFailure
+  pending: boolean
+  retained: boolean
+}) {
   const { heading, detail } = programErrors[failure.kind]
   const hint =
     failure.kind === 'unreadable' && failure.reason !== null
@@ -49,7 +58,8 @@ function ProgramFailure({
         <h3>
           <StateDot state="error" /> {t(heading)}
         </h3>
-        {hint && <p>{t(hint)}</p>}
+        {retained && <p>{t('programRefreshHint')}</p>}
+        {hint && (!retained || failure.kind === 'unreadable') && <p>{t(hint)}</p>}
       </div>
       {failure.kind === 'retryable' && (
         <Button type="button" variant="outline" disabled={pending} onClick={onRetry}>
@@ -60,8 +70,9 @@ function ProgramFailure({
   )
 }
 
-function focusNotice(notice: HTMLParagraphElement | null): void {
-  notice?.focus()
+type DiagnosticChoice = {
+  lessonId: string
+  focus: (notice: HTMLParagraphElement | null) => void
 }
 
 // eslint-disable-next-line jsdoc-length/require-jsdoc -- Renders supplied lesson rows and attaches the supplied diagnostic to its addressed lesson.
@@ -74,7 +85,7 @@ function ProgramModule({
 }: Pick<Props, 't'> & {
   module: ModuleView
   onLesson: (moduleId: string, lessonId: string) => void
-  diagnostic: { lessonId: string; message: string } | undefined
+  diagnostic: (DiagnosticChoice & { message: string }) | undefined
   hasPreparedModules: boolean
 }) {
   return (
@@ -100,6 +111,7 @@ function ProgramModule({
               <Button
                 type="button"
                 className="dsh-learn-program-lesson"
+                data-dsh-learn-return-row={lesson.lessonId}
                 onClick={() => {
                   onLesson(module.moduleId, lesson.lessonId)
                 }}
@@ -115,7 +127,7 @@ function ProgramModule({
                   .replace('{max}', String(lesson.maxPoints))}
               </p>
               {diagnostic?.lessonId === lesson.lessonId && (
-                <p className="dsh-learn-program-note" tabIndex={-1} ref={focusNotice}>
+                <p className="dsh-learn-program-note" tabIndex={-1} ref={diagnostic.focus}>
                   {diagnostic.message}
                 </p>
               )}
@@ -141,16 +153,21 @@ function ProgramModules({
   program,
   onLesson,
 }: Pick<Props, 't' | 'onLesson'> & { program: ProgramView }) {
-  const [diagnosticLesson, setDiagnosticLesson] = useState<string>()
+  const [diagnosticChoice, setDiagnosticChoice] = useState<DiagnosticChoice>()
   const { awaitingDiagnostic, modules, title } = program
   const hasPreparedModules = modules.some((module) => module.readiness === 'prepared')
   const diagnostic =
-    awaitingDiagnostic && diagnosticLesson !== undefined
-      ? { lessonId: diagnosticLesson, message: courseDiagnosticInstruction(t, title) }
+    awaitingDiagnostic && diagnosticChoice
+      ? { ...diagnosticChoice, message: courseDiagnosticInstruction(t, title) }
       : undefined
   function chooseLesson(moduleId: string, lessonId: string) {
-    onLesson(moduleId, lessonId, () => {
-      setDiagnosticLesson(lessonId)
+    onLesson(moduleId, lessonId, (canFocus) => {
+      setDiagnosticChoice({
+        lessonId,
+        focus: (notice) => {
+          if (notice && canFocus()) notice.focus({ preventScroll: true })
+        },
+      })
     })
   }
   return (
@@ -191,7 +208,8 @@ function ProgramModules({
  * @returns The course program in the mounted Learn tab.
  */
 export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, onRetry }: Props) {
-  const { course, result, pending } = route
+  const { course, result, pending, refreshFailure } = route
+  const failure = result.kind === 'ready' ? refreshFailure : result
   const { title, metrics } = result.kind === 'ready' ? result.program : course
   const metricsText = metrics
     ? t('programSummary')
@@ -223,17 +241,30 @@ export function ProgramPage({ t, route, bookIcon, loading, onReturn, onLesson, o
         </Button>
         <div className="dsh-learn-program-book">{bookIcon}</div>
         <p className="dsh-learn-program-course-title">{title}</p>
-        {metricsText !== null && <p className="dsh-learn-program-metrics">{metricsText}</p>}
+        <p hidden={metricsText === null} className="dsh-learn-program-metrics">
+          {metricsText}
+        </p>
       </header>
       <div className="dsh-learn-program-main">
         <h2 tabIndex={-1}>{t('programTitle')}</h2>
-        {loading}
-        {result.kind === 'ready' && (
-          <ProgramModules t={t} program={result.program} onLesson={onLesson} />
-        )}
-        {result.kind !== 'ready' && result.kind !== 'loading' && (
-          <ProgramFailure t={t} failure={result} pending={pending} onRetry={onRetry} />
-        )}
+        <div
+          className="dsh-learn-program-structure"
+          data-unsettled={result.kind !== 'ready' || undefined}
+        >
+          {loading}
+          {result.kind === 'ready' && (
+            <ProgramModules t={t} program={result.program} onLesson={onLesson} />
+          )}
+          {failure && failure.kind !== 'loading' && (result.kind === 'ready' || !pending) && (
+            <ProgramFailure
+              t={t}
+              failure={failure}
+              pending={pending}
+              retained={result.kind === 'ready'}
+              onRetry={onRetry}
+            />
+          )}
+        </div>
       </div>
     </div>
   )
