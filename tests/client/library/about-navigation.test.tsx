@@ -117,10 +117,18 @@ test('one addressed read replaces the row facts in every copy without changing r
       expect(panel.getByText('Подготовлено 0 из 3 модулей')).toBeDefined()
       expect(panel.getByText('Порог зачёта: 40 / 90 баллов')).toBeDefined()
     }
+    const peerPane = second.getByRole('region', { name: 'Курсы' })
+    const peerHeading = second.getByText('Моё обучение', { selector: 'h2' })
+    vi.spyOn(peerPane, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ y: 80, height: 300 }),
+    )
+    vi.spyOn(peerHeading, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ y: 110, height: 24 }),
+    )
     const peerBack = second.getByRole('button', { name: 'К курсам' })
     peerBack.focus()
     fireEvent.click(peerBack, { detail: 0 })
-    expect(document.activeElement).toBe(second.getByRole('heading', { name: 'Моё обучение' }))
+    expect(document.activeElement).toBe(peerHeading)
     expect(mounted.courseRequests).toStrictEqual([{ courseId: row.courseId }])
     expect(mounted.calls).toStrictEqual(priorCalls)
   } finally {
@@ -412,6 +420,25 @@ test('preserves the filtered page and copy-local scroll, restoring focus only in
     expect(panel.getByRole('button', { name: 'Page 2', current: 'page' })).toBeDefined()
     expect(otherPanel.getByRole('button', { name: 'Back to Courses' })).toBeDefined()
     expect(first.calls).toEqual(calls)
+
+    const peerHeading = peerPanel.getByRole('heading', { name: 'All Courses' })
+    vi.spyOn(peerScrollPane, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ y: 80, height: 300 }),
+    )
+    vi.spyOn(peerHeading, 'getBoundingClientRect').mockImplementation(() =>
+      DOMRect.fromRect({ y: 110 - peerScrollPane.scrollTop, height: 24 }),
+    )
+    const focusPeerPane = vi.spyOn(peerScrollPane, 'focus')
+    peerScrollPane.scrollTop = 510
+    fireEvent.scroll(peerScrollPane)
+    fireEvent.click(source)
+    const peerBack = peerPanel.getByRole('button', { name: 'Back to Courses' })
+    peerBack.focus()
+    fireEvent.click(peerBack, { detail: 0 })
+    expect(peerScrollPane.scrollTop).toBe(510)
+    expect(document.activeElement).toBe(peerScrollPane)
+    expect(focusPeerPane).toHaveBeenLastCalledWith({ preventScroll: true })
+    expect(scrollPane.scrollTop).toBe(137)
 
     fireEvent.click(source)
     firstItem = { ...row, courseId: 'replacement', title: 'Advanced computing' }

@@ -111,9 +111,19 @@ function usePanelScroll(route: string, surface: string, libraryKey: string, prog
   return { pane, rememberScroll }
 }
 
-function focusArrival(pane: HTMLElement | null, rowId?: string) {
+function arrivalHeading(pane: HTMLElement, requireVisibleHeading: boolean) {
+  const heading = pane.querySelector('h2')
+  if (!requireVisibleHeading || !heading) return heading
+  const viewport = pane.getBoundingClientRect()
+  const bounds = heading.getBoundingClientRect()
+  const outside = bounds.bottom <= viewport.top || bounds.top >= viewport.bottom
+  // An About return without an opener keeps the restored scroll even if it hides the heading.
+  return viewport.height > 0 && outside ? pane : heading
+}
+
+function focusArrival(pane: HTMLElement | null, rowId?: string, requireVisibleHeading = false) {
   const opener = pane && rowId !== undefined ? findRow(pane, rowId) : undefined
-  const destination = opener ?? pane?.querySelector('h2')
+  const destination = opener ?? (pane && arrivalHeading(pane, requireVisibleHeading))
   destination?.focus({ preventScroll: true })
 }
 
@@ -222,7 +232,11 @@ export function createPanel(
       if (returnedAbout === entry.about && element) restoreRow(element, entry.row)
     }, [aboutRow, pane, returnedAbout, visible])
     const notice = programNotice ? <p role="alert">{t(programNoticeCopy[programNotice])}</p> : null
-    const focusRoute = useRef<{ route: string; rowId?: string | undefined }>(undefined)
+    const focusRoute = useRef<{
+      route: string
+      rowId?: string | undefined
+      requireVisibleHeading?: true
+    }>(undefined)
     const programOpener = useRef<{ route: string; row: RowAnchor }>(undefined)
     useLayoutEffect(() => {
       const opener = programOpener.current
@@ -234,7 +248,9 @@ export function createPanel(
     useLayoutEffect(() => {
       const requested = focusRoute.current
       focusRoute.current = undefined
-      if (visible && requested?.route === route) focusArrival(pane.current, requested.rowId)
+      if (visible && requested?.route === route) {
+        focusArrival(pane.current, requested.rowId, requested.requireVisibleHeading)
+      }
     }, [pane, route, surface, visible])
     function focusHeading() {
       focusArrival(pane.current)
@@ -290,7 +306,7 @@ export function createPanel(
       const entry = source.current
       const rowId = entry && entry.about === aboutRow ? entry.row.id : undefined
       if (rowId !== undefined || back.current === pane.current?.ownerDocument.activeElement) {
-        focusRoute.current = { route: 'library', rowId }
+        focusRoute.current = { route: 'library', rowId, requireVisibleHeading: true }
       }
       library.returnToLibrary()
     }
