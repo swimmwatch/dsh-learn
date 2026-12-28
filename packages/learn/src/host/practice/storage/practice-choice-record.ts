@@ -1,13 +1,15 @@
 import { z } from 'zod'
 
+import type { createGenerationFence } from '../../storage/generation-fence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
+import { bindProfileRecord, type ProfileRecordStore } from '../../storage/profile-record-write.ts'
 import type { RecordContract } from '../../storage/record-envelope.ts'
 import {
   profileKey,
   profileRecordOwnership,
   recordTimestamp,
 } from '../../storage/record-formats.ts'
-import { createRecordReader, type RecordDiagnosticSink } from '../../storage/record-reader.ts'
+import type { RecordDiagnosticSink } from '../../storage/record-reader.ts'
 
 const table = 'practice_choice'
 const schema = z.strictObject({
@@ -28,20 +30,22 @@ export function parsePracticeChoiceRecord(key: string, value: unknown) {
 parsePracticeChoiceRecord.recordSchema = schema
 
 const contract = {
+  table,
   version: nativeDomain.tables[table].recordVersion,
   parse: parsePracticeChoiceRecord,
   ...profileRecordOwnership,
-} satisfies RecordContract<z.infer<typeof schema>>
+} as const satisfies RecordContract<z.infer<typeof schema>> & { table: typeof table }
 
 /**
- * @param rows The profile's `practice_choice` table.
- * @param rows.entries Reads its occupied native slots.
+ * @param store The admitted native opening, not an independently supplied table.
+ * @param fence The established generation of the same opening.
  * @param report Metadata-only storage diagnostics.
- * @returns A classified snapshot of the stored choice.
+ * @returns The acknowledgement-aware reader and writer for this table's canonical record.
  */
 export function bindPracticeChoice(
-  rows: { entries(): Iterable<[string, unknown]> },
+  store: ProfileRecordStore,
+  fence: ReturnType<typeof createGenerationFence>,
   report: RecordDiagnosticSink,
 ) {
-  return createRecordReader(table, rows, contract, report, (key) => key === profileKey)
+  return bindProfileRecord(store, fence, contract, report)
 }

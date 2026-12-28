@@ -15,6 +15,8 @@ import {
 } from '../../packages/learn/src/host/authoring/storage/course-conversation-links.ts'
 import { bindCourseDeletionStatus } from '../../packages/learn/src/host/authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from '../../packages/learn/src/host/authoring/storage/course-draft-writes.ts'
+import { bindDraftLearnerFacts } from '../../packages/learn/src/host/authoring/storage/draft-learner-facts.ts'
+import { bindLearnerContext } from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import {
   bindAgentCourseListSnapshot,
@@ -107,9 +109,10 @@ function bind(
   },
 ) {
   const queue = new CourseWriteQueue()
+  const fence = createGenerationFence({ kind: 'current' })
   const writer = createRecordWriter(
     store,
-    createGenerationFence({ kind: 'current' }),
+    fence,
     (id) => inspectPublicationInventory(store).course(id).scope,
   )
   const pending = options?.pending
@@ -130,12 +133,13 @@ function bind(
     pendingDeletionCourseIds: () => new Set(links.captureUnconfirmedCourseIds()),
   })
   const { readLinks, hasCourseLink } = bindCourseLinkFacts(store, report, deletions.readPending)
-  const detail = bindAgentCourseSnapshot(
-    store,
+  const learner = bindLearnerContext(store, fence, report)
+  const detail = bindAgentCourseSnapshot(store, {
     readLinks,
-    deletions.readPending,
-    links.captureUnconfirmedCourseIds,
-  )
+    readPendingDeletion: deletions.readPending,
+    captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
+    readDraftFacts: bindDraftLearnerFacts(store.table('learner_profiles'), learner.read),
+  })
   return {
     create: createCourseDraft(drafts, options?.now, nextId),
     listAgent,

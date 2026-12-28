@@ -33,6 +33,12 @@ type ReadDraftFacts = (
 ) =>
   | ({ kind: 'facts' } & NonNullable<AgentCourseSnapshot['draftFacts']>)
   | { kind: 'unreadable'; problem: RecordDiagnostic['problem'] }
+type SnapshotPorts = {
+  readLinks: ReadLinks
+  readDraftFacts: ReadDraftFacts
+  readPendingDeletion?: ReadPendingDeletion
+  captureUnconfirmedCourseIds?: () => readonly string[]
+}
 type Read = (table: TableName, key: string) => unknown
 type Composition = Extract<
   ReturnType<typeof readModuleComposition>['record'],
@@ -228,13 +234,12 @@ function captureConversations(
 
 function captureDraftFacts(
   course: AgentCourseSnapshot['course'],
-  readDraftFacts: ReadDraftFacts | undefined,
+  readDraftFacts: ReadDraftFacts,
   unreadable: RecordDiagnostic[],
 ): AgentCourseSnapshot['draftFacts'] {
   if (course.state !== 'draft') return null
   const { courseId } = course
-  const result = readDraftFacts?.(courseId)
-  if (!result) return null
+  const result = readDraftFacts(courseId)
   if (result.kind === 'unreadable') {
     unreadable.push({ table: 'learner_profiles', key: courseId, problem: result.problem })
     return null
@@ -264,7 +269,7 @@ function capture(
   { courseId, moduleId }: AgentCourseRequest,
   callingSessionId: string,
   unconfirmed: ReadonlySet<string>,
-  readDraftFacts: ReadDraftFacts | undefined,
+  readDraftFacts: ReadDraftFacts,
 ): AgentCourseSnapshot | AgentCourseReadFailure {
   const pending = readPendingDeletion(courseId)
   if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
@@ -304,18 +309,21 @@ function capture(
 
 /**
  * @param store The ready native store for the current profile.
- * @param readLinks The fresh classified conversation-link inventory from Authoring.
- * @param readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
- * @param captureUnconfirmedCourseIds The same opening's not-yet-acknowledged draft authorities.
- * @param readDraftFacts Classified, minimal learner facts from the same opening, never fact text.
+ * @param ports Related reads captured synchronously in the same store opening.
+ * @param ports.readLinks The fresh classified conversation-link inventory from Authoring.
+ * @param ports.readPendingDeletion The separately acknowledged damaged-course deletion status, if wired.
+ * @param ports.captureUnconfirmedCourseIds The opening's not-yet-acknowledged draft authorities.
+ * @param ports.readDraftFacts Classified, minimal learner facts, never fact text.
  * @returns One synchronous capture of course authority before any native conversation lookup.
  */
 export function bindAgentCourseSnapshot(
   store: Store | undefined,
-  readLinks: ReadLinks,
-  readPendingDeletion: ReadPendingDeletion = () => undefined,
-  captureUnconfirmedCourseIds: () => readonly string[] = () => [],
-  readDraftFacts?: ReadDraftFacts,
+  {
+    readLinks,
+    readDraftFacts,
+    readPendingDeletion = () => undefined,
+    captureUnconfirmedCourseIds = () => [],
+  }: SnapshotPorts,
 ) {
   return (
     request: AgentCourseRequest,

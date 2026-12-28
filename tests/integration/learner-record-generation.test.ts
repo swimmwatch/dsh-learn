@@ -9,6 +9,7 @@ import {
   bindPracticeChoice,
   parsePracticeChoiceRecord,
 } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { preservation } from '../../packages/learn/src/host/storage/set-aside-record.ts'
 
 const at = '2026-01-02T03:04:05.000Z'
@@ -181,30 +182,30 @@ test.each([
   ({ table, bind, data }) => {
     const rows = new Map<string, unknown>()
     const emitted: unknown[] = []
-    const snapshot = () => bind(rows, (diagnostic) => emitted.push(diagnostic))
-    expect(snapshot().read('profile')).toStrictEqual({ kind: 'missing' })
+    const snapshot = bind(
+      {
+        table: () => ({
+          entries: () => rows.entries(),
+          get: (key) => rows.get(key),
+          put: () => Promise.reject(new Error('Unexpected singleton read effect')),
+        }),
+      },
+      createGenerationFence({ kind: 'current' }),
+      (diagnostic) => emitted.push(diagnostic),
+    )
+    expect(snapshot.read()).toStrictEqual({ kind: 'missing' })
     rows.set('profile', profileEnvelope(data))
-    expect(snapshot().read('profile')).toStrictEqual({ kind: 'readable', owner: '', data })
+    expect(snapshot.read()).toStrictEqual({ kind: 'readable', data })
     rows.set('profile', profileEnvelope({ damaged: 'fixture only' }))
-    expect(snapshot().read('profile')).toStrictEqual({
-      kind: 'unreadable',
-      owner: '',
-      problem: 'damaged',
-    })
+    const damaged = { kind: 'unreadable', reason: 'record-damaged' }
+    expect(snapshot.read()).toStrictEqual(damaged)
     rows.set('profile', { v: 2, owner: '', data: {} })
-    expect(snapshot().read('profile')).toStrictEqual({
-      kind: 'unreadable',
-      owner: '',
-      problem: 'newer-version',
-      version: 2,
-    })
+    expect(snapshot.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-newer' })
     rows.set('profile', { ...profileEnvelope(data), owner: courseId })
+    expect(snapshot.read()).toStrictEqual(damaged)
+    rows.delete('profile')
     rows.set(courseId, profileEnvelope(data))
-    const uncertain = { kind: 'unreadable', owner: null, problem: 'damaged' }
-    const rejected = snapshot()
-    expect(rejected.read('profile')).toStrictEqual(uncertain)
-    expect(rejected.read(courseId)).toStrictEqual(uncertain)
-    expect(rejected.course(courseId).records).toStrictEqual([])
+    expect(snapshot.read()).toStrictEqual(damaged)
     expect(emitted).toStrictEqual([
       { table, key: 'profile', problem: 'damaged' },
       { table, key: 'profile', problem: 'newer-version' },

@@ -10,6 +10,8 @@ import { updateCourse } from '../../packages/learn/src/host/authoring/service/up
 import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
 import { bindCourseChanges } from '../../packages/learn/src/host/authoring/storage/course-inventory.ts'
 import { bindCourseUpdate } from '../../packages/learn/src/host/authoring/storage/course-update.ts'
+import { bindDraftLearnerFacts } from '../../packages/learn/src/host/authoring/storage/draft-learner-facts.ts'
+import { bindLearnerContext } from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
 import { inspectPublicationInventory } from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
 import { readCourseIcon } from '../../packages/learn/src/host/authoring/tools/read-course-icon.ts'
 import {
@@ -178,9 +180,10 @@ test('publishes the canonical saved draft and its owned icon from the caller’s
       const store = await openNativeDomain(facility, report)
       const queue = new CourseWriteQueue()
       try {
+        const fence = createGenerationFence({ kind: 'current' })
         const writer = createRecordWriter(
           store,
-          createGenerationFence({ kind: 'current' }),
+          fence,
           (id) => inspectPublicationInventory(store).course(id).scope,
         )
         await bindAuthoredCourseDrafts(writer)
@@ -205,9 +208,11 @@ test('publishes the canonical saved draft and its owned icon from the caller’s
           () => at,
         )
         const records = () => bindCourseAgentRecords(store, report)
-        const readSnapshot = bindAgentCourseSnapshot(store, () =>
-          records().conversationLinks.entries(),
-        )
+        const learner = bindLearnerContext(store, fence, report)
+        const readSnapshot = bindAgentCourseSnapshot(store, {
+          readLinks: () => records().conversationLinks.entries(),
+          readDraftFacts: bindDraftLearnerFacts(store.table('learner_profiles'), learner.read),
+        })
         const context = { sessionId, chatModelProvider: null }
         const caller = {
           sessionId,

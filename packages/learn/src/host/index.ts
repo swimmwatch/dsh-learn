@@ -251,11 +251,15 @@ function composeCourseAgent(
   const remove = bindCourseDeletionFileRemoval(directory)
   const cleanup = bindCourseDeletionCleanup(store, queue, capture, remove)
   const status = bindCourseDeletionStatus(cleanup)
+  const fence = createGenerationFence(generation)
   const writer = createRecordWriter(
     store,
-    createGenerationFence(generation),
+    fence,
     (courseId) => inspectPublicationInventory(store).course(courseId).scope,
   )
+  const learnerContext = bindLearnerContext(store, fence, report)
+  learnerContext.read()
+  bindPracticeChoice(store, fence, report).read()
   const { readLinks, hasCourseLink, otherCourseTitles } = bindCourseLinkFacts(
     store,
     report,
@@ -312,17 +316,15 @@ function composeCourseAgent(
           new Set([...status.capturePendingIds(), ...links.captureUnconfirmedCourseIds()]),
       })
       const detail = bindAgentCourseReader({
-        readSnapshot: bindAgentCourseSnapshot(
-          store,
+        readSnapshot: bindAgentCourseSnapshot(store, {
           readLinks,
-          status.readPending,
-          links.captureUnconfirmedCourseIds,
-          bindDraftLearnerFacts(
+          readPendingDeletion: status.readPending,
+          captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
+          readDraftFacts: bindDraftLearnerFacts(
             store.table('learner_profiles'),
-            store.table('learner_context'),
-            report,
+            learnerContext.read,
           ),
-        ),
+        }),
         readConversations: native.read,
       })
       const link = linkCourseConversation(links, native.read)
@@ -360,8 +362,6 @@ const assembleStore =
     const report: Parameters<typeof bindCourseSnapshots>[1] = ({ table, problem }) => {
       logger.warn('Private store %o', { table, problem })
     }
-    bindLearnerContext(store.table('learner_context'), report)
-    bindPracticeChoice(store.table('practice_choice'), report)
     const { status, recover, operations } = composeCourseAgent(
       ctx,
       changes,

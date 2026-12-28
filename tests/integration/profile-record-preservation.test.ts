@@ -5,11 +5,13 @@ import { join } from 'node:path'
 
 import { expect, test, vi } from 'vitest'
 
-import { parseLearnerContextRecord } from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
-import { parsePracticeChoiceRecord } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
+import {
+  bindLearnerContext,
+  parseLearnerContextRecord,
+} from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
+import { bindPracticeChoice } from '../../packages/learn/src/host/practice/storage/practice-choice-record.ts'
 import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
-import { createProfileRecordWriter } from '../../packages/learn/src/host/storage/profile-record-write.ts'
 import { isUnknownWriteFailure } from '../../packages/learn/src/host/storage/store-write-errors.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
@@ -18,6 +20,8 @@ const damaged = { v: 1, owner: '', data: { ['__proto__']: { retained: true }, ch
 const replacement = { choice: 'enabled', updatedAt: at }
 const explicit = { signal: new AbortController().signal, replaceDamagedAt: at }
 const current = createGenerationFence({ kind: 'current' })
+const ignoreDiagnostic = () => {}
+const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
 
 function nativeRows(entries: [string, unknown][] = []) {
   const contents = new Map(entries)
@@ -43,9 +47,8 @@ function profileFixture(entries: [string, unknown][] = [], fence = current) {
   const set_aside_records = nativeRows()
   const tables = { practice_choice, learner_context, set_aside_records }
   const store = { table: (table: keyof typeof tables) => tables[table] }
-  const writer = createProfileRecordWriter(store, fence)
-  const profile = writer.bind('practice_choice', parsePracticeChoiceRecord)
-  return { profile, rows: practice_choice, preserves: set_aside_records, store, writer }
+  const profile = bindPracticeChoice(store, fence, ignoreDiagnostic)
+  return { profile, rows: practice_choice, preserves: set_aside_records, store }
 }
 
 test('preserves the exact profile original before replacement and retains both on reopen', async ({
@@ -67,10 +70,7 @@ test('preserves the exact profile original before replacement and retains both o
       await acknowledge.promise
     })
     const decidingPut = vi.spyOn(rows, 'put')
-    const profile = createProfileRecordWriter(store, current).bind(
-      'practice_choice',
-      parsePracticeChoiceRecord,
-    )
+    const profile = bindPracticeChoice(store, current, ignoreDiagnostic)
     const writing = profile.write(replacement, explicit)
     try {
       await Promise.race([preserved.promise, writing])
@@ -156,13 +156,19 @@ test('requires a current fence, valid full replacement, and an explicit damaged-
   expect(unknown.preserves.put).not.toHaveBeenCalled()
 })
 
+test('rejects a value meant for the other singleton even if a caller injects its parser', async () => {
+  const { store, rows, preserves } = profileFixture()
+  // @ts-expect-error A dynamic caller cannot override the practice table's validator either.
+  const practice = bindPracticeChoice(store, current, ignoreDiagnostic, parseLearnerContextRecord)
+  const context = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
+  await expect(practice.write(context, explicit)).rejects.toThrow('Invalid profile record write')
+  expect(rows.put).not.toHaveBeenCalled()
+  expect(preserves.put).not.toHaveBeenCalled()
+})
+
 test('binds the shared context singleton and creates an absent row without preservation', async () => {
-  const { writer, store, preserves } = profileFixture()
-  expect(() => {
-    // @ts-expect-error Check that an invalid table from a dynamic call also fails at runtime.
-    writer.bind('courses', parsePracticeChoiceRecord)
-  }).toThrow('Invalid profile table')
-  const context = writer.bind('learner_context', parseLearnerContextRecord)
+  const { store, preserves } = profileFixture()
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
   expect(context.read()).toStrictEqual({ kind: 'missing' })
   const data = { updatedAt: at, facts: [{ key: 'interests', text: 'Example', updatedAt: at }] }
   await expect(context.write(data, explicit)).resolves.toStrictEqual({ kind: 'confirmed' })
@@ -220,9 +226,69 @@ test.each(['preserve', 'replace'] as const)(
     await expect(writing).rejects.not.toThrow(detail)
     expect(rows.put).toHaveBeenCalledTimes(phase === 'preserve' ? 0 : 1)
     expect([...preserves.entries()]).toHaveLength(phase === 'preserve' ? 0 : 1)
+    expect(profile.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
     expect(rows.get('profile')).toStrictEqual(damaged)
   },
 )
+
+test('withholds a provisional profile value until its deciding put acknowledges', async () => {
+  const { profile, rows, store } = profileFixture()
+  const rebound = bindPracticeChoice(store, current, ignoreDiagnostic)
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
+  const persist = rows.put.getMockImplementation()
+  assert(persist)
+  const acknowledge = Promise.withResolvers<undefined>()
+  rows.put.mockImplementationOnce(async (key, value) => {
+    await persist(key, value)
+    await acknowledge.promise
+  })
+  const writing = profile.write(replacement, explicit)
+  try {
+    expect(() => rebound.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+    expect(context.read()).toStrictEqual({ kind: 'missing' })
+    await expect(rebound.write(replacement, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(rows.put).toHaveBeenCalledTimes(1)
+  } finally {
+    acknowledge.resolve(undefined)
+    await expect(writing).resolves.toStrictEqual({ kind: 'confirmed' })
+  }
+  expect(profile.read()).toStrictEqual({ kind: 'readable', data: replacement })
+})
+
+test('excludes a second preserve of the same slot and rechecks authority after the first preserve', async () => {
+  const { profile, rows, preserves, store } = profileFixture([['profile', damaged]])
+  const context = bindLearnerContext(store, current, ignoreDiagnostic)
+  const contextRows = store.table('learner_context')
+  const save = preserves.put.getMockImplementation()
+  assert(save)
+  const acknowledge = Promise.withResolvers<undefined>()
+  preserves.put.mockImplementationOnce(async (key, value) => {
+    await save(key, value)
+    await acknowledge.promise
+  })
+  contextRows.put.mockRejectedValueOnce(Object.assign(new Error(), { code: 'unknown-state' }))
+  const writing = profile.write(replacement, explicit)
+  try {
+    expect(profile.read()).toStrictEqual({ kind: 'unreadable', reason: 'record-damaged' })
+    await expect(profile.write(replacement, explicit)).rejects.toHaveProperty(
+      'outcome',
+      unavailable,
+    )
+    expect(preserves.put).toHaveBeenCalledTimes(1)
+    const data = { updatedAt: at, facts: [] }
+    await expect(context.write(data, explicit)).rejects.toHaveProperty('outcome', unavailable)
+    expect(contextRows.put).toHaveBeenCalledTimes(1)
+  } finally {
+    acknowledge.resolve(undefined)
+    await expect(writing).rejects.toHaveProperty('outcome', unavailable)
+  }
+  expect([...preserves.entries()]).toHaveLength(1)
+  expect(rows.put).not.toHaveBeenCalled()
+  expect(() => profile.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
+})
 
 test.each(['preserve', 'replace'] as const)(
   'requires authoritative reopen after unknown %s acknowledgement',
@@ -238,13 +304,9 @@ test.each(['preserve', 'replace'] as const)(
       })
     })
     const writing = profile.write(replacement, explicit)
-    const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
     await expect(writing).rejects.toHaveProperty('outcome', unavailable)
     expect(isUnknownWriteFailure(await writing.catch((error: unknown) => error))).toBe(true)
-    const sameOpening = createProfileRecordWriter(store, current).bind(
-      'practice_choice',
-      parsePracticeChoiceRecord,
-    )
+    const sameOpening = bindPracticeChoice(store, current, ignoreDiagnostic)
     expect(() => sameOpening.read()).toThrow(expect.objectContaining({ outcome: unavailable }))
     await expect(sameOpening.write(replacement, explicit)).rejects.toHaveProperty(
       'outcome',
