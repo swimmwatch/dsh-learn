@@ -165,3 +165,25 @@ Use the existing Reading projection test and published fixture integration, with
   - Implementer: `openai-codex/gpt-6.2-sol`, `high` (requested; 3, including correction).
   - Reviewer: `openai-codex/gpt-6.2-sol`, `xhigh` (requested; 4, including final review).
   - Researcher and simple: 0 used in this step.
+- 2026-12-28T15:00Z — Step 6 product check passed for the approved DSL-89 scope. Tested
+  candidate `51455e33d2586f945a7f4b19aeaf7f08a27c6932` merges `origin/main`
+  `a847c7051fcd299bd8786fa4d493559b2cb87bc9` (DSL-14, PR #158) without conflict. Both
+  pre-merge diffs were reproduced byte for byte; the fixture and both native readbacks are
+  unchanged. No implementation or review was repeated.
+  - The [existing native program check](../../../tests/integration/library/native-rpc.test.ts#L408-L461)
+    passed, not skipped. It mounts the current built package in process and reads an authored
+    course after confirmed native publication into a temporary store. The generated `getProgram`
+    response matched the full `ProgramView`, including 0% course and module progress, 0/1 steps,
+    an incomplete text marker and unchanged points.
+  - The [approved rollout](../../../docs/agents/milestone-2-parallel-plan.md#ownership-evidence-and-resource-limits)
+    and [spec T2](../../dsh-learn-roadmap-89/spec.md#testing-decisions) require no separate stand
+    for this slice. No live stand, separate installed activation, browser, model or credential
+    was used. This is native read/activation evidence in process, not a live installed-product
+    or stored study-mark check. Nothing visible changes for learners.
+  - Frozen install, `pnpm run check` and `pnpm run check:package` exited 0 on the integrated
+    candidate. The aggregate ran the native program test once, the published sample readback
+    (6 tests), and the program service tests (10). Total: 2,567 passed, 3 skipped, and all 135
+    offline stand tests passed. macOS and Windows: not run. Separate stdout, stderr and exit
+    files are under `.local/task-runs/dsh-learn-roadmap-89/` with prefix `step-6-`.
+  - Researcher: `openai-codex/gpt-6.1-terra`, `medium` (requested; 1 completed). No PR before
+    Dot accepts this step.
