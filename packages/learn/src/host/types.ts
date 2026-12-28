@@ -338,6 +338,7 @@ export type EntityKind =
   | 'premise'
   | 'question'
   | 'consent'
+  | 'practice-choice'
   | 'finding'
   | 'answer-page'
 

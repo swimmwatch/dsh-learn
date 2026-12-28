@@ -256,6 +256,12 @@ async function linkArchiveCandidates(ctx: Context, agent: Agent, sibling: Agent)
   }
 }
 
+/**
+ * Tool and skill withdrawal must follow the Learn mount, not the next session restart.
+ * @param ctx Host with the registered Learn tools and skills.
+ * @param agent Chat where discovery already activated the Learn tool stage.
+ * @param dispose Withdraw the Learn Host mount while native services remain available.
+ */
 async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promise<void>) {
   const tools = () =>
     ctx.tools
@@ -266,13 +272,72 @@ async function checkWithdrawal(ctx: Context, agent: Agent, dispose: () => Promis
     const assembly = await ctx.systemPrompt.assemble()
     return assembly.sections.find(({ name }) => name === 'dsh-learn')
   }
-  expect(tools()).toEqual(['learn_course_read', 'learn_course_write', 'learn_discard'])
+  expect(tools()).toEqual([
+    'learn_course_read',
+    'learn_course_write',
+    'learn_discard',
+    'learn_learner_write',
+    'learn_profile_read',
+  ])
   expect(await ctx.skills.get(skillName)).toBeDefined()
   expect((await learnSection())?.text).toContain(skillName)
   await dispose()
   expect(tools()).toEqual([])
   expect(await ctx.skills.get(skillName)).toBeUndefined()
   expect(await learnSection()).toBeUndefined()
+}
+
+/**
+ * One real Learn write is visible to another admitted chat and invalidates only practice.
+ * @param ctx Mounted Learn Host and native tool registrar.
+ * @param agent Chat saving the learner's explicit reply.
+ * @param sibling Second authorized chat reading the same profile.
+ * @param learn Mounted change stream and panel readback.
+ */
+async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn: DshLearnService) {
+  const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+  try {
+    expect(await stream.next()).toMatchObject({
+      value: { topic: 'opened', cursor: { sequence: 5 } },
+    })
+    const request = { view: 'practice' }
+    const view = {
+      choice: 'unanswered',
+      asked: false,
+      environment: 'not-installed',
+      reason: null,
+      pendingChange: null,
+      languages: [],
+      availableLanguages: [],
+      affected: [],
+    }
+    expect(await call(ctx, sibling, 'learn_profile_read', request)).toMatchObject({
+      isError: false,
+      value: { answer: view, nextCursor: null },
+    })
+    const choice = 'enabled'
+    const answer = { ...view, choice, asked: true }
+    const saved = await call(ctx, agent, 'learn_learner_write', { kind: 'practice', choice })
+    expect(saved).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
+    const [frame] = saved.content
+    assert(frame?.type === 'text')
+    expect(frame.text).toMatch(/^learn_learner_write:practice done\./u)
+    expect(await call(ctx, sibling, 'learn_profile_read', request)).toMatchObject({
+      isError: false,
+      value: { answer, nextCursor: null },
+    })
+    expect(await stream.next()).toMatchObject({
+      value: { topic: 'practice', cursor: { sequence: 6 } },
+    })
+    const latest = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await latest.next()).toMatchObject({ value: { cursor: { sequence: 6 } } })
+    } finally {
+      await latest.return?.()
+    }
+  } finally {
+    await stream.return?.()
+  }
 }
 
 // Registration, publication and recovery wiring belong to packages/learn/src/host/index.ts.
@@ -413,6 +478,7 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
           await nextOpening.return?.()
           await stream.return?.()
         }
+        await practiceChoice(ctx, agent, sibling, learn)
         const store = facility.get('dsh_learn')
         assert(store)
         const retained = store.table('courses').get(retainedCourseId)

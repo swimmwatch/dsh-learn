@@ -342,6 +342,11 @@ async function mountFixture() {
   const refusals = new Set<TableName>()
   const unexpectedWrite = () => Promise.reject(new Error('Unexpected native write'))
   const writeLastPlace = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
+  const writePractice = vi.fn<(key: string, value: unknown) => Promise<void>>(unexpectedWrite)
+  const puts: Partial<Record<TableName, typeof writePractice>> = {
+    last_places: writeLastPlace,
+    practice_choice: writePractice,
+  }
   const table = (name: TableName): ReturnType<Store['table']> => {
     const current = records(name)
     if (refusals.has(name)) throw new Error('Unconfirmed fixture table access')
@@ -350,7 +355,7 @@ async function mountFixture() {
       entries: current.entries.bind(current),
       keys: current.keys.bind(current),
       size: current.size,
-      put: name === 'last_places' ? writeLastPlace : unexpectedWrite,
+      put: puts[name] ?? unexpectedWrite,
       delete: () => Promise.reject(new Error('Unexpected native delete')),
       deleteMany: () => Promise.reject(new Error('Unexpected native delete')),
       update: () => Promise.reject(new Error('Unexpected native write')),
@@ -503,6 +508,7 @@ async function mountFixture() {
     learn,
     reading,
     writeLastPlace,
+    writePractice,
     records,
     refusals,
     cleanup,
@@ -534,6 +540,38 @@ function pendingCourse(id: string, lastFailure: string | null = null): Pending {
     archiveSessionIds: [],
   }
 }
+
+// Failure changes host/index.ts and its use of 05's admitted practice repository.
+test('a practice write that loses acknowledgement is unknown, not saved or safe to replay', () =>
+  fixture(async ({ ctx, operations, caller, writePractice, learn }) => {
+    ctx.provide('sessionQuery', {
+      listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+    })
+    ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+    const nativeFailure = Object.assign(new Error('synthetic write acknowledgement loss'), {
+      code: 'unknown-state',
+    })
+    writePractice.mockRejectedValueOnce(nativeFailure)
+    const request = { kind: 'practice', choice: 'enabled' } as const
+    await expect(operations.learnerWrite(request, caller)).rejects.toMatchObject(
+      code('TOOL_OUTCOME_UNKNOWN'),
+    )
+    await expect(operations.profileRead({ view: 'practice' }, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    await expect(operations.learnerWrite(request, caller)).rejects.toMatchObject(
+      code('dsh-learn/storage-unavailable'),
+    )
+    expect(writePractice).toHaveBeenCalledOnce()
+    const stream = learn.watchChanges({ after: null })[Symbol.asyncIterator]()
+    try {
+      expect(await stream.next()).toMatchObject({
+        value: { topic: 'opened', cursor: { sequence: 0 } },
+      })
+    } finally {
+      await stream.return?.()
+    }
+  }))
 
 // Failure changes host/index.ts: no operation without ready storage, exact current caller or allowed authority.
 test('composed display and write adapters preserve readiness, typed failures and scoped files', () =>

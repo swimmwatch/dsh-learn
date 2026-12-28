@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { CourseOperationFailure } from '../../../packages/learn/src/host/authoring/index.ts'
 import { registerCourseTools } from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
@@ -25,9 +25,22 @@ const load = async <T>(name: string) => (await import(pathToFileURL(resolve(name
 const read = 'learn_course_read'
 const write = 'learn_course_write'
 const discard = 'learn_discard'
+const profileRead = 'learn_profile_read'
+const learnerWrite = 'learn_learner_write'
+const staged = [read, write, discard, learnerWrite, profileRead]
 const courseId = '242390ba-6d87-474c-9c2a-a812cd547938'
 const skillName = 'dsh-learn-course-management'
 const createdAt = '2026-01-02T03:04:05.000Z'
+const noPractice = {
+  choice: 'unanswered',
+  asked: false,
+  environment: 'not-installed',
+  reason: null,
+  pendingChange: null,
+  languages: [],
+  availableLanguages: [],
+  affected: [],
+} as const
 const declined = {
   result: 'declined',
   confirmationId: null,
@@ -166,6 +179,8 @@ async function exercise(
       update: ({ title }) => view(title ?? 'Concurrency'),
       link: ({ role }, { agent }) => conversation(agent.session.id, role),
       discard: () => declined,
+      profileRead: () => noPractice,
+      learnerWrite: () => noPractice,
       hasCourseLink: (id) => id === 'linked',
       ...overrides,
     },
@@ -230,12 +245,10 @@ test('a successful course read offers only the approved course tools to that cha
     const response = await call(ctx, caller, read, { request: { view: 'list' } })
     expect(response).toMatchObject({ isError: false, value: { nextCursor: null } })
     expect(text(response)).toContain('Concurrency')
-    expect(toolNames(ctx, caller)).toEqual([read, write, discard])
-    expect(ctx.tools.getAll(caller).map(({ host }) => host)).toStrictEqual([
-      undefined,
-      undefined,
-      undefined,
-    ])
+    expect(toolNames(ctx, caller)).toEqual(staged)
+    expect(ctx.tools.getAll(caller).map(({ host }) => host)).toStrictEqual(
+      staged.map(() => undefined),
+    )
     expect(toolNames(ctx, agent('another'))).toEqual([read])
     await unmount()
     expect(toolNames(ctx, caller)).toEqual([])
@@ -322,13 +335,13 @@ test('the bundled course-management instructions are served in full and withdraw
 
 test('only saved course declarations or an authoritative link restore the stage', async () => {
   const linked = agent('linked', ['run_code'])
-  const native = agent('native', [read, write])
+  const native = agent('native', [read, profileRead])
   const ptc = agent('ptc', ['run_code'])
   const readOnly = agent('read-only', [read])
   await exercise(
     (ctx) => {
-      expect(toolNames(ctx, linked)).toEqual([read, write, discard])
-      expect(toolNames(ctx, native)).toEqual([read, write, discard])
+      expect(toolNames(ctx, linked)).toEqual(staged)
+      expect(toolNames(ctx, native)).toEqual(staged)
       expect(toolNames(ctx, ptc)).toEqual([read])
       expect(toolNames(ctx, readOnly)).toEqual([read])
       return Promise.resolve()
@@ -351,7 +364,7 @@ test('a saved link immediately stages tools for the acknowledged live target onl
           sessionId: unrelated.session.id,
         },
       })
-      expect(toolNames(ctx, target)).toEqual([read, write, discard])
+      expect(toolNames(ctx, target)).toEqual(staged)
       expect(toolNames(ctx, unrelated)).toEqual([read])
     },
     [caller, unrelated, target],
@@ -370,15 +383,18 @@ test('a chat restriction stays in force after stage activation', async () => {
       await scope.ctx.plugin({
         inject: ['tools'],
         apply(inner) {
-          inner.tools.restrict({ deny: [write] })
+          inner.tools.restrict({ deny: [write, learnerWrite] })
         },
       })
       await call(ctx, caller, read, { request: { view: 'list' } })
-      expect(toolNames(ctx, caller)).toEqual([read, discard])
+      expect(toolNames(ctx, caller)).toEqual([read, discard, profileRead])
       const refused = await call(ctx, caller, write, {
         request: { kind: 'update', courseId, title: 'Forbidden' },
       })
       expect(refused).toMatchObject(failure('UNKNOWN_TOOL'))
+      expect(
+        await call(ctx, caller, learnerWrite, { request: { kind: 'practice', choice: 'enabled' } }),
+      ).toMatchObject(failure('UNKNOWN_TOOL'))
     } finally {
       await scope.dispose()
     }
@@ -416,6 +432,27 @@ test('invalid inputs do not unlock operations and cannot smuggle consent', async
       value: { answer: { sessionId: caller.session.id, role: 'additional' } },
     })
   })
+})
+
+test('the practice write frame names the invalid choice without echoing its value or dispatching', async () => {
+  const caller = agent('linked')
+  const save = vi.fn(() => noPractice)
+  await exercise(
+    async (ctx) => {
+      const invalid = await call(ctx, caller, learnerWrite, {
+        request: { kind: 'practice', choice: 'synthetic-unsupported-reply' },
+      })
+      expect(invalid).toMatchObject(failure('dsh-learn/invalid-input'))
+      const frame = text(invalid)
+      expect(frame).toContain(
+        '{"issues":[{"path":"request.choice","reason":"unknown-value","limit":null}]}',
+      )
+      expect(frame).not.toContain('synthetic-unsupported-reply')
+    },
+    [caller],
+    { learnerWrite: save },
+  )
+  expect(save).not.toHaveBeenCalled()
 })
 
 test('a framed course answer can be continued only in the calling conversation', async () => {
@@ -528,7 +565,7 @@ test('only loading the bundled course skill advances the calling agent', async (
       expect(toolNames(ctx, failed)).toEqual([read, 'skill'])
       expect(toolNames(ctx, shadow)).toEqual([read, 'skill'])
       expect((await call(ctx, caller, 'skill', { name: skillName })).isError).toBe(false)
-      expect(toolNames(ctx, caller)).toEqual([read, write, discard, 'skill'])
+      expect(toolNames(ctx, caller)).toEqual([...staged, 'skill'])
     } finally {
       fixture()
     }
@@ -567,7 +604,7 @@ test('a committed user skill invocation activates only its owning conversation',
       ctx.emit('session/event', caller.session, invocation('Other provider content'))
       expect(toolNames(ctx, caller)).toEqual([read])
       ctx.emit('session/event', caller.session, rendered)
-      expect(toolNames(ctx, caller)).toEqual([read, write, discard])
+      expect(toolNames(ctx, caller)).toEqual(staged)
     },
     [caller],
   )
@@ -620,7 +657,7 @@ test('a later ready transition restores only current agents with authoritative l
       onReady?.()
       await Promise.resolve()
       await Promise.resolve()
-      expect(toolNames(ctx, linked)).toEqual([read, write, discard])
+      expect(toolNames(ctx, linked)).toEqual(staged)
       expect(toolNames(ctx, unrelated)).toEqual([read])
       await unmount()
       expect(onReady).toBeUndefined()

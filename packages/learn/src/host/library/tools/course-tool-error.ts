@@ -116,13 +116,19 @@ function durability(code: string, failure: DurabilityFailure) {
   }
 }
 
-function contentNext({ reason, requiredVersion }: ContentFailure): string {
+function contentNext({ entity, reason, requiredVersion }: ContentFailure): string {
+  if (entity === 'practice-choice') return practiceChoiceNext(reason)
   if (reason !== 'record-newer') return 'report the unavailable content without guessing'
   if (requiredVersion && SAFE_VERSION.test(requiredVersion)) {
     return `update DSH Learn to ${requiredVersion} or newer without changing the course`
   }
   return 'update DSH Learn without changing the course'
 }
+
+const practiceChoiceNext = (reason: ContentFailure['reason']) =>
+  reason === 'record-newer'
+    ? 'update DSH Learn without changing the saved choice'
+    : 'report the saved choice as unknown; only save a complete, explicit reply'
 
 function cleanupMessage(reason: string | null): string | null {
   return reason === null ? null : (CLEANUP_FAILURES.get(reason) ?? 'Cleanup could not complete')

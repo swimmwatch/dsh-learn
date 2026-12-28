@@ -78,7 +78,7 @@ Use these before writing anything similar. Each has one owner; the [refactoring 
 | Need | Owner in `packages/learn/src/` (`host/` unless stated otherwise) |
 | --- | --- |
 | Open the private store, hold the profile lock, know whether it is ready | `storage/private-store.ts`, `storage/profile-store-lock.ts`, `storage/store-readiness.ts` |
-| Run changes of one course one after another | `storage/course-write-queue.ts` |
+| Serialize changes of one course or shared learner records within one profile opening | `storage/course-write-queue.ts` |
 | Read, classify and write a stored record | `storage/record-envelope.ts`, `storage/record-reader.ts`, `storage/record-writer.ts` |
 | Refuse work after an unknown generation; set an unreadable record aside | `storage/generation-fence.ts`, `storage/set-aside-record.ts` |
 | Stage, verify, read and remove a file of a course | `storage/stage-course-file.ts`, `storage/verified-course-file.ts`, `storage/read-course-file.ts`, `storage/remove-course-file.ts` |
@@ -110,6 +110,8 @@ The merged [Task 45 baseline](../.scratch/dsh-learn-roadmap/issues/45-package-rp
 The same-process `ctx.dshLearn` methods `publishCourseContent` and `readAuthoredCourse` delegate to the current ready private store. Authoring follows the deciding course record's plan and composition pointers; Reading follows each selected composition's exact step revision and returns complete text. Missing courses, unpublished drafts, unavailable storage and broken references are distinct. This is authored readback, not a general course or lesson API.
 
 The same-process `ctx.dshLearn.readSidebarAvailability()` does not need the store. `src/host/sidebar-availability.ts` reads the named bundle through the optional native Plugin Manager `listBundles` on each call. It distinguishes the checked version, another version, unavailability and an unconfirmed read. The sign does not describe the Client tab and carries no inventory diagnostics or paths. It is not a Remote endpoint; Task 14 owns any notice.
+
+The profile tools join the existing Learn tool stage and check the same live Agent and profile conversation as draft creation. `practice/service/practice-choice.ts` decides whether a reply changes the profile singleton through `practice/storage/practice-choice-record.ts`; it has no environment port. Only a confirmed explicit change invalidates `practice`, after leaving the ordered write scope. The native tool response and its cursor are separate from that invalidation.
 
 The Host change stream is mounted before the private store is ready. `library/events/index.ts` retains only 1,000 invalidations for one mount; subscribers track positions, not their own event buffers. An overtaken subscriber cannot silently skip events: it must reopen with its last handled cursor, which receives the current baseline if history is no longer available. A new mount has a fresh epoch. Durable reads, not these events, recover the library. Authoring still notifies the existing in-process observers separately.
 

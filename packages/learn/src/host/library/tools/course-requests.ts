@@ -10,6 +10,7 @@ import {
 import { isLanguageTag } from '../../../shared/language-tag.ts'
 import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
+import { learnerWrite, profileRead } from './profile-tool-requests.ts'
 
 const FIRST_OFFSET = 0
 const MIN_LIST_LIMIT = 1
@@ -112,6 +113,8 @@ const variants = {
   read: z.discriminatedUnion('view', readBranches),
   write: z.discriminatedUnion('kind', writeBranches),
   discard,
+  profileRead,
+  learnerWrite,
 }
 
 export type CourseRequest<Tool extends keyof typeof variants> = z.output<(typeof variants)[Tool]>
@@ -132,13 +135,14 @@ const knownPaths = new Set(
     [...keys].map((key) => childPath(container, key)),
   ),
 )
+const profilePath = 'request.choice'
 
 /**
  * @param path The path in a supplied tool validation issue.
  * @returns An allowlisted wire path or the nearest safe container placeholder.
  */
 export function safeCourseFieldPath(path: string): string {
-  if (knownPaths.has(path)) return path
+  if (knownPaths.has(path) || path === profilePath) return path
   if (path.startsWith('request.description.')) return 'request.description.*'
   if (path.startsWith('request.')) return 'request.*'
   return '*'
@@ -256,4 +260,6 @@ export const courseRequests = {
   read: requestBoundary(z.strictObject({ request: variants.read })),
   write: requestBoundary(z.strictObject({ request: variants.write })),
   discard: requestBoundary(z.strictObject({ request: variants.discard })),
+  profileRead: requestBoundary(z.strictObject({ request: variants.profileRead })),
+  learnerWrite: requestBoundary(z.strictObject({ request: variants.learnerWrite })),
 }

@@ -8,6 +8,7 @@ import type {
   createCourseDraft,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
+import type { createPracticeChoice } from '../../practice/index.ts'
 import type { bindAgentCourseReader } from '../../reading/index.ts'
 import { listAgentCourses } from '../service/list-agent-courses.ts'
 import { CourseToolError } from './course-tool-error.ts'
@@ -53,9 +54,25 @@ interface ReadyCoursePorts {
   update: ReturnType<typeof bindCourseUpdateTool>
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
+  practice: ReturnType<typeof createPracticeChoice>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
+}
+
+type PracticeOutcome = Awaited<ReturnType<ReadyCoursePorts['practice']['write']>>
+export type PracticeView = Extract<PracticeOutcome, { kind: 'view' }>['view']
+
+function practiceResult(outcome: PracticeOutcome): PracticeView {
+  if (outcome.kind === 'view') return outcome.view
+  if (outcome.kind === 'unreadable')
+    throw new CourseToolError({
+      kind: 'content-unavailable',
+      entity: 'practice-choice',
+      id: '',
+      reason: outcome.reason,
+    })
+  throw new CourseToolError(outcome)
 }
 
 /**
@@ -69,6 +86,16 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     const signal = AbortSignal.any([caller.signal, ports.lifetime])
     if (signal.aborted) throw new CourseToolError({ kind: 'ABORTED' })
     return { ...caller, signal }
+  }
+  const inProfile = async (caller: CourseToolCaller) => {
+    const { agent, signal } = live(caller)
+    const { id } = agent.session
+    const conversations = await ports.readConversations([id], signal)
+    // The ownership lookup can suspend while the Agent or its turn is withdrawn.
+    const checked = live(caller)
+    if (conversations.get(id)?.available !== true)
+      throw new CourseToolError({ kind: 'entity-not-found', entity: 'conversation', id })
+    return checked
   }
   const detail = async (
     request: Parameters<ReadyCoursePorts['detail']>[0],
@@ -89,17 +116,8 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
     },
     course: (request, caller) => detail(request, live(caller)),
     async create(request, caller) {
-      const { agent, signal } = live(caller)
-      const { id: sessionId } = agent.session
-      const conversations = await ports.readConversations([sessionId], signal)
-      // The ownership lookup can suspend while the Agent or its turn is withdrawn.
-      const checked = live(caller)
-      if (conversations.get(sessionId)?.available !== true)
-        throw new CourseToolError({
-          kind: 'entity-not-found',
-          entity: 'conversation',
-          id: sessionId,
-        })
+      const checked = await inProfile(caller)
+      const { id: sessionId } = checked.agent.session
       const openingMessageId = await ports.readOpening(checked)
       const active = live(caller)
       const turn = openingMessageId ? { sessionId, openingMessageId } : undefined
@@ -121,6 +139,14 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       const outcome = await ports.discard(courseId, caller)
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
       return outcome.answer
+    },
+    async profileRead(_request, caller) {
+      await inProfile(caller)
+      return practiceResult(ports.practice.read())
+    },
+    async learnerWrite({ choice }, caller) {
+      const { signal } = await inProfile(caller)
+      return practiceResult(await ports.practice.write(choice, signal))
     },
     hasCourseLink(id, signal) {
       signal.throwIfAborted()

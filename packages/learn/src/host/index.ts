@@ -64,6 +64,7 @@ import {
   registerCourseTools,
 } from './library/tools/register-course-tools.ts'
 import { bindSourceSnapshot, createSourceService } from './materials/index.ts'
+import { createPracticeChoice } from './practice/index.ts'
 import { bindPracticeChoice } from './practice/storage/practice-choice-record.ts'
 import {
   bindAgentCourseReader,
@@ -100,6 +101,7 @@ import { createRecordWriter } from './storage/record-writer.ts'
 import type { CourseChangeEligibility } from './storage/startup-recovery.ts'
 import { storageUnavailable, StoreError } from './storage/store-error.ts'
 import { STORE_READINESS, StoreReadiness } from './storage/store-readiness.ts'
+import { isUnknownWriteFailure } from './storage/store-write-errors.ts'
 import { openCourseFile } from './storage/stream-course-file.ts'
 import type { FileLink, GetSourceRequest, GetStepRequest, SourceChip } from './types.ts'
 
@@ -267,7 +269,11 @@ function composeCourseAgent(
   )
   const learnerContext = bindLearnerContext(store, fence, report)
   learnerContext.read()
-  bindPracticeChoice(store, fence, report).read()
+  const choice = bindPracticeChoice(store, fence, report)
+  choice.read()
+  const practice = createPracticeChoice(choice, queue.withinProfile, () => {
+    changes.publish({ topic: 'practice' })
+  })
   const { readLinks, hasCourseLink, otherCourseTitles } = bindCourseLinkFacts(
     store,
     report,
@@ -345,6 +351,7 @@ function composeCourseAgent(
         update: bindCourseUpdateTool(update, detail, changes.courseUpdated),
         link: bindCourseLinkTool(link),
         discard,
+        practice,
         hasCourseLink: (id) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
         isLive,
         lifetime: queue.signal,
@@ -552,6 +559,7 @@ export async function apply(ctx: Context): Promise<void> {
       if (result.kind === 'ready') return result.value
       throw new CourseToolError(result)
     } catch (error) {
+      if (isUnknownWriteFailure(error)) throw new CourseToolError({ kind: 'TOOL_OUTCOME_UNKNOWN' })
       if (error instanceof StoreError || error instanceof CourseOperationFailure)
         throw new CourseToolError(error.outcome)
       throw error
@@ -565,6 +573,8 @@ export async function apply(ctx: Context): Promise<void> {
       update: (...args) => agentCall((agent) => agent.update(...args)),
       link: (...args) => agentCall((agent) => agent.link(...args)),
       discard: (...args) => agentCall((agent) => agent.discard(...args)),
+      profileRead: (...args) => agentCall((agent) => agent.profileRead(...args)),
+      learnerWrite: (...args) => agentCall((agent) => agent.learnerWrite(...args)),
       hasCourseLink: (...args) => agentCall((agent) => agent.hasCourseLink(...args)),
       readSidebarAvailability: sidebarAvailability,
       onStoreReady: readiness.onReady,

@@ -1,0 +1,229 @@
+import { expect, test, vi } from 'vitest'
+
+import { bindCourseToolOperations } from '../../packages/learn/src/host/library/tools/course-tool-operations.ts'
+import type { CourseToolCaller } from '../../packages/learn/src/host/library/tools/register-course-tools.ts'
+import { createPracticeChoice } from '../../packages/learn/src/host/practice/index.ts'
+import { CourseWriteQueue } from '../../packages/learn/src/host/storage/course-write-queue.ts'
+import {
+  isUnknownWriteFailure,
+  writeConfirmed,
+} from '../../packages/learn/src/host/storage/store-write-errors.ts'
+
+type Records = Parameters<typeof createPracticeChoice>[0]
+type State = ReturnType<Records['read']>
+const first = '2026-03-04T05:06:07.000Z'
+const later = '2026-03-05T05:06:07.000Z'
+const signal = new AbortController().signal
+const read = { view: 'practice' } as const
+const enabled = { kind: 'practice', choice: 'enabled' } as const
+const unreadable = { code: 'dsh-learn/content-unavailable' }
+
+/**
+ * Hold only acknowledged data and let each test replace the affected repository or event boundary.
+ * @param initial Synthetic admitted state (including classified refusal, not raw records).
+ * @returns The workflow, its active queue, and observations at the supplied ports.
+ */
+function fixture(initial: State = { kind: 'missing' }) {
+  let state = initial
+  const queue = new CourseWriteQueue()
+  const now = vi.fn(() => first)
+  const changed = vi.fn<() => void>()
+  let inScope = false
+  const save: Records['write'] = (data) => {
+    state = { kind: 'readable', data }
+    return Promise.resolve({ kind: 'confirmed' })
+  }
+  const records = { read: () => state, write: vi.fn(save) }
+  const practice = createPracticeChoice(
+    records,
+    (work, signal) =>
+      queue.withinProfile(async (active) => {
+        inScope = true
+        try {
+          return await work(active)
+        } finally {
+          inScope = false
+        }
+      }, signal),
+    changed,
+    now,
+  )
+  return { practice, records, save, now, changed, queue, inScope: () => inScope }
+}
+
+/**
+ * Exercise the production authorization and outcome mapping without mounting another Host.
+ * @param practice A practice workflow with a controlled store.
+ * @returns Two admitted callers and controls for withdrawing native profile and live-Agent facts.
+ */
+function profileTools(practice: ReturnType<typeof createPracticeChoice>) {
+  type Agent = CourseToolCaller['agent']
+  const caller = (id: string) =>
+    ({ agent: { session: { id } } as Agent, signal }) as CourseToolCaller
+  const primary = caller('synthetic-primary')
+  const other = caller('synthetic-other')
+  const isLive = vi.fn<(agent: Agent) => boolean>().mockReturnValue(true)
+  const readConversations = vi.fn<
+    Parameters<typeof bindCourseToolOperations>[0]['readConversations']
+  >((ids) => Promise.resolve(new Map(ids.map((id) => [id, { available: true, title: null }]))))
+  const unused = () => {
+    throw new Error('Practice must not access the course workflow')
+  }
+  const tools = bindCourseToolOperations({
+    list: unused,
+    detail: unused,
+    create: unused,
+    readOpening: unused,
+    update: unused,
+    link: unused,
+    discard: unused,
+    hasCourseLink: unused,
+    practice,
+    isLive,
+    readConversations,
+    lifetime: signal,
+  })
+  return { tools, primary, other, isLive, readConversations }
+}
+
+// Failure changes practice-choice.ts: silence and equal choices never rewrite dates or invalidate.
+test('marks a question as asked across chats without erasing a yes or no or changing its date', async () => {
+  const { practice, now, records, changed } = fixture()
+  const { tools, primary, other } = profileTools(practice)
+  const unanswered = { kind: 'practice', choice: 'unanswered' } as const
+  expect(await tools.learnerWrite(unanswered, primary)).toMatchObject({
+    choice: 'unanswered',
+    asked: true,
+  })
+  expect(await tools.profileRead(read, other)).toMatchObject({ choice: 'unanswered', asked: true })
+  await tools.learnerWrite(unanswered, other)
+  expect(now).toHaveBeenCalledTimes(1)
+  expect(changed).not.toHaveBeenCalled()
+  expect(records.read()).toEqual({
+    kind: 'readable',
+    data: { choice: 'unanswered', updatedAt: first },
+  })
+
+  for (const [choice, updatedAt] of [
+    ['enabled', first],
+    ['disabled', later],
+  ] as const) {
+    now.mockReturnValue(updatedAt)
+    const request = { kind: 'practice', choice } as const
+    expect(await tools.learnerWrite(request, other)).toMatchObject({ choice, asked: true })
+    expect(await tools.learnerWrite(unanswered, primary)).toMatchObject({ choice, asked: true })
+    expect(await tools.learnerWrite(request, primary)).toMatchObject({ choice, asked: true })
+    expect(records.read()).toEqual({ kind: 'readable', data: { choice, updatedAt } })
+  }
+  expect(records.write).toHaveBeenCalledTimes(3)
+  expect(changed).toHaveBeenCalledTimes(2)
+})
+
+// Failure changes practice-choice.ts or its tool outcome mapping; 05 independently proves retention.
+test.each(['record-damaged', 'record-newer'] as const)(
+  'reports %s as unknown and never replaces it with silence',
+  async (reason) => {
+    const { practice, now, records, changed } = fixture({ kind: 'unreadable', reason })
+    const { tools, primary } = profileTools(practice)
+    const failure = {
+      ...unreadable,
+      details: { entity: 'practice-choice', id: '[redacted]', reason },
+    }
+    await expect(tools.profileRead(read, primary)).rejects.toMatchObject(failure)
+    await expect(
+      tools.learnerWrite({ kind: 'practice', choice: 'unanswered' }, primary),
+    ).rejects.toMatchObject(failure)
+    expect(records.write).not.toHaveBeenCalled()
+    if (reason === 'record-newer') {
+      await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject(failure)
+      expect(records.write).not.toHaveBeenCalled()
+      expect(now).not.toHaveBeenCalled()
+      expect(changed).not.toHaveBeenCalled()
+      return
+    }
+    records.write.mockResolvedValueOnce({ kind: 'refused', reason: 'record-damaged' })
+    await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject(failure)
+    expect(changed).not.toHaveBeenCalled()
+    expect(await tools.learnerWrite(enabled, primary)).toMatchObject({
+      choice: 'enabled',
+      asked: true,
+    })
+    const [record, options] = records.write.mock.lastCall ?? []
+    expect(record).toEqual({ choice: 'enabled', updatedAt: first })
+    expect(options?.replaceDamagedAt).toBe(first)
+    expect(changed).toHaveBeenCalledOnce()
+  },
+)
+
+test('refuses a withdrawn Agent or a chat without current profile evidence', async () => {
+  const { practice, records } = fixture()
+  const { tools, primary, isLive, readConversations } = profileTools(practice)
+  isLive.mockReturnValueOnce(false)
+  await expect(tools.profileRead(read, primary)).rejects.toMatchObject({
+    code: 'dsh-learn/confirmation-unavailable',
+    details: { reason: 'no-live-agent' },
+  })
+  readConversations.mockResolvedValueOnce(new Map())
+  await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject({
+    code: 'dsh-learn/entity-not-found',
+    details: { entity: 'conversation', id: '[redacted]' },
+  })
+  expect(records.write).not.toHaveBeenCalled()
+})
+
+test('cancelled, rejected and unknown deciding writes do not publish practice', async () => {
+  const { practice, records, changed } = fixture()
+  const { tools, primary } = profileTools(practice)
+  records.write.mockResolvedValueOnce({ kind: 'cancelled' })
+  await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject({ code: 'ABORTED' })
+
+  records.write.mockImplementationOnce(() =>
+    writeConfirmed(() => Promise.reject(new Error('synthetic backend rejection'))),
+  )
+  await expect(tools.learnerWrite(enabled, primary)).rejects.toMatchObject({
+    outcome: { kind: 'write-failed', reason: 'backend-error' },
+  })
+  const unknown = Object.assign(new Error('synthetic unknown write'), { code: 'unknown-state' })
+  records.write.mockImplementationOnce(() => writeConfirmed(() => Promise.reject(unknown)))
+  await expect(tools.learnerWrite(enabled, primary)).rejects.toSatisfy(isUnknownWriteFailure)
+  expect(changed).not.toHaveBeenCalled()
+})
+
+// Failure changes practice-choice.ts: only confirmed effects escape the queue, even after late cancellation.
+test('orders competing replies, skips a cancelled waiter, and keeps the late confirmed result if an observer fails', async () => {
+  const { practice, records, save, changed, queue, inScope } = fixture()
+  const active = new AbortController()
+  const waiting = new AbortController()
+  const reached = Promise.withResolvers<undefined>()
+  const finish = Promise.withResolvers<undefined>()
+  records.write.mockImplementationOnce(async (record, options) => {
+    reached.resolve(undefined)
+    await finish.promise
+    return save(record, options)
+  })
+  const seen: { state: State; inScope: boolean }[] = []
+  changed.mockImplementation(() => {
+    seen.push({ state: records.read(), inScope: inScope() })
+    throw new Error('synthetic observer failure')
+  })
+
+  const yes = practice.write('enabled', active.signal)
+  await reached.promise
+  const noWait = practice.write('unanswered', waiting.signal)
+  const no = practice.write('disabled', signal)
+  active.abort()
+  waiting.abort()
+  expect(records.write).toHaveBeenCalledOnce()
+  expect(changed).not.toHaveBeenCalled()
+  finish.resolve(undefined)
+  await expect(yes).resolves.toMatchObject({ kind: 'view', view: { choice: 'enabled' } })
+  await expect(noWait).resolves.toEqual({ kind: 'ABORTED' })
+  await expect(no).resolves.toMatchObject({ kind: 'view', view: { choice: 'disabled' } })
+  expect(changed).toHaveBeenCalledTimes(2)
+  expect(seen).toEqual([
+    { inScope: false, state: { kind: 'readable', data: { choice: 'enabled', updatedAt: first } } },
+    { inScope: false, state: { kind: 'readable', data: { choice: 'disabled', updatedAt: first } } },
+  ])
+  expect(practice.read()).toMatchObject({ kind: 'view', view: { choice: 'disabled', asked: true } })
+  await queue.dispose()
+})

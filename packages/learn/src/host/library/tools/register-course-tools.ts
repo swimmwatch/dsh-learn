@@ -24,6 +24,7 @@ import { type CourseRequest, courseRequests } from './course-requests.ts'
 import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
+import type { PracticeView } from './course-tool-operations.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
@@ -56,6 +57,8 @@ export interface CourseOperations {
     }
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
+  profileRead: Operation<CourseRequest<'profileRead'>, PracticeView>
+  learnerWrite: Operation<CourseRequest<'learnerWrite'>, PracticeView>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
   readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
@@ -65,7 +68,10 @@ export interface CourseOperations {
 const READ = 'learn_course_read'
 const WRITE = 'learn_course_write'
 const DISCARD = 'learn_discard'
-const courseAware = [WRITE, DISCARD]
+const PROFILE_READ = 'learn_profile_read'
+const LEARNER_WRITE = 'learn_learner_write'
+const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
+type ToolName = typeof READ | (typeof courseAware)[number]
 
 type RequestBoundary<T> = {
   parameters: Record<string, unknown>
@@ -94,7 +100,7 @@ function courseFailure(error: unknown): CourseToolError | undefined {
 function nativeFailure(
   error: unknown,
   logger: ToolLogger,
-  operation: typeof READ | typeof WRITE | typeof DISCARD,
+  operation: ToolName,
   phase: ToolPhase,
 ): HarnessError {
   if (error instanceof ToolContextUnavailableError) return error
@@ -128,7 +134,7 @@ function nativeFailure(
  */
 function tool<T>(
   logger: ToolLogger,
-  name: typeof READ | typeof WRITE | typeof DISCARD,
+  name: ToolName,
   description: string,
   boundary: RequestBoundary<T>,
   mount: AbortSignal,
@@ -192,7 +198,7 @@ function wasCourseAware(agent: Agent) {
         typeof entry === 'object' &&
         entry !== null &&
         'name' in entry &&
-        (entry.name === WRITE || entry.name === DISCARD),
+        courseAware.some((name) => name === entry.name),
     )
   )
 }
@@ -286,6 +292,34 @@ export async function registerCourseTools(
         signal.throwIfAborted()
         return answers.discard(caller.agent.session.id, result)
       },
+    ),
+  )
+  additional.register(
+    tool(
+      logger,
+      PROFILE_READ,
+      'Read the saved choice about executable practice. Changes nothing.',
+      courseRequests.profileRead,
+      signal,
+      async (request, caller) =>
+        answers.practice(
+          'learn_profile_read:practice',
+          await operations.profileRead(request, caller),
+        ),
+    ),
+  )
+  additional.register(
+    tool(
+      logger,
+      LEARNER_WRITE,
+      'Save the learner’s explicit choice about executable practice, or unanswered only if asked without a clear answer. Installs nothing.',
+      courseRequests.learnerWrite,
+      signal,
+      async (request, caller) =>
+        answers.practice(
+          'learn_learner_write:practice',
+          await operations.learnerWrite(request, caller),
+        ),
     ),
   )
   ctx.tools.include(additional)

@@ -230,6 +230,23 @@ const invalidRequests: readonly [Tool, unknown, Issue[]][] = [
       ['request.courseId', 'format'],
     ],
   ],
+  [
+    'profileRead',
+    { request: { view: 'practice', courseId } },
+    [['request.courseId', 'unknown-value']],
+  ],
+  ['learnerWrite', { request: { kind: 'practice' } }, [['request.choice', 'required']]],
+  [
+    'learnerWrite',
+    { request: { kind: 'practice', choice: 'automatic' } },
+    [['request.choice', 'unknown-value']],
+  ],
+  ['learnerWrite', { request: { kind: 'practice', choice: null } }, [['request.choice', 'format']]],
+  [
+    'learnerWrite',
+    { request: { kind: 'practice', choice: 'enabled', permission: true } },
+    [['request.*', 'unknown-value']],
+  ],
 ]
 
 test.each(invalidRequests)('%s rejects %j without dispatch', (tool, input, issues) => {
@@ -295,6 +312,10 @@ const validRequests: readonly ValidRequest[] = [
     { kind: 'link-conversation', courseId, sessionId: 'conversation-fixture', role: 'main' },
   ],
   ['discard', { kind: 'course', courseId }],
+  ['profileRead', { view: 'practice' }],
+  ['learnerWrite', { kind: 'practice', choice: 'unanswered' }],
+  ['learnerWrite', { kind: 'practice', choice: 'enabled' }],
+  ['learnerWrite', { kind: 'practice', choice: 'disabled' }],
 ]
 
 test.each(validRequests)('%s forwards %j intact to its workflow', (tool, request) => {
@@ -371,6 +392,24 @@ const addressedSchemas = [
   ['write', 0, ['kind', 'courseId']],
   ['write', 1, ['kind', 'courseId', 'role']],
 ] as const
+
+test('advertises only the selector and required explicit choice for the practice tools', () => {
+  expect(courseRequests.profileRead.parameters.properties?.request).toEqual({
+    type: 'object',
+    additionalProperties: false,
+    required: ['view'],
+    properties: { view: { type: 'string', const: 'practice' } },
+  })
+  expect(courseRequests.learnerWrite.parameters.properties?.request).toEqual({
+    type: 'object',
+    additionalProperties: false,
+    required: ['kind', 'choice'],
+    properties: {
+      kind: { type: 'string', const: 'practice' },
+      choice: { type: 'string', enum: ['unanswered', 'enabled', 'disabled'] },
+    },
+  })
+})
 
 test.each(addressedSchemas)(
   '%s schema branch %i advertises string IDs and preserves required fields',

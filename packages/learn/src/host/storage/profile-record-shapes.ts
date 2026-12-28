@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { PRACTICE_CHOICES } from '../../shared/practice-choice.ts'
 import { profileKey, recordLanguageTag, recordTimestamp } from './record-formats.ts'
 
 const textKeys = [
@@ -86,7 +87,7 @@ export function parseLearnerContextRecord(key: string, value: unknown) {
 parseLearnerContextRecord.recordSchema = learnerContext
 
 const practiceChoice = z.strictObject({
-  choice: z.enum(['unanswered', 'enabled', 'disabled']),
+  choice: z.enum(PRACTICE_CHOICES),
   updatedAt: recordTimestamp,
 })
 
