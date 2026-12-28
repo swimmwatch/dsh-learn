@@ -89,7 +89,7 @@ Before the first implementation edit, fetch fresh `main` again and preserve the 
 
 ## Deferred design evidence
 
-All rows below are 1440 px and **not yet viewed or saved**. At the final design check obtain the actual live state and its original PNG, verify dimensions and SHA-256 in the evidence registry, and have the fresh reviewer pair it with the same Russian fixture state. Compare shared geometry and the applicable approved behavior; older pending list examples do not override LIB-24. If a board still cannot be obtained, record the exact blocker and stop acceptance; no synthetic image, neighboring board, preview-only reference or earlier scope decision may stand in for it. No Penpot change is authorized.
+All rows below are 1440 px and were deferred during preparation. The owner supplied their exact originals from Viewer Inspect PNG 1× at final acceptance; the ten IDs, dimensions, byte counts and hashes are verified in the private evidence registry. This clears only the original-PNG debt, not the live design comparisons. Pair each exact board with the actual candidate in the same Russian fixture state, and record geometry and applicable approved behavior; older pending list examples do not override LIB-24. No synthetic image, neighboring board, preview-only reference or earlier scope decision may stand in for an original. No Penpot change is authorized.
 
 | Group | Exact indexed state | Board ID |
 | --- | --- | --- |
