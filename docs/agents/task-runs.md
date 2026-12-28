@@ -66,9 +66,27 @@ pnpm run stand reset --discard-credentials
 test ! -e .local/stand/dsh-home/.credentials.yaml && echo "no key on the stand"
 ```
 
+## Full local check
+
+From the worktree being verified, the Task coordinator wraps the complete aggregate for the corrected integration, the final Linux substitute and any required post-merge aggregate:
+
+```bash
+mkdir -p -- "$HOME/.local/state/dsh-learn" &&
+  flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+```
+
+All participating DSH Learn worktrees for this user on the worker share this path. Queue once: `flock` waits when busy and releases on exit, including failure. Continue independent work when resources permit; waiting needs no polling, retry or Dot or owner turn. Keep the file in place between runs; presence does not mean the lock is held. If directory creation or lock acquisition prevents the check from starting, record it as blocked; never run it unlocked. Record the wrapper's actual output and exit. Focused checks, frozen install, archive, commit and PR checks, and hosted CI stay outside this lock.
+
+### Verification examples
+
+1. **Focused ticket.** For a live storage-generation gate change, the owned file is [the tooling gate](../../tests/tooling/storage-generation.test.ts#L211-L220): its live inventory, strict record shapes and append-only history assertions can catch a gate regression. Run `pnpm exec vitest run --project node tests/tooling/storage-generation.test.ts` (one file, no coverage), not `pnpm test`. [DSL-87's measured receipt](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L30-L46) records that command with its sampler and pinned environment on `7a7b31471b8015e247bcc2fad00fc10952733973`: one file, 14 passed, exit `0`. That is historical evidence, not a new pass or a worker limit. Add a consumer only if its behavior is affected and the gate cannot prove it.
+2. **Mixed-seam ticket.** If the change also affects the storage [generation fence](../../packages/learn/src/host/storage/generation-fence.ts) or [stamp handling](../../packages/learn/src/host/storage/store-state.ts) (the owners on failure), add `pnpm exec vitest run --project node tests/integration/storage-generation.test.ts`. The tooling gate cannot prove [mutation and cleanup refusal or preserved records on reopen](../../tests/integration/storage-generation.test.ts#L133-L171). Keep the separate [ownership and layout refusals](../../tests/integration/storage-generation.test.ts#L192-L216). [DSL-87's same measured aggregate](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L34-L54) reports eight passing cases from that file, `pnpm run check` exit `0` with its recorded wrapper and inputs; the file was not run separately. Similarly, a pure calculation needs its own model test; add a consuming test for a changed projection or wire value that the model test cannot see.
+3. **Corrected integrated group.** Integrate → review → correct and recheck findings → run the [locked aggregate](#full-local-check) once on the complete candidate → confirm after a pass. If two Tasks arrive together, the second waits on the same path while focused work can continue. Keep outcomes distinct: [DSL-87's failed integration check](../../.scratch/dsh-learn-roadmap-87/issues/02-expose-reading-record-shapes.md#L48) exited `1` on a Node timeout; offline helpers did not run. Its [corrected group receipt](../../.scratch/dsh-learn-roadmap-87/issues/06-switch-live-generation-gate.md#L65-L66) separately reports `VITEST_MAX_WORKERS=2 pnpm run check`, 2,263 Node/client and 121 offline helper passes, exit `0`. Those runs predate this shared lock recipe.
+4. **Updated merge candidate.** A passing group receipt on head H and base B is superseded for the final gate when a newer base B2 is merged or H changes; [DSL-87 kept its measured result pinned](../../.scratch/dsh-learn-roadmap-87/issues/08-verify-comparable-results.md#L75-L76) after a later correction. Run the [Linux substitute](#checks-while-ci-is-off) on the resolved candidate, locking only its aggregate. Reuse an existing passing final aggregate there only with the exact resolved head and base commit IDs, the same locked command, full Linux scope, tree, frozen dependencies, runtime and relevant environment. An edit only to PR metadata reruns the affected title or changelog check, not that otherwise matching aggregate. Neither the aggregate nor a lock wait substitutes for archive, commit or PR evidence, or for the fresh-base and pushed-head checks at merge.
+
 ## Checks while CI is off
 
-The three jobs of `.github/workflows/check.yml`, on Linux, for the pull request `<number>`; every command has to exit 0. Run the block as a Bash script. The commit check fails if Git cannot list the range or if it lists no non-merge commits.
+The three jobs of [the CI workflow](../../.github/workflows/check.yml), on Linux, for the pull request `<number>`. Run the block as Bash on the resolved, pushed candidate; every stage must pass. The commit check fails if Git cannot list the range or if it lists no non-merge commits. The package check is unconditional here. Record `macOS and Windows: not run`. On a later verification of this same final gate, reuse an unchanged passing stage receipt only under [Required checks](../../WORKFLOW.md#required-checks); verify current base and head and run any affected stages against their current inputs.
 
 ```bash
 set -eo pipefail
@@ -77,7 +95,10 @@ worktree_status=$(git status --porcelain)
 test -z "$worktree_status"
 git merge-base --is-ancestor origin/main HEAD
 pnpm install --frozen-lockfile
-pnpm run check
+(
+  mkdir -p -- "$HOME/.local/state/dsh-learn" &&
+    flock --exclusive --close "$HOME/.local/state/dsh-learn/check.lock" pnpm run check
+)
 pnpm run check:package
 commits=$(git rev-list --no-merges origin/main..HEAD) || exit $?
 if [ -z "$commits" ]; then
@@ -99,10 +120,9 @@ From the Task worktree, with `base` the `origin/main` commit last merged into th
 ```sh
 git fetch origin && test "$(git rev-parse origin/main)" = "$base" && gh pr merge <number> --merge --match-head-commit "$head"
 git fetch origin && git diff --quiet "$head" origin/main   # the merge has the tree of head
-git push origin --delete task-<id>
 ```
 
-A difference after the merge means another merge landed between the test and the merge: run the required checks on `origin/main` in a detached worktree and record them; a failure goes to the owner and nothing is reverted.
+If the trees differ, run the required checks on `origin/main` in a detached worktree and record them, using [Full local check](#full-local-check) for the aggregate only. A failure goes to the owner and nothing is reverted. After verification, delete the branch with `git push origin --delete task-<id>`.
 
 ## Main copy
 
