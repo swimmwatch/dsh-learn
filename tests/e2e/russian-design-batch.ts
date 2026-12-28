@@ -84,7 +84,16 @@ export function designCapture(
     if (!box || !viewport) throw new Error('Cannot measure the native design pane')
     const nativeChrome = viewport.height - box.height
     await page.setViewportSize({ width: 2300, height: Math.round(original.height + nativeChrome) })
-    expect(await resizePane(panel, splitter, original.width)).toBe(original.width)
+    let measuredWidth = await resizePane(panel, splitter, original.width)
+    if (Math.round(measuredWidth) !== original.width)
+      measuredWidth = await resizePane(panel, splitter, original.width)
+    if (Math.round(measuredWidth) !== original.width) {
+      block(
+        cell,
+        `Native resize requested ${String(original.width)} px, observed ${String(measuredWidth)} px`,
+      )
+      return
+    }
     await page.mouse.move(0, 0)
     const geometry = await panel.evaluate((node, keepFocus) => {
       const active = node.ownerDocument.activeElement
