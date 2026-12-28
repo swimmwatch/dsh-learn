@@ -124,6 +124,17 @@ function* damagedAnswers(records: Iterable<[string, OccupiedRecord<Confirmation>
   }
 }
 
+function* possibleDamagedDecisionIds(store: Store) {
+  for (const [, row] of confirmationRecords(store).entries()) {
+    if (row.kind === 'readable') {
+      if (row.data.subject.kind === 'delete-damaged-course') yield row.data.courseId
+    } else {
+      // An unreadable subject cannot rule out a deciding record. Keep only classified ownership.
+      yield row.problem === 'damaged' ? row.owner : null
+    }
+  }
+}
+
 /**
  * A confirmation cannot replace readable course authority; conflicting damaged answers prove nothing.
  * @param store Opening from which both possible authorities are read.
@@ -243,9 +254,9 @@ async function publishReadable(
 ): Promise<DecisionWrite> {
   const { preview, questionId, archiveSessionIds } = intent
   const { courseId } = preview
-  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   const current = inventory.capture(courseId)
   if ('kind' in current) return current
+  const course = classifyRecord(courseId, rawCourse(store, courseId), courseRecordContract)
   // Only the exact acknowledged answer is exempt from the original proof.
   const observedAnswer = readConfirmed(() => store.table('confirmations').get(questionId))
   if (!isDeepStrictEqual(answer, observedAnswer)) return changed
@@ -286,6 +297,7 @@ export function bindPendingCourseDeletion(store: Store, inventory: Inventory) {
 
   return {
     readPending,
+    possibleDamagedDecisionIds: () => [...possibleDamagedDecisionIds(store)],
     pendingCourseIds() {
       return readConfirmed(() => {
         const candidates = new Set<string>()
@@ -386,6 +398,7 @@ export function bindCourseDeletionDecision(
     return publishReadable(store, inventory, writer, intent, value, signal)
   }
 
+  const pending = bindPendingCourseDeletion(store, inventory)
   return {
     signal: queue.signal,
     within: queue.within.bind(queue),
@@ -399,7 +412,8 @@ export function bindCourseDeletionDecision(
         throw error
       }
     },
-    ...bindPendingCourseDeletion(store, inventory),
+    readPending: pending.readPending,
+    pendingCourseIds: () => pending.pendingCourseIds(),
   } satisfies CourseDeletionRepository & {
     readPending(courseId: string): PendingCourseDeletion | undefined
     pendingCourseIds(): ReadonlySet<string>

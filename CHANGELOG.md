@@ -15,6 +15,7 @@ Notable changes for learners and package users are recorded here. This changelog
 - Find, read, and edit courses in the native chat, and delete a course only after explicit confirmation (#134).
 - Read prepared text lessons, inspect pinned sources, download saved PDFs, and continue without marking progress (#135).
 - Identify DSH Learn by an open book in the sidebar launcher and on the open tab (#154).
+- Start and resume course drafts in chat, and save practice choices and learner preferences for later use (#158).
 
 ### Changed
 

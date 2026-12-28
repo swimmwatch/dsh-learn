@@ -17,11 +17,14 @@ import {
   type PrepareCourseReplyStep,
 } from '../../authoring/index.ts'
 import type { readAgentCourse } from '../../reading/index.ts'
+import type { SidebarAvailability } from '../../sidebar-availability.ts'
 import { registerCourseManagement } from '../agent/course-management.ts'
 import type { listAgentCourses } from '../service/list-agent-courses.ts'
 import { type CourseRequest, courseRequests } from './course-requests.ts'
+import { createCourseSidebarNotices } from './course-sidebar-notice.ts'
 import { CourseToolAnswers, renderCourseToolAnswer } from './course-tool-answer.ts'
 import { CourseToolError } from './course-tool-error.ts'
+import type { ProfileView } from './course-tool-operations.ts'
 
 type Context = ConstructorParameters<typeof ToolsService>[0]
 type Agent = NonNullable<ToolRunContext['agent']>
@@ -40,6 +43,7 @@ type ListPage = Extract<Awaited<ReturnType<typeof listAgentCourses>>, { kind: 'p
 export interface CourseOperations {
   list: Operation<Read<'list'>, ListPage>
   course: Operation<Read<'course'>, CourseView>
+  create: Operation<Write<'create'>, CourseView>
   update: Operation<Write<'update'>, CourseView>
   link: Operation<
     Write<'link-conversation'>,
@@ -53,7 +57,10 @@ export interface CourseOperations {
     }
   >
   discard: Operation<CourseRequest<'discard'>, CourseDiscardAnswer>
+  profileRead: Operation<CourseRequest<'profileRead'>, ProfileView>
+  learnerWrite: Operation<CourseRequest<'learnerWrite'>, ProfileView>
   hasCourseLink: (id: Agent['session']['id'], signal: AbortSignal) => boolean | Promise<boolean>
+  readSidebarAvailability?: () => Promise<SidebarAvailability>
   onStoreReady?: (restore: () => void) => () => void
   prepareReplyStep?: PrepareCourseReplyStep
 }
@@ -61,7 +68,10 @@ export interface CourseOperations {
 const READ = 'learn_course_read'
 const WRITE = 'learn_course_write'
 const DISCARD = 'learn_discard'
-const courseAware = [WRITE, DISCARD]
+const PROFILE_READ = 'learn_profile_read'
+const LEARNER_WRITE = 'learn_learner_write'
+const courseAware = [WRITE, DISCARD, PROFILE_READ, LEARNER_WRITE] as const
+type ToolName = typeof READ | (typeof courseAware)[number]
 
 type RequestBoundary<T> = {
   parameters: Record<string, unknown>
@@ -90,7 +100,7 @@ function courseFailure(error: unknown): CourseToolError | undefined {
 function nativeFailure(
   error: unknown,
   logger: ToolLogger,
-  operation: typeof READ | typeof WRITE | typeof DISCARD,
+  operation: ToolName,
   phase: ToolPhase,
 ): HarnessError {
   if (error instanceof ToolContextUnavailableError) return error
@@ -124,7 +134,7 @@ function nativeFailure(
  */
 function tool<T>(
   logger: ToolLogger,
-  name: typeof READ | typeof WRITE | typeof DISCARD,
+  name: ToolName,
   description: string,
   boundary: RequestBoundary<T>,
   mount: AbortSignal,
@@ -188,7 +198,7 @@ function wasCourseAware(agent: Agent) {
         typeof entry === 'object' &&
         entry !== null &&
         'name' in entry &&
-        (entry.name === WRITE || entry.name === DISCARD),
+        courseAware.some((name) => name === entry.name),
     )
   )
 }
@@ -208,6 +218,10 @@ export async function registerCourseTools(
     answers.dispose()
   })
   const { signal } = mount
+  const { readSidebarAvailability } = operations
+  const sidebar = readSidebarAvailability
+    ? createCourseSidebarNotices(readSidebarAvailability, signal)
+    : undefined
   const logger = ctx.logger('dsh-learn')
   const read = tool(
     logger,
@@ -216,12 +230,15 @@ export async function registerCourseTools(
     courseRequests.read,
     signal,
     async (request, caller) => {
-      const id = caller.agent.session.id
+      const { session } = caller.agent
+      const { id } = session
       switch (request.view) {
         case 'list': {
+          const notices = sidebar && session.header.origin !== 'subagent' ? sidebar : undefined
+          notices?.probe(id)
           const page = await operations.list(request, caller)
           caller.signal.throwIfAborted()
-          return answers.list(id, page)
+          return answers.list(id, page, notices?.listContext(id))
         }
         case 'course': {
           const course = await operations.course(request, caller)
@@ -244,10 +261,15 @@ export async function registerCourseTools(
     tool(
       logger,
       WRITE,
-      'Save exact course details or link a conversation to a course.',
+      'On request, create a draft after looking for a matching course, save exact course details, or link a conversation.',
       courseRequests.write,
       signal,
       async (request, caller) => {
+        if (request.kind === 'create') {
+          const created = await operations.create(request, caller)
+          caller.signal.throwIfAborted()
+          return answers.create(caller.agent.session.id, created)
+        }
         if (request.kind === 'update')
           return answers.write(request.kind, await operations.update(request, caller))
         const linked = await operations.link(request, caller)
@@ -269,6 +291,35 @@ export async function registerCourseTools(
         const result = await operations.discard(request, caller)
         signal.throwIfAborted()
         return answers.discard(caller.agent.session.id, result)
+      },
+    ),
+  )
+  additional.register(
+    tool(
+      logger,
+      PROFILE_READ,
+      'Read dated learner facts, optionally for an addressed course, or the choice about executable practice. Changes nothing.',
+      courseRequests.profileRead,
+      signal,
+      async (request, caller) => {
+        const profile = await operations.profileRead(request, caller)
+        caller.signal.throwIfAborted()
+        return answers.profile(caller.agent.session.id, `${PROFILE_READ}:${request.view}`, profile)
+      },
+    ),
+  )
+  additional.register(
+    tool(
+      logger,
+      LEARNER_WRITE,
+      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
+      courseRequests.learnerWrite,
+      signal,
+      async (request, caller) => {
+        const profile = await operations.learnerWrite(request, caller)
+        // A late native acknowledgement survives, but a withdrawn mount owns no frames or cursors.
+        if (request.kind === 'facts') signal.throwIfAborted()
+        return answers.profile(caller.agent.session.id, `${LEARNER_WRITE}:${request.kind}`, profile)
       },
     ),
   )

@@ -20,7 +20,7 @@ export interface RecordContract<T> {
   ownerOf: (data: T) => string
   ownerFromKey?: (key: string) => string | undefined
   /** Opaque keys may carry a profile owner only where the table's contract permits it. */
-  allowsProfileOwner?: true
+  allowsProfileOwner?: true | 'supported-only'
   verifyOwner?: (
     key: string,
     raw: unknown,
@@ -57,10 +57,13 @@ function classifyEnvelope<T>(
   keyOwner: string | undefined,
 ): OccupiedRecord<T> {
   const { v } = envelope
+  const newer = v > contract.version
+  const acceptsProfileOwner =
+    contract.allowsProfileOwner === true ||
+    (contract.allowsProfileOwner === 'supported-only' && !newer)
   const owner =
-    envelope.owner === '' && keyOwner !== '' && !contract.allowsProfileOwner ? null : envelope.owner
-  if (v > contract.version)
-    return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
+    envelope.owner === '' && keyOwner !== '' && !acceptsProfileOwner ? null : envelope.owner
+  if (newer) return { kind: 'unreadable', owner, problem: 'newer-version', version: v }
   const data = contract.parse(key, translate(envelope, contract))
   if (data === undefined) return { kind: 'unreadable', owner, problem: 'damaged' }
   if (contract.ownerOf(data) !== owner) {

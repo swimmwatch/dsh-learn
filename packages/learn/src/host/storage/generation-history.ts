@@ -1,6 +1,6 @@
 export { COURSE_FILE_PLACEMENTS as managedFilePlacements } from './course-file-names.ts'
 
-export const storeGeneration = 8
+export const storeGeneration = 9
 
 const initialHistory = [
   {
@@ -85,16 +85,30 @@ const deletionProofHistory = [
 
 export const preMaterialGeneration = deletionProofHistory[6]
 
-export const generationHistory = [
+const materialHistory = [
   ...deletionProofHistory,
   {
     ...preMaterialGeneration,
-    generation: storeGeneration,
+    generation: 8,
     tables: {
       ...preMaterialGeneration.tables,
       materials: 1,
       material_versions: 1,
       processing_results: 1,
+    },
+  },
+] as const
+
+export const generationHistory = [
+  ...materialHistory,
+  {
+    ...materialHistory[7],
+    generation: storeGeneration,
+    tables: {
+      ...materialHistory[7].tables,
+      learner_context: 1,
+      practice_choice: 1,
+      set_aside_records: 3,
     },
   },
 ] as const

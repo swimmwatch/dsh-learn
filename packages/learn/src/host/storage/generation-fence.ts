@@ -36,6 +36,10 @@ export function createGenerationFence(generation: StoreGeneration) {
   return {
     requiredVersion: generation.kind === 'newer' ? generation.pluginVersion : undefined,
     canMutate,
+    /** A profile singleton has its own exact address and cannot borrow course authority. */
+    requireProfileMutation() {
+      if (generation.kind !== 'current') throw storageUnavailable('not-open', 'Запись недоступна.')
+    },
     requireMutation(owner: string, scope: CourseRecordScope | undefined) {
       if (!scope || !canMutate(true, owner, scope))
         throw storageUnavailable('not-open', 'Запись недоступна.')

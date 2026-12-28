@@ -32,12 +32,13 @@ const run = (snapshot: AgentCourseSnapshot) =>
     readConversations: () => Promise.reject(new Error('Unexpected metadata lookup')),
   })
 
-test('reads an explicitly named draft with empty public placeholders and no hidden fields', async () => {
+test('reads the ordered foundational gaps of a draft without exposing hidden fields', async () => {
   const course = { ...draft, creationKey: 'Private creation correlation' }
   await expect(
     run({
       kind: 'snapshot',
       course,
+      draftFacts: null,
       metrics: null,
       modules: [],
       selectedLessons: [],
@@ -57,7 +58,7 @@ test('reads an explicitly named draft with empty public placeholders and no hidd
       metrics: null,
       modules: [],
       module: null,
-      missingForPlan: [],
+      missingForPlan: ['goal', 'explanation-language'],
       currentPlanVersion: null,
       proposals: [],
       operations: [],
@@ -128,6 +129,7 @@ test('projects one selected module and looks up only the requested conversation 
       },
       rules: { passThreshold: 4, attemptLimit: null, countingRule: 'best' },
     },
+    draftFacts: null,
     metrics: null,
     modules: [{ moduleId, title: 'Angles', weightPercent: 100, maxPoints: 8, prepared: true }],
     selectedLessons: [{ lessonId, title: 'Triangles', steps: [{ stepId }] }],
@@ -159,6 +161,7 @@ test('projects one selected module and looks up only the requested conversation 
   expect(result).toMatchObject({
     kind: 'course',
     view: {
+      missingForPlan: [],
       modules: [{ moduleId, number: '1', title: 'Angles', readiness: 'prepared', maxPoints: 8 }],
       module: {
         moduleId,

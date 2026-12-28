@@ -13,7 +13,7 @@ import { StoreError } from '../../storage/store-error.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
 import type { CourseScope } from '../service/course-publication-port.ts'
 import type { CourseUpdateRepository } from '../service/update-course.ts'
-import { learnerProfileContract } from './course-agent-records.ts'
+import { emptyLearnerProfile, learnerProfileContract } from './course-agent-records.ts'
 import {
   createCoursePublication,
   readPublicationCourse,
@@ -29,12 +29,22 @@ type Publication = Parameters<Ready['prepare']>[0]
 
 const unavailable = () =>
   new CourseOperationFailure({ kind: 'storage-unavailable', reason: 'read-failed' })
-const noOverrides = {
-  language: null,
-  detail: null,
-  readingLanguages: null,
-  exampleContext: null,
-  formatLimits: null,
+
+const profiles = 'learner_profiles'
+
+function readDraftProfile(writer: Writer, courseId: string) {
+  const raw = writer.read(profiles, courseId)
+  if (raw !== undefined) return classifyRecord(courseId, raw, learnerProfileContract)
+}
+
+/**
+ * @param writer Guarded record access from the opening that confirmed the draft profile slot.
+ * @param courseId The exact draft address after checking its authority and profile acknowledgement.
+ * @returns Only a readable override row, without shared defaults or profile facts.
+ */
+export function readSavedDraftPreferences(writer: Writer, courseId: string) {
+  const profile = readDraftProfile(writer, courseId)
+  if (profile?.kind === 'readable') return profile.data.ownPreferences
 }
 
 /**
@@ -47,22 +57,10 @@ function bindDraftPreferences(
   writer: Writer,
   courseId: string,
 ): ReturnType<CourseUpdateRepository['draftPreferences']> {
-  const table = 'learner_profiles'
   const contract = learnerProfileContract
-  const raw = writer.read(table, courseId)
-  const row = raw === undefined ? undefined : classifyRecord(courseId, raw, contract)
+  const row = readDraftProfile(writer, courseId)
   if (row?.kind === 'unreadable') throw dependentRecordError('course', courseId, row)
-  const previous = row?.data ?? {
-    courseId,
-    goal: null,
-    scope: null,
-    motivation: null,
-    subjectExperience: null,
-    difficulties: null,
-    time: null,
-    ownPreferences: noOverrides,
-    excludedFacts: [],
-  }
+  const previous = row?.data ?? emptyLearnerProfile(courseId)
   const { language, detail } = previous.ownPreferences
   return {
     current: { language, detail },
@@ -70,7 +68,7 @@ function bindDraftPreferences(
       const ownPreferences = { ...previous.ownPreferences, ...next }
       const data = { ...previous, ownPreferences, updatedAt }
       return writer.write({
-        table,
+        table: profiles,
         key: courseId,
         courseId,
         value: { v: contract.version, owner: courseId, data },
@@ -160,10 +158,12 @@ export function bindCourseUpdate(
   eligibility: CourseChangeEligibility,
   queue: CourseScope,
   readPendingDeletion: (courseId: string) => { lastFailure: string | null } | undefined,
-): CourseUpdateRepository & CourseScope {
+): CourseUpdateRepository & CourseScope & { prepareCourse(course: Course): Ready['prepare'] } {
   const files = createCourseFileRepository(directory, writer)
   const publication = createCoursePublication(writer, eligibility, () => true)
+  const prepareCourse = (course: Course) => bindPreparation(writer, files, directory, course)
   return {
+    prepareCourse,
     async within(courseId, work, signal) {
       try {
         return await queue.within(courseId, work, signal)
@@ -173,13 +173,14 @@ export function bindCourseUpdate(
       }
     },
     inspect(courseId) {
+      if (!writer.isSettled('courses', courseId)) throw unavailable()
       const pending = readPendingDeletion(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
       const course = readPublicationCourse(writer, courseId)
       if (!course) return { kind: 'course-not-found', courseId }
       if (course.state === 'deleting')
         return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
-      return { kind: 'ready', course, prepare: bindPreparation(writer, files, directory, course) }
+      return { kind: 'ready', course, prepare: prepareCourse(course) }
     },
     admit(courseId, nextNumber) {
       if (!publication.eligible(courseId)) throw unavailable()

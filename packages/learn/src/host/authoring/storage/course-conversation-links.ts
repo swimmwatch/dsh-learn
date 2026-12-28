@@ -1,6 +1,10 @@
 import { bindCourseRecords, courseRecordContract } from '../../library/index.ts'
 import { dependentRecordError } from '../../storage/record-read-errors.ts'
-import type { createRecordWriter } from '../../storage/record-writer.ts'
+import {
+  type createRecordWriter,
+  isRecordPutSettled,
+  requireSettledCourseAuthority,
+} from '../../storage/record-writer.ts'
 import { StoreError } from '../../storage/store-error.ts'
 import { isUnknownWriteFailure, readConfirmed } from '../../storage/store-write-errors.ts'
 import { CourseOperationFailure } from '../model/course-operation-failure.ts'
@@ -20,6 +24,12 @@ type Store = Parameters<typeof bindCourseRecords>[0] & Parameters<typeof bindCou
 type Writer = Pick<ReturnType<typeof createRecordWriter>, 'write'>
 type Pending = (id: string) => { lastFailure: string | null } | undefined
 type LinkAdmission = { readPending: Pending; canChangeCourse(courseId: string): boolean }
+type ConversationLinks = CourseLinkRepository & {
+  captureUnconfirmedCourseIds: () => readonly string[]
+  confirmAuthority(write: () => Promise<boolean>, draftId?: string): Promise<boolean>
+  readPending: Pending | undefined
+  mainTaken(courses: Courses, courseId: string, sessionId: string): boolean
+}
 const unreadableTitle = 'Курс недоступен'
 
 /**
@@ -39,6 +49,7 @@ export function bindCourseLinkFacts(
     for (const [, link] of readLinks()) {
       if (link.kind !== 'readable' || link.data.sessionId !== sessionId) continue
       const { courseId } = link.data
+      if (!isRecordPutSettled(store, 'courses', courseId)) continue
       const course = courses.read(courseId)
       if (course.kind === 'missing' || readPending(courseId)) continue
       if (course.kind === 'readable' && course.data.state === 'deleting') continue
@@ -47,8 +58,11 @@ export function bindCourseLinkFacts(
   }
   return {
     readLinks,
-    hasCourseLink: (id: string) => {
-      for (const { title } of linkedCourses(id)) if (title !== null) return true
+    hasCourseLink: (id: string, captureUnconfirmedCourseIds: () => readonly string[]) => {
+      const unconfirmed = captureUnconfirmedCourseIds()
+      for (const { courseId, title } of linkedCourses(id)) {
+        if (title !== null && !unconfirmed.includes(courseId)) return true
+      }
       return false
     },
     otherCourseTitles: (courseId: string, sessionId: string) =>
@@ -58,19 +72,29 @@ export function bindCourseLinkFacts(
   }
 }
 
-function mainTaken(courses: Courses, courseId: string, sessionId: string): boolean {
-  for (const [id, row] of courses.entries()) {
-    if (id === courseId || row.kind !== 'readable') continue
-    if (row.data.mainSessionId === sessionId) return true
+function mainTaken(
+  store: Store,
+  courses: Courses,
+  courseId: string,
+  sessionId: string,
+  readPending?: Pending,
+): boolean {
+  const records = readConfirmed(() => [...courses.entries()])
+  for (const [id, row] of records) {
+    if (id === courseId || row.kind !== 'readable' || row.data.mainSessionId !== sessionId) continue
+    requireSettledCourseAuthority(store, id)
+    if (row.data.state !== 'deleting') return true
   }
   // An unreadable authority could already own the main role. Links alone cannot prove otherwise.
-  for (const [id, row] of courses.entries()) {
-    if (row.kind === 'unreadable') throw dependentRecordError('course', id, row)
+  for (const [id, row] of records) {
+    if (row.kind === 'unreadable' && !readPending?.(id))
+      throw dependentRecordError('course', id, row)
   }
   return false
 }
 
 function otherCourseTitles(
+  store: Store,
   courses: Courses,
   links: AgentRecords['conversationLinks'],
   courseId: string,
@@ -80,6 +104,7 @@ function otherCourseTitles(
   for (const [, link] of links.entries()) {
     if (link.kind !== 'readable' || link.data.courseId === courseId) continue
     if (link.data.sessionId !== sessionId) continue
+    if (!isRecordPutSettled(store, 'courses', link.data.courseId)) continue
     const other = courses.read(link.data.courseId)
     if (other.kind === 'readable' && other.data.state !== 'deleting') titles.push(other.data.title)
   }
@@ -98,13 +123,36 @@ export function bindCourseConversationLinks(
   writer: Writer,
   queue: Pick<CourseLinkRepository, 'within'>,
   admission?: LinkAdmission,
-): CourseLinkRepository {
-  return {
+): ConversationLinks {
+  let authorityUnknown = false
+  let decidingDraftId: string | undefined
+  function requireKnownAuthority() {
+    if (authorityUnknown) throw new CourseOperationFailure({ kind: 'TOOL_OUTCOME_UNKNOWN' })
+  }
+  function captureUnconfirmedCourseIds() {
+    requireKnownAuthority()
+    return decidingDraftId === undefined ? [] : [decidingDraftId]
+  }
+  async function confirmAuthority(write: () => Promise<boolean>, draftId?: string) {
+    decidingDraftId = draftId
+    try {
+      return await write()
+    } catch (error) {
+      if (isUnknownWriteFailure(error)) authorityUnknown = true
+      throw error
+    } finally {
+      decidingDraftId = undefined
+    }
+  }
+  const repository: CourseLinkRepository = {
     async within(courseId, work, signal) {
       try {
         return await queue.within(
           CONVERSATION_ORDER,
-          (active) => queue.within(courseId, work, active),
+          (active) => {
+            requireKnownAuthority()
+            return queue.within(courseId, work, active)
+          },
           signal,
         )
       } catch (error) {
@@ -121,6 +169,7 @@ export function bindCourseConversationLinks(
      * @returns Refusal or bounded link facts and effects based on the current rows.
      */
     inspect(courseId, sessionId) {
+      requireSettledCourseAuthority(store, courseId)
       const pending = admission?.readPending(courseId)
       if (pending) return { kind: 'course-deleting', courseId, lastFailure: pending.lastFailure }
       const [courses, { conversationLinks }] = readConfirmed(
@@ -144,21 +193,29 @@ export function bindCourseConversationLinks(
         kind: 'ready',
         mainSessionId: data.mainSessionId,
         linkedAt: link.kind === 'readable' ? link.data.linkedAt : undefined,
-        otherCourseTitles: otherCourseTitles(courses, conversationLinks, courseId, sessionId),
-        mainTaken: () => mainTaken(courses, courseId, sessionId),
+        otherCourseTitles: otherCourseTitles(
+          store,
+          courses,
+          conversationLinks,
+          courseId,
+          sessionId,
+        ),
+        mainTaken: () => mainTaken(store, courses, courseId, sessionId, admission?.readPending),
         writeMain: (signal) =>
-          writer.write({
-            table: 'courses',
-            key: courseId,
-            courseId,
-            value: {
-              v: courseRecordContract.version,
-              owner: courseId,
-              data: { ...data, mainSessionId: sessionId },
-            },
-            contract: courseRecordContract,
-            signal,
-          }),
+          confirmAuthority(() =>
+            writer.write({
+              table: 'courses',
+              key: courseId,
+              courseId,
+              value: {
+                v: courseRecordContract.version,
+                owner: courseId,
+                data: { ...data, mainSessionId: sessionId },
+              },
+              contract: courseRecordContract,
+              signal,
+            }),
+          ),
       }
     },
     writeLink(data, signal) {
@@ -172,5 +229,13 @@ export function bindCourseConversationLinks(
         signal,
       })
     },
+  }
+  return {
+    ...repository,
+    captureUnconfirmedCourseIds,
+    confirmAuthority,
+    readPending: admission?.readPending,
+    mainTaken: (courses: Courses, courseId: string, sessionId: string) =>
+      mainTaken(store, courses, courseId, sessionId, admission?.readPending),
   }
 }

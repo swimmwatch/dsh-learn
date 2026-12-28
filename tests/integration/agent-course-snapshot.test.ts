@@ -2,10 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { readPlanVersion } from '../../packages/learn/src/host/authoring/index.ts'
-import { bindCourseAgentRecords } from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import {
+  bindCourseAgentRecords,
+  emptyLearnerProfile,
+} from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import { bindDraftLearnerFacts } from '../../packages/learn/src/host/authoring/storage/draft-learner-facts.ts'
+import { bindLearnerContext } from '../../packages/learn/src/host/authoring/storage/learner-context-record.ts'
 import {
   bindAgentCourseListSnapshot,
   bindCourseSnapshots,
@@ -15,6 +20,7 @@ import {
   readAgentCourse,
   readModuleComposition,
 } from '../../packages/learn/src/host/reading/index.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { nativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import { publication } from '../fixtures/storage/course-crash-profile.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
@@ -91,6 +97,38 @@ const composition = {
   operationId: null,
 }
 const row = (data: unknown, v = 1, owner = courseId) => ({ v, owner, data })
+const profile = { ...emptyLearnerProfile(courseId), updatedAt: createdAt }
+const completeProfile = { ...profile, goal: 'Private learner goal', scope: 'Private learner scope' }
+const sharedLanguage = row(
+  {
+    facts: [{ key: 'explanation-language', language: 'ja', updatedAt: createdAt }],
+    updatedAt: createdAt,
+  },
+  1,
+  '',
+)
+
+const unexpectedDraftFacts = () => {
+  throw new Error('Draft facts were read before admission or for an active course')
+}
+const emptyDraftFacts = () =>
+  ({ kind: 'facts', hasGoalAndScope: false, hasExplanationLanguage: false }) as const
+const activeOnly = { readLinks: () => [], readDraftFacts: unexpectedDraftFacts }
+const withEmptyDraft = { readLinks: () => [], readDraftFacts: emptyDraftFacts }
+const current = createGenerationFence({ kind: 'current' })
+const ignoreDiagnostic = () => {}
+
+function sharedContextOpening(records: Map<string, unknown>) {
+  const rows = {
+    get: (key: string) => records.get(key),
+    entries: () => records.entries(),
+    put: vi.fn((key: string, value: unknown) => {
+      records.set(key, value)
+      return Promise.resolve()
+    }),
+  }
+  return { store: { table: () => rows }, rows }
+}
 
 type SnapshotInputs = Parameters<typeof bindAgentCourseSnapshot>
 const planKey = `${courseId}/2`
@@ -115,7 +153,7 @@ test('only expands a requested current module, including an unprepared one', asy
       plan_versions: new Map([[planKey, row(plan)]]),
       compositions: new Map([[compositionKey, row(composition)]]),
     }),
-    () => [],
+    activeOnly,
   )
   const read = (moduleId?: string) =>
     readAgentCourse(
@@ -156,8 +194,7 @@ test('reports course authority before any newer dependent record', () => {
         courses: new Map(raw === undefined ? [] : [[courseId, raw]]),
         plan_versions: new Map([[planKey, row({}, 99)]]),
       }),
-      () => [],
-      () => pending,
+      { ...activeOnly, readPendingDeletion: () => pending },
     )({ courseId }, 'fixture-chat')
   expect(read()).toEqual({ kind: 'course-not-found', courseId })
   expect(read(undefined, { lastFailure: 'cleanup-delayed' })).toEqual({
@@ -209,7 +246,7 @@ test('does not render a partial program from damaged or newer current pointers',
         plan_versions: new Map([[planKey, rawPlan]]),
         compositions,
       }),
-      () => [],
+      activeOnly,
     )({ courseId }, 'fixture-chat')
   const failure = { kind: 'content-unavailable', entity: 'course', id: courseId }
   expect(read(undefined, new Map())).toEqual({ ...failure, reason: 'record-damaged' })
@@ -304,7 +341,7 @@ test.each([
       agentRecords: bindCourseAgentRecords,
       pendingDeletionCourseIds: () => new Set<string>(),
     })
-    const detail = bindAgentCourseSnapshot(store, () => [])
+    const detail = bindAgentCourseSnapshot(store, activeOnly)
     await expect(panel.readCourseSnapshot(courseId)).resolves.toStrictEqual({
       kind: 'unreadable',
       problem: 'damaged',
@@ -344,7 +381,7 @@ test.each([
       agentRecords: bindCourseAgentRecords,
       pendingDeletionCourseIds: () => new Set(),
     })
-    const detail = bindAgentCourseSnapshot(store, () => [])
+    const detail = bindAgentCourseSnapshot(store, activeOnly)
     await expect(panel.readCourseSnapshot(courseId)).resolves.toEqual({
       kind: 'unreadable',
       problem: 'damaged',
@@ -376,7 +413,7 @@ test('declines unsupported exercise metadata only when that module is expanded',
       plan_versions: new Map([[planKey, row(plan)]]),
       compositions: new Map([[compositionKey, row(withCheck)]]),
     }),
-    () => [],
+    activeOnly,
   )
   expect(read({ courseId }, 'fixture-chat')).toMatchObject({
     kind: 'snapshot',
@@ -394,7 +431,7 @@ test('reads drafts without a plan and does not treat an unavailable store as emp
   const request = { courseId }
   const read = bindAgentCourseSnapshot(
     storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
-    () => [],
+    withEmptyDraft,
   )
   expect(read(request, 'fixture-chat')).toMatchObject({
     kind: 'snapshot',
@@ -406,7 +443,21 @@ test('reads drafts without a plan and does not treat an unavailable store as emp
     entity: 'module',
     id: moduleId,
   })
-  expect(bindAgentCourseSnapshot(undefined, () => [])(request, 'fixture-chat')).toEqual({
+  const draftFacts = vi.fn(unexpectedDraftFacts)
+  const unconfirmed = bindAgentCourseSnapshot(
+    storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
+    {
+      ...activeOnly,
+      captureUnconfirmedCourseIds: () => [courseId],
+      readDraftFacts: draftFacts,
+    },
+  )
+  expect(unconfirmed(request, 'fixture-chat')).toEqual({
+    kind: 'storage-unavailable',
+    reason: 'read-failed',
+  })
+  expect(draftFacts).not.toHaveBeenCalled()
+  expect(bindAgentCourseSnapshot(undefined, activeOnly)(request, 'fixture-chat')).toEqual({
     kind: 'storage-unavailable',
     reason: 'not-open',
   })
@@ -416,12 +467,172 @@ test('reads drafts without a plan and does not treat an unavailable store as emp
         throw new Error('Private failure')
       },
     },
-    () => [],
+    activeOnly,
   )
   expect(broken(request, 'fixture-chat')).toEqual({
     kind: 'storage-unavailable',
     reason: 'read-failed',
   })
+})
+
+test('uses the captured draft facts if answers change during native conversation lookup', async () => {
+  let hasExplanationLanguage = false
+  const readSnapshot = bindAgentCourseSnapshot(
+    storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
+    {
+      readLinks: () => [
+        [
+          'linked-chat',
+          {
+            kind: 'readable',
+            owner: courseId,
+            data: { courseId, sessionId: 'fixture-chat', linkedAt: createdAt },
+          },
+        ],
+      ],
+      readDraftFacts: () => ({ kind: 'facts', hasGoalAndScope: true, hasExplanationLanguage }),
+    },
+  )
+  const read = () =>
+    readAgentCourse(
+      { courseId },
+      { sessionId: 'fixture-chat', chatModelProvider: 'Fixture provider' },
+      {
+        readSnapshot,
+        async readConversations() {
+          await Promise.resolve()
+          hasExplanationLanguage = true
+          return new Map([['fixture-chat', { title: 'Geometry chat', available: true }]])
+        },
+      },
+    )
+  await expect(read()).resolves.toMatchObject({
+    kind: 'course',
+    view: { missingForPlan: ['explanation-language'], conversations: [{ title: 'Geometry chat' }] },
+  })
+  await expect(read()).resolves.toMatchObject({ kind: 'course', view: { missingForPlan: [] } })
+})
+
+test.each([
+  {
+    label: 'own language despite exclusion, without a goal',
+    saved: row({
+      ...completeProfile,
+      goal: ' ',
+      ownPreferences: { ...profile.ownPreferences, language: 'en-GB' },
+      excludedFacts: ['explanation-language'],
+    }),
+    shared: undefined,
+    needs: ['goal'],
+  },
+  {
+    label: 'excluded shared language and missing scope',
+    saved: row({ ...completeProfile, scope: null, excludedFacts: ['explanation-language'] }),
+    shared: sharedLanguage,
+    needs: ['goal', 'explanation-language'],
+  },
+  {
+    label: 'applicable shared language and absent course profile',
+    saved: undefined,
+    shared: sharedLanguage,
+    needs: ['goal'],
+  },
+  {
+    label: 'absent shared context',
+    saved: row(completeProfile),
+    needs: ['explanation-language'],
+  },
+  {
+    label: 'readable shared context without a language',
+    saved: row(completeProfile),
+    shared: row({ facts: [], updatedAt: createdAt }, 1, ''),
+    needs: ['explanation-language'],
+  },
+  {
+    label: 'unreadable newer shared context',
+    saved: row(completeProfile),
+    shared: { ...sharedLanguage, v: 99 },
+    needs: ['explanation-language'],
+    sharedProblem: [{ table: 'learner_context', key: 'profile', problem: 'newer-version' }],
+  },
+  {
+    label: 'canonical shared language contradicted by a second slot',
+    saved: row(completeProfile),
+    shared: sharedLanguage,
+    foreign: sharedLanguage,
+    needs: ['explanation-language'],
+    sharedProblem: [{ table: 'learner_context', key: '[invalid-key]', problem: 'damaged' }],
+  },
+  {
+    label: 'unreadable course profile cannot establish shared applicability',
+    saved: row({ ...completeProfile, updatedAt: 'invalid' }),
+    shared: sharedLanguage,
+    needs: ['goal', 'explanation-language'],
+    unreadable: [{ table: 'learner_profiles', key: courseId, problem: 'damaged' }],
+  },
+])('reads draft needs with $label', async (specimen) => {
+  const profiles = new Map(specimen.saved === undefined ? [] : [[courseId, specimen.saved]])
+  const shared = new Map(specimen.shared === undefined ? [] : [['profile', specimen.shared]])
+  if ('foreign' in specimen) shared.set('Private foreign slot', specimen.foreign)
+  const reported: unknown[] = []
+  const { store, rows } = sharedContextOpening(shared)
+  const context = bindLearnerContext(store, current, (diagnostic) => reported.push(diagnostic))
+  const readSnapshot = bindAgentCourseSnapshot(
+    storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
+    { ...withEmptyDraft, readDraftFacts: bindDraftLearnerFacts(profiles, context.read) },
+  )
+  await expect(
+    readAgentCourse(
+      { courseId },
+      { sessionId: 'fixture-chat', chatModelProvider: 'en' },
+      { readSnapshot, readConversations: () => Promise.reject(new Error('Unexpected metadata')) },
+    ),
+  ).resolves.toMatchObject({
+    kind: 'course',
+    view: { missingForPlan: specimen.needs, unreadable: specimen.unreadable ?? [] },
+  })
+  expect(reported).toEqual(specimen.sharedProblem ?? [])
+  expect(rows.put).not.toHaveBeenCalled()
+})
+
+test('draft detail cannot consume shared language while its authority is pending or unresolved', async () => {
+  const profiles = new Map([[courseId, row(completeProfile)]])
+  const shared = new Map<string, unknown>()
+  const { store, rows } = sharedContextOpening(shared)
+  const reader = bindLearnerContext(store, current, ignoreDiagnostic)
+  const writer = bindLearnerContext(store, current, ignoreDiagnostic)
+  const readSnapshot = bindAgentCourseSnapshot(
+    storeFixture({ courses: new Map([[courseId, row(draft)]]) }),
+    { ...withEmptyDraft, readDraftFacts: bindDraftLearnerFacts(profiles, reader.read) },
+  )
+  const read = () =>
+    readAgentCourse(
+      { courseId },
+      { sessionId: 'fixture-chat', chatModelProvider: null },
+      { readSnapshot, readConversations: () => Promise.reject(new Error('Unexpected metadata')) },
+    )
+  await expect(read()).resolves.toMatchObject({
+    kind: 'course',
+    view: { missingForPlan: ['explanation-language'] },
+  })
+  const acknowledgement = Promise.withResolvers<undefined>()
+  rows.put.mockImplementationOnce((key, value) => {
+    shared.set(key, value)
+    return acknowledgement.promise
+  })
+  const writing = writer.write(sharedLanguage.data, { signal: new AbortController().signal })
+  const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
+  try {
+    await expect(read()).resolves.toStrictEqual(unavailable)
+  } finally {
+    acknowledgement.reject(
+      Object.assign(new Error('Private native diagnostic'), {
+        code: 'unknown-state',
+      }),
+    )
+    await expect(writing).rejects.toHaveProperty('outcome', unavailable)
+  }
+  await expect(read()).resolves.toStrictEqual(unavailable)
 })
 
 test('keeps main-link diagnostics separate from readable last place and shared titles', () => {
@@ -463,11 +674,11 @@ test('keeps main-link diagnostics separate from readable last place and shared t
       }),
     ],
   ])
-  const call = (links: ReturnType<SnapshotInputs[1]>) =>
-    bindAgentCourseSnapshot(storeFixture({ courses, last_places, course_changes }), () => links)(
-      { courseId },
-      'm',
-    )
+  const call = (links: ReturnType<SnapshotInputs[1]['readLinks']>) =>
+    bindAgentCourseSnapshot(storeFixture({ courses, last_places, course_changes }), {
+      ...withEmptyDraft,
+      readLinks: () => links,
+    })({ courseId }, 'm')
   const changeIssues = [
     { table: 'course_changes', key: `${courseId}/1`, problem: 'newer-version' },
     { table: 'course_changes', key: `${courseId}/2`, problem: 'damaged' },
@@ -498,7 +709,7 @@ test('keeps main-link diagnostics separate from readable last place and shared t
 
 test('excludes acknowledged-deleting courses from shared conversation metadata', () => {
   const otherId = id(51)
-  const mixedLinks: ReturnType<SnapshotInputs[1]> = [
+  const mixedLinks: ReturnType<SnapshotInputs[1]['readLinks']> = [
     [
       'public-link',
       {
@@ -540,8 +751,11 @@ test('excludes acknowledged-deleting courses from shared conversation metadata',
       compositions: new Map([[compositionKey, row(composition)]]),
       last_places: new Map([[courseId, row({}, 99)]]),
     }),
-    () => mixedLinks,
-    (id) => (id === otherId ? { lastFailure: null } : undefined),
+    {
+      ...activeOnly,
+      readLinks: () => mixedLinks,
+      readPendingDeletion: (id) => (id === otherId ? { lastFailure: null } : undefined),
+    },
   )
   expect(read({ courseId }, 'fixture-chat')).toMatchObject({
     kind: 'snapshot',
@@ -554,7 +768,7 @@ test('excludes acknowledged-deleting courses from shared conversation metadata',
   })
 })
 
-test('projects the addressed plan and composition from one acknowledged temporary store', async ({
+test('projects addressed active and draft detail from one acknowledged temporary store', async ({
   onTestFinished,
 }) => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-learn-detail-'))
@@ -562,9 +776,20 @@ test('projects the addressed plan and composition from one acknowledged temporar
   await withNativeStore(join(root, 'fixture.sqlite'), async (facility) => {
     const store = await facility.open(nativeDomain)
     try {
+      const draftId = id(6)
       await store.table('courses').put(courseId, row(course))
       await store.table('plan_versions').put(`${courseId}/2`, row(plan))
       await store.table('compositions').put(`${courseId}/${moduleId}/1`, row(composition))
+      await store.table('courses').put(draftId, row({ ...draft, courseId: draftId }, 1, draftId))
+      const profile = {
+        ...emptyLearnerProfile(draftId),
+        goal: 'Private learner goal',
+        scope: 'Private learner scope',
+        updatedAt: createdAt,
+      }
+      await store.table('learner_profiles').put(draftId, row(profile, 1, draftId))
+      await store.table('learner_context').put('profile', sharedLanguage)
+      const context = bindLearnerContext(store, current, () => {})
       const readSnapshot = bindAgentCourseSnapshot(
         {
           table(name) {
@@ -578,7 +803,10 @@ test('projects the addressed plan and composition from one acknowledged temporar
             return store.table(name)
           },
         },
-        () => [],
+        {
+          readLinks: () => [],
+          readDraftFacts: bindDraftLearnerFacts(store.table('learner_profiles'), context.read),
+        },
       )
       const result = await readAgentCourse(
         { courseId, moduleId },
@@ -614,6 +842,22 @@ test('projects the addressed plan and composition from one acknowledged temporar
         },
       })
       expect(JSON.stringify(result)).not.toContain('Private')
+
+      const draftResult = await readAgentCourse(
+        { courseId: draftId },
+        { sessionId: 'fixture-chat', chatModelProvider: null },
+        {
+          readSnapshot,
+          readConversations: () => Promise.reject(new Error('Unexpected metadata read')),
+        },
+      )
+      expect(draftResult).toMatchObject({
+        kind: 'course',
+        view: { preferences: null, rules: null, missingForPlan: [], unreadable: [] },
+      })
+      expect(JSON.stringify(draftResult)).not.toMatch(/Private|"ja"/u)
+      expect(store.table('learner_profiles').get(draftId)).toEqual(row(profile, 1, draftId))
+      expect(store.table('learner_context').get('profile')).toEqual(sharedLanguage)
     } finally {
       await store.close()
     }

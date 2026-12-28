@@ -38,7 +38,9 @@ export const nativeDomain = {
     materials: rawRecord,
     material_versions: rawRecord,
     processing_results: rawRecord,
-    set_aside_records: { ...rawRecord, recordVersion: 2 },
+    learner_context: rawRecord,
+    practice_choice: rawRecord,
+    set_aside_records: { ...rawRecord, recordVersion: 3 },
     store_state: { ...rawRecord, recordVersion: storeStateVersion },
   },
 } satisfies DomainSpec & { tables: Record<string, typeof rawRecord> }

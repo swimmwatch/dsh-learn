@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { createGenerationFence } from '../../storage/generation-fence.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
+import { profileRecordProblem, profileRecordTables } from '../../storage/record-formats.ts'
 import { preservation } from '../../storage/set-aside-record.ts'
 import type { StoreGeneration } from '../../storage/store-state.ts'
 import { readConfirmed, writeConfirmed } from '../../storage/store-write-errors.ts'
@@ -11,6 +12,17 @@ import { courseChangeKey, courseChangesTable as table } from './course-change-ke
 import { inspectPublicationInventory } from './publication-inventory.ts'
 
 const header = z.object({ owner: z.unknown().optional(), v: z.unknown().optional() })
+type Store = Parameters<typeof inspectPublicationInventory>[0]
+
+function profileLayoutKnown(store: Store) {
+  for (const table of profileRecordTables) {
+    const { recordVersion } = nativeDomain.tables[table]
+    for (const [key, raw] of store.table(table).entries()) {
+      if (profileRecordProblem(key, raw, recordVersion)) return false
+    }
+  }
+  return true
+}
 
 /**
  * @param store The open Learn domain, before accepting writes or inside the course's write queue.
@@ -19,7 +31,7 @@ const header = z.object({ owner: z.unknown().optional(), v: z.unknown().optional
  * @returns Whether numbered recovery permits another change, after native acknowledgements.
  */
 export async function recoverCourseChanges(
-  store: Parameters<typeof inspectPublicationInventory>[0],
+  store: Store,
   generation: StoreGeneration,
   courseId: string,
 ): Promise<boolean> {
@@ -30,7 +42,8 @@ export async function recoverCourseChanges(
     const rows = store.table(table)
     const savedRows = store.table('set_aside_records')
     const { numbered, preserved, scope } = inventory.course(courseId)
-    if (!createGenerationFence(generation).canMutate(true, course.owner, scope)) return
+    const fence = createGenerationFence(generation)
+    if (!fence.canMutate(profileLayoutKnown(store), course.owner, scope)) return
     const records = numbered.records.map(([key, record]) => ({ key, record, raw: rows.get(key) }))
     const unsafe = records.some(({ raw }) => {
       const { owner, v } = header.safeParse(raw).data ?? {}

@@ -93,7 +93,7 @@ Error: dsh-learn/invalid-input: 1 field is wrong. Next: fix the named fields and
 | Код | Следующий шаг в `Next` |
 | --- | --- |
 | `invalid-input` | Исправить названные поля. Повторять тот же вызов бесполезно |
-| `course-not-found`, `entity-not-found` | Найти предмет чтением: `learn_course_read:list` с `search`, `learn_course_read:course`, список материалов или операций. Для `answer-page` — повторить исходное чтение |
+| `course-not-found`, `entity-not-found` | Найти предмет чтением: `learn_course_read:list` с `search`, `learn_course_read:course`, список материалов или операций. Для `conversation` — использовать доступную беседу в текущем профиле. Для `answer-page` — повторить исходное чтение, а после создания прочитать подтверждённый курс по `courseId`, не повторяя запись |
 | `course-deleting` | Сказать, что курс удаляется. Очистка закончится сама |
 | `content-unavailable` | Сказать, что содержание этого шага, файла или курса не читается, и назвать его. Не выдумывать. При `record-newer` — попросить обновить DSH Learn, ничего не менять |
 | `step-version-outdated` | Прочитать действующую версию: `learn_step_read:step` |
@@ -125,8 +125,8 @@ DSH держит в беседе не больше 12 500 оценочных т�
 1. Текст ответа любого инструмента не длиннее **40 000 знаков**. Предел измеряется на работающем DSH в Задаче 13.
 2. Списки уже ограничены числом записей. Кроме того, порция кончается раньше, если достигнут предел знаков. `hasMore`, `nextOffset` и `nextBefore` это учитывают.
 3. Ответ, который не делится на записи или у которого одна запись длиннее предела, режется по границе раздела, а если нельзя — по знакам. Последняя строка говорит прямо: `[truncated: true. Continue with {"view":"more","cursor":"…"}]`, [общий вид](#общий-вид-ответа).
-4. `more` читает следующую часть того же снимка, поэтому части не расходятся, даже если курс уже изменился. Снимок живёт в памяти час и только для этой беседы. Потом ответ — `entity-not-found` с предметом `answer-page`: агент повторяет исходное чтение.
-5. Пишущий инструмент возвращает короткий итог. Если последствия предложения не помещаются, он называет их число, а целиком их даёт `learn_course_read:course` с продолжением.
+4. `more` читает следующую часть того же снимка, поэтому части не расходятся, даже если курс уже изменился. Снимок живёт в памяти час и только для этой беседы. Потом ответ — `entity-not-found` с предметом `answer-page`: агент повторяет исходное чтение, а после создания читает курс по подтверждённому `courseId`, не повторяя запись.
+5. Пишущий инструмент возвращает короткий итог. Если последствия предложения не помещаются, он называет их число, а целиком их даёт `learn_course_read:course` с продолжением. Если не помещается вид подтверждённого черновика `learn_course_write:create`, первым ответом будет `{ courseId, needsOwnConversation, truncated: true }`, а продолжение `learn_course_read:more` вернёт весь исходный канонический вид, а не новый вызов записи.
 
 | Чтение | Чем ограничен ответ | Как читать дальше |
 | --- | --- | --- |
@@ -175,6 +175,7 @@ learn_course_read:list done. Notice: Better Sidebar 0.37.0 is installed, the lea
 
 - **Место.** Это слова сервера, а не данные: они стоят до метки, в `answer` их нет, в частях из `more` они не повторяются. Найденная версия — чужая строка: она названа, только если это номер вида `1.2.3`, иначе стоит `another version`.
 - **Один раз на беседу.** Сервер помнит беседы, где сообщение уже было или где версия проверенная, в памяти. После перезапуска DSH оно может прийти ещё раз. Агент видит в истории, что уже сказал это, и не повторяет. В беседе с `origin: 'subagent'` сообщения нет.
+- **Проверенная версия.** При ней предупреждения нет. Первая строка списка сообщает агенту `Panel: Better Sidebar 0.36.0 is supported; tab visibility is unknown.` Этот признак доступен и в следующих списках того же чата: первый запрос курса может прийти после обычного просмотра списка. Он не подтверждает видимость вкладки, не попадает в `answer` или `more` и не выдаётся в делегированных чатах. Агент проверяет историю текущего чата перед тем, как подсказать, где вкладка; при нехватке истории не повторяет подсказку наугад.
 - **Признак.** Кандидат найден по коду DSH 0.3.0-rc.4: `ctx.pluginManager.listBundles({ names: ['dsh-better-sidebar'] })` отдаёт `version`, `enabled` и `error`. Better Sidebar нет, если список пуст, `enabled` равно `false` или есть `error`. На работающем DSH его испытывает [Задача 05](../../.scratch/dsh-learn-roadmap/issues/05-course-library.md). Вкладку, которую ученик сам выключил в настройках Better Sidebar, он не показывает.
 - **Прочитать не удалось.** Службы нет, вызов не удался или версия не названа — сервер молчит и пробует снова при следующем `learn_course_read:list`. Ответ от этого не задерживается и не становится ошибкой.
 
@@ -451,7 +452,19 @@ interface LearnLearnerWriteFactsRequest {
   facts?: FactInput[] // Facts shared by all courses
   profile?: LearnerProfileInput // Facts of this course
   clearProfile?: LearnerProfileField[] // Course facts to empty. An emptied preference takes the shared value
+  baseline?: LearnerFactObservation[] // One observation per submitted field; no dates or unrelated values
 }
+type LearnerFactValue =
+  | { scope: 'shared'; field: ContextFactKey; value: string | string[] | { impossible: string[]; inconvenient: string[] } | null }
+  | { scope: 'profile'; field: LearnerProfileField; value: string | string[] | null }
+  | { scope: 'exclusion'; field: ContextFactKey; value: boolean }
+type LearnerFactObservation = LearnerFactValue | {
+  scope: 'profile'; field: 'impossibleFormats' | 'inconvenientFormats'; value: { kind: 'paired-empty' }
+}
+type LearnerFactConflict = LearnerFactValue | {
+  scope: LearnerFactObservation['scope']; field: LearnerFactObservation['field']; withheld: true
+}
+type LearnLearnerWriteFactsResult = LearnerView & { conflicts?: LearnerFactConflict[] }
 interface FactInput {
   key: ContextFactKey
   action: 'set' | 'erase' | 'exclude' | 'include' // exclude only stops using the fact in the course

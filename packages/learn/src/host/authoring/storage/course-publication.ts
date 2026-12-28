@@ -80,6 +80,9 @@ export function createCoursePublication(
       return allowed
     },
     freeNumber(courseId, number) {
+      const key = courseChangeKey.make(courseId, number)
+      if (!writer.isSettled('courses', courseId) || !writer.isSettled(courseChangesTable, key))
+        return false
       const scope = writer.requireCourseMutation(courseId)
       const changes = scope?.find(({ table }) => table === courseChangesTable)
       // Leave all out-of-force numbers to numbered recovery, including beyond a gap.

@@ -100,6 +100,7 @@ function fixture(directory: Parameters<typeof bindCourseUpdate>[1] = { path: '',
     { table: 'course_changes', records: [], unreadableProfileRecords: [] },
   ])
   const writer: Writer = {
+    isSettled: () => true,
     read: (table) => rows.get(table),
     write: ({ table, value }) => wrote({ table, value }),
     requireCourseMutation,

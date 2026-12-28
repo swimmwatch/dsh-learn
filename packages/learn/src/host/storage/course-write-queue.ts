@@ -1,3 +1,5 @@
+const PROFILE_DATA_ORDER = 'profile-data'
+
 export class CourseWriteQueue {
   readonly #tails = new Map<string, Promise<void>>()
   readonly #readers = new Set<Promise<void>>()
@@ -48,6 +50,15 @@ export class CourseWriteQueue {
       if (this.#tails.get(courseId) === tail) this.#tails.delete(courseId)
     }
   }
+
+  /**
+   * Serialize shared learner records without lending a profile write a course's authority.
+   * @param work Admitted profile work with combined request and store cancellation.
+   * @param signal Caller cancellation.
+   * @returns The result, or undefined if cancelled before admission.
+   */
+  withinProfile = <T>(work: (signal: AbortSignal) => Promise<T>, signal: AbortSignal) =>
+    this.within(PROFILE_DATA_ORDER, work, signal)
 
   /** Stop new dispatch and drain already dispatched work before closing the store. */
   async dispose(): Promise<void> {

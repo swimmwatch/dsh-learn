@@ -49,6 +49,7 @@ export function createRecordReader<T>(
     if (record.kind === 'unreadable') report({ table, key: diagnosticKey, problem: record.problem })
   }
   return {
+    table,
     entries() {
       return records.entries()
     },
