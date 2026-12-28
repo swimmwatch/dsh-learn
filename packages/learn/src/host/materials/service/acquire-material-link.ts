@@ -36,10 +36,27 @@ const MAX_FILE_BYTES = 32 * 1024 * 1024
 const MAX_HTML_BYTES = 4 * 1024 * 1024
 const WIRE_WINDOW_BYTES = 64 * 1024
 const FORMAT_PREFIX_LENGTH = 512
-const SIGNATURE_BYTES = '%PDF-1.7\n'.length
+const SIGNATURE_BYTES = 12 // Longest fixed container header below (RIFF or ISO media).
 const HTML_OPENING =
   /^(?:<!--|<!doctype\s+html\b|<(?:[abp]|article|body|br|div|footer|form|h[1-6]|head|header|html|iframe|img|input|link|main|meta|nav|ol|script|section|span|style|table|title|ul)(?=[\s/>]))/iu
-const ZIP_SIGNATURES = new Set(['PK\x03\x04', 'PK\x05\x06', 'PK\x07\x08'])
+const BINARY_SIGNATURES = [
+  ['PK\x03\x04', 'application/zip'],
+  ['PK\x05\x06', 'application/zip'],
+  ['PK\x07\x08', 'application/zip'],
+  ['\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'application/x-ole-storage'],
+  ['\x89PNG\r\n\x1a\n', 'image/png'],
+  ['\xff\xd8\xff', 'image/jpeg'],
+  ['GIF87a', 'image/gif'],
+  ['GIF89a', 'image/gif'],
+  ['OggS\x00', 'application/ogg'],
+  ['fLaC', 'audio/flac'],
+] as const
+const RIFF_TYPES = new Map([
+  ['WEBP', 'image/webp'],
+  ['WAVE', 'audio/wav'],
+])
+const SRT_TIMING =
+  /^\d{2,}:[0-5]\d:[0-5]\d,\d{3}[\t ]+-->[\t ]+\d{2,}:[0-5]\d:[0-5]\d,\d{3}(?=[\t \r\n])/u
 const COMPRESSION_FORMATS = new Map<string, CompressionFormat>([
   ['gzip', 'gzip'],
   ['deflate', 'deflate'],
@@ -211,6 +228,22 @@ function* replayChunks(chunks: readonly Uint8Array[]) {
   for (const chunk of chunks) yield Buffer.from(chunk)
 }
 
+function binaryFileType(bytes: Buffer): string | undefined {
+  const signature = bytes.toString('latin1')
+  if (/^%PDF-\d\.\d[\r\n]/u.test(signature)) return 'application/pdf'
+  const fixed = BINARY_SIGNATURES.find(([magic]) => signature.startsWith(magic))
+  if (fixed) return fixed[1]
+  if (signature.startsWith('RIFF')) return RIFF_TYPES.get(signature.slice(8, 12))
+  if (signature.startsWith('\x00\x00') && signature.slice(4, 8) === 'ftyp') return 'application/mp4'
+}
+
+function subtitleFileType(prefix: string): string | null {
+  if (/^WEBVTT(?=[\t \r\n])/u.test(prefix)) return 'text/vtt'
+  // SRT has no magic bytes: require an actual timing line, not just a sequence number.
+  const firstTiming = prefix.replace(/^\d+[\t ]*\r?\n/u, '')
+  return SRT_TIMING.test(firstTiming) ? 'application/x-subrip' : null
+}
+
 /** Enforce both caps; only positive file-format evidence can raise the default HTML cap. */
 class LinkByteBudget {
   private wireBytes = 0
@@ -257,13 +290,9 @@ class LinkByteBudget {
     // Text decoding (or trimming a BOM) must not manufacture a binary file signature.
     const needed = SIGNATURE_BYTES - this.signature.length
     this.signature = Buffer.concat([this.signature, chunk.subarray(0, needed)])
-    const signature = this.signature.toString('latin1')
-    if (/^%PDF-\d\.\d[\r\n]/u.test(signature)) {
-      this.detectedType = 'application/pdf'
-      return
-    }
-    if (ZIP_SIGNATURES.has(signature.slice(0, 4))) {
-      this.detectedType = 'application/zip'
+    const binaryType = binaryFileType(this.signature)
+    if (binaryType) {
+      this.detectedType = binaryType
       return
     }
     let bytes = chunk
@@ -281,7 +310,7 @@ class LinkByteBudget {
     let markup = this.prefix.trimStart()
     const declarationEnd = markup.startsWith('<?xml ') ? markup.indexOf('?>') : -1
     if (declarationEnd !== -1) markup = markup.slice(declarationEnd + 2).trimStart()
-    if (HTML_OPENING.test(markup)) this.detectedType = HTML
+    this.detectedType = HTML_OPENING.test(markup) ? HTML : subtitleFileType(this.prefix)
   }
 }
 

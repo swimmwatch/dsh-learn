@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 
 import { isLanguageTag } from '../../shared/language-tag.ts'
-import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../shared/material-gap-decision.ts'
+import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../shared/material-gap-reasons.ts'
 import { recordId } from '../../shared/record-id.ts'
 import type { GapChoice, GapRef } from '../types.ts'
 

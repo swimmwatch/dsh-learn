@@ -286,6 +286,40 @@ describe('supplied material link acquisition', () => {
   })
 
   it.each([
+    ['WebVTT', 'WEBVTT\n\n00:00.000 --> 00:01.000\nOwned caption\n', 'text/vtt'],
+    ['SRT', '1\r\n00:00:00,000 --> 00:00:01,000\r\nOwned caption\r\n', 'application/x-subrip'],
+    ['PNG', '\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR', 'image/png'],
+    ['JPEG', '\xff\xd8\xff\xe0', 'image/jpeg'],
+    ['GIF', 'GIF89a', 'image/gif'],
+    ['WebP', 'RIFF\x00\x00\x00\x00WEBP', 'image/webp'],
+    ['WAV', 'RIFF\x00\x00\x00\x00WAVE', 'audio/wav'],
+    ['Ogg', 'OggS\x00', 'application/ogg'],
+    ['FLAC', 'fLaC', 'audio/flac'],
+    ['MP4', '\x00\x00\x00\x18ftypisom', 'application/mp4'],
+    ['legacy Office container', '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 'application/x-ole-storage'],
+  ])(
+    'uses the file budget for identifiable %s bytes despite a wrong MIME type',
+    async (_title, signature, mediaType) => {
+      const bytes = Buffer.alloc(HTML_BYTES + 1, ' ')
+      bytes.write(signature, 'latin1')
+      await withLinkFixture(
+        (_request, response) => {
+          response.setHeader('content-type', 'text/html')
+          response.end(bytes)
+        },
+        async (origin, transport) => {
+          const result = await acquireMaterialLink(`${origin}/file.html`, transport)
+          expect(result).toMatchObject({ kind: 'acquired', source: { mediaType } })
+          if (result.kind !== 'acquired' || result.source.kind !== 'link' || !result.source.open) {
+            throw new Error('Expected the complete linked file')
+          }
+          expect(await collectCopy(result.source.open())).toEqual(bytes)
+        },
+      )
+    },
+  )
+
+  it.each([
     {
       title: 'HTML with UTF-16LE BOM split across chunks',
       chunks: [
@@ -381,6 +415,13 @@ describe('supplied material link acquisition', () => {
       limit: 'html-bytes',
       prefix: '<aside>Owned fixture',
       mediaType: 'application/pdf',
+      size: HTML_BYTES + 1,
+    },
+    {
+      title: 'unproved plain text with a file-like header hint',
+      limit: 'html-bytes',
+      prefix: 'Owned synthetic text without a format signature',
+      mediaType: 'text/plain',
       size: HTML_BYTES + 1,
     },
     { title: 'streamed file', limit: 'file-bytes', prefix: '%PDF-1.7\n', size: FILE_BYTES + 1 },

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 
-import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../../shared/material-gap-decision.ts'
+import { gapReferenceKey, MATERIAL_GAP_CHOICES } from '../../../shared/material-gap-reasons.ts'
 import type {
   GapChoice,
   GapRef,

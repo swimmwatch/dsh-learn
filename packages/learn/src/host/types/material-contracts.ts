@@ -1,8 +1,7 @@
-import type { GapChoice, GapRef } from '../../shared/material-gap-decision.ts'
-import type { MaterialGapReason } from '../../shared/material-gap-reasons.ts'
+import type { GapChoice, GapRef, MaterialGapReason } from '../../shared/material-gap-reasons.ts'
 import type { CourseId, SourceLocator, SourceRef } from './references.ts'
 
-export type { GapChoice, GapRef } from '../../shared/material-gap-decision.ts'
+export type { GapChoice, GapRef } from '../../shared/material-gap-reasons.ts'
 
 type MaterialId = SourceRef['materialId']
 type MaterialKind = 'file' | 'link' | 'chat-text' | 'source-course'
