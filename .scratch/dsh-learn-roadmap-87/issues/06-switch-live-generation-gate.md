@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 — Expose canonical Reading record shapes](02-expose-reading-record-shapes.md) and [03 — Expose canonical Authoring, Library and Materials record shapes](03-expose-feature-record-shapes.md).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -21,11 +21,11 @@
 
 ## Acceptance criteria
 
-- [ ] One routine deterministic check derives shape evidence from the schemas or contracts the actual parsers consume, including preservation, with no full TypeScript program and no second hand-maintained inventory. A missing or added schema/contract cannot be hidden by selecting only a known subset.
-- [ ] At the same generation, a representative canonical shape change, missing contract, added contract and changed live inventory each fail for the intended reason; the real unmodified definitions pass. Exercise history drift independently: changing or removing published evidence cannot pass just because the live definitions agree.
-- [ ] At the same pinned source, compare the previous collector and replacement coverage once, accounting for all prior parser shapes, preservation input, optionality and nested variants, and feature guards outside the projection. If the bytes differ, label the new baseline distinctly; keep every published row and digest in original meaning and order.
-- [ ] Preserve the three independent guards and runtime fence, including generation/ownership/layout refusal, raw preservation and deletion-before-promotion. DSL-87 neither claims nor bumps a generation. If DSL-14 has landed, include its actual canonical contracts, entry and digests on the reconciled pin; otherwise hand off the new format for DSL-14's own append.
-- [ ] Record focused normal and negative gate evidence, keeping current timeouts and floors. Do not keep a heavy secondary or transitional check in the default suite.
+- [x] One routine deterministic check derives shape evidence from the schemas or contracts the actual parsers consume, including preservation, with no full TypeScript program and no second hand-maintained inventory. A missing or added schema/contract cannot be hidden by selecting only a known subset.
+- [x] At the same generation, a representative canonical shape change, missing contract, added contract and changed live inventory each fail for the intended reason; the real unmodified definitions pass. Exercise history drift independently: changing or removing published evidence cannot pass just because the live definitions agree.
+- [x] At the same pinned source, compare the previous collector and replacement coverage once, accounting for all prior parser shapes, preservation input, optionality and nested variants, and feature guards outside the projection. If the bytes differ, label the new baseline distinctly; keep every published row and digest in original meaning and order.
+- [x] Preserve the three independent guards and runtime fence, including generation/ownership/layout refusal, raw preservation and deletion-before-promotion. DSL-87 neither claims nor bumps a generation. If DSL-14 has landed, include its actual canonical contracts, entry and digests on the reconciled pin; otherwise hand off the new format for DSL-14's own append.
+- [x] Record focused normal and negative gate evidence, keeping current timeouts and floors. Do not keep a heavy secondary or transitional check in the default suite.
 
 ## Comments
 
@@ -60,3 +60,5 @@ After integrating this ticket, DSL-14 assigns the next available storage generat
 - 2026-12-28 UTC — Frozen install and local CodeGraph exited `0`. Focused red `06-red` exited `1` for the missed schema rejection. `06-green` and `06-green-final` each passed all 13 gate cases but exited `1` at focused ESLint; diagnostics are retained. `06-green-verified` exited `0`: 13/13 Node cases, focused ESLint and formatting, and both type checks/floors (99.79% and 100%). Evidence prefixes identify separate `.stdout`, `.stderr`, and `.status` files under `.local/task-runs/dsh-learn-roadmap-87/` in this ticket worktree. Context7 returned a quota error; the locked Node and Zod declarations were checked instead. `git diff --check` passed. Ready pending root review and the single required `pnpm run check` on the checked, merged integration tip; no separate phase or archived suite rerun.
 
 - 2026-12-28 UTC — Group 3 review correction on `0479835b5abebd8d13a3d66aed4d704b7abc640f`. `recursive-red` and `history-red` exited `1` for the missed nested export and historical runtime edit; `recursive-green` passed 13/13. `focused` and `focused-rerun` passed 14/14 but exited `1` at ESLint complexity and Prettier respectively. `focused-green` exited `0`: 14/14 Node cases, focused ESLint and Prettier, both type checks/floors (99.79% and 100%), configured Markdown lint and commit-message lint. All 18 published digest/seal values are unchanged. Frozen installation and CodeGraph initialization passed. Context7 exceeded its quota; the fixture reuses Node APIs already used by the tooling tests. Separate `.stdout`, `.stderr` and `.status` files remain in `.local/group3-review/` in the review worktree. Ready pending root review and the integrated check; no archived collector rerun.
+- 2026-12-28 — Group 3 review against `4630c7a617e11caa80ace7645e767e498edb898d`: Standards reported two major and two minor findings; Spec reported one minor on the future append. The original reviewers rechecked their changed lines on `f62b44ee91a1b5719e2a3c015aa5f00f928d243d` and closed all findings. Integrated `pnpm run check` on that head with `VITEST_MAX_WORKERS=2` exited `0`: 2,263 Node/client tests passed, 3 skipped and 121 offline helpers passed, including 14 tooling and 8 integration generation cases. Receipt: `.local/task-runs/dsh-learn-roadmap-87/group3-final.ga18ah/`. This was a verification gate, not a final measurement.
+- 2026-12-28 — Resolved. DSL-14 has not landed; use the append procedure above without changing earlier evidence. For DSL-88: `liveRecordShapes` was removed, not preserved under another name for its comment. The replacement explains why discovery must not filter out parsers missing a schema. No DSL-14 or DSL-88 hunk was edited. Ticket 08 and final measurements were not started.

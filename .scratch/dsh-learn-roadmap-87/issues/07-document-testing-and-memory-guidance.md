@@ -4,7 +4,7 @@
 
 **Blocked by:** [04 — Reduce measured low-value test work](04-reduce-measured-test-work.md) and [05 — Diagnose memory after owned cleanup](05-add-opt-in-memory-diagnostic.md), for the settled test commands, evidence boundaries and actual diagnostic invocation.
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Designs:** No screen group, state IDs, board paths or board details ([spec](../spec.md#prd-and-screen-traceability), lines 65–70).
 
@@ -20,9 +20,9 @@
 
 ## Acceptance criteria
 
-- [ ] The rule and checklist retain one ordinary real adapter path and independent expected results; they prefer observable behavior, require the owned file and surviving witness, and reject vendor-only, duplicate and self-fulfilling cases without a quota.
-- [ ] The guide gives the minimal usable existing test command and the actual opt-in diagnostic command, comparing heap used, external memory and RSS as separate scoped observations; it explains when not to call growth a leak.
-- [ ] Instructions use only synthetic data and leave profiling out of default checks. Keep DSL-88's JSDoc rule, its fixtures and item 18 unchanged and preserve both sets of guidance when merging fresh `main`.
+- [x] The rule and checklist retain one ordinary real adapter path and independent expected results; they prefer observable behavior, require the owned file and surviving witness, and reject vendor-only, duplicate and self-fulfilling cases without a quota.
+- [x] The guide gives the minimal usable existing test command and the actual opt-in diagnostic command, comparing heap used, external memory and RSS as separate scoped observations; it explains when not to call growth a leak.
+- [x] Instructions use only synthetic data and leave profiling out of default checks. Keep DSL-88's JSDoc rule, its fixtures and item 18 unchanged and preserve both sets of guidance when merging fresh `main`.
 
 ## Comments
 
@@ -41,3 +41,5 @@
   | Criterion 3; spec lines 39, 54, 65–70 and 72–76: docs-only evidence, no screens or product checks; keep DSL-88's JSDoc wording, config, fixtures and checklist item 18; preserve both in integration | This ticket and the three expected guidance sections only | Approved scope, Markdown links/anchors, `git diff --check` and consistency with 04/05 checked locally; no application, build or memory invocation. Required aggregate gate and fresh-base reconciliation belong to Task integration |
 
 - 2026-12-28 UTC — Group 3 review correction: README Tests now lists `tests/host/` under the Node project, matching the configuration above. Configured Markdown lint and `git diff --check` passed; no new application, build or memory check for this wording. No changes to DSL-88 guidance, config, fixtures or item 18. Ready pending root review and the integrated check.
+
+- 2026-12-28 — Standards rechecked and closed the minor Node-project scope finding; Spec reported no finding for this ticket. The required integrated check passed as recorded in [06](06-switch-live-generation-gate.md#comments); no separate build, app test or profiling run for the wording. Resolved. Only the testing guidance hunks were edited, with DSL-88's item 18 and other policy intact.
