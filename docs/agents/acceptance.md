@@ -1,6 +1,6 @@
 # Milestones and acceptance
 
-The owner decided on 2026-12-26 that the roadmap is built in six milestones and that he tries the product after each of them. [WORKFLOW.md](../../WORKFLOW.md#milestones-and-acceptance) holds the rules; this file holds the steps, the stand and the texts.
+The owner tries the product after each of the six product milestones (2026-12-26). [WORKFLOW.md](../../WORKFLOW.md#milestones-and-acceptance) holds the rules; this file holds the steps, the stand and the texts. The [final documentation acceptance](#final-documentation-acceptance) is separate.
 
 An acceptance is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#order-of-work), numbers 64–69. It is blocked by every Task of its milestone. The first Tasks of the next milestone, those that come from remarks included, are blocked by both the acceptance and the refactoring (owner, 2026-12-27), so the queue itself stops Dot.
 
@@ -23,7 +23,13 @@ An acceptance is a Task of the [map](../../.scratch/dsh-learn-roadmap/map.md#ord
    **Corrections are later Tasks, never work inside the acceptance** (owner, 2026-12-27). A new Task for a correction stands first in the next milestone, and every Task that builds on the same place is blocked by it: a wrong button is corrected before the next screen uses it. After the last milestone the corrections stand before the release and are shown to him once more. Only when a defect keeps the owner from trying the rest does Dot ask him whether to correct it at once.
 6. **Change the plan** in one pull request, sources first: PRD, business rules, contracts and designs, then the descriptions of the Tasks and the map. It changes documents only and need not wait for the refactoring. A new Task takes the next free number, the [description template](task-description-template.md) with the remark in the owner's words, a GitHub issue, a milestone, its blockers and a card. Then a fresh Session reads every Task of the next milestone against the remarks and the changed documents and corrects what contradicts them. `tests/tooling/roadmap.test.ts` passes. This pull request says `Refs #<issue>`, never `Closes`, and the branch `task-<id>` stays after the merge: closing the issue would open the next milestone early.
 7. **Close** when the list is confirmed, or the owner wrote «принято» without remarks, the changed plan and the refactoring are merged, and a Session passed the whole script on that build. Dot sends him the list of changed and new Tasks, one line each, and asks him again only about a step that behaves differently than on his stand. Only the owner's own words resolve the Task; the entry quotes them with their time, and the pull request with this entry is the only one that says `Closes #<issue>`. Stop the stand, `reset --discard-credentials`, remove its worktree, and take the first Tasks of the next milestone.
-8. **Show the corrections** in the next acceptance: its script begins with them.
+8. **Show the corrections** in the next product acceptance: its script begins with them.
+
+## Final documentation acceptance
+
+Task 93 is the last milestone gate. Claim it alone after Task 92 is resolved; 92 already waits for both gates of milestone 6. Use the site built locally for the final product revision recorded by 92. Preview it privately without the DSH acceptance or lasting stand, a model or a public deployment. Check the preview and send the usual short Russian invitation with the actual review steps. Move the card to `Приёмка` while the owner tries it; no other Task runs beside it.
+
+The owner follows the installation and first-course instructions against the final product, checks the user and developer navigation, links and search, narrow and wide layouts, both themes and the supported locales. Record remarks as usual. Track approved documentation corrections separately, rebuild and show the corrected pages before asking again. Close only after an explicit «принято» or equivalent for the reviewed site revision, with the owner's words and time. Closing this Task does not release the product or authorize publication; public hosting and publication need a separate decision after acceptance.
 
 ## Acceptance stand
 
