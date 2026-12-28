@@ -102,6 +102,7 @@ const refusal = (code: string) => ({ ok: false, error: { code } }) as const
 
 afterEach(async () => {
   cleanup()
+  vi.useRealTimers()
   for (const dispose of disposals.splice(0)) await dispose()
 })
 
@@ -479,7 +480,7 @@ test('outline retry preserves material and an obsolete retry cannot replace a re
   getProgram.mockResolvedValueOnce(refusal('dsh-learn/storage-unavailable'))
   window.onChange({ kind: 'preparation', courseId: 'course-a' })
   await vi.waitFor(() => {
-    expect(snapshot().program?.outlineRead).toBe('retryable')
+    expect(snapshot().program?.refreshFailure).toMatchObject({ kind: 'retryable' })
   })
   window.retryProgram()
   expect(snapshot().step).toMatchObject({ kind: 'ready', view: firstView })
@@ -549,10 +550,11 @@ async function openMountedLesson(container: HTMLElement) {
 // Failure changes client/library/window.ts and client/reading/step-read.ts.
 test('lesson and marker selection read exactly one request per window and abort an obsolete marker', async () => {
   const stalled = Promise.withResolvers<ReturnType<typeof ready<StepView>>>()
+  const selected = Promise.withResolvers<StepReply>()
   const step = vi
     .fn<StepRemote['getStep']>()
     .mockReturnValueOnce(stalled.promise)
-    .mockResolvedValueOnce(ready(secondView))
+    .mockReturnValueOnce(selected.promise)
   const left = await mountPlugin(apply, { language: 'en', program: () => ready(program), step })
   const right = await mountPlugin(apply, {
     language: 'en',
@@ -572,8 +574,12 @@ test('lesson and marker selection read exactly one request per window and abort 
     }
     return Promise.resolve()
   })
+  vi.useFakeTimers()
   for (const pane of [leftTab.container, rightTab]) await openMountedLesson(pane)
-  fireEvent.click(copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' }))
+  await act(() => vi.advanceTimersByTimeAsync(100))
+  const marker = copy.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
+  marker.focus()
+  fireEvent.click(marker)
   const otherScope = {
     visible: true,
     scope: { sessionId: 'another-chat', cwd: 'another-workspace' },
@@ -587,13 +593,21 @@ test('lesson and marker selection read exactly one request per window and abort 
   expect(left.rawRequests).toEqual([{ after: null }])
   expect(right.rawRequests).toEqual([{ after: null }])
   expect(step.mock.calls[0]?.[1]).toHaveProperty('aborted', true)
-  await act(() => {
+  await act(async () => {
     stalled.resolve(ready(firstView))
-    return stalled.promise
+    await vi.advanceTimersByTimeAsync(80)
   })
-  const marker = 'Step 2 of 2, text, current, not completed'
-  expect(a.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
-  expect(copy.getByRole('button', { name: marker })).toHaveProperty('ariaCurrent', 'step')
+  const markerName = 'Step 2 of 2, text, current, not completed'
+  expect(a.getByRole('button', { name: markerName })).toHaveProperty('ariaCurrent', 'step')
+  expect(copy.getByRole('button', { name: markerName })).toBe(marker)
+  expect(a.queryByText('First material.')).toBeNull()
+  expect(a.queryByText('Loading material…')).toBeNull()
+  await act(() => {
+    selected.resolve(ready(secondView))
+    return selected.promise
+  })
+  expect(a.getByRole('button', { name: markerName })).toHaveProperty('ariaCurrent', 'step')
+  expect(document.activeElement).toBe(marker)
 })
 
 // Failure changes panel.tsx, reading/step-material.tsx or the window's step recovery intent.
@@ -616,38 +630,60 @@ test('a failed marker selection keeps lesson navigation and recovers the request
   })
   await openMountedLesson(container)
   await pane.findByText('First material.')
+  vi.useFakeTimers()
   const heading = pane.getByRole('heading', { name: 'The lesson' })
+  const material = container.querySelector('.dsh-learn-step-material')
+  if (!material) throw new Error('Missing material region')
+  const region = within(material)
+  const skeleton = '[data-dsh-learn-skeleton="material"]'
   const marker = pane.getByRole('button', { name: 'Step 2 of 2, text, not completed' })
   marker.focus()
   fireEvent.click(marker)
   const selectedName = 'Step 2 of 2, text, current, not completed'
-  expect(pane.getByRole('status').textContent).toBe('Loading material…')
+  expect(container.querySelector('.dsh-learn-step-material')).toBe(material)
   expect(pane.getByRole('button', { name: selectedName })).toBe(marker)
   expect(pane.queryByText('First material.')).toBeNull()
+  expect(region.queryByRole('button')).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(179))
+  expect(pane.queryByText('Loading material…')).toBeNull()
+  expect(material.querySelector(skeleton)).toBeNull()
 
   await act(() => {
     selected.resolve(refusal('dsh-learn/content-unavailable'))
     return selected.promise
   })
-  const error = within(pane.getByRole('alert'))
+  const error = within(region.getByRole('alert'))
   expect(error.getByRole('heading', { name: 'Could not load the step' })).toBeDefined()
-  expect(pane.queryByRole('button', { name: 'Next step' })).toBeNull()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
   expect(document.activeElement).toBe(marker)
-  const retry = pane.getByRole('button', { name: 'Retry loading' })
+  const retry = region.getByRole('button', { name: 'Retry loading' })
+  expect(region.getAllByRole('button')).toEqual([
+    retry,
+    region.getByRole('button', { name: 'Back to program' }),
+  ])
   retry.focus()
-  fireEvent.click(retry)
+  await act(() => {
+    fireEvent.click(retry)
+    return Promise.resolve()
+  })
   expect(document.activeElement).toBe(heading)
-  await pane.findByText('Loading material…')
-  expect(pane.getByRole('status').textContent).toBe('Loading material…')
-  expect(pane.queryByRole('button', { name: 'Retry loading' })).toBeNull()
+  expect(mounted.stepRequests.at(-1)).toEqual({ courseId: 'course-a', stepId: 'second' })
+  const status = pane.getByRole('status')
+  expect(status.textContent).toBe('')
+  await act(() => vi.advanceTimersByTimeAsync(179))
+  expect(material.querySelector(skeleton)).toBeNull()
+  await act(() => vi.advanceTimersByTimeAsync(1))
+  expect(pane.getByRole('status')).toBe(status)
+  expect(status.textContent).toBe('Loading material…')
+  expect(material.querySelector(skeleton)).not.toBeNull()
+  expect(region.queryByRole('button')).toBeNull()
 
   const blocks = secondView.blocks.map((block) => ({ ...block, markdown: 'Second material.' }))
   await act(() => {
     retried.resolve(ready({ ...secondView, blocks }))
     return retried.promise
   })
-  expect(pane.getByText('Second material.')).toBeDefined()
+  expect(region.getByText('Second material.')).toBeDefined()
   expect(pane.queryByRole('alert')).toBeNull()
   expect(pane.queryByRole('status')).toBeNull()
   expect(pane.getByRole('button', { name: selectedName, current: 'step' })).toBe(marker)
