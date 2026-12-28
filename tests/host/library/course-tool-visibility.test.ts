@@ -468,7 +468,7 @@ test('practice validation frames name the choice without echoing values or unkno
 })
 
 // Failure changes the fact issue allowlist: indexed paths survive the native error frame.
-test('reports closed shared facts paths and never dispatches a mixed or malformed request', async () => {
+test('reports closed facts paths without dispatching a malformed mixed request', async () => {
   const caller = agent('linked')
   const save = vi.fn(() => noPractice)
   await exercise(
@@ -497,7 +497,7 @@ test('reports closed shared facts paths and never dispatches a mixed or malforme
         request: {
           kind: 'facts',
           courseId,
-          profile: { goal: 'synthetic-private-goal' },
+          profile: { goal: 'synthetic-private-goal', syntheticProfileField: true },
           facts: [
             { key: 'education', action: 'set', values: ['Geometry'], syntheticPrivateFact: true },
           ],
@@ -509,10 +509,24 @@ test('reports closed shared facts paths and never dispatches a mixed or malforme
         '{"path":"request.facts.0.*","reason":"unknown-value","limit":null}',
       )
       expect(mixedFrame).toContain(
-        '{"path":"request.courseId","reason":"unknown-value","limit":null}',
+        '{"path":"request.profile.*","reason":"unknown-value","limit":null}',
       )
       expect(mixedFrame).not.toContain('syntheticPrivateFact')
+      expect(mixedFrame).not.toContain('syntheticProfileField')
       expect(mixedFrame).not.toContain('synthetic-private-goal')
+      const conflicting = await call(ctx, caller, learnerWrite, {
+        request: {
+          kind: 'facts',
+          courseId,
+          profile: { goal: 'Practice', readingLanguages: ['not_a_tag'] },
+          clearProfile: ['goal'],
+        },
+      })
+      const paths = text(conflicting)
+      expect(paths).toContain('{"path":"request.clearProfile.0","reason":"duplicate","limit":null}')
+      expect(paths).toContain(
+        '{"path":"request.profile.readingLanguages.0","reason":"format","limit":null}',
+      )
     },
     [caller],
     { learnerWrite: save },

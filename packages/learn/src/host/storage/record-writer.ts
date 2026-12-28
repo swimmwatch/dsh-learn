@@ -2,6 +2,7 @@ import type { CourseRecordScope, createGenerationFence } from './generation-fenc
 import type { nativeDomain, openNativeDomain } from './native-domain.ts'
 import { classifyRecord, type RecordContract } from './record-envelope.ts'
 import { preservation, type PreservationTimeProvider } from './set-aside-record.ts'
+import { storageUnavailable } from './store-error.ts'
 import {
   isUnknownWriteFailure,
   putConfirmed,
@@ -102,8 +103,18 @@ export function createRecordWriter(
     return scope
   }
 
+  function requireConfirmedLearnerSlot(table: NativeTableName, key: string) {
+    if (table === 'learner_profiles' && !isPreferenceRecordSettled(store, table, key))
+      throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+  }
+
   return {
-    read: (table: NativeTableName, key: string) => readConfirmed(() => store.table(table).get(key)),
+    read: (table: NativeTableName, key: string) => {
+      // Course facts and the existing draft update both merge this slot; neither may use bytes
+      // exposed by an in-flight put or proceed over its unknown result in this opening.
+      requireConfirmedLearnerSlot(table, key)
+      return readConfirmed(() => store.table(table).get(key))
+    },
     requireCourseMutation(courseId: string) {
       const scope = inspectCourse(courseId)
       fence.requireMutation(courseId, scope)
@@ -111,6 +122,7 @@ export function createRecordWriter(
     },
     async write<T>(intent: Write<T>, replace?: PreservationTimeProvider) {
       const { table, key, courseId, contract, signal = { aborted: false } } = intent
+      requireConfirmedLearnerSlot(table, key)
       const { v, owner, data } = checkedValue(intent)
       const rows = store.table(table)
       const raw = readConfirmed(() => rows.get(key))

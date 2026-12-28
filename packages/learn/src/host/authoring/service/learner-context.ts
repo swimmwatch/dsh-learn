@@ -2,8 +2,11 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { RECORD_READ_REASON, type RecordReadReason } from '../../../shared/course-read-errors.ts'
 import { CONTEXT_FACT_KEYS, type UndatedContextFact } from '../../../shared/learner-facts.ts'
+import type {
+  DatedContextFact as ContextFact,
+  SavedCoursePreferences,
+} from '../model/learner-preferences.ts'
 
-type ContextFact = UndatedContextFact & { updatedAt: string }
 type LearnerContextRecord = { facts: ContextFact[]; updatedAt: string }
 export type SharedFactAction =
   { action: 'set'; value: UndatedContextFact } | { action: 'erase'; key: ContextFact['key'] }
@@ -24,14 +27,8 @@ type WithinProfile = <T>(
   work: (active: AbortSignal) => Promise<T>,
   signal: AbortSignal,
 ) => Promise<T | undefined>
-export type SavedCoursePreferences = {
-  language: string | null
-  detail: string | null
-  readingLanguages: string[] | null
-  exampleContext: string | null
-  formatLimits: { impossible: string[]; inconvenient: string[] } | null
-}
 type SavedPreference = { title: string; preferences: SavedCoursePreferences }
+export type DraftPreferencesAfterAck = { courseId: string; preferences: SavedCoursePreferences }
 
 const view = (context: ContextFact[], erasedStillUsedIn: string[] = []) => ({
   kind: 'view' as const,
@@ -130,13 +127,13 @@ function contextChanges(facts: ContextFact[], actions: readonly SharedFactAction
 export function createLearnerContext(
   records: LearnerContextRecords,
   withinProfile: WithinProfile,
-  readSavedPreferences: () => readonly SavedPreference[],
+  readSavedPreferences: (addressed?: DraftPreferencesAfterAck) => readonly SavedPreference[],
   now = () => new Date().toISOString(),
 ) {
-  function erasedUses(erased: ContextFact[]): string[] {
+  function erasedUses(erased: ContextFact[], addressed?: DraftPreferencesAfterAck): string[] {
     const matches = erased.map(savedPreferenceMatch).filter((match) => match !== undefined)
     if (!matches.length) return []
-    const courses = readSavedPreferences()
+    const courses = readSavedPreferences(addressed)
     return courses
       .filter(({ preferences }) => matches.some((match) => match(preferences)))
       .map(({ title }) => title)
@@ -148,6 +145,7 @@ export function createLearnerContext(
    * @param actions The validated shared changes, prepared before admission.
    * @param signal The active profile scope's signal.
    * @param repairing Whether the whole request explicitly replaces the damaged singleton.
+   * @param addressed A candidate whose report stays private until the addressed draft put acks.
    * @returns The profile-only view or a refusal that does not expose preserved data.
    */
   async function commit(
@@ -155,12 +153,13 @@ export function createLearnerContext(
     actions: readonly SharedFactAction[],
     signal: AbortSignal,
     repairing: boolean,
+    addressed?: DraftPreferencesAfterAck,
   ) {
     const { values, erased, sets } = contextChanges(facts, actions)
     const changed = erased.length > 0 || sets.length > 0
     if (!repairing && !changed) return view(facts)
 
-    const erasedStillUsedIn = erasedUses(erased)
+    const erasedStillUsedIn = erasedUses(erased, addressed)
     const updatedAt = now()
     for (const value of sets) values.set(value.key, { ...value, updatedAt })
     const context = [...values.values()]
@@ -171,7 +170,11 @@ export function createLearnerContext(
     return view(context, erasedStillUsedIn)
   }
 
-  async function save(actions: readonly SharedFactAction[], signal: AbortSignal) {
+  async function save(
+    actions: readonly SharedFactAction[],
+    signal: AbortSignal,
+    addressed?: DraftPreferencesAfterAck,
+  ) {
     const previous = records.read()
     if (previous.kind === 'unreadable') {
       // Require a decision for every unique key; neither omission nor damaged bytes fill gaps.
@@ -179,7 +182,13 @@ export function createLearnerContext(
       if (actions.length !== CONTEXT_FACT_KEYS.length) return previous
       return commit([], actions, signal, true)
     }
-    return commit(previous.kind === 'readable' ? previous.data.facts : [], actions, signal, false)
+    return commit(
+      previous.kind === 'readable' ? previous.data.facts : [],
+      actions,
+      signal,
+      false,
+      addressed,
+    )
   }
 
   return {
@@ -192,12 +201,13 @@ export function createLearnerContext(
       actions: readonly SharedFactAction[],
       signal: AbortSignal,
       checkAdmission?: () => void,
+      addressed?: DraftPreferencesAfterAck,
     ) {
       return (
         (await withinProfile((active) => {
           // Identity can change while queued, independently of cancellation.
           checkAdmission?.()
-          return save(actions, active)
+          return save(actions, active, addressed)
         }, signal)) ?? cancelled
       )
     },

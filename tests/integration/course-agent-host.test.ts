@@ -341,6 +341,65 @@ async function practiceChoice(ctx: Context, agent: Agent, sibling: Agent, learn:
 }
 
 // Registration, publication and recovery wiring belong to packages/learn/src/host/index.ts.
+const draftAnswer = {
+  context: [{ key: 'interests', text: 'Synthetic geometry' }],
+  profile: {
+    courseId: retainedCourseId,
+    goal: 'Prove similarity',
+    scope: 'Triangles only',
+    motivation: 'Follow geometric proofs',
+    subjectExperience: 'Area formulas',
+    difficulties: 'Choosing the construction',
+    time: { hoursPerWeek: '3–4', sessionLength: null, deadline: 'No deadline' },
+    excludedFacts: ['occupation'],
+  },
+  preferences: { language: null, readingLanguages: ['pt-BR'] },
+  ownPreferences: { readingLanguages: ['pt-BR'] },
+  erasedStillUsedIn: [],
+}
+
+/**
+ * Read the native save in a second chat and in the canonical course detail, not through raw rows.
+ * @param ctx Existing mounted composition with one opened, isolated profile.
+ * @param agent Chat reporting its answers.
+ * @param sibling Another authorized chat that can resume without repeating the answers.
+ */
+async function saveDraftAnswers(ctx: Context, agent: Agent, sibling: Agent) {
+  const saved = await call(ctx, agent, 'learn_learner_write', {
+    kind: 'facts',
+    courseId: retainedCourseId,
+    facts: [
+      { key: 'interests', action: 'set', values: ['Synthetic geometry'] },
+      { key: 'occupation', action: 'exclude' },
+    ],
+    profile: {
+      goal: 'Prove similarity',
+      scope: 'Triangles only',
+      motivation: 'Follow geometric proofs',
+      subjectExperience: 'Area formulas',
+      difficulties: 'Choosing the construction',
+      hoursPerWeek: '3–4',
+      deadline: 'No deadline',
+      readingLanguages: ['pt-BR'],
+    },
+  })
+  expect(saved).toMatchObject({ isError: false, value: { answer: draftAnswer, nextCursor: null } })
+  expect(JSON.stringify(saved.value)).toMatch(/"updatedAt":"\d{4}-\d{2}-\d{2}T/u)
+  const read = await call(ctx, sibling, 'learn_profile_read', {
+    view: 'learner',
+    courseId: retainedCourseId,
+  })
+  expect(read).toMatchObject({ isError: false, value: { answer: draftAnswer, nextCursor: null } })
+  const detail = await call(ctx, sibling, 'learn_course_read', {
+    view: 'course',
+    courseId: retainedCourseId,
+  })
+  expect(detail).toMatchObject({
+    isError: false,
+    value: { answer: { changeNumber: 0, missingForPlan: ['explanation-language'] } },
+  })
+}
+
 test('the mounted tools publish one decision, archive only the chosen chat, and preserve other data on withdrawal', async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'Learn agent Host ')))
   const dir = join(home, 'profiles', 'test-profile')
@@ -471,11 +530,8 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             total: 1,
           })
           await linkArchiveCandidates(ctx, agent, sibling)
-          // Host composition shares the singleton across authorized chats, not courses.
-          const saved = await call(ctx, agent, 'learn_learner_write', {
-            kind: 'facts',
-            facts: [{ key: 'interests', action: 'set', values: ['Synthetic geometry'] }],
-          })
+          // One native mixed save/readback proves both ports are wired to the same opening.
+          await saveDraftAnswers(ctx, agent, sibling)
           const answer = {
             context: [{ key: 'interests', text: 'Synthetic geometry' }],
             profile: null,
@@ -483,8 +539,6 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
             ownPreferences: null,
             erasedStillUsedIn: [],
           }
-          expect(saved).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
-          expect(JSON.stringify(saved.value)).toMatch(/"updatedAt":"\d{4}-\d{2}-\d{2}T/u)
           await deletion(ctx, agent, sibling, learn, stream, archive)
           const read = await call(ctx, sibling, 'learn_profile_read', { view: 'learner' })
           expect(read).toMatchObject({ isError: false, value: { answer, nextCursor: null } })
@@ -519,6 +573,17 @@ test('the mounted tools publish one decision, archive only the chosen chat, and 
           assert(after)
           expect([...after.table('courses').entries()]).toEqual([[retainedCourseId, retained]])
           expect([...after.table('conversation_links').entries()]).toEqual(keptLinks)
+          expect(
+            await call(ctx, sibling, 'learn_course_read', {
+              view: 'course',
+              courseId: retainedCourseId,
+            }),
+          ).toMatchObject({ isError: false })
+          const resumed = await call(ctx, sibling, 'learn_profile_read', {
+            view: 'learner',
+            courseId: retainedCourseId,
+          })
+          expect(resumed).toMatchObject({ isError: false, value: { answer: draftAnswer } })
           expect([...after.table('course_files').entries()]).toEqual([])
           expect(after.table('store_state').get('profile')).toEqual(stamp)
           await expect(readFile(copy, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })

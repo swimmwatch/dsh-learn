@@ -8,6 +8,7 @@ import {
   CourseOperationFailure,
   readPlanVersion,
 } from './authoring/index.ts'
+import { createCourseLearnerProfile } from './authoring/service/course-learner-profile.ts'
 import { createCourseDraft } from './authoring/service/create-course-draft.ts'
 import { decideCourseDeletion } from './authoring/service/decide-course-deletion.ts'
 import {
@@ -29,6 +30,7 @@ import {
 import { bindCourseDeletionDecision } from './authoring/storage/course-deletion-decision.ts'
 import { bindCourseDeletionStatus } from './authoring/storage/course-deletion-status.ts'
 import { bindCourseDraftWrites } from './authoring/storage/course-draft-writes.ts'
+import { bindCourseLearnerRecords } from './authoring/storage/course-learner-profile.ts'
 import { bindCourseUpdate, readSavedDraftPreferences } from './authoring/storage/course-update.ts'
 import { bindDraftLearnerFacts } from './authoring/storage/draft-learner-facts.ts'
 import { bindLearnerContext } from './authoring/storage/learner-context-record.ts'
@@ -352,8 +354,9 @@ function composeCourseAgent(
           readLinks,
           readPendingDeletion: status.readPending,
           captureUnconfirmedCourseIds: links.captureUnconfirmedCourseIds,
-          readDraftFacts: bindDraftLearnerFacts(store.table('learner_profiles'), () =>
-            learnerContext.read('draft-learner-facts'),
+          readDraftFacts: bindDraftLearnerFacts(
+            { get: (id) => writer.read('learner_profiles', id) },
+            () => learnerContext.read('draft-learner-facts'),
           ),
         }),
         readConversations: native.read,
@@ -369,7 +372,13 @@ function composeCourseAgent(
         link: bindCourseLinkTool(link),
         discard,
         practice,
-        learnerContext: context,
+        learnerContext: createCourseLearnerProfile(
+          bindCourseLearnerRecords(store, writer, status.readPending, (id) =>
+            eligibility.canChangeCourse(id),
+          ),
+          queue,
+          context,
+        ),
         hasCourseLink: (id) => hasCourseLink(id, links.captureUnconfirmedCourseIds),
         isLive,
         lifetime: queue.signal,

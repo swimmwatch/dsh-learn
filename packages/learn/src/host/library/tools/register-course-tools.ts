@@ -298,7 +298,7 @@ export async function registerCourseTools(
     tool(
       logger,
       PROFILE_READ,
-      'Read dated shared learner facts or the saved choice about executable practice. Changes nothing.',
+      'Read dated learner facts, optionally for an addressed course, or the choice about executable practice. Changes nothing.',
       courseRequests.profileRead,
       signal,
       async (request, caller) => {
@@ -312,7 +312,7 @@ export async function registerCourseTools(
     tool(
       logger,
       LEARNER_WRITE,
-      'Save shared facts the learner stated; erase only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
+      'Save facts the learner stated for the profile or for a named course. Erase a shared fact only on a direct request. For executable practice, save the explicit choice or unanswered only if asked. Installs nothing.',
       courseRequests.learnerWrite,
       signal,
       async (request, caller) => {

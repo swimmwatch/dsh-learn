@@ -1,5 +1,5 @@
 import { classifyRecord } from '../../storage/record-envelope.ts'
-import { draftExplanationLanguageOverride } from '../model/learner-preferences.ts'
+import { draftExplanationLanguage } from '../model/learner-preferences.ts'
 import { learnerProfileContract } from './course-agent-records.ts'
 import type { bindLearnerContext } from './learner-context-record.ts'
 
@@ -28,8 +28,7 @@ export function bindDraftLearnerFacts(
     if (row?.kind === 'unreadable') return { kind: 'unreadable', problem: row.problem } as const
     const profile = row?.data
     const hasGoalAndScope = [profile?.goal, profile?.scope].every((text) => Boolean(text?.trim()))
-    const override = draftExplanationLanguageOverride(profile)
-    const language = override === undefined ? readSharedExplanationLanguage() : override
+    const language = draftExplanationLanguage(profile, readSharedExplanationLanguage)
     return {
       kind: 'facts',
       hasGoalAndScope,

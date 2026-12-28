@@ -12,6 +12,7 @@ import * as decisionStore from '../../../packages/learn/src/host/authoring/stora
 import * as openings from '../../../packages/learn/src/host/authoring/tools/course-opening-message.ts'
 import type { prepareCourseDeletionQuestion } from '../../../packages/learn/src/host/authoring/tools/course-question.ts'
 import { apply } from '../../../packages/learn/src/host/index.ts'
+import { courseRequests } from '../../../packages/learn/src/host/library/tools/course-requests.ts'
 import * as registration from '../../../packages/learn/src/host/library/tools/register-course-tools.ts'
 import type { createReading } from '../../../packages/learn/src/host/reading/index.ts'
 import * as leftovers from '../../../packages/learn/src/host/reading/storage/course-leftover-inventory.ts'
@@ -760,6 +761,415 @@ test.each(['withdrawn', 'replaced'] as const)(
 
 type CourseRecords = Awaited<ReturnType<typeof mountFixture>>['records']
 
+type MountedCourseFixture = Awaited<ReturnType<typeof mountFixture>>
+
+function learnerTools({ ctx, operations, caller }: MountedCourseFixture) {
+  ctx.provide('sessionQuery', {
+    listSessions: () => Promise.resolve([{ header: { id: caller.agent.session.id } }]),
+  })
+  ctx.provide('workspaceRegistry', { archivedSessionIds: [] })
+  const write = (patch: object) =>
+    courseRequests.learnerWrite.execute({ request: { kind: 'facts', ...patch } }, (request) =>
+      operations.learnerWrite(request, caller),
+    )
+  const read = (id?: string) => operations.profileRead({ view: 'learner', courseId: id }, caller)
+  return { write, read }
+}
+
+/**
+ * Queue two answers while the first shared put is held, then observe only confirmed state. Using
+ * both scopes proves the course patch cannot merge against a stale row or invert the lock order.
+ * @param mounted The existing Host with independently controlled native acknowledgements.
+ * @returns Addressed readback and native puts, observed after all three callers finish.
+ */
+async function competingAnswers(mounted: MountedCourseFixture) {
+  const { records, writeDraft } = mounted
+  const { write, read } = learnerTools(mounted)
+  const started = Promise.withResolvers<undefined>()
+  const release = Promise.withResolvers<undefined>()
+  const persist = (table: TableName, key: string, value: unknown) => {
+    records(table).set(key, value)
+    return Promise.resolve()
+  }
+  writeDraft.mockImplementation(persist).mockImplementationOnce(async (...args) => {
+    started.resolve(undefined)
+    await release.promise
+    await persist(...args)
+  })
+  const first = write({
+    courseId,
+    facts: [{ key: 'age', action: 'set', values: ['28'] }],
+    profile: { goal: 'Earlier answer', scope: 'Triangles' },
+  })
+  await started.promise
+  const later = write({ courseId, profile: { goal: 'Corrected answer', difficulties: 'Proofs' } })
+  const sharedOnly = write({ facts: [{ key: 'interests', action: 'set', values: ['Geometry'] }] })
+  release.resolve(undefined)
+  await Promise.all([first, later, sharedOnly])
+  return { view: await read(courseId), tables: writeDraft.mock.calls.map(([table]) => table) }
+}
+
+// Failure changes queue handoff or the merge base, not CourseWriteQueue in isolation.
+test('preserves independent course and shared answers during a competing correction', () =>
+  fixture(async (mounted) => {
+    const { view, tables } = await competingAnswers(mounted)
+    expect(view).toMatchObject({
+      profile: { goal: 'Corrected answer', scope: 'Triangles', difficulties: 'Proofs' },
+      context: [
+        { key: 'age', text: '28' },
+        { key: 'interests', text: 'Geometry' },
+      ],
+    })
+    expect(tables.filter((table) => table === 'learner_profiles')).toHaveLength(2)
+  }))
+
+// Failure changes the preference owner: addressed profile, live draft defaults and saved active
+// preferences are different projections of the same facts, never copies between courses.
+test('clears only named overrides, restores applicable defaults, and keeps no-op dates', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    seedSavedCourse(records, otherId, 'Active course', 'ja')
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    await write({
+      facts: [
+        { key: 'explanation-language', action: 'set', values: ['fr'] },
+        { key: 'explanation-detail', action: 'set', values: ['Brief'] },
+        { key: 'example-context', action: 'set', values: ['Shared example'] },
+        { key: 'reading-languages', action: 'set', values: ['it'] },
+        { key: 'format-limits', action: 'set', impossible: ['audio'] },
+      ],
+    })
+    const initial = await write({
+      courseId,
+      facts: [{ key: 'explanation-language', action: 'exclude' }],
+      profile: {
+        readingLanguages: ['pt-BR'],
+        exampleContext: 'Own example',
+        impossibleFormats: ['video'],
+        hoursPerWeek: '3–4',
+      },
+    })
+    expect(initial).toMatchObject({
+      context: [
+        { key: 'explanation-detail' },
+        { key: 'example-context' },
+        { key: 'reading-languages' },
+        { key: 'format-limits' },
+      ],
+      preferences: {
+        language: null,
+        readingLanguages: ['pt-BR'],
+        detail: 'Brief',
+        exampleContext: 'Own example',
+        formatLimits: { impossible: ['video'], inconvenient: [] },
+      },
+    })
+    await expect(
+      write({
+        courseId,
+        profile: { readingLanguages: ['pt-br'] },
+        clearProfile: ['goal', 'inconvenientFormats'],
+      }),
+    ).resolves.toEqual(initial)
+    expect(writeDraft).toHaveBeenCalledTimes(2)
+    await expect(
+      write({
+        courseId,
+        facts: [{ key: 'explanation-language', action: 'include' }],
+        clearProfile: ['exampleContext', 'readingLanguages', 'impossibleFormats', 'hoursPerWeek'],
+      }),
+    ).resolves.toMatchObject({
+      profile: { excludedFacts: [], time: null },
+      ownPreferences: { readingLanguages: null, exampleContext: null, formatLimits: null },
+      preferences: {
+        language: 'fr',
+        readingLanguages: ['it'],
+        detail: 'Brief',
+        exampleContext: 'Shared example',
+        formatLimits: { impossible: ['audio'], inconvenient: [] },
+      },
+    })
+    await expect(
+      write({
+        courseId: otherId,
+        facts: [{ key: 'example-context', action: 'exclude' }],
+        profile: { goal: 'Active goal' },
+        clearProfile: ['motivation'],
+      }),
+    ).resolves.toMatchObject({
+      profile: { goal: 'Active goal', excludedFacts: ['example-context'] },
+      preferences: { language: 'ja' },
+      ownPreferences: null,
+    })
+    await write({ facts: [{ key: 'reading-languages', action: 'set', values: ['en'] }] })
+    await expect(read(courseId)).resolves.toMatchObject({
+      profile: { goal: null },
+      preferences: { readingLanguages: ['en'] },
+    })
+    await expect(read(otherId)).resolves.toMatchObject({
+      profile: { goal: 'Active goal' },
+      preferences: { language: 'ja', readingLanguages: [] },
+    })
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+      'learner_context',
+      'learner_profiles',
+      'learner_profiles',
+      'learner_profiles',
+      'learner_context',
+    ])
+    await expect(write({ courseId, profile: { impossibleFormats: [] } })).resolves.toMatchObject({
+      preferences: { formatLimits: { impossible: [], inconvenient: [] } },
+    })
+    await expect(write({ courseId, clearProfile: ['impossibleFormats'] })).resolves.toMatchObject({
+      preferences: { formatLimits: { impossible: ['audio'], inconvenient: [] } },
+    })
+  }))
+
+// Failure changes the mixed workflow, readiness projection or exact acknowledged-slot guard.
+test.each(['rejected', 'unknown'] as const)(
+  'retains shared confirmation after the course put is %s',
+  (failure) =>
+    fixture(async (mounted) => {
+      const { operations, caller, records, writeDraft } = mounted
+      const { write, read } = learnerTools(mounted)
+      const reached = Promise.withResolvers<undefined>()
+      const hold = Promise.withResolvers<undefined>()
+      const persist = (table: TableName, key: string, value: unknown) => {
+        records(table).set(key, value)
+        return Promise.resolve()
+      }
+      writeDraft
+        .mockImplementation(persist)
+        .mockImplementationOnce(persist)
+        .mockImplementationOnce((table, key, value) => {
+          if (failure === 'unknown') records(table).set(key, value)
+          reached.resolve(undefined)
+          return hold.promise
+        })
+      const patch = {
+        courseId,
+        facts: [{ key: 'age', action: 'set', values: ['30'] }],
+        profile: { goal: 'Practice', scope: 'Angles' },
+      }
+      const save = Promise.resolve(write(patch)).catch((error: unknown) => error)
+      await reached.promise
+      try {
+        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+          'learner_context',
+          'learner_profiles',
+        ])
+        await expect(read()).resolves.toMatchObject({ context: [{ key: 'age', text: '30' }] })
+        await expect(read(courseId)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        await expect(operations.course({ view: 'course', courseId }, caller)).rejects.toMatchObject(
+          code('dsh-learn/storage-unavailable'),
+        )
+      } finally {
+        hold.reject(
+          failure === 'unknown'
+            ? { code: 'unknown-state' }
+            : { code: 'ERR_SQLITE_ERROR', errcode: 13 },
+        )
+        await save
+      }
+      if (failure === 'unknown') {
+        expect(await save).toMatchObject(code('TOOL_OUTCOME_UNKNOWN'))
+        await expect(write(patch)).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        await expect(
+          operations.update({ kind: 'update', courseId, language: 'en' }, caller),
+        ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+        expect(writeDraft).toHaveBeenCalledTimes(2)
+      } else {
+        expect(await save).toMatchObject({
+          code: 'dsh-learn/write-failed',
+          details: { reason: 'disk-full' },
+        })
+        await expect(read(courseId)).resolves.toMatchObject({
+          profile: { goal: null },
+          context: [{ key: 'age', text: '30' }],
+        })
+        await expect(write(patch)).resolves.toMatchObject({
+          profile: { goal: 'Practice', scope: 'Angles' },
+        })
+        expect(writeDraft.mock.calls.map(([table]) => table)).toEqual([
+          'learner_context',
+          'learner_profiles',
+          'learner_profiles',
+        ])
+      }
+    }),
+)
+
+// Failure changes the mixed continuation: losing caller identity after the shared ACK stops
+// course dispatch, without losing the durable shared answer or requiring transport cancellation.
+test('requires a live caller again between the two acknowledged writes', () =>
+  fixture(async (mounted) => {
+    const { caller, records, writeDraft, setLive } = mounted
+    const { write, read } = learnerTools(mounted)
+    writeDraft.mockImplementationOnce((table, key, value) => {
+      records(table).set(key, value)
+      setLive(undefined)
+      return Promise.resolve()
+    })
+    await expect(
+      write({
+        courseId,
+        facts: [{ key: 'age', action: 'set', values: ['30'] }],
+        profile: { goal: 'Do not write this' },
+      }),
+    ).rejects.toMatchObject(code('dsh-learn/confirmation-unavailable'))
+    expect(writeDraft.mock.calls.map(([table]) => table)).toEqual(['learner_context'])
+    expect(caller.signal.aborted).toBe(false)
+    setLive(caller.agent)
+    await expect(read(courseId)).resolves.toMatchObject({
+      profile: { goal: null },
+      context: [{ key: 'age', text: '30' }],
+    })
+  }))
+
+// Failure changes the mixed erase report: a sibling's saved match survives the target's clear,
+// even when both courses have the same title.
+test('reports the sibling but not the cleared draft after a mixed erase', () =>
+  fixture(async (mounted) => {
+    const { records, writeDraft } = mounted
+    const { write } = learnerTools(mounted)
+    records('courses').set(otherId, course(otherId))
+    writeDraft.mockImplementation((table, key, value) => {
+      records(table).set(key, value)
+      return Promise.resolve()
+    })
+    const profile = { exampleContext: 'Geometry diagrams' }
+    const set = { key: 'example-context', action: 'set', values: ['Geometry diagrams'] }
+    const erase = { key: 'example-context', action: 'erase' }
+    await write({ courseId: otherId, profile })
+    await write({ courseId, facts: [set], profile })
+    await expect(
+      write({ courseId, facts: [erase], clearProfile: ['exampleContext'] }),
+    ).resolves.toMatchObject({
+      preferences: { exampleContext: null },
+      erasedStillUsedIn: ['Geometry'],
+    })
+    await write({ facts: [set] })
+    await expect(write({ courseId, facts: [erase], profile })).resolves.toMatchObject({
+      preferences: { exampleContext: 'Geometry diagrams' },
+      erasedStillUsedIn: ['Geometry', 'Geometry'],
+    })
+  }))
+
+// Failure changes stateful preflight, not the native table or the shared validator.
+test('refuses active publication, unsafe merges, and unproved courses before any shared put', () =>
+  fixture(async (mounted) => {
+    const { pending, records, state, writeDraft } = mounted
+    const { write, read } = learnerTools(mounted)
+    const prefix = [{ key: 'age', action: 'set', values: ['30'] }]
+    seedSavedCourse(records, otherId, 'Existing active', 'ja')
+    await expect(
+      write({
+        courseId: otherId,
+        facts: prefix,
+        profile: { readingLanguages: ['fr'] },
+        clearProfile: ['exampleContext'],
+      }),
+    ).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          { path: 'request.profile.readingLanguages', reason: 'not-allowed-together', limit: null },
+          { path: 'request.clearProfile.0', reason: 'not-allowed-together', limit: null },
+        ],
+      },
+    })
+    await expect(write({ courseId: absentId, facts: prefix })).rejects.toMatchObject(
+      code('dsh-learn/course-not-found'),
+    )
+    await expect(read(absentId)).rejects.toMatchObject(code('dsh-learn/course-not-found'))
+    pending.set(absentId, pendingCourse(absentId))
+    await expect(write({ courseId: absentId, facts: prefix })).rejects.toMatchObject(
+      code('dsh-learn/course-deleting'),
+    )
+    const deleted = course(absentId)
+    records('courses').set(absentId, {
+      ...deleted,
+      data: {
+        ...deleted.data,
+        state: 'deleting',
+        deletion: { confirmedAt: at, sessionIds: [], lastFailure: null },
+      },
+    })
+    pending.delete(absentId)
+    await expect(read(absentId)).rejects.toMatchObject(code('dsh-learn/course-deleting'))
+    records('learner_context').set('profile', {
+      v: 2,
+      owner: '',
+      data: { private: 'Opaque' },
+    })
+    const newer = { code: 'dsh-learn/content-unavailable', details: { reason: 'record-newer' } }
+    await expect(read(courseId)).rejects.toMatchObject(newer)
+    await expect(
+      write({ courseId, profile: { goal: 'Unconfirmed context' } }),
+    ).rejects.toMatchObject(newer)
+    records('learner_context').delete('profile')
+    state.eligible = false
+    await expect(
+      write({ courseId, facts: prefix, profile: { goal: 'New goal' } }),
+    ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
+    state.eligible = true
+    const blank = emptyLearnerProfile(courseId)
+    records('learner_profiles').set(courseId, {
+      v: 1,
+      owner: courseId,
+      data: {
+        ...blank,
+        updatedAt: at,
+        ownPreferences: {
+          ...blank.ownPreferences,
+          formatLimits: { impossible: ['video'], inconvenient: [] },
+        },
+      },
+    })
+    await expect(
+      write({ courseId, facts: prefix, profile: { inconvenientFormats: ['video'] } }),
+    ).rejects.toMatchObject({
+      code: 'dsh-learn/invalid-input',
+      details: {
+        issues: [
+          {
+            path: 'request.profile.inconvenientFormats.0',
+            reason: 'not-allowed-together',
+            limit: null,
+          },
+        ],
+      },
+    })
+    records('learner_profiles').set(courseId, {
+      v: 2,
+      owner: courseId,
+      data: { private: 'Opaque' },
+    })
+    await expect(
+      write({ courseId, facts: prefix, profile: { goal: 'Cannot replace' } }),
+    ).rejects.toMatchObject({
+      code: 'dsh-learn/content-unavailable',
+      details: { reason: 'record-newer' },
+    })
+    records('learner_profiles').set(courseId, {
+      v: 1,
+      owner: otherId,
+      data: { ...blank, updatedAt: at },
+    })
+    await expect(
+      write({ courseId, facts: prefix, profile: { goal: 'Wrong owner' } }),
+    ).rejects.toMatchObject({
+      code: 'dsh-learn/content-unavailable',
+      details: { reason: 'record-damaged' },
+    })
+    expect(writeDraft).not.toHaveBeenCalled()
+    await expect(read()).resolves.toMatchObject({ context: [] })
+  }))
+
 /**
  * Seed only the active authority and plan needed to distinguish confirmed preferences from updates.
  * @param records - The existing Host fixture's addressed tables.
@@ -827,6 +1237,10 @@ test.each([
     const settled = Promise.resolve(update).catch((error: unknown) => error)
     await entered.promise
     try {
+      if (state === 'active')
+        await expect(
+          operations.profileRead({ view: 'learner', courseId }, caller),
+        ).rejects.toMatchObject(code('dsh-learn/storage-unavailable'))
       await expect(operations.learnerWrite(erase, caller)).resolves.toMatchObject({
         erasedStillUsedIn: ['Confirmed sibling'],
       })

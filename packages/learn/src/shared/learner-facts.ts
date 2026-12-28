@@ -25,6 +25,16 @@ export type UndatedContextFact =
   | { key: 'reading-languages'; languages: string[] }
   | { key: 'format-limits'; limits: { impossible: string[]; inconvenient: string[] } }
 
+/**
+ * @param values The submitted side of the limit pair, so an error can point to it.
+ * @param other The opposite side, whether submitted or retained from a confirmed record.
+ * @returns The indexes whose values would be both impossible and inconvenient.
+ */
+export function overlappingFormatValues(values: readonly string[], other: readonly string[]) {
+  const opposite = new Set(other)
+  return values.flatMap((value, index) => (opposite.has(value) ? [index] : []))
+}
+
 // Catch numeric dates and common Russian and English forms, not arbitrary free text.
 const englishMonth =
   /jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december/

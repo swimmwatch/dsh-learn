@@ -6,10 +6,17 @@ import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 
 import {
+  emptyLearnerProfile,
+  learnerProfileContract,
+} from '../../packages/learn/src/host/authoring/storage/course-agent-records.ts'
+import { bindPendingCourseDeletion } from '../../packages/learn/src/host/authoring/storage/course-deletion-decision.ts'
+import {
   bindCourseDeletionInventory,
   isRemainingDeletionScope,
 } from '../../packages/learn/src/host/authoring/storage/course-deletion-inventory.ts'
+import { bindCourseLearnerRecords } from '../../packages/learn/src/host/authoring/storage/course-learner-profile.ts'
 import * as registryOwner from '../../packages/learn/src/host/authoring/storage/publication-inventory.ts'
+import { courseRecordContract } from '../../packages/learn/src/host/library/index.ts'
 import * as stages from '../../packages/learn/src/host/reading/storage/capture-owned-course-stage.ts'
 import * as receipts from '../../packages/learn/src/host/reading/storage/course-cleanup-receipt.ts'
 import {
@@ -17,11 +24,13 @@ import {
   bindCourseDeletionFiles,
 } from '../../packages/learn/src/host/reading/storage/course-deletion-files.ts'
 import { courseBytesFingerprint } from '../../packages/learn/src/host/reading/storage/owned-leftover-cleanup.ts'
+import { createGenerationFence } from '../../packages/learn/src/host/storage/generation-fence.ts'
 import { openNativeDomain } from '../../packages/learn/src/host/storage/native-domain.ts'
 import {
   captureDirectory,
   identityAt,
 } from '../../packages/learn/src/host/storage/owned-directory-chain.ts'
+import { createRecordWriter } from '../../packages/learn/src/host/storage/record-writer.ts'
 import { withNativeStore } from './fixtures/native-store.ts'
 
 const courseId = '93e371c6-5518-4d58-bf62-3b3667e2a41f'
@@ -155,6 +164,21 @@ function controlledInventory(
   files = () => [fixtureFile],
   overrideGet?: (table: NativeTable, key: string, value: unknown) => unknown,
 ) {
+  return bindCourseDeletionInventory(controlledStore(slots, overrideGet), files)
+}
+
+/**
+ * Substitute only the ordered table effects so an addressed put can expose bytes before ACK.
+ * @param slots Rows visible in this opening.
+ * @param overrideGet Controls reads after taking those rows.
+ * @param put Ordinary writes are forbidden unless the test supplies an acknowledgement control.
+ * @returns A fresh opening identity with the existing typed table port.
+ */
+function controlledStore(
+  slots: RowSlot[],
+  overrideGet?: (table: NativeTable, key: string, value: unknown) => unknown,
+  put: (name: NativeTable, key: string, raw: unknown) => Promise<void> = rejectWrite,
+) {
   function table(name: NativeTable): ReturnType<TablePort> {
     const rows = new Map(slots.filter(([slot]) => slot === name).map(([, key, raw]) => [key, raw]))
     return {
@@ -162,15 +186,101 @@ function controlledInventory(
       entries: () => rows.entries(),
       keys: () => rows.keys(),
       size: rows.size,
-      put: rejectWrite,
+      put: (key, raw) => put(name, key, raw),
       delete: rejectWrite,
       deleteMany: rejectWrite,
       update: rejectWrite,
     }
   }
   // The domain describes each generic table with the same string key and unknown raw value.
-  return bindCourseDeletionInventory({ table: table as TablePort }, files)
+  return { table: table as TablePort }
 }
+
+// Failure changes the deletion proof, not the native acknowledgement or deletion inventory tables.
+test('withholds deletion proof for an unsettled profile slot until a new opening', async () => {
+  const slots: RowSlot[] = [
+    stampSlot,
+    authoritySlot,
+    [
+      'courses',
+      otherCourseId,
+      {
+        ...course,
+        owner: otherCourseId,
+        data: { ...course.data, courseId: otherCourseId },
+      },
+    ],
+  ]
+  const settle = Promise.withResolvers<undefined>()
+  const store = controlledStore(slots, undefined, (name, key, raw) => {
+    slots.push([name, key, raw])
+    return settle.promise
+  })
+  const files = vi.fn(() => [])
+  const inventory = bindCourseDeletionInventory(store, files)
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+  const data = { ...emptyLearnerProfile(courseId), goal: 'Reserved lesson', updatedAt: at }
+  const put = writer.write({
+    table: 'learner_profiles',
+    key: courseId,
+    courseId,
+    contract: learnerProfileContract,
+    value: { v: 1, owner: courseId, data },
+  })
+  const failure = put.catch((error: unknown) => error)
+  const unavailable = { kind: 'storage-unavailable', reason: 'read-failed' }
+  try {
+    expect(inventory.previewEvidence(courseId)).toEqual(unavailable)
+    expect(inventory.capture(courseId)).toEqual(unavailable)
+    expect(files).not.toHaveBeenCalled()
+  } finally {
+    settle.reject({ code: 'unknown-state' })
+    expect(await failure).toMatchObject({ outcome: { kind: 'storage-unavailable' } })
+  }
+  expect(inventory.capture(courseId)).toEqual(unavailable)
+  expect(inventory.previewEvidence(otherCourseId)).toMatchObject({ kind: 'readable' })
+  const reopened = bindCourseDeletionInventory(controlledStore(slots), files)
+  expect(reopened.capture(courseId)).toMatchObject({
+    inventory: { rows: [{ table: 'learner_profiles', key: courseId }] },
+  })
+})
+
+// Failure changes addressed admission: the existing deletion classifier can see provisional
+// authority bytes, but a learner read cannot announce their state before the course ACK.
+test('does not announce an unsettled deletion in an addressed learner read', async () => {
+  const slots = [stampSlot, authoritySlot]
+  const settle = Promise.withResolvers<undefined>()
+  const store = controlledStore(slots, undefined, (name, key, raw) => {
+    slots.push([name, key, raw])
+    return settle.promise
+  })
+  const inventory = bindCourseDeletionInventory(store, () => [])
+  const writer = createRecordWriter(store, createGenerationFence({ kind: 'current' }), () => [])
+  const { readPending } = bindPendingCourseDeletion(store, inventory)
+  const learner = bindCourseLearnerRecords(store, writer, readPending, () => true)
+  const put = writer.write({
+    table: 'courses',
+    key: courseId,
+    courseId,
+    contract: courseRecordContract,
+    value: pending,
+  })
+  try {
+    expect(() => learner.read(courseId)).toThrow(
+      expect.objectContaining({
+        outcome: { kind: 'storage-unavailable', reason: 'read-failed' },
+      }),
+    )
+  } finally {
+    settle.resolve(undefined)
+    await expect(put).resolves.toBe(true)
+  }
+  expect(learner.read(courseId)).toEqual({
+    kind: 'course-deleting',
+    courseId,
+    lastFailure: 'disk-full',
+  })
+})
 
 test('requires known generation and refuses damaged scope with newer, shared or contradictory ownership', () => {
   const cases: { slots: RowSlot[]; reason: string; requiredVersion?: string }[] = [

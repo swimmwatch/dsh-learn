@@ -6,7 +6,7 @@ import type {
   bindCourseUpdateTool,
   CourseConversationFacts,
   createCourseDraft,
-  createLearnerContext,
+  createCourseLearnerProfile,
   ReadCourseOpeningMessage,
 } from '../../authoring/index.ts'
 import type { createPracticeChoice } from '../../practice/index.ts'
@@ -56,7 +56,7 @@ interface ReadyCoursePorts {
   link: ReturnType<typeof bindCourseLinkTool>
   discard: ReturnType<typeof bindCourseDiscard>
   practice: ReturnType<typeof createPracticeChoice>
-  learnerContext: ReturnType<typeof createLearnerContext>
+  learnerContext: ReturnType<typeof createCourseLearnerProfile>
   hasCourseLink(id: string): boolean
   isLive(agent: Agent): boolean
   lifetime: AbortSignal
@@ -145,21 +145,26 @@ export function bindCourseToolOperations(ports: ReadyCoursePorts): CourseOperati
       if (outcome.kind !== 'answer') throw new CourseToolError(outcome)
       return outcome.answer
     },
-    async profileRead({ view }, caller) {
+    async profileRead(request, caller) {
       await inProfile(caller)
       // Preflight has its own continuation; recheck the caller at the synchronous read boundary.
       live(caller)
-      return view === 'learner'
-        ? profileResult(ports.learnerContext.read(), 'learner-context')
+      return request.view === 'learner'
+        ? profileResult(ports.learnerContext.read(request.courseId), 'learner-context')
         : profileResult(ports.practice.read(), 'practice-choice')
     },
     async learnerWrite(request, caller) {
       const { signal } = await inProfile(caller)
       return request.kind === 'facts'
         ? profileResult(
-            await ports.learnerContext.write(request.actions, live(caller).signal, () => {
-              live(caller)
-            }),
+            await ports.learnerContext.write(
+              request.actions,
+              live(caller).signal,
+              () => {
+                live(caller)
+              },
+              request.course,
+            ),
             'learner-context',
           )
         : profileResult(await ports.practice.write(request.choice, signal), 'practice-choice')

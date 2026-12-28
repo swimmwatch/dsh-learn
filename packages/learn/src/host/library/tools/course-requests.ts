@@ -8,13 +8,14 @@ import {
   MAX_COURSE_TITLE_CHARACTERS,
 } from '../../../shared/input-limits.ts'
 import { isLanguageTag } from '../../../shared/language-tag.ts'
-import { recordId } from '../../../shared/record-id.ts'
 import type { ValidationIssue, ValidationReason } from '../../types.ts'
 import {
+  courseToolId as id,
   factFields,
   factValueFields,
   learnerWriteBranches,
   prepareLearnerWrite,
+  profileFields,
   profileReadBranches,
 } from './profile-tool-requests.ts'
 
@@ -35,14 +36,6 @@ function integer(minimum: number, maximum = Infinity) {
 
 const nonblank = z.string().superRefine((value, ctx) => {
   if (value.trim() === '') ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1 })
-})
-const id = z.string().superRefine((value, ctx) => {
-  const parsed = recordId.safeParse(value)
-  if (parsed.success) return
-  // Keep a format issue for each failed check, even when both refer to the same field.
-  parsed.error.issues.forEach(() => {
-    ctx.addIssue({ code: 'invalid_format', format: 'uuid' })
-  })
 })
 const offset = integer(FIRST_OFFSET).optional()
 const titleQuery = z.string().superRefine((value, ctx) => {
@@ -143,6 +136,7 @@ const containerFields = new Map<string, ReadonlySet<string>>([
   ],
   ['request.description', fields([description])],
   ['request.facts.#', new Set(factFields)],
+  ['request.profile', new Set(profileFields)],
 ])
 const childPath = (container: string, field: string) =>
   container ? `${container}.${field}` : field
@@ -153,6 +147,8 @@ const knownPaths = new Set(
 )
 const factRowPath = /^request\.facts\.\d{1,6}(?=\.|$)/u
 const factValuePath = new RegExp(`^(?:${factValueFields.join('|')})\\.\\d{1,6}$`, 'u')
+const profileItemPath =
+  /^request\.(?:clearProfile|profile\.(?:readingLanguages|impossibleFormats|inconvenientFormats))\.\d{1,6}$/u
 
 /**
  * @param path The path in a supplied tool validation issue.
@@ -167,9 +163,11 @@ export function safeCourseFieldPath(path: string): string {
     const known = knownPaths.has(`request.facts.#.${field}`) || factValuePath.test(field)
     return known ? path : `${row}.*`
   }
-  if (path.startsWith('request.description.')) return 'request.description.*'
-  if (path.startsWith('request.')) return 'request.*'
-  return '*'
+  if (profileItemPath.test(path)) return path
+  const container = ['request.profile', 'request.description', 'request'].find((name) =>
+    path.startsWith(`${name}.`),
+  )
+  return container ? `${container}.*` : '*'
 }
 
 function valueReason(value: unknown): ValidationReason {

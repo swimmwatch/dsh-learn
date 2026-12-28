@@ -1,4 +1,4 @@
-import type { SavedCoursePreferences } from '../../authoring/index.ts'
+import type { DraftPreferencesAfterAck, SavedCoursePreferences } from '../../authoring/index.ts'
 import { nativeDomain } from '../../storage/native-domain.ts'
 import { classifyRecord, type OccupiedRecord } from '../../storage/record-envelope.ts'
 import { isNativeRowKey } from '../../storage/record-formats.ts'
@@ -489,7 +489,8 @@ function savedPreferences(
  * @param report Metadata-only diagnostics for unreadable courses.
  * @param readers The plan and composition record readers owned by their features.
  * @param observed The existing deletion/draft decisions and observed preference-bearing puts.
- * @returns A synchronous capture for an erase report, never a panel or effective draft projection.
+ * @returns A synchronous capture for an erase report. A mixed write can supply its addressed
+ * draft's next saved preferences; only the course workflow can release that report after its ACK.
  */
 export function bindSavedCoursePreferences(
   store: PublishedCourseStore,
@@ -497,14 +498,16 @@ export function bindSavedCoursePreferences(
   readers: PublishedModuleReaders,
   observed: SavedPreferenceReaders,
 ) {
-  return () =>
+  return (addressed?: DraftPreferencesAfterAck) =>
     readConfirmed(() => {
       const pending = observed.pendingIds()
       const source = { store, report, readers }
       const captured = []
       for (const [id, raw] of store.table('courses').entries()) {
         if (pending.has(id) || !observed.courseSettled(id)) continue
-        const saved = savedPreferences(source, id, raw, observed.draftPreferences)
+        const draft =
+          addressed?.courseId === id ? () => addressed.preferences : observed.draftPreferences
+        const saved = savedPreferences(source, id, raw, draft)
         if (saved) captured.push(saved)
       }
       return captured

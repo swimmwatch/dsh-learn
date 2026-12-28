@@ -394,7 +394,7 @@ const addressedSchemas = [
   ['write', 1, ['kind', 'courseId', 'role']],
 ] as const
 
-test('advertises closed profile branches for practice and shared facts, not course fields', () => {
+test('advertises closed facts and learner branches including only supported course fields', () => {
   const reads = courseRequests.profileRead.parameters.properties?.request
   const writes = courseRequests.learnerWrite.parameters.properties?.request
   expect(typeof reads === 'object' && reads.oneOf).toEqual([
@@ -408,7 +408,7 @@ test('advertises closed profile branches for practice and shared facts, not cour
       type: 'object',
       additionalProperties: false,
       required: ['view'],
-      properties: { view: { type: 'string', const: 'learner' } },
+      properties: { view: { type: 'string', const: 'learner' }, courseId: { type: 'string' } },
     },
   ])
   const branches = typeof writes === 'object' ? writes.oneOf : undefined
@@ -424,12 +424,85 @@ test('advertises closed profile branches for practice and shared facts, not cour
   })
   const facts = branches?.[1]
   const properties = typeof facts === 'object' ? facts.properties : undefined
-  expect(Object.keys(properties ?? {})).toEqual(['kind', 'facts'])
+  expect(Object.keys(properties ?? {})).toEqual([
+    'kind',
+    'courseId',
+    'facts',
+    'profile',
+    'clearProfile',
+  ])
   expect(facts).toMatchObject({
     additionalProperties: false,
-    required: ['kind', 'facts'],
+    required: ['kind'],
     properties: { facts: { minItems: 1, maxItems: 11, items: { additionalProperties: false } } },
   })
+})
+
+// Whole-request validation must run before the tool can dispatch a valid shared prefix.
+test.each([
+  [{ profile: { goal: 'Learn geometry' } }, 'request.courseId', 'required', null],
+  [{ clearProfile: ['goal'] }, 'request.courseId', 'required', null],
+  [{ facts: [{ key: 'age', action: 'exclude' }] }, 'request.courseId', 'required', null],
+  [{ courseId: 'not-an-id' }, 'request.courseId', 'format', null],
+  [{ courseId, profile: {} }, 'request.profile', 'required', null],
+  [{ courseId, profile: { goal: undefined } }, 'request.profile', 'required', null],
+  [{ courseId, profile: { detail: 'Keep brief' } }, 'request.profile.*', 'unknown-value', null],
+  [{ courseId, profile: { goal: '  ' } }, 'request.profile.goal', 'empty', null],
+  [{ courseId, profile: { goal: 'a'.repeat(2_001) } }, 'request.profile.goal', 'too-long', 2_000],
+  [
+    { courseId, profile: { goal: 'Practice' }, clearProfile: ['goal'] },
+    'request.clearProfile.0',
+    'duplicate',
+    null,
+  ],
+  [{ courseId, clearProfile: ['goal', 'goal'] }, 'request.clearProfile.1', 'duplicate', null],
+  [
+    { courseId, profile: { readingLanguages: ['en', 'EN'] } },
+    'request.profile.readingLanguages.1',
+    'duplicate',
+    null,
+  ],
+  [
+    { courseId, profile: { readingLanguages: ['bad_tag'] } },
+    'request.profile.readingLanguages.0',
+    'format',
+    null,
+  ],
+  [
+    { courseId, profile: { impossibleFormats: ['Video'], inconvenientFormats: ['Video'] } },
+    'request.profile.inconvenientFormats.0',
+    'not-allowed-together',
+    null,
+  ],
+  [
+    {
+      courseId,
+      facts: [
+        { key: 'interests', action: 'set', values: ['Geometry'] },
+        { key: 'interests', action: 'include' },
+      ],
+    },
+    'request.facts.1.key',
+    'duplicate',
+    null,
+  ],
+  [
+    { courseId, facts: [{ key: 'age', action: 'include', values: ['30'] }] },
+    'request.facts.0.values',
+    'not-allowed-together',
+    null,
+  ],
+] as const)('rejects invalid facts patches at %j (%s)', (patch, path, reason, limit) => {
+  const { dispatch, run } = invocation('learnerWrite', {
+    request: {
+      kind: 'facts',
+      facts: [{ key: 'interests', action: 'set', values: ['Geometry'] }],
+      ...patch,
+    },
+  })
+  const issue: Issue = limit === null ? [path, reason] : [path, reason, limit]
+  expect(run).toThrow(invalidInput([issue]))
+  expect(dispatch).not.toHaveBeenCalled()
 })
 
 test.each(addressedSchemas)(

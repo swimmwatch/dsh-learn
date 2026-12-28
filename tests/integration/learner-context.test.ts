@@ -198,11 +198,11 @@ test.each(['23', '24–30', 'about 30 years old', 'от 25 до 30 лет', '30+
 )
 
 const structuralCases = [
-  [undefined, 'request.facts', 'required', null],
+  [undefined, 'request', 'required', null],
   [[], 'request.facts', 'empty', null],
   [Array.from({ length: 12 }, () => erase('education')), 'request.facts', 'too-large', 11],
   [[set('employer', 'Untrusted employer value')], 'request.facts.0.key', 'unknown-value', null],
-  [[{ ...erase('age'), action: 'exclude' }], 'request.facts.0.action', 'unknown-value', null],
+  [[{ ...erase('age'), action: 'exclude' }], 'request.courseId', 'required', null],
   [
     [{ ...set('age', '23'), syntheticPrivateField: 'Untrusted private value' }],
     'request.facts.0.*',

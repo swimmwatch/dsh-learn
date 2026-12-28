@@ -1,0 +1,68 @@
+import { classifyRecord } from '../../storage/record-envelope.ts'
+import { dependentRecordError } from '../../storage/record-read-errors.ts'
+import { type createRecordWriter, isPreferenceRecordSettled } from '../../storage/record-writer.ts'
+import { storageUnavailable } from '../../storage/store-error.ts'
+import type { CourseLearnerRecords } from '../service/course-learner-profile.ts'
+import { emptyLearnerProfile, learnerProfileContract } from './course-agent-records.ts'
+import { readPublicationCourse } from './course-publication.ts'
+
+const TABLE = 'learner_profiles'
+type Writer = ReturnType<typeof createRecordWriter>
+
+function readProfile(writer: Writer, courseId: string, createdAt: string) {
+  const raw = writer.read(TABLE, courseId)
+  if (raw === undefined) return { ...emptyLearnerProfile(courseId), updatedAt: createdAt }
+  const row = classifyRecord(courseId, raw, learnerProfileContract)
+  if (row.kind === 'unreadable') throw dependentRecordError('course', courseId, row)
+  return row.data
+}
+
+/**
+ * Bind existing course authority, publication eligibility and native record acknowledgement. A
+ * known deletion wins before profile lookup, and neither a pending nor unknown slot is a base
+ * for a partial merge. The fallback for an older course with no row is projected, not written.
+ * @param store The same opening that owns acknowledgement evidence.
+ * @param writer Existing fenced course writer from that opening.
+ * @param readPending The ordinary deletion-status gate for the addressed course.
+ * @param canChangeCourse Permission granted by current startup recovery.
+ * @returns The addressed learner workflow's narrow storage port.
+ */
+export function bindCourseLearnerRecords(
+  store: Parameters<typeof isPreferenceRecordSettled>[0],
+  writer: Writer,
+  readPending: (courseId: string) => { lastFailure: string | null } | undefined,
+  canChangeCourse: (courseId: string) => boolean,
+): CourseLearnerRecords {
+  return {
+    read(courseId) {
+      // The pending reader sees native table rows, which alone cannot prove a deleting authority.
+      if (!isPreferenceRecordSettled(store, 'courses', courseId))
+        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+      const deletion = readPending(courseId)
+      if (deletion) return { kind: 'course-deleting', courseId, lastFailure: deletion.lastFailure }
+      const course = readPublicationCourse(writer, courseId)
+      if (!course) return { kind: 'course-not-found', courseId }
+      if (course.state === 'deleting')
+        return { kind: 'course-deleting', courseId, lastFailure: course.deletion.lastFailure }
+      const profile = readProfile(writer, courseId, course.createdAt)
+      return { kind: 'ready', course, profile }
+    },
+    admit(courseId) {
+      if (!canChangeCourse(courseId))
+        throw storageUnavailable('read-failed', 'Хранилище недоступно.')
+      writer.requireCourseMutation(courseId)
+    },
+    write(data, signal) {
+      const { courseId } = data
+      const contract = learnerProfileContract
+      return writer.write({
+        table: TABLE,
+        key: courseId,
+        courseId,
+        value: { v: contract.version, owner: courseId, data },
+        contract,
+        signal,
+      })
+    },
+  }
+}

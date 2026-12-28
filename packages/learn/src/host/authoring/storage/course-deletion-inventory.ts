@@ -22,6 +22,7 @@ import {
   recordId,
   recordVersion,
 } from '../../storage/record-formats.ts'
+import { isPreferenceRecordSettled } from '../../storage/record-writer.ts'
 import { preservation, setAsideV2 } from '../../storage/set-aside-record.ts'
 import { readStoreGeneration, type StoreInventory } from '../../storage/store-state.ts'
 import type {
@@ -552,6 +553,8 @@ export function bindCourseDeletionInventory(
     return prior ? scope.filter(({ table }) => includedTable.has(table)) : scope
   }
   function capture(courseId: string, authority: unknown, scope: Registry) {
+    // Visible bytes from an unsettled profile put cannot prove a deletion slot in this opening.
+    if (!isPreferenceRecordSettled(store, 'learner_profiles', courseId)) return readFailed
     if (prior && hasRowsOutsideDeletionInventory(store, prior)) return unavailable(courseId)
     if (!validRegistry(scope, included)) return unavailable(courseId)
     const problem = rawScopeProblem(store, courseId)
