@@ -6,7 +6,7 @@
 
 **Issue:** #138
 
-**Status:** needs-triage
+**Status:** claimed
 
 **Sources:** [PRD §8.1](../../dsh-learn/prd.md#81-библиотека-и-беседа); [library states](../../../docs/business-logic/library-and-navigation.md#13-состояния-и-переходы), [list rules](../../../docs/business-logic/library-and-navigation.md#15-списки-отбор-поиск-порядок-страницы) and [list contract](../../../docs/contracts/reading.md#listcourses); [DESIGN.md](../../../DESIGN.md#responsive-behavior), [screen map and correction boundary](../screens.md#first-milestone-corrections), [design acceptance](../../../docs/agents/design-acceptance.md)
 
@@ -82,3 +82,10 @@ Use the [Task 79 fixture](79-stabilize-panel-loading.md) with component checks f
 ## Out of Scope
 
 No new search service, course record fields, ordering options, changes to course metrics, or deployment to saved learner data. «Продолжить», the previous lesson and resume storage belong to [12: Continue where the learner left off](12-continue-where-left.md); studied/progress writes belong to Task 11. No Penpot change beyond the approved pager position.
+
+## Comments
+
+- 2026-12-28 — Claimed DSL-80 (#138) on `task-dsh-learn-roadmap-80` from `42d3c50653cdda8dabb4706650019987d09f81bd`. The clean main copy matched both this Task and `WORKFLOW.md`; DSL-79 was resolved, #137 was closed, and #138 was first in the queue with no `Starts when:`. No claim branch existed. Active before the claim: DSL-46, DSL-48, DSL-81 and DSL-82 (4/5).
+- 2026-12-28 — Role routes: ordinary and implementer `openai-codex/gpt-6.2-sol` / `high` (confirmed); complex and reviewer `openai-codex/gpt-6.2-sol` / `xhigh`, researcher `openai-codex/gpt-6.1-terra` / `medium`, simple `openai-codex/gpt-6-luna` / `low` (configured, not invoked). No work delegated for the claim.
+- 2026-12-28 — Claim only. Proceed only after separate authorization. Ticket 1 is limited to moving the pager immediately above the list on the eight exact Courses and My Learning boards at 300, 480, 640 and 1440 px. No other design change. The owner must explicitly approve the actual exports in a separate step before any product code. No Penpot access change, specification, implementation, stand or port reservation in this step. Lasting stand deferred to acceptance.
+- 2026-12-28 — Keep the five hosted checks enabled by #171 (`check (ubuntu-latest)`, `check (macos-latest)`, `check (windows-latest)`, `package`, `commits`) and the permanent shared local group lock at `$HOME/.local/state/dsh-learn/check.lock`. This claim does not run the product gates.
