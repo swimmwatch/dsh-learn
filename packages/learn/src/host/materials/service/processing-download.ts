@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type BigIntStats, constants, unlinkSync } from 'node:fs'
+import { type BigIntStats, constants, readdirSync, unlinkSync } from 'node:fs'
 import { type FileHandle, open } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -29,6 +29,7 @@ const PARTIAL_CONTENT = 206
 const BYTE_RANGE_UNIT = 'bytes'
 const OPEN_PARTIAL =
   constants.O_RDWR | constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK
+const PARTIAL_NAME = /^pin-[a-f0-9]{64}\.part$/u
 const SHA256_HEX = /^[a-f0-9]{64}$/u
 
 /** @param pin The exact native artifact resolved by the caller, with no learner-supplied fields. */
@@ -110,12 +111,33 @@ function partialPlacement(directory: ProcessingProfileDirectory, name: string) {
     record(identity: BigIntStats) {
       if (!initial) recordAssetOwnership(directory, name, proof, identity)
     },
-    discard(identity: BigIntStats) {
+    discard(identity: BigIntStats, signal?: AbortSignal) {
       requireAssetOwnership(directory, name, proof, identity)
       verify(identity)
+      signal?.throwIfAborted()
       unlinkSync(path)
       unlinkSync(proof)
     },
+  }
+}
+
+function retireStalePartials(
+  directory: ProcessingProfileDirectory,
+  keep: string,
+  signal: AbortSignal,
+) {
+  directory.verify()
+  for (const name of readdirSync(directory.path)) {
+    signal.throwIfAborted()
+    if (name === keep || !PARTIAL_NAME.test(name)) continue
+    try {
+      const placement = partialPlacement(directory, name)
+      const identity = assetIdentity(join(directory.path, name))
+      if (identity) placement.discard(identity, signal)
+    } catch {
+      // A new pin retires earlier owned transfers, not unproved or unreadable entries.
+      signal.throwIfAborted()
+    }
   }
 }
 
@@ -301,8 +323,9 @@ export async function withProcessingDownload<T>(
 ): Promise<T> {
   try {
     signal.throwIfAborted()
-    // Other pins and unproved entries are not part of this transfer's cleanup authority.
-    const placement = partialPlacement(directory, partialName(pin))
+    const name = partialName(pin)
+    const placement = partialPlacement(directory, name)
+    retireStalePartials(directory, name, signal)
     const completed = await downloadAndPublish(placement, pin, transfer, signal, publish)
     try {
       placement.discard(completed.identity)
@@ -349,7 +372,7 @@ async function downloadAndPublish<T>(
     if (error instanceof DiscardPartial) {
       await file.close()
       signal.throwIfAborted()
-      placement.discard(identity)
+      placement.discard(identity, signal)
     }
     throw error
   }

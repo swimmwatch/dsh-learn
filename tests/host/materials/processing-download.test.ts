@@ -230,7 +230,7 @@ test('never reuses an older partial after the authorized pin changes', async () 
   const transport = vi
     .fn<(request: Request) => Promise<Response>>()
     .mockResolvedValueOnce(new Response('abc'))
-    .mockResolvedValueOnce(remaining())
+    .mockResolvedValueOnce(new Response('abc'))
   const changed = { ...route, pin: { ...pin, url: 'https://artifacts.example.invalid/new-pin' } }
   const signal = new AbortController().signal
 
@@ -241,7 +241,7 @@ test('never reuses an older partial after the authorized pin changes', async () 
     transport.mock.calls.map(([request]) => [request.url, request.headers.get('Range')]),
   ).toEqual([
     ['https://artifacts.example.invalid/new-pin', null],
-    ['https://artifacts.example.invalid/pinned', 'bytes=1-2'],
+    ['https://artifacts.example.invalid/pinned', null],
   ])
 })
 
