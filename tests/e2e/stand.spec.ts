@@ -2067,13 +2067,19 @@ async function resizeRussianLesson(panel: Locator, splitter: Locator, info: Test
  * registering the separate projection. Use the existing theme lifecycle, never install a skin.
  * @param page - The placeholder-selected Playwright page.
  * @param info - Private per-run evidence.
+ * @param completedOnly - Measure the projected badge without replaying the recorded fixture edit.
  */
-async function checkRussianReading(page: Page, info: TestInfo) {
+async function checkRussianReading(page: Page, info: TestInfo, completedOnly = false) {
   assertProduct2Stand()
   await signIn(page, 'product-2')
   await clickIfVisible(page, 'Continue')
   await clickIfVisible(page, 'Close')
-  await addWorkspace(page, join(stand, 'workspace'), 'workspace')
+  if (completedOnly) {
+    const current = await workspacePicker(page).textContent()
+    if (current?.trim() !== 'workspace') await selectWorkspace(page, 'workspace')
+  } else {
+    await addWorkspace(page, join(stand, 'workspace'), 'workspace')
+  }
   await clickIfVisible(page, 'Close')
   await openLibrary(page)
   const panel = page.locator(`${panelSelector}:visible`)
@@ -2086,11 +2092,16 @@ async function checkRussianReading(page: Page, info: TestInfo) {
   await page.addScriptTag({ content: axe.source })
   await expect(page.locator('body[data-dsh-claude-style]')).toHaveCount(0)
   await setRussianAppearanceScheme(page, 'light')
-  await page.setViewportSize({ width: 2300, height: 640 })
+  await page.setViewportSize({ width: 2300, height: completedOnly ? 938 : 640 })
   try {
     expect(await resizePane(panel, splitter, 640)).toBe(640)
     const rows = await test.step('Observe unmodified Russian library pages', () =>
       observeRussianLibrary(panel, info))
+    if (completedOnly) {
+      await checkRussianCompletedBadge(panel, info, rows)
+      expect(activity.unexpectedOperations).toBe(0)
+      return
+    }
     await test.step('Read Russian course and restore scrolled Back with keyboard', () =>
       openRussianLesson(panel, info))
     await test.step('Hold an acknowledged Next read, switch, then refuse and retry exactly Next', () =>
@@ -2125,14 +2136,75 @@ async function checkRussianReading(page: Page, info: TestInfo) {
   }
 }
 
+/**
+ * Read-only continuation after the one authorized fixture edit. Reuse acknowledged rows and the
+ * same isolated projection; no GetStep, course edit, or synthetic data is saved to the Host.
+ * @param panel - The visible isolated library pane.
+ * @param info - Private destination for the two exact badge paints and captures.
+ * @param rows - Previously observed, unmodified native course rows.
+ */
+async function checkRussianCompletedBadge(
+  panel: Locator,
+  info: TestInfo,
+  rows: ReturnType<typeof nativeRows>,
+) {
+  const page = panel.page()
+  const splitter = page.locator('div[data-side="rightbar"]:visible')
+  const { close, projected } = await projectRussianLibrary(page, rows)
+  try {
+    await panel.getByRole('button', { name: 'Completed', exact: true }).click()
+    const badges = panel
+      .getByRole('list', { name: 'Courses', exact: true })
+      .getByText('Formally passed', { exact: true })
+    await expect(badges).toHaveCount(2)
+    expect(projected.completed).toBe(1)
+    for (const [scheme, width] of [
+      ['light', 480],
+      ['light', 1440],
+      ['dark', 640],
+    ] as const) {
+      await setRussianAppearanceScheme(page, scheme)
+      expect(await resizePane(panel, splitter, width)).toBe(width)
+      const capture = `russian-synthetic-completed-badge-base-${scheme}-${String(width)}`
+      await page.mouse.move(0, 0)
+      await transitionFrame(panel, info, capture)
+      const receipts = []
+      for (const badge of await badges.all()) {
+        await expect(badge).toBeVisible()
+        const paint = await badge.evaluate((node) => {
+          const css = getComputedStyle(node)
+          const backgrounds: string[] = []
+          for (let layer: Element | null = node; layer; layer = layer.parentElement)
+            backgrounds.unshift(getComputedStyle(layer).backgroundColor)
+          return { ink: css.color, backgrounds, fontSize: css.fontSize, fontWeight: css.fontWeight }
+        })
+        const contrast = await checkContrast(badge, 'completed-badge', expect.soft)
+        receipts.push({ ...paint, contrast })
+      }
+      const body = JSON.stringify({ scheme, width, badges: receipts }, null, 2)
+      writeFileSync(info.outputPath(`${capture}.json`), body, { mode: 0o600, flag: 'wx' })
+      await info.attach(capture, { body, contentType: 'application/json' })
+    }
+  } finally {
+    await close()
+  }
+}
+
+const RUSSIAN_COMPLETED_BADGE = 'russian-completed-badge'
+
 function ordinaryMode() {
   const change = process.env.DSH_LEARN_STEP6_CHANGE_SAMPLE === '1'
   const phase = process.env.DSH_LEARN_STEP6_CONTINUE_READING
-  const readOnly = ['1', 'appearance', DSL83_OBSERVATION, RUSSIAN_READING_SAMPLE].includes(
-    phase ?? '',
-  )
+  const readOnly = [
+    '1',
+    'appearance',
+    DSL83_OBSERVATION,
+    RUSSIAN_READING_SAMPLE,
+    RUSSIAN_COMPLETED_BADGE,
+  ].includes(phase ?? '')
   if (change && readOnly) throw new Error('Choose either sample change or reading continuation')
   if (change) return 'change'
+  if (phase === RUSSIAN_COMPLETED_BADGE) return phase
   if (phase === DSL83_OBSERVATION || phase === RUSSIAN_READING_SAMPLE) return phase
   if (phase === '1') return 'continue'
   if (phase === 'appearance') return 'appearance'
@@ -2153,9 +2225,9 @@ async function checkInstalledAppearance(
 
 test('replaces the placeholder with the ready DSH Learn library', ({ page }, info) => {
   const mode = ordinaryMode()
-  if (mode === RUSSIAN_READING_SAMPLE) {
+  if (mode === RUSSIAN_READING_SAMPLE || mode === RUSSIAN_COMPLETED_BADGE) {
     test.setTimeout(240_000)
-    return checkRussianReading(page, info)
+    return checkRussianReading(page, info, mode === RUSSIAN_COMPLETED_BADGE)
   }
   return mode === DSL83_OBSERVATION
     ? observeDsl83TabBoundary(page, info)
@@ -2174,7 +2246,7 @@ async function checkReadyLibrary(
   info: TestInfo,
   mode: Exclude<
     ReturnType<typeof ordinaryMode>,
-    typeof DSL83_OBSERVATION | typeof RUSSIAN_READING_SAMPLE
+    typeof DSL83_OBSERVATION | typeof RUSSIAN_READING_SAMPLE | typeof RUSSIAN_COMPLETED_BADGE
   >,
 ) {
   const readOnly = ['continue', 'appearance'].includes(mode)

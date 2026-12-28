@@ -18,6 +18,7 @@ export async function checkContrast(
     | 'outline'
     | 'reading'
     | 'refusal-heading'
+    | 'completed-badge'
     | 'populated-progress' = 'library',
   assert = expect,
 ) {
@@ -240,6 +241,7 @@ export async function checkContrast(
      */
     function measureLibrary() {
       if (view === 'populated-progress') return measureProgress('.dsh-learn-course-progress')
+      if (view === 'completed-badge') return [text('Formally passed label', element)]
       const field = sample('.dsh-learn-search-input')
       const fieldCss = getComputedStyle(field)
       if (
