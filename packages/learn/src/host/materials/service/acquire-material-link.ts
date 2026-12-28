@@ -1,0 +1,311 @@
+import { isIP } from 'node:net'
+import { type CompressionFormat, DecompressionStream, ReadableStream } from 'node:stream/web'
+
+import {
+  checkedAddress,
+  checkedLink,
+  linkHostname,
+  MaterialLinkFailure,
+  type MaterialLinkLimit,
+} from './material-link-policy.ts'
+import type { MaterialAcquisition } from './material-ports.ts'
+
+const LINK_TIMEOUT_MS = 30_000
+const MAX_REDIRECTS = 5
+const FIRST_SUCCESS = 200
+const FIRST_REDIRECT = 300
+const PARTIAL_CONTENT = 206
+const UNAUTHORIZED = 401
+const FORBIDDEN = 403
+const NOT_FOUND = 404
+const MOVED_PERMANENTLY = 301
+const FOUND = 302
+const SEE_OTHER = 303
+const TEMPORARY_REDIRECT = 307
+const PERMANENT_REDIRECT = 308
+const REDIRECTS = new Set([
+  MOVED_PERMANENTLY,
+  FOUND,
+  SEE_OTHER,
+  TEMPORARY_REDIRECT,
+  PERMANENT_REDIRECT,
+])
+const HTML = 'text/html'
+const MAX_FILE_BYTES = 32 * 1024 * 1024
+const MAX_HTML_BYTES = 4 * 1024 * 1024
+const FORMAT_PREFIX_LENGTH = 512
+const HTML_OPENING =
+  /^(?:<!--|<!doctype\s+html\b|<(?:[abp]|article|body|br|div|footer|form|h[1-6]|head|header|html|iframe|img|input|link|main|meta|nav|ol|script|section|span|style|table|title|ul)(?=[\s/>]))/iu
+const ZIP_SIGNATURES = new Set(['PK\x03\x04', 'PK\x05\x06', 'PK\x07\x08'])
+const COMPRESSION_FORMATS = new Map<string, CompressionFormat>([
+  ['gzip', 'gzip'],
+  ['deflate', 'deflate'],
+  ['br', 'brotli'],
+])
+
+export type MaterialLinkAcquisition =
+  | Extract<MaterialAcquisition, { kind: 'acquired' }>
+  | (Extract<MaterialAcquisition, { kind: 'material-unavailable' }> & {
+      readonly limit?: MaterialLinkLimit
+    })
+
+export interface MaterialLinkTransport {
+  resolve(hostname: string): Promise<readonly string[]>
+  connect(address: string, port: number, signal: AbortSignal): Promise<MaterialLinkConnection>
+}
+
+interface MaterialLinkConnection {
+  readonly peerAddress: string | undefined
+  read(url: URL, signal: AbortSignal): Promise<MaterialLinkResponse>
+  close(): void
+}
+
+interface MaterialLinkResponse {
+  readonly status: number
+  readonly location: string | undefined
+  readonly mediaType: string | undefined
+  readonly contentEncoding: string | undefined
+  readonly body: AsyncIterable<Uint8Array>
+}
+
+/**
+ * Use one cancellation/deadline boundary, including DNS which cannot itself be cancelled.
+ * @param address Original link supplied to acquisition.
+ * @param transport Direct resolver and connection port.
+ * @param cancellation Optional cancellation of the calling operation.
+ * @returns A confirmed source or a typed refusal, with the bound that stopped the read if known.
+ */
+export async function acquireMaterialLink(
+  address: string,
+  transport: MaterialLinkTransport,
+  cancellation?: AbortSignal,
+): Promise<MaterialLinkAcquisition> {
+  const deadline = new AbortController()
+  const timedOut = new MaterialLinkFailure('unreachable', 'time')
+  const timeout = setTimeout(() => {
+    deadline.abort(timedOut)
+  }, LINK_TIMEOUT_MS)
+  const signal = cancellation ? AbortSignal.any([deadline.signal, cancellation]) : deadline.signal
+  let removeAbortListener: (() => void) | undefined
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    const interrupt = () => {
+      reject(deadline.signal.aborted ? timedOut : new MaterialLinkFailure('unreachable'))
+    }
+    signal.addEventListener('abort', interrupt, { once: true })
+    removeAbortListener = () => {
+      signal.removeEventListener('abort', interrupt)
+    }
+  })
+  try {
+    signal.throwIfAborted()
+    return await Promise.race([loadLink(address, transport, signal), interrupted])
+  } catch (error) {
+    const failure = error instanceof MaterialLinkFailure ? error : null
+    const reason = failure?.reason ?? 'unreachable'
+    return failure?.limit
+      ? { kind: 'material-unavailable', reason, limit: failure.limit }
+      : { kind: 'material-unavailable', reason }
+  } finally {
+    removeAbortListener?.()
+    clearTimeout(timeout)
+  }
+}
+
+async function loadLink(
+  address: string,
+  transport: MaterialLinkTransport,
+  signal: AbortSignal,
+): Promise<MaterialLinkAcquisition> {
+  let url = checkedLink(address)
+  for (let followed = 0; ; followed += 1) {
+    const hop = await readHop(address, url, transport, signal)
+    if (hop.kind !== 'redirect') return hop
+    if (followed === MAX_REDIRECTS) throw new MaterialLinkFailure('unreachable', 'redirects')
+    url = checkedLink(hop.location, url)
+  }
+}
+
+/**
+ * Use one verified peer for each hop, closing it before considering any redirect.
+ * @param address Original address to retain for the material, not the current redirect URL.
+ * @param url Current URL, already checked by the URL policy.
+ * @param transport Resolver and direct connection port used for this hop.
+ * @param signal Shared cancellation and deadline signal.
+ * @returns A completed acquisition or a redirect location awaiting admission.
+ */
+async function readHop(
+  address: string,
+  url: URL,
+  transport: MaterialLinkTransport,
+  signal: AbortSignal,
+): Promise<MaterialLinkAcquisition | { kind: 'redirect'; location: string }> {
+  signal.throwIfAborted()
+  const hostname = linkHostname(url)
+  const addresses = isIP(hostname) ? [hostname] : await transport.resolve(hostname)
+  signal.throwIfAborted()
+  // Mapping the whole answer before selecting one address prevents order-dependent admissions.
+  const [selected] = addresses.map(checkedAddress)
+  if (!selected) throw new MaterialLinkFailure('unreachable')
+  const defaultPort = url.protocol === 'https:' ? 443 : 80
+  const connection = await transport.connect(selected, Number(url.port || defaultPort), signal)
+  try {
+    signal.throwIfAborted()
+    if (!connection.peerAddress || checkedAddress(connection.peerAddress) !== selected) {
+      throw new MaterialLinkFailure('address-not-allowed')
+    }
+    const response = await connection.read(url, signal)
+    signal.throwIfAborted()
+    if (REDIRECTS.has(response.status) && response.location) {
+      return { kind: 'redirect', location: response.location }
+    }
+    return await acquiredBody(address, response, signal)
+  } finally {
+    connection.close()
+  }
+}
+
+/**
+ * Publish a replayable snapshot only after the entire body and both size checks complete.
+ * @param address Original address to retain for the material.
+ * @param response The terminal HTTP response.
+ * @param signal Shared cancellation and deadline signal.
+ * @returns An acquired source with or without readable bytes.
+ */
+async function acquiredBody(
+  address: string,
+  response: MaterialLinkResponse,
+  signal: AbortSignal,
+): Promise<MaterialAcquisition> {
+  const { status } = response
+  if (status === UNAUTHORIZED || status === FORBIDDEN) {
+    return { kind: 'acquired', source: { kind: 'link', address, mediaType: HTML, open: null } }
+  }
+  if (status === NOT_FOUND) throw new MaterialLinkFailure('not-found')
+  const isSuccessful = status >= FIRST_SUCCESS && status < FIRST_REDIRECT
+  if (!isSuccessful || status === PARTIAL_CONTENT) {
+    throw new MaterialLinkFailure('unreachable')
+  }
+  const budget = new LinkByteBudget(response.mediaType)
+  const decoded = decodedBody(response, budget, signal)
+  const chunks: Uint8Array[] = []
+  for await (const chunk of decoded) {
+    signal.throwIfAborted()
+    budget.decoded(chunk)
+    chunks.push(Buffer.from(chunk))
+  }
+  return {
+    kind: 'acquired',
+    source: {
+      kind: 'link',
+      address,
+      mediaType: budget.finish(),
+      open: () => ReadableStream.from(replayChunks(chunks)),
+    },
+  }
+}
+
+function* replayChunks(chunks: readonly Uint8Array[]) {
+  for (const chunk of chunks) yield Buffer.from(chunk)
+}
+
+/** Enforce the wire and decoded caps separately; HTML recognition tightens both counters. */
+class LinkByteBudget {
+  private wireBytes = 0
+  private decodedBytes = 0
+  private prefix = ''
+  private firstBytes = Buffer.alloc(0)
+  private decoder: TextDecoder | null = null
+  private detectedType: string | null = null
+  private readonly declaredType: string | null
+
+  constructor(contentType: string | undefined) {
+    const [mainType = ''] = (contentType ?? '').split(';', 1)
+    const type = mainType.trim().toLowerCase()
+    this.declaredType = type === 'application/xhtml+xml' ? HTML : validMediaType(type)
+  }
+
+  wire(size: number): void {
+    this.wireBytes += size
+    this.checkSize(this.wireBytes)
+  }
+
+  decoded(chunk: Uint8Array): void {
+    this.decodedBytes += chunk.byteLength
+    this.checkSize(this.decodedBytes)
+    if (this.detectedType || this.prefix.length === FORMAT_PREFIX_LENGTH) return
+    this.sniff(chunk)
+    if (this.prefix.length === FORMAT_PREFIX_LENGTH) this.detectedType ??= this.declaredType
+    this.checkSize(Math.max(this.wireBytes, this.decodedBytes))
+  }
+
+  finish(): string | null {
+    this.detectedType ??= this.declaredType
+    this.checkSize(Math.max(this.wireBytes, this.decodedBytes))
+    return this.detectedType
+  }
+
+  private checkSize(size: number): void {
+    if (this.detectedType === HTML && size > MAX_HTML_BYTES) {
+      throw new MaterialLinkFailure('too-large', 'html-bytes')
+    }
+    if (size > MAX_FILE_BYTES) throw new MaterialLinkFailure('too-large', 'file-bytes')
+  }
+
+  private sniff(chunk: Uint8Array): void {
+    let bytes = chunk
+    if (!this.decoder) {
+      bytes = Buffer.concat([this.firstBytes, chunk])
+      if (bytes.byteLength < 2) {
+        this.firstBytes = Buffer.from(bytes)
+        return
+      }
+      this.decoder = new TextDecoder(prefixEncoding(bytes))
+      this.firstBytes = Buffer.alloc(0)
+    }
+    const text = this.decoder.decode(bytes, { stream: true })
+    this.prefix = (this.prefix + text).trimStart().slice(0, FORMAT_PREFIX_LENGTH)
+    if (HTML_OPENING.test(this.prefix)) this.detectedType = HTML
+    else if (this.prefix.startsWith('%PDF-')) this.detectedType = 'application/pdf'
+    else if (ZIP_SIGNATURES.has(this.prefix.slice(0, 4))) {
+      this.detectedType = 'application/zip'
+    }
+  }
+}
+
+function validMediaType(type: string): string | null {
+  return /^[\w+.-]+\/[\w+.-]+$/u.test(type) ? type : null
+}
+
+function prefixEncoding(bytes: Uint8Array): string {
+  const [first, second] = bytes
+  if (first === 0xff && second === 0xfe) return 'utf-16le'
+  if (first === 0xfe && second === 0xff) return 'utf-16be'
+  return 'utf-8'
+}
+
+function decodedBody(
+  response: MaterialLinkResponse,
+  budget: LinkByteBudget,
+  signal: AbortSignal,
+): AsyncIterable<Uint8Array> {
+  const encoding = response.contentEncoding?.trim().toLowerCase()
+  if (!encoding || encoding === 'identity') return wireBody(response.body, budget, signal)
+  const format = COMPRESSION_FORMATS.get(encoding)
+  if (!format) throw new MaterialLinkFailure('unreachable')
+  return ReadableStream.from(wireBody(response.body, budget, signal)).pipeThrough(
+    new DecompressionStream(format),
+    { signal },
+  )
+}
+
+async function* wireBody(
+  body: AsyncIterable<Uint8Array>,
+  budget: LinkByteBudget,
+  signal: AbortSignal,
+): AsyncIterable<Buffer<ArrayBuffer>> {
+  for await (const chunk of body) {
+    signal.throwIfAborted()
+    budget.wire(chunk.byteLength)
+    yield Buffer.from(chunk)
+  }
+}

@@ -1,6 +1,6 @@
 import { exceedsCharacterLimit } from '../../../shared/input-limits.ts'
 import { samePlace } from '../../../shared/source-reference.ts'
-import type { SourceLocator, SourceRef } from '../../types.ts'
+import type { MaterialGapView, SourceLocator, SourceRef } from '../../types.ts'
 import type { SourceFragment } from './source-fragment.ts'
 
 export type ReadyFragment = Readonly<
@@ -12,11 +12,26 @@ export type ReadyFragment = Readonly<
   }
 >
 
-type ReadyBlock = Readonly<{
-  kind: 'heading' | 'paragraph' | 'standalone'
-  text: string
-  locator: Readonly<SourceLocator>
-}>
+type ExtractionGap = Readonly<Omit<MaterialGapView, 'ref' | 'decision'>>
+
+export interface MaterialExtraction {
+  readonly fragments: readonly ReadyFragment[]
+  readonly gaps: readonly ExtractionGap[]
+}
+
+export type ReadyBlock<Locator extends ReadyFragment['locator'] = ReadyFragment['locator']> =
+  Readonly<{
+    kind: 'heading' | 'paragraph' | 'standalone'
+    text: string
+    locator: Locator
+  }>
+
+type JoinLocations<Locator> = (previous: Locator, next: Locator) => Locator | undefined
+
+const joinSamePlace = <Locator extends ReadyFragment['locator']>(
+  previous: Locator,
+  next: Locator,
+) => (samePlace(previous, next) ? next : undefined)
 
 const MAX_GROUP_CHARACTERS = 700
 const MAX_WHOLE_PARAGRAPH_CHARACTERS = 2_000
@@ -61,26 +76,46 @@ function repeatedParagraphs(blocks: readonly ReadyBlock[]): ReadonlySet<string> 
   return repeated
 }
 
-function joinedBlock(pending: ReadyBlock, block: ReadyBlock): ReadyBlock | undefined {
-  if (block.kind !== 'paragraph' || !samePlace(pending.locator, block.locator)) return undefined
+function joinedBlock<Locator extends ReadyFragment['locator']>(
+  pending: ReadyBlock<Locator>,
+  block: ReadyBlock<Locator>,
+  joinLocations: JoinLocations<Locator> | undefined,
+): ReadyBlock<Locator> | undefined {
+  if (block.kind !== 'paragraph') return undefined
+  const join = joinLocations ?? joinSamePlace
+  const locator = join(pending.locator, block.locator)
+  if (!locator) return undefined
   const separator = pending.kind === 'heading' ? '\n' : '\n\n'
   const text = `${pending.text}${separator}${block.text}`
-  return exceedsCharacterLimit(text, MAX_GROUP_CHARACTERS) ? undefined : { ...block, text }
+  return exceedsCharacterLimit(text, MAX_GROUP_CHARACTERS) ? undefined : { ...block, text, locator }
 }
 
 /**
- * Group only whole neighboring blocks that have the same proven location.
+ * Group whole neighboring blocks; the default requires the same proven location.
  * @param blocks Ready text in source order, with locations supplied by its reader.
  * @returns Verbatim fragments without collapsing repeated paragraphs.
  */
-export function fragmentReadyBlocks(blocks: readonly ReadyBlock[]): readonly ReadyFragment[] {
+export function fragmentReadyBlocks(blocks: readonly ReadyBlock[]): readonly ReadyFragment[]
+/**
+ * @param blocks Ready text in source order, with locations supplied by its reader.
+ * @param joinLocations Rule for neighbors that establish one span, such as timed cues.
+ * @returns Verbatim fragments without collapsing repeated paragraphs.
+ */
+export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
+  blocks: readonly ReadyBlock<Locator>[],
+  joinLocations: JoinLocations<Locator>,
+): readonly ReadyFragment[]
+export function fragmentReadyBlocks<Locator extends ReadyFragment['locator']>(
+  blocks: readonly ReadyBlock<Locator>[],
+  joinLocations?: JoinLocations<Locator>,
+): readonly ReadyFragment[] {
   const repeated = repeatedParagraphs(blocks)
   const fragments: ReadyFragment[] = []
-  let pending: ReadyBlock | undefined
+  let pending: ReadyBlock<Locator> | undefined
   for (const block of blocks) {
     const key = paragraphKey(block)
     const whole = block.kind === 'standalone' || repeated.has(key)
-    const joined = pending && !whole ? joinedBlock(pending, block) : undefined
+    const joined = pending && !whole ? joinedBlock(pending, block, joinLocations) : undefined
     if (joined) {
       pending = joined
       continue

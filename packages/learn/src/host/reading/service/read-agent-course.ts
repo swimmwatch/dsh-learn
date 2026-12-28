@@ -1,4 +1,6 @@
+import { RECORD_READ_REASON } from '../../../shared/course-read-errors.ts'
 import type { parseCourseRecord, projectCourseListItem } from '../../library/index.ts'
+import type { MaterialSnapshot } from '../../materials/index.ts'
 import {
   type ProgramModuleFacts,
   projectModuleItem,
@@ -7,6 +9,12 @@ import {
 import { projectModule, type StepFact } from './program.ts'
 
 const CONVERSATION_PAGE_SIZE = 10
+const MATERIAL_SNAPSHOT_PROBLEM = {
+  // An expected but missing snapshot proves neither an empty inventory nor a readable one.
+  missing: 'damaged',
+  [RECORD_READ_REASON.damaged]: 'damaged',
+  [RECORD_READ_REASON.newer]: 'newer-version',
+} as const
 
 export interface AgentCourseRequest {
   courseId: string
@@ -33,6 +41,7 @@ export interface AgentCourseSnapshot {
   kind: 'snapshot'
   course: CourseFacts
   draftFacts: { hasGoalAndScope: boolean; hasExplanationLanguage: boolean } | null
+  draftMaterials?: MaterialSnapshot | undefined
   metrics: ReturnType<typeof projectCourseListItem>['metrics'] | null
   modules: readonly ProgramModuleFacts[]
   selectedLessons: readonly TextLessonFacts[]
@@ -140,12 +149,33 @@ async function conversationPage(
   }))
 }
 
-function missingForPlan({ course, draftFacts }: AgentCourseSnapshot) {
-  const needs: ('goal' | 'explanation-language')[] = []
-  if (course.state !== 'draft') return needs
-  if (!draftFacts?.hasGoalAndScope) needs.push('goal')
-  if (!draftFacts?.hasExplanationLanguage) needs.push('explanation-language')
-  return needs
+/**
+ * @param snapshot Independently captured learner and material facts from the admitted course.
+ * @returns Ordered draft needs and diagnostics without treating unproved facts as missing material.
+ */
+function projectDraftReadiness(snapshot: AgentCourseSnapshot) {
+  const { course, draftFacts, draftMaterials, unreadable } = snapshot
+  const missingForPlan: ('goal' | 'explanation-language' | 'materials' | 'gap-decision')[] = []
+  if (course.state !== 'draft') return { missingForPlan, unreadable }
+  if (!draftFacts?.hasGoalAndScope) missingForPlan.push('goal')
+  if (!draftFacts?.hasExplanationLanguage) missingForPlan.push('explanation-language')
+  // Until composition supplies material facts, preserve the existing learner-only projection.
+  if (draftMaterials === undefined) return { missingForPlan, unreadable }
+  if (draftMaterials.kind === 'unreadable') {
+    const problem = MATERIAL_SNAPSHOT_PROBLEM[draftMaterials.reason]
+    const diagnostic = { table: 'materials', key: course.courseId, problem } as const
+    return { missingForPlan, unreadable: [...unreadable, diagnostic] }
+  }
+
+  const candidates = draftMaterials.items.filter(({ state }) => state === 'candidate')
+  const hasReadLearnerSource = candidates.some(({ addedBy, completeness, currentVersion }) => {
+    if (addedBy !== 'learner') return false
+    return completeness !== 'none' && currentVersion !== null
+  })
+  if (!hasReadLearnerSource) missingForPlan.push('materials')
+  // The snapshot already resolves applicable choices; do not reinterpret individual gaps here.
+  if (candidates.some(({ gapsDecided }) => !gapsDecided)) missingForPlan.push('gap-decision')
+  return { missingForPlan, unreadable }
 }
 
 /**
@@ -163,7 +193,7 @@ export async function readAgentCourse(
 ) {
   const snapshot = ports.readSnapshot(request, context.sessionId)
   if (snapshot.kind !== 'snapshot') return snapshot
-  const { course, callingConversationMainElsewhere, unreadable, metrics, links } = snapshot
+  const { course, callingConversationMainElsewhere, metrics, links } = snapshot
   const { courseId, title, shortDescription, description, state, origin } = course
   const modules = snapshot.modules.map(projectModuleItem)
   const selected = snapshot.modules.findIndex(({ moduleId }) => moduleId === request.moduleId)
@@ -188,7 +218,7 @@ export async function readAgentCourse(
       metrics,
       modules,
       module,
-      missingForPlan: missingForPlan(snapshot),
+      ...projectDraftReadiness(snapshot),
       currentPlanVersion: course.currentPlanVersion,
       proposals: [],
       operations: [],
@@ -199,7 +229,6 @@ export async function readAgentCourse(
       needsOwnConversation: course.mainSessionId === null && callingConversationMainElsewhere,
       recipientOnboarding: null,
       recipientQuestions: [],
-      unreadable,
       chatModelProvider: context.chatModelProvider,
       changeNumber: course.changeNumber,
     },

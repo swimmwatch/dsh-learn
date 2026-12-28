@@ -17,6 +17,7 @@ import { createRecordReader, type RecordDiagnosticSink } from '../../storage/rec
 import { readConfirmed } from '../../storage/store-write-errors.ts'
 import { isErasedResult } from '../model/source-fragment.ts'
 import type { CourseBasis, ResultPin, SourceFacts } from '../service/source.ts'
+import { bindGapDecisionRecords } from './gap-decision-record.ts'
 import {
   materialKey,
   materialVersionKey,
@@ -75,7 +76,8 @@ function sourceInventory(
  */
 export function inspectSourceInventory(store: PublishedCourseStore, report: RecordDiagnosticSink) {
   const { materials, versions, results } = sourceInventory(store, report)
-  const readers = [materials(), versions(), results()].map((reader) => ({
+  const decisions = bindGapDecisionRecords(store, report)
+  const readers = [materials(), versions(), results(), decisions].map((reader) => ({
     table: reader.table,
     *entries(): Iterable<[string, OccupiedRecord<undefined>]> {
       for (const [key, row] of reader.entries())

@@ -19,3 +19,18 @@
 - [ ] Supply typed prepared results for both formats under 01's contract; no linking, media analysis or guessing a video's identity here.
 
 **Verification:** Owned synthetic byte/cue fixtures through the existing model seam. The bound-video lifecycle is verified only by 18.
+
+## Comments
+
+Implementer self-check. Both entry points take only confirmed bytes; acquisition, lifecycle and the bound-video path are other tickets. No screen or board applies.
+
+| Rule | Code | Test |
+| --- | --- | --- |
+| D2, MAT-164: an explicit BOM takes precedence and an invalid marked stream does not fall back | [`decodeMaterialText`](../../../packages/learn/src/host/materials/model/read-material-text.ts) | `uses … BOM without including the mark in the text`; `reports an invalid … sequence after its BOM …` |
+| D2, MAT-164 and Task 04 evidence: strict UTF-8 first, then Windows-1251 only when almost all non-ASCII characters are lowercase Russian | [`decodeStrict` and `decodeRussianFallback`](../../../packages/learn/src/host/materials/model/read-material-text.ts) | `reads ready text before and within a section from strict UTF-8 bytes`; `decodes Windows-1251 only when almost all non-ASCII characters are lowercase Russian` |
+| MAT-164: unknown encoding yields `format-unsupported` and the UTF-8 remedy | [`unsupportedTextEncoding`](../../../packages/learn/src/host/materials/model/read-material-text.ts) | `reports … as unsupported and offers the UTF-8 remedy`; `does not parse or return any cue when the encoding is unknown` |
+| Task 48 format fixtures: no success for empty text, missing cues or invalid cue boundaries | [`readMaterialText`](../../../packages/learn/src/host/materials/model/read-material-text.ts), [`readSubtitleCues`](../../../packages/learn/src/host/materials/model/read-subtitle-cues.ts) | `reports empty ready text as unread`; `returns an unread gap for a missing or invalid cue` |
+| D2: headings establish sections, unheaded text has no invented place; use G1 fragment rules without replacement | [`readMaterialText` → `pastedFragments`](../../../packages/learn/src/host/materials/model/read-material-text.ts) | `reads ready text before and within a section from strict UTF-8 bytes`; existing G1 ready-fragment suite |
+| MAT-168: cue numbers, timings, WebVTT service blocks and markup do not become prose; drop lines repeated from the prior cue | [`cueBlocks` and `captionLine`](../../../packages/learn/src/host/materials/model/read-subtitle-cues.ts) | `reads SRT cues as ready timed text and omits the repeated rolling line`; `reads WebVTT cue text without the header, service blocks, identifiers or tags` |
+| MAT-168 and D2: use actual first-start/last-end seconds and ordered fragments with G1 size rules | [`readCuePlace` and `joinCuePlaces`](../../../packages/learn/src/host/materials/model/read-subtitle-cues.ts), [`fragmentReadyBlocks`](../../../packages/learn/src/host/materials/model/ready-fragments.ts) | `reads SRT cues as ready timed text and omits the repeated rolling line`; `keeps cue order and begins another timed fragment when joining would exceed 700 characters`; `does not drop time from nested or earlier cues or turn unknown entities into markup` |
+| D2/G1: both results use canonical locators and gaps, with `verbatim`, `recognised: false`, `checkOriginal: false`, and no transcript binding | [`MaterialExtraction` and `ReadyFragment`](../../../packages/learn/src/host/materials/model/ready-fragments.ts), [compatible service type export](../../../packages/learn/src/host/materials/service/material-ports.ts) | exact results in the strict UTF-8 and SRT tests; G1 type checks |

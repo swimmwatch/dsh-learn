@@ -422,6 +422,23 @@ function previewFromProof(
   })
 }
 
+function isOutsidePriorLayout(
+  table: NativeTable,
+  key: string,
+  raw: unknown,
+  versions: Partial<Record<NativeTable, number>>,
+) {
+  const supported = versions[table]
+  if (supported === undefined || !isNativeRowKey(nativeDomain.tables, table, key)) return true
+  const version = recordVersion.safeParse(ownField(raw, 'v')).data
+  if (version !== undefined && version > supported) return true
+  // The confirmation table kept v1, but a gap answer was not part of any pre-gap proof.
+  if (table !== 'confirmations' || versions.gap_decisions !== undefined) return false
+  const data = ownField(raw, 'data')
+  const subject = ownField(data, 'subject')
+  return ownField(subject, 'kind') === 'gap-decision'
+}
+
 /**
  * @param store The open store, still stamped at the prior generation.
  * @param inventory The published table and version inventory of that generation.
@@ -431,11 +448,8 @@ export function hasRowsOutsideDeletionInventory(store: Reader, inventory: StoreI
   const versions: Partial<Record<NativeTable, number>> = inventory.tables
   const unclassified = new Map<string, unknown>()
   for (const table of tables) {
-    const supported = versions[table]
     for (const [key, raw] of store.table(table).entries()) {
-      if (supported === undefined || !isNativeRowKey(nativeDomain.tables, table, key)) return true
-      const version = recordVersion.safeParse(ownField(raw, 'v')).data
-      if (version !== undefined && version > supported) return true
+      if (isOutsidePriorLayout(table, key, raw, versions)) return true
       if (isProfileRecordTable(table)) {
         if (!profileRecordOwnership.verifyOwner(key, raw)) return true
       } else if (table !== 'store_state') unclassified.set(`${table}/${key}`, raw)
