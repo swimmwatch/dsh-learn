@@ -89,6 +89,8 @@ No screen-specific library search, paging or card changes (80), About/program or
 
 ## Preparation
 
+Closed for specification and implementation planning on 2026-12-28 at 11:41:43 UTC by the owner's decision below. The 10 missing 1440 px boards are a mandatory, still-open debt at final design acceptance, not equivalent to inspected boards. The [specification](../../dsh-learn-roadmap-79/spec.md) names the exact states and completion evidence.
+
 ### Facts from the project
 
 - The [accepted corrections](64-accept-reading.md#owner-answers) and [C03/C04/C06/C09/C11/C12/C13 mapping](../../dsh-learn-roadmap-64/acceptance-sort.md#L29-L45) separate the owner's observations from proposed causes. The three pinned 1440 images above were opened: the old library has a different start edge and outlined empty tracks; About and program start at different edges and show a sparse, different course. A ring is visible in the old About/program pictures, but the input modality is not. These images do not prove a jump, scrollbar effect, press state or mouse-focus bug.
@@ -247,7 +249,7 @@ Coverage stayed 88/98 and 3/3 sheets. The timed-out attempts named no file. The 
 
 Successful `export_shape` results enter DSH as MCP image blocks. The installed attachment store keeps a digest-addressed image and can return it through its normal attachment loader or ZIP log export; these return the stored representation, not a second copy of the input. Its normalizer passes suitable PNG bytes through unchanged; when re-encoding is needed it emits JPEG or WebP, not PNG (`dsh-attachment-local/src/store.ts:44–52,98–121`; `src/normalization.ts:98–125`; `src/encoding.ts:11–36`). Read only the known digest objects for this Task. Copied **88/88 viewed product PNGs and 3/3 sheet PNGs** unchanged to the ignored `design/<board ID>.png` evidence directory. Every copy is PNG and matches the observed digest and dimensions; `design/png-artifacts.tsv` records exact board ID, state, dimensions, SHA-256 and byte count. These are the unchanged PNG payloads retained from the connector, not resized model previews. There is no separate renderer-side checksum to establish equivalence to a different export path. No new export, profile or service change, or editor access was needed; the editor remains released. Only the ten unchecked product boards lack both visual and PNG evidence.
 
-Preparation notes from the verified states: the three narrow widths keep a shared header above the material or list slot; the two inspected wide My Learning pages retain the same rail, activity-card region and list start. At every inspected width, a new target's pending/error state replaces only its material, whereas the wide outline-only error leaves the material readable. For the disposable Russian fixture use the worked Python example, its complete About content and prepared/unprepared rows; use the confirmed paging contract rather than copying the board counts as a default. Legacy pending-page skeletons and the omitted About summary are visual references only, not overrides of the already approved retention rules. Static images do not verify scroll, focus or animation. Preparation and specification gates stay open until the remaining ten boards are verified.
+Preparation notes from the verified states: the three narrow widths keep a shared header above the material or list slot; the two inspected wide My Learning pages retain the same rail, activity-card region and list start. At every inspected width, a new target's pending/error state replaces only its material, whereas the wide outline-only error leaves the material readable. For the disposable Russian fixture use the worked Python example, its complete About content and prepared/unprepared rows; use the confirmed paging contract rather than copying the board counts as a default. Legacy pending-page skeletons and the omitted About summary are visual references only, not overrides of the already approved retention rules. Static images do not verify scroll, focus or animation. The owner later moved only the ten-board evidence requirement to final design acceptance.
 
 **2026-12-28, isolated route check.** The independent server readback puts the preceding successful HTTP 200 (103,044 bytes) at 10:51:00–06 UTC; it was a different export. No matching upstream event was found in 10:51:12–10:53:31 or 10:57:46–11:00:03 UTC, but the frontend filter did not include MCP traffic. The operator reported zero container restarts or OOM; historical CPU load is unknown. The stage that delayed the two calls remains unproven.
 
@@ -268,6 +270,7 @@ Preparation notes from the verified states: the three narrow widths keep a share
 
 - 2026-12-27 UTC — [Task 64](64-accept-reading.md#L89-L99) records approval of the corrections, one shared Russian fixture from the current boards before panel code, later ownership of pager edits and motion, and separate all-screen Claude Style acceptance. The later waiver concerned closure of Task 64 only.
 - 2026-12-27 UTC — The owner confirmed this Task's C03/C04/C06/C09/C11/C12/C13 inputs, exact pending distinction, native Light/Dark and Claude Style scope, no real learner data or Penpot edits and a fresh reviewer at the end. No additional material owner decision was found in the inspected scope; the incomplete export is a technical evidence issue.
+- 2026-12-28 11:41:43 UTC (14:41:43 MSK) — «Да, начинать разработку». Start from the 88/98 inspected product boards and 3/3 inspected component sheets. The other ten 1440 px states **must** be checked at final design acceptance against actual live Penpot evidence; none is accepted now. This moves only the preparation deadline for those states. No Penpot edits or weaker acceptance criteria are authorized. Do not start implementation before Dot reads and accepts the spec and ticket plan.
 
 ## Comments
 
@@ -298,3 +301,7 @@ Preparation notes from the verified states: the three narrow widths keep a share
   the current no-change constraints; no export was attempted.
 - 2026-12-28 — Tried one authorized 1× Viewer Inspect download. The browser canceled it; released the viewer.
   The PNG coverage and preparation gate remain open; no specification was started.
+- 2026-12-28 — Verified the published preparation head `2f07888ca5dcf98c3675c2e22d914112e0b1e17b`
+  and all 91 worktree PNGs against `design/png-artifacts.tsv` (SHA-256
+  `1ad65f99faa558b2046461bc22713149cdf6f3b41bfc6e2c42e54fa3afcab1b2`). The recorded owner decision
+  closes preparation with ten unchecked states deferred to final design acceptance. No design edits.
